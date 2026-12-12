@@ -6848,21 +6848,26 @@ function markedWithNoState(timeline, label) {
 }
 
 /**
- * Moves on a re-add of the label no further than the first mark: the spec's own evidence must
- * not be taken for a task's. Milliseconds, or -Infinity when no state ever came off.
+ * When a task's own life ended on an issue now marked, in milliseconds, or -Infinity: the last
+ * time a state came off that had come on while no mark was standing. A state that came on under a
+ * mark made with no state is the spec's (a Spec plan's), and a re-add of the label moves nothing.
  */
 function taskEndedAt(timeline, label) {
-  const marked = markEvent(timeline, label);
-  if (!marked) return Number.NEGATIVE_INFINITY;
-  const at = Date.parse(marked.at);
-  return Math.max(
-    Number.NEGATIVE_INFINITY,
-    ...(timeline ?? [])
-      .filter(
-        (e) => e.kind === "unlabeled" && stateOfLabel(e.label) !== null && Date.parse(e.at) <= at,
-      )
-      .map((e) => Date.parse(e.at)),
-  );
+  if (!markEvent(timeline, label)) return Number.NEGATIVE_INFINITY;
+  const events = [...(timeline ?? [])].sort(byTime);
+  const own = new Map();
+  let end = Number.NEGATIVE_INFINITY;
+  events.forEach((event, i) => {
+    if (stateOfLabel(event.label) === null) return;
+    if (event.kind === "labeled") {
+      const before = events.slice(0, i);
+      const last = before.filter((e) => e.label === label).at(-1);
+      own.set(event.label, last?.kind === "labeled" && markedWithNoState(before, label));
+    } else if (own.get(event.label) !== true) {
+      end = Math.max(end, Date.parse(event.at));
+    }
+  });
+  return end;
 }
 
 /** The distinct logins of the people whose permission a sweep must read for this issue. */

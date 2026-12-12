@@ -969,6 +969,19 @@ test("a spec that was never a task keeps its own evidence when its label is remo
   });
 });
 
+test("a spec's own evidence is counted whatever the label did, and a task's never (#839)", () => {
+  const fx = load("specs-label-cycles");
+  for (const spec of fx.read.specs) {
+    const got = report(fx, {}, { ...fx.read, specs: [spec] }).specs;
+    const want = fx.expect[spec.number];
+    assert.deepEqual(
+      { entered: got.entered, spec_plans: got.spec_plans },
+      want,
+      `#${spec.number}: ${fx.notes[spec.number]}`,
+    );
+  }
+});
+
 test("the read gives a spec its parent, sub-issue count and label moves, apart from the cross-references (#839)", () => {
   const issue = issueOf({
     number: 7,
