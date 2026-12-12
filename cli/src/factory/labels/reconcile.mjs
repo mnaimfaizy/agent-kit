@@ -113,36 +113,36 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers, spe
     const reverted = (issue.comments ?? [])
       .filter((c) => isEngine(c.author))
       .map((c) => parseRevert(c.body))
-      .filter((r) => r?.label === marker)
+      .filter((r) => r?.label === modifier)
       .map((r) => Date.parse(r.at));
     const skip = new Set(
       reverted.map(
         (t) =>
           (issue.timeline ?? [])
-            .filter((e) => e.label === marker && Date.parse(e.at) > t)
+            .filter((e) => e.label === modifier && Date.parse(e.at) > t)
             .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0],
       ),
     );
     const move = modifierMove(
       (issue.timeline ?? []).filter((e) => !skip.has(e)),
-      marker,
+      modifier,
     );
     if (!move || isWriter(move.actor)) continue;
-    const present = labels.includes(marker);
+    const present = labels.includes(modifier);
     if (present && move.kind === "labeled") {
       // The engine's own pause, on the evidence of a Stage it saw refused: the one case
       // where a label that is not a write user's stands. Only a person removes it.
-      if (marker === PAUSED_LABEL && isEngine(move.actor) && evidence.refusal) continue;
-      wrong({ label: marker, actor: move.actor, at: move.at, add: [], remove: [marker] });
+      if (modifier === PAUSED_LABEL && isEngine(move.actor) && evidence.refusal) continue;
+      wrong({ label: modifier, actor: move.actor, at: move.at, add: [], remove: [modifier] });
       out.stop = true;
     } else if (!present && move.kind === "unlabeled") {
       wrong({
-        label: marker,
+        label: modifier,
         actor: move.actor,
         at: move.at,
-        add: [marker],
+        add: [modifier],
         remove: [],
-        target: marker,
+        target: modifier,
       });
       out.stop = true;
     }
