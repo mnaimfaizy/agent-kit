@@ -16,7 +16,7 @@ This amends [ADR 0012](0012-pattern-guides-are-docs-a-consumer-adapts.md) for th
 
 ## Paths not yet on the runner
 
-One writer still opens its pull request itself, and a later change may move it: the `claude-code-action` implementer, which opens its own draft with the GitHub MCP tool. `open-draft-pr.sh`, the fallback when it opens none, is on the runner.
+None. The last one, the `claude-code-action` implementer, which opened its own draft with the GitHub MCP tool, left with the action in `v1.0.0-beta.20` ([#784](https://github.com/mnaimfaizy/agent-kit/issues/784)); the implementer's draft pull request now opens only through `implement-publish.mjs open-pr`.
 
 ## Considered Options
 

@@ -136,20 +136,27 @@ function halfSet(repo, settings, jobs) {
 
 /**
  * @param {{ repo: string, settings: ReturnType<typeof readAppSettings>,
- *   jobs: ReturnType<typeof pushingJobs>, unread?: string[], tag?: string,
- *   onAction?: (where: string) => boolean, unreadHarness?: (where: string) => boolean }} opts onAction: the job's Stage runs
- *   on claude-code-action.
+ *   jobs: ReturnType<typeof pushingJobs>, unread?: string[], tag?: string }} opts
  */
 export function checkGitHubApp(opts) {
-  const { repo, settings, jobs, unread = [], tag, onAction = () => false, unreadHarness } = opts;
+  const { repo, settings, jobs, unread = [], tag } = opts;
   const { idSet, keySet, unknown, environmentOnly, orgNote } = settings;
   if (unknown) return result(ID, TITLE, "skip", unknown);
   if (!idSet && !keySet) {
+    const implement = jobs.some((job) => job.stage === "implement" && !job.factory);
     return result(
       ID,
       TITLE,
       "pass",
-      "No GitHub App of your own is set (optional): the job token makes the pushes.",
+      "No GitHub App of your own is set: the job token makes the pushes.",
+      {
+        details: implement
+          ? [
+              "Recommended where the implementer runs: with your App, CI starts on its pushes " +
+                'without "Approve workflows to run"; without it, ci_workflow starts one workflow.',
+            ]
+          : [],
+      },
     );
   }
   if (idSet !== keySet) return halfSet(repo, settings, jobs);
@@ -159,7 +166,7 @@ export function checkGitHubApp(opts) {
   const unchecked = [...unread];
   const notes = [];
   for (const item of jobs) {
-    const { stage, where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
+    const { where, passesId, passesKey, takes, hiddenWith, hiddenSecrets } = item;
     // With app_id and no key a run fails whatever an unread organization secret holds.
     const halfAnyway = Boolean(orgNote) && passesId && !passesKey;
     if (hiddenWith || hiddenSecrets) {
@@ -170,14 +177,6 @@ export function checkGitHubApp(opts) {
       if (orgNote) unchecked.push(`${cannot}. ${orgNote}`);
       else if (passesId) keyless.push(`${cannot}: its runs fail with "GitHub App half set".`);
       else notes.push(`${cannot} and pushes with the job token.`);
-    } else if (stage === "implement" && passesId === passesKey && unreadHarness?.(where)) {
-      unchecked.push(`${where}: not checked: its harness could not be read.`);
-    } else if (stage === "implement" && passesId === passesKey && onAction(where)) {
-      // Half a pair still fails such a run, so that is left to the checks below.
-      notes.push(
-        `${where}: runs on claude-code-action, which pushes as the Claude GitHub App, ` +
-          "so your App is not used there.",
-      );
     } else if (!takes("app_id")) {
       unpassed.push(`${where}: ${tag ?? "the pinned tag"}'s workflow takes no GitHub App.`);
     } else if (passesId && !passesKey) {
@@ -285,4 +284,34 @@ export function checkGitHubAppInstalled({ github, repo, owner, ownerType }) {
   return skip(`Installed on selected ${owner} repositories; gh cannot see which.`, [
     `Check that ${repo} is selected: ${settings}`,
   ]);
+}
+
+/**
+ * A note, never a warning or failure: no Stage pushes as the Claude GitHub App
+ * any more, so one still installed can go. Only an organization's
+ * installations are visible to a `gh` login, so a personal account, or a list
+ * that cannot be read, gets no row.
+ * @returns {object[]} one row when the App is installed, else none
+ */
+export function noteClaudeApp({ github, owner, ownerType }) {
+  if (ownerType !== "Organization") return [];
+  let rows;
+  try {
+    rows = github.getLines(
+      `orgs/${owner}/installations`,
+      '.installations[] | [.app_slug, .repository_selection] | join(" ")',
+    );
+  } catch {
+    return [];
+  }
+  if (!rows.some((row) => row.split(" ")[0] === "claude")) return [];
+  return [
+    result(
+      "claude-app-unused",
+      "Claude GitHub App no longer needed",
+      "pass",
+      `The Claude GitHub App is installed on ${owner}, and no Stage uses it: you can remove it.`,
+      { details: [`https://github.com/organizations/${owner}/settings/installations`] },
+    ),
+  ];
 }

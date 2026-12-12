@@ -565,6 +565,7 @@ describe("the first live run wizard, continued", () => {
     assert.equal((r.out.match(/does not lock/g) ?? []).length, 3, "the lock caveats");
     assert.match(r.out, /does not offer the optional Run Record sink/);
     assert.match(r.out, /DEFERRED until a tag that ships the QA reusable/);
+    assert.doesNotMatch(r.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
     assert.match(
       r.out,
       new RegExp(`is not this checkout's release \\(${RELEASE_TAG.replaceAll(".", "\\.")}\\)`),
@@ -592,6 +593,17 @@ describe("the first live run wizard, continued", () => {
       /beta\.16/,
     ])
       assert.doesNotMatch(dry.out, stale);
+    // The banner promises nothing it does not do (ENV_FILE is /dev/null).
+    assert.doesNotMatch(dry.out, /remembers values/);
+    assert.match(dry.out, /It keeps no\s+answers: a re-run asks every question again/);
+    // Stage 10: setup creates an App only when none is configured.
+    assert.match(dry.out, /creates an App only if Agent-kit has none yet/);
+    assert.doesNotMatch(dry.out, /a second App|Install the new App/);
+    // Lock: setup locks (and asks); the wizard locks only if still unlocked.
+    assert.match(dry.out, /locks it only if it is still unlocked/);
+    // The engine now runs qa-declare, so no note waves off an Orchestrate QA error.
+    assert.doesNotMatch(dry.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
+    assert.match(dry.out, /A QA 'error' on this Workflow repository is a real failure/);
     assert.deepEqual(dry.calls, [], "a dry run reads the version without calling a tool");
     const live = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
     assert.ok(
@@ -602,6 +614,65 @@ describe("the first live run wizard, continued", () => {
       ),
       live.calls.join("\n"),
     );
+  });
+
+  describe("lock_control_issue", () => {
+    const src = readFileSync(WIZARD, "utf8");
+    const fns = ["control_issue_of", "lock_control_issue"].map((name) => {
+      const f = src.match(new RegExp(`\\n${name}\\(\\) \\{[\\s\\S]*?\\n\\}\\n`))?.[0];
+      assert.ok(f, `${name} is in the wizard`);
+      return f;
+    });
+    /** `locked` is what the fake `gh api ... --jq .locked` prints; `readFails` makes that read fail. */
+    function lock({ locked = "false", readFails = false } = {}) {
+      const dir = mkdtempSync(join(tmpdir(), "wizard-lock-"));
+      roots.push(dir);
+      const log = join(dir, "gh.log");
+      const script = `
+        warn() { printf 'WARN %s\\n' "$*"; }
+        gh() { echo "$*" >> "$GHLOG"
+          case "$*" in
+            "issue list"*) echo 7 ;;
+            "api --method PUT"*) ;;
+            "api repos/"*) [[ "$READ_FAILS" == 1 ]] && return 1; echo "$LOCKED" ;;
+          esac; }
+        ${fns.join("\n")}
+        lock_control_issue owner/r
+      `;
+      const r = spawnSync("bash", ["-c", script], {
+        encoding: "utf8",
+        env: {
+          PATH: "/usr/bin:/bin",
+          GHLOG: log,
+          LOCKED: locked,
+          READ_FAILS: readFails ? "1" : "0",
+        },
+      });
+      const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+      return { status: r.status, out: r.stdout + r.stderr, calls };
+    }
+
+    it("skips the write when the issue is already locked", () => {
+      const r = lock({ locked: "true" });
+      assert.equal(r.status, 0, r.out);
+      assert.match(r.out, /already locked; no write/);
+      assert.ok(!r.calls.some((c) => c.includes("--method PUT")), r.calls.join("\n"));
+    });
+
+    it("locks an unlocked issue with one PUT", () => {
+      const r = lock({ locked: "false" });
+      assert.equal(r.status, 0, r.out);
+      assert.deepEqual(
+        r.calls.filter((c) => c.includes("--method PUT")),
+        ["api --method PUT repos/owner/r/issues/7/lock"],
+      );
+    });
+
+    it("does not lock blindly when the read fails", () => {
+      const r = lock({ readFails: true });
+      assert.notEqual(r.status, 0);
+      assert.ok(!r.calls.some((c) => c.includes("--method PUT")), r.calls.join("\n"));
+    });
   });
 
   it("tag_before is true only for a v1.0.0-beta.N older than BETA, compared as numbers", () => {

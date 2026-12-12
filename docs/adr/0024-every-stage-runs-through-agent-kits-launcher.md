@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Every Stage runs through Agent-kit's Launcher
@@ -20,6 +20,8 @@ The model credentials each harness accepts in CI, completing [ADR 0022](0022-sta
 | Cursor CLI      | `cursor_api_key`                                                                                                                                                                     |
 
 `anthropics/claude-code-action` is transitional. A Stage keeps its Claude Code path on the action until the Launcher's Claude Code adapter reaches `verified` for that Stage, and then the action is dropped from it. Nothing changes for a Consumer on Claude Code until then.
+
+**Amendment (2026-12-11, `v1.0.0-beta.20`): the action is gone.** Claude Code runs every Stage through the Launcher in every repository, and no reusable workflow references `anthropics/claude-code-action` ([#784](https://github.com/mnaimfaizy/agent-kit/issues/784)). The wait above, and the Factory exception below, describe how the Stages got there.
 
 **Amendment (#679): the Factory's review Stage.** The Factory's review Stage is the one exception to that wait: with `factory: true`, it runs Claude Code through the Launcher on every repository from Support Level `tried`, ahead of `verified`. The Factory needs the trusted publish path (no GitHub token in the sandbox, the agent writes no Review report, and the publish job writes the strict header from which `factory/review` is written), and a Claude-only Consumer could not run the Factory review without it. Without `factory`, the review Stage keeps its Claude Code path on the action. The Factory's plan and build, and the Factory's security Stage, are not changed by this amendment.
 
