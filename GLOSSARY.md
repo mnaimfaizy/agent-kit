@@ -29,7 +29,7 @@ _Avoid_: wrapper, trigger workflow
 ### What ships
 
 **First-class flow**:
-A supported end-to-end automation shipped as reusable workflows plus their prompts and helpers: security audit, plan → implement → review, or a **Conflict resolution** of a pull request.
+A supported end-to-end automation shipped as reusable workflows plus their prompts and helpers: security audit, plan → implement → review, a **Conflict resolution** of a pull request, or the weekly comment audit.
 _Avoid_: pipeline (alone), feature
 
 **Agent flow**:
@@ -134,7 +134,7 @@ _Avoid_: channel, track
 ### Gates and trust
 
 **Kill switch**:
-A Consumer-owned control that, when on, makes a First-class flow, one Stage of it, or the Factory do nothing; the Factory's drains, starting nothing new while running Stages finish.
+A Consumer-owned control that, when on, makes a First-class flow (the weekly comment audit among them), one Stage of it, or the Factory do nothing; the Factory's drains, starting nothing new while running Stages finish.
 _Avoid_: feature flag, toggle
 
 **Allowlist**:
