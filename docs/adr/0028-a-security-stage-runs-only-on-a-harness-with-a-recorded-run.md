@@ -28,6 +28,8 @@ A level belongs to the adapter at its pinned CLI version. A pin bump keeps the l
 
 `anthropics/claude-code-action` leaves a Stage ([ADR 0024](0024-every-stage-runs-through-agent-kits-launcher.md)) in the first kit release after the Claude Code adapter is `verified` on that Stage. For this one adapter `verified` needs three consecutive passing dogfood runs, because it replaces the default path. The action is removed in the same release, with no fallback input. A Consumer who wants the old path stays on the previous kit tag. The static security audit is the exception: it leaves `claude-code-action` with Claude Code at `tried`, without the three runs, because `claude-code-action` is being retired and the audit's Fix pass needs the Launcher's sandbox ([ADR 0055](0055-pr-mode-security-findings-are-fixed-in-the-pull-request-not-advised.md)).
 
+**Amendment (2026-12-11):** the action left all five Stages in one release, `v1.0.0-beta.20`, with no fallback input. Claude Code reached `verified` on plan, implement, review and Review response after three consecutive passing dogfood runs each ([#791](https://github.com/mnaimfaizy/agent-kit/issues/791)), and the static security audit had already left at `tried`. A Consumer who wants the action stays on `v1.0.0-beta.19`.
+
 Decided in [Rollout order and starting Support Levels](https://github.com/mnaimfaizy/agent-kit/issues/448), on the map [Wayfinder: Stages run on a Consumer-chosen harness](https://github.com/mnaimfaizy/agent-kit/issues/438). The rollout order itself is in that ticket and is not part of this decision.
 
 ## Considered Options
