@@ -1199,8 +1199,8 @@ const DEFAULT_CONFIG = Object.freeze({
       l: Object.freeze({ minutes: 120 }),
     }),
     review: Object.freeze({ minutes: 45 }),
-    // A round reads the open threads and pushes, then the review runs again.
-    review_respond: Object.freeze({ minutes: 60 }),
+    // The same as `limits.review_respond.minutes` of DEFAULT_STAGE_LIMITS, which says why.
+    review_respond: Object.freeze({ minutes: 120 }),
     qa: Object.freeze({ minutes: 45 }),
     security: Object.freeze({ minutes: 45 }),
     // The resolve Stage runs the agent, pushes, and then waits for the resolved head's CI.
@@ -2353,8 +2353,11 @@ const DEFAULT_STAGE_LIMITS = Object.freeze({
     l: limitsRow(160, 120, 8_000_000),
   }),
   review: limitsRow(40, 45, 1_000_000),
-  // The same numbers as the resolve Stage's default: a round edits a branch as a resolution does.
-  review_respond: limitsRow(80, 60, 2_000_000),
+  // Its `minutes` outlast the Caller's longest run (its own jobs and the reusable's gate, launch and
+  // publish, 120 minutes in all) with the Claim's grace on top, as a Claim that expires first is
+  // cancelled and counted a failed Attempt. The Caller enforces no limit, so `turns` and `tokens`
+  // only size the Daily cap's reservation.
+  review_respond: limitsRow(80, 120, 2_000_000),
   qa: limitsRow(60, 45, 2_000_000),
   security: limitsRow(60, 45, 2_000_000),
   // The `s` build row, whatever the Task size: a resolution that needs more is not one.

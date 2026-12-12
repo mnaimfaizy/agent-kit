@@ -22,6 +22,7 @@ import { limitFlags, stageLimits, taskSizeOf } from "../cli/src/factory/limits/l
 import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 import { renderDecisionRequest } from "../cli/src/factory/decision/request.mjs";
 import { REPO_ROOT } from "../cli/src/factory/bundle.mjs";
+import { CLAIM_GRACE_MINUTES } from "../cli/src/factory/sweep/states.mjs";
 
 const CASES = JSON.parse(
   readFileSync(new URL("./fixtures/factory/release/cases.json", import.meta.url), "utf8"),
@@ -741,7 +742,7 @@ test("the review-respond Stage has limits of its own, and a release comment of i
   });
   assert.deepEqual(stageLimits({ configText: null, stage: "review_respond" }).limits, {
     turns: 80,
-    minutes: 60,
+    minutes: 120,
     tokens: 2000000,
   });
   assert.match(
@@ -766,4 +767,19 @@ test("the review-respond Stage has limits of its own, and a release comment of i
     outcome: "error",
     tokens: 12,
   });
+});
+
+test("the review_respond default minutes outlast the Caller's longest run, with the Claim's grace", () => {
+  const timeouts = (file) =>
+    [
+      ...readFileSync(`${REPO_ROOT}/.github/workflows/${file}`, "utf8").matchAll(
+        /timeout-minutes: (\d+)/g,
+      ),
+    ].map((m) => Number(m[1]));
+  const worst = [
+    ...timeouts("factory-review-respond.yml"),
+    ...timeouts("agent-review-response-reusable.yml"),
+  ].reduce((a, b) => a + b, 0);
+  const { limits } = stageLimits({ configText: null, stage: "review_respond" });
+  assert.ok(limits.minutes + CLAIM_GRACE_MINUTES >= worst, `${limits.minutes} + grace < ${worst}`);
 });

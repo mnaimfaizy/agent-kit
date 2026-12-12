@@ -95,8 +95,8 @@ export const DEFAULT_CONFIG = Object.freeze({
       l: Object.freeze({ minutes: 120 }),
     }),
     review: Object.freeze({ minutes: 45 }),
-    // A round reads the open threads and pushes, then the review runs again.
-    review_respond: Object.freeze({ minutes: 60 }),
+    // The same as `limits.review_respond.minutes` of DEFAULT_STAGE_LIMITS, which says why.
+    review_respond: Object.freeze({ minutes: 120 }),
     qa: Object.freeze({ minutes: 45 }),
     security: Object.freeze({ minutes: 45 }),
     // The resolve Stage runs the agent, pushes, and then waits for the resolved head's CI.

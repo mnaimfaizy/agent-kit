@@ -235,7 +235,7 @@ test("max_resolutions is read from the config, defaults to 3, and a wrong value 
 
 test("limits.review_respond sets the round's minutes, and a wrong value keeps the default and says why", () => {
   assert.ok(LIMIT_STAGES.includes("review_respond"));
-  assert.equal(effectiveConfig({}).limits.review_respond.minutes, 60);
+  assert.equal(effectiveConfig({}).limits.review_respond.minutes, 120);
   const read = sweepKnobsFromConfig(
     JSON.stringify({ limits: { review_respond: { minutes: 20 } } }),
   );
@@ -243,7 +243,7 @@ test("limits.review_respond sets the round's minutes, and a wrong value keeps th
   assert.equal(effectiveConfig(read.value).limits.review_respond.minutes, 20);
   const bad = sweepKnobsFromConfig(JSON.stringify({ limits: { review_respond: { minutes: 0 } } }));
   assert.match(bad.problems.join("\n"), /limits\.review_respond\.minutes is 0/);
-  assert.equal(effectiveConfig(bad.value).limits.review_respond.minutes, 60);
+  assert.equal(effectiveConfig(bad.value).limits.review_respond.minutes, 120);
 });
 
 test("review_respond.findings is blocking when missing, all when set, and an unknown value is blocking and says why", () => {
