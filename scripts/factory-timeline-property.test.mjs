@@ -48,10 +48,9 @@ test("taskEndedAt never throws, on any window of label events", () => {
   }
 });
 
-// A read that starts at an add shows nothing of what was cut before it: a state before that add
-// looks like a task's, as a former task's does, so only a cut that shows itself is compared: it
-// starts at a removal of the label, or loses no label event. A cut that leaves the last mark made
-// with a state shows an ignored add, as a task's does, and is left out too.
+// A read that opens on an add shows nothing of what was cut before it, and a state before that add
+// looks a former task's: only a cut that shows itself is compared, or one that loses no label event.
+// A cut leaving the last mark made with a state shows an ignored add, so it is left out too.
 const shows = (cut) => {
   const first = cut.find((e) => e.label === SPEC);
   return first === undefined || first.kind === "unlabeled";
@@ -98,5 +97,12 @@ test("a removal and re-add of the label while a state is on changes nothing", ()
       );
       assert.equal(taskEndedAt(padded, SPEC), full, JSON.stringify(padded));
     }
+  }
+});
+
+test("with no state label in the window nothing of the issue is a task's", () => {
+  for (const events of ORDERED) {
+    const bare = events.filter((e) => e.label === SPEC);
+    assert.equal(taskEndedAt(bare, SPEC), Number.NEGATIVE_INFINITY);
   }
 });
