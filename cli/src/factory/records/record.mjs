@@ -16,7 +16,15 @@ export const RECORD_SCHEMA = "run-record/2";
 export const ENGINE_LOGIN = "github-actions";
 const STATUS_CREATOR = "github-actions[bot]";
 
-export const STAGES = Object.freeze(["plan", "build", "review", "qa", "security", "resolve"]);
+export const STAGES = Object.freeze([
+  "plan",
+  "build",
+  "review",
+  "review-respond",
+  "qa",
+  "security",
+  "resolve",
+]);
 const CHECKS = Object.freeze(["pending", "success", "failure", "error"]);
 const EXITS = Object.freeze([
   "completed",
