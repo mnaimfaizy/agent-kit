@@ -84,7 +84,7 @@ export const readsFor = (repo, branch, permissions = PAT_PERMISSIONS) =>
   ]);
 
 function checkReads({ gh, repo, defaultBranch, host, read, reach }) {
-  if (!read.token || reach.status !== "pass") {
+  if (!read.token || reach.status === "fail" || reach.status === "skip") {
     const why = !read.token
       ? (read.why ?? read.bad)
       : "its reach is not shown to be right, so nothing is read through it.";

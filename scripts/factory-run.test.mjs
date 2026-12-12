@@ -429,10 +429,37 @@ test("checkToken lets indeterminate probe errors through with a notice naming th
   }
 });
 
-test("checkToken yields a notice when target probe answers 403 or 404, and refuses when target is missing from listing", () => {
+test("checkToken yields a notice when target probe answers 403 or 404 as sole push-capable repo, refuses with other push-capable repos, and refuses when missing from listing", () => {
   for (const code of [403, 404]) {
     const probed = [];
-    const gh = (args) => {
+    const soleGh = (args) => {
+      const joined = args.join(" ");
+      if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+      if (args[1]?.startsWith("user/repos")) {
+        return ok(
+          JSON.stringify([
+            [
+              { full_name: "o/r", permissions: { admin: true, push: true, pull: true } },
+              { full_name: "o/readonly", permissions: { admin: false, push: false, pull: true } },
+            ],
+          ]),
+        );
+      }
+      if (joined.includes("/actions/variables?per_page=1")) {
+        probed.push(args[1]);
+        return { status: 1, stdout: "", stderr: `gh: denied (HTTP ${code})` };
+      }
+      throw new Error(`unexpected gh call: ${joined}`);
+    };
+    const sole = checkToken({ gh: soleGh, repo: "o/r", token: "github_pat_x" });
+    assert.equal(sole.login, "me");
+    assert.equal(sole.refused, undefined);
+    assert.match(sole.notice, /o\/r/);
+    assert.match(sole.notice, /make sure it names o\/r alone/);
+    assert.deepEqual(probed, ["repos/o/r/actions/variables?per_page=1"]);
+
+    const multiProbed = [];
+    const multiGh = (args) => {
       const joined = args.join(" ");
       if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
       if (args[1]?.startsWith("user/repos")) {
@@ -446,18 +473,15 @@ test("checkToken yields a notice when target probe answers 403 or 404, and refus
         );
       }
       if (joined.includes("/actions/variables?per_page=1")) {
-        probed.push(args[1]);
+        multiProbed.push(args[1]);
         return { status: 1, stdout: "", stderr: `gh: denied (HTTP ${code})` };
       }
       throw new Error(`unexpected gh call: ${joined}`);
     };
-    const checked = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
-    assert.equal(checked.login, "me");
-    assert.equal(checked.refused, undefined);
-    assert.match(checked.notice, /o\/r/);
-    assert.match(checked.notice, /make sure it names o\/r alone/);
-    // When target lacks Variables read, other candidates are not probed.
-    assert.deepEqual(probed, ["repos/o/r/actions/variables?per_page=1"]);
+    const multi = checkToken({ gh: multiGh, repo: "o/r", token: "github_pat_x" });
+    assert.match(multi.refused, /cannot read Variables on o\/r/);
+    assert.match(multi.refused, /o\/other/);
+    assert.deepEqual(multiProbed, ["repos/o/r/actions/variables?per_page=1"]);
   }
   const missingGh = (args) => {
     const joined = args.join(" ");
@@ -473,6 +497,65 @@ test("checkToken yields a notice when target probe answers 403 or 404, and refus
   };
   const missing = checkToken({ gh: missingGh, repo: "o/r", token: "github_pat_x" });
   assert.match(missing.refused, /^the token does not reach o\/r:/);
+});
+
+test("checkToken stops probing early after three reached repos and caps total candidate probes", () => {
+  const earlyProbed = [];
+  const earlyGh = (args) => {
+    const joined = args.join(" ");
+    if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+    if (args[1]?.startsWith("user/repos")) {
+      return ok(
+        JSON.stringify([
+          ["o/r", "o/a", "o/b", "o/c", "o/d", "o/e"].map((full_name) => ({
+            full_name,
+            permissions: { admin: true, push: true, pull: true },
+          })),
+        ]),
+      );
+    }
+    if (joined.includes("/actions/variables?per_page=1")) {
+      earlyProbed.push(args[1]);
+      return ok(JSON.stringify({ total_count: 0, variables: [] }));
+    }
+    throw new Error(`unexpected gh call: ${joined}`);
+  };
+  const early = checkToken({ gh: earlyGh, repo: "o/r", token: "github_pat_x" });
+  assert.match(
+    early.refused,
+    /^the token reaches at least 4 repositories \(also o\/a, o\/b, o\/c, \.\.\.\), not only o\/r:/,
+  );
+  assert.equal(earlyProbed.length, 4);
+
+  const capProbed = [];
+  const manyRepos = [
+    { full_name: "o/r", permissions: { admin: true, push: true, pull: true } },
+    ...Array.from({ length: 55 }, (_, i) => ({
+      full_name: `o/pub-${i + 1}`,
+      permissions: { admin: true, push: true, pull: true },
+    })),
+  ];
+  const capGh = (args) => {
+    const joined = args.join(" ");
+    if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+    if (args[1]?.startsWith("user/repos")) return ok(JSON.stringify([manyRepos]));
+    if (args[1] === "repos/o/r/actions/variables?per_page=1") {
+      capProbed.push(args[1]);
+      return ok(JSON.stringify({ total_count: 0, variables: [] }));
+    }
+    if (joined.includes("/actions/variables?per_page=1")) {
+      capProbed.push(args[1]);
+      return { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
+    }
+    throw new Error(`unexpected gh call: ${joined}`);
+  };
+  const capped = checkToken({ gh: capGh, repo: "o/r", token: "github_pat_x" });
+  assert.equal(capped.login, "me");
+  assert.equal(capped.refused, undefined);
+  assert.match(capped.notice, /could not be read/);
+  assert.match(capped.notice, /50 of 55/);
+  assert.match(capped.notice, /make sure it names o\/r alone/);
+  assert.equal(capProbed.length, 51);
 });
 
 test("factory run accepts a fine-grained token whose listed public repos probe 403", async () => {

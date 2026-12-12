@@ -7,6 +7,9 @@
 
 import { PAT_PERMISSIONS, patPermissionsSummary } from "../setup/command.mjs";
 
+const MAX_REACHED_NAMED = 3;
+const MAX_CANDIDATE_PROBES = 50;
+
 function probeRepo(gh, repo, endpointTemplate) {
   const res = gh(["api", endpointTemplate.replace("{repo}", repo)]);
   if (res.status === 0) return { outcome: "ok" };
@@ -78,11 +81,26 @@ export function checkToken({ gh, repo, token, permissions = PAT_PERMISSIONS }) {
       refused: `the token does not reach ${repo}: it needs ${patPermissionsSummary(permissions)} there`,
     };
   }
+  const seen = new Set([target]);
+  const candidates = [];
+  for (const r of repos) {
+    if (!r || !r.full_name) continue;
+    const fullName = String(r.full_name);
+    const lower = fullName.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    if (r.permissions?.push === true) candidates.push(fullName);
+  }
   const [varName, varAccess, varPath] =
     permissions.find(([, , path]) => path.includes("/actions/variables")) ??
     PAT_PERMISSIONS.find(([, , path]) => path.includes("/actions/variables"));
   const targetProbe = probeRepo(gh, repo, varPath);
   if (targetProbe.outcome === "denied") {
+    if (candidates.length > 0) {
+      return {
+        refused: `the token cannot read ${varName} on ${repo} (${varAccess}, HTTP ${targetProbe.httpStatus}) and lists ${candidates.length} other push-capable ${candidates.length === 1 ? "repository" : "repositories"} (${candidates.slice(0, MAX_REACHED_NAMED).join(", ")}${candidates.length > MAX_REACHED_NAMED ? ", ..." : ""}), not only ${repo}: make a fine-grained token for this one repository`,
+      };
+    }
     return {
       login,
       notice: `the token cannot read ${varName} on ${repo} (${varAccess}, HTTP ${targetProbe.httpStatus}), so its reach could not be read: make sure it names ${repo} alone`,
@@ -94,31 +112,44 @@ export function checkToken({ gh, repo, token, permissions = PAT_PERMISSIONS }) {
       notice: `the token's reach on ${repo} could not be read (${targetProbe.detail}): make sure it names ${repo} alone`,
     };
   }
-  const seen = new Set([target]);
   const reached = [];
+  let stoppedEarly = false;
+  let capped = false;
   let unreadable = null;
-  for (const r of repos) {
-    if (!r || !r.full_name) continue;
-    const fullName = String(r.full_name);
-    const lower = fullName.toLowerCase();
-    if (seen.has(lower)) continue;
-    seen.add(lower);
-    if (r.permissions?.push !== true) continue;
+  for (let i = 0; i < candidates.length; i++) {
+    if (i >= MAX_CANDIDATE_PROBES) {
+      capped = true;
+      break;
+    }
+    const fullName = candidates[i];
     const probe = probeRepo(gh, fullName, varPath);
-    if (probe.outcome === "ok") reached.push(fullName);
-    else if (probe.outcome === "error" && !unreadable) {
+    if (probe.outcome === "ok") {
+      reached.push(fullName);
+      if (reached.length >= MAX_REACHED_NAMED) {
+        stoppedEarly = i + 1 < candidates.length;
+        break;
+      }
+    } else if (probe.outcome === "error" && !unreadable) {
       unreadable = { repo: fullName, detail: probe.detail };
     }
   }
   if (reached.length > 0) {
+    const count = stoppedEarly ? `at least ${1 + reached.length}` : String(1 + reached.length);
+    const tail = stoppedEarly ? ", ..." : "";
     return {
-      refused: `the token reaches ${1 + reached.length} repositories (also ${reached.slice(0, 3).join(", ")}${reached.length > 3 ? ", ..." : ""}), not only ${repo}: make a fine-grained token for this one repository`,
+      refused: `the token reaches ${count} repositories (also ${reached.join(", ")}${tail}), not only ${repo}: make a fine-grained token for this one repository`,
     };
   }
   if (unreadable) {
     return {
       login,
       notice: `the token's reach on ${unreadable.repo} could not be read (${unreadable.detail}): make sure it names ${repo} alone`,
+    };
+  }
+  if (capped) {
+    return {
+      login,
+      notice: `the token's reach could not be read (probed ${MAX_CANDIDATE_PROBES} of ${candidates.length} push-capable repositories): make sure it names ${repo} alone`,
     };
   }
   return { login };

@@ -944,15 +944,24 @@ describe("the Orchestrate engine's own checks", () => {
   });
 
   it("says what the token needs from the one list when a read is refused", async () => {
-    const { text } = await orchestrate({ denied: ["issues"] });
+    const { text } = await orchestrate({ denied: ["actions/variables"] });
     assert.ok(text.includes(`It needs ${patPermissionsSummary()}.`), text);
   });
 
-  it("warns on factory-token and skips factory-token-reads when Variables on target is 403, matching factory run", async () => {
-    const { text } = await orchestrate({ denied: ["actions/variables"] });
+  it("fails a token that cannot read the Variables, and names the permission", async () => {
+    const { text, code } = await orchestrate({ denied: ["actions/variables"] });
     assert.equal(statusOf(text, titleOf("factory-token")), "WARN");
-    assert.equal(statusOf(text, titleOf("factory-token-reads")), "SKIP");
+    assert.equal(statusOf(text, titleOf("factory-token-reads")), "FAIL");
     assert.match(text, /cannot read Variables on acme\/app/);
+    assert.equal(code, 1);
+
+    const multi = await orchestrate({
+      repos: ["acme/app", "acme/other"],
+      denied: ["actions/variables"],
+    });
+    assert.equal(statusOf(multi.text, titleOf("factory-token")), "FAIL");
+    assert.equal(statusOf(multi.text, titleOf("factory-token-reads")), "SKIP");
+    assert.equal(multi.code, 1);
   });
 
   it("passes when listed public repos probe 403 and skips probing push: false repos, matching factory run", async () => {
