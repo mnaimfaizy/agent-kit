@@ -649,7 +649,7 @@ KIT_CLI_MAIN=$(quoted "${KIT_MAIN[@]}")
 OLD_QA=0; tag_before "$SCRATCH_TAG" 17 && OLD_QA=1
 OLD_LOCK=0; tag_before "$SCRATCH_TAG" 17 && OLD_LOCK=1
 OLD_SINK=0; tag_before "$SCRATCH_TAG" 18 && OLD_SINK=1
-# The Orchestrate engine's QA Stage runs qa-declare from the first release after beta.20 (#888).
+# The Orchestrate engine's QA Stage runs qa-declare from the first release after beta.20.
 OLD_DECLARE=0; tag_before "$SCRATCH_TAG" 21 && OLD_DECLARE=1
 if (( OLD_QA )); then
   warn "Scratch repository's Callers come from $SCRATCH_TAG, which has no QA reusable: its QA Stage"
