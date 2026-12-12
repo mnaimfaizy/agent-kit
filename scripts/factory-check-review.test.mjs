@@ -52,6 +52,35 @@ test("the header is read only when it is the one line of the report", () => {
   assert.equal(parseReviewHeader(`${line}\n${line}`), null);
 });
 
+test("the held marker is read only as one valid line whose count is the header's blocking", () => {
+  const head = "c".repeat(40);
+  const header = `<!-- agent-kit-review v=1 result=fail head=${head} blocking=2 -->`;
+  const held = (count) => `<!-- factory:review-held v=1 count=${count} -->`;
+  const plain = { result: "fail", head, blocking: 2 };
+  assert.deepEqual(parseReviewHeader(`${header}\n${held(2)}\nbody`), { ...plain, held: 2 });
+  // No marker: the key is absent, so an older reader sees the same shape as before.
+  assert.deepEqual(parseReviewHeader(`${header}\nbody`), plain);
+  // A count that is not the blocking count, a second marker, a quoted one, or a
+  // padded one is not the sweep's signal.
+  assert.deepEqual(parseReviewHeader(`${header}\n${held(1)}`), plain);
+  assert.deepEqual(parseReviewHeader(`${header}\n${held(2)}\n${held(2)}`), plain);
+  assert.deepEqual(parseReviewHeader(`${header}\nsee ${held(2)}`), plain);
+  assert.deepEqual(parseReviewHeader(`${header}\n${held("02")}`), plain);
+  assert.deepEqual(parseReviewHeader(`${header}\n${held(0)}`), plain);
+  // The check itself is the same with or without it.
+  const input = (report) => ({ report, head });
+  assert.deepEqual(
+    reviewStageCheck(input(`${header}\n${held(2)}`)),
+    reviewStageCheck(input(header)),
+  );
+  // An older reader's header pattern, as shipped before the marker, still reads the report.
+  const OLD =
+    /^<!-- agent-kit-review v=1 result=(pass|fail) head=([0-9a-f]{40}) blocking=(0|[1-9][0-9]{0,5}) -->$/;
+  const lines = `${header}\n${held(2)}`.split("\n").filter((l) => l.includes("agent-kit-review"));
+  assert.equal(lines.length, 1);
+  assert.ok(OLD.test(lines[0]));
+});
+
 test("a Stage that left no report is an error whatever else it was given", () => {
   assert.equal(reviewStageCheck({}).state, "error");
   assert.equal(reviewStageCheck().state, "error");

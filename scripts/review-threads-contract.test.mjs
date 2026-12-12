@@ -24,6 +24,9 @@ import {
   reviewerThreads,
   planReplies,
   renderOpenThreads,
+  heldDeclinedThreads,
+  heldMarker,
+  loginsAfterVerdict,
 } from "../.github/agent-runtime/review-threads.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -693,5 +696,99 @@ ${REVIEW_MARKER}`,
 ${REVIEW_MARKER}`),
       true,
     );
+  });
+});
+
+describe("declined Blocking threads in factory mode", () => {
+  const alice = { login: "alice", __typename: "User" };
+  const root = comment(bot, "Missing null check.");
+  const declinedReply = () => comment(bot, marked("declined"));
+
+  it("names who answered after the latest Verdict, and nobody before it", () => {
+    const early = comment(alice, "Before the Verdict.");
+    const verdict = declinedReply();
+    const late = comment(maintainer, "After the Verdict.");
+    const botNote = comment(bot, "The reviewer disagrees, unmarked.");
+    const raw = [
+      thread({ root, replies: [early, verdict, late, botNote, comment(alice, "Again")] }),
+    ];
+    // The reviewer's own unmarked reply is its, not a person's.
+    assert.deepEqual(loginsAfterVerdict(raw).get(root.url), ["mnaimfaizy", "alice"]);
+    // A later Verdict starts the count again.
+    const again = [thread({ root, replies: [verdict, late, declinedReply()] })];
+    assert.deepEqual(loginsAfterVerdict(again).get(root.url), []);
+  });
+
+  it("leaves out a Bot, whose login would be looked up as a User of the same name", () => {
+    const sameName = { login: "alice", __typename: "Bot" };
+    const raw = [thread({ root, replies: [declinedReply(), comment(sameName, "Looks fine.")] })];
+    assert.deepEqual(loginsAfterVerdict(raw).get(root.url), []);
+  });
+
+  it("holds an unresolved Blocking thread whose latest Verdict is declined", () => {
+    const raw = [thread({ root, replies: [declinedReply()] })];
+    const threads = reviewerThreads(raw);
+    assert.deepEqual(
+      heldDeclinedThreads(threads).map((t) => t.url),
+      [root.url],
+    );
+  });
+
+  it("lets go of it only on a write-access reply or a resolution", () => {
+    const raw = [thread({ root, replies: [declinedReply(), comment(alice, "Fine by me.")] })];
+    const threads = reviewerThreads(raw);
+    const logins = loginsAfterVerdict(raw);
+    assert.equal(heldDeclinedThreads(threads, { logins, writers: new Set(["alice"]) }).length, 0);
+    assert.equal(heldDeclinedThreads(threads, { logins, writers: new Set(["bob"]) }).length, 1);
+    assert.equal(heldDeclinedThreads(threads, { logins }).length, 1);
+    const resolved = reviewerThreads([
+      thread({ root, resolved: true, replies: [declinedReply()] }),
+    ]);
+    assert.equal(heldDeclinedThreads(resolved).length, 0);
+  });
+
+  it("leaves fixed, addressed, a declined Nit and a thread already counted alone", () => {
+    const nitRoot = comment(bot, "nit: rename it.");
+    const threads = reviewerThreads([
+      thread({ root, replies: [comment(bot, marked("fixed"))] }),
+      thread({ root: comment(bot, "Other."), replies: [comment(bot, marked("addressed"))] }),
+      thread({ root: nitRoot, replies: [declinedReply()] }),
+    ]);
+    assert.equal(heldDeclinedThreads(threads).length, 0);
+    const declined = reviewerThreads([thread({ root, replies: [declinedReply()] })]);
+    assert.equal(heldDeclinedThreads(declined, { counted: new Set([root.url]) }).length, 0);
+  });
+
+  it("is counted by the report, listed, and signalled only when it is all that fails", () => {
+    const [held] = reviewerThreads([thread({ root, replies: [declinedReply()] })]);
+    const text = renderReport({
+      entries: [],
+      held: [held],
+      fixed: {},
+      checked: {},
+      harness: "codex",
+      runUrl: "https://github.com/o/r/actions/runs/1",
+      head: "a".repeat(40),
+      factory: true,
+    });
+    const lines = text.split("\n");
+    assert.equal(lines[1], reviewHeader({ head: "a".repeat(40), blocking: 1 }));
+    assert.equal(lines[2], heldMarker(1));
+    assert.ok(text.includes("## Held declined threads"));
+    assert.ok(text.includes(`(${root.url})`));
+    assert.ok(text.includes("**1 finding**: 1 blocking, 0 nits"));
+    const withRuling = renderReport({
+      entries: [],
+      held: [held],
+      rulings: [{ id: "R1", problem: "no evidence" }],
+      fixed: {},
+      checked: {},
+      harness: "codex",
+      runUrl: "https://github.com/o/r/actions/runs/1",
+      head: "a".repeat(40),
+      factory: true,
+    });
+    assert.ok(!withRuling.includes("factory:review-held"));
+    assert.ok(withRuling.includes("blocking=2 -->"));
   });
 });
