@@ -6881,21 +6881,11 @@ function standsAt(events, i, label) {
  * not hide the spec's evidence. The mark is the one `markEvent` keeps once the label's next add
  * after the state is read, so a put-back gap stands, as it does for the sweep. A state whose mark
  * the read cut (no mark to read, or no label event before it and the read opens on a removal) is
- * the spec's, since dropping a spec's evidence is the worse error; events of one second carry no order.
+ * the spec's, since dropping a spec's evidence is the worse error. The read is taken as the sweep
+ * takes it, a state the read cut included; events of one second carry no order.
  */
 function taskEndedAt(timeline, label) {
-  const read = [...(timeline ?? [])].sort(byTime);
-  const seen = new Set();
-  const earlier = [];
-  read.forEach((e, i) => {
-    if (stateOfLabel(e.label) === null || seen.has(e.label)) return;
-    seen.add(e.label);
-    const addBefore = read.slice(0, i).some((p) => p.label === label && p.kind === "labeled");
-    if (e.kind === "unlabeled" && !addBefore) {
-      earlier.push({ ...e, kind: "labeled", at: new Date(0).toISOString() });
-    }
-  });
-  const events = [...earlier, ...read];
+  const events = [...(timeline ?? [])].sort(byTime);
   if (!markEvent(events, label)) return Number.NEGATIVE_INFINITY;
   const own = new Map();
   let end = Number.NEGATIVE_INFINITY;
