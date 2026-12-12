@@ -56,6 +56,7 @@ jobs:
       pull-requests: read
     outputs:
       pr_number: ${{ steps.target.outputs.pr_number }}
+      refused: ${{ steps.gate.outputs.refused }}
       findings: ${{ steps.findings.outputs.findings }}
       allowed_paths: ${{ steps.plan.outputs.allowed_paths }}
     steps:
@@ -79,6 +80,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
         run: node .github/agent-factory/sweep.mjs review-target --issue "$ISSUE"
+      # The responder's gate refuses a pull request that changes a protected path, and the
+      # reusable cannot say so to this workflow. The same check runs here first, on the files
+      # the pull request changes, so a refusal is known before a sandbox starts and the sweep
+      # can rebuild the task instead of waiting for a round that will never push.
+      - name: Check the pull request against the protected paths
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.target.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" | jq -j '.[] |
+            (if .status == "renamed" then "R100\u0000\(.previous_filename)\u0000\(.filename)"
+             elif .status == "copied" then "C100\u0000\(.previous_filename)\u0000\(.filename)"
+             elif .status == "removed" then "D\u0000\(.filename)"
+             elif .status == "added" then "A\u0000\(.filename)"
+             else "M\u0000\(.filename)" end) + "\u0000"' > "$RUNNER_TEMP/pr-files.diff"
+          if node .github/agent-review-response/review-response.mjs check-protected < "$RUNNER_TEMP/pr-files.diff"; then
+            echo "refused=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "refused=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Read the plan's Allowed paths
         id: plan
         env:
@@ -107,8 +130,30 @@ jobs:
           fi
           echo "findings=$findings" >> "$GITHUB_OUTPUT"
 
+  # A pull request the gate check refused is said on the task's issue, by the engine's identity,
+  # for the round's Claim. The sweep reads it and rebuilds. No agent runs in this job.
+  refuse:
+    needs: target
+    if: ${{ needs.target.outputs.refused == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Leave the refusal on the task's issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          CLAIM: ${{ inputs.claim }}
+          PR: ${{ needs.target.outputs.pr_number }}
+        run: |
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
+            --body "<!-- factory:review-response-refused v=1 claim=$CLAIM -->
+          The round was refused: pull request #$PR changes a protected path, so the responder's gate would not run on it. The task is rebuilt."
+
   respond:
     needs: target
+    if: ${{ needs.target.outputs.refused != 'true' }}
     # What the reusable's jobs request, and GitHub refuses the run if the Caller
     # grants less. Only its publish job holds the writes.
     permissions:

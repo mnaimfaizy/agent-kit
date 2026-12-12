@@ -1,9 +1,11 @@
 """Contract for the Factory's review-respond Stage on the Workflow engine (docs/review-response.md):
 
 - the `factory-review-respond` Caller wraps the Review response reusable with
-  `factory: true` in three jobs (target, respond, settle): the plan's Allowed paths and the
+  `factory: true` in four jobs (target, refuse, respond, settle): the plan's Allowed paths and the
   pull request come from a trusted job of the Caller's, and the reusable's jobs
   are granted no more than they ask for;
+- a pull request that changes a protected path is refused before the reusable starts, and said
+  on the task's issue for the Claim, so the sweep can rebuild the task;
 - the run is named by the Claim nonce, so the engine can cancel it;
 - the reusable shares the pull request's concurrency group with the review, takes
   the Factory only behind inputs that are off by default, checks the round's
@@ -67,7 +69,7 @@ def test_the_callers_take_the_dispatchers_inputs_and_are_named_by_the_claim() ->
         assert doc["permissions"] == {"contents": "read"}, path.name
 
 
-def test_the_callers_wrap_the_reusable_in_three_jobs_with_the_factory_input() -> None:
+def test_the_callers_wrap_the_reusable_in_four_jobs_with_the_factory_input() -> None:
     version = json.loads(CLI_PACKAGE.read_text(encoding="utf-8"))["version"]
     expected = {
         BLUEPRINT: f"mnaimfaizy/agent-kit/.github/workflows/agent-review-response-reusable.yml@v{version}",
@@ -77,7 +79,7 @@ def test_the_callers_wrap_the_reusable_in_three_jobs_with_the_factory_input() ->
     offered = triggers(reusable)["workflow_call"]
     for path, uses in expected.items():
         doc = load(path)
-        assert list(doc["jobs"]) == ["target", "respond", "settle"], path.name
+        assert list(doc["jobs"]) == ["target", "refuse", "respond", "settle"], path.name
         respond = doc["jobs"]["respond"]
         assert respond["uses"] == uses, path.name
         assert respond["needs"] == "target"
@@ -112,10 +114,10 @@ def test_the_target_job_holds_reads_only_and_hands_over_the_plans_paths() -> Non
         target = doc["jobs"]["target"]
         assert "AGENT_KIT_FACTORY_ENABLED == 'true'" in target["if"]
         assert target["permissions"] == {"contents": "read", "issues": "read", "pull-requests": "read"}
-        assert set(target["outputs"]) == {"pr_number", "findings", "allowed_paths"}
+        assert set(target["outputs"]) == {"pr_number", "refused", "findings", "allowed_paths"}
         # No job of the Caller's but the reusable's holds a write.
         for name, job in doc["jobs"].items():
-            if name in ("respond", "settle"):
+            if name in ("refuse", "respond", "settle"):
                 continue
             assert "write" not in job.get("permissions", {}).values(), (path.name, name)
         # The bundle is the default branch's, never the pull request's.
@@ -125,6 +127,49 @@ def test_the_target_job_holds_reads_only_and_hands_over_the_plans_paths() -> Non
         script = " ".join(s.get("run", "") for s in target["steps"])
         assert "sweep.mjs review-target" in script and "sweep.mjs build-plan" in script
         assert "stage review" not in script and "claude" not in script
+
+
+def test_a_pull_request_on_a_protected_path_is_refused_before_the_reusable_and_said_for_the_claim() -> None:
+    for path in (BLUEPRINT, DOGFOOD):
+        doc = load(path)
+        gate = step(doc["jobs"]["target"], "Check the pull request against the protected paths")
+        assert "review-response.mjs check-protected" in gate["run"], path.name
+        # The check reads the default branch's script, with the job token that only reads.
+        assert gate["env"]["GH_TOKEN"] == "${{ github.token }}"
+        refuse = doc["jobs"]["refuse"]
+        assert refuse["needs"] == "target"
+        assert refuse["if"] == "${{ needs.target.outputs.refused == 'true' }}"
+        assert refuse["permissions"] == {"issues": "write"}
+        assert all("uses" not in s for s in refuse["steps"]), "no pull request code is checked out"
+        body = refuse["steps"][0]["run"]
+        assert "<!-- factory:review-response-refused v=1 claim=$CLAIM -->" in body
+        assert refuse["steps"][0]["env"]["CLAIM"] == "${{ inputs.claim }}"
+        # Neither the reusable nor the push runs on a refused pull request.
+        assert doc["jobs"]["respond"]["if"] == "${{ needs.target.outputs.refused != 'true' }}"
+
+
+def test_the_files_the_gate_check_reads_are_the_name_status_the_script_expects() -> None:
+    jq = shutil.which("jq")
+    if jq is None:
+        return
+    for path in (BLUEPRINT, DOGFOOD):
+        gate = step(load(path)["jobs"]["target"], "Check the pull request against the protected paths")
+        filter_text = gate["run"].split("jq -j '", 1)[1].split("' >", 1)[0]
+        for changed, refused in ((["docs/a.md"], False), (["docs/a.md", "CLAUDE.md"], True)):
+            files = json.dumps([{"status": "modified", "filename": name} for name in changed])
+            listed = subprocess.run(
+                [jq, "-j", filter_text], input=files, capture_output=True, text=True, check=True
+            ).stdout
+            node = shutil.which("node")
+            assert node, "node is required"
+            checked = subprocess.run(
+                [node, str(ROOT / ".github" / "agent-review-response" / "review-response.mjs"), "check-protected"],
+                input=listed,
+                capture_output=True,
+                text=True,
+                cwd=ROOT,
+            )
+            assert (checked.returncode != 0) is refused, (path.name, changed, checked.stderr)
 
 
 def test_the_findings_scope_is_all_only_when_the_config_says_all() -> None:
