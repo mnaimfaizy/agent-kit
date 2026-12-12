@@ -48,3 +48,20 @@ test("the Workflow engine starts and cancels the review-respond Stage by its hyp
     );
   }
 });
+
+test("a dispatch the API answers 404 is a missing Caller; any other failure stays a plain error", () => {
+  const dispatch = (stderr) =>
+    createWorkflowEngine({
+      repo: "o/r",
+      ref: () => "main",
+      gh: () => ({ status: 1, stdout: "", stderr }),
+    }).startStage({ issue: 7, stage: "review-respond", attempt: 1, claim: "abc" });
+  assert.throws(() => dispatch("gh: Not Found (HTTP 404)"), {
+    name: "CallerMissingError",
+    file: "factory-review-respond.yml",
+  });
+  assert.throws(
+    () => dispatch("gh: Resource not accessible by integration (HTTP 403)"),
+    (error) => error.name === "Error" && /HTTP 403/.test(error.message),
+  );
+});

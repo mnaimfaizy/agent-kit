@@ -27,6 +27,16 @@ export function isClaimRun(run, claim) {
   return String(run?.display_title ?? "").endsWith(` claim=${claim}`);
 }
 
+/** A dispatch the API answered 404: the Stage's Caller is not in the repository. */
+export class CallerMissingError extends Error {
+  constructor(stage, detail) {
+    super(`dispatching ${callerFile(stage)} failed: ${detail}`);
+    this.name = "CallerMissingError";
+    this.stage = stage;
+    this.file = callerFile(stage);
+  }
+}
+
 /**
  * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, repo: string, ref: () => string, identity?: string }} deps
  */
@@ -51,9 +61,10 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
         `inputs[claim]=${claim}`,
       ]);
       if (result.status !== 0) {
-        throw new Error(
-          `dispatching ${callerFile(stage)} failed: ${String(result.stderr).trim().slice(0, 300)}`,
-        );
+        const detail = String(result.stderr).trim().slice(0, 300);
+        // The sweep rebuilds a failed review whose Caller is missing: it needs to tell that from any other failure.
+        if (/\bHTTP 404\b/.test(detail)) throw new CallerMissingError(stage, detail);
+        throw new Error(`dispatching ${callerFile(stage)} failed: ${detail}`);
       }
     },
     /**

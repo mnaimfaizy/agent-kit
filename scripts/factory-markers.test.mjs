@@ -297,6 +297,8 @@ const MARKERS = {
   "factory:check-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:review-findings": "scripts/factory-sweep-core.test.mjs",
   "factory:review-response": "this file",
+  "factory:review-response-refused": "scripts/factory-sweep-core.test.mjs",
+  "factory:review-respond-caller-missing": "scripts/factory-sweep-shell.test.mjs",
   "factory:ci-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:control": "this file",
   "agent-kit-plan": "this file",

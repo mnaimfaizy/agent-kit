@@ -1040,3 +1040,87 @@ test("a conflict note that could not be posted writes no Run Event and is tried 
   sweepLogged(tracker, fakeEngine(), lines);
   assert.equal(lines.filter((l) => l.startsWith("run-event: ")).length, 1);
 });
+
+test("a Caller missing for the review-respond Stage is noted once, and the task is rebuilt and never dispatched to it again", () => {
+  const HEAD = "a".repeat(40);
+  const NEXT = "b".repeat(40);
+  const claimOf = (stage, attempt, nonce, released = "") =>
+    `<!-- factory:claim v=1 engine=workflow claim=${nonce} stage=${stage} attempt=${attempt} run=9 expires=2026-12-02T12:00:00Z${released ? ` released=${released}` : ""} -->`;
+  const failure = {
+    context: "factory/review",
+    state: "failure",
+    creator: BOT,
+    description: "changes requested",
+  };
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:reviewing"],
+      comments: [{ id: 1, author: BOT, body: claimOf("build", 1, "b7", "done") }],
+      pulls: [
+        { number: 9, state: "OPEN", branch: "factory/7/attempt-1", head: HEAD, ci: "SUCCESS" },
+      ],
+    },
+  ]);
+  tracker.statuses[HEAD] = [failure];
+  const engine = fakeEngine();
+  const missing = Object.assign(
+    new Error("dispatching factory-review-respond.yml failed: HTTP 404"),
+    {
+      name: "CallerMissingError",
+      file: "factory-review-respond.yml",
+    },
+  );
+  const startStage = engine.startStage.bind(engine);
+  engine.startStage = (action) => {
+    if (action.stage === "review-respond") throw missing;
+    startStage(action);
+  };
+  const sweepNow = () =>
+    runSweep({
+      tracker,
+      engine,
+      killSwitch: "true",
+      clock: () => NOW,
+      run: "1001",
+      nonce: (i, a) => `n${i}a${a}`,
+    });
+  const notices = () =>
+    tracker.state
+      .get(7)
+      .comments.filter((c) => c.body.includes("factory:review-respond-caller-missing"));
+
+  // The dispatch finds no Caller: the notice is left, the task waits in review-responding.
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:review-responding"]);
+  assert.equal(notices().length, 1);
+  assert.equal(engine.started.length, 0);
+
+  // The next sweep rebuilds: the round's Claim is stopped, a build Attempt starts.
+  sweepNow();
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:building"]);
+  assert.deepEqual(engine.started.at(-1), {
+    type: "start-stage",
+    issue: 7,
+    stage: "build",
+    attempt: 2,
+    claim: "n7a2",
+  });
+  const round = tracker.state.get(7).comments.find((c) => c.body.includes("stage=review-respond"));
+  assert.equal(parseClaim(round.body).released, "stopped");
+
+  // The rebuilt pull request fails its review too: it is rebuilt again, with no dispatch and no second notice.
+  tracker.state.get(7).labels = ["factory:reviewing"];
+  tracker.state.get(7).comments = tracker.state
+    .get(7)
+    .comments.map((c) =>
+      c.body.includes("claim=n7a2 ") ? { ...c, body: releaseClaimBody(c.body, "done") } : c,
+    );
+  tracker.state.get(7).pulls = [
+    { number: 10, state: "OPEN", branch: "factory/7/attempt-2", head: NEXT, ci: "SUCCESS" },
+  ];
+  tracker.statuses[NEXT] = [failure];
+  sweepNow();
+  assert.equal(notices().length, 1);
+  assert.ok(!engine.started.some((s) => s.stage === "review-respond"));
+});
