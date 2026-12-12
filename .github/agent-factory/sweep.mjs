@@ -10492,7 +10492,7 @@ function reviewResponseNotes(comments, isEngine) {
 }
 
 /** The key of a Stage's row in the factory config's `limits`: `review-respond` is `review_respond`. */
-const limitKeyOf = (stage) => stage.replace("-", "_");
+const limitKeyOf = (stage) => stage.replaceAll("-", "_");
 
 /**
  * How a round's run ended, from the engine's release comment for its Claim: `error` for a run
@@ -13071,17 +13071,19 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         ) {
           continue;
         }
-        const text = `${failureNotes[stage]} ${
-          respondsInChecking
-            ? "A Response round answers it on the same pull request."
-            : "The next build Attempt works on a new head."
-        }`;
+        // The note says nothing of what follows for a review that may yet be answered by a round:
+        // the QA or security Stage can still fail, and then the build reads it.
+        const text =
+          respondsInChecking && stage === "review"
+            ? failureNotes[stage]
+            : `${failureNotes[stage]} The next build Attempt works on a new head.`;
         actions.push({
           type: "comment",
           issue: issue.number,
-          // A review's note opens as `reviewing` writes it, so the next build's brief carries it.
+          // A review's note opens as `reviewing` writes it, so the next build's brief carries it
+          // whichever way the task goes on, and a round ignores it.
           body:
-            stage === "review" && !respondsInChecking
+            stage === "review"
               ? `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->\n${text}\n${marker}`
               : `${marker}\n${text}`,
         });

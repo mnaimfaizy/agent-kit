@@ -964,46 +964,46 @@
       "start": "for (const { stage, attempt } of starts) {",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2686-2701": {
+    "cli/src/factory/sweep/sweep-core.mjs:2688-2703": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failedAttempts >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2766-2777": {
+    "cli/src/factory/sweep/sweep-core.mjs:2768-2779": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The publish job asked a person instead of pushing: the choice is theirs, no Attempt.",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2916-2932": {
+    "cli/src/factory/sweep/sweep-core.mjs:2918-2934": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!noted) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2951-2971": {
+    "cli/src/factory/sweep/sweep-core.mjs:2953-2973": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (answered.status === \"empty\") {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3082-3088": {
+    "cli/src/factory/sweep/sweep-core.mjs:3084-3090": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3100-3110": {
+    "cli/src/factory/sweep/sweep-core.mjs:3102-3112": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failed >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3141-3144": {
+    "cli/src/factory/sweep/sweep-core.mjs:3143-3146": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const attempt = failed + 1;",
       "end": "actions.push({ type: \"claim\", issue: issue.number, claim, body: renderClaimComment(claim) });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3145": {
+    "cli/src/factory/sweep/sweep-core.mjs:3147": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({ type: \"set-state\", issue: issue.number, from: \"queued\", to: \"planning\" });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3146-3153": {
+    "cli/src/factory/sweep/sweep-core.mjs:3148-3155": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "running += 1;"
@@ -1083,7 +1083,7 @@
       "start": "schedule:",
       "end": "- cron: \"*/15 * * * *\""
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2705-2729": {
+    "cli/src/factory/sweep/sweep-core.mjs:2707-2731": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!admit(issue, respondsInChecking ? REVIEW_RESPOND_STAGE : \"build\", { keepHeld: true })) {",
       "end": "});"

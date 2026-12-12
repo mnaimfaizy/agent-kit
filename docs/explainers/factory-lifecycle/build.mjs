@@ -394,7 +394,7 @@ const back = table(
     [
       `↩ ${c("checking")} → ${c("building")}`,
       `${c("factory/qa")} or ${c("factory/security")} failed: a new build Attempt starts.`,
-      c(SC + ":2705-2729"),
+      c(SC + ":2707-2731"),
     ],
     [
       `↩ ${c("ready-to-merge")} → ${c("checking")}`,
@@ -419,17 +419,17 @@ const back = table(
     [
       `✋ ${c("resolving")} → ${c("needs-decision")}`,
       "The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.",
-      c(SC + ":2766-2777"),
+      c(SC + ":2768-2779"),
     ],
     [
       `✋ ${c("queued")} / ${c("reviewing")} / ${c("checking")} → ${c("needs-decision")}`,
       `${c("max_attempts")} failed Attempts.`,
-      `${c(SC + ":3100-3110")}, ${c(SC + ":2121-2135")}, ${c(SC + ":2686-2701")}`,
+      `${c(SC + ":3102-3112")}, ${c(SC + ":2121-2135")}, ${c(SC + ":2688-2703")}`,
     ],
     [
       `✋ ${c("queued")} → ${c("needs-decision")}`,
       `No ${c("ready-for-agent")}, or an empty answer to a Decision Request.`,
-      `${c(SC + ":2916-2932")}, ${c(SC + ":2951-2971")}`,
+      `${c(SC + ":2918-2934")}, ${c(SC + ":2953-2973")}`,
     ],
   ],
 );
@@ -619,7 +619,7 @@ ${back}`,
     "why won't it retry forever?",
     `          <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. ${refs(["GLOSSARY.md (Attempt)"])}</li>
-            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3100-3110", SC + ":2121-2135", SC + ":2686-2701"])}</li>
+            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3102-3112", SC + ":2121-2135", SC + ":2688-2703"])}</li>
             <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1577-1593"])}</li>
             <li>A person's answer starts the Attempt count again. ${refs([SC + ":811-813"])}</li>
             <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":1986-1998"])}</li>

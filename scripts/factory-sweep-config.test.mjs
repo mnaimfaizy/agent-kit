@@ -266,3 +266,9 @@ test("review_respond.findings is blocking when missing, all when set, and an unk
     "review_respond is not an object",
   ]);
 });
+
+test("limitKeyOf turns every hyphen of a Stage name into an underscore", () => {
+  assert.equal(limitKeyOf("review-respond"), "review_respond");
+  assert.equal(limitKeyOf("a-b-c"), "a_b_c");
+  assert.equal(limitKeyOf("plan"), "plan");
+});

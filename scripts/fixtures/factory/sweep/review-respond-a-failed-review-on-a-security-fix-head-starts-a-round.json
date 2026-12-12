@@ -63,7 +63,7 @@
     {
       "type": "comment",
       "issue": 7,
-      "body": "<!-- factory:check-failed v=1 stage=review head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nThe review Stage asked for changes on pull request #9, on the head the security fix pushed. The findings are on the pull request. A Response round answers it on the same pull request."
+      "body": "<!-- factory:review-findings v=1 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nThe review Stage asked for changes on pull request #9, on the head the security fix pushed. The findings are on the pull request.\n<!-- factory:check-failed v=1 stage=review head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
     },
     {
       "type": "claim",
