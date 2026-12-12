@@ -274,6 +274,16 @@ describe("github-app", () => {
     assert.match(text(r), /agent\.yml:review-response/);
   });
 
+  it("names the missing inputs, not the App setup, when the App is set but a job passes none", () => {
+    const { check } = doctor({ ...APP });
+    const r = check("ci-workflow");
+    assert.equal(r.status, "warn", text(r));
+    assert.match(text(r), /passes no app_id and app_private_key, though your GitHub App is set/);
+    assert.match(text(r), /Fix: pass app_id and app_private_key in each job above/);
+    assert.doesNotMatch(text(r), /set up your own GitHub App/);
+    assert.doesNotMatch(text(r), /no GitHub App of your own/);
+  });
+
   it("fails when a job passes one half, so its runs would fail", () => {
     for (const half of [{ inputs: [APP_ID] }, { secrets: [APP_KEY] }]) {
       const { check } = doctor({ ...APP, callers: { "agent.yml": caller(half) } });

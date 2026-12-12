@@ -1,14 +1,14 @@
-// `setup_commands` run in the gVisor sandbox's setup container, which has no
-// Docker: a service goes into the `sandbox_image` and starts in setup instead.
-// A Caller's setup that calls `docker` fails on every run, so doctor warns.
+// A Caller's setup that calls `docker` fails on every run, since the sandbox
+// has none (docs/plan-implement-review.md), so doctor warns before it does.
 
 import { result } from "./result.mjs";
 
 const ID = "setup-docker";
 export const SETUP_DOCKER = "Setup commands call no Docker";
 
-// `docker` or `docker-compose` as a command word, not inside another word or a path.
-const DOCKER = /(?:^|[\s;&|(`])(?:docker|docker-compose)(?=$|[\s;&|)`])/;
+// Command position only, so prose and package names such as
+// `pip install docker` are not taken for a call.
+const DOCKER = /(?:^|[;&|(`])\s*(?:sudo\s+(?:-\S+\s+)*)?docker(?:-compose)?(?=$|[\s;&|)`])/;
 
 /** Whether a script calls docker on a line that is not a comment. */
 export function callsDocker(script) {

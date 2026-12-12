@@ -740,6 +740,9 @@ describe("setup-docker: setup_commands that call docker", () => {
       "set -e; docker run x",
       "sudo docker ps",
       "(docker-compose up)",
+      "npm ci && docker build .",
+      "x=$(docker ps -q)",
+      "  sudo -E docker ps",
     ]) {
       assert.equal(callsDocker(script), true, script);
     }
@@ -749,6 +752,9 @@ describe("setup-docker: setup_commands that call docker", () => {
       "cat dockerfile",
       "./scripts/docker.sh",
       "dockerd-free",
+      "echo skipping docker here",
+      "apt-get install -y docker-compose",
+      "pip install docker",
     ]) {
       assert.equal(callsDocker(script), false, script);
     }

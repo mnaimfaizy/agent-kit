@@ -77,10 +77,18 @@ export function checkCiWorkflow(opts) {
     }
     const value = typeof job.with.ci_workflow === "string" ? job.with.ci_workflow.trim() : "";
     if (!value) {
-      empty.push(
-        `${where}: no GitHub App of your own and an empty ci_workflow, so CI waits for ` +
+      const why = !takes("app_id")
+        ? "the pinned tag's workflow takes no app_id"
+        : appSet
+          ? "this job passes no app_id and app_private_key, though your GitHub App is set"
+          : "no GitHub App of your own";
+      const fix = !takes("app_id") ? "tagNoApp" : appSet ? "passApp" : "setUpApp";
+      empty.push({
+        line:
+          `${where}: ${why}, and ci_workflow is empty, so CI waits for ` +
           '"Approve workflows to run" on the pull request\'s checks.',
-      );
+        fix,
+      });
     } else if (value.includes("${{")) {
       unchecked.push(`${where}: ci_workflow is an expression, which doctor cannot check.`);
     } else {
@@ -88,14 +96,26 @@ export function checkCiWorkflow(opts) {
       if (why) failed.push(`${where}: ${why}`);
     }
   }
-  const details = [...failed, ...empty, ...unchecked, ...notes];
+  const details = [...failed, ...empty.map((item) => item.line), ...unchecked, ...notes];
   const say = (status, summary) => result(ID, TITLE, status, summary, { details });
   if (failed.length) return say("fail", `${failed.length} ci_workflow setting(s) start no CI.`);
   if (empty.length) {
-    details.push(
-      `Fix: set up your own GitHub App (recommended: CI starts on its pushes; set ${APP_VARIABLE} ` +
-        `and ${APP_SECRET}), or name a workflow with a pull_request trigger in ci_workflow.`,
-    );
+    const fixes = new Set(empty.map((item) => item.fix));
+    const workflow = "name a workflow with a pull_request trigger in ci_workflow";
+    if (fixes.has("setUpApp")) {
+      details.push(
+        `Fix: set up your own GitHub App (recommended: CI starts on its pushes; set ${APP_VARIABLE} ` +
+          `and ${APP_SECRET}), or ${workflow}.`,
+      );
+    }
+    if (fixes.has("passApp")) {
+      details.push(
+        `Fix: pass app_id and app_private_key in each job above that passes none, or ${workflow}.`,
+      );
+    }
+    if (fixes.has("tagNoApp")) {
+      details.push(`Fix, where the pinned tag takes no app_id: ${workflow}.`);
+    }
     return say("warn", `CI needs a manual approval for ${empty.length} job(s).`);
   }
   if (unchecked.length) return say("skip", "Some Caller jobs were not checked.");
