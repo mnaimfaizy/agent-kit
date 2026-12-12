@@ -40,6 +40,7 @@ const STATES = [
 function fakeGithub({
   oauthScopes = false,
   repos = ["o/r"],
+  probe = {},
   control = true,
   controlComments = [],
   variable = "true",
@@ -60,7 +61,19 @@ function fakeGithub({
     }
     if (joined.includes("collaborators/dev-user/permission")) return ok("write\n");
     if (args[1]?.startsWith("user/repos"))
-      return ok(JSON.stringify([repos.map((full_name) => ({ full_name }))]));
+      return ok(
+        JSON.stringify([
+          repos.map((r) =>
+            typeof r === "string"
+              ? { full_name: r, permissions: { admin: true, push: true, pull: true } }
+              : r,
+          ),
+        ]),
+      );
+    const varsProbe = joined.match(/repos\/([^/]+\/[^/]+)\/actions\/variables\?per_page=1/);
+    if (varsProbe) {
+      return probe[varsProbe[1]] ?? ok(JSON.stringify({ total_count: 0, variables: [] }));
+    }
     if (joined.includes("issues?state=open")) {
       return ok(
         JSON.stringify([
@@ -304,6 +317,173 @@ test("checkToken's refusal names the permissions from the list it is given", () 
   const extra = checkToken({ gh, repo: "o/r", token: "github_pat_x", permissions: more });
   assert.ok(extra.refused.includes(patPermissionsSummary(more)), extra.refused);
   assert.match(extra.refused, /Widgets/);
+});
+
+test("checkToken accepts a fine-grained token when listed public repos with admin/push probe 403", () => {
+  const denied = (code = 403) => ({
+    status: 1,
+    stdout: "",
+    stderr: `gh: Resource not accessible by personal access token (HTTP ${code})`,
+  });
+  const gh = (args) => {
+    const joined = args.join(" ");
+    if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+    if (args[1]?.startsWith("user/repos")) {
+      return ok(
+        JSON.stringify([
+          [
+            { full_name: "o/r", permissions: { admin: true, push: true, pull: true } },
+            { full_name: "o/public-one", permissions: { admin: true, push: true, pull: true } },
+            { full_name: "o/public-two", permissions: { admin: false, push: true, pull: true } },
+          ],
+        ]),
+      );
+    }
+    if (joined === "api repos/o/r/actions/variables?per_page=1") {
+      return ok(JSON.stringify({ total_count: 0, variables: [] }));
+    }
+    if (joined === "api repos/o/public-one/actions/variables?per_page=1") return denied(403);
+    if (joined === "api repos/o/public-two/actions/variables?per_page=1") return denied(404);
+    throw new Error(`unexpected gh call: ${joined}`);
+  };
+  const checked = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
+  assert.deepEqual(checked, { login: "me" });
+});
+
+test("checkToken refuses when another push-capable repo probes 200, counting only reached repos and never probing push: false", () => {
+  const probed = [];
+  const gh = (args) => {
+    const joined = args.join(" ");
+    if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+    if (args[1]?.startsWith("user/repos")) {
+      return ok(
+        JSON.stringify([
+          [
+            { full_name: "o/r", permissions: { admin: true, push: true, pull: true } },
+            { full_name: "o/readonly", permissions: { admin: false, push: false, pull: true } },
+            {
+              full_name: "o/public-unselected",
+              permissions: { admin: true, push: true, pull: true },
+            },
+            { full_name: "o/other", permissions: { admin: false, push: true, pull: true } },
+          ],
+        ]),
+      );
+    }
+    if (joined.includes("/actions/variables?per_page=1")) {
+      probed.push(args[1]);
+      if (args[1].startsWith("repos/o/public-unselected/")) {
+        return { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
+      }
+      if (args[1].startsWith("repos/o/readonly/")) {
+        throw new Error("push: false repo must never be probed");
+      }
+      return ok(JSON.stringify({ total_count: 0, variables: [] }));
+    }
+    throw new Error(`unexpected gh call: ${joined}`);
+  };
+  const checked = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
+  assert.match(
+    checked.refused,
+    /^the token reaches 2 repositories \(also o\/other\), not only o\/r:/,
+  );
+  assert.doesNotMatch(checked.refused, /public-unselected|readonly/);
+  assert.deepEqual(probed, [
+    "repos/o/r/actions/variables?per_page=1",
+    "repos/o/public-unselected/actions/variables?per_page=1",
+    "repos/o/other/actions/variables?per_page=1",
+  ]);
+});
+
+test("checkToken lets indeterminate probe errors through with a notice naming the repository", () => {
+  for (const errResp of [
+    { status: 1, stdout: "", stderr: "gh: Bad Gateway (HTTP 502)" },
+    { status: 1, stdout: "", stderr: "gh: API rate limit exceeded (HTTP 403)" },
+    { status: 1, stdout: "", stderr: "gh: Too Many Requests (HTTP 429)" },
+    { status: null, stdout: "", stderr: "dial tcp: connection refused" },
+  ]) {
+    const gh = (args) => {
+      const joined = args.join(" ");
+      if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+      if (args[1]?.startsWith("user/repos")) {
+        return ok(
+          JSON.stringify([
+            [
+              { full_name: "o/r", permissions: { admin: true, push: true, pull: true } },
+              { full_name: "o/flaky", permissions: { admin: true, push: true, pull: true } },
+            ],
+          ]),
+        );
+      }
+      if (args[1] === "repos/o/r/actions/variables?per_page=1") {
+        return ok(JSON.stringify({ total_count: 0, variables: [] }));
+      }
+      if (args[1] === "repos/o/flaky/actions/variables?per_page=1") return errResp;
+      throw new Error(`unexpected gh call: ${joined}`);
+    };
+    const checked = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
+    assert.equal(checked.login, "me");
+    assert.equal(checked.refused, undefined);
+    assert.match(checked.notice, /o\/flaky/);
+    assert.match(checked.notice, /make sure it names o\/r alone/);
+  }
+});
+
+test("checkToken yields a notice when target probe answers 403 or 404, and refuses when target is missing from listing", () => {
+  for (const code of [403, 404]) {
+    const probed = [];
+    const gh = (args) => {
+      const joined = args.join(" ");
+      if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+      if (args[1]?.startsWith("user/repos")) {
+        return ok(
+          JSON.stringify([
+            [
+              { full_name: "o/r", permissions: { admin: true, push: true, pull: true } },
+              { full_name: "o/other", permissions: { admin: true, push: true, pull: true } },
+            ],
+          ]),
+        );
+      }
+      if (joined.includes("/actions/variables?per_page=1")) {
+        probed.push(args[1]);
+        return { status: 1, stdout: "", stderr: `gh: denied (HTTP ${code})` };
+      }
+      throw new Error(`unexpected gh call: ${joined}`);
+    };
+    const checked = checkToken({ gh, repo: "o/r", token: "github_pat_x" });
+    assert.equal(checked.login, "me");
+    assert.equal(checked.refused, undefined);
+    assert.match(checked.notice, /o\/r/);
+    assert.match(checked.notice, /make sure it names o\/r alone/);
+    // When target lacks Variables read, other candidates are not probed.
+    assert.deepEqual(probed, ["repos/o/r/actions/variables?per_page=1"]);
+  }
+  const missingGh = (args) => {
+    const joined = args.join(" ");
+    if (joined === "api -i user") return ok('HTTP/2 200\r\n\r\n{"login":"me"}');
+    if (args[1]?.startsWith("user/repos")) {
+      return ok(
+        JSON.stringify([
+          [{ full_name: "o/other", permissions: { admin: false, push: false, pull: true } }],
+        ]),
+      );
+    }
+    return { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
+  };
+  const missing = checkToken({ gh: missingGh, repo: "o/r", token: "github_pat_x" });
+  assert.match(missing.refused, /^the token does not reach o\/r:/);
+});
+
+test("factory run accepts a fine-grained token whose listed public repos probe 403", async () => {
+  const { out, code } = await runCli(["factory", "run", "--once", "--repo", "o/r"], {
+    github: fakeGithub({
+      repos: ["o/r", "o/public"],
+      probe: { "o/public": { status: 1, stdout: "", stderr: "gh: forbidden (HTTP 403)" } },
+    }),
+  });
+  assert.equal(code, 0);
+  assert.doesNotMatch(out, /notice:.*reach/);
 });
 
 test("a live Engine lease refuses a second engine and names the host that holds it", async () => {
