@@ -61,7 +61,7 @@ It is empty for every other outcome, including every failure after the Launcher 
 
 The task keeps its state label (`factory:reviewing`, `factory:checking`). The next sweep finds the label on and no live Claim, and does nothing more. A refusal check from any identity but the engine's is ignored, as if it were not there. An `error` check with the generic description keeps today's [retry rule](attempts.md).
 
-### A Stage with no Stage check refused before it starts
+### A plan or build Stage refused before it starts
 
 A Stage with no Stage check (plan, build, review-respond and resolve) is paused the same way, from its running state, so the refusal travels in the engine's own **release comment** instead (decided in dr16: the human chose this over a new check). The Caller's `release` job passes the reusable's `refused` output to `stage-release` (`--refused`). When it is a value of the closed list, the release comment gets one more anchored line, `Refused: <value>`, and says `tokens=0` (the Launcher never ran, so nothing is charged against the [Daily cap](budget.md); a refused review or security Stage's release carries both too, with the sweep still reading its Stage check). A value outside the list is dropped; older readers read only the marker line and ignore the new one, and a newer reader of an older comment finds no such line, so the two parse each other's comments.
 
