@@ -2,6 +2,7 @@
 // the same Kit-owned trusted steps as the Workflow engine's Callers, in this process,
 // with the PAT; `docs/factory/engine.md` lists each Stage's steps.
 
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 
@@ -611,7 +612,7 @@ function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
       if (!posted) say(`the review suggestions could not be posted; the patch is ${patch}`);
       return false;
     }
-    if (!new RegExp(`^factory/${ctx.issue}/attempt-[0-9]+$`).test(branch ?? "")) {
+    if (!isAttemptBranch(branch, ctx.issue)) {
       say("the pull request's branch is not a build Attempt's: the fix is not pushed");
       return false;
     }

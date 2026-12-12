@@ -22,10 +22,12 @@ import { fixPassMarker } from "./publish.mjs";
 export { fixPassMarker };
 
 /** The Kit-owned files the audit brief reads from the default branch (all under Kit-owned paths). */
-export const AUDIT_SKILL = ".agents/skills/security-audit/SKILL.md";
-export const AUDIT_REPORT_FORMAT = ".agents/skills/security-audit/report-format.md";
-export const AUDIT_PROMPT = ".github/security-audit/prompt.md";
-export const AUDIT_TRUSTED_READS = Object.freeze([AUDIT_SKILL, AUDIT_REPORT_FORMAT, AUDIT_PROMPT]);
+export {
+  AUDIT_PROMPT,
+  AUDIT_REPORT_FORMAT,
+  AUDIT_SKILL,
+  AUDIT_TRUSTED_READS,
+} from "./audit-paths.mjs";
 
 /** The Consumer's Threat pack, read from the default branch too (the Factory Caller's paths). */
 export { FINDINGS_LEDGER, THREAT_MODEL } from "./threat-pack.mjs";
