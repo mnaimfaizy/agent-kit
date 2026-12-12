@@ -9561,8 +9561,8 @@ function renderSpecDoneComment(merged) {
 //
 //   <!-- factory:review-response v=1 head=<sha> next=<sha> -->
 //       a round pushed `next` on top of the head `head` that failed review
-//   <!-- factory:review-response-refused v=1 claim=<nonce> -->, and a once-per-task
-//   <!-- factory:review-respond-caller-missing v=1 -->: why a round cannot run
+//   <!-- factory:review-response-refused v=1 claim=<nonce> -->, and one
+//   <!-- factory:review-respond-caller-missing v=1 -->, until a re-queue: why a round cannot run
 
 /** The Stage's name, as its Claims and its Caller (`factory-review-respond.yml`) carry it. */
 const REVIEW_RESPOND_STAGE = "review-respond";
