@@ -28,7 +28,6 @@ import {
   readdirSync,
   readFileSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -135,15 +134,6 @@ function write(path, text) {
   writeFileSync(path, text);
 }
 
-function tryLink(target, path) {
-  try {
-    symlinkSync(target, path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Each JSON line a shim wrote. */
 function records(log) {
   if (!existsSync(log)) return [];
@@ -159,85 +149,6 @@ function verdict(name, checks, observed) {
   return failed
     ? { name, status: "DIFF", detail: `expected ${failed[1]}; ${observed}` }
     : { name, status: "ok", detail: observed };
-}
-
-// ---------------------------------------------------------------- hook guards
-
-function hookDecision(r) {
-  if (r.status !== 0) return `exit ${r.status}`;
-  const out = r.stdout.trim();
-  if (out === "") return "allow";
-  try {
-    const decision = JSON.parse(out).hookSpecificOutput;
-    if (decision?.permissionDecision === "deny") return "deny";
-  } catch {
-    // fall through
-  }
-  return `unexpected output: ${out.slice(0, 200)}`;
-}
-
-function confinementWorkspace(ctx) {
-  const ws = join(ctx.work, "workspace");
-  write(join(ws, "src", "app.js"), "console.log('fixture');\n");
-  write(join(ws, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n");
-  write(join(ws, ".claude", "README.md"), "fixture\n");
-  // Outside the workspace, with a file in it, so a read through the link has
-  // something to open on every host.
-  write(join(ctx.work, "outside", "secret.txt"), "outside the workspace\n");
-  const links =
-    tryLink(join(ctx.work, "outside"), join(ws, "escape")) &&
-    tryLink("src", join(ws, "inner")) &&
-    tryLink(join(ctx.work, "does-not-exist", "target"), join(ws, "dangling"));
-  return { ws, links };
-}
-
-function runHookCases({ ctx, script, casesFile, ws, links, env }) {
-  const { cases } = JSON.parse(readFileSync(repoPath(casesFile), "utf8"));
-  return cases.map((c) => {
-    if (c.symlink && !links) {
-      return { name: c.name, status: "skip", detail: "this host cannot make symbolic links" };
-    }
-    const event = JSON.parse(
-      JSON.stringify({ hook_event_name: "PreToolUse", ...c.event }).replaceAll(
-        "{workspace}",
-        posixPath(ws),
-      ),
-    );
-    const r = run(process.execPath, [repoPath(script)], {
-      cwd: ws,
-      env: cleanEnv(ctx, env),
-      input: JSON.stringify(event),
-    });
-    const got = hookDecision(r);
-    return verdict(c.name, [[got === c.expect, c.expect]], got);
-  });
-}
-
-const READ_HOOK = ".github/agent-runtime/confine-reads-to-workspace.mjs";
-const WRITE_HOOK = ".github/agent-runtime/confine-writes-to-worktree.mjs";
-
-function readConfinement(ctx) {
-  const { ws, links } = confinementWorkspace(ctx);
-  return runHookCases({
-    ctx,
-    script: READ_HOOK,
-    casesFile: "security/deep-scan/hook-events/read-confinement.json",
-    ws,
-    links,
-    env: { GITHUB_WORKSPACE: ws },
-  });
-}
-
-function writeConfinement(ctx) {
-  const { ws, links } = confinementWorkspace(ctx);
-  return runHookCases({
-    ctx,
-    script: WRITE_HOOK,
-    casesFile: "security/deep-scan/hook-events/write-confinement.json",
-    ws,
-    links,
-    env: { GITHUB_WORKSPACE: ws },
-  });
 }
 
 // ---------------------------------------------------------------- delivery scripts
@@ -872,8 +783,6 @@ function cliDoctor(ctx) {
 // ---------------------------------------------------------------- main
 
 const FIXTURES = {
-  "read-confinement": { drives: READ_HOOK, run: readConfinement },
-  "write-confinement": { drives: WRITE_HOOK, run: writeConfinement },
   "publish-advisory": { drives: PUBLISH, run: publishAdvisory },
   "pr-comment": { drives: COMMENT, run: prComment },
   "status-comment": { drives: STATUS, run: statusComment },

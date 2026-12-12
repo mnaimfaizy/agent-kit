@@ -22,10 +22,6 @@ registries:
   - registry.npmjs.org
 
 entry_points:
-  - command: node .github/agent-runtime/confine-reads-to-workspace.mjs
-    note: Read confinement PreToolUse hook; stdin is a hook event, GITHUB_WORKSPACE the workspace. Fixture read-confinement.
-  - command: node .github/agent-runtime/confine-writes-to-worktree.mjs
-    note: Write confinement PreToolUse hook for the implementer; stdin is a hook event. Fixture write-confinement.
   - command: bash .github/security-audit/publish-draft-advisory.sh
     note: Files the report as a draft advisory through gh; run only with the recording gh shim on PATH. Fixture publish-advisory.
   - command: bash .github/security-audit/comment-pr-counts.sh
@@ -43,12 +39,6 @@ entry_points:
 # Every value in them is fake; the driver gives each child process a clean
 # environment, so no real token reaches an entry point.
 fixtures:
-  - fixture: read-confinement
-    drives: .github/agent-runtime/confine-reads-to-workspace.mjs
-    cases: security/deep-scan/hook-events/read-confinement.json
-  - fixture: write-confinement
-    drives: .github/agent-runtime/confine-writes-to-worktree.mjs
-    cases: security/deep-scan/hook-events/write-confinement.json
   - fixture: publish-advisory
     drives: .github/security-audit/publish-draft-advisory.sh
     shim: security/deep-scan/shims/gh

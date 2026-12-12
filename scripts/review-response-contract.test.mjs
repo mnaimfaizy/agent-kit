@@ -344,7 +344,7 @@ describe("Review responder protected paths", () => {
       ".agents/skills/commit/SKILL.md",
       "sub/.agents/skills/x/SKILL.md",
       ".husky/pre-commit",
-      ".github/agent-runtime/confine-reads-to-workspace.mjs",
+      ".github/agent-runtime/review-threads.mjs",
     ]) {
       assert.ok(isProtectedPath(path), `${path} must be refused`);
     }
