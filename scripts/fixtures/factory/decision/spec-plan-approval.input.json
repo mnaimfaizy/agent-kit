@@ -1,0 +1,30 @@
+{
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Splits the spec.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none",
+    "test_plan": [],
+    "split": [
+      {
+        "title": "Add the parser",
+        "summary": "Parse the file.\n\n## Acceptance criteria\n\n- [ ] A file parses",
+        "allowed_paths": ["cli/src/parse/**"],
+        "blocked_by": []
+      },
+      {
+        "title": "Wire the command",
+        "summary": "Call the parser.\n\n## Acceptance criteria\n\n- [ ] The command calls it",
+        "allowed_paths": ["cli/src/command.mjs"],
+        "blocked_by": ["Add the parser"]
+      }
+    ]
+  },
+  "planNumber": 1,
+  "planApproval": "none",
+  "criteria": [],
+  "specPlan": true,
+  "attempt": 1
+}

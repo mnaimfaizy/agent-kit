@@ -1,0 +1,41 @@
+{
+  "note": "The parent of a marked issue with sub-issues could not be read: it may be nested, so it is not entered this sweep.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 501,
+        "title": "Sub 501",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "parent": 500,
+        "comments": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "subIssueCount": 2
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "error": "HTTP 502"
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 501,
+      "code": "spec-parent-unreadable",
+      "message": "Its parent #500 could not be read (HTTP 502), so the Factory cannot tell whether it is a sub-issue of a spec: left as it is this sweep."
+    }
+  ]
+}

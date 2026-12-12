@@ -63,6 +63,11 @@ export function untrustedText(text, cap) {
   return clean.length > cap ? `${clean.slice(0, cap - 1).trimEnd()}${ELLIPSIS}` : clean;
 }
 
+/** The fewest sub-issues a Spec plan proposes. */
+export const SPEC_SPLIT_MIN = 2;
+
+const ACCEPTANCE_HEADING = /^#{1,6}[ \t]+acceptance criteria[ \t]*$/im;
+
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** Normal form of a criterion's text, so a copied checkbox line still matches. */
@@ -155,9 +160,11 @@ function checkPath(raw, path, r) {
  * @param {{ criteria?: string[], trusted?: boolean }} [options] `criteria`: the issue's acceptance
  *   criteria, each needing a test plan entry. `trusted`: the header is one the trusted step
  *   published, which may also carry the two keys only it adds (`risk_raised_by`, `superseded_by`).
+ *   `specPlan`: the plan is a Spec plan, which must split and so carries a `split` of at least two
+ *   entries, each with an `## Acceptance criteria` section in its summary.
  * @returns {{ ok: true, header: object } | { ok: false, errors: string[] }}
  */
-export function checkPlanHeader(value, { criteria = [], trusted = false } = {}) {
+export function checkPlanHeader(value, { criteria = [], trusted = false, specPlan = false } = {}) {
   const errors = [];
   if (!isObject(value)) return { ok: false, errors: ["header: must be an object"] };
   const r = reader(errors);
@@ -252,6 +259,21 @@ export function checkPlanHeader(value, { criteria = [], trusted = false } = {}) 
       }
     });
     header.split = split;
+    if (specPlan) {
+      if (split.length < SPEC_SPLIT_MIN) {
+        r.fail("split", `must hold at least ${SPEC_SPLIT_MIN} entries in a Spec plan`);
+      }
+      split.forEach((s, i) => {
+        if (!ACCEPTANCE_HEADING.test(s.summary ?? "")) {
+          r.fail(
+            `split[${i}].summary`,
+            "must hold an `## Acceptance criteria` section in a Spec plan",
+          );
+        }
+      });
+    }
+  } else if (specPlan) {
+    r.fail("split", "is missing: a Spec plan must split the issue and never build it");
   }
 
   if (trusted && "risk_raised_by" in h) {

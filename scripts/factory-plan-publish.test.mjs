@@ -42,6 +42,12 @@ function fakeGithub({
   labels = [],
   comments = [],
   rules = BLUEPRINT,
+  issueFields = {},
+  events = labels.map((name) => ({
+    event: "labeled",
+    label: { name },
+    created_at: "2026-12-01T00:00:00Z",
+  })),
 } = {}) {
   const state = { comments: [...comments], writes: [], nextId: 1000 };
   const gh = (args, input) => {
@@ -86,10 +92,12 @@ function fakeGithub({
     if (joined.endsWith("--jq .default_branch")) return { status: 0, stdout: "main\n", stderr: "" };
     if (joined.includes("/comments"))
       return { status: 0, stdout: JSON.stringify([state.comments]), stderr: "" };
+    if (joined.includes("/issues/7/events"))
+      return { status: 0, stdout: JSON.stringify([events]), stderr: "" };
     if (joined.includes("/issues/7"))
       return {
         status: 0,
-        stdout: JSON.stringify({ body, labels: labels.map((name) => ({ name })) }),
+        stdout: JSON.stringify({ body, labels: labels.map((name) => ({ name })), ...issueFields }),
         stderr: "",
       };
     return { status: 1, stdout: "", stderr: `unexpected gh ${joined}` };
@@ -365,4 +373,145 @@ test("a very long plan is published cut to fit one comment", () => {
   const out = run(github, { result: resultOf(HEADER, `## Agent plan\n\n${"x\n".repeat(30_000)}`) });
   assert.equal(out.outcome, "published");
   assert.ok(posted(github)[0].body.length <= 65_536);
+});
+
+const SPEC_PLAN = {
+  ...HEADER,
+  test_plan: [],
+  split: [
+    {
+      title: "One",
+      summary: "First.\n\n## Acceptance criteria\n\n- [ ] It works",
+      allowed_paths: ["a/**"],
+      blocked_by: [],
+    },
+    {
+      title: "Two",
+      summary: "Second.\n\n## Acceptance criteria\n\n- [ ] It works",
+      allowed_paths: ["b/**"],
+      blocked_by: ["One"],
+    },
+  ],
+};
+const specIssue = (over = {}) => ({
+  labels: ["factory:spec"],
+  body: "A long spec with no checklist.",
+  issueFields: { sub_issues_summary: { total: 0 }, parent_issue_url: null, ...over },
+});
+
+test("a marked issue with no sub-issues and no parent is a Spec plan: it needs a split, and no test plan for the spec's criteria", () => {
+  const github = fakeGithub(specIssue({}));
+  assert.deepEqual(run(github, { result: resultOf(SPEC_PLAN) }), { outcome: "published", n: 1 });
+
+  const bad = fakeGithub(specIssue({}));
+  const failed = run(bad, { result: resultOf(HEADER) });
+  assert.equal(failed.outcome, "failed");
+  assert.ok(
+    failed.reasons.some((r) => r.includes("a Spec plan must split")),
+    failed.reasons.join(),
+  );
+
+  const ticked = fakeGithub({
+    ...specIssue({}),
+    body: "## Acceptance criteria\n- [ ] The spec itself\n",
+  });
+  assert.equal(run(ticked, { result: resultOf(SPEC_PLAN) }).outcome, "published");
+});
+
+test("a marked issue that has sub-issues or a parent is no Spec plan", () => {
+  for (const over of [
+    { sub_issues_summary: { total: 3 } },
+    { parent_issue_url: "https://api.github.com/repos/o/r/issues/1" },
+  ]) {
+    const github = fakeGithub({
+      ...specIssue(over),
+      body: "## Acceptance criteria\n- [ ] The page exists\n",
+    });
+    assert.equal(run(github).outcome, "published", JSON.stringify(over));
+  }
+});
+
+test("a task labelled as a spec after it had a state is no Spec plan, as the sweep leaves it running", () => {
+  const github = fakeGithub({
+    ...specIssue({}),
+    labels: ["factory:spec", "factory:planning"],
+    body: "## Acceptance criteria\n- [ ] The page exists\n",
+    events: [
+      { event: "labeled", label: { name: "factory:queued" }, created_at: "2026-12-01T00:00:00Z" },
+      { event: "labeled", label: { name: "factory:spec" }, created_at: "2026-12-02T00:00:00Z" },
+      { event: "labeled", label: { name: "factory:planning" }, created_at: "2026-12-02T01:00:00Z" },
+    ],
+  });
+  assert.equal(run(github).outcome, "published", "it is planned and checked as a task");
+});
+
+test("the engine's own re-add of factory:spec after a revert leaves a Spec plan a Spec plan", () => {
+  const event = (name, at, actor, kind = "labeled") => ({
+    event: kind,
+    label: { name },
+    created_at: at,
+    actor: { login: actor },
+  });
+  const github = fakeGithub({
+    ...specIssue({}),
+    labels: ["factory:spec", "factory:planning"],
+    events: [
+      event("factory:spec", "2026-12-02T00:00:00Z", "alice"),
+      event("factory:planning", "2026-12-02T01:00:00Z", "github-actions[bot]"),
+      event("factory:spec", "2026-12-02T02:00:00Z", "bob", "unlabeled"),
+      event("factory:spec", "2026-12-02T03:00:00Z", "github-actions[bot]"),
+    ],
+  });
+  const failed = run(github, { result: resultOf(HEADER) });
+  assert.equal(failed.outcome, "failed");
+  assert.ok(failed.reasons.some((r) => r.includes("a Spec plan must split")));
+});
+
+test("an issue opened with a state and factory:spec in the same second is no Spec plan", () => {
+  const at = "2026-12-02T00:00:00Z";
+  const github = fakeGithub({
+    ...specIssue({}),
+    labels: ["factory:spec", "factory:queued"],
+    body: "## Acceptance criteria\n- [ ] The page exists\n",
+    events: [
+      { event: "labeled", label: { name: "factory:spec" }, created_at: at },
+      { event: "labeled", label: { name: "factory:queued" }, created_at: at },
+    ],
+  });
+  assert.equal(run(github).outcome, "published");
+});
+
+test("publish reads the last 100 label events, as the sweep and the briefs do", () => {
+  const noise = Array.from({ length: 100 }, (_, i) => ({
+    event: i % 2 ? "unlabeled" : "labeled",
+    label: { name: "bug" },
+    created_at: `2026-12-03T00:${String(i % 60).padStart(2, "0")}:00Z`,
+  }));
+  const github = fakeGithub({
+    ...specIssue({}),
+    body: "## Acceptance criteria\n- [ ] The page exists\n",
+    events: [
+      { event: "labeled", label: { name: "factory:spec" }, created_at: "2026-12-01T00:00:00Z" },
+      ...noise,
+    ],
+  });
+  // The add fell out of the window: a task, as the sweep and the brief see it.
+  assert.equal(run(github).outcome, "published");
+});
+
+test("a marked issue whose label events were not read fails the Attempt instead of passing as a task", () => {
+  const github = fakeGithub({ ...specIssue({}), events: [] });
+  const failed = run(github, { result: resultOf(SPEC_PLAN) });
+  assert.equal(failed.outcome, "failed");
+  assert.ok(failed.reasons.some((r) => r.includes("could not be read")));
+});
+
+test("a marked issue whose sub-issues were not read fails the Attempt instead of passing as a task", () => {
+  const github = fakeGithub({
+    labels: ["factory:spec"],
+    issueFields: { parent_issue_url: null },
+  });
+  const failed = run(github);
+  assert.equal(failed.outcome, "failed");
+  assert.ok(failed.reasons.some((r) => r.includes("could not be read")));
 });

@@ -1,0 +1,74 @@
+{
+  "note": "The engine's list is on the parent: 505, added since, and 501, withdrawn since, are not queued.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=501,503 -->\nThe list.",
+            "createdAt": "2026-12-02T09:05:00Z"
+          }
+        ],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [],
+        "children": [
+          {
+            "number": 501,
+            "state": "OPEN",
+            "labels": ["ready-for-agent"],
+            "merged": false
+          },
+          {
+            "number": 502,
+            "state": "OPEN",
+            "labels": ["factory:building"],
+            "merged": false
+          },
+          {
+            "number": 503,
+            "state": "OPEN",
+            "labels": [],
+            "merged": false
+          },
+          {
+            "number": 504,
+            "state": "CLOSED",
+            "labels": [],
+            "merged": false
+          },
+          {
+            "number": 505,
+            "state": "OPEN",
+            "labels": [],
+            "merged": false
+          }
+        ]
+      }
+    }
+  },
+  "expect": []
+}

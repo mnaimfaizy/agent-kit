@@ -1,18 +1,18 @@
 // The Factory dashboard's model, pure: what the tracker read says, as plain data the page renders.
-// Keyed by repository, so a later version can hold several (one in v1). Each panel is one key
-// under `panels`: `running`, `budget`, `feed` and `analytics`; another panel adds its own beside
-// them and touches nothing here.
-//
-// What is running now comes from `liveClaimsOf()` (the sweep's own predicate), the Engine lease
-// and the Kill switch; the Daily cap from `budgetOf()` and `admissionOf()`; the feed from
-// `feedOf()`; the analytics are `factory report`'s. Nothing here reads a clock, the Sink or the
-// network.
+// Keyed by repository, so a later version can hold several. Each panel is one key under `panels`
+// (`running`, `budget`, `feed`, `specs`, `analytics`); another panel adds its own and touches
+// nothing here. Running comes from `liveClaimsOf()`, the Engine lease and the Kill switch; the Daily
+// cap from `budgetOf()` and `admissionOf()`; the feed from `feedOf()`; the specs from the open spec
+// parents and the sub-issues the shell read; the analytics are `factory report`'s. Nothing here
+// reads a clock, the Sink or the network.
 
 import { standingLease } from "../engine/lease.mjs";
 import { feedOf } from "../sweep/feed.mjs";
 import { liveClaimsOf } from "../sweep/sweep-core.mjs";
+import { bare } from "../report/facts.mjs";
 import { runOfClaim } from "./actions-run.mjs";
 import { budgetPanelOf } from "./budget-panel.mjs";
+import { specParentsOf, specsPanelOf } from "./specs-panel.mjs";
 
 export const DASHBOARD_SCHEMA = "factory-dashboard/1";
 export const WORKFLOW = "workflow";
@@ -26,6 +26,7 @@ export const ORCHESTRATE = "orchestrate";
  *   runs?: Record<string, object[] | { error: string }>,
  *   analytics?: object,
  *   spend?: { comments: object[] } | { error: string },
+ *   specs?: Record<number, { children: object[] } | { error: string }>,
  *   warnings?: string[],
  * }} read
  * @param {{ repo: string, now: number }} options
@@ -83,6 +84,17 @@ export function dashboardOf(read, { repo, now }) {
               now,
             }),
           },
+          // Only a read that asked for the specs has this panel, as with the analytics.
+          ...(read.specs
+            ? {
+                specs: specsPanelOf({
+                  parents: specParentsOf(tracker.issues, (login) =>
+                    Object.values(read.identities).some((id) => id && bare(id) === bare(login)),
+                  ),
+                  read: read.specs,
+                }),
+              }
+            : {}),
           ...(read.analytics ? { analytics: read.analytics } : {}),
           running: {
             claims: withRun,

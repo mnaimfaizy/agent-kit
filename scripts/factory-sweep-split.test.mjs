@@ -1,6 +1,7 @@
-// A plan's split (#508, docs/factory/split.md): the markers, the shell's writes over a fake tracker
-// (never a real `gh`), the repeated sweep that makes no child twice, and the close-out. The core's own
-// behaviour is held by the `split-*` fixtures in scripts/fixtures/factory/sweep/.
+// A plan's split (docs/factory/split.md) and entering a spec that has sub-issues: the
+// markers, the shell's writes over a fake tracker (never a real `gh`), the repeated sweep that makes
+// or queues nothing twice, and the close-out. The core's own behaviour is held by the `split-*` and
+// `spec-*` fixtures in scripts/fixtures/factory/sweep/.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -15,6 +16,7 @@ import {
   renderCloseComment,
   renderSplitComment,
 } from "../cli/src/factory/sweep/split.mjs";
+import { parseSpecEntered } from "../cli/src/factory/sweep/spec.mjs";
 import { createGithubTracker } from "../cli/src/factory/tracker/github.mjs";
 
 const BOT = "github-actions[bot]";
@@ -119,7 +121,7 @@ test("the parent's list reads back as the numbers of its children", () => {
 
 // A fake tracker over an in-memory repository, for the shell: what a sweep reads is what the earlier
 // sweeps wrote, so a repeated sweep can be run against it.
-function fakeTracker({ failCreateAt } = {}) {
+function fakeTracker({ failCreateAt, failQueueOf } = {}) {
   const issues = new Map();
   const edges = [];
   const attached = [];
@@ -127,6 +129,8 @@ function fakeTracker({ failCreateAt } = {}) {
   let nextComment = 100;
   let nextNumber = 10;
   let created = 0;
+  let queueFailures = 1;
+  const parentOf = (n) => attached.find(([, c]) => c === n)?.[0];
   const add = (n, o) =>
     issues.set(n, { number: n, title: `Issue ${n}`, labels: [], comments: [], ...o });
   const comment = (n, author, body) => {
@@ -143,7 +147,13 @@ function fakeTracker({ failCreateAt } = {}) {
       return {
         issues: [...issues.values()]
           .filter((i) => !i.closed && i.labels.some((l) => l.startsWith("factory:")))
-          .map((i) => ({ ...i, comments: i.comments.map((c) => ({ ...c })) })),
+          .map((i) => ({
+            ...i,
+            labels: [...i.labels],
+            comments: i.comments.map((c) => ({ ...c })),
+            subIssueCount: attached.filter(([p]) => p === i.number).length,
+            ...(parentOf(i.number) === undefined ? {} : { parent: parentOf(i.number) }),
+          })),
         truncated: [],
       };
     },
@@ -171,6 +181,11 @@ function fakeTracker({ failCreateAt } = {}) {
       for (const i of issues.values())
         for (const c of i.comments) if (c.id === id) c.body = releaseClaimBody(c.body, reason);
     },
+    revertLabels(n, { add = [], remove = [] }) {
+      if (n === failQueueOf && queueFailures-- > 0) throw new Error("HTTP 502");
+      const i = issues.get(n);
+      i.labels = i.labels.filter((l) => !remove.includes(l)).concat(add);
+    },
     removeLabel(n, label) {
       const i = issues.get(n);
       i.labels = i.labels.filter((l) => l !== label);
@@ -189,10 +204,12 @@ function fakeTracker({ failCreateAt } = {}) {
       return {
         number: n,
         state: issues.get(n).closed ? "CLOSED" : "OPEN",
+        labels: [...issues.get(n).labels],
         comments: issues.get(n).comments,
         children: kids.map((k) => ({
           number: k.number,
           state: k.closed ? "CLOSED" : "OPEN",
+          labels: [...k.labels],
           merged: Boolean(k.closed) && k.labels.includes("factory:merged"),
         })),
       };
@@ -228,6 +245,36 @@ function parentPlanning(tracker) {
     renderPlanComment({ n: 1, claim: "c7", header: header(SPLIT), prose: "Do it." }),
   );
 }
+
+test("a hand-written sub-issue whose plan splits is held to one level, its unlabelled parent read for it", () => {
+  const tracker = fakeTracker();
+  parentPlanning(tracker);
+  tracker.add(500, {});
+  tracker.attached.push([500, 7]);
+  const { results } = sweepOnce(tracker);
+  assert.deepEqual(
+    results.map((r) => `${r.action.type}:${r.status}`),
+    ["post-decision-request:done", "set-state:done", "release:done"],
+  );
+  assert.deepEqual(tracker.issues.get(7).labels, ["factory:needs-decision"]);
+  assert.deepEqual(tracker.attached, [[500, 7]], "no sub-issue is made");
+});
+
+test("a sub-issue marked as a spec is never entered: it is asked once and waits for a person", () => {
+  const tracker = fakeTracker();
+  tracker.readWriters = () => [];
+  tracker.add(500, {});
+  tracker.add(7, { labels: ["factory:spec"] });
+  tracker.attached.push([500, 7]);
+  tracker.add(8, { labels: ["ready-for-agent"] });
+  tracker.attached.push([7, 8]);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.issues.get(7).labels, ["factory:spec", "factory:needs-decision"]);
+  assert.deepEqual(tracker.issues.get(8).labels, ["ready-for-agent"], "nothing under it is queued");
+  const said = tracker.issues.get(7).comments.length;
+  sweepOnce(tracker);
+  assert.equal(tracker.issues.get(7).comments.length, said, "asked once");
+});
 
 test("a split creates each child as a queued sub-issue, links the blockers, lists the children and clears the parent", () => {
   const tracker = fakeTracker();
@@ -521,6 +568,7 @@ test("a split parent is read with its list's editors and each sub-issue's merged
               },
             ],
           },
+          labels: { nodes: [{ name: "factory:spec" }] },
           subIssues: {
             pageInfo: { hasNextPage: false },
             nodes: [
@@ -540,10 +588,11 @@ test("a split parent is read with its list's editors and each sub-issue's merged
   const tracker = createGithubTracker({ repo: "o/r", gh: () => ok(data) });
   const parent = tracker.readSplitParent(7);
   assert.equal(parent.comments[0].editor, "mallory");
+  assert.deepEqual(parent.labels, ["factory:spec"]);
   assert.deepEqual(parent.children, [
-    { number: 11, state: "CLOSED", merged: true },
-    { number: 12, state: "CLOSED", merged: false },
-    { number: 13, state: "OPEN", merged: false },
+    { number: 11, state: "CLOSED", labels: ["factory:merged"], merged: true },
+    { number: 12, state: "CLOSED", labels: ["factory:needs-decision"], merged: false },
+    { number: 13, state: "OPEN", labels: ["factory:merged"], merged: false },
   ]);
   data.data.repository.issue.subIssues.pageInfo.hasNextPage = true;
   assert.throws(() => tracker.readSplitParent(7), /more than 100 sub-issues/);
@@ -584,4 +633,244 @@ test("siblings that share a title are each a blocker of the entries that name it
     [12, 10],
     [12, 11],
   ]);
+});
+
+/** A spec marked by a person, with four sub-issues: two with no state, one building, one closed. */
+function markedSpec(tracker) {
+  tracker.add(7, { labels: ["factory:spec"] });
+  const subs = [[20], [21, ["factory:building"]], [22], [23, [], true]];
+  for (const [n, labels = [], closed = false] of subs) {
+    tracker.add(n, { labels: [...labels, "ready-for-agent"], closed });
+    tracker.attached.push([7, n]);
+  }
+}
+const queuedOf = (tracker) =>
+  [...tracker.issues.values()]
+    .filter((i) => i.labels.includes("factory:queued") || i.labels.includes("factory:planning"))
+    .map((i) => i.number);
+const lists = (tracker) =>
+  tracker.issues
+    .get(7)
+    .comments.map((c) => parseSpecEntered(c.body))
+    .filter(Boolean);
+
+test("entering a spec queues its stateless open sub-issues and lists them, once", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  assert.deepEqual(queuedOf(tracker), [20, 22]);
+  assert.deepEqual(lists(tracker), [{ children: [20, 22] }]);
+  assert.deepEqual(tracker.issues.get(7).labels, ["factory:spec"], "the parent gets no state");
+  assert.deepEqual(tracker.issues.get(21).labels, ["factory:building", "ready-for-agent"]);
+  // A sub-issue added afterwards needs its own Human move.
+  tracker.add(24, { labels: ["ready-for-agent"] });
+  tracker.attached.push([7, 24]);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.issues.get(24).labels, ["ready-for-agent"]);
+  assert.equal(lists(tracker).length, 1);
+});
+
+test("a sweep that stopped between two sub-issues queues neither twice and lists both", () => {
+  const tracker = fakeTracker({ failQueueOf: 22 });
+  markedSpec(tracker);
+  const first = sweepOnce(tracker);
+  assert.equal(first.results.find((r) => r.action.type === "enter-spec").status, "failed");
+  assert.deepEqual(queuedOf(tracker), [20]);
+  assert.deepEqual(lists(tracker), []);
+  // The fake has no timeline, so give the queued label the event GitHub would hold.
+  tracker.issues.get(20).timeline = [
+    { kind: "labeled", label: "factory:queued", actor: BOT, at: "2026-12-02T09:50:00Z" },
+  ];
+  tracker.readWriters = () => [];
+  const second = sweepOnce(tracker);
+  const entry = second.actions.find((a) => a.type === "enter-spec");
+  assert.deepEqual(entry.queue, [22]);
+  assert.deepEqual(lists(tracker), [{ children: [20, 22] }]);
+});
+
+test("the parent of a sub-issue the engine queued is read when its spec mark is gone", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  tracker.issues.get(7).labels = [];
+  Object.assign(tracker.issues.get(22), {
+    labels: ["factory:queued", "ready-for-agent"],
+    comments: [],
+    timeline: [
+      { kind: "labeled", label: "factory:queued", actor: BOT, at: "2026-12-02T09:50:00Z" },
+    ],
+  });
+  tracker.readWriters = () => [];
+  const { actions } = sweepOnce(tracker);
+  assert.equal(
+    actions.some((a) => a.type === "revert-label" && a.issue === 22),
+    false,
+    "the parent's list is its evidence",
+  );
+});
+
+test("a spec whose sub-issues cannot be read is not entered", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  tracker.readSplitParent = () => {
+    throw new Error("HTTP 502");
+  };
+  const logs = [];
+  sweepOnce(tracker, logs);
+  assert.deepEqual(queuedOf(tracker), []);
+  assert.ok(logs.some((l) => /not entered this sweep/.test(l)));
+});
+
+test("an entered spec closes once its sub-issues are closed and merged, and only once", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.closed, [], "its sub-issues are still open");
+  for (const n of [20, 21, 22]) {
+    Object.assign(tracker.issues.get(n), { labels: ["factory:merged"], closed: true });
+  }
+  sweepOnce(tracker);
+  // One was closed before the spec was entered, with no state: it needs no merge.
+  assert.equal(tracker.closed.length, 1);
+  const [number, comment] = tracker.closed[0];
+  assert.equal(number, 7);
+  assert.match(comment, /^<!-- factory:note v=1 reason=split-done -->\n/);
+  assert.match(comment, /\(merged: #20, #21, #22\)/);
+  sweepOnce(tracker);
+  assert.equal(tracker.closed.length, 1);
+});
+
+test("a split parent marked as a spec counts its split's list as the entry, then closes by its sub-issues", () => {
+  const tracker = fakeTracker();
+  parentPlanning(tracker);
+  sweepOnce(tracker);
+  tracker.issues.get(7).labels = ["factory:spec"];
+  for (const n of [10, 11, 12]) {
+    Object.assign(tracker.issues.get(n), { labels: ["factory:merged"], closed: true });
+  }
+  sweepOnce(tracker);
+  // No second list: the split's own list is the entry, and nothing is queued again.
+  assert.deepEqual(lists(tracker), []);
+  assert.deepEqual(
+    tracker.closed.map(([n]) => n),
+    [7],
+  );
+});
+
+test("a sub-issue closed without a merge is said on the spec once, however often it is swept", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  for (const n of [20, 21]) {
+    Object.assign(tracker.issues.get(n), { labels: ["factory:merged"], closed: true });
+  }
+  // Withdrawn, then closed: only the spec's list shows it carried a state.
+  Object.assign(tracker.issues.get(22), { labels: [], closed: true });
+  sweepOnce(tracker);
+  sweepOnce(tracker);
+  const notes = tracker.issues
+    .get(7)
+    .comments.filter((c) => c.body.includes("reason=spec-incomplete"));
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].body, /Closed with no merge the Factory recorded: #22\./);
+  assert.deepEqual(tracker.closed, []);
+});
+
+test("a parent's sub-issue says whether it ever carried a Factory state", () => {
+  const labeled = (name) => ({ nodes: [{ label: { name } }] });
+  const node = (number, timelineItems) => ({
+    number,
+    state: "CLOSED",
+    labels: { nodes: [] },
+    timelineItems,
+  });
+  let query;
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      query = args.join(" ");
+      return ok({
+        data: {
+          repository: {
+            issue: {
+              number: 7,
+              state: "OPEN",
+              comments: { nodes: [] },
+              subIssues: {
+                nodes: [node(11, labeled("factory:queued")), node(12, labeled("factory:spec"))],
+              },
+            },
+          },
+        },
+      });
+    },
+  });
+  assert.deepEqual(tracker.readSplitParent(7).children, [
+    { number: 11, state: "CLOSED", labels: [], merged: false, carriedState: true },
+    { number: 12, state: "CLOSED", labels: [], merged: false },
+  ]);
+  assert.match(query, /timelineItems\(last: 100, itemTypes: \[LABELED_EVENT\]\)/);
+});
+
+test("a busy parent's comments are read whole, oldest first, each with its editor", () => {
+  const page = (id, hasPreviousPage) => ({
+    pageInfo: { hasPreviousPage, startCursor: `c${id}` },
+    nodes: [
+      { databaseId: id, author: { login: BOT }, editor: { login: "mallory" }, body: `${id}` },
+    ],
+  });
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => {
+      calls.push(args);
+      const comments =
+        calls.length === 1 ? page(3, true) : page(calls.length === 2 ? 2 : 1, calls.length === 2);
+      return ok({ data: { repository: { issue: { number: 7, state: "OPEN", comments } } } });
+    },
+  });
+  const { comments } = tracker.readSplitParent(7);
+  assert.deepEqual(
+    comments.map((c) => [c.id, c.editor]),
+    [
+      [1, "mallory"],
+      [2, "mallory"],
+      [3, "mallory"],
+    ],
+  );
+  assert.ok(calls[1].includes("before=c3") && calls[2].includes("before=c2"));
+});
+
+test("a sub-issue is queued by adding its label alone", () => {
+  const calls = [];
+  const tracker = createGithubTracker({
+    repo: "o/r",
+    gh: (args) => (calls.push(args), ok({})),
+  });
+  tracker.revertLabels(20, { add: ["factory:queued"], remove: [] });
+  assert.deepEqual(calls, [
+    ["api", "repos/o/r/issues/20/labels", "-X", "POST", "-f", "labels[]=factory:queued"],
+  ]);
+});
+
+test("a list older than the comments the sweep reads still says the spec was entered", () => {
+  const tracker = fakeTracker();
+  markedSpec(tracker);
+  sweepOnce(tracker);
+  // A sub-issue withdrawn since, on a parent so busy that the read no longer holds the list.
+  tracker.issues.get(20).labels = ["ready-for-agent"];
+  const all = tracker.issues.get(7).comments;
+  const read = tracker.readState;
+  tracker.readState = () => {
+    const state = read();
+    Object.assign(
+      state.issues.find((i) => i.number === 7),
+      { comments: [], commentsTruncated: true },
+    );
+    return state;
+  };
+  tracker.readComments = (n) => (n === 7 ? all : []);
+  sweepOnce(tracker);
+  assert.deepEqual(tracker.issues.get(20).labels, ["ready-for-agent"]);
+  assert.equal(lists(tracker).length, 1);
 });

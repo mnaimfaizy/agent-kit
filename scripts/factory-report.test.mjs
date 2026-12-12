@@ -12,7 +12,7 @@ import { runFactoryReport, parseSince } from "../cli/src/factory/report/command.
 import { bare, taskFacts } from "../cli/src/factory/report/facts.mjs";
 import { gateSection, SHADOW_BAR } from "../cli/src/factory/report/gate-section.mjs";
 import { median, percentile } from "../cli/src/factory/report/metrics.mjs";
-import { issueOf } from "../cli/src/factory/report/reads.mjs";
+import { issueOf, readTracker } from "../cli/src/factory/report/reads.mjs";
 import { matchPhase, PHASES } from "../cli/src/factory/report/rollout.mjs";
 import { renderText } from "../cli/src/factory/report/render.mjs";
 
@@ -195,6 +195,7 @@ test("--json has a stable shape", () => {
     "token_totals",
     "conflicts",
     "resolutions",
+    "specs",
     "rollout",
     "gate",
     "warnings",
@@ -545,7 +546,8 @@ function fakeGh(fixture, { fail } = {}) {
       if (query.includes("search(")) {
         const q = args.find((a) => a.startsWith("q=")).slice(2);
         const label = /label:"([^"]+)"/.exec(q)[1];
-        const nodes = fixture.read.issues
+        const pool = label === "factory:spec" ? (fixture.read.specs ?? []) : fixture.read.issues;
+        const nodes = pool
           .filter((i) => i.labels.includes(label))
           .map((i) => ({
             number: i.number,
@@ -553,6 +555,20 @@ function fakeGh(fixture, { fail } = {}) {
             closedAt: i.closedAt,
             createdAt: i.createdAt,
             labels: { nodes: i.labels.map((name) => ({ name })) },
+            ...(i.parent ? { parent: i.parent } : {}),
+            subIssues: { totalCount: i.subIssueCount ?? 0 },
+            ...(i.timeline
+              ? {
+                  labelEvents: {
+                    nodes: i.timeline.map((e) => ({
+                      __typename: e.kind === "labeled" ? "LabeledEvent" : "UnlabeledEvent",
+                      createdAt: e.at,
+                      actor: { login: e.actor },
+                      label: { name: e.label },
+                    })),
+                  },
+                }
+              : {}),
             comments: {
               totalCount: i.comments.length,
               nodes: i.comments.map((c) => ({
@@ -894,4 +910,177 @@ test("a Response round's Claim with no release is charged the limits.review_resp
   const withRound = report(fx, {}, { issues });
   assert.equal(withRound.token_totals.missing, base.token_totals.missing + 1);
   assert.equal(withRound.overall.tokens.total - base.overall.tokens.total, 2_000_000);
+});
+
+test("specs entered, Spec plans run and specs closed are counted from the specs' evidence in the window (#839)", () => {
+  const r = report(load("specs-entered-planned-and-closed"));
+  // Entered: four by their list and one by its first Spec plan run; the fourth was entered in September.
+  // Spec plans run: the third's two claims and a spec's own, kept through a re-add of its label, a lost race having run nothing. Closed: one by the Factory, one by a person.
+  assert.deepEqual(r.specs, { entered: 5, spec_plans: 3, closed: 3, closed_by_factory: 2 });
+  assert.match(
+    renderText(r),
+    /^Specs: 5 entered, 3 Spec plans run, 3 closed \(2 by the Factory\)\.$/m,
+  );
+});
+
+test("a spec list a person edited or a stranger wrote is no entry, and a closed issue with no entry is no spec (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = (numbers) => ({
+    ...fx.read,
+    specs: fx.read.specs.filter((s) => numbers.includes(s.number)),
+  });
+  assert.deepEqual(report(fx, {}, only([14, 15, 16])).specs, {
+    entered: 0,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+  // Closed with a label and nothing the engine wrote: not a spec the Factory took on.
+  const bare = { ...fx.read.specs[3], comments: [] };
+  assert.equal(report(fx, {}, { specs: [bare] }).specs.closed, 0);
+});
+
+test("a task labelled as a spec mid-life and a held nested sub-issue are no specs, whatever Claims they hold (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = (numbers) => ({
+    ...fx.read,
+    specs: fx.read.specs.filter((s) => numbers.includes(s.number)),
+  });
+  assert.deepEqual(report(fx, {}, only([18, 19])).specs, {
+    entered: 0,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+});
+
+test("a plan Claim or list written before the mark was a task's: it is neither a Spec plan nor an entry (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = (numbers) => ({
+    ...fx.read,
+    specs: fx.read.specs.filter((s) => numbers.includes(s.number)),
+  });
+  // A former task entered in November, its list the only entry; and a task split by its plan, marked afterwards.
+  assert.deepEqual(report(fx, {}, only([20])).specs, {
+    entered: 1,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+  assert.deepEqual(report(fx, {}, only([21])).specs, {
+    entered: 0,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+});
+
+test("a spec that was never a task keeps its own evidence when its label is removed and added again (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = { ...fx.read, specs: fx.read.specs.filter((s) => s.number === 22) };
+  assert.deepEqual(report(fx, {}, only).specs, {
+    entered: 1,
+    spec_plans: 1,
+    closed: 1,
+    closed_by_factory: 1,
+  });
+});
+
+test("a spec's own evidence is counted whatever the label did, and a task's never (#839)", () => {
+  const fx = load("specs-label-cycles");
+  for (const spec of fx.read.specs) {
+    const got = report(fx, {}, { ...fx.read, specs: [spec] }).specs;
+    const want = fx.expect[spec.number];
+    assert.deepEqual(
+      { entered: got.entered, spec_plans: got.spec_plans },
+      want,
+      `#${spec.number}: ${fx.notes[spec.number]}`,
+    );
+  }
+});
+
+test("the read gives a spec its parent, sub-issue count and label moves, apart from the cross-references (#839)", () => {
+  const issue = issueOf({
+    number: 7,
+    state: "OPEN",
+    labels: { nodes: [{ name: "factory:spec" }] },
+    parent: { number: 3 },
+    subIssues: { totalCount: 0 },
+    timelineItems: { nodes: [] },
+    labelEvents: {
+      nodes: [
+        {
+          __typename: "LabeledEvent",
+          createdAt: "t1",
+          actor: { login: "p" },
+          label: { name: "factory:spec" },
+        },
+        {
+          __typename: "UnlabeledEvent",
+          createdAt: "t2",
+          actor: { login: "q" },
+          label: { name: "factory:spec" },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(issue.parent, { number: 3 });
+  assert.equal(issue.subIssueCount, 0);
+  assert.deepEqual(issue.timeline, [
+    { kind: "labeled", label: "factory:spec", actor: "p", at: "t1" },
+    { kind: "unlabeled", label: "factory:spec", actor: "q", at: "t2" },
+  ]);
+  assert.equal(issueOf({ number: 8, timelineItems: { nodes: [] } }).timeline, undefined);
+});
+
+test("a task's read is the one it was, and a spec's label events are their own field that cross-references cannot push out (#839)", () => {
+  const queries = [];
+  const gh = (args) => {
+    const query = args.find((a) => a.startsWith("query="));
+    if (query) queries.push([args.find((a) => a.startsWith("q=")), query]);
+    return { status: 0, stdout: JSON.stringify({ data: { search: { nodes: [] } } }), stderr: "" };
+  };
+  readTracker({
+    gh,
+    repo: "o/r",
+    since: Date.parse("2026-11-01"),
+    env: {},
+    identity: "bot",
+    log() {},
+  });
+  const task = queries.find(([q]) => q.includes("factory:merged"))[1];
+  const spec = queries.find(([q]) => q.includes('label:"factory:spec"'))[1];
+  assert.doesNotMatch(task, /UNLABELED_EVENT|labelEvents|subIssues|parent \{/);
+  assert.match(
+    task,
+    /timelineItems\(first: 100, itemTypes: \[LABELED_EVENT, CROSS_REFERENCED_EVENT\]\)/,
+  );
+  assert.match(
+    spec,
+    /labelEvents: timelineItems\(last: 100, itemTypes: \[LABELED_EVENT, UNLABELED_EVENT\]\)/,
+  );
+});
+
+test("a report read with no specs says zero for each count (#839)", () => {
+  const r = report(load("metrics-by-tier-and-path"));
+  assert.deepEqual(r.specs, { entered: 0, spec_plans: 0, closed: 0, closed_by_factory: 0 });
+});
+
+test("the specs come from the label search, apart from the terminal tasks (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const { runner } = fakeGh(fx);
+  const out = [];
+  const code = runFactoryReport({
+    runner,
+    env: {},
+    repo: "o/r",
+    json: true,
+    clock: () => Date.parse(fx.now),
+    out: (l) => out.push(l),
+    err: (l) => assert.fail(l),
+  });
+  assert.equal(code, 0);
+  const json = JSON.parse(out[0]);
+  assert.equal(json.overall.terminal, 0, "a spec parent is no terminal task");
+  assert.deepEqual(json.specs, { entered: 5, spec_plans: 3, closed: 3, closed_by_factory: 2 });
 });

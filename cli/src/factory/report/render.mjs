@@ -83,6 +83,7 @@ export function renderText(report) {
   out.push(
     countLine("Conflicts", report.conflicts),
     countLine("Resolutions", report.resolutions),
+    `Specs: ${report.specs.entered} entered, ${report.specs.spec_plans} Spec plans run, ${report.specs.closed} closed (${report.specs.closed_by_factory} by the Factory).`,
     "",
   );
 

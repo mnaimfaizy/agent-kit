@@ -436,11 +436,15 @@ The deterministic loop inside a Factory engine that claims, locks, retries and c
 _Avoid_: orchestrator, scheduler, Chief of Staff
 
 **Factory state**:
-The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` modifier may sit beside it, and is not a state), naming where the task stands: queued, planning, planned, building, reviewing, review-responding, checking, resolving, ready to merge, merged, or needs decision.
+The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` and `factory:spec` modifiers may sit beside it, and are not states), naming where the task stands: queued, planning, planned, building, reviewing, review-responding, checking, resolving, ready to merge, merged, or needs decision.
 _Avoid_: status, stage (a Stage is a run, not a state)
 
+**Modifier label**:
+A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one.
+_Avoid_: marker (a [marker](docs/factory/markers.md) is the HTML comment the Factory writes), flag
+
 **Human move**:
-One of the few Factory state changes a person with write access may make by hand: enter a task, pause or unpause it, send it to needs decision, re-queue it once answered, restart it, or withdraw it; the Dispatcher reverts any other hand-made change.
+One of the few Factory state changes a person with write access may make by hand: enter a task, enter a spec, pause or unpause it, send it to needs decision, re-queue it once answered, restart it, or withdraw it; the Dispatcher reverts any other hand-made change.
 _Avoid_: override, manual transition
 
 **Claim**:
@@ -492,7 +496,7 @@ The one running Orchestrate engine's hold on a repository, renewed every sweep, 
 _Avoid_: engine lock, heartbeat
 
 **Factory dashboard**:
-The read-only page `agent-kit factory dashboard` serves on 127.0.0.1 for one repository, built from the tracker alone and a read-only token. It has four panels: what the Factory is running now, today against the Daily cap, recent pauses, refusals and escalations, and the report's analytics. It shows and never writes.
+The read-only page `agent-kit factory dashboard` serves on 127.0.0.1 for one repository, built from the tracker alone and a read-only token. It has five panels: what the Factory is running now, the open specs with their sub-issues counted by state, today against the Daily cap, recent pauses, refusals and escalations, and the report's analytics. It shows and never writes.
 _Avoid_: live board, Run Record dashboard
 
 **Factory control issue**:
@@ -578,6 +582,18 @@ _Avoid_: estimate, effort (Effort is a model setting), complexity
 **Daily cap**:
 The most tokens a Factory may spend in one repository in one UTC day, counting what finished runs spent and the full cap of every run still going; reaching it starts nothing new until midnight.
 _Avoid_: budget, spend cap, quota
+
+**Token split**:
+What one Factory Stage run spent, broken down by kind of token (input, cache write, cache read, output) and named by the model that answered; its kinds add up to the run's total, which is what the **Daily cap** counts.
+_Avoid_: usage breakdown, token mix
+
+**Estimated cost**:
+A money figure worked out from a run's **Token split** and a price list the maintainer keeps; shown for runs paid per token only, and never used to start or stop work, which only the **Daily cap** does.
+_Avoid_: cost, spend, bill
+
+**Price list**:
+The per-model, per-kind token prices Agent-kit ships with each release, each provider's entries dated by when they were last checked against the provider's own published prices; a Consumer may override single entries. It feeds only the **Estimated cost**.
+_Avoid_: pricing table, rate card
 
 **Rollout phase**:
 One step on a Consumer's supervised path from an installed Factory to one that auto-merges a Risk tier, each step entered by a person only once the measured bar of the step before it is met.

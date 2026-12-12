@@ -30,7 +30,7 @@ The keys, all required unless marked optional:
 - `qa`: a short sentence on the QA the change needs, or `none` with the reason.
 - `test_plan`: one entry for **every** acceptance criterion in the issue, with `criterion` copied word for word from its checklist line, `check` one of `unit`, `integration`, `e2e` or `manual`, and `how` a short sentence. A criterion with no entry fails the check.
 - `questions` (optional): only when you cannot plan without an answer. Each is `{ "question", "options": [at least two], "recommendation", "evidence" }`.
-- `split` (optional): only for an issue too big for one build. Each is `{ "title", "summary", "allowed_paths", "blocked_by": [titles of sibling entries] }`.
+- `split` (optional): only for an issue too big for one build. Each is `{ "title", "summary", "allowed_paths", "blocked_by": [titles of sibling entries] }`. A Spec plan is the exception: the brief says so when the issue is a spec with no sub-issues, and then `split` is required, never optional. It holds at least two entries, and each entry's `summary` holds an `## Acceptance criteria` section, a checklist of what that sub-issue must do, within the summary's length cap. A Spec plan that builds the issue whole, or has no `split`, fails the check and is run again.
 
 Write nothing else in the header. Do not write `risk_raised_by` or `superseded_by`: the trusted step adds those. Write the header once, as one block; put the rest of the plan after it, as the prose.
 

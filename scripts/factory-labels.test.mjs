@@ -14,12 +14,20 @@ import {
   renderRevert,
   restartsOf,
 } from "../cli/src/factory/labels/revert.mjs";
-import { moverLogins, pausedMove, stateMoves } from "../cli/src/factory/labels/timeline.mjs";
+import {
+  markedWithNoState,
+  modifierMove,
+  moverLogins,
+  stateMoves,
+} from "../cli/src/factory/labels/timeline.mjs";
+import { isSpecPlan } from "../cli/src/factory/sweep/spec.mjs";
 import { applyVoid, editedByOther } from "../cli/src/factory/labels/voided.mjs";
 import { evidenceOf } from "../cli/src/factory/labels/evidence.mjs";
 import {
+  FACTORY_LABELS,
   HELD_STATES,
   RUNNING_STATES,
+  SPEC_LABEL,
   STAGE_OF_STATE,
   STATES,
   stateLabel,
@@ -37,7 +45,42 @@ const labelFixtures = readdirSync(DIR)
   .filter((f) => f.startsWith("label-") && f.endsWith(".json"))
   .sort();
 
-test("the six Human moves, and what is no move", () => {
+test("factory:spec is a modifier beside the states, never a Factory state", () => {
+  assert.ok(FACTORY_LABELS.includes(SPEC_LABEL));
+  assert.equal(SPEC_LABEL, "factory:spec");
+  assert.equal(stateOfLabel(SPEC_LABEL), null);
+  assert.equal(STATES.includes("spec"), false);
+});
+
+test("whoever last added or removed factory:spec has their permission read", () => {
+  const timeline = [
+    { kind: "labeled", label: "factory:spec", actor: "alice", at: "2026-12-02T09:00:00Z" },
+    { kind: "unlabeled", label: "factory:spec", actor: "bob", at: "2026-12-02T09:30:00Z" },
+  ];
+  assert.equal(modifierMove(timeline, "factory:spec").actor, "bob");
+  assert.deepEqual(moverLogins({ labels: [], timeline }), ["bob"]);
+});
+
+test("the read asks for the issues marked as a spec, and for each issue's parent", () => {
+  const query = buildReadQuery();
+  assert.match(query, /spec: issues\(first: 100, states: OPEN, labels: \["factory:spec"\]\)/);
+  assert.match(query, /parent \{ number \}/);
+  const repository = Object.fromEntries(
+    STATES.map((_, i) => [`s${i}`, { pageInfo: { hasNextPage: false }, nodes: [] }]),
+  );
+  repository.spec = {
+    pageInfo: { hasNextPage: true },
+    nodes: [{ number: 5, labels: { nodes: [{ name: "factory:spec" }] }, parent: { number: 2 } }],
+  };
+  const read = parseReadResponse({ data: { repository } });
+  assert.deepEqual(
+    read.issues.map((i) => [i.number, i.labels, i.parent]),
+    [[5, ["factory:spec"], 2]],
+  );
+  assert.deepEqual(read.truncated, ["factory:spec"]);
+});
+
+test("the seven Human moves, and what is no move", () => {
   assert.equal(humanMoveKind({ from: null, to: "queued" }), "enter");
   assert.equal(humanMoveKind({ from: "needs-decision", to: "queued" }), "answer");
   for (const from of [
@@ -121,7 +164,7 @@ test("the paused move and the people whose permission a sweep reads", () => {
     { kind: "labeled", label: "factory:paused", actor: "alice", at: "2026-12-02T09:00:00Z" },
     { kind: "unlabeled", label: "factory:paused", actor: "bob", at: "2026-12-02T09:30:00Z" },
   ];
-  assert.deepEqual(pausedMove(timeline), timeline[2]);
+  assert.deepEqual(modifierMove(timeline, "factory:paused"), timeline[2]);
   assert.deepEqual(moverLogins({ labels: ["factory:planned"], timeline }).sort(), [
     "bob",
     "github-actions",
@@ -498,4 +541,65 @@ test("a review-respond Claim is the evidence for factory:review-responding, and 
   assert.equal(evidence([plan, build, round()]).supports("review-responding"), true);
   assert.equal(evidence([plan, build, round()]).target, "review-responding");
   assert.equal(evidence([plan, build, round({ released: "done" })]).target, "reviewing");
+});
+
+test("the engine's own re-add of factory:spec, after a revert, is no add on a stateful issue", () => {
+  const timeline = [
+    { kind: "labeled", label: "factory:spec", actor: "alice", at: "2026-12-02T09:00:00Z" },
+    { kind: "labeled", label: "factory:planning", actor: BOT, at: "2026-12-02T09:10:00Z" },
+    { kind: "unlabeled", label: "factory:spec", actor: "bob", at: "2026-12-02T09:20:00Z" },
+    { kind: "labeled", label: "factory:spec", actor: BOT, at: "2026-12-02T09:30:00Z" },
+  ];
+  assert.equal(markedWithNoState(timeline, SPEC_LABEL, isEngine), true);
+  const issue = {
+    labels: [SPEC_LABEL, "factory:planning"],
+    subIssueCount: 0,
+    timeline,
+    comments: [],
+  };
+  assert.equal(isSpecPlan(issue, isEngine), true);
+});
+
+test("a state label added in the same second as factory:spec counts as already present", () => {
+  const at = "2026-12-02T09:00:00Z";
+  for (const order of [
+    ["factory:queued", SPEC_LABEL],
+    [SPEC_LABEL, "factory:queued"],
+  ]) {
+    const timeline = order.map((label) => ({ kind: "labeled", label, actor: "alice", at }));
+    assert.equal(markedWithNoState(timeline, SPEC_LABEL, isEngine), false, order.join());
+    const issue = { labels: [SPEC_LABEL, "factory:queued"], subIssueCount: 0, timeline };
+    assert.equal(isSpecPlan(issue, isEngine), false, order.join());
+  }
+});
+
+test("a spec label added while a task plans is no put-back when it was removed with no state (#9)", () => {
+  const spec = (kind, at) => ({ kind, label: SPEC_LABEL, actor: "alice", at });
+  const state = (label, at) => ({ kind: "labeled", label, actor: "alice", at });
+  const timeline = [
+    spec("labeled", "2026-12-01T09:00:00Z"),
+    spec("unlabeled", "2026-12-01T09:05:00Z"),
+    state("factory:queued", "2026-12-02T09:00:00Z"),
+    state("factory:planning", "2026-12-02T09:10:00Z"),
+    spec("labeled", "2026-12-02T09:20:00Z"),
+  ];
+  assert.equal(markedWithNoState(timeline, SPEC_LABEL), false);
+  const issue = { labels: [SPEC_LABEL, "factory:planning"], subIssueCount: 0, timeline };
+  assert.equal(isSpecPlan(issue, isEngine), false);
+});
+
+test("a person's own remove and re-add of factory:spec keeps the first mark only while a state was on at both", () => {
+  const ev = (kind, label, at) => ({ kind, label, actor: "alice", at });
+  const head = [ev("labeled", SPEC_LABEL, "2026-12-01T09:00:00Z")];
+  const planning = ev("labeled", "factory:planning", "2026-12-01T09:10:00Z");
+  const gone = ev("unlabeled", "factory:planning", "2026-12-01T09:25:00Z");
+  const off = ev("unlabeled", SPEC_LABEL, "2026-12-01T09:20:00Z");
+  const on = ev("labeled", SPEC_LABEL, "2026-12-01T09:30:00Z");
+  // A state on at the removal and at the re-add: a put-back, the first mark stands.
+  assert.equal(markedWithNoState([...head, planning, off, on], SPEC_LABEL), true);
+  // The state left between the removal and the re-add: the re-add is a new mark with no state.
+  assert.equal(markedWithNoState([...head, planning, off, gone, on], SPEC_LABEL), true);
+  // A state came in between instead: the re-add is a new mark made with a state on.
+  const later = ev("labeled", "factory:planning", "2026-12-01T09:25:00Z");
+  assert.equal(markedWithNoState([...head, off, later, on], SPEC_LABEL), false);
 });

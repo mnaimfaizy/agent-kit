@@ -56,7 +56,7 @@ It is empty for every other outcome, including every failure after the Launcher 
 **What the sweep does.** For a running review or security Stage whose newest check **created by the engine's identity** is an `error` with such a description, written after the live Claim:
 
 1. `comment`: one engine comment naming the Stage, the refusal and the fix (which secret or variable to set), linking the [setup page](setup.md). It carries a `factory:note` marker with the reason `refused-<stage>-<claim>`, so a later sweep does not post it again. Everything in it comes from the closed list and the Stage's name; no text from the run reaches it.
-2. `add-label`: `factory:paused`. This is the one label the engine adds ([label ownership](labels.md)).
+2. `add-label`: `factory:paused`. This is the one label the engine adds for a refusal; it also adds `factory:queued` on a sub-issue when it enters a spec and `factory:needs-decision` on a sub-issue that nests one ([label ownership](labels.md)).
 3. `release`: the Claim, `paused`. It is **never an Attempt** and never the free first `error`: [attempts](attempts.md) counts only `expired`, `failed` and `error`.
 
 The task keeps its state label (`factory:reviewing`, `factory:checking`). The next sweep finds the label on and no live Claim, and does nothing more. A refusal check from any identity but the engine's is ignored, as if it were not there. An `error` check with the generic description keeps today's [retry rule](attempts.md).

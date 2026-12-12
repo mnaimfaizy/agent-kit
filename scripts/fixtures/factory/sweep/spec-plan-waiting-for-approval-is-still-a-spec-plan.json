@@ -1,0 +1,64 @@
+{
+  "note": "A Spec plan that waits for approval in `factory:needs-decision` is still a Spec plan: no notice, no comment.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec", "factory:needs-decision"],
+        "body": "A long spec.",
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z released=question -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Splits the spec.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [],\n  \"split\": [\n    {\n      \"title\": \"Add the parser\",\n      \"summary\": \"Parse the file.\\n\\n## Acceptance criteria\\n\\n- [ ] It works\",\n      \"allowed_paths\": [\n        \"cli/src/parse/**\"\n      ],\n      \"blocked_by\": []\n    },\n    {\n      \"title\": \"Wire the command\",\n      \"summary\": \"Call the parser.\\n\\n## Acceptance criteria\\n\\n- [ ] It works\",\n      \"allowed_paths\": [\n        \"cli/src/command.mjs\"\n      ],\n      \"blocked_by\": [\n        \"Add the parser\"\n      ]\n    }\n  ]\n}\n```\n\n## Agent plan\n\nSplit it."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=approval -->\n## Decision Request: plan 1 waits for you\n\nx\n\n### Q1: Create these sub-issues?\n\n**Options:**\n\n1. Yes: create these 2 sub-issues and their blocked-by edges.\n2. No: plan again, with my answer as the feedback.\n\n**Evidence:**\n\n> x\n\n**Recommendation:** Yes.\n\n**How to answer.** x\n\n```text\nA1:\n```"
+          }
+        ],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "github-actions[bot]",
+            "at": "2026-12-02T09:10:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:planning",
+            "actor": "github-actions[bot]",
+            "at": "2026-12-02T09:40:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:needs-decision",
+            "actor": "github-actions[bot]",
+            "at": "2026-12-02T09:40:00Z"
+          }
+        ],
+        "writers": ["maintainer"]
+      }
+    ],
+    "writers": ["alice", "maintainer"]
+  },
+  "expect": []
+}

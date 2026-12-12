@@ -1,0 +1,68 @@
+{
+  "note": "A write user marked 500 as a spec: the open sub-issues with no Factory state are queued; the one with a state and the closed one are left.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [],
+        "children": [
+          {
+            "number": 501,
+            "state": "OPEN",
+            "labels": ["ready-for-agent"],
+            "merged": false
+          },
+          {
+            "number": 502,
+            "state": "OPEN",
+            "labels": ["factory:building"],
+            "merged": false
+          },
+          {
+            "number": 503,
+            "state": "OPEN",
+            "labels": [],
+            "merged": false
+          },
+          {
+            "number": 504,
+            "state": "CLOSED",
+            "labels": [],
+            "merged": false
+          }
+        ]
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "enter-spec",
+      "issue": 500,
+      "queue": [501, 503],
+      "children": [501, 503]
+    }
+  ]
+}

@@ -173,6 +173,36 @@ test("coverage: every Kill switch value, and the Engine lease held, none, and id
   covers(["held", "none", "identity unknown"], leases, "Engine lease");
 });
 
+test("coverage: the Specs panel with no spec, a spec with counts, a Spec plan and an unread spec", () => {
+  const rows = panels.flatMap((p) => p.specs.specs);
+  assert.ok(
+    panels.some((p) => p.specs.specs.length === 0),
+    "no open spec",
+  );
+  assert.ok(
+    rows.some((r) => r.counts && r.subIssues > 0),
+    "a spec with its sub-issues counted",
+  );
+  assert.ok(
+    rows.some((r) => r.counts && r.subIssues === 0 && r.unread === null),
+    "a Spec plan with no sub-issue yet",
+  );
+  assert.ok(
+    rows.some((r) => r.counts === null && r.unread),
+    "a spec whose sub-issues could not be read",
+  );
+  const counted = rows.find((r) => r.counts && r.subIssues > 0);
+  covers(
+    ["queued", "running", "merged", "closed", "other"],
+    seen(
+      Object.entries(counted.counts)
+        .filter(([, n]) => n > 0)
+        .map(([k]) => k),
+    ),
+    "a sub-issue bucket in the counted spec",
+  );
+});
+
 test("coverage: the Daily cap none, normal and blocked, from either source, and every Stage answer", () => {
   covers(["none", "ok"], seen(panels.map((p) => p.budget.status)), "budget status");
   assert.ok(

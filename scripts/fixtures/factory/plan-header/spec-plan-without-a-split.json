@@ -1,0 +1,18 @@
+{
+  "description": "A Spec plan with no split is refused: it must split, never build.",
+  "specPlan": true,
+  "criteria": [],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Splits the spec.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none",
+    "test_plan": []
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["split: is missing: a Spec plan must split the issue and never build it"]
+  }
+}

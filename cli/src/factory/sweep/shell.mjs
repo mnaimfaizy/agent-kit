@@ -15,7 +15,16 @@ import { attachGateFacts } from "../gate/reads.mjs";
 import { attachTrip } from "../gate/trip-reads.mjs";
 import { moverLogins } from "../labels/timeline.mjs";
 import { renderVoidedClaim } from "./markers.mjs";
+import {
+  isTendedSpec,
+  needsSpecParent,
+  engineQueued,
+  queuedByEntry,
+  renderSpecEnteredComment,
+  renderSpecDoneComment,
+} from "./spec.mjs";
 import { parseChildMarker, renderCloseComment, renderSplitComment } from "./split.mjs";
+import { stateLabel } from "./states.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
 
 class ClaimLost extends Error {}
@@ -144,6 +153,7 @@ export function runSweep({
   }
   if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
   if (!off) attachSplitParents(read, tracker, log);
+  if (!off) attachSpecParents(read, tracker, engine, log);
   if (!off) attachPullComments(read, tracker, log);
   if (!off) attachFailedChecks(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
@@ -231,7 +241,8 @@ function apply(action, { tracker, engine, clock, log }) {
     case "remove-label":
       return tracker.removeLabel(action.issue, action.label);
     case "add-label":
-      // The engine's one label (#687): `factory:paused`, on a refusal check as its evidence.
+      // A label the engine adds with its evidence beside it: `factory:paused` on a refusal check,
+      // `factory:needs-decision` on a sub-issue with no state, after its Decision Request.
       return tracker.revertLabels(action.issue, { add: [action.label], remove: [] });
     case "set-state":
       return tracker.setState(action.issue, action.from, action.to);
@@ -256,10 +267,19 @@ function apply(action, { tracker, engine, clock, log }) {
       return;
     case "split":
       return applySplit(action, tracker);
+    case "enter-spec":
+      // The list goes last: until it is there, the next sweep enters the spec again.
+      for (const child of action.queue) {
+        tracker.revertLabels(child, { add: [stateLabel("queued")], remove: [] });
+      }
+      return tracker.postComment(action.issue, renderSpecEnteredComment(action.children));
     case "close-superseded":
       return tracker.closePull(action.pull, action.body);
     case "close-parent":
-      return tracker.closeIssue(action.parent, renderCloseComment(action.children));
+      return tracker.closeIssue(
+        action.parent,
+        (action.spec ? renderSpecDoneComment : renderCloseComment)(action.children),
+      );
     case "merge":
       return engine.startMerge(action);
     case "trip-marker":
@@ -420,6 +440,39 @@ function attachSplitParents(read, tracker, log) {
       const message = error instanceof Error ? error.message : String(error);
       read.splitParents[parent] = { error: message };
       log(`notice #${parent}: the parent of a split could not be read (${message})`);
+    }
+  }
+}
+
+/**
+ * The parents a spec is judged by (`read.specParents`): each open marked spec with sub-issues, to
+ * enter or close it; the parent of a sub-issue the engine queued that no earlier sweep has
+ * taken as an entry; and the parent of a sub-issue that may have to be held to one level. A
+ * failed read is carried as `{ error }`.
+ */
+function attachSpecParents(read, tracker, engine, log) {
+  if (typeof tracker.readSplitParent !== "function") return;
+  const isEngine = (login) =>
+    lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
+  const issues = read.issues ?? [];
+  const numbers = new Set(issues.map((i) => i.number));
+  const specs = issues.filter(isTendedSpec).map((i) => i.number);
+  const asked = issues
+    .filter(
+      (i) => engineQueued(i, isEngine) && !numbers.has(i.parent) && !queuedByEntry(i, { isEngine }),
+    )
+    .map((i) => i.parent);
+  const nested = issues
+    .filter((i) => needsSpecParent(i, isEngine) && !numbers.has(i.parent))
+    .map((i) => i.parent);
+  for (const parent of [...new Set([...specs, ...asked, ...nested])].sort((a, b) => a - b)) {
+    read.specParents ??= {};
+    try {
+      read.specParents[parent] = tracker.readSplitParent(parent);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      read.specParents[parent] = { error: message };
+      log(`notice #${parent}: its sub-issues could not be read (${message})`);
     }
   }
 }

@@ -1,0 +1,49 @@
+{
+  "note": "A Triage-only user takes factory:spec off an issue the sweep still reads: it is put back.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T08:00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:spec",
+            "actor": "mallory",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:revert v=1 label=factory:spec count=1 actor=mallory at=2026-12-02T09:00:00Z -->\nThe Factory reverted a label move: `factory:spec` was set by mallory and the evidence on this issue does not support it, so it was moved back to `factory:spec`. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add `factory:spec` to enter a spec; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
+    },
+    {
+      "type": "revert-label",
+      "issue": 7,
+      "add": ["factory:spec"],
+      "remove": [],
+      "label": "factory:spec",
+      "target": "factory:spec",
+      "actor": "mallory",
+      "reason": "wrong-move"
+    }
+  ]
+}
