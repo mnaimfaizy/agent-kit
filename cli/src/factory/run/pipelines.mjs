@@ -1,24 +1,6 @@
-// The Orchestrate engine's Stage pipelines (the seam of `local-engine.mjs`). Each is a
-// function of one Stage run's context, and runs the same Kit-owned trusted steps the
-// Workflow engine's Callers do (the bundle's commands), in this process, with the PAT:
-//
-//   plan      stage-limits, the planner brief (ported from agent-plan-reusable.yml), the
-//             Launcher (`ctx.launch`, a sandbox that holds no GitHub token), plan-publish,
-//             stage-release.
-//   qa        qa-target, qa-start, qa-check, stage-release. QA runs no agent yet.
-//   review    review-target, review-start, stage-limits, the review brief (built from Kit-owned
-//             files read from the default branch, the pull request fenced as untrusted), the
-//             Launcher (stage `review`), the Review report and its threads (published here, in this
-//             process, by the Kit's `review-threads.mjs` run as a child with the token in its
-//             environment only, never in the sandbox), review-check, stage-release.
-//   security  security-target, security-start, stage-limits, the audit brief (built from Kit-owned
-//             and Threat pack files read from the default branch), the Launcher (stage `audit`),
-//             the draft advisory (published here, in this process, never in the sandbox), the
-//             Fix pass's patch (pushed, or posted as suggestions, here too), security-check,
-//             stage-release.
-//   build     (only with a Launcher that runs a Chief of Staff) the factory-mode Stage of
-//             build/factory.mjs: a Snapshot, an Outbox, sibling sandboxes for Delegations.
-//
+// The Orchestrate engine's Stage pipelines (the seam of `local-engine.mjs`). Each runs
+// the same Kit-owned trusted steps as the Workflow engine's Callers, in this process,
+// with the PAT; `docs/factory/engine.md` lists each Stage's steps.
 
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -48,7 +30,7 @@ import {
 } from "../build/resolve.mjs";
 import { RESOLVE_TRUSTED_READS, createResolveStage } from "../engine/resolve.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
-import { runQaCheck, runQaStart, runQaTarget } from "../qa/command.mjs";
+import { runQaCheck, runQaDeclare, runQaStart, runQaTarget } from "../qa/command.mjs";
 import {
   REVIEW_SKILL,
   REVIEW_THREADS_SCRIPT,
@@ -90,6 +72,7 @@ export const COMMANDS = Object.freeze({
   release: runStageRelease,
   qaTarget: runQaTarget,
   qaStart: runQaStart,
+  qaDeclare: runQaDeclare,
   qaCheck: runQaCheck,
   reviewTarget: runReviewTarget,
   reviewStart: runReviewStart,
@@ -952,20 +935,24 @@ async function review(ctx, commands) {
   return { outcome: state === "success" ? "done" : "failed", state };
 }
 
-/** The Stage check pipelines: find the pull request, mark `pending`, (agent), write the check. */
-function checked(stage, { target, start, check }, commands) {
-  return async (ctx) => {
-    const found = step(target, ctx, ["--issue", String(ctx.issue)]);
-    if (found.code !== 0) return { outcome: "failed", code: found.code };
-    const { head_sha: sha, pr_number: pr } = found.outputs;
-    if (ctx.trace) ctx.trace.head = sha;
-    step(start, ctx, ["--sha", sha]);
-    if (ctx.signal.aborted) return { outcome: "cancelled" };
-    const done = step(check, ctx, ["--sha", sha, "--pr", pr]);
-    const state = done.outputs.state;
-    release(ctx, stage, state === "success" ? 0 : 1, undefined, commands);
-    return { outcome: state === "success" ? "done" : "failed", state };
-  };
+/**
+ * The QA Stage: find the pull request, mark `pending`, declare QA (no agent), then write the
+ * check and release. `qa-check` always runs after `qa-declare` unless cancelled, so a failed
+ * declaration leaves `factory/qa` as `error` and counts as an Attempt.
+ */
+async function qa(ctx, commands) {
+  const found = step(commands.qaTarget, ctx, ["--issue", String(ctx.issue)]);
+  if (found.code !== 0) return { outcome: "failed", code: found.code };
+  const { head_sha: sha, pr_number: pr } = found.outputs;
+  if (ctx.trace) ctx.trace.head = sha;
+  step(commands.qaStart, ctx, ["--sha", sha]);
+  if (ctx.signal.aborted) return { outcome: "cancelled" };
+  step(commands.qaDeclare, ctx, ["--issue", String(ctx.issue), "--pr", pr, "--sha", sha]);
+  if (ctx.signal.aborted) return { outcome: "cancelled" };
+  const done = step(commands.qaCheck, ctx, ["--sha", sha, "--pr", pr]);
+  const state = done.outputs.state;
+  release(ctx, "qa", state === "success" ? 0 : 1, undefined, commands);
+  return { outcome: state === "success" ? "done" : "failed", state };
 }
 
 /** `--run-id orc-<claim>` for a release's own `--claim`, or nothing when it names none plain. */
@@ -1004,7 +991,7 @@ export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}
         }
       : {}),
     plan: (ctx) => plan(ctx, c),
-    qa: checked("qa", { target: c.qaTarget, start: c.qaStart, check: c.qaCheck }, c),
+    qa: (ctx) => qa(ctx, c),
     review: (ctx) => review(ctx, c),
     security: (ctx) => security(ctx, c),
     resolve: createResolveStage({ commands: c, step, release, onHead }),
