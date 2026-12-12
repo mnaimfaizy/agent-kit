@@ -1609,7 +1609,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // that has not moved yet (a sweep ended between the Claim and the move) is carried on.
     const toReviewResponding = (from) => {
       const resumable = unexpired.find((c) => c.stage === REVIEW_RESPOND_STAGE);
-      const attempt = resumable?.attempt ?? lastAttempt(claims, REVIEW_RESPOND_STAGE) + 1;
+      const attempt = resumable?.attempt ?? failedOf(REVIEW_RESPOND_STAGE) + 1;
       const claim = resumable ?? newClaim(REVIEW_RESPOND_STAGE, issue.number, attempt);
       if (!resumable) {
         actions.push({
@@ -2336,7 +2336,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (!admit(issue, REVIEW_RESPOND_STAGE)) continue;
-      const attempt = lastAttempt(claims, REVIEW_RESPOND_STAGE) + 1;
+      const attempt = failedOf(REVIEW_RESPOND_STAGE) + 1;
       const claim = newClaim(REVIEW_RESPOND_STAGE, issue.number, attempt);
       actions.push(
         { type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) },

@@ -77,20 +77,20 @@
       "issue": 7,
       "claim": {
         "engine": "workflow",
-        "claim": "n7a2",
+        "claim": "n7a1",
         "stage": "review-respond",
-        "attempt": 2,
+        "attempt": 1,
         "run": "1001",
         "expires": "2026-12-02T12:15:00Z"
       },
-      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a2 stage=review-respond attempt=2 run=1001 expires=2026-12-02T12:15:00Z -->\nFactory claim: review-respond stage, attempt 2, run 1001. Expires 2026-12-02T12:15:00Z."
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=review-respond attempt=1 run=1001 expires=2026-12-02T12:15:00Z -->\nFactory claim: review-respond stage, attempt 1, run 1001. Expires 2026-12-02T12:15:00Z."
     },
     {
       "type": "start-stage",
       "issue": 7,
       "stage": "review-respond",
-      "attempt": 2,
-      "claim": "n7a2"
+      "attempt": 1,
+      "claim": "n7a1"
     }
   ]
 }
