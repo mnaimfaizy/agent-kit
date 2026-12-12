@@ -17,7 +17,8 @@
     "41": "a Spec plan waiting for approval: the label cycled while it waited (put back)",
     "42": "a Spec plan after its split: the read starts after its states came on",
     "43": "a task marked in the second it took a state, then ending and re-marked",
-    "44": "a Spec plan whose state moved while the label was off, the label put back, then split"
+    "44": "a Spec plan whose state moved while the label was off, the label put back, then split",
+    "45": "a Spec plan whose state moved in the very second its label came off, the label put back, then split"
   },
   "expect": {
     "30": {
@@ -77,6 +78,10 @@
       "spec_plans": 0
     },
     "44": {
+      "entered": 1,
+      "spec_plans": 1
+    },
+    "45": {
       "entered": 1,
       "spec_plans": 1
     }
@@ -926,6 +931,77 @@
             "label": "factory:needs-decision",
             "actor": "maintainer",
             "at": "2026-11-09T00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 45,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-03T12:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=split plan=1 children=61,62 -->\nPlan 1 splits this issue.",
+            "createdAt": "2026-11-07T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": [],
+        "subIssueCount": 2,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-02T00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "maintainer",
+            "at": "2026-11-03T00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:needs-decision",
+            "actor": "maintainer",
+            "at": "2026-11-05T00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:planning",
+            "actor": "maintainer",
+            "at": "2026-11-05T00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-05T00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-06T00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:needs-decision",
+            "actor": "maintainer",
+            "at": "2026-11-08T00:00Z"
           }
         ]
       }

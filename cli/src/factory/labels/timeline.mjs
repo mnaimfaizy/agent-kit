@@ -104,7 +104,7 @@ export function markedWithNoState(timeline, label) {
   return present.size === 0;
 }
 
-/** Whether the mark `markEvent` keeps stood, made with no state, when the state at `events[i]` came on. */
+// A removal read together with the next add is a put-back or not as `markEvent` says, so the gap stands the same way.
 function standsAt(events, i, label) {
   const at = Date.parse(events[i].at);
   const upTo = events.filter((e) => Date.parse(e.at) <= at);
