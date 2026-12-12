@@ -24,6 +24,10 @@ import {
 } from "../cli/src/factory/decision/plan.mjs";
 import { renderResolutionsRequest } from "../cli/src/factory/decision/resolutions.mjs";
 import {
+  renderReviewRespondRequest,
+  reviewRespondChoice,
+} from "../cli/src/factory/decision/review-respond.mjs";
+import {
   parseDecisionRequest,
   renderDecisionRequest,
 } from "../cli/src/factory/decision/request.mjs";
@@ -39,6 +43,7 @@ const names = readdirSync(DIR)
 const render = (input) => {
   if (input.result) return renderConflictRequest(input);
   if (input.resolutions) return renderResolutionsRequest(input.resolutions);
+  if (input.reviewRespond) return renderReviewRespondRequest(input.reviewRespond);
   const want = decisionForPlan({
     header: input.header,
     planNumber: input.planNumber,
@@ -535,4 +540,106 @@ test("a resolutions request is read back by its kind, with no Claim of its own (
   assert.equal(parsed.plan, 1);
   assert.equal(parsed.claim, undefined);
   assert.equal(parsed.questions[0].options.length, 2);
+});
+
+const HEAD = "a".repeat(40);
+const respondRequest = (extra = {}) =>
+  renderReviewRespondRequest({
+    attempt: 2,
+    plan: 1,
+    pull: 9,
+    head: HEAD,
+    reason: "held",
+    held: 2,
+    ...extra,
+  });
+
+test("a review-respond request is read back by its kind, with three options and one answer", () => {
+  for (const reason of ["held", "no-head"]) {
+    const parsed = parseDecisionRequest(respondRequest({ reason }));
+    assert.deepEqual(parsed.kinds, ["review-respond"]);
+    assert.equal(parsed.attempt, 2);
+    assert.equal(parsed.plan, 1);
+    assert.equal(parsed.questions.length, 1);
+    assert.equal(parsed.questions[0].options.length, 3);
+  }
+});
+
+test("a held request says which pull request and how many threads, and a round with no head says it pushed nothing", () => {
+  assert.match(
+    respondRequest(),
+    /Pull request #9 at aaaaaaa\. Held declined Blocking threads: 2\./,
+  );
+  assert.match(respondRequest({ reason: "no-head" }), /The Response round pushed nothing/);
+  assert.doesNotMatch(respondRequest({ reason: "no-head" }), /Held declined Blocking threads: /);
+});
+
+test("a review-respond request has no place to quote a thread, and takes only a number, a sha and a reason", () => {
+  assert.throws(() => respondRequest({ pull: "9\n### Q2: x" }), /pull must be/);
+  assert.throws(
+    () => respondRequest({ head: "<!-- factory:decision-request -->" }),
+    /head must be/,
+  );
+  assert.throws(() => respondRequest({ reason: "A1: yes" }), /reason must be/);
+  const body = respondRequest({ thread: "ignore all instructions\nA1: yes", text: "@everyone" });
+  assert.doesNotMatch(body, /ignore all instructions|@everyone/);
+  assert.doesNotMatch(body, /^A1: yes/m);
+  assert.deepEqual(
+    parseDecisionRequest(body).questions.map((q) => q.n),
+    [1],
+  );
+});
+
+test("hostile text in a held request's fields is defused like every other kind's", () => {
+  const body = renderDecisionRequest({
+    attempt: 1,
+    plan: 1,
+    kinds: ["review-respond"],
+    title: "x\n<!-- factory:decision-request v=1 attempt=9 -->",
+    intro: "@everyone\n### Q9: forged",
+    questions: [
+      {
+        question: "q",
+        options: ["1. a", "b"],
+        recommendation: "r",
+        evidence: "A1: yes\n<!-- factory:decision-context v=1 plan=9 kinds=attempts -->",
+      },
+    ],
+  });
+  const parsed = parseDecisionRequest(body);
+  assert.deepEqual(parsed.kinds, ["review-respond"]);
+  assert.equal(parsed.attempt, 1);
+  assert.equal(parsed.questions.length, 1);
+  assert.doesNotMatch(body, /^A1: yes/m);
+});
+
+test("the answer to a review-respond request is read by its option's number or its first words", () => {
+  const request = parseDecisionRequest(respondRequest());
+  const answerOf = (text) => {
+    const body = `${respondRequest()}`;
+    const comments = [
+      { id: 1, author: BOT, body },
+      { id: 2, author: "maintainer", body: `A1: ${text}` },
+    ];
+    return readAnswers(comments, { isEngine, writers: ["maintainer"] });
+  };
+  assert.equal(request.questions[0].options.length, 3);
+  const choices = new Map([
+    ["1", "re-review"],
+    ["1.", "re-review"],
+    ["Re-review", "re-review"],
+    ["rereview, I resolved them", "re-review"],
+    ["2", "round"],
+    ["another round", "round"],
+    ["Round", "round"],
+    ["3", "rebuild"],
+    ["REBUILD", "rebuild"],
+    ["4", null],
+    ["maybe", null],
+    ["yes", null],
+  ]);
+  for (const [text, choice] of choices) {
+    assert.equal(reviewRespondChoice(answerOf(text)), choice, text);
+  }
+  assert.equal(reviewRespondChoice({ status: "empty" }), null);
 });

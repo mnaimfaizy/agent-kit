@@ -6,7 +6,7 @@
 import { untrustedText } from "../checks/plan-header.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
 
-/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, how to resolve a merge conflict, or whether to go on after `max_resolutions` resolutions. */
+/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, how to resolve a merge conflict, or whether to go on after `max_resolutions` resolutions, or what to do about a failed review no Response round can answer. */
 export const DECISION_KINDS = Object.freeze([
   "questions",
   "approval",
@@ -15,13 +15,14 @@ export const DECISION_KINDS = Object.freeze([
   "security",
   "conflict",
   "resolutions",
+  "review-respond",
 ]);
 
 export const REQUEST_MARKER = new RegExp(
   `^<!-- factory:decision-request${VERSION_PATTERN} attempt=([1-9][0-9]*) -->`,
 );
 const CONTEXT_MARKER =
-  /^<!-- factory:decision-context v=1 plan=([1-9][0-9]*) kinds=([a-z,]+) -->$/m;
+  /^<!-- factory:decision-context v=1 plan=([1-9][0-9]*) kinds=([a-z,-]+) -->$/m;
 const CONFLICT_MARKER = new RegExp(
   `^<!-- factory:decision-request${VERSION_PATTERN} kind=conflict claim=([A-Za-z0-9._:+-]+) -->`,
 );
@@ -64,7 +65,7 @@ function conflictMarkers({ claim, base, head }) {
 // The comment's form:
 //
 //   <!-- factory:decision-request v=1 attempt=<n> -->
-//   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions,...> -->
+//   <!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions|review-respond,...> -->
 //   ## Decision Request: <title>
 //   ### Q1: <question>          options, evidence, recommendation
 //   ...
