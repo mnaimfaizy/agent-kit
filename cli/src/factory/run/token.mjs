@@ -7,8 +7,8 @@
 
 import { PAT_PERMISSIONS, patPermissionsSummary } from "../setup/command.mjs";
 
-function probeVariables(gh, repo) {
-  const res = gh(["api", `repos/${repo}/actions/variables?per_page=1`]);
+function probeRepo(gh, repo, endpointTemplate) {
+  const res = gh(["api", endpointTemplate.replace("{repo}", repo)]);
   if (res.status === 0) return { outcome: "ok" };
   const text = `${res.stderr ?? ""}\n${res.stdout ?? ""}`;
   const httpStatus = /HTTP (\d{3})/.exec(text)?.[1];
@@ -78,11 +78,14 @@ export function checkToken({ gh, repo, token, permissions = PAT_PERMISSIONS }) {
       refused: `the token does not reach ${repo}: it needs ${patPermissionsSummary(permissions)} there`,
     };
   }
-  const targetProbe = probeVariables(gh, repo);
+  const [varName, varAccess, varPath] =
+    permissions.find(([, , path]) => path.includes("/actions/variables")) ??
+    PAT_PERMISSIONS.find(([, , path]) => path.includes("/actions/variables"));
+  const targetProbe = probeRepo(gh, repo, varPath);
   if (targetProbe.outcome === "denied") {
     return {
       login,
-      notice: `the token cannot read Variables on ${repo} (HTTP ${targetProbe.httpStatus}), so its reach could not be read: make sure it names ${repo} alone`,
+      notice: `the token cannot read ${varName} on ${repo} (${varAccess}, HTTP ${targetProbe.httpStatus}), so its reach could not be read: make sure it names ${repo} alone`,
     };
   }
   if (targetProbe.outcome === "error") {
@@ -101,7 +104,7 @@ export function checkToken({ gh, repo, token, permissions = PAT_PERMISSIONS }) {
     if (seen.has(lower)) continue;
     seen.add(lower);
     if (r.permissions?.push !== true) continue;
-    const probe = probeVariables(gh, fullName);
+    const probe = probeRepo(gh, fullName, varPath);
     if (probe.outcome === "ok") reached.push(fullName);
     else if (probe.outcome === "error" && !unreadable) {
       unreadable = { repo: fullName, detail: probe.detail };
