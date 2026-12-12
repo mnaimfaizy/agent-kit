@@ -565,7 +565,7 @@ describe("the first live run wizard, continued", () => {
     assert.equal((r.out.match(/does not lock/g) ?? []).length, 3, "the lock caveats");
     assert.match(r.out, /does not offer the optional Run Record sink/);
     assert.match(r.out, /DEFERRED until a tag that ships the QA reusable/);
-    assert.match(r.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
+    assert.doesNotMatch(r.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
     assert.match(
       r.out,
       new RegExp(`is not this checkout's release \\(${RELEASE_TAG.replaceAll(".", "\\.")}\\)`),
@@ -601,8 +601,8 @@ describe("the first live run wizard, continued", () => {
     assert.doesNotMatch(dry.out, /a second App|Install the new App/);
     // Lock: setup locks (and asks); the wizard locks only if still unlocked.
     assert.match(dry.out, /locks it only if it is still unlocked/);
-    // The Orchestrate QA note prints at every tag, not only at an old one.
-    assert.match(dry.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
+    // The engine runs qa-declare (#888): no note waves off an Orchestrate QA error.
+    assert.doesNotMatch(dry.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
     assert.match(dry.out, /A QA 'error' on this Workflow repository is a real failure/);
     assert.deepEqual(dry.calls, [], "a dry run reads the version without calling a tool");
     const live = run(sandbox({ exit: 0 }), { dry: false, input: "y\n" });
