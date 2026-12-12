@@ -52,7 +52,7 @@ The engine runs these Stages: **plan, build, review, QA, security and resolve**.
 The sweep starts **both QA and security** from `factory:checking` on both engines ([dispatcher](dispatcher.md)), and a task on this engine moves `reviewing` → `checking` when its own review passes. What each does here:
 
 - **QA declares and checks** as on the Workflow engine: `qa-declare` runs in-process with the engine's identity, then `qa-check` reads its QA Report, as the QA row says.
-- **Security runs the full audit** (see **The security audit** below). Without the Threat pack on the default branch, or with a token that cannot write advisories, it is refused before the Launcher and the task is paused ([a Stage refused before it starts](pause.md#a-stage-refused-before-it-starts)). A `failure` sends the task back to `building`, and a suggestion moves it to `factory:needs-decision`.
+- **Security runs the full audit** (see **The security audit** below). Without the Threat pack on the default branch, or with a token that cannot write advisories, it is refused before the Launcher and the task is paused ([a Stage refused before it starts](pause.md#a-stage-refused-before-it-starts)). A `failure` sends the task back to `building` (it stays in `checking` when the Fix pass pushed the fix: see [attempts](attempts.md)), and a suggestion moves it to `factory:needs-decision`.
 
 A task on this engine is built (`planned` → `building` → `reviewing`) by the Chief of Staff the Launcher runs ([Factory mode in `orchestrate`](orchestrate.md#the-launchers-side)), reviewed and audited by the Launcher, and moves on to `checking` when `factory/review` passes, where QA and security start.
 
