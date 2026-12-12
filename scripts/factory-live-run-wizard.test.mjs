@@ -555,6 +555,10 @@ describe("the first live run wizard, continued", () => {
     // run() feeds no answer for the evidence folder, so the first "y" names it.
     assert.ok(existsSync(join(box.work, "y", "scratch-merge-gate-shadow.json")));
     assert.ok(!r.calls.some((c) => /factory:gate/.test(c)));
+    // Stage 12 says what a passing run looks like on this engine.
+    assert.match(r.out, /QA ends 'error' at every tag/);
+    assert.match(r.out, /never reaches factory:ready-to-merge on this repository/);
+    assert.match(r.out, /needs threat pack/);
   });
 
   it("defers the gate and keeps the old-tag caveats at a tag before the QA reusable", () => {
@@ -564,6 +568,11 @@ describe("the first live run wizard, continued", () => {
     assert.match(r.out, /QA ending 'error' is expected \(no QA reusable at v1\.0\.0-beta\.16\)/);
     assert.equal((r.out.match(/does not lock/g) ?? []).length, 3, "the lock caveats");
     assert.match(r.out, /does not offer the optional Run Record sink/);
+    assert.match(
+      r.out,
+      /QA ends 'error' at every tag/,
+      "the Orchestrate QA warning at an old tag too",
+    );
     assert.match(r.out, /DEFERRED until a tag that ships the QA reusable/);
     assert.match(
       r.out,

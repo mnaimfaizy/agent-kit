@@ -945,6 +945,12 @@ run_write "queue a low task on $ORCH_REPO" \
   --title "Add a CONTRIBUTING line to the README" \
   --body $'Add one line to the README saying how to contribute.\n\n## Acceptance criteria\n\n- [ ] README.md has the line' \
   --label ready-for-agent --label risk:low --label factory:queued
+warn "What a passing run looks like on the Orchestrate engine (docs/factory/engine.md): its QA pipeline has no declare step yet,"
+warn "so QA ends 'error' at every tag, on every head. Expected, not a bug: the task stays in factory:checking while QA is"
+warn "started again, then moves to factory:needs-decision. It never reaches factory:ready-to-merge on this repository."
+say "Security starts from factory:checking too and runs the full audit. It needs security/threat-model.md and"
+say "security/findings-ledger.md on the default branch, and the token's Repository security advisories permission;"
+say "without them the task pauses ('needs threat pack' or an advisories refusal) and uses no Attempt."
 
 # ── Stage 13 ───────────────────────────────────────────────────────────────
 stage "Fake-only part 1: the S3 raw-folder Sink"

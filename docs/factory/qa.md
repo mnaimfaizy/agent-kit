@@ -91,7 +91,7 @@ The task holds one slot for both Stages, the Daily cap admits security's cap (QA
 
 ## Known limits of this slice
 
-- No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape. The Orchestrate engine's own QA pipeline has no declare step yet, so on that engine `check` still finds no report ([the engine](engine.md)).
+- No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape. The Orchestrate engine's own QA pipeline has no declare step yet, so on that engine `check` still finds no report, QA ends `error` and the task never reaches `factory:ready-to-merge` ([what happens on that engine](engine.md#the-loop)).
 - The Launcher run, with its limits and token total, lands with a later QA that runs an agent. Until then the Caller reads and checks `limits.qa`, runs no agent, and writes the Claim's release comment with `tokens=0` and the check's outcome ([limits](limits.md#qa-in-shape-only)).
 - An `error` check stays on the head until the next run writes `pending`.
 - The status description is not a place for findings; the QA Report comment is.
