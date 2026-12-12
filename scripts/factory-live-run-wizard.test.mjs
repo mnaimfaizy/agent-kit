@@ -555,6 +555,10 @@ describe("the first live run wizard, continued", () => {
     // run() feeds no answer for the evidence folder, so the first "y" names it.
     assert.ok(existsSync(join(box.work, "y", "scratch-merge-gate-shadow.json")));
     assert.ok(!r.calls.some((c) => /factory:gate/.test(c)));
+    // Stage 12 says QA and security both start here, and what the audit needs.
+    assert.match(r.out, /QA and security both start from factory:checking on this engine/);
+    assert.match(r.out, /needs threat pack/);
+    assert.doesNotMatch(r.out, /QA ends 'error' at every tag/);
   });
 
   it("defers the gate and keeps the old-tag caveats at a tag before the QA reusable", () => {

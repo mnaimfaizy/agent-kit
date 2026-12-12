@@ -953,6 +953,10 @@ run_write "queue a low task on $ORCH_REPO" \
   --title "Add a CONTRIBUTING line to the README" \
   --body $'Add one line to the README saying how to contribute.\n\n## Acceptance criteria\n\n- [ ] README.md has the line' \
   --label ready-for-agent --label risk:low --label factory:queued
+say "QA and security both start from factory:checking on this engine (docs/factory/engine.md)."
+say "Security runs the full audit. It needs security/threat-model.md and"
+say "security/findings-ledger.md on the default branch, and the token's Repository security advisories permission;"
+say "without them the task pauses ('needs threat pack' or an advisories refusal) and uses no Attempt."
 
 # ── Stage 13 ───────────────────────────────────────────────────────────────
 stage "Fake-only part 1: the S3 raw-folder Sink"
