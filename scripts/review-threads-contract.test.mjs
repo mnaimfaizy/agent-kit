@@ -719,6 +719,12 @@ describe("declined Blocking threads in factory mode", () => {
     assert.deepEqual(loginsAfterVerdict(again).get(root.url), []);
   });
 
+  it("leaves out a Bot, whose login would be looked up as a User of the same name", () => {
+    const sameName = { login: "alice", __typename: "Bot" };
+    const raw = [thread({ root, replies: [declinedReply(), comment(sameName, "Looks fine.")] })];
+    assert.deepEqual(loginsAfterVerdict(raw).get(root.url), []);
+  });
+
   it("holds an unresolved Blocking thread whose latest Verdict is declined", () => {
     const raw = [thread({ root, replies: [declinedReply()] })];
     const threads = reviewerThreads(raw);

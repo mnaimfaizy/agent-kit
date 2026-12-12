@@ -630,6 +630,14 @@ ${block(["R1", "tests passed locally"])}
       }
     });
 
+    it("keeps counting on a Bot's reply, though a User of the same name has write access", () => {
+      const sameName = { login: "alice", __typename: "Bot" };
+      const res = run1([thread(11, { replies: [declined, person(901, sameName)] })], {
+        permissions: { alice: "write" },
+      });
+      assert.deepEqual(fails(res), ["fail", HEAD, "1"]);
+    });
+
     it("keeps counting when the permission cannot be read", () => {
       const res = run1([thread(11, { replies: [declined, person(901, alice)] })], {
         permissions: { alice: "write" },

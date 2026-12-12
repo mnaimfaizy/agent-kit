@@ -67,10 +67,7 @@ export function reviewStageCheck({ started = false, report = null, head = "", re
   return check("success", "passed");
 }
 
-// The optional line after the header that says declined Blocking threads are all
-// that fail the review (docs/factory/review.md, "Held declined threads"): a
-// marker of its own, so a reader of the header's `v=1` form is unaffected. The
-// result gains `held` only for exactly one valid line whose count is `blocking`.
+// `held` is set only when the count equals `blocking`: held threads then are all that fail.
 const HELD_LINE = /^<!-- factory:review-held v=1 count=([1-9][0-9]{0,5}) -->$/;
 
 function withHeld(parsed, lines) {

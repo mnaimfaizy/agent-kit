@@ -204,8 +204,10 @@ export function reviewerThreads(threads, who = IDENTITY) {
 
 /**
  * Who answered each of the reviewer's threads after its latest Verdict, by the
- * thread's url: the logins of every comment that is not the reviewer's own (a
- * person's, or another bot's), written after the Verdict reply. Resolving a
+ * thread's url: the logins of every person (a User account) whose comment is
+ * not the reviewer's own, written after the Verdict reply. A Bot is left out: its
+ * GraphQL login has no `[bot]` suffix, so it would be looked up as the User
+ * account of the same name. Resolving a
  * thread is not a comment, and is read from `resolved` instead.
  * @returns {Map<string, string[]>}
  */
@@ -226,7 +228,7 @@ export function loginsAfterVerdict(threads, who = IDENTITY) {
             .endsWith(REVIEW_MARKER));
       if (mine) {
         if (markedVerdict(reply.body)) logins = [];
-      } else if (reply.author?.login) {
+      } else if (reply.author?.__typename === "User" && reply.author.login) {
         logins.push(reply.author.login);
       }
     }
@@ -851,9 +853,7 @@ export function renderReport({
   const out = [
     `**Agent-kit review report** · harness \`${harness}\` · ${run} · head \`${head.slice(0, 7)}\``,
     reviewHeader({ head, blocking }),
-    // Only when declined Blocking threads are all that fail the review: the
-    // sweep reads this line to tell that case apart. A marker of its own, not a
-    // key of the header, so a reader of the header's `v=1` form is unaffected.
+    // A marker of its own: an unknown key in the header would make an older reader reject it.
     ...(held.length > 0 && blocking === held.length ? [heldMarker(held.length)] : []),
     "",
     ...headline({ ...counts, rulings: rulings.length, held: held.length, head, factory }),
