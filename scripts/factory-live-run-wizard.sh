@@ -649,6 +649,8 @@ KIT_CLI_MAIN=$(quoted "${KIT_MAIN[@]}")
 OLD_QA=0; tag_before "$SCRATCH_TAG" 17 && OLD_QA=1
 OLD_LOCK=0; tag_before "$SCRATCH_TAG" 17 && OLD_LOCK=1
 OLD_SINK=0; tag_before "$SCRATCH_TAG" 18 && OLD_SINK=1
+# The Orchestrate engine's QA Stage runs qa-declare from the first release after beta.20 (#888).
+OLD_DECLARE=0; tag_before "$SCRATCH_TAG" 21 && OLD_DECLARE=1
 if (( OLD_QA )); then
   warn "Scratch repository's Callers come from $SCRATCH_TAG, which has no QA reusable: its QA Stage"
   warn "ends 'error' until a newer tag. Reaching an open pull request is #643's bar, not a passed QA."
@@ -954,6 +956,10 @@ run_write "queue a low task on $ORCH_REPO" \
   --body $'Add one line to the README saying how to contribute.\n\n## Acceptance criteria\n\n- [ ] README.md has the line' \
   --label ready-for-agent --label risk:low --label factory:queued
 say "QA and security both start from factory:checking on this engine (docs/factory/engine.md)."
+if (( OLD_DECLARE )); then
+  warn "The engine at $SCRATCH_TAG has no qa-declare step: QA ends 'error' on every run, so the task stays in"
+  warn "factory:checking and moves to factory:needs-decision after the QA retries. That is expected here, not a failed run."
+fi
 say "Security runs the full audit. It needs security/threat-model.md and"
 say "security/findings-ledger.md on the default branch, and the token's Repository security advisories permission;"
 say "without them the task pauses ('needs threat pack' or an advisories refusal) and uses no Attempt."
