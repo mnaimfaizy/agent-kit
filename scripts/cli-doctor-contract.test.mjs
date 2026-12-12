@@ -32,6 +32,7 @@ import { checkLabels, triggerLabels } from "../cli/src/checks/labels.mjs";
 import { modeSource } from "../cli/src/checks/review-response.mjs";
 import { command, sanitizeLine, shellQuote } from "../cli/src/checks/result.mjs";
 import { checkPins } from "../cli/src/checks/pins.mjs";
+import { callsDocker } from "../cli/src/checks/setup-commands.mjs";
 import {
   checkCreationRule,
   checkTagRuleset,
@@ -104,24 +105,12 @@ function writeTree(dir, files) {
 }
 
 const KIT_OWNED = "# test manifest\n.claude/skills/code-review/\n.github/agent-runtime/\n";
-// A tag released before v1.0.0-beta.20 (#843): each agent Stage had a
-// claude-code-action step, and only the implement Stage's took the Claude GitHub
-// App's token.
-const withActionStep = (file, text) => {
-  if (!file.startsWith("agent-")) return text;
-  const input = file.startsWith("agent-implement") ? "prompt: x" : "github_token: x";
-  const job = ["  action:", "    runs-on: ubuntu-latest", "    steps:"];
-  job.push("      - uses: anthropics/claude-code-action@v1", "        with:", `          ${input}`);
-  return `${text.trimEnd()}\n\n${job.join("\n")}\n`;
-};
-
 const KIT_FILES = {
   ".claude/skills/code-review/SKILL.md": "# code review\n",
   ".claude/skills/code-review/notes/a.md": "nested\n",
   ".github/agent-runtime/hook.mjs": "export const x = 1;\n",
-  ".github/workflows/agent-implement-reusable.yml": withActionStep(
-    "agent-implement-reusable.yml",
-    readRepo(".github/workflows/agent-implement-reusable.yml"),
+  ".github/workflows/agent-implement-reusable.yml": readRepo(
+    ".github/workflows/agent-implement-reusable.yml",
   ),
   ".github/workflows/agent-plan-reusable.yml": readRepo(
     ".github/workflows/agent-plan-reusable.yml",
@@ -152,6 +141,7 @@ jobs:
       kill_switch: \${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_PLAN_ENABLED == 'false' }}
       model: \${{ vars.AGENT_KIT_PLAN_MODEL || vars.AGENT_KIT_MODEL || 'claude-opus-5-5' }}
       trigger_label: "agent:plan"
+      ci_workflow: .github/workflows/ci.yml
     secrets:
       claude_code_oauth_token: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 `;
@@ -168,7 +158,12 @@ function makeConsumer(name, { tag = TAG, files = {} } = {}) {
   const copied = Object.fromEntries(
     Object.entries(KIT_FILES).filter(([p]) => !p.startsWith(".github/workflows/")),
   );
-  writeTree(dir, { ...copied, ".github/workflows/caller.yml": callerFor(tag), ...files });
+  writeTree(dir, {
+    ...copied,
+    ".github/workflows/caller.yml": callerFor(tag),
+    ".github/workflows/ci.yml": "on:\n  pull_request:\njobs: {}\n",
+    ...files,
+  });
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "adopt");
   return dir;
@@ -243,7 +238,7 @@ const ALL_GOOD = {
   "repos/acme/app/actions/variables": ["AGENT_KIT_AGENT_FLOW_ENABLED"],
   "repos/acme/app/actions/organization-variables": [],
   "repos/acme/app/labels": ["agent:plan", "bug"],
-  "orgs/acme/installations": ["claude all"],
+  "orgs/acme/installations": ["other-app all"],
   ...RULESETS,
 };
 
@@ -721,6 +716,66 @@ describe("secret and variable derivation", () => {
   });
 });
 
+describe("setup-docker: setup_commands that call docker", () => {
+  const withSetup = (name, script) =>
+    makeConsumer(name, {
+      files: {
+        ".github/workflows/caller.yml": callerFor(TAG).replace(
+          "    secrets:",
+          `      setup_commands: |\n${script
+            .split("\n")
+            .map((l) => `        ${l}`)
+            .join("\n")}\n    secrets:`,
+        ),
+      },
+    });
+  const check = (dir, ci = false) =>
+    runDoctor({ cwd: dir, runner: fakeGh(ALL_GOOD).runner, openTag, ci }).results.find(
+      (r) => r.id === "setup-docker",
+    );
+
+  it("tells a docker command from a word, a path and a comment", () => {
+    for (const script of [
+      "docker compose up -d",
+      "set -e; docker run x",
+      "sudo docker ps",
+      "(docker-compose up)",
+      "npm ci && docker build .",
+      "x=$(docker ps -q)",
+      "  sudo -E docker ps",
+    ]) {
+      assert.equal(callsDocker(script), true, script);
+    }
+    for (const script of [
+      "npm ci",
+      "# docker run x",
+      "cat dockerfile",
+      "./scripts/docker.sh",
+      "dockerd-free",
+      "echo skipping docker here",
+      "apt-get install -y docker-compose",
+      "pip install docker",
+    ]) {
+      assert.equal(callsDocker(script), false, script);
+    }
+  });
+
+  it("warns on a Caller whose setup_commands call docker, in CI mode too", () => {
+    const dir = withSetup("setup-docker", "set -euo pipefail\ndocker compose up -d db");
+    for (const ci of [false, true]) {
+      const r = check(dir, ci);
+      assert.equal(r?.status, "warn", JSON.stringify(r));
+      assert.match(r.details.join("\n"), /caller\.yml:plan: setup_commands call docker/);
+      assert.match(r.details.join("\n"), /sandbox has no Docker.*sandbox_image/);
+    }
+  });
+
+  it("passes setup_commands with no docker, and adds no row for a Caller without them", () => {
+    assert.equal(check(withSetup("setup-npm", "npm ci")).status, "pass");
+    assert.equal(check(makeConsumer("setup-none")), undefined);
+  });
+});
+
 describe("fail / warn / skip exit codes", () => {
   let dir;
   before(() => {
@@ -760,12 +815,15 @@ describe("fail / warn / skip exit codes", () => {
     assert.match(strict.text, /FAIL {2}Release tags have a v\* tag ruleset: .*failed by --strict/);
   });
 
-  it("exits 1 on a missing Trigger label or a missing Claude App", async () => {
+  it("exits 1 on a missing Trigger label", async () => {
     assert.equal((await run({ ...ALL_GOOD, "repos/acme/app/labels": ["bug"] })).code, 1);
-    assert.equal(
-      (await run({ ...ALL_GOOD, "orgs/acme/installations": ["other-app all"] })).code,
-      1,
-    );
+  });
+
+  it("notes a Claude GitHub App still installed, and exits 0 for it", async () => {
+    const { code, text } = await run({ ...ALL_GOOD, "orgs/acme/installations": ["claude all"] });
+    assert.equal(code, 0, text);
+    assert.match(text, /0 failed, 0 warning\(s\), 1 skipped/);
+    assert.match(text, /PASS {2}Claude GitHub App no longer needed: .*you can remove it/);
   });
 
   it("reports a check it lacked permission for as skipped, never passed", async () => {
@@ -778,22 +836,11 @@ describe("fail / warn / skip exit codes", () => {
       text,
       /SKIP {2}Secrets the Callers pass are set: Could not list repository secrets/,
     );
-    assert.match(text, /SKIP {2}Claude GitHub App installed/);
+    assert.doesNotMatch(text, /Claude GitHub App/);
     assert.match(
       text,
-      /Skipped checks did not run and are not passes: gvisor-version, secrets, claude-app, github-app, stage-credential\./,
+      /Skipped checks did not run and are not passes: gvisor-version, secrets, github-app, stage-credential\./,
     );
-  });
-
-  it("the Claude App check is skipped on a personal account, where gh cannot see installations", async () => {
-    const repo = {
-      nameWithOwner: "acme/app",
-      isInOrganization: false,
-      viewerPermission: "ADMIN",
-      defaultBranchRef: { name: "main" },
-    };
-    const { text } = await run({ ...ALL_GOOD, repo });
-    assert.match(text, /SKIP {2}Claude GitHub App installed/);
   });
 
   it("--ci runs only the tree and pin checks, calls no gh, and lists every skipped check", async () => {

@@ -5,10 +5,10 @@
 
 import { readWorkflows } from "./callers.mjs";
 import { checkCiWorkflow } from "./checks/ci-workflow.mjs";
-import { checkClaudeApp } from "./checks/claude-app.mjs";
 import {
   checkGitHubApp,
   checkGitHubAppInstalled,
+  noteClaudeApp,
   pushingJobs,
   readAppSettings,
   unreadCallers,
@@ -19,6 +19,7 @@ import { checkPins } from "./checks/pins.mjs";
 import { result, sanitizeLine } from "./checks/result.mjs";
 import { checkReviewResponseMode } from "./checks/review-response.mjs";
 import { checkScanRecipe } from "./checks/scan-recipe.mjs";
+import { checkSetupDocker, SETUP_DOCKER } from "./checks/setup-commands.mjs";
 import {
   checkCreationRule,
   checkPersonalTagPush,
@@ -33,7 +34,6 @@ import {
   deriveVariables,
 } from "./checks/secrets-and-variables.mjs";
 import {
-  actionJobs,
   checkHarnessVariables,
   checkStages,
   HARNESSES_PATH,
@@ -69,7 +69,6 @@ export const LOCAL_ONLY_CHECKS = [
   ["secrets", "Secrets the Callers pass are set"],
   ["variables", "Repository variables the Callers read are set"],
   ["trigger-labels", "Trigger labels exist"],
-  ["claude-app", "Claude GitHub App installed"],
   ["ruleset-update", "Default branch has an update rule"],
   ["ruleset-creation", "Release branches have a creation rule"],
   ["ruleset-tags", "Release tags have a v* tag ruleset"],
@@ -219,6 +218,8 @@ export function runDoctor({
     }
 
     results.push(guarded("scan-recipe", () => checkScanRecipe({ root }), "Scan recipe"));
+    const setup = guarded("setup-docker", () => checkSetupDocker({ callers }), SETUP_DOCKER);
+    results.push(...[setup].flat());
     // Reads the host, not GitHub: it runs in CI mode too. A caller with no host
     // runner is told so, never left with a report that silently lacks the check.
     results.push(
@@ -349,7 +350,7 @@ export function guarded(id, run, title = TITLES[id] ?? id) {
 
 function localChecks({ runner, cwd, root, info, files, callers, snapshot, publishEnvironment }) {
   const github = createGitHub(runner, { cwd, hostname: info.host ?? null });
-  const { repo, owner, ownerType, defaultBranch } = info;
+  const { repo, ownerType, defaultBranch } = info;
   const raw = [];
   const out = { push: (...items) => raw.push(...items) };
 
@@ -409,23 +410,6 @@ function localChecks({ runner, cwd, root, info, files, callers, snapshot, publis
       ),
     );
 
-  // Read once, and only if a check that uses it runs.
-  let onAction = null;
-  const actions = () => (onAction ??= actionJobs({ github, repo, ownerType, callers, snapshot }));
-  let onApp = null;
-  const appActions = () =>
-    (onApp ??= actionJobs({ github, repo, ownerType, callers, snapshot, app: true }));
-  out.push(
-    guarded("claude-app", () => {
-      // Only a Stage whose action step takes the Claude GitHub App's token
-      // needs it: one given the job token does not. Callers doctor could not
-      // read in full may hide such a Stage.
-      const needed =
-        callers.some((c) => c.parseIncomplete) || [...appActions().values()].some(Boolean);
-      return checkClaudeApp({ github, repo, owner, ownerType, needed });
-    }),
-  );
-
   let rulesets = null;
   let rulesetError = null;
   try {
@@ -438,7 +422,7 @@ function localChecks({ runner, cwd, root, info, files, callers, snapshot, publis
     out.push(guarded("ruleset-creation", () => checkCreationRule(rulesets)));
     out.push(guarded("ruleset-tags", () => checkTagRuleset(rulesets)));
   } else {
-    out.push(...skipAll(LOCAL_ONLY_CHECKS.slice(4, 7), rulesetError));
+    out.push(...skipAll(LOCAL_ONLY_CHECKS.slice(3, 6), rulesetError));
   }
   out.push(guarded("release-tag-push", () => checkPersonalTagPush({ ownerType, files })));
   out.push(
@@ -446,25 +430,23 @@ function localChecks({ runner, cwd, root, info, files, callers, snapshot, publis
       checkReviewResponseMode({ github, repo, ownerType, callers }),
     ),
   );
-  out.push(...appChecks({ github, root, info, callers, snapshot, actions, publishEnvironment }));
+  out.push(...appChecks({ github, root, info, callers, snapshot, publishEnvironment }));
   return raw;
 }
 
 /** The Consumer's own GitHub App, and how CI starts without one. */
-function appChecks({ github, root, info, callers, snapshot, actions, publishEnvironment }) {
+function appChecks({ github, root, info, callers, snapshot, publishEnvironment }) {
   const { repo, owner, ownerType } = info;
   const readReusable = snapshot ? (file) => snapshot.readFile(`.github/workflows/${file}`) : null;
   let settings = null;
   let jobs = [];
   const unread = unreadCallers(callers);
-  const onAction = (where) => actions().get(where) === true;
-  const unreadHarness = (where) => actions().get(where) === "unknown";
   const results = [
     guarded("github-app", () => {
       jobs = pushingJobs(callers, readReusable);
       settings = readAppSettings({ github, repo, ownerType, publishEnvironment });
       const tag = snapshot?.tag;
-      return checkGitHubApp({ repo, settings, jobs, unread, tag, onAction, unreadHarness });
+      return checkGitHubApp({ repo, settings, jobs, unread, tag });
     }),
   ];
   const appSet = Boolean(settings?.idSet && settings.keySet);
@@ -474,9 +456,9 @@ function appChecks({ github, root, info, callers, snapshot, actions, publishEnvi
   }
   // Not read: a half doctor cannot see may be set.
   const appUnknown = !settings || Boolean(settings.unknown);
-  const ciWorkflow = () =>
-    checkCiWorkflow({ root, jobs, unread, appSet, appUnknown, onAction, unreadHarness });
+  const ciWorkflow = () => checkCiWorkflow({ root, jobs, unread, appSet, appUnknown });
   results.push(guarded("ci-workflow", ciWorkflow));
+  results.push(...noteClaudeApp({ github, owner, ownerType }));
   return results;
 }
 
