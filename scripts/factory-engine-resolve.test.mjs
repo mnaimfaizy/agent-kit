@@ -751,7 +751,10 @@ function githubWithAQueuedTask() {
     const joined = args.join(" ");
     if (joined === "api -i user") return ok(`HTTP/2.0 200 OK\r\n\r\n{"login":"${DEV}"}`);
     if (joined.includes("/permission")) return ok("write\n");
-    if (args[1]?.startsWith("user/repos")) return json([[{ full_name: "o/r" }]]);
+    if (args[1]?.startsWith("user/repos"))
+      return json([[{ full_name: "o/r", permissions: { admin: true, push: true, pull: true } }]]);
+    if (args[1]?.endsWith("/actions/variables?per_page=1"))
+      return json({ total_count: 0, variables: [] });
     if (joined.includes("issues?state=open")) {
       return json([[{ number: 1, user: { login: DEV }, body: "<!-- factory:control -->" }]]);
     }

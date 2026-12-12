@@ -836,7 +836,13 @@ describe("the Orchestrate engine's own checks", () => {
 
   /** doctor over an Orchestrate checkout whose environment holds `token`; a fake GitHub behind the token. */
   async function orchestrate(opts = {}) {
-    const { repos = ["acme/app"], scopes = false, denied = [], unreadable = false } = opts;
+    const {
+      repos = ["acme/app"],
+      probe = {},
+      scopes = false,
+      denied = [],
+      unreadable = false,
+    } = opts;
     const token = "token" in opts ? opts.token : TOKEN;
     if (token === undefined) delete process.env.AGENT_KIT_GITHUB_TOKEN;
     else process.env.AGENT_KIT_GITHUB_TOKEN = token;
@@ -855,12 +861,23 @@ describe("the Orchestrate engine's own checks", () => {
         return { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
       }
       if (args[1]?.startsWith("user/repos")) {
-        return ok(JSON.stringify([repos.map((full_name) => ({ full_name }))]));
+        return ok(
+          JSON.stringify([
+            repos.map((r) =>
+              typeof r === "string"
+                ? { full_name: r, permissions: { admin: true, push: true, pull: true } }
+                : r,
+            ),
+          ]),
+        );
       }
       const endpoint = args.at(-1);
+      const varsMatch = endpoint.match(/^repos\/([^/]+\/[^/]+)\/actions\/variables\?per_page=1$/);
+      if (varsMatch && probe[varsMatch[1]]) return probe[varsMatch[1]];
       if (denied.some((d) => endpoint.includes(d))) {
         return { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
       }
+      if (varsMatch) return ok(JSON.stringify({ total_count: 0, variables: [] }));
       return ok("[]");
     };
     const out = [];
@@ -933,10 +950,42 @@ describe("the Orchestrate engine's own checks", () => {
 
   it("fails a token that cannot read the Variables, and names the permission", async () => {
     const { text, code } = await orchestrate({ denied: ["actions/variables"] });
-    assert.equal(statusOf(text, titleOf("factory-token")), "PASS");
+    assert.equal(statusOf(text, titleOf("factory-token")), "WARN");
     assert.equal(statusOf(text, titleOf("factory-token-reads")), "FAIL");
     assert.match(text, /cannot read Variables on acme\/app/);
     assert.equal(code, 1);
+
+    const multi = await orchestrate({
+      repos: ["acme/app", "acme/other"],
+      denied: ["actions/variables"],
+    });
+    assert.equal(statusOf(multi.text, titleOf("factory-token")), "FAIL");
+    assert.equal(statusOf(multi.text, titleOf("factory-token-reads")), "SKIP");
+    assert.equal(multi.code, 1);
+  });
+
+  it("passes when listed public repos probe 403 and skips probing push: false repos, matching factory run", async () => {
+    const denied = { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
+    const { text, asToken } = await orchestrate({
+      repos: [
+        { full_name: "acme/app", permissions: { admin: true, push: true, pull: true } },
+        { full_name: "acme/public", permissions: { admin: true, push: true, pull: true } },
+        { full_name: "acme/readonly", permissions: { admin: false, push: false, pull: true } },
+      ],
+      probe: { "acme/public": denied },
+    });
+    assert.equal(statusOf(text, titleOf("factory-token")), "PASS");
+    assert.equal(statusOf(text, titleOf("factory-token-reads")), "PASS");
+    assert.ok(
+      !asToken.some(({ args }) => args.join(" ").includes("acme/readonly")),
+      "push: false repo must never be probed",
+    );
+    const errProbe = await orchestrate({
+      repos: ["acme/app", "acme/flaky"],
+      probe: { "acme/flaky": { status: 1, stdout: "", stderr: "gh: Bad Gateway (HTTP 502)" } },
+    });
+    assert.equal(statusOf(errProbe.text, titleOf("factory-token")), "WARN");
+    assert.match(errProbe.text, /acme\/flaky/);
   });
 
   it("fails a token that cannot read the repository's security advisories, and names the permission", async () => {
