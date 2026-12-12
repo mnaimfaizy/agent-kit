@@ -1,0 +1,96 @@
+name: comment-audit-reusable
+
+# The weekly comment audit. Guide: docs/comment-audit.md.
+
+on:
+  workflow_call:
+    inputs:
+      kill_switch:
+        description: "If true, skip this run. Callers pass `vars.AGENT_KIT_COMMENT_AUDIT_ENABLED != 'true'`."
+        required: false
+        type: boolean
+        default: false
+      skill_dir:
+        description: "Folder of the comment-audit skill in your repository, from its root, read from the default branch."
+        required: false
+        type: string
+        default: ".agents/skills/comment-audit"
+      needs_triage_label:
+        description: "Your label for an issue a maintainer still has to evaluate. It must exist. The audit adds it beside `comment-audit`, and refuses `ready-for-agent` and `factory:queued`."
+        required: false
+        type: string
+        default: "needs-triage"
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs at once would each miss the other's new tickets.
+concurrency:
+  group: agent-kit-comment-audit
+  cancel-in-progress: false
+
+jobs:
+  file-tickets:
+    if: ${{ !inputs.kill_switch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: File the audit's tickets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SKILL_DIR: ${{ inputs.skill_dir }}
+          NEEDS_TRIAGE_LABEL: ${{ inputs.needs_triage_label }}
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$SKILL_DIR" in
+            "" | /* | -* | *..*)
+              echo "::error title=Bad skill_dir::skill_dir must be a folder from the repository root."
+              exit 1
+              ;;
+          esac
+          if [ ! -f "$SKILL_DIR/tickets.mjs" ]; then
+            echo "::error title=Skill not found::$SKILL_DIR/tickets.mjs is not on the default branch. Run agent-kit upgrade, or set skill_dir."
+            exit 1
+          fi
+          kit_owned=(
+            .agents/skills/code-review/
+            .agents/skills/security-audit/
+            .agents/skills/security-finding-triage/
+            .agents/skills/security-response/
+            .agents/skills/explainer/
+            .agents/skills/instruction-drift-audit/
+            .agents/skills/comment-audit/
+            .agents/skills/qa-plan/
+            .agents/skills/manual-qa/
+            .agents/skills/plain-prose/
+            .agents/skills/orchestrate/
+            .agents/skills/address-pr-review/
+            .agents/skills/resolve-merge-conflicts/
+            .github/agent-runtime/
+            .github/agent-pipeline/
+            .github/security-audit/
+            .github/agent-review-response/
+            .github/agent-factory/
+          )
+          args=(--needs-triage-label "$NEEDS_TRIAGE_LABEL")
+          if [ "${KIT_REPOSITORY:-false}" != true ]; then
+            for path in "${kit_owned[@]}"; do args+=(--skip "$path"); done
+          fi
+          node "$SKILL_DIR/tickets.mjs" "${args[@]}"

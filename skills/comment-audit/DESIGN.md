@@ -16,6 +16,7 @@ The folder is the whole skill: copied alone into any repository, it runs. Script
 | `gate.mjs`           | Added or changed lines only.                                          |
 | `audit.mjs`          | The whole repository, or one folder.                                  |
 | `ledger.mjs`         | Writes the ledger.                                                    |
+| `tickets.mjs`        | Turns the flagged folders into GitHub issues.                         |
 | `starter.config.yml` | A config with every rule off.                                         |
 
 ## Nothing is enforced without a config
@@ -29,6 +30,12 @@ A repository that turns a rule on usually has thousands of old hits. Blocking on
 ## The audit is not a gate
 
 `audit.mjs` exits 0 whatever it finds. It is for reading, and for tools that turn its folders into work.
+
+## Tickets are filed, not queued
+
+`tickets.mjs` opens one issue per area and adds only `comment-audit` and the triage label, so a person decides what gets cleaned up. An area is small enough for one pull request: a folder's own files, cut into numbered parts past 10 files or 300 flagged lines. A part's ticket records its files in an HTML comment in its body, so parts that shift after a cleanup never put one file in two open tickets.
+
+A ticket carries no comment text, and shows paths and rule names only inside code blocks: both come from the repository, and an issue renders mentions and links.
 
 ## Candidates stay apart
 

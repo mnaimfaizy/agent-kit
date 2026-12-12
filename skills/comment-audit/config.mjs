@@ -15,6 +15,7 @@ export const CONFIG_FILES = [
 
 export const DEFAULT_MAX_LINES = 8;
 export const DEFAULT_LEDGER = "comment-audit.ledger.json";
+export const DEFAULT_MAX_TICKETS = 5;
 
 const SCOPES = ["header", "doc", "inline", "any"];
 const SEVERITIES = ["off", "warn", "fail"];
@@ -31,7 +32,8 @@ const BUILTIN = {
  * @typedef {{builtin: Record<string, {severity: string, max_lines?: number}>,
  *   custom: {name: string, regex: RegExp, scope: string, message: string,
  *   severity: string}[]}} Rules
- * @typedef {{exclude: string[], ledger: string, rules: Rules}} Config
+ * @typedef {{exclude: string[], ledger: string, max_tickets_per_run: number,
+ *   rules: Rules}} Config
  */
 
 const either = (list) => `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
@@ -121,10 +123,16 @@ function validate(root) {
     return null;
   }
 
-  const top = mapping(root, "", ["exclude", "ledger", "rules", "custom_rules"]);
+  const keys = ["exclude", "ledger", "max_tickets_per_run", "rules", "custom_rules"];
+  const top = mapping(root, "", keys);
 
   const exclude = list(top.get("exclude"), "exclude").map((node) => string(node, "exclude", ""));
   const ledger = ledgerPath(top.get("ledger"));
+  const maxTickets = count(
+    top.get("max_tickets_per_run"),
+    "max_tickets_per_run",
+    DEFAULT_MAX_TICKETS,
+  );
 
   const builtinNodes = mapping(top.get("rules"), "rules", Object.keys(BUILTIN));
   const builtin = {};
@@ -156,7 +164,8 @@ function validate(root) {
     if (regex) custom.push({ name, regex, scope, severity, message });
   });
 
-  return { config: { exclude, ledger, rules: { builtin, custom } }, problems };
+  const config = { exclude, ledger, max_tickets_per_run: maxTickets, rules: { builtin, custom } };
+  return { config, problems };
 }
 
 function globRegex(glob) {

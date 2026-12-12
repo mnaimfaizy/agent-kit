@@ -8,6 +8,7 @@ With no config file every rule is off: the gate passes and says so, and the audi
 exclude:
   - dist/**
 ledger: comment-audit.ledger.json
+max_tickets_per_run: 5
 rules:
   references:
     severity: fail
@@ -30,6 +31,7 @@ custom_rules:
 | ------------------------------- | --------------------------- | ------------------------------------------------------------------- |
 | `exclude`                       | none                        | Globs left out. `*` and `?` stay in a folder; `**` crosses folders. |
 | `ledger`                        | `comment-audit.ledger.json` | The file of kept comments ([LEDGER.md](LEDGER.md)).                 |
+| `max_tickets_per_run`           | `5`                         | The most tickets one run of `tickets.mjs` opens.                    |
 | `rules.<rule>.severity`         | `off`                       | `off`, `warn` (printed only) or `fail`.                             |
 | `rules.header-length.max_lines` | `8`                         | The longest file header allowed.                                    |
 | `custom_rules[]`                | none                        | Your own rules, described below.                                    |

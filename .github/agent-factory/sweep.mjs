@@ -4956,7 +4956,7 @@ const HEADER_LINE =
  * The strict header of a Review report, or null. One header line, alone on its
  * line, exactly one in the report: a second one, or any other `agent-kit-review`
  * marker, makes the report unreadable.
- * @returns {{ result: "pass" | "fail", head: string, blocking: number } | null}
+ * @returns {{ result: "pass" | "fail", head: string, blocking: number, held?: number } | null}
  */
 function parseReviewHeader(report) {
   const lines = String(report ?? "")
@@ -4966,7 +4966,7 @@ function parseReviewHeader(report) {
   if (marked.length !== 1) return null;
   const match = HEADER_LINE.exec(marked[0]);
   if (!match) return null;
-  return { result: match[1], head: match[2], blocking: Number(match[3]) };
+  return withHeld({ result: match[1], head: match[2], blocking: Number(match[3]) }, lines);
 }
 
 const plural = (n) => `${n} open finding${n === 1 ? "" : "s"} above nit`;
@@ -4996,6 +4996,17 @@ function reviewStageCheck({ started = false, report = null, head = "", refused =
   if (header.blocking > 0) return check("failure", `changes requested: ${plural(header.blocking)}`);
   if (header.result === "fail") return check("failure", "changes requested");
   return check("success", "passed");
+}
+
+// `held` is set only when the count equals `blocking`: held threads then are all that fail.
+const HELD_LINE = /^<!-- factory:review-held v=1 count=([1-9][0-9]{0,5}) -->$/;
+
+function withHeld(parsed, lines) {
+  const held = lines.filter((line) => line.includes("factory:review-held"));
+  const match = held.length === 1 ? HELD_LINE.exec(held[0]) : null;
+  return match && Number(match[1]) === parsed.blocking
+    ? { ...parsed, held: parsed.blocking }
+    : parsed;
 }
 
 // ---- cli/src/factory/review/command.mjs
