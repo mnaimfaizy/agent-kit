@@ -599,6 +599,22 @@ ${block(["R1", "tests passed locally"])}
       });
     });
 
+    it("does not say the responder answers a held-only report next", () => {
+      const text = report(run1([thread(11, { replies: [declined] })]));
+      assert.ok(text.includes("so it does not answer them again"), text);
+      assert.ok(!text.includes("answers these next"), text);
+      assert.ok(!text.includes("answers the others"), text);
+      // Beside another blocker, the responder answers the others.
+      const mixed = report(
+        publish(
+          { ...empty, entries: [finding("src/app.js", 1)] },
+          { extra: ["--factory"], listed: [], threads: [thread(11, { replies: [declined] })] },
+        ),
+      );
+      assert.ok(mixed.includes("The Review responder answers the others next."), mixed);
+      assert.ok(mixed.includes("so it does not answer them again"), mixed);
+    });
+
     it("does not count without --factory", () => {
       const res = publish(empty, { listed: [], threads: [thread(11, { replies: [declined] })] });
       assert.deepEqual(fails(res), ["pass", HEAD, "0"]);

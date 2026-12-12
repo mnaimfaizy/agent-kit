@@ -780,21 +780,25 @@ function headline({ blocking, nit, rulings, held = 0, head, factory }) {
   // renders into a new Rulings block, does.
   const remake =
     "the Chief of Staff must make it again with evidence GitHub shows, and the engine rebuilds the Rulings block";
+  const gate = "> `factory/review` fails on this head, so the merge gate holds the merge.";
+  const heldNote =
+    'The Review responder declined the blocking threads listed under "Held declined threads", so it does not answer them again: each keeps this review failing until a person with write access replies on it or resolves it.';
+  // The blocking threads the Review responder can still answer: those not held.
+  const open = blocking - held;
+  const answers = held ? "the other blocking threads" : "the blocking threads";
+  const note = held ? ` ${heldNote}` : "";
   const next = !factory
     ? "> Answer each blocking finding's thread; where the Review responder is set up, it does so next."
     : !rulings
-      ? "> `factory/review` fails on this head, so the merge gate holds the merge. The Review responder answers these next."
-      : !blocking
-        ? `> \`factory/review\` fails on this head, so the merge gate holds the merge. A Ruling not held has no thread, so the Review responder cannot clear it: ${remake}.`
-        : `> \`factory/review\` fails on this head, so the merge gate holds the merge. The Review responder answers the blocking threads next; a Ruling not held has no thread, so for each one ${remake}.`;
-  const hold = held
-    ? [
-        `> Held: the Review responder declined the blocking threads listed under "Held declined threads". Each keeps this review failing until a person with write access replies on it or resolves it.`,
-      ]
-    : [];
+      ? open > 0 || !held
+        ? `${gate} The Review responder answers ${held ? "the others" : "these"} next.${note}`
+        : `${gate} ${heldNote}`
+      : !open
+        ? `${gate} A Ruling not held has no thread, so the Review responder cannot clear it: ${remake}.${note}`
+        : `${gate} The Review responder answers ${answers} next; a Ruling not held has no thread, so for each one ${remake}.${note}`;
   const out =
     blocking + rulings > 0
-      ? [`> ### ❌ Changes requested: ${why.join(", ")}`, next, ...hold]
+      ? [`> ### ❌ Changes requested: ${why.join(", ")}`, next]
       : [
           `> ### ✅ No blocking findings${nits}`,
           factory ? "> The merge gate decides the merge." : "> Ready for a human merge.",
