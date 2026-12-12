@@ -20,7 +20,7 @@ REVIEW = ROOT / ".github" / "workflows" / "agent-review-reusable.yml"
 AUDIT = ROOT / ".github" / "workflows" / "security-audit-reusable.yml"
 REVIEW_STEP = "Restore trusted review runtime from PR base"
 AUDIT_STEP = "Restore trusted audit runtime from PR base"
-HOOK = ".github/agent-runtime/confine-reads-to-workspace.mjs"
+RUNTIME_SCRIPT = ".github/agent-runtime/review-threads.mjs"
 
 
 def step(workflow: Path, name: str) -> dict:
@@ -69,7 +69,7 @@ def commit(repo: Path, files: dict[str, str], message: str) -> str:
 def runtime(text: str) -> dict[str, str]:
     return {
         "AGENTS.md": f"{text}\n",
-        HOOK: f"// {text}\n",
+        RUNTIME_SCRIPT: f"// {text}\n",
         ".claude/skills/code-review/SKILL.md": f"{text}\n",
         ".claude/skills/security-audit/SKILL.md": f"{text}\n",
         ".github/security-audit/prompt.md": f"{text}\n",
@@ -138,7 +138,7 @@ def test_a_base_off_the_trusted_branch_restores_from_its_tip(tmp_path: Path) -> 
         assert result.returncode == 0, result.stdout + result.stderr
         assert f"is not on main; restoring the runtime from main at {shas['A2']}" in result.stdout
         assert text(repo, "AGENTS.md") == "trusted-newer\n", name
-        assert text(repo, HOOK) == "// trusted-newer\n", name
+        assert text(repo, RUNTIME_SCRIPT) == "// trusted-newer\n", name
         assert text(repo, "src.txt") == "stacked\n", f"{name}: the PR's own files stay"
         if workflow == AUDIT:
             assert f"runtime_sha={shas['A2']}" in outputs
@@ -153,7 +153,7 @@ def test_a_base_on_the_trusted_branch_restores_from_the_base(tmp_path: Path) -> 
         assert result.returncode == 0, result.stdout + result.stderr
         assert "is not on main" not in result.stdout
         assert text(repo, "AGENTS.md") == "trusted\n", name
-        assert text(repo, HOOK) == "// trusted\n", name
+        assert text(repo, RUNTIME_SCRIPT) == "// trusted\n", name
         if workflow == AUDIT:
             assert f"runtime_sha={shas['A']}" in outputs
 
