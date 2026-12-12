@@ -865,8 +865,9 @@ fi
 # What setup does with the App is in cli/src/factory/setup/command.mjs: keep this text in step with it.
 say "Agent-kit is on the Workflow engine, so 'factory setup' makes the same writes as on the scratch repository."
 say "It creates an App only if Agent-kit has none yet: with AGENT_KIT_APP_ID and AGENT_KIT_APP_PRIVATE_KEY both set it"
-say "leaves them as they are, and with only one set it refuses and leaves it. This CLI is also the one that offers the OPTIONAL Run Record sink (Stage 7 offers it for the"
-say "scratch repository): it asks after the App. Say no to leave both settings unset, or give it a private"
+say "leaves them as they are, and with only one set it refuses and leaves it."
+say "This CLI is also the one that offers the OPTIONAL Run Record sink (Stage 7 offers it for the scratch"
+say "repository): it asks after the App. Say no to leave both settings unset, or give it a private"
 say "sink repository and type the token at its hidden prompt. Do not turn the Kill switch on here yet: Phase 0 first."
 run_read "existing rulesets" gh api repos/$KIT_REPO/rulesets --jq '.[].name'
 run_write_in "$KIT_ROOT" "factory setup on $KIT_REPO (it asks again before each of its writes)" \
