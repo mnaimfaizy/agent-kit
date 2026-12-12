@@ -44,7 +44,7 @@ const VERSION = "1.5.20";
  * (`node docker/harness-images/image.mjs record antigravity`).
  */
 const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-antigravity";
-const IMAGE_DIGEST = "sha256:db9e91a505fb28977a0d1a13af747060eba9facdf16385c0461a5a08726c06be"; // inputs-7f6aaef296738b4eb2ed3d0e2588a7b3
+const IMAGE_DIGEST = "sha256:a7f6d109b62cde2a59a308edff7dd22ebee8c9872b4b2e4cc9e26c8a3ccbee9e"; // inputs-a79df8971f3ee28e90fee6542de862d1
 
 /**
  * What a Consumer needs to know about Antigravity CLI, which

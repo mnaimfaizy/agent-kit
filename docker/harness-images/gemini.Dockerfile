@@ -15,7 +15,7 @@
 # script that starts it on that Node, never on the project's. Its optional
 # dependencies are left out: native terminal and keychain modules, which a
 # headless run with an API key in its environment never loads.
-FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS harness
+FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS harness
 ARG CLI_VERSION
 RUN set -eu; \
   test -n "$CLI_VERSION"; \
@@ -32,7 +32,7 @@ RUN set -eu; \
 # pinned node image above (ADR 0029: Debian's Node is past its end of life).
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG CLI_VERSION
-ARG REFRESHED=2026-11
+ARG REFRESHED=2026-12-01
 RUN set -eu; \
   echo "packages as of $REFRESHED"; \
   apt-get update; \
