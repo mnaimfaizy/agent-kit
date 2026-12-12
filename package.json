@@ -10,7 +10,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "demo:dashboards": "node scripts/dashboard-demo.mjs",
-    "test": "node --test scripts/*.test.mjs tests/skills/*/*.test.mjs examples/patterns/*/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs tests/skills/*/*.test.mjs examples/patterns/*/*.test.mjs",
+    "prototype:cost-dashboard": "node scripts/dashboard-demo/cost-prototype.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2",
