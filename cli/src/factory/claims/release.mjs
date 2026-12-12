@@ -35,7 +35,9 @@ import { parseRefusal } from "../checks/refusal.mjs";
 export const RELEASE_VERSION = 1;
 
 /** The Stages that write one. */
-export const RELEASE_STAGES = Object.freeze("plan build review qa security resolve".split(" "));
+export const RELEASE_STAGES = Object.freeze(
+  "plan build review review-respond qa security resolve".split(" "),
+);
 
 /** What a run ended as: a result (`done`), a failure, or a fired limit. */
 export const OUTCOMES = Object.freeze([
@@ -113,7 +115,7 @@ export const isEngineRunId = (id) => ENGINE_RUN.test(String(id ?? ""));
 
 const RELEASE_NONCE = /^[A-Za-z0-9._:+-]+$/;
 const RELEASE_MARKER = new RegExp(
-  `^<!-- factory:release v=(\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,
+  `^<!-- factory:release v=(\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+(?:-[a-z]+)*) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,
 );
 
 function checkRelease({

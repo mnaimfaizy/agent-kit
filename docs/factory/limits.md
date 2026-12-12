@@ -4,7 +4,7 @@ Every Factory Stage runs its agent through the Launcher behind the model proxy (
 
 ## `limits.<stage>`
 
-The factory config (`.github/factory/config.json`, a Guarded path) holds `limits.<stage>` as `{turns, minutes, tokens}` for `plan`, `review`, `qa`, `security` and [`resolve`](resolve.md), and `limits.build` keyed by Task size (`s`, `m`, `l`). With no `limits.resolve`, the resolve Stage has the `s` build's limits. The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
+The factory config (`.github/factory/config.json`, a Guarded path) holds `limits.<stage>` as `{turns, minutes, tokens}` for `plan`, `review`, [`review_respond`](review-respond.md), `qa`, `security` and [`resolve`](resolve.md), and `limits.build` keyed by Task size (`s`, `m`, `l`). With no `limits.resolve`, the resolve Stage has the `s` build's limits. The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
 
 `stage-limits` (`node .github/agent-factory/sweep.mjs stage-limits --stage <s> --harness <h>`) reads the config **from the default branch**, never the pull request's, and prints the Launcher's own flags: `--max-turns`, `--max-tokens` and `--scan-minutes`. A config that is not JSON, or a limit that is not a whole number of 1 or more, refuses the run: a typo can cost a Stage, never loosen a limit. No config file means the starting values.
 
@@ -20,6 +20,7 @@ How each Caller gets the flags:
 
 - **Plan and build** read them in a step of the reusable, before the agent starts (`stage-limits`, behind the `factory` input).
 - **Review and security** read them in the Caller's trusted `target` job and pass them as the reusable's `factory_flags` input, which the Launcher step accepts only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>` with whole numbers. The plan and implement reusables check the flags they read themselves the same way, and refuse anything else before the Launcher starts. The security audit runs every harness through the Launcher, which enforces the limits, and refuses one below the [`tried` Support Level](../harnesses.md#support-levels) before the agent starts. So a Consumer's Factory security Stage runs on `claude-code`, the Caller's default, or `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`).
+- **Review-respond** takes its Launcher limits from the Review response reusable's own configuration; the sweep reads `limits.review_respond.minutes` for the Claim's expiry, and the Daily cap reserves `limits.review_respond.tokens`. Nothing enforces its `turns`, and its `minutes` default outlasts the Caller's longest run.
 - **Resolve** reads them in the reusable's `target` job (`stage-limits --stage resolve`), and its Launcher step accepts them only in the same form.
 - **QA** has no agent yet (below): its Caller reads and checks `limits.qa` and no more.
 

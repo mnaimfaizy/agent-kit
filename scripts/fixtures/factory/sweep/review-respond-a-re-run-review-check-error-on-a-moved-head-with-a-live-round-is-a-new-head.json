@@ -1,0 +1,76 @@
+{
+  "note": "A person's push moved the head and a re-run of the review wrote an engine `error` check on it with no failure under it, while the round's Claim is live: the head moved, so the round is cancelled and the review starts on the new head, and no Attempt is spent.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:review-responding"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=review attempt=1 run=900 expires=2026-12-02T09:00:00Z released=failed -->"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review-respond attempt=1 run=900 expires=2026-12-02T11:00:00Z -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/review",
+          "state": "error",
+          "description": "the review could not run",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "cancel-stage",
+      "issue": 7,
+      "stage": "review-respond",
+      "claim": "r7"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 3,
+      "reason": "stopped"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "review-responding",
+      "to": "reviewing",
+      "reason": "head-moved"
+    }
+  ]
+}

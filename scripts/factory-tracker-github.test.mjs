@@ -8,6 +8,7 @@ import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 import { createWorkflowEngine } from "../cli/src/factory/engine/workflow-engine.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { OPERATIONS, OPERATION_NAMES } from "../cli/src/factory/tracker/operations.mjs";
+import { STATES } from "../cli/src/factory/sweep/states.mjs";
 import {
   buildReadQuery,
   createGithubTracker,
@@ -31,18 +32,7 @@ function fakeGh(repoState) {
       const nodes = (label) =>
         repoState.issues.filter((i) => i.labels.includes(label)).map(graphqlNode);
       const repository = {};
-      [
-        "queued",
-        "planning",
-        "planned",
-        "building",
-        "reviewing",
-        "checking",
-        "resolving",
-        "ready-to-merge",
-        "merged",
-        "needs-decision",
-      ].forEach(
+      STATES.forEach(
         (s, i) =>
           (repository[`s${i}`] = {
             pageInfo: { hasNextPage: false },
@@ -197,7 +187,7 @@ test("a sweep with no repository is refused with exit 2", () => {
 
 test("the read is one query with a field per state and one for marked specs, and it reads comments, labels and linked pull requests", () => {
   const query = buildReadQuery();
-  assert.equal((query.match(/issues\(first/g) ?? []).length, 11);
+  assert.equal((query.match(/issues\(first/g) ?? []).length, STATES.length + 1);
   for (const label of ["factory:queued", "factory:needs-decision", "factory:ready-to-merge"])
     assert.ok(query.includes(label));
   for (const field of [
@@ -219,7 +209,9 @@ test("an issue that carries two state labels is returned once, with both", () =>
     closedByPullRequestsReferences: { nodes: [] },
   };
   const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, empty]));
+  const repository = Object.fromEntries(
+    Array.from({ length: STATES.length }, (_, i) => [`s${i}`, empty]),
+  );
   repository.s0 = { ...empty, nodes: [node] };
   repository.s3 = { pageInfo: { hasNextPage: true }, nodes: [node] };
   const read = parseReadResponse({ data: { repository } });
@@ -519,7 +511,9 @@ test("the plan Stage's operations read the issue, post and edit with the body on
 
 test("a linked pull request is read with its branch, head and the head's check state", () => {
   const empty = { pageInfo: { hasNextPage: false }, nodes: [] };
-  const repository = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, empty]));
+  const repository = Object.fromEntries(
+    Array.from({ length: STATES.length }, (_, i) => [`s${i}`, empty]),
+  );
   repository.s3 = {
     ...empty,
     nodes: [
@@ -722,7 +716,7 @@ test("the read carries each issue's body", () => {
   const data = {
     data: {
       repository: Object.fromEntries(
-        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => [
+        STATES.map((_, i) => i).map((i) => [
           `s${i}`,
           {
             pageInfo: { hasNextPage: false },
@@ -844,7 +838,7 @@ test("the read carries each pull request's mergeability and base tip: true, fals
     baseRef: { target: { oid: "b".repeat(40) } },
   });
   const repository = {};
-  for (let i = 0; i < 10; i += 1) repository[`s${i}`] = { pageInfo: {}, nodes: [] };
+  for (let i = 0; i < STATES.length; i += 1) repository[`s${i}`] = { pageInfo: {}, nodes: [] };
   repository.s0.nodes = [
     {
       number: 7,

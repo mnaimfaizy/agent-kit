@@ -86,6 +86,13 @@ import { ciFailedMarker, hasNote, noteMarker, parseClaim, renderClaimComment } f
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
+  limitKeyOf,
+  REVIEW_RESPOND_STAGE,
+  reviewRespondOutcome,
+  reviewResponseNotes,
+  runsReviewRespond,
+} from "./review-response-notes.mjs";
+import {
   resolutionsRequestOf,
   resolveAsked,
   resolvedNotes,
@@ -421,8 +428,9 @@ const isLiveClaim = (claim, nowMs) => isUnreleased(claim) && Date.parse(claim.ex
 /** The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
  * task's Task size (the largest when the plan cannot be read, as the Daily cap does). */
 function stageMinutes(cfg, stage, view, isEngine) {
-  const row = cfg.limits[stage];
-  if (stage !== "build") return row?.minutes ?? DEFAULT_CONFIG.limits[stage].minutes;
+  const key = limitKeyOf(stage);
+  const row = cfg.limits[key];
+  if (stage !== "build") return row?.minutes ?? DEFAULT_CONFIG.limits[key].minutes;
   const size = view ? taskSizeFor(view, isEngine) : undefined;
   const sizes = size ? [size] : ["s", "m", "l"];
   return Math.max(...sizes.map((z) => row?.[z]?.minutes ?? DEFAULT_CONFIG.limits.build[z].minutes));
@@ -542,7 +550,11 @@ export function budgetOf({ read, config, engine, now }) {
   const spendCapFor = (stage, number) =>
     !stageSpendsTokens(stage)
       ? 0
-      : budgetStageCap({ limits, stage, size: stage === "build" ? sizeFor(number) : undefined });
+      : budgetStageCap({
+          limits,
+          stage: limitKeyOf(stage),
+          size: stage === "build" ? sizeFor(number) : undefined,
+        });
   // What a Stage still running holds: also nothing for a Stage the engine does not run (its own
   // list of Stages, `engine.stages`; an engine with no list runs every Stage), which cannot run.
   const engineStages = Array.isArray(engine.stages) ? engine.stages : null;
@@ -553,7 +565,7 @@ export function budgetOf({ read, config, engine, now }) {
   // Stage cap. Null when a cap cannot be read.
   const worstSpendStage = (number) => {
     let worst = { stage: "build", cap: -1 };
-    for (const stage of ["plan", "build", "review", "security", "resolve"]) {
+    for (const stage of ["plan", "build", "review", REVIEW_RESPOND_STAGE, "security", "resolve"]) {
       const cap = spendCapFor(stage, number);
       if (cap === null) return null;
       if (cap > worst.cap) worst = { stage, cap };
@@ -1141,6 +1153,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   };
 
   const canResolve = runsResolve(ctx.engine);
+  // Without the review-respond Stage (an engine that does not run it), a failed review rebuilds.
+  const canRespond = runsReviewRespond(ctx.engine);
 
   /** A conflicted head in review or checks: noted once, and said each sweep. */
   const recordConflict = (issue, pull) => {
@@ -1362,8 +1376,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       (!resets || Number(c.commentId) > Number(lastRequest.commentId));
     // A Claim whose Stage check said `error` in this sweep (it is released below).
     const erroredNow = new Set();
+    // A Claim whose Stage ended `failed` in this sweep (released below).
+    const failedNow = new Set();
     const outcomeOf = (c) =>
-      c.released ?? (expiredNow.includes(c) ? "expired" : erroredNow.has(c) ? "error" : null);
+      c.released ??
+      (expiredNow.includes(c)
+        ? "expired"
+        : erroredNow.has(c)
+          ? "error"
+          : failedNow.has(c)
+            ? "failed"
+            : null);
     // Failed Attempts of one Stage, after the latest Decision Request. A Claim
     // that expired or was released `failed` is one. An `error` (no valid result)
     // is free the first time in a row; each `error` that follows one counts.
@@ -1405,7 +1428,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     };
     const failed = failedOf("plan");
     // The Attempts the work on a head has used: builds, reviews, resolutions and failed checks.
-    const failedRuns = () => failedOf("build") + failedOf("review") + failedOf("resolve");
+    const failedRuns = () =>
+      failedOf("build") + failedOf("review") + failedOf(REVIEW_RESPOND_STAGE) + failedOf("resolve");
     const failedWork = () => failedRuns() + failedCheckHeads(issue, isEngine, afterRequest).size;
 
     // `max_attempts` failed Attempts: one Decision Request through the shared
@@ -1580,15 +1604,53 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       return true;
     };
 
+    // A failed review in `from` moves to `review-responding` under a review-respond Claim: the
+    // round answers the open threads in the pull request. A Claim this engine wrote on a task
+    // that has not moved yet (a sweep ended between the Claim and the move) is carried on.
+    const toReviewResponding = (from) => {
+      const resumable = unexpired.find((c) => c.stage === REVIEW_RESPOND_STAGE);
+      const attempt = resumable?.attempt ?? failedOf(REVIEW_RESPOND_STAGE) + 1;
+      const claim = resumable ?? newClaim(REVIEW_RESPOND_STAGE, issue.number, attempt);
+      if (!resumable) {
+        actions.push({
+          type: "claim",
+          issue: issue.number,
+          claim,
+          body: renderClaimComment(claim),
+        });
+      }
+      actions.push(
+        {
+          type: "set-state",
+          issue: issue.number,
+          from,
+          to: "review-responding",
+          reason: resumable ? "resume-claim" : "review-failed",
+        },
+        {
+          type: "start-stage",
+          issue: issue.number,
+          stage: REVIEW_RESPOND_STAGE,
+          attempt,
+          claim: claim.claim,
+        },
+      );
+    };
+
     // The pause was lifted: the task's newest Claim was released `paused`, with
     // no Claim live. A Stage that is no longer running goes back one state, as
     // an expired one does, but no Attempt was spent.
     const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
 
-    // A Stage with no Stage check (plan, build, resolve) refused before its Launcher started,
+    // A Stage with no Stage check refused before its Launcher started,
     // so the engine's release comment for its live Claim carries the refusal. Only a maintainer
     // can fix it: the task is paused, the Claim released `paused`, no Attempt.
-    if (state === "planning" || state === "building" || state === "resolving") {
+    if (
+      state === "planning" ||
+      state === "building" ||
+      state === "resolving" ||
+      state === "review-responding"
+    ) {
       const stage = STAGE_OF_STATE[state];
       const liveStage = unexpired.filter((c) => c.stage === stage).at(-1);
       const refusal = liveStage ? releaseRefusal(issue, liveStage, isEngine) : null;
@@ -2029,17 +2091,23 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (check?.state === "failure") {
-        // One failed Attempt, whoever the Claim was: back to building with the findings.
+        // One failed Attempt, whoever the Claim was: a Response round answers it, or with no
+        // such Stage on the engine, back to building with the findings.
         const failedAttempts = failedRuns() + 1;
-        // Under the Daily cap a task that cannot start its next build waits as it is: nothing
-        // is released or noted yet, so the Attempt is counted once, when the build starts.
-        if (failedAttempts < cfg.max_attempts && !admit(issue, "build")) continue;
+        // Under the Daily cap a task that cannot start its next Stage waits as it is: nothing
+        // is released or noted yet, so the Attempt is counted once, when the Stage starts.
+        if (
+          failedAttempts < cfg.max_attempts &&
+          !admit(issue, canRespond ? REVIEW_RESPOND_STAGE : "build")
+        )
+          continue;
         const note = `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->`;
         const previousNote = note.replace(VERSION_TOKEN, "");
         const last = (issue.comments ?? []).filter(
           (c) => isEngine(c.author) && (c.body.includes(note) || c.body.includes(previousNote)),
         );
-        if (last.length === 0) {
+        // A round answers the open threads in the pull request: no note for a build to read.
+        if (last.length === 0 && !canRespond) {
           actions.push({
             type: "comment",
             issue: issue.number,
@@ -2066,6 +2134,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             reason: "attempts-exhausted",
           });
           running -= 1;
+          continue;
+        }
+        if (canRespond) {
+          toReviewResponding("reviewing");
           continue;
         }
         const attempt = lastAttempt(claims, "build") + 1;
@@ -2173,6 +2245,112 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         attempt,
         claim: claim.claim,
       });
+      continue;
+    }
+
+    if (state === "review-responding") {
+      const pull = buildPullOf(issue, claims);
+      if (!pull?.head) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "review-responding-without-a-pull-request",
+          message:
+            "In factory:review-responding with no open pull request on the build Attempt's branch: left alone.",
+        });
+        continue;
+      }
+      const roundClaims = live.filter((c) => c.stage === REVIEW_RESPOND_STAGE);
+      const move = (to, reason) => ({
+        type: "set-state",
+        issue: issue.number,
+        from: "review-responding",
+        to,
+        reason,
+      });
+      // The round answers the failure on one head. When the engine's failed review is no longer
+      // on the pull request's head, the head moved: the round pushed it (its note names it), or
+      // someone else did. Either way it is a new head, and the review starts on it as on any head.
+      const failure = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);
+      // A note counts only after the newest round's Claim: an earlier round's note on this same
+      // head answered an earlier failure.
+      const newestRound = claims.filter((c) => c.stage === REVIEW_RESPOND_STAGE).at(-1);
+      const response = reviewResponseNotes(issue.comments, isEngine).some(
+        (n) => n.next === pull.head && n.commentId > Number(newestRound?.commentId ?? 0),
+      );
+      // A review check that has not ended (a person re-ran it) or ended in an error is on the
+      // failed head only when an engine failure of the review stands under it: a re-run reads the
+      // pull request's head when it starts, so on a head someone else pushed it shows no failure
+      // and the head moved. A pending check is waited for only while the round's Claim is live.
+      const failedBefore = (read.statuses?.[pull.head] ?? []).some(
+        (s) => s?.context === REVIEW_CONTEXT && isEngine(s.creator) && s.state === "failure",
+      );
+      const unsettled = !response && failedBefore && ["pending", "error"].includes(failure?.state);
+      if (
+        unsettled &&
+        failure.state === "pending" &&
+        roundClaims.some((c) => unexpired.includes(c))
+      )
+        continue;
+      if (failure?.state !== "failure" && !unsettled) {
+        for (const claim of roundClaims) {
+          actions.push(
+            ...(response
+              ? [
+                  {
+                    type: "release",
+                    issue: issue.number,
+                    commentId: claim.commentId,
+                    reason: "done",
+                  },
+                ]
+              : cancelAndRelease(issue, claim, expiredNow.includes(claim) ? "expired" : "stopped")),
+          );
+        }
+        actions.push(move("reviewing", response ? "response-pushed" : "head-moved"));
+        continue;
+      }
+      // The head still carries the failed review. The Stage has no check of its own: a run that
+      // ended says so in its release comment, and one that did not is waited for until it expires.
+      const current = unexpired.filter((c) => c.stage === REVIEW_RESPOND_STAGE).at(-1);
+      if (current) {
+        const ended = reviewRespondOutcome(issue.comments, isEngine, current.claim);
+        if (ended === null) continue;
+        if (ended === "error") erroredNow.add(current);
+        else failedNow.add(current);
+        actions.push({
+          type: "release",
+          issue: issue.number,
+          commentId: current.commentId,
+          reason: ended === "error" ? "error" : "failed",
+        });
+      }
+      for (const claim of expiredNow.filter((c) => c.stage === REVIEW_RESPOND_STAGE)) {
+        actions.push(...cancelAndRelease(issue, claim));
+      }
+      // A round that ended without a head is another Attempt, on the same failed review.
+      const spent = failedWork();
+      if (spent >= cfg.max_attempts) {
+        actions.push(
+          ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
+          move("needs-decision", "attempts-exhausted"),
+        );
+        running -= 1;
+        continue;
+      }
+      if (!admit(issue, REVIEW_RESPOND_STAGE)) continue;
+      const attempt = failedOf(REVIEW_RESPOND_STAGE) + 1;
+      const claim = newClaim(REVIEW_RESPOND_STAGE, issue.number, attempt);
+      actions.push(
+        { type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) },
+        {
+          type: "start-stage",
+          issue: issue.number,
+          stage: REVIEW_RESPOND_STAGE,
+          attempt,
+          claim: claim.claim,
+        },
+      );
       continue;
     }
 
@@ -2466,6 +2644,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const pushedBy = resolvedNotes(issue.comments, isEngine).some((r) => r.head === pull.head)
         ? "the resolve Stage"
         : "the security fix";
+      // A review that failed alone is answered by a Response round on the same pull request;
+      // a QA or security failure, with or without it, keeps the rebuild.
+      const respondsInChecking =
+        canRespond && failedStages.length === 1 && failedStages[0] === "review";
       const failureNotes = {
         review: `The review Stage asked for changes on pull request #${pull.number}, on the head ${pushedBy} pushed. The findings are on the pull request.`,
         qa: `The QA Stage failed on pull request #${pull.number}.`,
@@ -2482,13 +2664,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         ) {
           continue;
         }
-        const text = `${failureNotes[stage]} The next build Attempt works on a new head.`;
+        const text = `${failureNotes[stage]} ${
+          respondsInChecking
+            ? "A Response round answers it on the same pull request."
+            : "The next build Attempt works on a new head."
+        }`;
         actions.push({
           type: "comment",
           issue: issue.number,
           // A review's note opens as `reviewing` writes it, so the next build's brief carries it.
           body:
-            stage === "review"
+            stage === "review" && !respondsInChecking
               ? `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->\n${text}\n${marker}`
               : `${marker}\n${text}`,
         });
@@ -2516,8 +2702,14 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
-      if (!admit(issue, "build", { keepHeld: true })) continue;
+      if (!admit(issue, respondsInChecking ? REVIEW_RESPOND_STAGE : "build", { keepHeld: true })) {
+        continue;
+      }
       actions.push(...closeStageClaims());
+      if (respondsInChecking) {
+        toReviewResponding("checking");
+        continue;
+      }
       const attempt = lastAttempt(claims, "build") + 1;
       const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
       actions.push({ type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) });

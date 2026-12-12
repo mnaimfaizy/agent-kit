@@ -895,6 +895,23 @@ test("with no resolution the report says zero", () => {
   assert.match(renderText(r), /^Resolutions: 0, on 0 of 5 terminal tasks\.$/m);
 });
 
+test("a Response round's Claim with no release is charged the limits.review_respond cap", () => {
+  const fx = load("metrics-by-tier-and-path");
+  const claim = {
+    id: 9101,
+    author: BOT,
+    body: "<!-- factory:claim v=1 engine=workflow claim=rr1 stage=review-respond attempt=1 run=1 expires=2026-11-01T00:00:00Z released=done -->",
+    createdAt: "2026-11-01T00:00:00Z",
+  };
+  const issues = fx.read.issues.map((i, n) =>
+    n === 0 ? { ...i, comments: [...(i.comments ?? []), claim] } : i,
+  );
+  const base = report(fx, {}, { issues: fx.read.issues });
+  const withRound = report(fx, {}, { issues });
+  assert.equal(withRound.token_totals.missing, base.token_totals.missing + 1);
+  assert.equal(withRound.overall.tokens.total - base.overall.tokens.total, 2_000_000);
+});
+
 test("specs entered, Spec plans run and specs closed are counted from the specs' evidence in the window (#839)", () => {
   const r = report(load("specs-entered-planned-and-closed"));
   // Entered: four by their list and one by its first Spec plan run; the fourth was entered in September.

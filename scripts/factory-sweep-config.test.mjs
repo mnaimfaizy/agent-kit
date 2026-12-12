@@ -11,6 +11,7 @@ import {
   LIMIT_STAGES,
   TASK_SIZES,
 } from "../cli/src/factory/limits/limits.mjs";
+import { limitKeyOf } from "../cli/src/factory/sweep/review-response-notes.mjs";
 import { sweepKnobsFromConfig } from "../cli/src/factory/sweep/knobs.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { DEFAULT_CONFIG, STAGE_OF_STATE } from "../cli/src/factory/sweep/states.mjs";
@@ -57,14 +58,14 @@ test("every Stage has a minutes row, so a Claim for QA or security has an expiry
     }
   }
   // The minutes are the spec's: the same rows as the example config and the Launcher's limits.
-  for (const stage of ["plan", "review", "qa", "security"]) {
+  for (const stage of ["plan", "review", "review_respond", "qa", "security"]) {
     assert.equal(cfg.limits[stage].minutes, DEFAULT_STAGE_LIMITS[stage].minutes, stage);
   }
   for (const size of TASK_SIZES) {
     assert.equal(cfg.limits.build[size].minutes, DEFAULT_STAGE_LIMITS.build[size].minutes, size);
   }
   assert.ok(
-    Object.keys(STAGE_OF_STATE).every((state) => cfg.limits[STAGE_OF_STATE[state]]),
+    Object.keys(STAGE_OF_STATE).every((state) => cfg.limits[limitKeyOf(STAGE_OF_STATE[state])]),
     "every Stage a running state names has a row",
   );
 });
@@ -230,4 +231,38 @@ test("max_resolutions is read from the config, defaults to 3, and a wrong value 
       `max_resolutions is ${JSON.stringify(wrong)}, not a whole number of 1 or more`,
     ]);
   }
+});
+
+test("limits.review_respond sets the round's minutes, and a wrong value keeps the default and says why", () => {
+  assert.ok(LIMIT_STAGES.includes("review_respond"));
+  assert.equal(effectiveConfig({}).limits.review_respond.minutes, 120);
+  const read = sweepKnobsFromConfig(
+    JSON.stringify({ limits: { review_respond: { minutes: 20 } } }),
+  );
+  assert.deepEqual(read, { value: { limits: { review_respond: { minutes: 20 } } }, problems: [] });
+  assert.equal(effectiveConfig(read.value).limits.review_respond.minutes, 20);
+  const bad = sweepKnobsFromConfig(JSON.stringify({ limits: { review_respond: { minutes: 0 } } }));
+  assert.match(bad.problems.join("\n"), /limits\.review_respond\.minutes is 0/);
+  assert.equal(effectiveConfig(bad.value).limits.review_respond.minutes, 120);
+});
+
+test("review_respond.findings is blocking when missing, all when set, and an unknown value is blocking and says why", () => {
+  assert.equal(effectiveConfig({}).review_respond.findings, "blocking");
+  assert.deepEqual(sweepKnobsFromConfig(JSON.stringify({ max_running: 2 })), {
+    value: { max_running: 2 },
+    problems: [],
+  });
+  const all = sweepKnobsFromConfig(JSON.stringify({ review_respond: { findings: "all" } }));
+  assert.deepEqual(all, { value: { review_respond: { findings: "all" } }, problems: [] });
+  assert.equal(effectiveConfig(all.value).review_respond.findings, "all");
+  for (const wrong of ["everything", "", 1, null]) {
+    const bad = sweepKnobsFromConfig(JSON.stringify({ review_respond: { findings: wrong } }));
+    assert.equal(effectiveConfig(bad.value).review_respond.findings, "blocking");
+    assert.deepEqual(bad.problems, [
+      `review_respond.findings is ${JSON.stringify(wrong)}, not blocking or all`,
+    ]);
+  }
+  assert.deepEqual(sweepKnobsFromConfig(JSON.stringify({ review_respond: [] })).problems, [
+    "review_respond is not an object",
+  ]);
 });

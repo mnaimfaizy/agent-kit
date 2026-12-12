@@ -5,7 +5,8 @@
 
 import { callerFile, isClaimRun } from "../engine/workflow-engine.mjs";
 
-const STAGE = /^[a-z]+$/;
+// The name reaches the Caller's file name and the dispatch path, so it stays a plain slug.
+const STAGE = /^[a-z]+(?:-[a-z]+)*$/;
 const NONCE = /^[A-Za-z0-9._:+-]+$/;
 
 /** The REST path that lists a Caller's recent runs. A read: GET only. */

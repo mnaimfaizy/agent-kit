@@ -246,6 +246,22 @@ test("a run whose title only starts the nonce is not the Claim's run, and a non-
   assert.throws(() => runsPath("o/r", "../x"));
 });
 
+test("a hyphenated Stage name finds its Caller's runs, and only lowercase words joined by single hyphens do", () => {
+  assert.equal(
+    runsPath("o/r", "review-respond"),
+    "repos/o/r/actions/workflows/factory-review-respond.yml/runs?per_page=100",
+  );
+  for (const stage of [
+    "review--respond",
+    "-review",
+    "review-",
+    "Review-respond",
+    "review_respond",
+  ]) {
+    assert.throws(() => runsPath("o/r", stage), /not a Stage name/, stage);
+  }
+});
+
 test("the matcher is the one cancelStage() uses", () => {
   const cancelled = [];
   const engine = createWorkflowEngine({
@@ -791,6 +807,7 @@ test("the panel gives the answer the sweep would: fits, does not fit, spent, and
   assert.equal(w.answer.canStart, true);
   const by = Object.fromEntries(w.answer.stages.map((s) => [s.stage, s]));
   assert.equal(by.plan.fits, true);
+  assert.ok(by["review-respond"], "a Response round has its own answer");
   assert.equal(by.build.fits, false);
   assert.equal(by.build.kind, "does-not-fit");
   assert.match(
