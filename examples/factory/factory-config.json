@@ -11,6 +11,7 @@
       "l": { "turns": 160, "minutes": 120, "tokens": 8000000 }
     },
     "review": { "turns": 40, "minutes": 45, "tokens": 1000000 },
+    "review_respond": { "turns": 80, "minutes": 60, "tokens": 2000000 },
     "qa": { "turns": 60, "minutes": 45, "tokens": 2000000 },
     "security": { "turns": 60, "minutes": 45, "tokens": 2000000 },
     "resolve": { "turns": 80, "minutes": 60, "tokens": 2000000 }

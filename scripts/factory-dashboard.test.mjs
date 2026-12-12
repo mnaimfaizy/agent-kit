@@ -802,6 +802,7 @@ test("the panel gives the answer the sweep would: fits, does not fit, spent, and
   assert.equal(w.answer.canStart, true);
   const by = Object.fromEntries(w.answer.stages.map((s) => [s.stage, s]));
   assert.equal(by.plan.fits, true);
+  assert.ok(by["review-respond"], "a Response round has its own answer");
   assert.equal(by.build.fits, false);
   assert.equal(by.build.kind, "does-not-fit");
   assert.match(

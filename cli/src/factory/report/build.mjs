@@ -5,6 +5,7 @@
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { DEFAULT_STAGE_LIMITS, stageLimits } from "../limits/limits.mjs";
+import { limitKeyOf } from "../sweep/review-response-notes.mjs";
 import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
 import { gateSection } from "./gate-section.mjs";
 import { computeMetrics } from "./metrics.mjs";
@@ -14,7 +15,8 @@ export const REPORT_SCHEMA = "factory-report/1";
 
 /** The tokens of a Stage's cap: the configured limit, else the starting one. */
 function capOf(configText) {
-  return (stage, size) => {
+  return (name, size) => {
+    const stage = limitKeyOf(name);
     const read = stageLimits({ configText, stage, size });
     if (read.limits) return read.limits.tokens;
     const fallback = DEFAULT_STAGE_LIMITS[stage];
