@@ -3,9 +3,11 @@
 //
 //   <!-- factory:review-response v=1 head=<sha> next=<sha> -->
 //       a round pushed `next` on top of the head `head` that failed review
+//   <!-- factory:review-response-refused v=1 claim=<nonce> -->, and one
+//   <!-- factory:review-respond-caller-missing v=1 -->, until a re-queue: why a round cannot run
 
 import { parseReleaseComment } from "../claims/release.mjs";
-import { VERSION_PATTERN } from "./marker-version.mjs";
+import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 
 /** The Stage's name, as its Claims and its Caller (`factory-review-respond.yml`) carry it. */
 export const REVIEW_RESPOND_STAGE = "review-respond";
@@ -13,6 +15,12 @@ export const REVIEW_RESPOND_STAGE = "review-respond";
 const RESPONSE_NOTE = new RegExp(
   `^<!-- factory:review-response${VERSION_PATTERN} head=([0-9a-f]{40}) next=([0-9a-f]{40}) -->`,
 );
+
+const REFUSED_NOTE = new RegExp(
+  `^<!-- factory:review-response-refused${VERSION_PATTERN} claim=([A-Za-z0-9._:+-]+) -->`,
+);
+const CALLER_MISSING = `<!-- factory:review-respond-caller-missing${VERSION_TOKEN} -->`;
+const CALLER_MISSING_PREVIOUS = CALLER_MISSING.replace(VERSION_TOKEN, "");
 
 /** Whether the engine runs the review-respond Stage: an engine with no Stage list runs every Stage. */
 export function runsReviewRespond(engine) {
@@ -48,3 +56,25 @@ export function reviewRespondOutcome(comments, isEngine, claim) {
   }
   return null;
 }
+
+export function reviewResponseRefusals(comments, isEngine) {
+  const claims = new Set();
+  for (const comment of comments ?? []) {
+    if (!isEngine(comment.author)) continue;
+    const match = REFUSED_NOTE.exec(String(comment.body ?? ""));
+    if (match) claims.add(match[1]);
+  }
+  return claims;
+}
+
+export function hasCallerMissingNote(comments, isEngine) {
+  return (comments ?? []).some(
+    (c) =>
+      isEngine(c.author) &&
+      (String(c.body ?? "").includes(CALLER_MISSING) ||
+        String(c.body ?? "").includes(CALLER_MISSING_PREVIOUS)),
+  );
+}
+
+export const callerMissingNotice = (file) =>
+  `${CALLER_MISSING}\nThe Factory could not answer this review in its pull request: \`.github/workflows/${file}\` is not installed in this repository. The task is rebuilt instead, as before. To answer a failed review in the pull request, add the Caller (the kit ships it as \`examples/factory/${file}\`).`;

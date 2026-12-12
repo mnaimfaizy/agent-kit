@@ -86,10 +86,12 @@ import { ciFailedMarker, hasNote, noteMarker, parseClaim, renderClaimComment } f
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
+  hasCallerMissingNote,
   limitKeyOf,
   REVIEW_RESPOND_STAGE,
   reviewRespondOutcome,
   reviewResponseNotes,
+  reviewResponseRefusals,
   runsReviewRespond,
 } from "./review-response-notes.mjs";
 import {
@@ -1431,6 +1433,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const failedRuns = () =>
       failedOf("build") + failedOf("review") + failedOf(REVIEW_RESPOND_STAGE) + failedOf("resolve");
     const failedWork = () => failedRuns() + failedCheckHeads(issue, isEngine, afterRequest).size;
+    // A task whose Caller was found missing is rebuilt from then on: nothing dispatches the Stage again.
+    // Only a note after the latest Decision Request counts: an answer and a re-queue start the task afresh.
+    const callerMissing = hasCallerMissingNote(
+      (issue.comments ?? []).filter((c) => afterRequest({ commentId: c.id })),
+      isEngine,
+    );
+    const responds = canRespond && !callerMissing;
 
     // `max_attempts` failed Attempts: one Decision Request through the shared
     // renderer, posted once (a sweep that ended after the comment finds it
@@ -2098,7 +2107,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         // is released or noted yet, so the Attempt is counted once, when the Stage starts.
         if (
           failedAttempts < cfg.max_attempts &&
-          !admit(issue, canRespond ? REVIEW_RESPOND_STAGE : "build")
+          !admit(issue, responds ? REVIEW_RESPOND_STAGE : "build")
         )
           continue;
         const note = `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->`;
@@ -2107,7 +2116,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           (c) => isEngine(c.author) && (c.body.includes(note) || c.body.includes(previousNote)),
         );
         // A round answers the open threads in the pull request: no note for a build to read.
-        if (last.length === 0 && !canRespond) {
+        if (last.length === 0 && !responds) {
           actions.push({
             type: "comment",
             issue: issue.number,
@@ -2136,7 +2145,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           running -= 1;
           continue;
         }
-        if (canRespond) {
+        if (responds) {
           toReviewResponding("reviewing");
           continue;
         }
@@ -2250,16 +2259,6 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
 
     if (state === "review-responding") {
       const pull = buildPullOf(issue, claims);
-      if (!pull?.head) {
-        actions.push({
-          type: "notice",
-          issue: issue.number,
-          code: "review-responding-without-a-pull-request",
-          message:
-            "In factory:review-responding with no open pull request on the build Attempt's branch: left alone.",
-        });
-        continue;
-      }
       const roundClaims = live.filter((c) => c.stage === REVIEW_RESPOND_STAGE);
       const move = (to, reason) => ({
         type: "set-state",
@@ -2268,6 +2267,75 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         to,
         reason,
       });
+      // A round that cannot run is answered the way a failed review is without the Stage: a build
+      // Attempt from `main`. The failed review was counted when the round started, and the round
+      // itself ran nothing, so its Claim is released with no Attempt of its own.
+      const rebuildInstead = (reason, failure) => {
+        const spent = failedWork();
+        if (spent >= cfg.max_attempts) {
+          actions.push(
+            ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
+            ...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")),
+            move("needs-decision", "attempts-exhausted"),
+          );
+          running -= 1;
+          return;
+        }
+        if (!admit(issue, "build")) return;
+        // The next build reads the failed head's findings from the note, once per head.
+        if (pull?.head) {
+          const note = `<!-- factory:review-findings${VERSION_TOKEN} head=${pull.head} -->`;
+          const noted = (issue.comments ?? []).some(
+            (c) =>
+              isEngine(c.author) &&
+              (c.body.includes(note) || c.body.includes(note.replace(VERSION_TOKEN, ""))),
+          );
+          if (!noted) {
+            actions.push({
+              type: "comment",
+              issue: issue.number,
+              body:
+                `${note}\nThe review Stage asked for changes on pull request #${pull.number} ` +
+                `(${untrustedText(failure?.description, 140)}). The findings are its open review threads, ` +
+                `which the next build Attempt works from.`,
+            });
+          }
+        }
+        actions.push(...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")));
+        const attempt = lastAttempt(claims, "build") + 1;
+        const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
+        actions.push(
+          { type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) },
+          move("building", reason),
+          {
+            type: "start-stage",
+            issue: issue.number,
+            stage: "build",
+            attempt,
+            claim: claim.claim,
+          },
+        );
+      };
+      if (!pull?.head) {
+        // A merged pull request is the task's result, not a round that cannot run.
+        const merged = (issue.pulls ?? []).some(
+          (p) =>
+            p.state === "MERGED" &&
+            p.branch === buildBranch(issue.number, lastAttempt(claims, "build")),
+        );
+        if (merged) {
+          actions.push({
+            type: "notice",
+            issue: issue.number,
+            code: "review-responding-without-a-pull-request",
+            message:
+              "In factory:review-responding with no open pull request on the build Attempt's branch: left alone.",
+          });
+        } else {
+          rebuildInstead("no-pull-request", null);
+        }
+        continue;
+      }
       // The round answers the failure on one head. When the engine's failed review is no longer
       // on the pull request's head, the head moved: the round pushed it (its note names it), or
       // someone else did. Either way it is a new head, and the review starts on it as on any head.
@@ -2308,6 +2376,15 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           );
         }
         actions.push(move("reviewing", response ? "response-pushed" : "head-moved"));
+        continue;
+      }
+      // The round cannot run on this pull request: the Caller's own gate check refused it for this
+      // round's Claim, or the Caller was not there to dispatch.
+      const refused = newestRound
+        ? reviewResponseRefusals(issue.comments, isEngine).has(newestRound.claim)
+        : false;
+      if (refused || callerMissing) {
+        rebuildInstead(refused ? "gate-refused" : "caller-missing", failure);
         continue;
       }
       // The head still carries the failed review. The Stage has no check of its own: a run that
@@ -2647,7 +2724,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // A review that failed alone is answered by a Response round on the same pull request;
       // a QA or security failure, with or without it, keeps the rebuild.
       const respondsInChecking =
-        canRespond && failedStages.length === 1 && failedStages[0] === "review";
+        responds && failedStages.length === 1 && failedStages[0] === "review";
       const failureNotes = {
         review: `The review Stage asked for changes on pull request #${pull.number}, on the head ${pushedBy} pushed. The findings are on the pull request.`,
         qa: `The QA Stage failed on pull request #${pull.number}.`,
