@@ -9,8 +9,9 @@
 export const OPERATIONS = Object.freeze({
   "read-state": {
     implemented: true,
-    does: "Every open issue carrying a factory:* state label, with labels, the label timeline, comments (and who last edited each) and linked pull requests (each with whether it merges cleanly and its base tip).",
-    github: "One GraphQL query, one aliased `issues(labels:)` field per state; then head statuses.",
+    does: "Every open issue carrying a factory:* state label or factory:spec, with its parent, labels, the label timeline, comments (and who last edited each) and linked pull requests (each with whether it merges cleanly and its base tip).",
+    github:
+      "One GraphQL query, one aliased `issues(labels:)` field per state and one for `factory:spec`; then head statuses.",
   },
   "read-head-statuses": {
     implemented: true,
@@ -20,8 +21,9 @@ export const OPERATIONS = Object.freeze({
   },
   "set-state": {
     implemented: true,
-    does: "Move an issue's one Factory state label from one state to another.",
-    github: "REST: add the new label, then remove the old one (no compare-and-swap exists).",
+    does: "Move an issue's one Factory state label from one state to another, or give a stateless issue its first (a Spec plan's `planning`).",
+    github:
+      "REST: add the new label, then remove the old one (no compare-and-swap exists); with no old one, only add.",
   },
   claim: {
     implemented: true,
@@ -45,8 +47,9 @@ export const OPERATIONS = Object.freeze({
   },
   "read-issue": {
     implemented: true,
-    does: "An issue's body and labels, for the plan Stage's trusted step.",
-    github: "REST `GET repos/{r}/issues/{n}`.",
+    does: "An issue's body, labels, sub-issue count, whether it has a parent and, for a marked issue, its last 100 label events, for the plan Stage's trusted step (a Spec plan is told by them).",
+    github:
+      "REST `GET repos/{r}/issues/{n}` (`sub_issues_summary.total`, `parent_issue_url`), and for a marked issue `GET repos/{r}/issues/{n}/events`, paginated.",
   },
   "read-comments": {
     implemented: true,
@@ -145,9 +148,9 @@ export const OPERATIONS = Object.freeze({
   },
   "read-split-parent": {
     implemented: true,
-    does: "A split's parent: its state, comments with their last editor, and each sub-issue's state and whether it is merged.",
+    does: "A parent of sub-issues (a split's or a spec's): its state, all its comments with their last editor, and each sub-issue's state, labels, whether it is merged and whether it ever carried a Factory state.",
     github:
-      "One GraphQL `issue(number:) { state comments subIssues }`; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
+      "GraphQL `issue(number:) { state comments subIssues { labels timelineItems } }`, older comments a page at a time; a sub-issue is merged when it is closed and carries `factory:merged`; more than 100 sub-issues throws.",
   },
   "close-pull": {
     implemented: true,
@@ -156,7 +159,7 @@ export const OPERATIONS = Object.freeze({
   },
   "close-issue": {
     implemented: true,
-    does: "Close an issue as completed, after one comment (the parent of a split, once every child is merged).",
+    does: "Close an issue as completed, after one comment (the parent of a split once every child is merged, or a spec once its sub-issues are done).",
     github: "REST `POST` a comment, then `PATCH repos/{r}/issues/{n}` with `state=closed`.",
   },
 });

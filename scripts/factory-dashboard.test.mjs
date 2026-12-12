@@ -168,7 +168,12 @@ test("the model is keyed by repository and holds the panel under its own key", (
   const m = model();
   assert.equal(m.schema, "factory-dashboard/1");
   assert.deepEqual(Object.keys(m.repos), ["o/r"]);
-  assert.deepEqual(Object.keys(m.repos["o/r"].panels).sort(), ["budget", "feed", "running"]);
+  assert.deepEqual(Object.keys(m.repos["o/r"].panels).sort(), [
+    "budget",
+    "feed",
+    "running",
+    "specs",
+  ]);
 });
 
 test("each live Claim shows task, Stage, Attempt, engine, claimed at and expires at, from liveClaimsOf", () => {
@@ -897,7 +902,7 @@ test("a failed spend read is shown on a stale server like any other: the panel c
 test("the budget panel is one new key beside running, and running is unchanged", () => {
   const without = model().repos["o/r"].panels;
   const withCap = model(budgetTracker()).repos["o/r"].panels;
-  assert.deepEqual(Object.keys(withCap).sort(), ["budget", "feed", "running"]);
+  assert.deepEqual(Object.keys(withCap).sort(), ["budget", "feed", "running", "specs"]);
   assert.deepEqual(withCap.running, without.running);
 });
 
@@ -1117,7 +1122,7 @@ test("the Analytics panel is one new key; panels 1 to 3 are the same with it on 
   const { analytics, ...rest } = on.repos["o/r"].panels;
   assert.ok(analytics);
   assert.deepEqual(rest, off.repos["o/r"].panels);
-  assert.deepEqual(Object.keys(rest), ["budget", "feed", "running"]);
+  assert.deepEqual(Object.keys(rest), ["budget", "feed", "specs", "running"]);
 });
 
 test("the page draws the panel's figures as the report gave them", () => {
@@ -1209,4 +1214,160 @@ test("a task in factory:resolving is shown by its resolve Claim, with its Caller
     [[12, "resolve"]],
   );
   assert.ok(log.some((args) => args.join(" ").includes("workflows/factory-resolve.yml/runs")));
+});
+
+// A spec parent with sub-issues in every state. The parent holds no Factory state.
+const specParent = (number, extra = {}) => ({
+  number,
+  title: `Spec ${number} <i>x</i>`,
+  labels: ["factory:spec"],
+  subIssueCount: 8,
+  comments: [],
+  timeline: [
+    { kind: "labeled", label: "factory:spec", actor: "maintainer", at: "2026-12-01T00:00:00Z" },
+  ],
+  ...extra,
+});
+const child = (number, state, labels = []) => ({ number, state, labels, merged: false });
+const specsTracker = (parents, children) =>
+  fakeTracker({
+    readState: () => ({ issues: [...issues(), ...parents] }),
+    readSplitParent: (number) => {
+      const found = children[number];
+      if (found instanceof Error) throw found;
+      return { number, state: "OPEN", labels: ["factory:spec"], comments: [], children: found };
+    },
+  });
+const specsOf = (m) => m.repos["o/r"].panels.specs;
+
+test("the specs panel lists each open spec parent with its sub-issues counted by state (#839)", () => {
+  const tracker = specsTracker([specParent(20)], {
+    20: [
+      child(21, "OPEN", ["factory:queued"]),
+      child(22, "OPEN", ["factory:queued"]),
+      child(23, "OPEN", ["factory:building"]),
+      child(24, "OPEN", ["factory:planning"]),
+      child(25, "CLOSED", ["factory:merged"]),
+      { ...child(26, "CLOSED", ["factory:merged"]), merged: true },
+      child(27, "CLOSED", []),
+      child(28, "OPEN", []),
+    ],
+  });
+  const panel = specsOf(model(tracker));
+  assert.equal(panel.specs.length, 1);
+  const [spec] = panel.specs;
+  assert.equal(spec.issue, 20);
+  assert.equal(spec.title, "Spec 20 <i>x</i>");
+  assert.deepEqual(spec.counts, { queued: 2, running: 2, merged: 2, closed: 1, other: 1 });
+  assert.equal(spec.subIssues, 8);
+  assert.equal(spec.unread, null);
+});
+
+test("an issue is a spec parent only when it is open, marked and no task (#839)", () => {
+  const task = specParent(30, { labels: ["factory:spec", "factory:building"] });
+  const paused = specParent(31);
+  const withoutLabel = { number: 32, title: "Plain", labels: [], comments: [] };
+  const tracker = specsTracker([task, paused, withoutLabel], { 31: [] });
+  assert.deepEqual(
+    specsOf(model(tracker)).specs.map((s) => s.issue),
+    [31],
+    "the running task with the label, and the plain issue, are no spec parents",
+  );
+});
+
+test("a spec in its Spec plan is listed with no sub-issues yet (#839)", () => {
+  const plan = specParent(40, {
+    labels: ["factory:spec", "factory:planning"],
+    subIssueCount: 0,
+    timeline: [
+      { kind: "labeled", label: "factory:spec", actor: "maintainer", at: "2026-12-01T00:00:00Z" },
+      { kind: "labeled", label: "factory:planning", actor: BOT, at: "2026-12-02T09:00:00Z" },
+    ],
+  });
+  const [spec] = specsOf(model(specsTracker([plan], {}))).specs;
+  assert.equal(spec.issue, 40);
+  assert.deepEqual(spec.counts, { queued: 0, running: 0, merged: 0, closed: 0, other: 0 });
+  assert.equal(spec.subIssues, 0);
+});
+
+test("a Spec plan waiting for approval in needs-decision is still listed (#839)", () => {
+  const waiting = specParent(41, {
+    labels: ["factory:spec", "factory:needs-decision"],
+    subIssueCount: 0,
+    timeline: [
+      { kind: "labeled", label: "factory:spec", actor: "maintainer", at: "2026-12-01T00:00:00Z" },
+      { kind: "labeled", label: "factory:planning", actor: BOT, at: "2026-12-02T09:00:00Z" },
+      { kind: "unlabeled", label: "factory:planning", actor: BOT, at: "2026-12-02T09:30:00Z" },
+      { kind: "labeled", label: "factory:needs-decision", actor: BOT, at: "2026-12-02T09:30:00Z" },
+    ],
+  });
+  const task = specParent(42, {
+    labels: ["factory:spec", "factory:needs-decision"],
+    subIssueCount: 0,
+    timeline: [
+      { kind: "labeled", label: "factory:queued", actor: "maintainer", at: "2026-12-01T00:00:00Z" },
+      { kind: "labeled", label: "factory:spec", actor: "maintainer", at: "2026-12-02T09:00:00Z" },
+      { kind: "labeled", label: "factory:needs-decision", actor: BOT, at: "2026-12-02T09:30:00Z" },
+    ],
+  });
+  assert.deepEqual(
+    specsOf(model(specsTracker([waiting, task], {}))).specs.map((s) => s.issue),
+    [41],
+    "the waiting Spec plan is listed; a task labelled while it had a state is not",
+  );
+});
+
+test("a spec whose sub-issues cannot be read says so, and the rest still shows (#839)", () => {
+  const tracker = specsTracker([specParent(20), specParent(21)], {
+    20: new Error("#20 has more than 100 sub-issues"),
+    21: [child(22, "OPEN", ["factory:queued"])],
+  });
+  const m = model(tracker);
+  const [first, second] = specsOf(m).specs;
+  assert.equal(first.counts, null, "an unread count is no zero");
+  assert.match(first.unread, /more than 100 sub-issues/);
+  assert.equal(second.counts.queued, 1);
+  assert.equal(m.repos["o/r"].warnings.length, 0);
+});
+
+test("with no spec parent the panel is empty, and the tracker is asked for no sub-issue (#839)", () => {
+  const asked = [];
+  const tracker = fakeTracker({ readSplitParent: (n) => asked.push(n) });
+  assert.deepEqual(specsOf(model(tracker)), { specs: [] });
+  assert.deepEqual(asked, []);
+});
+
+test("the page shows the specs panel with each count, as text and never as markup (#839)", () => {
+  const tracker = specsTracker([specParent(20)], { 20: [child(21, "OPEN", ["factory:queued"])] });
+  const html = renderPage({
+    state: { model: model(tracker), stale: false, error: null },
+    mode: "once",
+  });
+  assert.match(html, /Specs/);
+  assert.ok(!html.includes("Spec 20 <i>x</i>"), "the title is data, drawn through textContent");
+  for (const word of ["Queued", "Running", "Merged", "Closed"])
+    assert.ok(html.includes(word), word);
+});
+
+test("the analytics panel carries the report's spec counts as the report built them (#839)", () => {
+  const fx = reportFixture("specs-entered-planned-and-closed");
+  const m = analyticsModel({ fx, read: fx.read });
+  const [engine] = analyticsOf(m).engines;
+  assert.deepEqual(
+    engine.report.specs,
+    buildReport(fx.read, {
+      repo: "o/r",
+      identity: engine.identity,
+      now: Date.parse(fx.now),
+      days: ANALYTICS_DAYS,
+    }).specs,
+  );
+  assert.deepEqual(engine.report.specs, {
+    entered: 5,
+    spec_plans: 3,
+    closed: 3,
+    closed_by_factory: 2,
+  });
+  const html = renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
+  assert.match(html, /"spec_plans":3/);
 });

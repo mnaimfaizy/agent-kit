@@ -1,0 +1,103 @@
+{
+  "note": "A sweep queued 501 and stopped before 503 and the list: 501 is not queued again, 503 is, and the one list names both. 501 stands on its parent's factory:spec and goes on as any task.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 501,
+        "title": "Sub 501",
+        "state": "OPEN",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "parent": 500,
+        "comments": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:queued",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:10:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [],
+        "children": [
+          {
+            "number": 501,
+            "state": "OPEN",
+            "labels": ["factory:queued"],
+            "merged": false
+          },
+          {
+            "number": 503,
+            "state": "OPEN",
+            "labels": [],
+            "merged": false
+          }
+        ]
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "enter-spec",
+      "issue": 500,
+      "queue": [503],
+      "children": [501, 503]
+    },
+    {
+      "type": "comment",
+      "issue": 501,
+      "body": "<!-- factory:restart v=1 at=2026-12-02T09:10:00Z kind=enter actor=github-actions -->\nThe Factory took a enter by github-actions as a Human move: its Claims are released and its Attempts start again."
+    },
+    {
+      "type": "claim",
+      "issue": 501,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n501a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n501a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 501,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 501,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n501a1"
+    }
+  ]
+}

@@ -41,6 +41,18 @@ name: agent-review-response-reusable
 # requests into any other branch, Dependabot's, and (in the launch job) any
 # that change a protected path.
 #
+# Factory mode (`factory: true`, off by default): one Response round on a
+# Factory task's pull request, started by the Factory's `factory-review-respond`
+# Caller (docs/review-response.md). The Work list holds the Blocking threads (or
+# every thread with `factory_findings: all`), Maintainer guidance comes from
+# people with write access, and the round's bundle must also stay inside the
+# plan's Allowed paths: publish checks that before anything else. The reusable
+# does not push or reply in Factory mode: it hands the validated bundle and the
+# Stage result (the `agent-kit-review-response-stage` artifact, and the
+# `round_ready` output) to the Caller's own Factory-only job, which leaves the
+# head note, pushes with the Factory App, and posts the replies. A run without
+# the input behaves as before.
+#
 # Auto mode (the Handoff): with `response_mode` exactly `auto`, the review
 # workflow's handoff job dispatches the Caller after a review that left
 # findings. That is the only `workflow_dispatch` run the gate accepts: from
@@ -145,6 +157,31 @@ on:
         required: false
         type: string
         default: ""
+      factory:
+        description: "A Factory task's Response round (docs/review-response.md). Off by default, and a run without it behaves as before. On: the Work list holds the Blocking threads (factory_findings), Maintainer guidance comes from people with write access on the repository rather than allowlist_actors, the bundle must stay inside allowed_paths, and nothing is pushed or replied here: the Caller's Factory job does both after the head note. Needs `.github/agent-runtime/allowed-paths.mjs` from the same tag as the workflow pin."
+        required: false
+        type: boolean
+        default: false
+      factory_findings:
+        description: "With `factory`: `all` puts every thread, Nits too, in the Work list. Anything else, or empty, is the Blocking threads alone. The Caller reads it from `review_respond.findings` of the factory config."
+        required: false
+        type: string
+        default: "blocking"
+      allowed_paths:
+        description: "With `factory`: the plan's Allowed paths, one per line, from the Caller's own trusted job. The round's bundle must stay inside them, or nothing is pushed."
+        required: false
+        type: string
+        default: ""
+    outputs:
+      head_ref:
+        description: "With `factory`: the pull request's branch the round ran on."
+        value: ${{ jobs.gate.outputs.head_ref }}
+      head_sha:
+        description: "With `factory`: the branch's head the round started from."
+        value: ${{ jobs.gate.outputs.head_sha }}
+      round_ready:
+        description: "With `factory`: `true` when the round's result passed its checks and the Caller's job has the bundle and result to push and post."
+        value: ${{ jobs.publish.outputs.round_ready }}
     secrets:
       claude_code_oauth_token:
         description: "Subscription OAuth token from `claude setup-token`. The `claude-code` harness needs this or anthropic_api_key; with both passed, this one is used."
@@ -417,6 +454,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -453,11 +491,17 @@ jobs:
           # re-running a dispatched run, reports themselves and is refused:
           # people start a round with the label, which the Allowlist gates.
           DISPATCHED=false
+          # A Factory round is started by the Factory's Dispatcher, by dispatch
+          # alone: the label, the response mode and the auto mode's two rounds do not
+          # apply (the Factory counts each round as an Attempt).
+          if [ "$FACTORY" = true ] && [ "$EVENT" != "workflow_dispatch" ]; then
+            stop "A Factory round is started by the Factory's dispatch, not by $EVENT."
+          fi
           if [ "$EVENT" = "workflow_dispatch" ]; then
             if [ "$ACTOR" != "github-actions[bot]" ] || [ "$TRIGGERING_ACTOR" != "github-actions[bot]" ]; then
               stop "A dispatch by $TRIGGERING_ACTOR is refused: to start a Review response round, apply the ${LABEL:-agent:address-review} label to the pull request."
             fi
-            if [ "$MODE" != "auto" ]; then
+            if [ "$FACTORY" != true ] && [ "$MODE" != "auto" ]; then
               stop "Review response is manual (AGENT_KIT_REVIEW_RESPONSE_MODE is not auto), so a dispatch is refused: apply the ${LABEL:-agent:address-review} label to the pull request."
             fi
             DISPATCHED=true
@@ -490,7 +534,7 @@ jobs:
             ROUNDS="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
               --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- agent-review-response -->")))] | length' \
               | jq -s 'add // 0')"
-            if [ "$ROUNDS" -ge 2 ]; then
+            if [ "$FACTORY" != true ] && [ "$ROUNDS" -ge 2 ]; then
               stop "PR #$PR has had $ROUNDS Response rounds; auto mode stops at 2. Apply the ${LABEL:-agent:address-review} label for another."
             fi
           fi
@@ -604,6 +648,9 @@ jobs:
           SKILL_PATH: ${{ inputs.skill_path }}
           VERIFY: ${{ inputs.verify_commands }}
           FORMAT: ${{ inputs.format_commands }}
+          # The Factory's Work list: the Blocking threads, and guidance by write access.
+          FACTORY: ${{ inputs.factory }}
+          FACTORY_FINDINGS: ${{ inputs.factory_findings }}
         shell: bash
         run: |
           set -euo pipefail
@@ -862,6 +909,8 @@ jobs:
     if: ${{ always() && !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.launch.result != 'skipped' && needs.launch.result != 'cancelled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      round_ready: ${{ steps.lpush.outcome == 'success' && inputs.factory }}
     permissions:
       # Pushing the round's commits, and resolving a review thread, which
       # GitHub refuses without contents: write.
@@ -936,6 +985,29 @@ jobs:
           set -euo pipefail
           test -f "$RUNNER_TEMP/review-response-stage/branch.bundle" && echo "bundle=true" >> "$GITHUB_OUTPUT" || true
 
+      # The Factory's check of the round's paths, before the round goes on: the
+      # bundle is read as git objects, and a path outside the plan's Allowed paths
+      # (or any the push would refuse) fails the round with nothing pushed or posted.
+      - name: Check the round against the plan's Allowed paths (Factory)
+        id: fcheck
+        if: steps.state.outputs.publish == 'true' && steps.have.outputs.bundle == 'true' && inputs.factory
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWED_PATHS: ${{ inputs.allowed_paths }}
+          EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f .github/agent-runtime/allowed-paths.mjs ]; then
+            echo "::error title=Missing kit files::.github/agent-runtime/allowed-paths.mjs is not on the default branch; copy the Kit-owned paths from the tag your Caller pins."
+            exit 1
+          fi
+          printf '%s\n' "$ALLOWED_PATHS" > "$RUNNER_TEMP/allowed-paths.txt"
+          node .github/agent-runtime/review-response-publish.mjs check \
+            --bundle "$RUNNER_TEMP/review-response-stage/branch.bundle" \
+            --start "$START_HEAD" --head-ref "$HEAD_REF" \
+            --allowed-paths "$RUNNER_TEMP/allowed-paths.txt"
+
       # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends.
       - name: Mint the GitHub App token
@@ -960,6 +1032,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
           REVIEWER_LOGINS: ${{ needs.gate.outputs.reviewer_logins }}
+          FACTORY: ${{ inputs.factory }}
+          FACTORY_FINDINGS: ${{ inputs.factory_findings }}
         shell: bash
         run: |
           set -euo pipefail
@@ -979,6 +1053,7 @@ jobs:
           # The push alone: the App's token when the Caller has one.
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: |
           set -euo pipefail
@@ -992,6 +1067,11 @@ jobs:
             --start "$START_HEAD" --head-ref "$HEAD_REF"
             --out "$RUNNER_TEMP/round.json" --notes "$RUNNER_TEMP/round-notes.txt")
           if [ -f "$IN/branch.bundle" ]; then ARGS+=(--bundle "$IN/branch.bundle"); fi
+          if [ "$FACTORY" = true ]; then
+            # A Factory round is pushed by the Caller's own job, after its head
+            # note: here the result alone is checked.
+            ARGS+=(--no-push true)
+          fi
           node .github/agent-runtime/review-response-publish.mjs push "${ARGS[@]}"
 
       - name: Note a token that could not be minted
@@ -1049,12 +1129,14 @@ jobs:
         # Only after the push step (or, with no App token, the result check
         # alone) passed: a result or a bundle that failed its checks posts
         # nothing.
-        if: always() && steps.state.outputs.publish == 'true' && (steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')
+        if: always() && !inputs.factory && steps.state.outputs.publish == 'true' && (steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           ALLOWLIST: ${{ needs.gate.outputs.allowlist }}
           REVIEWER_LOGINS: ${{ needs.gate.outputs.reviewer_logins }}
           EXTRA_PROTECTED_PATHS: ${{ inputs.extra_protected_paths }}
+          FACTORY: ${{ inputs.factory }}
+          FACTORY_FINDINGS: ${{ inputs.factory_findings }}
           # The round's result, read from the file the job fetched.
           RESPONSE_FILE: ${{ runner.temp }}/review-response-stage/review-response.json
           ROUND: ${{ steps.lpush.outputs.round }}
@@ -1076,16 +1158,19 @@ jobs:
       # failing step and nothing the agent wrote.
       - name: Say the round's result was not published
         id: unpublished
-        if: always() && needs.gate.outputs.launcher == 'true' && (steps.worklist.outcome == 'failure' || steps.lpush.outcome == 'failure' || steps.lcheck.outcome == 'failure')
+        if: always() && needs.gate.outputs.launcher == 'true' && (steps.worklist.outcome == 'failure' || steps.lpush.outcome == 'failure' || steps.lcheck.outcome == 'failure' || steps.fcheck.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           WORKLIST: ${{ steps.worklist.outcome }}
           LPUSH: ${{ steps.lpush.outcome }}
           LCHECK: ${{ steps.lcheck.outcome }}
+          FCHECK: ${{ steps.fcheck.outcome }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$WORKLIST" = failure ]; then
+          if [ "$FCHECK" = failure ]; then
+            WHY="the round's bundle failed its checks (a path outside the plan's Allowed paths, or one no round may touch)"
+          elif [ "$WORKLIST" = failure ]; then
             WHY="the open threads could not be read back from GitHub"
           elif [ "$LCHECK" = failure ]; then
             WHY="the result failed its checks"

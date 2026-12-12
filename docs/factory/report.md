@@ -48,6 +48,20 @@ How often a task's pull request conflicted with its base: the engine's [conflict
 
 How often a conflict was resolved: the successful [resolve Stage](resolve.md) runs of the same terminal tasks, overall and by Risk tier. One is a resolve Claim of the engine's released `done` (its pushed head passed CI), or one a pause released after it pushed a head that CI did not fail. It is the same count [`max_resolutions`](limits.md#max_resolutions) caps, except that the report counts a task's whole life. A failed or expired run, one paused before it pushed, and one that asked a person are not counted. The text report prints one line, such as `Resolutions: 2, on 1 of 5 terminal tasks (low 2).`, and `--json` holds the same under `resolutions`, in the shape of `conflicts`.
 
+## Specs
+
+How many [specs](split.md#a-spec-closes) the Factory took on, planned and finished, in the window. A spec parent holds `factory:spec` and no Factory state, so it is no task and none of the counts above include it: the report reads the issues carrying `factory:spec` (open or closed, touched since the window began) apart from the terminal tasks. The counts come from the engine's own markers on the parent, never from a comment someone else wrote or edited ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)):
+
+An issue is a spec here by the sweep's own rule (`isMarkedSpec()` or `isSpecPlan()`, and no parent of its own): a task a person labelled `factory:spec` after it had a state, and a sub-issue held as a nested spec, are no specs and are counted nowhere.
+
+| Count      | Definition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Entered    | Specs whose entry fell inside the window. A spec's entry is the first of: the engine's `spec-entered` list, a `split` list (the entry of a [Spec plan](split.md#a-spec-plan)'s breakdown), or the engine's first plan Claim on it. Only what the engine wrote once the issue was a spec counts: what it wrote up to the moment the last task's Factory state came off is not a spec's. A state is a task's when it came on with no `factory:spec` mark made with no state standing; a Spec plan's states came on under that mark and are the spec's. A spec counts once, however many of these it has. |
+| Spec plans | The engine's plan Claims on a spec parent, written once it was a spec, inside the window, one per run, a lost race not counted. A Spec plan that failed and ran again counts twice.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Closed     | Specs with an entry (any time) that closed inside the window, by anyone. `closed_by_factory` counts those the engine closed itself, with its `split-done` note.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+The text report prints one line, such as `Specs: 3 entered, 2 Spec plans run, 2 closed (1 by the Factory).`, and `--json` holds the same under `specs`. A spec that was never entered by the Factory (a label alone, or a list a person wrote) is not counted.
+
 ## The gate section (`--gate`)
 
 The shadow-to-on bar from [the merge gate](merge-gate.md)'s comments, for `low` and `medium` (`high` never auto-merges). A pull request carries one gate comment, edited in place, so its last text is the gate's last word.
@@ -120,6 +134,7 @@ The tracker does not say when Phase 1 began, so the window `--since` stands in f
     "tasks": 1,
     "tiers": { "low": { "total": 2, "tasks": 1 }, "medium": {}, "high": {}, "unplanned": {} }
   },
+  "specs": { "entered": 3, "spec_plans": 2, "closed": 2, "closed_by_factory": 1 },
   "rollout": {
     "phase": 1,
     "name": "Staged",

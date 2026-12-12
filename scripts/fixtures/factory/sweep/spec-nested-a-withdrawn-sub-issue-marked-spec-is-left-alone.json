@@ -1,0 +1,99 @@
+{
+  "note": "Asked, then withdrawn by a person: it is neither entered nor asked again.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "subIssueCount": 2,
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=502 -->\nThe list.",
+            "createdAt": "2026-12-02T09:05:00Z"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 501,
+        "title": "Sub 501",
+        "state": "OPEN",
+        "labels": ["factory:spec", "ready-for-agent"],
+        "parent": 500,
+        "comments": [
+          {
+            "id": 20,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=questions -->\n## Decision Request: this sub-issue is a spec, and a split goes one level only\n\n#501 is a sub-issue of #500 and carries `factory:spec`. The Factory splits one level deep only, so it is not entered as a spec and is held here. Plan it as one task, or take it apart yourself.\n\n### Q1: How should this sub-issue go on?\n\n**Options:**\n\n1. Plan it again as one task: remove `factory:spec`, move any sub-issues of its own elsewhere, and say what to keep out of scope. It is planned with your answer as the feedback.\n2. Split it yourself: create the pieces as sub-issues of #500, then withdraw this one.\n\n**Evidence:**\n\n> #501 carries `factory:spec`, and it is a sub-issue of #500.\n\n**Recommendation:** 1, if one change can still be reviewed whole; otherwise 2.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```",
+            "createdAt": "2026-12-02T09:20:00Z"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:needs-decision",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:20:05Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:needs-decision",
+            "actor": "alice",
+            "at": "2026-12-02T09:40:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=502 -->\nThe list.",
+            "createdAt": "2026-12-02T09:05:00Z"
+          }
+        ],
+        "children": [
+          {
+            "number": 501,
+            "state": "OPEN",
+            "labels": ["factory:spec", "ready-for-agent"],
+            "merged": false
+          },
+          {
+            "number": 502,
+            "state": "OPEN",
+            "labels": ["ready-for-agent"],
+            "merged": false
+          }
+        ]
+      }
+    }
+  },
+  "expect": []
+}

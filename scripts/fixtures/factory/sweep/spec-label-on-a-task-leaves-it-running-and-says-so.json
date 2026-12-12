@@ -1,0 +1,57 @@
+{
+  "note": "factory:spec on a task: it is claimed as usual, with a notice and one note on the issue.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:queued", "factory:spec", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 7,
+      "code": "spec-label-on-task",
+      "message": "factory:spec is ignored while this issue has a Factory state: the task goes on as it was."
+    },
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:note v=1 reason=spec-label-on-task -->\n`factory:spec` is ignored while this issue has a Factory state: the task goes on as it was. To make it a spec, remove its Factory state label first."
+    },
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a1",
+        "stage": "plan",
+        "attempt": 1,
+        "run": "1001",
+        "expires": "2026-12-02T10:45:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a1 stage=plan attempt=1 run=1001 expires=2026-12-02T10:45:00Z -->\nFactory claim: plan stage, attempt 1, run 1001. Expires 2026-12-02T10:45:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "queued",
+      "to": "planning"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "plan",
+      "attempt": 1,
+      "claim": "n7a1"
+    }
+  ]
+}

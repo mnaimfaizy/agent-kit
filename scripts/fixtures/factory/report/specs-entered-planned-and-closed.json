@@ -1,0 +1,388 @@
+{
+  "note": "Specs the Factory entered, planned and closed. #10 entered in the window and still open. #11 entered and closed by the Factory. #12 has no sub-issues: two Spec plan runs and a split, no spec-entered list. #13 was entered in September and closed by a person in the window. #14 has a list a person edited, #15 a list a stranger wrote, #16 a lost-race claim: none counts. #17 closed in September: outside the window. #18 is a task labelled as a spec after it had a state, planned and merged in the window; #19 is a sub-issue of #10 marked as a spec and held: neither is a spec, so neither counts. #20 is a former task a person entered as a spec in November (its plan Claims of September and early November were a task's; its list is the entry); #21 is a task whose plan split it, marked as a spec afterwards: neither counts what was written before the mark. #22 was a spec from the start (never a task): its label was removed and added again after the Factory entered and planned it, and the Factory closed it: all of it counts.",
+  "now": "2026-12-01T00:00:00Z",
+  "days": 30,
+  "read": {
+    "writers": ["maintainer"],
+    "configText": null,
+    "configProblem": null,
+    "killSwitch": "true",
+    "warnings": [],
+    "issues": [],
+    "specs": [
+      {
+        "number": 10,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=20,21 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-11-20T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 11,
+        "state": "CLOSED",
+        "closedAt": "2026-11-25T00:00:00Z",
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=30 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-11-10T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=split-done -->\nEvery sub-issue of this spec is closed.",
+            "createdAt": "2026-11-25T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 12,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-22T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c2 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-23T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=split plan=2 children=40,41 -->\nPlan 2 splits this issue.",
+            "createdAt": "2026-11-24T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 13,
+        "state": "CLOSED",
+        "closedAt": "2026-11-27T00:00:00Z",
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=50 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-09-01T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 14,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=60 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-11-15T00:00:00Z",
+            "editedAt": "2026-11-16T00:00:00Z"
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 15,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "mallory",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=70 -->",
+            "createdAt": "2026-11-15T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 16,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=lost-race -->",
+            "createdAt": "2026-11-15T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 17,
+        "state": "CLOSED",
+        "closedAt": "2026-09-15T00:00:00Z",
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=80 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-09-01T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=split-done -->\nEvery sub-issue of this spec is closed.",
+            "createdAt": "2026-09-15T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 18,
+        "state": "CLOSED",
+        "closedAt": "2026-11-26T00:00:00Z",
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec", "factory:merged"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-12T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 19,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-13T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": [],
+        "parent": {
+          "number": 10
+        }
+      },
+      {
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "events": [],
+        "refs": [],
+        "pulls": [],
+        "number": 20,
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-09-05T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c2 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-05T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=60 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-11-16T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:planned",
+            "actor": "maintainer",
+            "at": "2026-09-04T00:00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:planned",
+            "actor": "maintainer",
+            "at": "2026-11-14T00:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-15T00:00:00Z"
+          }
+        ]
+      },
+      {
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "events": [],
+        "refs": [],
+        "pulls": [],
+        "number": 21,
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-05T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=split plan=1 children=61,62 -->\nPlan 1 splits this issue.",
+            "createdAt": "2026-11-06T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "maintainer",
+            "at": "2026-11-04T00:00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:planning",
+            "actor": "maintainer",
+            "at": "2026-11-07T00:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-20T00:00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 22,
+        "state": "CLOSED",
+        "closedAt": "2026-11-25T00:00:00Z",
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "events": [],
+        "refs": [],
+        "pulls": [],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-03T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=70 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-11-05T00:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=split-done -->\nEvery sub-issue of this spec is closed.",
+            "createdAt": "2026-11-25T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-02T00:00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-10T00:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-12T00:00:00Z"
+          }
+        ]
+      }
+    ]
+  }
+}

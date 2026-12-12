@@ -25,7 +25,10 @@ test("there is a fixture for each refusal", () => {
 
 for (const fixture of fixtures) {
   test(`fixture ${fixture.file.replace(/\.json$/, "")}`, () => {
-    const result = checkPlanHeader(fixture.header, { criteria: fixture.criteria });
+    const result = checkPlanHeader(fixture.header, {
+      criteria: fixture.criteria,
+      specPlan: fixture.specPlan === true,
+    });
     assert.equal(result.ok, fixture.expect.ok, JSON.stringify(result));
     for (const want of fixture.expect.errors ?? []) {
       assert.ok(

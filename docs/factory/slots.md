@@ -28,4 +28,9 @@ A task with an open native blocker (GitHub's "blocked by" relationship) is not p
 
 ## A spec issue is never a task
 
-A spec issue, the parent that lists the work, is not a Factory task. The sweep treats an issue that has sub-issues of its own, and on which the engine has written no Claim, as one: it is left out of every rule above, holds no slot, is never claimed or moved, and if it carries a Factory state label the sweep says so in a `spec-issue-is-not-a-task` notice (each sweep) and leaves the label.
+A spec issue, the parent that lists the work, is not a Factory task. The sweep treats two kinds of issue as one:
+
+- an issue a person marked with `factory:spec` that carries no Factory state;
+- an issue that has sub-issues of its own, and on which the engine has written no Claim.
+
+A spec issue is left out of every rule above, holds no slot, and is never claimed or moved. The one exception is a marked issue with no sub-issues yet: it is claimed for a [Spec plan](split.md#a-spec-plan), moves to `factory:planning`, and holds one slot (and counts against the Daily cap) while its plan Stage runs. If one with sub-issues carries a Factory state label, the sweep says so in a `spec-issue-is-not-a-task` notice (each sweep) and leaves the label. To hand the Factory the whole spec, a person adds `factory:spec` and no state: see [entering a spec](split.md#entering-a-spec-that-has-sub-issues).

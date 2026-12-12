@@ -1,0 +1,67 @@
+{
+  "note": "501 was added after the spec was entered, and the engine's queued label on it rests on nothing: it comes off.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 10,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=503 -->\nThe list.",
+            "createdAt": "2026-12-02T09:05:00Z"
+          }
+        ],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 501,
+        "title": "Sub 501",
+        "state": "OPEN",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "parent": 500,
+        "comments": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:queued",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:10:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 501,
+      "body": "<!-- factory:revert v=1 label=factory:queued count=1 actor=github-actions at=2026-12-02T09:10:00Z -->\nThe Factory reverted a label move: `factory:queued` was set by github-actions and the evidence on this issue does not support it, so it was moved off the issue: the evidence supports no state. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add `factory:spec` to enter a spec; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
+    },
+    {
+      "type": "revert-label",
+      "issue": 501,
+      "add": [],
+      "remove": ["factory:queued"],
+      "label": "factory:queued",
+      "target": null,
+      "actor": "github-actions",
+      "reason": "wrong-move"
+    }
+  ]
+}

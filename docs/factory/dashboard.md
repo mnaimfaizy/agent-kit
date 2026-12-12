@@ -68,9 +68,23 @@ The first panel. Everything in it is computed by the code the sweep itself runs,
 
 Issue titles come from the tracker and reach the page only as text.
 
+## Specs
+
+The second panel lists each open [spec](split.md#entering-a-spec-that-has-sub-issues) parent, one row per spec, with how many of its sub-issues are in each state:
+
+| Column  | Counts                                                                                                                                                                |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Queued  | Open sub-issues in `factory:queued`.                                                                                                                                  |
+| Running | Open sub-issues in a state that holds a Stage: `planning`, `building`, `reviewing`, `checking` or `resolving`.                                                        |
+| Merged  | Closed sub-issues that carry `factory:merged`.                                                                                                                        |
+| Closed  | Closed sub-issues with no merge: withdrawn, or closed by a person. A spec stays open (`spec-incomplete`) when one of these carried a Factory state or is on its list. |
+| Other   | Open sub-issues with no Factory state yet, or between Stages (`planned`, `ready-to-merge`) or waiting on a person (`needs-decision`).                                 |
+
+A spec parent is an open issue marked `factory:spec` that holds no Factory state, or one in its [Spec plan](split.md#a-spec-plan) (no sub-issues yet, so every count is 0). A task that merely carries the label is no spec: the sweep leaves it running, so it is not listed. The parents come from the tracker read the other panels hold; the sub-issues are one extra read per spec, the sweep's own `readSplitParent()`, inside the same one-at-a-time poll, and the page only counts what that read says. A spec whose sub-issues cannot be read (more than 100, or a failed read) shows its counts as unknown with the reason on hover, never as zeros, and the other specs still show. With no open spec the panel says so.
+
 ## Today against the Daily cap
 
-The second panel shows the [Daily cap](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md) the way the sweep sees it, for the repository since 00:00 UTC, one block per engine:
+The third panel shows the [Daily cap](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md) the way the sweep sees it, for the repository since 00:00 UTC, one block per engine:
 
 - **Spent, reserved and the cap.** Tokens spent today, tokens the running Stages still hold, the cap and its source (`budget.daily_tokens`, or the owner's `AGENT_KIT_FACTORY_DAILY_TOKENS` variable, which wins). They are `budgetOf()`'s own output, the function the sweep calls, over the same tracker read: the dashboard sums nothing itself. The cap and the variable are read from the repository (the variable with the dashboard's token, never your shell's environment).
 - **Reservations.** Each Stage that holds a reservation: the task, the Stage and the tokens it holds. A Stage you cannot see on the tracker holds nothing.
@@ -80,7 +94,7 @@ It never shows zeros for what it could not read. With **no cap configured** it s
 
 ## Recent pauses, refusals and escalations
 
-The third panel is a newest-first feed of what stopped or needs a person, from the tracker read the other panels already hold (no extra read, so it adds no failure of its own: if the control issue cannot be read, the existing warning shows and the feed has no Daily cap notices or gate trips). It is one exported, pure function, `feedOf()` in `cli/src/factory/sweep/feed.mjs`, which reads each marker with the parser that already reads it. Each item has a time, the task, a kind, a short reason and a link to the comment (or the task). The kinds:
+The fourth panel is a newest-first feed of what stopped or needs a person, from the tracker read the other panels already hold (no extra read, so it adds no failure of its own: if the control issue cannot be read, the existing warning shows and the feed has no Daily cap notices or gate trips). It is one exported, pure function, `feedOf()` in `cli/src/factory/sweep/feed.mjs`, which reads each marker with the parser that already reads it. Each item has a time, the task, a kind, a short reason and a link to the comment (or the task). The kinds:
 
 <!-- generated:factory-feed-kinds -->
 
@@ -109,11 +123,11 @@ A refused Stage can show as two items, its `refused` release and the `paused` ta
 
 ## Analytics
 
-The fourth panel shows what [`factory report`](report.md) computes, for the last 30 days (the report's default window) and for each engine: the merge rate, first-pass success, lead time (median and p90), escalation rate, reverts and tokens per merged pull request, as one row for all tasks and one per Risk tier (`low`, `medium`, `high`, `unplanned`). The figures are `buildReport()`'s own output over `readTracker()`'s read, passed through untouched: the dashboard sums, divides and averages nothing for this panel (the page only formats a ratio as a percentage and a number with separators). A rate with no task under it reads —, never 0%.
+The fifth panel shows what [`factory report`](report.md) computes, for the last 30 days (the report's default window) and for each engine: the merge rate, first-pass success, lead time (median and p90), escalation rate, reverts and tokens per merged pull request, and the report's [spec counts](report.md#specs) (specs entered, Spec plans run and specs closed), as one row for all tasks and one per Risk tier (`low`, `medium`, `high`, `unplanned`). The figures are `buildReport()`'s own output over `readTracker()`'s read, passed through untouched: the dashboard sums, divides and averages nothing for this panel (the page only formats a ratio as a percentage and a number with separators). A rate with no task under it reads —, never 0%.
 
 The report trusts one login at a time, so the panel builds the report once for the Workflow engine (`github-actions[bot]`) and once for the Orchestrate engine (its login, the same one the other panels use), from one read. A login that is not the engine's is trusted for nothing, so an engine with no Stage runs under its login shows no tokens.
 
-**How often.** The report's reads are many (four searches by state label and their pages, a status query per pull request, a collaborator-permission read per person who moved a label), so they run in the same one-at-a-time poll and with the dashboard's own token, on this schedule:
+**How often.** The report's reads are many (a search per state label and one for specs, with their pages, a status query per pull request, a collaborator-permission read per person who moved a label), so they run in the same one-at-a-time poll and with the dashboard's own token, on this schedule:
 
 <!-- generated:factory-analytics-cadence -->
 
@@ -124,7 +138,7 @@ The report trusts one login at a time, so the panel builds the report once for t
 
 Between those polls the panel carries the last figures and the time of the read. The multiple is fixed (there is no flag for it; `--once` reads once). A read that fails keeps the last good figures, marked stale with the error, on this panel alone; the other panels and the poll go on, and the next scheduled report read tries again.
 
-**Cost.** Measured on 2026-12-07 against `mnaimfaizy/agent-kit` with a `gh` login, as the `remaining` of `gh api graphql -f query='{ rateLimit { cost remaining } }'` before and after one run, each run being one full read (every poll is one read). `agent-kit factory dashboard --once --repo mnaimfaizy/agent-kit` (panels 1 to 4) took the remaining from 4998 to 4764, 233 points once the measuring query's own point is taken off. The same read without this panel (`readModel()` with no analytics reader) took it from 4764 to 4620, 143 points. So the report's reads cost about 90 GraphQL points, and are spent once per scheduled report read. The counts grow with the closed Factory issues of the window, so measure again on a busy repository.
+**Cost.** Measured on 2026-12-07 against `mnaimfaizy/agent-kit` with a `gh` login, as the `remaining` of `gh api graphql -f query='{ rateLimit { cost remaining } }'` before and after one run, each run being one full read (every poll is one read). `agent-kit factory dashboard --once --repo mnaimfaizy/agent-kit` (the four panels it had then, before the Specs panel) took the remaining from 4998 to 4764, 233 points once the measuring query's own point is taken off. The same read without this panel (`readModel()` with no analytics reader) took it from 4764 to 4620, 143 points. So the report's reads cost about 90 GraphQL points, and are spent once per scheduled report read. These figures do not include the Specs panel: it adds one `readSplitParent()` GraphQL query per open spec that has sub-issues to every poll, and was not measured. The counts grow with the closed Factory issues of the window, so measure again on a busy repository.
 
 ## Adding a panel
 

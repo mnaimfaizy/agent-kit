@@ -110,6 +110,10 @@ def test_the_caller_contract() -> None:
         "model",
         "effort",
         "app_id",
+        # The Factory's round (factory-review-respond-workflow-contract.test.py).
+        "factory",
+        "factory_findings",
+        "allowed_paths",
     }
     assert contract["inputs"]["pr_number"]["required"] is True
     assert contract["inputs"]["trigger_label"]["default"] == "agent:address-review"
@@ -214,7 +218,7 @@ def test_publish_runs_trusted_code_on_a_fresh_runner() -> None:
     # checks posts nothing.
     reply = step(publish, "Reply on findings and resolve the fixed ones")
     assert reply["if"] == (
-        "always() && steps.state.outputs.publish == 'true' && "
+        "always() && !inputs.factory && steps.state.outputs.publish == 'true' && "
         "(steps.lpush.outcome == 'success' || steps.lcheck.outcome == 'success')"
     )
 

@@ -1,0 +1,68 @@
+{
+  "note": "A Spec plan asks for approval of its breakdown whatever plan_approval is.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "plan_approval": "none"
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec", "factory:planning"],
+        "body": "A long spec.",
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Splits the spec.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [],\n  \"split\": [\n    {\n      \"title\": \"Add the parser\",\n      \"summary\": \"Parse the file.\\n\\n## Acceptance criteria\\n\\n- [ ] It works\",\n      \"allowed_paths\": [\n        \"cli/src/parse/**\"\n      ],\n      \"blocked_by\": []\n    },\n    {\n      \"title\": \"Wire the command\",\n      \"summary\": \"Call the parser.\\n\\n## Acceptance criteria\\n\\n- [ ] It works\",\n      \"allowed_paths\": [\n        \"cli/src/command.mjs\"\n      ],\n      \"blocked_by\": [\n        \"Add the parser\"\n      ]\n    }\n  ]\n}\n```\n\n## Agent plan\n\nSplit it."
+          }
+        ],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "github-actions[bot]",
+            "at": "2026-12-02T09:30:00Z"
+          }
+        ],
+        "writers": ["maintainer"]
+      }
+    ],
+    "writers": ["alice", "maintainer"]
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=approval -->\n## Decision Request: plan 1 waits for you\n\nPlan 1 breaks this spec into sub-issues and the Factory is holding it. Answer Q1; the sub-issues are created once you set it to queued.\n\n### Q1: Create these sub-issues?\n\n**Options:**\n\n1. Yes: create these 2 sub-issues and their blocked-by edges.\n2. No: plan again, with my answer as the feedback.\n\n**Evidence:**\n\n> Plan 1 (a Spec plan): the whole breakdown, 2 sub-issues, always held for you whatever plan_approval is.\n>\n> #### 1. Add the parser\n> Blocked by: none\n> Allowed paths (a hint): `cli/src/parse/**`\n>\n> Parse the file.\n>\n> ## Acceptance criteria\n>\n> - [ ] It works\n>\n> #### 2. Wire the command\n> Blocked by: \"Add the parser\"\n> Allowed paths (a hint): `cli/src/command.mjs`\n>\n> Call the parser.\n>\n> ## Acceptance criteria\n>\n> - [ ] It works\n\n**Recommendation:** Yes, if every sub-issue is the right size and its acceptance criteria and blocked-by edges are what you want built.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planning",
+      "to": "needs-decision",
+      "reason": "decision-request:approval"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 1,
+      "reason": "question"
+    }
+  ]
+}

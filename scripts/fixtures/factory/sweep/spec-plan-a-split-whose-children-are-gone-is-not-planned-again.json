@@ -1,0 +1,36 @@
+{
+  "note": "A marked issue with no sub-issues but the engine's split list is not planned again: the split stands.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "body": "A long spec.",
+        "comments": [
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=split plan=1 children=10,11 -->\nPlan 1 splits this issue into 2 queued sub-issues:\n"
+          }
+        ],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "writers": ["maintainer"]
+      }
+    ],
+    "writers": ["alice", "maintainer"]
+  },
+  "expect": []
+}

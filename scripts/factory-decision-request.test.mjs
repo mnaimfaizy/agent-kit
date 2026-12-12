@@ -17,6 +17,7 @@ import {
   renderAnsweredBrief,
 } from "../cli/src/factory/decision/answers.mjs";
 import {
+  BREAKDOWN_CAP,
   decisionForPlan,
   planApprovalFromConfig,
   planHeld,
@@ -43,6 +44,7 @@ const render = (input) => {
     planNumber: input.planNumber,
     planApproval: input.planApproval,
     criteria: input.criteria,
+    specPlan: input.specPlan,
   });
   return renderDecisionRequest({
     attempt: input.attempt,
@@ -64,6 +66,32 @@ for (const name of names) {
     assert.equal(render(input), render(input), "pure: the same input gives the same text");
   });
 }
+
+test("a Spec plan's question says when its breakdown was cut, and not when it was shown whole", () => {
+  const entry = (summary) => ({
+    title: "A part",
+    summary,
+    allowed_paths: ["a/**"],
+    blocked_by: [],
+  });
+  const ask = (summary) =>
+    decisionForPlan({
+      header: { risk: "low", split: [entry(summary), entry(summary)] },
+      planNumber: 1,
+      planApproval: "none",
+      criteria: null,
+      specPlan: true,
+    }).questions[0];
+  const whole = ask("Short.");
+  assert.match(whole.evidence, /the whole breakdown/);
+  const cut = ask("x".repeat(BREAKDOWN_CAP));
+  assert.doesNotMatch(cut.evidence, /the whole breakdown/);
+  assert.match(cut.evidence, new RegExp(`cut at ${BREAKDOWN_CAP} characters`));
+  assert.ok(
+    cut.evidence.indexOf("cut at") < BREAKDOWN_CAP / 10,
+    "said before the part that is cut",
+  );
+});
 
 test("the request starts with its marker, and the parser reads it back", () => {
   const input = JSON.parse(

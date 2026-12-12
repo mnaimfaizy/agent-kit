@@ -11,17 +11,28 @@ The plan Stage turns a claimed `factory:planning` task into a **Verified plan** 
 
 With `factory` off (the default) the reusable behaves exactly as before: the same steps, the same `<!-- agent-kit-plan -->` comment, the same contract tests. The three new inputs are `factory`, `factory_claim` and `factory_attempt`.
 
+## The spec context
+
+A task that is a native sub-issue of a **Spec issue** is planned with the spec beside it: the plan brief adds the parent's title and body after the task's own issue text, so the spec's design decisions and its out-of-scope list shape the plan. The brief tells the planner that this block is context and not the task: the sub-issue is what it plans, and its acceptance criteria are the ones the `test_plan` covers.
+
+- The parent is a Spec issue when it carries `factory:spec`, or when the Factory has written no Claim on it. A parent that is a task of its own adds nothing. The block holds the parent's title and body, never its comments.
+- The parent's text is untrusted. It sits in its own `<untrusted_spec_context>` block, and every `<` in it is escaped, so it cannot close the block or pose as a marker.
+- A task with no Spec issue parent gets the brief without the block. So does a plan with `factory` off.
+- A parent that cannot be read stops the Stage before the planner starts, so no sub-issue is planned without its spec.
+
+Both engines do this: the brief step of `agent-plan-reusable.yml` on the Workflow engine, and `buildPlannerBrief` in `cli/src/factory/run/pipelines.mjs` on the Orchestrate engine.
+
 ## The plan comment
 
 ````text
 <!-- agent-kit-plan plan=2 claim=<nonce> -->**Plan 2**
 ```agent-kit-plan
 { the Plan header, as JSON }
-````
+```
 
 <the planner's prose>
 
-```
+````
 
 - It is the existing planner marker plus `plan=<n>`, and `claim=<nonce>` ties it to the Attempt that made it.
 - `n` is one above the highest `n` among the `github-actions[bot]` plan comments on the issue. Only the highest `n` is read, and a comment by anyone else is no plan.
@@ -33,6 +44,7 @@ The planner writes `plan_version` (1), `risk`, `risk_reason`, `allowed_paths` (n
 
 - **Acceptance criteria** are the checklist items under the issue's `Acceptance criteria` heading. A `test_plan` entry covers one when its `criterion` has the same words, ignoring the checkbox, case and spacing. An issue with no checklist has none to cover.
 - **Free text is untrusted.** Every text field is capped, control characters are removed, a mention gets a zero-width space so it cannot ping, and `<!--` is defused so text cannot pose as a marker. A path must be relative, with no `..`. Lists are capped. The header is published as JSON with backticks and `<` escaped, so it cannot close its own fence.
+- **A Spec plan** is a plan for a `factory:spec` issue with no sub-issues ([split](split.md#a-spec-plan)). The trusted step and the sweep run the check with `specPlan` on: `split` is then required, holds at least `SPEC_SPLIT_MIN` entries (`cli/src/factory/checks/plan-header.mjs`), and every entry's `summary` holds an `## Acceptance criteria` heading on a line of its own (within the summary's cap, so the section is short). The issue's own acceptance criteria need no `test_plan` entry. Otherwise `split` stays optional, for an issue too big for one build.
 - **`blocked_by`** in a `split` entry names sibling entries by `title`: a child does not exist yet to be named by number. The sweep makes them native blocking edges ([split](split.md)).
 - **`qa`** is one short sentence on the QA the change needs, or `none` and why. The QA Stage reads it ([qa](qa.md#how-qa-is-declared)): `none` (alone, or followed by punctuation or a space and the reason) is the plan's half of "no manual QA needed", and the maintainers' path rule holds the other; any other sentence is carried into a held QA Report for a person.
 
@@ -52,14 +64,14 @@ A plan that is valid for the Claim but written by anyone but `github-actions[bot
 
 ## What the sweep does now
 
-| The issue                                                       | The sweep                                                                                               |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `factory:planning`, a live Claim, a valid plan for its nonce    | Moves to `factory:planned`, then releases the Claim `done`.                                             |
+| The issue                                                                                        | The sweep                                                                                                                           |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `factory:planning`, a live Claim, a valid plan for its nonce                                     | Moves to `factory:planned`, then releases the Claim `done`.                                                                         |
 | the same, with `questions`, held by `plan_approval`, or for an issue with no acceptance criteria | Posts one Decision Request, moves to `factory:needs-decision` and releases the Claim `question`: [Decision Requests](decisions.md). |
-| the same, with a plan comment whose header the check refuses    | Releases the Claim `failed`, back to `factory:queued`: one failed Attempt.                              |
-| the same, with a failure note for its nonce                     | The same.                                                                                               |
-| the same, with a plan for an older Claim, or by another writer  | Waits. The Claim expires as before.                                                                     |
-| `factory:planned` with a plan Claim still live                  | Releases it `done` (the release after the move did not land).                                           |
+| the same, with a plan comment whose header the check refuses                                     | Releases the Claim `failed`, back to `factory:queued`: one failed Attempt.                                                          |
+| the same, with a failure note for its nonce                                                      | The same.                                                                                                                           |
+| the same, with a plan for an older Claim, or by another writer                                   | Waits. The Claim expires as before.                                                                                                 |
+| `factory:planned` with a plan Claim still live                                                   | Releases it `done` (the release after the move did not land).                                                                       |
 
 ## Known limits of this slice
 
@@ -75,15 +87,15 @@ The Orchestrate engine reads the planner's header prompt, `.github/agent-factory
 
 ## Where it lives
 
-| Part                              | File                                                                               |
-| --------------------------------- | ---------------------------------------------------------------------------------- |
-| Plan header check                 | `cli/src/factory/checks/plan-header.mjs`                                           |
-| Risk rules                        | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`      |
-| Plan comment, supersede, failure  | `cli/src/factory/plan/comment.mjs`                                                 |
-| The trusted step                  | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
-| The planner's header prompt       | `.github/agent-factory/planner-header-prompt.md`                                   |
-| The sweep's move                  | `cli/src/factory/sweep/sweep-core.mjs`                                             |
-| The Callers                       | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`          |
+| Part                             | File                                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Plan header check                | `cli/src/factory/checks/plan-header.mjs`                                                             |
+| Risk rules                       | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`                        |
+| Plan comment, supersede, failure | `cli/src/factory/plan/comment.mjs`                                                                   |
+| The spec context                 | `.github/workflows/agent-plan-reusable.yml`, `cli/src/factory/run/pipelines.mjs`                     |
+| The trusted step                 | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
+| The planner's header prompt      | `.github/agent-factory/planner-header-prompt.md`                                                     |
+| The sweep's move                 | `cli/src/factory/sweep/sweep-core.mjs`                                                               |
+| The Callers                      | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`                            |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
-```
