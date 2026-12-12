@@ -90,14 +90,23 @@ jobs:
       # `uv sync` put in .venv directly.
       # Quiet reporters keep the output short: the agent sees a long output
       # cut short. The staged script's last line names a failing command.
-      # Lint and format only: the full test suites run in ci_workflow on the
-      # pushed commit, so running them before each fix commit too only
-      # lengthened the round.
+      # Lint, format and the comment audit only: the full test suites run in
+      # ci_workflow on the pushed commit, so running them before each fix commit
+      # too only lengthened the round.
       verify_commands: |
         set -e
         .venv/bin/ruff check .
         .venv/bin/ruff format --check .
         npx prettier --check --log-level warn .
+        # The comment audit CI runs: the fixes already committed on top of the
+        # one commit the sandbox was given, then the edits not yet committed,
+        # through a throwaway index so the agent's own index is left alone.
+        base="$(git rev-list --max-parents=0 HEAD | head -n 1)"
+        node skills/comment-audit/gate.mjs --base "$base"
+        index="$(mktemp -d)/index"
+        GIT_INDEX_FILE="$index" git read-tree HEAD
+        GIT_INDEX_FILE="$index" git add -A
+        GIT_INDEX_FILE="$index" node skills/comment-audit/gate.mjs --staged
       # The agent cannot hand-pad a Markdown table to prettier's liking: let
       # it format its edits before the checks.
       format_commands: |

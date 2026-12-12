@@ -79,13 +79,23 @@ jobs:
         command -v uv >/dev/null || pip install uv==0.11.23
         uv sync --locked
         npm ci
-      # Lint and format only: the full test suites run in ci_workflow on the
-      # draft pull request, so running them here too only doubled the run.
+      # Lint, format and the comment audit only: the full test suites run in
+      # ci_workflow on the draft pull request, so running them here too only
+      # doubled the run.
       verify_commands: |
         set -e
         .venv/bin/ruff check .
         .venv/bin/ruff format --check .
         npx prettier --check .
+        # The comment audit CI runs: the fixes already committed on top of the
+        # one commit the sandbox was given, then the edits not yet committed,
+        # through a throwaway index so the agent's own index is left alone.
+        base="$(git rev-list --max-parents=0 HEAD | head -n 1)"
+        node skills/comment-audit/gate.mjs --base "$base"
+        index="$(mktemp -d)/index"
+        GIT_INDEX_FILE="$index" git read-tree HEAD
+        GIT_INDEX_FILE="$index" git add -A
+        GIT_INDEX_FILE="$index" node skills/comment-audit/gate.mjs --staged
       # The draft pull request is opened with the job token: start the held run
       # of this workflow for the pushed commit.
       ci_workflow: .github/workflows/ci.yml
