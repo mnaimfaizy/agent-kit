@@ -2270,9 +2270,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (spent >= cfg.max_attempts) {
           actions.push(
             ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
-            ...roundClaims.flatMap((claim) =>
-              cancelAndRelease(issue, claim, expiredNow.includes(claim) ? "expired" : "stopped"),
-            ),
+            ...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")),
             move("needs-decision", "attempts-exhausted"),
           );
           running -= 1;
@@ -2298,11 +2296,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             });
           }
         }
-        actions.push(
-          ...roundClaims.flatMap((claim) =>
-            cancelAndRelease(issue, claim, expiredNow.includes(claim) ? "expired" : "stopped"),
-          ),
-        );
+        actions.push(...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")));
         const attempt = lastAttempt(claims, "build") + 1;
         const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
         actions.push(

@@ -27,7 +27,6 @@ export function isClaimRun(run, claim) {
   return String(run?.display_title ?? "").endsWith(` claim=${claim}`);
 }
 
-/** A dispatch the API answered 404: the Stage's Caller is not in the repository. */
 export class CallerMissingError extends Error {
   constructor(stage, detail) {
     super(`dispatching ${callerFile(stage)} failed: ${detail}`);

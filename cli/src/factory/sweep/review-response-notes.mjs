@@ -57,7 +57,6 @@ export function reviewRespondOutcome(comments, isEngine, claim) {
   return null;
 }
 
-/** The nonces of the rounds whose pull request the Caller's own gate check refused. */
 export function reviewResponseRefusals(comments, isEngine) {
   const claims = new Set();
   for (const comment of comments ?? []) {
@@ -68,11 +67,6 @@ export function reviewResponseRefusals(comments, isEngine) {
   return claims;
 }
 
-/** What the Caller leaves, with the job token, when it refuses a round's pull request. */
-export const refusedNote = (claim) =>
-  `<!-- factory:review-response-refused${VERSION_TOKEN} claim=${claim} -->`;
-
-/** Whether the engine already said that the Caller is not installed. */
 export function hasCallerMissingNote(comments, isEngine) {
   return (comments ?? []).some(
     (c) =>
@@ -82,6 +76,5 @@ export function hasCallerMissingNote(comments, isEngine) {
   );
 }
 
-/** The notice the shell posts when dispatching the Stage found no Caller. */
 export const callerMissingNotice = (file) =>
   `${CALLER_MISSING}\nThe Factory could not answer this review in its pull request: \`.github/workflows/${file}\` is not installed in this repository. The task is rebuilt instead, as before. To answer a failed review in the pull request, add the Caller (the kit ships it as \`examples/factory/${file}\`).`;

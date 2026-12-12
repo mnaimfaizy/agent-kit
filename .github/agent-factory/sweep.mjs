@@ -670,7 +670,6 @@ function isClaimRun(run, claim) {
   return String(run?.display_title ?? "").endsWith(` claim=${claim}`);
 }
 
-/** A dispatch the API answered 404: the Stage's Caller is not in the repository. */
 class CallerMissingError extends Error {
   constructor(stage, detail) {
     super(`dispatching ${callerFile(stage)} failed: ${detail}`);
@@ -9613,7 +9612,6 @@ function reviewRespondOutcome(comments, isEngine, claim) {
   return null;
 }
 
-/** The nonces of the rounds whose pull request the Caller's own gate check refused. */
 function reviewResponseRefusals(comments, isEngine) {
   const claims = new Set();
   for (const comment of comments ?? []) {
@@ -9624,11 +9622,6 @@ function reviewResponseRefusals(comments, isEngine) {
   return claims;
 }
 
-/** What the Caller leaves, with the job token, when it refuses a round's pull request. */
-const refusedNote = (claim) =>
-  `<!-- factory:review-response-refused${VERSION_TOKEN} claim=${claim} -->`;
-
-/** Whether the engine already said that the Caller is not installed. */
 function hasCallerMissingNote(comments, isEngine) {
   return (comments ?? []).some(
     (c) =>
@@ -9638,7 +9631,6 @@ function hasCallerMissingNote(comments, isEngine) {
   );
 }
 
-/** The notice the shell posts when dispatching the Stage found no Caller. */
 const callerMissingNotice = (file) =>
   `${CALLER_MISSING}\nThe Factory could not answer this review in its pull request: \`.github/workflows/${file}\` is not installed in this repository. The task is rebuilt instead, as before. To answer a failed review in the pull request, add the Caller (the kit ships it as \`examples/factory/${file}\`).`;
 
@@ -12723,9 +12715,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         if (spent >= cfg.max_attempts) {
           actions.push(
             ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
-            ...roundClaims.flatMap((claim) =>
-              cancelAndRelease(issue, claim, expiredNow.includes(claim) ? "expired" : "stopped"),
-            ),
+            ...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")),
             move("needs-decision", "attempts-exhausted"),
           );
           running -= 1;
@@ -12751,11 +12741,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             });
           }
         }
-        actions.push(
-          ...roundClaims.flatMap((claim) =>
-            cancelAndRelease(issue, claim, expiredNow.includes(claim) ? "expired" : "stopped"),
-          ),
-        );
+        actions.push(...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")));
         const attempt = lastAttempt(claims, "build") + 1;
         const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
         actions.push(
