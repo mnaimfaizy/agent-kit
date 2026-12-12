@@ -17,6 +17,23 @@ The state is `factory:review-responding`. It is a running state: its task holds 
 
 **A response head.** The Caller's `settle` job leaves a note on the task's issue before it pushes: `<!-- factory:review-response v=1 head=<failed head> next=<new head> -->` ([markers](markers.md)). The sweep knows a head is the round's by that note alone, and releases the Claim `done`. A head with no note, pushed by someone else while the round ran, is **a stranger's push**: the round's run is cancelled by its nonce, its Claim is released `stopped` (no Attempt), and the new head is reviewed all the same.
 
+## When a round cannot run
+
+Four cases cannot be answered in the pull request. Each falls back to what a failed review did before the Stage existed: the round's Claim is released `stopped` and cancelled by its nonce, the findings note for the failed head is left once (when there is a head), and a build Attempt starts from `main` on a new branch, which later closes the earlier pull request as superseded ([build](build.md#a-rebuild-closes-the-pull-requests-it-replaced)). The failed review was counted as one Attempt when the round started, and the round ran nothing, so the fallback adds none: with the Attempts used up the task goes to `factory:needs-decision` instead, as it does for any failed review.
+
+| The case                                                                        | How the sweep learns of it                                                                                                                  | The reason on the move |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| The newest Attempt's branch has **no open pull request** (closed, or none read) | The pull request read for that branch. A merged one is the task's result and is left alone, with a notice.                                  | `no-pull-request`      |
+| The **branch is gone**                                                          | The pull request is read without a head, so there is nothing to push to.                                                                    | `no-pull-request`      |
+| The responder's **gate refuses** the pull request                               | An engine-written note for the round's Claim, `factory:review-response-refused` ([markers](markers.md)), left by the Caller's `refuse` job. | `gate-refused`         |
+| The **`factory-review-respond` Caller is missing**                              | The dispatch answers 404. The shell leaves one notice, `factory:review-respond-caller-missing`, and the next sweep rebuilds.                | `caller-missing`       |
+
+The first two cases are found only for a task already in `factory:review-responding`: a task in `factory:reviewing` or `factory:checking` with no open pull request shows no failed review at all (the check is read by the pull request's head), so it is left alone with a notice, as before.
+
+**Why the Caller tells the sweep about a refusal.** The reusable answers a refusal only with a comment on the pull request and a skipped publish, and its outputs are the same for a refusal, a round with nothing to answer and a failure, so neither the Caller nor the sweep can read it from there. The Caller's `target` job therefore runs the reusable's own protected-path check on the files the pull request changes before anything starts, and when it refuses, a `refuse` job leaves a note naming the round's Claim and the responder never starts. The alternatives were a release comment from the Caller (it writes none yet, so a refusal would wait out the Claim's expiry, 120 minutes by default) and reading the reusable's pull request comment (prose a sweep must not depend on). The check is the reusable's own function, so the two cannot drift, and the reusable keeps its gate as the authority: a refusal this check misses still ends in a round with no head. A refusal is tied to the Claim it names, so the rebuilt pull request, which may change other paths, gets its own round.
+
+**The missing Caller.** A Consumer who upgraded the bundle without the Caller keeps working. The first failed review dispatches the Stage, gets the 404 and leaves one notice on the issue that says the Caller is not installed and where the kit ships it. The sweep reads that notice by its marker: the round is rebuilt the next sweep, and the task is rebuilt from then on without dispatching again, so the notice is never posted twice. Another task tries the Caller afresh.
+
 ## Attempts
 
 Rounds share `max_attempts` with the builds and reviews of the task ([Attempts](attempts.md)). A failed review is one Attempt, whichever way it is answered, so each round counts one. A round that then ends without a head counts one more:
@@ -30,7 +47,7 @@ A round ended this way starts again on the same head. When the Attempts are used
 ## Known limits
 
 - The sweep reads how a round ended from the engine's release comment for its Claim, as it reads a refusal. The Caller writes no release comment yet, so until it does an ended round is seen only by its Claim expiring.
-- A round that cannot run at all (no open pull request, the App missing, the head moved before the push) is not answered here. A review held by declined Blocking threads is not told apart yet: the sweep reads no `held` until [#882](https://github.com/mnaimfaizy/agent-kit/issues/882), so it starts rounds like any other failed review.
+- A round that can run but pushes nothing (the App missing, the head moved before the push, nothing left to answer) is not told apart from a round that failed: its Claim expires and another round starts. A review held by declined Blocking threads is not told apart yet: the sweep reads no `held` until [#882](https://github.com/mnaimfaizy/agent-kit/issues/882), so it starts rounds like any other failed review.
 
 ## Limits and config
 
@@ -46,3 +63,4 @@ A round ended this way starts again on the same head. When the Attempts are used
 | The Caller           | `.github/workflows/factory-review-respond.yml`                                            |
 | The head note        | `.github/agent-runtime/review-response-publish.mjs`                                       |
 | Fixtures             | `scripts/fixtures/factory/sweep/review-respond-*.json`, `label-*review-respond*.json`     |
+| The 404 and the note | `cli/src/factory/engine/workflow-engine.mjs`, `cli/src/factory/sweep/shell.mjs`           |
