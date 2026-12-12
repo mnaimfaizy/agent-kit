@@ -480,7 +480,15 @@ test("checkToken yields a notice when target probe answers 403 or 404 as sole pu
     };
     const multi = checkToken({ gh: multiGh, repo: "o/r", token: "github_pat_x" });
     assert.match(multi.refused, /cannot read Variables on o\/r/);
-    assert.match(multi.refused, /o\/other/);
+    assert.match(
+      multi.refused,
+      /other listed push-capable repository \(o\/other\) could not be checked/,
+    );
+    assert.match(
+      multi.refused,
+      /give it Variables: Read-only on o\/r, and make sure it names o\/r alone/,
+    );
+    assert.doesNotMatch(multi.refused, /make a fine-grained token for this one repository/);
     assert.deepEqual(multiProbed, ["repos/o/r/actions/variables?per_page=1"]);
   }
   const missingGh = (args) => {

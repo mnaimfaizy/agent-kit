@@ -97,8 +97,10 @@ export function checkToken({ gh, repo, token, permissions = PAT_PERMISSIONS }) {
   const targetProbe = probeRepo(gh, repo, varPath);
   if (targetProbe.outcome === "denied") {
     if (candidates.length > 0) {
+      const noun = candidates.length === 1 ? "repository" : "repositories";
+      const listedOthers = `${candidates.slice(0, MAX_REACHED_NAMED).join(", ")}${candidates.length > MAX_REACHED_NAMED ? ", ..." : ""}`;
       return {
-        refused: `the token cannot read ${varName} on ${repo} (${varAccess}, HTTP ${targetProbe.httpStatus}) and lists ${candidates.length} other push-capable ${candidates.length === 1 ? "repository" : "repositories"} (${candidates.slice(0, MAX_REACHED_NAMED).join(", ")}${candidates.length > MAX_REACHED_NAMED ? ", ..." : ""}), not only ${repo}: make a fine-grained token for this one repository`,
+        refused: `the token cannot read ${varName} on ${repo} (${varAccess}, HTTP ${targetProbe.httpStatus}), so its reach over ${candidates.length} other listed push-capable ${noun} (${listedOthers}) could not be checked: give it ${varName}: ${varAccess} on ${repo}, and make sure it names ${repo} alone`,
       };
     }
     return {

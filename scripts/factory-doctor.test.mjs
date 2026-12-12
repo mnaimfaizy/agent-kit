@@ -841,6 +841,7 @@ describe("the Orchestrate engine's own checks", () => {
       probe = {},
       scopes = false,
       denied = [],
+      rateLimited = [],
       unreadable = false,
     } = opts;
     const token = "token" in opts ? opts.token : TOKEN;
@@ -874,6 +875,9 @@ describe("the Orchestrate engine's own checks", () => {
       const endpoint = args.at(-1);
       const varsMatch = endpoint.match(/^repos\/([^/]+\/[^/]+)\/actions\/variables\?per_page=1$/);
       if (varsMatch && probe[varsMatch[1]]) return probe[varsMatch[1]];
+      if (rateLimited.some((d) => endpoint.includes(d))) {
+        return { status: 1, stdout: "", stderr: "gh: API rate limit exceeded (HTTP 403)" };
+      }
       if (denied.some((d) => endpoint.includes(d))) {
         return { status: 1, stdout: "", stderr: "gh: Resource not accessible (HTTP 403)" };
       }
@@ -960,8 +964,26 @@ describe("the Orchestrate engine's own checks", () => {
       denied: ["actions/variables"],
     });
     assert.equal(statusOf(multi.text, titleOf("factory-token")), "FAIL");
+    assert.match(multi.text, /Give the token Variables: Read-only on acme\/app/);
     assert.equal(statusOf(multi.text, titleOf("factory-token-reads")), "SKIP");
     assert.equal(multi.code, 1);
+  });
+
+  it("warns instead of failing factory-token-reads when a read returns a rate-limited 403", async () => {
+    const { text } = await orchestrate({
+      rateLimited: [
+        "actions/variables",
+        "commits/main",
+        "issues",
+        "pulls",
+        "statuses",
+        "security-advisories",
+      ],
+    });
+    assert.equal(statusOf(text, titleOf("factory-token")), "WARN");
+    assert.equal(statusOf(text, titleOf("factory-token-reads")), "WARN");
+    assert.match(text, /due to rate limiting, so permissions were not checked/);
+    assert.doesNotMatch(text, /cannot read Contents|It needs/);
   });
 
   it("passes when listed public repos probe 403 and skips probing push: false repos, matching factory run", async () => {
