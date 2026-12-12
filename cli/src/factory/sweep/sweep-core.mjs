@@ -2272,8 +2272,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // on the pull request's head, the head moved: the round pushed it (its note names it), or
       // someone else did. Either way it is a new head, and the review starts on it as on any head.
       const failure = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);
+      // A note counts only after the newest round's Claim: an earlier round's note on this same
+      // head answered an earlier failure.
+      const newestRound = claims.filter((c) => c.stage === REVIEW_RESPOND_STAGE).at(-1);
       const response = reviewResponseNotes(issue.comments, isEngine).some(
-        (n) => n.next === pull.head,
+        (n) => n.next === pull.head && n.commentId > Number(newestRound?.commentId ?? 0),
       );
       // A review check that has not ended (a person re-ran it) or ended in an error is on the
       // failed head only when an engine failure of the review stands under it: a re-run reads the

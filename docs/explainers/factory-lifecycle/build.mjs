@@ -394,7 +394,7 @@ const back = table(
     [
       `↩ ${c("checking")} → ${c("building")}`,
       `${c("factory/qa")} or ${c("factory/security")} failed: a new build Attempt starts.`,
-      c(SC + ":2702-2726"),
+      c(SC + ":2705-2729"),
     ],
     [
       `↩ ${c("ready-to-merge")} → ${c("checking")}`,
@@ -419,17 +419,17 @@ const back = table(
     [
       `✋ ${c("resolving")} → ${c("needs-decision")}`,
       "The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.",
-      c(SC + ":2763-2774"),
+      c(SC + ":2766-2777"),
     ],
     [
       `✋ ${c("queued")} / ${c("reviewing")} / ${c("checking")} → ${c("needs-decision")}`,
       `${c("max_attempts")} failed Attempts.`,
-      `${c(SC + ":3097-3107")}, ${c(SC + ":2121-2135")}, ${c(SC + ":2683-2698")}`,
+      `${c(SC + ":3100-3110")}, ${c(SC + ":2121-2135")}, ${c(SC + ":2686-2701")}`,
     ],
     [
       `✋ ${c("queued")} → ${c("needs-decision")}`,
       `No ${c("ready-for-agent")}, or an empty answer to a Decision Request.`,
-      `${c(SC + ":2913-2929")}, ${c(SC + ":2948-2968")}`,
+      `${c(SC + ":2916-2932")}, ${c(SC + ":2951-2971")}`,
     ],
   ],
 );
@@ -619,7 +619,7 @@ ${back}`,
     "why won't it retry forever?",
     `          <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. ${refs(["GLOSSARY.md (Attempt)"])}</li>
-            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3097-3107", SC + ":2121-2135", SC + ":2683-2698"])}</li>
+            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3100-3110", SC + ":2121-2135", SC + ":2686-2701"])}</li>
             <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1577-1593"])}</li>
             <li>A person's answer starts the Attempt count again. ${refs([SC + ":811-813"])}</li>
             <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":1986-1998"])}</li>
@@ -697,7 +697,7 @@ ${holdList}
 ${refusalTable}
           <ul>
             <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1645-1662", RP + ":50-59", REL + ":179"])}</li>
-            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2187-2198", SC + ":2558-2567", SC + ":2613-2616"])}</li>
+            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2187-2198", SC + ":2561-2570", SC + ":2616-2619"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":65-66", RP + ":69-83", RP + ":104-131"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":81"])}</li>
             <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:202-214", REL + ":174-179"])}</li>
