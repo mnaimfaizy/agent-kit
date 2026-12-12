@@ -1,0 +1,89 @@
+{
+  "note": "A review check is pending on the round's head but the round's Claim has expired: the round is cancelled and another starts, as for a failed review.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:review-responding"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=review attempt=1 run=900 expires=2026-12-02T09:00:00Z released=failed -->"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review-respond attempt=1 run=900 expires=2026-12-02T09:45:00Z -->"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/review",
+          "state": "pending",
+          "description": "running",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "cancel-stage",
+      "issue": 7,
+      "stage": "review-respond",
+      "claim": "r7"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 3,
+      "reason": "expired"
+    },
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a2",
+        "stage": "review-respond",
+        "attempt": 2,
+        "run": "1001",
+        "expires": "2026-12-02T11:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a2 stage=review-respond attempt=2 run=1001 expires=2026-12-02T11:15:00Z -->\nFactory claim: review-respond stage, attempt 2, run 1001. Expires 2026-12-02T11:15:00Z."
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "review-respond",
+      "attempt": 2,
+      "claim": "n7a2"
+    }
+  ]
+}

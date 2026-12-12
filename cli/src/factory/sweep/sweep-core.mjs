@@ -2132,13 +2132,20 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // on the pull request's head, the head moved: the round pushed it (its note names it), or
       // someone else did. Either way it is a new head, and the review starts on it as on any head.
       const failure = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);
-      if (failure?.state !== "failure") {
-        const response = reviewResponseNotes(issue.comments, isEngine).some(
-          (n) => n.next === pull.head,
-        );
-        // A review check still on its way (a person re-ran it) is on this same head: the head
-        // has not moved, so the round is left to end on its own.
-        if (!response && ["pending", "error"].includes(failure?.state)) continue;
+      const response = reviewResponseNotes(issue.comments, isEngine).some(
+        (n) => n.next === pull.head,
+      );
+      // A review check that has not ended (a person re-ran it) or ended in an error is on this
+      // same head: the head has not moved, so the round is handled as on a failed head. A pending
+      // check is waited for only while the round's Claim is live.
+      const unsettled = !response && ["pending", "error"].includes(failure?.state);
+      if (
+        unsettled &&
+        failure.state === "pending" &&
+        roundClaims.some((c) => unexpired.includes(c))
+      )
+        continue;
+      if (failure?.state !== "failure" && !unsettled) {
         for (const claim of roundClaims) {
           actions.push(
             ...(response
