@@ -138,7 +138,7 @@ The [setup presets](../examples/setup-presets/) hold the values for Node.js, Pyt
 
 ### Your own GitHub App (optional)
 
-By default the two pushes that need CI to start, the implement publish and the [Review response](review-response.md#ci-on-the-pushed-commits) push, use the job token, and `ci_workflow` starts the held run. You may instead supply a GitHub App of your own ([ADR 0026](adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md)):
+By default the two pushes that need CI to start, the implement publish and the [Review response](review-response.md#ci-on-the-pushed-commits) push, use the job token, and `ci_workflow` starts the held run. A GitHub App of your own is recommended instead: CI then starts on its pushes with no held run ([ADR 0026](adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md)):
 
 1. [Create an App](https://github.com/settings/apps/new) with repository permissions **Contents** and **Pull requests**, both read and write, with its webhook off. Install it on the repository, and generate a private key.
 2. Set the repository variable `AGENT_KIT_APP_ID` (the App ID or Client ID) and the secret `AGENT_KIT_APP_PRIVATE_KEY`: `gh secret set AGENT_KIT_APP_PRIVATE_KEY < your-app.private-key.pem`.
