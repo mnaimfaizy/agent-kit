@@ -20,7 +20,7 @@ How each Caller gets the flags:
 
 - **Plan and build** read them in a step of the reusable, before the agent starts (`stage-limits`, behind the `factory` input).
 - **Review and security** read them in the Caller's trusted `target` job and pass them as the reusable's `factory_flags` input, which the Launcher step accepts only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>` with whole numbers. The plan and implement reusables check the flags they read themselves the same way, and refuse anything else before the Launcher starts. The security audit runs every harness through the Launcher, which enforces the limits, and refuses one below the [`tried` Support Level](../harnesses.md#support-levels) before the agent starts. So a Consumer's Factory security Stage runs on `claude-code`, the Caller's default, or `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`).
-- **Review-respond** takes its Launcher limits from the Review response reusable's own configuration; the sweep reads `limits.review_respond.minutes` for the Claim's expiry, and the Daily cap reserves `limits.review_respond.tokens`.
+- **Review-respond** takes its Launcher limits from the Review response reusable's own configuration; the sweep reads `limits.review_respond.minutes` for the Claim's expiry, and the Daily cap reserves `limits.review_respond.tokens`. Nothing enforces its `turns`, and its `minutes` default outlasts the Caller's longest run.
 - **Resolve** reads them in the reusable's `target` job (`stage-limits --stage resolve`), and its Launcher step accepts them only in the same form.
 - **QA** has no agent yet (below): its Caller reads and checks `limits.qa` and no more.
 
