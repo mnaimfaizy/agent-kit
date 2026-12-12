@@ -6863,22 +6863,26 @@ function standsAt(events, i, label) {
   const at = Date.parse(events[i].at);
   const upTo = events.filter((e) => Date.parse(e.at) <= at);
   const last = upTo.filter((e) => e.label === label).at(-1);
-  if (last?.kind === "labeled") return markedWithNoState(upTo, label);
+  if (last?.kind === "labeled") {
+    return markEvent(upTo, label) === null || markedWithNoState(upTo, label);
+  }
   const readd = events.findIndex((e, j) => j > i && e.label === label && e.kind === "labeled");
-  if (last === undefined) return events.find((e) => e.label === label)?.kind === "unlabeled";
+  const addCut = events.find((e) => e.label === label)?.kind === "unlabeled";
+  if (last === undefined) return addCut;
   if (readd === -1) return false;
   const through = events.slice(0, readd + 1);
   const mark = markEvent(through, label);
-  return mark === null || (Date.parse(mark.at) <= at && markedWithNoState(through, label));
+  if (mark === null) return true;
+  return Date.parse(mark.at) <= at ? markedWithNoState(through, label) : addCut;
 }
 
 /**
  * When a task's own life ended on an issue now marked, in milliseconds, or -Infinity. A Spec
  * plan's states come on under the mark and are the spec's, so a removal of one at its split must
  * not hide the spec's evidence. The mark is the one `markEvent` keeps once the label's next add
- * after the state is read, so a put-back gap stands, as it does for the sweep. A state whose coming
- * on was cut from the read is taken as the spec's, since dropping a spec's evidence is the worse
- * error; events of one second carry no order.
+ * after the state is read, so a put-back gap stands, as it does for the sweep. A state whose mark
+ * the read cut (no mark to read, or the read opens on a removal) is the spec's, since dropping a
+ * spec's evidence is the worse error; events of one second carry no order.
  */
 function taskEndedAt(timeline, label) {
   if (!markEvent(timeline, label)) return Number.NEGATIVE_INFINITY;
