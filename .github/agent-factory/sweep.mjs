@@ -6868,7 +6868,7 @@ function standsAt(events, i, label) {
   if (last === undefined || readd === -1) return false;
   const through = events.slice(0, readd + 1);
   const mark = markEvent(through, label);
-  return Date.parse(mark.at) <= at && markedWithNoState(through, label);
+  return mark === null || (Date.parse(mark.at) <= at && markedWithNoState(through, label));
 }
 
 /**
