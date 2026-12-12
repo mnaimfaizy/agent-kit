@@ -17,8 +17,7 @@ const ownComments = (spec, ctx) =>
 
 /**
  * The facts of one spec: when it was entered (null when it never was) and when each Spec plan
- * ran, as milliseconds. What the engine wrote while the issue was a task, up to the last state it
- * held, counts as neither an entry nor a Spec plan.
+ * ran, as milliseconds. Evidence from while the issue was a task is no spec's (report.md#specs).
  */
 function specFacts(spec, ctx) {
   const own = ownComments(spec, ctx);
@@ -26,13 +25,13 @@ function specFacts(spec, ctx) {
   const entries = own
     .filter((c) => parseSpecEntered(c.body) !== null || parseSplitComment(c.body) !== null)
     .map((c) => ms(c.createdAt))
-    .filter((t) => !(t < taskEnd));
+    .filter((t) => t > taskEnd);
   const plans = (spec.comments ?? [])
     .filter((c) => ctx.isEngine(c.author))
     .map((c) => ({ at: ms(c.createdAt), claim: parseClaim(c.body) }))
     .filter((x) => x.claim?.stage === "plan" && x.claim.released !== "lost-race")
     .map((x) => x.at)
-    .filter((t) => !(t < taskEnd));
+    .filter((t) => t > taskEnd);
   const enteredAt = [...entries, ...plans].filter((t) => !Number.isNaN(t));
   return {
     enteredAt: enteredAt.length ? Math.min(...enteredAt) : null,

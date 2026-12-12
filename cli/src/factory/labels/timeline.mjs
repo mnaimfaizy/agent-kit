@@ -105,9 +105,8 @@ export function markedWithNoState(timeline, label) {
 }
 
 /**
- * When a task's own life ended on an issue now marked: the last time a Factory state came off it
- * before the mark, in milliseconds, or -Infinity when it never held one. A mark made again later
- * (the label removed and added) does not move it, so a spec's own evidence is not taken for a task's.
+ * Moves on a re-add of the label no further than the first mark: the spec's own evidence must
+ * not be taken for a task's. Milliseconds, or -Infinity when no state ever came off.
  */
 export function taskEndedAt(timeline, label) {
   const marked = markEvent(timeline, label);
