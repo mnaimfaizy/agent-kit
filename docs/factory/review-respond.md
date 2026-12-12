@@ -30,7 +30,7 @@ A round ended this way starts again on the same head. When the Attempts are used
 ## Known limits
 
 - The sweep reads how a round ended from the engine's release comment for its Claim, as it reads a refusal. The Caller writes no release comment yet, so until it does an ended round is seen only by its Claim expiring.
-- A round that cannot run at all (no open pull request, the App missing, the head moved before the push) and a review held by declined Blocking threads are not answered here; they have their own rules.
+- A round that cannot run at all (no open pull request, the App missing, the head moved before the push) is not answered here. A review held by declined Blocking threads is not told apart yet: the sweep reads no `held` until [#882](https://github.com/mnaimfaizy/agent-kit/issues/882), so it starts rounds like any other failed review.
 
 ## Limits and config
 
