@@ -897,12 +897,12 @@ test("with no resolution the report says zero", () => {
 
 test("specs entered, Spec plans run and specs closed are counted from the specs' evidence in the window (#839)", () => {
   const r = report(load("specs-entered-planned-and-closed"));
-  // Entered: three by their list and one by its first Spec plan run; the fourth was entered in September.
-  // Spec plans run: the third's two claims, a lost race having run nothing. Closed: one by the Factory, one by a person.
-  assert.deepEqual(r.specs, { entered: 4, spec_plans: 2, closed: 2, closed_by_factory: 1 });
+  // Entered: four by their list and one by its first Spec plan run; the fourth was entered in September.
+  // Spec plans run: the third's two claims and a spec's own, kept through a re-add of its label, a lost race having run nothing. Closed: one by the Factory, one by a person.
+  assert.deepEqual(r.specs, { entered: 5, spec_plans: 3, closed: 3, closed_by_factory: 2 });
   assert.match(
     renderText(r),
-    /^Specs: 4 entered, 2 Spec plans run, 2 closed \(1 by the Factory\)\.$/m,
+    /^Specs: 5 entered, 3 Spec plans run, 3 closed \(2 by the Factory\)\.$/m,
   );
 });
 
@@ -955,6 +955,17 @@ test("a plan Claim or list written before the mark was a task's: it is neither a
     spec_plans: 0,
     closed: 0,
     closed_by_factory: 0,
+  });
+});
+
+test("a spec that was never a task keeps its own evidence when its label is removed and added again (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = { ...fx.read, specs: fx.read.specs.filter((s) => s.number === 22) };
+  assert.deepEqual(report(fx, {}, only).specs, {
+    entered: 1,
+    spec_plans: 1,
+    closed: 1,
+    closed_by_factory: 1,
   });
 });
 
@@ -1041,5 +1052,5 @@ test("the specs come from the label search, apart from the terminal tasks (#839)
   assert.equal(code, 0);
   const json = JSON.parse(out[0]);
   assert.equal(json.overall.terminal, 0, "a spec parent is no terminal task");
-  assert.deepEqual(json.specs, { entered: 4, spec_plans: 2, closed: 2, closed_by_factory: 1 });
+  assert.deepEqual(json.specs, { entered: 5, spec_plans: 3, closed: 3, closed_by_factory: 2 });
 });

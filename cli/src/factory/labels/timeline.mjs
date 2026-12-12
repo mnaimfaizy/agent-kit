@@ -104,6 +104,25 @@ export function markedWithNoState(timeline, label) {
   return present.size === 0;
 }
 
+/**
+ * When a task's own life ended on an issue now marked: the last time a Factory state came off it
+ * before the mark, in milliseconds, or -Infinity when it never held one. A mark made again later
+ * (the label removed and added) does not move it, so a spec's own evidence is not taken for a task's.
+ */
+export function taskEndedAt(timeline, label) {
+  const marked = markEvent(timeline, label);
+  if (!marked) return Number.NEGATIVE_INFINITY;
+  const at = Date.parse(marked.at);
+  return Math.max(
+    Number.NEGATIVE_INFINITY,
+    ...(timeline ?? [])
+      .filter(
+        (e) => e.kind === "unlabeled" && stateOfLabel(e.label) !== null && Date.parse(e.at) <= at,
+      )
+      .map((e) => Date.parse(e.at)),
+  );
+}
+
 /** The distinct logins of the people whose permission a sweep must read for this issue. */
 export function moverLogins(issue) {
   const logins = new Set();
