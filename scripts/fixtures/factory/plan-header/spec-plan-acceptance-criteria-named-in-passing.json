@@ -1,0 +1,32 @@
+{
+  "description": "The heading must be a line of its own: a sentence naming acceptance criteria is not a section.",
+  "specPlan": true,
+  "criteria": [],
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Splits the spec.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none",
+    "test_plan": [],
+    "split": [
+      {
+        "title": "One",
+        "summary": "See the acceptance criteria of the spec.",
+        "allowed_paths": ["a/**"],
+        "blocked_by": []
+      },
+      {
+        "title": "Two",
+        "summary": "Does one thing.\n\n## Acceptance criteria\n\n- [ ] It works",
+        "allowed_paths": ["a/**"],
+        "blocked_by": []
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "errors": ["split[0].summary: must hold an `## Acceptance criteria` section in a Spec plan"]
+  }
+}

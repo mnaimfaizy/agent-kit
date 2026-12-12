@@ -1,0 +1,47 @@
+{
+  "note": "The task was withdrawn while its plan Stage ran, then marked as a spec: entering it cancels the run and releases the Claim.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c500 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->",
+            "createdAt": "2026-12-02T08:50:00Z"
+          }
+        ],
+        "subIssueCount": 1,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [],
+        "children": [{ "number": 501, "state": "OPEN", "labels": [], "merged": false }]
+      }
+    }
+  },
+  "expect": [
+    { "type": "cancel-stage", "issue": 500, "stage": "plan", "claim": "c500" },
+    { "type": "release", "issue": 500, "commentId": 3, "reason": "stopped" },
+    { "type": "enter-spec", "issue": 500, "queue": [501], "children": [501] }
+  ]
+}

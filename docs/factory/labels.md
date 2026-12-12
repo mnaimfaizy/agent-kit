@@ -1,14 +1,15 @@
 # Label ownership by evidence
 
-People can always steer, and a wrong label never skips a Stage. Every sweep derives what each factory issue's evidence supports, lets a person with write access make one of six **Human moves**, and reverts anything else. There is no guard workflow and no list of who owns a label: the decision is [ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md), and the sweep is [the Dispatcher](dispatcher.md).
+People can always steer, and a wrong label never skips a Stage. Every sweep derives what each factory issue's evidence supports, lets a person with write access make one of seven **Human moves**, and reverts anything else. There is no guard workflow and no list of who owns a label: the decision is [ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md), and the sweep is [the Dispatcher](dispatcher.md).
 
-## The six Human moves
+## The seven Human moves
 
 A person with write access (`admin` or `write`, read from the repository) may:
 
 | Move           | The label change                                       | What the sweep does                                                                                                                 |
 | -------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Enter          | add `factory:queued` to an issue with no Factory state | Releases any older live Claim, writes the restart marker, plans as normal                                                           |
+| Enter a spec   | add `factory:spec` to a parent issue                   | Queues each open sub-issue with no Factory state, once ([entering a spec](split.md#entering-a-spec-that-has-sub-issues))            |
 | Pause, unpause | add or remove `factory:paused`                         | Cancels the running Stage and releases its Claim `paused`; nothing starts while it stays; moves apply at once ([pausing](pause.md)) |
 | Needs decision | set `factory:needs-decision` from any state            | Cancels the Stage run and releases the live Claim `stopped`                                                                         |
 | Answer         | swap `factory:needs-decision` for `factory:queued`     | Reads the answers as [Decision Requests](decisions.md) say                                                                          |
@@ -41,6 +42,8 @@ Each state rests on what its trusted writer left (the engine's identity for Clai
 
 A label ranked above its evidence is a forward jump. A label below it is the sweep's own to move (a failed Attempt goes back to `planned`), unless a Stage runs under a live Claim of a later state. A label the evidence supports is left alone whoever set it; one it does not support is a Human move or a wrong move.
 
+`factory:queued` also rests on **a spec's entry**: the engine's own add on a sub-issue that had no state, where the parent's unedited `spec-entered` list names it, or the parent carries `factory:spec` and has no list yet. The sweep takes it as an enter and writes the restart marker on the sub-issue, which carries it from then on. The same label from anyone without write access is reverted whatever the list says. A parent that cannot be read leaves the label alone.
+
 ## Evidence that someone else edited is void
 
 A comment the engine wrote counts only while the engine is also its last editor.
@@ -59,6 +62,8 @@ The sweep puts the label back to the state the evidence supports (where the engi
 ```
 
 `at` is the offending event's time, so a revert whose label write failed and is retried is not counted twice. A revert is never an Attempt (no Claim is released as failed), never a Decision Request, and never starts a Stage in the same sweep.
+
+`factory:spec` is a modifier label, not a state, and is judged on its own like `factory:paused`: only a write user adds or removes it, and the engine never adds it. An add by anyone else comes off, and nothing is entered. A removal by anyone else is put back where the sweep still reads the issue.
 
 Two state labels at once: the newest move wins when it is an allowed Human move; otherwise the evidence-backed label stays and the other comes off. When both are backed by evidence (a sweep that stopped between its two writes), the newer stays and the older comes off with no comment. `factory:paused` is judged on its own: only a write user adds or removes it, and the sweep's own reversal of a pause move is not read as a move. The one exception is the engine's own add for a Stage refused before it started ([pausing](pause.md#a-stage-refused-before-it-starts)): it stands only when its actor is the engine's identity and the engine's refusal check (an `error` Stage check with a refusal description, written by the engine's identity) is on the pull request's current head, for a review or security Claim that is live or was released `paused`. A resolve Stage, which writes no check either, counts like a plan or build. A plan or build Stage writes no check, so its evidence is the engine's own release comment for that Claim and Stage with a `Refused:` line of the same closed list. Without that evidence the engine's add is put back like anyone's, and only a person removes it.
 
@@ -79,7 +84,7 @@ An `agent:*` label (a pipeline Trigger label) on an issue that carries a factory
 | --------------------------------------------- | --------------------------------------------- |
 | Voided evidence                               | `cli/src/factory/labels/voided.mjs`           |
 | The timeline: movers and where they came from | `cli/src/factory/labels/timeline.mjs`         |
-| The six moves                                 | `cli/src/factory/labels/moves.mjs`            |
+| The seven moves                               | `cli/src/factory/labels/moves.mjs`            |
 | What the evidence supports                    | `cli/src/factory/labels/evidence.mjs`         |
 | The comments and their markers                | `cli/src/factory/labels/revert.mjs`           |
 | Reconciling one issue                         | `cli/src/factory/labels/reconcile.mjs`        |

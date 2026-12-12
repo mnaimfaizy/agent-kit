@@ -38,12 +38,13 @@ All three are operational pages: dense and honest. An unknown value must look un
 
 The design pack's screenshots show all of this. The HTML files can be opened and clicked.
 
-1. **Factory dashboard.** One page per repository. It is either served live, re-reading every 2 minutes, or written once as a file. It has four panels:
+1. **Factory dashboard.** One page per repository. It is either served live, re-reading every 2 minutes, or written once as a file. It has five panels:
    - **What's running now:**
      - Claims (task, Stage, Attempt, engine, claimed and expires times, the Actions run status, overdue);
      - pending Stage checks;
      - the Orchestrate engine's Engine lease;
      - the Workflow engine's Kill switch.
+   - **Specs:** each open spec parent with its sub-issues counted by state (queued, running, merged, closed, other).
    - **Today against the Daily cap,** for each engine:
      - tokens spent, reserved and the cap, and the cap's source;
      - whether a new Claim can start, as an answer for each Stage;

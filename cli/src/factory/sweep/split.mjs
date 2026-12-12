@@ -1,24 +1,10 @@
-// A plan's split, as text (#508, docs/factory/split.md): the marker a child
-// carries in its body, the comment the engine leaves on the parent, and the
-// Decision Request a child gets when its own plan splits again. Pure: no IO.
-//
-//   child body      <summary>
-//                   <hint: the split's allowed_paths, not a limit>
-//                   <!-- factory:note v=1 reason=split-child parent=<n> plan=<k> index=<i> -->
-//
-//   parent comment  <!-- factory:note v=1 reason=split plan=<k> children=<a>,<b>,... -->
-//                   a list of the children for a person
-//
-// Both are `factory:note` markers with their own `reason`, so the Kit writes no new marker name.
-//
-// The child marker tells the sweep which issue a child came from and which plan
-// entry it is, so a repeated sweep creates no child twice, a child is not
-// planned before its parent has finished splitting, and a child whose plan
-// splits is stopped (one level only). The parent comment is the engine's list
-// of the children: the parent closes when every one of them is merged.
+// A plan's split, as text: the child's marker, the parent's list and the one-level
+// request. Pure: no IO. A parent marked `factory:spec` closes by its native
+// sub-issues, not by the list (spec.mjs). See docs/factory/split.md.
 
 import { untrustedText } from "../checks/plan-header.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
+import { SPEC_LABEL } from "./states.mjs";
 
 const SPLIT_CHILD_RE = new RegExp(
   `<!-- factory:note${VERSION_PATTERN} reason=split-child parent=([1-9][0-9]*) plan=([1-9][0-9]*) index=([0-9]+) -->`,
@@ -30,8 +16,10 @@ const SPLIT_PARENT_RE = new RegExp(
 /** The labels every child is created with. */
 export const CHILD_LABELS = Object.freeze(["ready-for-agent", "factory:queued"]);
 
-/** The start of the title of the Decision Request a child gets when its plan splits again. */
+/** The start of the title of the Decision Request a sub-issue gets when its plan splits again. */
 export const SPLIT_TOO_DEEP_TITLE = "splits again, and a split goes one level only";
+
+export const NESTED_SPEC_TITLE = "this sub-issue is a spec, and a split goes one level only";
 
 /** The marker of one child. */
 export const renderChildMarker = ({ parent, plan, index }) =>
@@ -80,25 +68,42 @@ export function parseSplitComment(body) {
 export const renderCloseComment = (children) =>
   `<!-- factory:note${VERSION_TOKEN} reason=split-done -->\nEvery sub-issue of this issue is merged (${children.map((n) => `#${n}`).join(", ")}), so the Factory closes it.`;
 
-/** The Decision Request a child gets when its own plan splits (one level only). */
-export function splitTooDeepRequest({ issue, plan, count, attempt, parent }) {
-  return {
-    attempt,
-    plan,
-    kinds: ["questions"],
-    title: `plan ${plan} ${SPLIT_TOO_DEEP_TITLE}`,
-    intro: `#${issue} is itself a sub-issue of #${parent}, and plan ${plan} splits it into ${count} more. The Factory splits one level deep only, so it is not split again and is held here. Plan it again as one task, or take it apart yourself.`,
-    questions: [
-      {
-        question: "How should this sub-issue go on?",
+/**
+ * The Decision Request that holds a sub-issue to one level: its plan splits (`count` entries),
+ * or, with `spec`, it is marked as a spec itself. `fromSplit` says the Factory made it from the
+ * parent's plan; else the native link made it a sub-issue.
+ */
+export function splitTooDeepRequest({ issue, plan, count, attempt, parent, fromSplit, spec }) {
+  const origin = `${fromSplit ? "came from the plan of" : "is a sub-issue of"} #${parent}`;
+  const asked = spec
+    ? {
+        title: NESTED_SPEC_TITLE,
+        intro: `#${issue} is a sub-issue of #${parent} and carries \`${SPEC_LABEL}\`. The Factory splits one level deep only, so it is not entered as a spec and is held here. Plan it as one task, or take it apart yourself.`,
+        options: [
+          `Plan it again as one task: remove \`${SPEC_LABEL}\`, move any sub-issues of its own elsewhere, and say what to keep out of scope. It is planned with your answer as the feedback.`,
+          `Split it yourself: create the pieces as sub-issues of #${parent}, then withdraw this one.`,
+        ],
+        recommendation: "1, if one change can still be reviewed whole; otherwise 2.",
+        evidence: `#${issue} carries \`${SPEC_LABEL}\`, and it ${origin}.`,
+      }
+    : {
+        title: `plan ${plan} ${SPLIT_TOO_DEEP_TITLE}`,
+        intro: `#${issue} is itself a sub-issue of #${parent}, and plan ${plan} splits it into ${count} more. The Factory splits one level deep only, so it is not split again and is held here. Plan it again as one task, or take it apart yourself.`,
         options: [
           "Plan it again as one task: say what to keep out of scope, and it is planned with your answer as the feedback.",
           "Split it yourself: create the pieces as issues, then withdraw this one.",
         ],
         recommendation:
           "1, if one change can still be reviewed whole; otherwise 2, with the pieces as sub-issues.",
-        evidence: `Plan ${plan} lists ${count} split entries, and #${issue} came from the plan of #${parent}.`,
-      },
-    ],
+        evidence: `Plan ${plan} lists ${count} split entries, and #${issue} ${origin}.`,
+      };
+  const { title, intro, ...question } = asked;
+  return {
+    attempt,
+    plan,
+    kinds: ["questions"],
+    title,
+    intro,
+    questions: [{ question: "How should this sub-issue go on?", ...question }],
   };
 }

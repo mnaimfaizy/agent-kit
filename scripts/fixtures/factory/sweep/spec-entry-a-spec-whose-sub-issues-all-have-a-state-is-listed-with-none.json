@@ -1,0 +1,50 @@
+{
+  "note": "Nothing is left to queue, but the list is still posted, so a sub-issue added later is not queued.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 500,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "comments": [],
+        "subIssueCount": 4,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice"],
+    "specParents": {
+      "500": {
+        "number": 500,
+        "state": "OPEN",
+        "comments": [],
+        "children": [
+          {
+            "number": 502,
+            "state": "OPEN",
+            "labels": ["factory:building"],
+            "merged": false
+          }
+        ]
+      }
+    }
+  },
+  "expect": [
+    {
+      "type": "enter-spec",
+      "issue": 500,
+      "queue": [],
+      "children": []
+    }
+  ]
+}

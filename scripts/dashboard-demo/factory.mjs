@@ -129,6 +129,13 @@ function fakeTracker(misses, scenario, spec = {}) {
       return file;
     },
     readControl: () => need("readControl"),
+    // Answered per spec, as an object keyed by the spec's number.
+    readSplitParent: (number) => {
+      if (!has("readSplitParent") || !Object.hasOwn(spec.readSplitParent, number)) {
+        throw uncanned(misses, scenario, `tracker.readSplitParent(${number})`);
+      }
+      return answer(spec.readSplitParent[number]);
+    },
   };
   if (has("readReleases")) {
     // The real read asks for the comments since a time: only those are given.

@@ -1,0 +1,51 @@
+{
+  "note": "A Spec plan in planning holds the one Slot: the queued task waits.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_running": 1
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec", "factory:planning"],
+        "body": "A long spec.",
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          }
+        ],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "github-actions[bot]",
+            "at": "2026-12-02T09:30:00Z"
+          }
+        ],
+        "writers": ["maintainer"]
+      },
+      {
+        "number": 8,
+        "title": "Other",
+        "state": "OPEN",
+        "labels": ["factory:queued", "ready-for-agent"],
+        "comments": []
+      }
+    ],
+    "writers": ["alice", "maintainer"]
+  },
+  "expect": []
+}

@@ -91,7 +91,7 @@ function conflictMarkers({ claim, base, head }) {
  *   kinds?: string[],
  *   title: string,
  *   intro: string,
- *   questions: Array<{ question: string, options: string[], recommendation: string, evidence: string }>,
+ *   questions: Array<{ question: string, options: string[], recommendation: string, evidence: string, evidenceCap?: number }>,
  * }} input
  * @returns {string}
  */
@@ -101,9 +101,9 @@ export function renderDecisionRequest({ conflict, attempt, plan, kinds, title, i
     throw new Error(`a request holds one to ${MAX_QUESTIONS} questions`);
   }
   const sections = questions.flatMap((q, i) => {
-    const evidence = (untrustedText(q.evidence ?? "", 1000) || "none given")
+    const evidence = (untrustedText(q.evidence ?? "", q.evidenceCap ?? 1000) || "none given")
       .split("\n")
-      .map((l) => `> ${l}`);
+      .map((l) => (l === "" ? ">" : `> ${l}`));
     return [
       `### Q${i + 1}: ${line(q.question, 500)}`,
       "",

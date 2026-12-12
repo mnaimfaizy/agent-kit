@@ -1,0 +1,153 @@
+{
+  "scenario": "specs",
+  "title": "Specs: a spec in flight, a Spec plan, an unread spec",
+  "description": "A repository whose only open work is three specs, with no Claim on any: one entered, with its sub-issues counted by state; one in its Spec plan, with no sub-issue yet; and one whose sub-issues could not be read. Read without an Analytics reader.",
+  "shows": [
+    "a spec row with its sub-issues counted by state: queued, running, merged, closed and other",
+    "a Spec plan row: no sub-issue yet, so every count is 0",
+    "an unread spec: its sub-issues could not be read, so its counts show as a message, never a zero",
+    "a title holding <i>markup</i>, drawn as text",
+    "no live Claim, so the running panel is empty beside the Specs panel"
+  ],
+  "now": "2026-12-03T10:00:00Z",
+  "repo": "demo-org/demo-repo",
+  "env": {},
+  "tracker": {
+    "readState": {
+      "issues": [
+        {
+          "number": 201,
+          "title": "Ship the export API",
+          "labels": ["factory:spec"],
+          "subIssueCount": 8,
+          "comments": [],
+          "timeline": [
+            {
+              "kind": "labeled",
+              "label": "factory:spec",
+              "actor": "maintainer",
+              "at": "2026-12-01T09:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 202,
+          "title": "Rework the <i>settings</i> page",
+          "labels": ["factory:spec", "factory:planning"],
+          "subIssueCount": 0,
+          "comments": [],
+          "timeline": [
+            {
+              "kind": "labeled",
+              "label": "factory:spec",
+              "actor": "maintainer",
+              "at": "2026-12-03T08:00:00Z"
+            },
+            {
+              "kind": "labeled",
+              "label": "factory:planning",
+              "actor": "factory-operator",
+              "at": "2026-12-03T09:30:00Z"
+            }
+          ]
+        },
+        {
+          "number": 203,
+          "title": "Move billing to the new ledger",
+          "labels": ["factory:spec"],
+          "subIssueCount": 3,
+          "comments": [],
+          "timeline": [
+            {
+              "kind": "labeled",
+              "label": "factory:spec",
+              "actor": "maintainer",
+              "at": "2026-12-02T09:00:00Z"
+            }
+          ]
+        }
+      ],
+      "truncated": []
+    },
+    "defaultBranch": "main",
+    "readFile": null,
+    "readControl": {
+      "number": 1,
+      "comments": []
+    },
+    "readSplitParent": {
+      "201": {
+        "children": [
+          {
+            "number": 211,
+            "state": "OPEN",
+            "labels": ["factory:queued"],
+            "merged": false
+          },
+          {
+            "number": 212,
+            "state": "OPEN",
+            "labels": ["factory:queued"],
+            "merged": false
+          },
+          {
+            "number": 213,
+            "state": "OPEN",
+            "labels": ["factory:building"],
+            "merged": false
+          },
+          {
+            "number": 214,
+            "state": "OPEN",
+            "labels": ["factory:planning"],
+            "merged": false
+          },
+          {
+            "number": 215,
+            "state": "CLOSED",
+            "labels": ["factory:merged"],
+            "merged": false
+          },
+          {
+            "number": 216,
+            "state": "CLOSED",
+            "labels": ["factory:merged"],
+            "merged": true
+          },
+          {
+            "number": 217,
+            "state": "CLOSED",
+            "labels": [],
+            "merged": false
+          },
+          {
+            "number": 218,
+            "state": "OPEN",
+            "labels": [],
+            "merged": false
+          }
+        ]
+      },
+      "203": {
+        "throws": "#203 could not be read"
+      }
+    }
+  },
+  "gh": {
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_ENABLED --jq .value": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Not Found (HTTP 404)"
+    },
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": {
+      "status": 1,
+      "stdout": "",
+      "stderr": "gh: Not Found (HTTP 404)"
+    },
+    "api user --jq .login": {
+      "status": 0,
+      "stdout": "factory-operator\n",
+      "stderr": ""
+    }
+  }
+}

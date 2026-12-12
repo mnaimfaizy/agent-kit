@@ -1,14 +1,11 @@
-// The Factory dashboard's Analytics panel: `factory report`'s own figures (merge rate, first
-// pass, lead time, escalations, reverts, tokens per merged pull request), over the report's
+// The Factory dashboard's Analytics panel: `factory report`'s own figures, over the report's
 // window and by Risk tier, for each engine. Every figure comes out of `buildReport()` over what
 // `readTracker()` read; this module adds, divides and averages nothing, and only chooses whose
-// login the report trusts (the report trusts one login at a time, so each engine has its own).
-//
-// The report's reads are many (four searches and their pages, a status query per pull request,
-// a collaborator-permission read per label mover), so they run on the first poll and then on
-// every ANALYTICS_EVERY-th poll, inside the same one-at-a-time poll and with the dashboard's own
-// `gh`. Between them the last figures are carried. A failed read keeps the last good figures,
-// marked stale with its error, and never fails the poll.
+// login the report trusts (one at a time, so each engine has its own).
+// The report's reads are many (a search per state label and one for specs, a status query per
+// pull request, a permission read per label mover), so they run on the first poll and then on
+// every ANALYTICS_EVERY-th, inside the same one-at-a-time poll and with the dashboard's own `gh`.
+// A failed read keeps the last good figures, marked stale with its error, and never fails the poll.
 
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "../report/build.mjs";
@@ -23,7 +20,7 @@ export const ANALYTICS_EVERY = 5;
 
 const message = (error) => (error instanceof Error ? error.message : String(error));
 /** The sections of the report this panel shows, as the report built them. */
-const SHOWN_SECTIONS = ["window", "overall", "tiers", "token_totals", "warnings"];
+const SHOWN_SECTIONS = ["window", "overall", "tiers", "token_totals", "specs", "warnings"];
 
 /**
  * @param {{ readReport?: typeof readTracker, every?: number }} [options]

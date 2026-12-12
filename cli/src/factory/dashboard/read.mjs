@@ -15,6 +15,7 @@ import { createGithubTracker } from "../tracker/github.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { runsPath } from "./actions-run.mjs";
 import { dashboardOf, WORKFLOW } from "./model.mjs";
+import { specParentsOf } from "./specs-panel.mjs";
 
 const message = (error) => (error instanceof Error ? error.message : String(error));
 
@@ -109,7 +110,24 @@ export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given 
   if (!cap.none && !cap.error) {
     read.spend = readSpend({ tracker, identities, now });
   }
-  return { ...read, config, killSwitch, control, identities, warnings, now };
+
+  // The open spec parents' sub-issues, one read each, as the sweep reads a spec. A parent that
+  // cannot be read is carried as its error: its counts show as unread and the rest still show.
+  const logins = Object.values(identities).filter(Boolean).map(bare);
+  const specs = {};
+  for (const parent of specParentsOf(read.issues, (login) => logins.includes(bare(login)))) {
+    // A Spec plan has no sub-issue yet: nothing to read.
+    if (parent.subIssueCount === 0) {
+      specs[parent.number] = { children: [] };
+      continue;
+    }
+    try {
+      specs[parent.number] = { children: tracker.readSplitParent(parent.number).children };
+    } catch (error) {
+      specs[parent.number] = { error: message(error) };
+    }
+  }
+  return { ...read, specs, config, killSwitch, control, identities, warnings, now };
 }
 
 /**

@@ -1,0 +1,45 @@
+{
+  "note": "A marked issue with no sub-issues waits when the Slots are full.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_running": 1
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Spec",
+        "state": "OPEN",
+        "labels": ["factory:spec"],
+        "body": "A long spec.",
+        "comments": [],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "alice",
+            "at": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "writers": ["maintainer"]
+      },
+      {
+        "number": 8,
+        "title": "Busy",
+        "state": "OPEN",
+        "labels": ["factory:planning"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c8 stage=plan attempt=1 run=9 expires=2026-12-02T10:30:00Z -->"
+          }
+        ]
+      }
+    ],
+    "writers": ["alice", "maintainer"]
+  },
+  "expect": []
+}
