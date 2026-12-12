@@ -1,7 +1,8 @@
 {
-  "note": "The engine's failure: comment the findings, release failed, claim the next build Attempt, move to building, start it.",
+  "note": "The engine's failure: comment the findings, release failed, claim the next build Attempt, move to building, start it. On an engine that does not run the review-respond Stage.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
+  "engineStages": ["plan", "build", "review", "qa", "security", "resolve"],
   "config": {},
   "read": {
     "issues": [

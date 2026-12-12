@@ -1,0 +1,108 @@
+{
+  "note": "QA failed beside the review in checking: a round cannot answer a QA failure, so today's rebuild stands.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 90,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:security-fix v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa next=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nfix"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/security",
+          "state": "failure",
+          "description": "fixed on next head",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ],
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": [
+        {
+          "context": "factory/review",
+          "state": "failure",
+          "description": "changes requested",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        },
+        {
+          "context": "factory/qa",
+          "state": "failure",
+          "description": "failed",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:review-findings v=1 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nThe review Stage asked for changes on pull request #9, on the head the security fix pushed. The findings are on the pull request. The next build Attempt works on a new head.\n<!-- factory:check-failed v=1 stage=review head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
+    },
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:check-failed v=1 stage=qa head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nThe QA Stage failed on pull request #9. The next build Attempt works on a new head."
+    },
+    {
+      "type": "claim",
+      "issue": 7,
+      "claim": {
+        "engine": "workflow",
+        "claim": "n7a2",
+        "stage": "build",
+        "attempt": 2,
+        "run": "1001",
+        "expires": "2026-12-02T11:15:00Z"
+      },
+      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a2 stage=build attempt=2 run=1001 expires=2026-12-02T11:15:00Z -->\nFactory claim: build stage, attempt 2, run 1001. Expires 2026-12-02T11:15:00Z."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "checking",
+      "to": "building",
+      "reason": "checks-failed"
+    },
+    {
+      "type": "start-stage",
+      "issue": 7,
+      "stage": "build",
+      "attempt": 2,
+      "claim": "n7a2"
+    }
+  ]
+}

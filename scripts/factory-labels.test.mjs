@@ -16,6 +16,15 @@ import {
 } from "../cli/src/factory/labels/revert.mjs";
 import { moverLogins, pausedMove, stateMoves } from "../cli/src/factory/labels/timeline.mjs";
 import { applyVoid, editedByOther } from "../cli/src/factory/labels/voided.mjs";
+import { evidenceOf } from "../cli/src/factory/labels/evidence.mjs";
+import {
+  HELD_STATES,
+  RUNNING_STATES,
+  STAGE_OF_STATE,
+  STATES,
+  stateLabel,
+  stateOfLabel,
+} from "../cli/src/factory/sweep/states.mjs";
 import { renderVoidedClaim, parseClaim } from "../cli/src/factory/sweep/markers.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
@@ -56,6 +65,7 @@ test("the six Human moves, and what is no move", () => {
     "planned",
     "building",
     "reviewing",
+    "review-responding",
     "checking",
     "ready-to-merge",
     "merged",
@@ -304,7 +314,7 @@ test("the read asks for the timeline and each comment's editor, and carries both
   const response = (n) => ({
     data: {
       repository: Object.fromEntries(
-        Array.from({ length: 10 }, (_, i) => [
+        Array.from({ length: STATES.length }, (_, i) => [
           `s${i}`,
           { pageInfo: { hasNextPage: false }, nodes: i === 0 ? [n] : [] },
         ]),
@@ -441,4 +451,51 @@ test("a voided Claim is rewritten whole, not just edited, so the engine is its l
     "the rewrite replaces the release",
   );
   assert.deepEqual(t.calls.find((c) => c[0] === "setState").slice(1), [7, "planning", "queued"]);
+});
+
+test("factory:review-responding is a running, held state of the review-respond Stage, and a hand move into it is no Human move", () => {
+  assert.ok(STATES.includes("review-responding"));
+  assert.equal(stateOfLabel(stateLabel("review-responding")), "review-responding");
+  assert.ok(RUNNING_STATES.includes("review-responding"), "it holds a Slot");
+  assert.ok(HELD_STATES.includes("review-responding"), "its task holds its build");
+  assert.equal(STAGE_OF_STATE["review-responding"], "review-respond");
+  for (const from of [null, "reviewing", "checking", "needs-decision"]) {
+    assert.equal(humanMoveKind({ from, to: "review-responding" }), null, String(from));
+  }
+});
+
+test("a review-respond Claim is the evidence for factory:review-responding, and only a live one names it as the target", () => {
+  const plan = {
+    stage: "plan",
+    attempt: 1,
+    released: "done",
+    expires: "2026-12-02T08:45:00Z",
+    commentId: 1,
+  };
+  const build = {
+    stage: "build",
+    attempt: 1,
+    released: "done",
+    expires: "2026-12-02T09:00:00Z",
+    commentId: 2,
+  };
+  const round = (extra) => ({
+    stage: "review-respond",
+    attempt: 1,
+    expires: "2026-12-02T11:00:00Z",
+    commentId: 3,
+    ...extra,
+  });
+  const evidence = (claims) =>
+    evidenceOf({
+      issue: { number: 7, comments: [], pulls: [] },
+      claims,
+      statuses: {},
+      isEngine,
+      nowMs: Date.parse("2026-12-02T10:00:00Z"),
+    });
+  assert.equal(evidence([plan, build]).supports("review-responding"), false, "no round Claim");
+  assert.equal(evidence([plan, build, round()]).supports("review-responding"), true);
+  assert.equal(evidence([plan, build, round()]).target, "review-responding");
+  assert.equal(evidence([plan, build, round({ released: "done" })]).target, "reviewing");
 });

@@ -1,16 +1,17 @@
-// The Factory's vocabulary as constants: the ten Factory states and the
+// The Factory's vocabulary as constants: the eleven Factory states and the
 // modifier, the one label the sweep reads besides them, and the Stage names.
 // Pure data. GLOSSARY.md (Factory section) names each term.
 
 export const STATE_PREFIX = "factory:";
 
-/** The ten Factory states, in lifecycle order. */
+/** The eleven Factory states, in lifecycle order. */
 export const STATES = Object.freeze([
   "queued",
   "planning",
   "planned",
   "building",
   "reviewing",
+  "review-responding",
   "checking",
   "resolving",
   "ready-to-merge",
@@ -23,6 +24,7 @@ export const RUNNING_STATES = Object.freeze([
   "planning",
   "building",
   "reviewing",
+  "review-responding",
   "checking",
   "resolving",
 ]);
@@ -34,6 +36,7 @@ export const RUNNING_STATES = Object.freeze([
 export const HELD_STATES = Object.freeze([
   "building",
   "reviewing",
+  "review-responding",
   "checking",
   "resolving",
   "ready-to-merge",
@@ -56,11 +59,12 @@ export function stateOfLabel(label) {
   return STATES.includes(name) ? name : null;
 }
 
-/** The Stage that works in each running state: planning, building, reviewing, checking (QA; security runs beside it) and resolving. */
+/** The Stage that works in each running state: planning, building, reviewing, answering a failed review, checking (QA; security runs beside it) and resolving. */
 export const STAGE_OF_STATE = Object.freeze({
   planning: "plan",
   building: "build",
   reviewing: "review",
+  "review-responding": "review-respond",
   checking: "qa",
   resolving: "resolve",
 });
@@ -70,6 +74,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   max_attempts: 3,
   // Successful resolutions a task may have before its next conflict asks a person.
   max_resolutions: 3,
+  // The threads a round of the review-respond Stage answers: `blocking`, or `all` (the Nits too).
+  review_respond: Object.freeze({ findings: "blocking" }),
   // The lowest Risk tier whose plans wait for a person (`none | low | medium | high`).
   plan_approval: "high",
   // The merge gate: `off` until a person changes the factory config.
@@ -87,6 +93,8 @@ export const DEFAULT_CONFIG = Object.freeze({
       l: Object.freeze({ minutes: 120 }),
     }),
     review: Object.freeze({ minutes: 45 }),
+    // A round reads the open threads and pushes, then the review runs again.
+    review_respond: Object.freeze({ minutes: 60 }),
     qa: Object.freeze({ minutes: 45 }),
     security: Object.freeze({ minutes: 45 }),
     // The resolve Stage runs the agent, pushes, and then waits for the resolved head's CI.

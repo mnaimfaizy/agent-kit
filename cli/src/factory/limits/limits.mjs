@@ -9,7 +9,15 @@
 // clock, the tokens by the model proxy's cap. A fired limit exits 3 and the
 // usage file says which; the run counts as one Attempt.
 
-export const LIMIT_STAGES = Object.freeze(["plan", "build", "review", "qa", "security", "resolve"]);
+export const LIMIT_STAGES = Object.freeze([
+  "plan",
+  "build",
+  "review",
+  "review_respond",
+  "qa",
+  "security",
+  "resolve",
+]);
 export const TASK_SIZES = Object.freeze(["s", "m", "l"]);
 
 const limitsRow = (turns, minutes, tokens) => Object.freeze({ turns, minutes, tokens });
@@ -23,6 +31,8 @@ export const DEFAULT_STAGE_LIMITS = Object.freeze({
     l: limitsRow(160, 120, 8_000_000),
   }),
   review: limitsRow(40, 45, 1_000_000),
+  // A round reads the open threads and edits the branch, so it runs under the resolve Stage's row.
+  review_respond: limitsRow(80, 60, 2_000_000),
   qa: limitsRow(60, 45, 2_000_000),
   security: limitsRow(60, 45, 2_000_000),
   // The `s` build row, whatever the Task size: a resolution that needs more is not one.

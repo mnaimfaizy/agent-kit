@@ -22,6 +22,7 @@ import {
   parseDecisionRequest,
   renderDecisionRequest,
 } from "../cli/src/factory/decision/request.mjs";
+import { reviewResponseNotes } from "../cli/src/factory/sweep/review-response-notes.mjs";
 import { parseLease, renderLease } from "../cli/src/factory/engine/lease.mjs";
 import { CONTROL_MARKER, isControlBody } from "../cli/src/factory/init/blueprint.mjs";
 import {
@@ -254,6 +255,7 @@ const MARKERS = {
   "factory:build-questions": "this file",
   "factory:check-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:review-findings": "scripts/factory-sweep-core.test.mjs",
+  "factory:review-response": "this file",
   "factory:ci-failed": "scripts/factory-sweep-core.test.mjs",
   "factory:control": "this file",
   "agent-kit-plan": "this file",
@@ -302,4 +304,41 @@ test("docs/factory/markers.md names every marker the Kit writes", () => {
     if (name === "agent-kit-review" || name === "qa-report") continue;
     assert.ok(doc.includes(`\`${name}`), `markers.md does not name ${name}`);
   }
+});
+
+test("a review-response note is read from the engine alone, at v=1 or with no version, and an unknown version reads as none", () => {
+  const head = "a".repeat(40);
+  const next = "b".repeat(40);
+  const isEngine = (login) => login === "github-actions[bot]";
+  const comment = (id, author, body) => ({ id, author, body });
+  const notes = reviewResponseNotes(
+    [
+      comment(
+        1,
+        "github-actions[bot]",
+        `<!-- factory:review-response v=1 head=${head} next=${next} -->`,
+      ),
+      comment(
+        2,
+        "github-actions[bot]",
+        `<!-- factory:review-response head=${head} next=${next} -->`,
+      ),
+      comment(3, "mallory", `<!-- factory:review-response v=1 head=${head} next=${next} -->`),
+      comment(
+        4,
+        "github-actions[bot]",
+        `<!-- factory:review-response v=2 head=${head} next=${next} -->`,
+      ),
+      comment(
+        5,
+        "github-actions[bot]",
+        `<!-- factory:review-response v=1 head=${head} next=bad -->`,
+      ),
+    ],
+    isEngine,
+  );
+  assert.deepEqual(notes, [
+    { commentId: 1, head, next },
+    { commentId: 2, head, next },
+  ]);
 });

@@ -9,6 +9,9 @@
 export const WORKFLOW_ENGINE_NAME = "workflow";
 export const WORKFLOW_IDENTITY = "github-actions[bot]";
 
+// A Stage name is lowercase words joined by hyphens: `review-respond` has the Caller `factory-review-respond.yml`.
+const STAGE_NAME = /^[a-z]+(?:-[a-z]+)*$/;
+
 /** The merge gate's Caller. */
 export const MERGE_CALLER = "factory-merge.yml";
 
@@ -32,7 +35,7 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
     name: WORKFLOW_ENGINE_NAME,
     identity,
     startStage({ issue, stage, attempt, claim }) {
-      if (!/^[a-z]+$/.test(stage)) throw new Error(`not a Stage name: ${JSON.stringify(stage)}`);
+      if (!STAGE_NAME.test(stage)) throw new Error(`not a Stage name: ${JSON.stringify(stage)}`);
       const result = gh([
         "api",
         "-X",
@@ -94,7 +97,7 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
      * ended meanwhile, is done. Returns the ids it cancelled.
      */
     cancelStage({ stage, claim }) {
-      if (!/^[a-z]+$/.test(stage)) throw new Error(`not a Stage name: ${JSON.stringify(stage)}`);
+      if (!STAGE_NAME.test(stage)) throw new Error(`not a Stage name: ${JSON.stringify(stage)}`);
       if (!/^[A-Za-z0-9._:+-]+$/.test(String(claim))) {
         throw new Error(`not a plain nonce: ${JSON.stringify(claim)}`);
       }

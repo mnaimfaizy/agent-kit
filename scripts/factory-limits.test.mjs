@@ -162,7 +162,7 @@ test("limits.<stage> from the example config reach the Launcher's flags", () => 
     "--scan-minutes",
     "30",
   ]);
-  for (const stage of ["review", "qa", "security"]) {
+  for (const stage of ["review", "review_respond", "qa", "security"]) {
     assert.ok(stageLimits({ configText: CONFIG, stage }).limits.tokens > 0, stage);
   }
 });
@@ -729,3 +729,41 @@ for (const c of CASES.notRefused) {
     assert.doesNotMatch(t.state.posted[0].body, /Refused:/);
   });
 }
+
+test("the review-respond Stage has limits of its own, and a release comment of its own that reads back", () => {
+  const configured = JSON.stringify({
+    limits: { review_respond: { turns: 9, minutes: 8, tokens: 7 } },
+  });
+  assert.deepEqual(stageLimits({ configText: configured, stage: "review_respond" }).limits, {
+    turns: 9,
+    minutes: 8,
+    tokens: 7,
+  });
+  assert.deepEqual(stageLimits({ configText: null, stage: "review_respond" }).limits, {
+    turns: 80,
+    minutes: 60,
+    tokens: 2000000,
+  });
+  assert.match(
+    stageLimits({
+      configText: JSON.stringify({ limits: { review_respond: { turns: 0 } } }),
+      stage: "review_respond",
+    }).error,
+    /limits\.review_respond\.turns/,
+  );
+  const comment = renderReleaseComment({
+    claim: "abc",
+    stage: "review-respond",
+    attempt: 2,
+    outcome: "error",
+    tokens: 12,
+  });
+  assert.match(comment, /stage=review-respond attempt=2 outcome=error tokens=12/);
+  assert.deepEqual(parseReleaseComment(comment), {
+    claim: "abc",
+    stage: "review-respond",
+    attempt: 2,
+    outcome: "error",
+    tokens: 12,
+  });
+});

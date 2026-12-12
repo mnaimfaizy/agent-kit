@@ -1,0 +1,81 @@
+{
+  "note": "The round was refused before the Launcher started (the engine's release comment carries Refused:): one comment, factory:paused, the Claim released paused, no Attempt.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:review-responding"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=review attempt=1 run=900 expires=2026-12-02T09:00:00Z released=failed -->"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review-respond attempt=1 run=900 expires=2026-12-02T11:00:00Z -->"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:50:00Z",
+            "body": "<!-- factory:release v=1 claim=r7 stage=review-respond attempt=1 outcome=failed tokens=unknown -->\nFactory release: review-respond stage, attempt 1, outcome failed, tokens unknown.\nRefused: credential:openai_api_key"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/review",
+          "state": "failure",
+          "description": "changes requested: 2 open findings above nit",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:note v=1 reason=refused-review-respond-r7 -->\nThe review-respond Stage was refused before it started (`credential:openai_api_key`), for a reason only a maintainer can fix. The task is paused with `factory:paused`; no Attempt was used and nothing was retried.\n\nAdd the `openai_api_key` repository secret and pass it in the Stage's Caller (or change the harness variable to one whose key is set).\n\nSetup: https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory/setup.md\n\nRemove `factory:paused` once it is fixed: the review-respond Stage runs again on the same head."
+    },
+    {
+      "type": "add-label",
+      "issue": 7,
+      "label": "factory:paused",
+      "reason": "refused",
+      "refusal": "credential:openai_api_key"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 3,
+      "reason": "paused"
+    }
+  ]
+}
