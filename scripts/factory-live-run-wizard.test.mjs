@@ -557,6 +557,11 @@ describe("the first live run wizard, continued", () => {
     assert.ok(!r.calls.some((c) => /factory:gate/.test(c)));
     assert.match(r.out, /QA and security both start from factory:checking on this engine/);
     assert.match(r.out, /needs threat pack/);
+  });
+
+  it("warns in Stage 12 that the engine has no qa-declare step at v1.0.0-beta.20", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: true, input: "\n", tag: "v1.0.0-beta.20" });
+    assert.equal(r.status, 0, r.out);
     assert.match(r.out, /The engine at v1\.0\.0-beta\.20 has no qa-declare step/);
     assert.match(r.out, /moves to factory:needs-decision after the QA retries/);
   });
