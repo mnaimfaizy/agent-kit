@@ -87,7 +87,7 @@ No command sets the Kill switch.
 agent-kit factory stop [--repo <owner/name>]
 ```
 
-Stops at once, as `gh run cancel` would: it lists the queued and running runs of `factory-dispatcher.yml` and the Stage Callers (`factory-plan.yml`, `factory-build.yml`, `factory-review.yml`, `factory-review-respond.yml`, `factory-qa.yml`, `factory-security.yml`, `factory-resolve.yml`) and the merge gate's `factory-merge.yml` and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
+Stops at once, as `gh run cancel` would: it lists the queued and running runs of the Dispatcher, each Stage's Caller (`factory-<stage>.yml`, `factory-review-respond.yml` included) and the merge gate's, and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
 
 - It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
 - It does not set the Kill switch. When the variable is still exactly `true`, it says so: the next sweep (every 15 minutes, or on a label event) would start new Stages. Switch the Kill switch off to keep the Factory stopped.
