@@ -1,7 +1,6 @@
-// The Consumer's GitHub App, optional except for the resolve flow,
-// whose run ends without it: the repository variable
-// AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY, which the
-// implement and Review response Callers pass as `app_id` and
+// The Consumer's GitHub App, optional except for the resolve flow: the
+// repository variable AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY,
+// which the implement, Review response and resolve Callers pass as `app_id` and
 // `app_private_key`. With both, the App's token makes the implement push and
 // pull request and the Review response push. Set together or not at all.
 // On a Factory the key may be a `factory-publish` environment secret instead,
