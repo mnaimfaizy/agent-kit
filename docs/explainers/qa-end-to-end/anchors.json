@@ -177,7 +177,7 @@
       "start": "// It writes no other result: never `failed`, and `passed` only with the one held",
       "end": "// item that asks a person, so a header never says QA ran when it did not. Pure."
     },
-    "cli/src/factory/records/record.mjs:32": {
+    "cli/src/factory/records/record.mjs:40": {
       "file": "cli/src/factory/records/record.mjs",
       "start": "qa: \"factory/qa\","
     },

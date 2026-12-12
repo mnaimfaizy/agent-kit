@@ -463,7 +463,7 @@ ${list([
       `A missing rule fails closed: every path counts as an app path. ${r([DEC + ":75-79"])}`,
       `One renderer writes the engine's report: never ${c("failed")}, and ${c("passed")} only with the one held item. ${r([FRE + ":9-10", FRE + ":23-49"])}`,
       `The check's context is ${c(M.factoryQaStatusContext)}. ${r([STC + ":10", CQA + ":22"])}`,
-      `${c("factory/qa")} is repeated as a literal in the record and report readers, with the same value. ${r(["cli/src/factory/records/record.mjs:32", "cli/src/factory/report/facts.mjs:33"])}`,
+      `${c("factory/qa")} is repeated as a literal in the record and report readers, with the same value. ${r(["cli/src/factory/records/record.mjs:40", "cli/src/factory/report/facts.mjs:33"])}`,
     ])}
 ${mappingTable}
           ${refs([CQA + ":72-84", "GLOSSARY.md (Stage check)"])}
