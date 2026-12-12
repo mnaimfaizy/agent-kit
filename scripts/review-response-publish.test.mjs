@@ -8,7 +8,7 @@
 // review-response-contract.test.mjs's.
 
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -24,6 +24,8 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   checkResult,
+  headNote,
+  NO_APP_MESSAGE,
   openThreads,
   parseWorkList,
 } from "../.github/agent-runtime/review-response-publish.mjs";
@@ -338,6 +340,218 @@ describe("Review response publish: push", () => {
     assert.equal(branch(f.origin), f.start);
     assert.match(r.notes, /GitHub rejected the push/);
     assert.equal(r.round, null);
+  });
+});
+
+describe("Review response publish: Factory mode", () => {
+  const ISSUE = "12";
+  const APP = "ghs_APP-TOKEN-MARKER";
+
+  /**
+   * A GitHub API stand-in in a process of its own (the script runs under
+   * spawnSync, which blocks this one): it answers every request with `status`
+   * and appends each request, as JSON, to `log`; a 2xx also creates `noted`.
+   */
+  async function api(status = 201) {
+    const dir = folder();
+    const log = join(dir, "requests.jsonl");
+    const noted = join(dir, "noted");
+    const code = `
+      const http = require("node:http");
+      const fs = require("node:fs");
+      http.createServer((req, res) => {
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+          fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ url: req.url, auth: req.headers.authorization, body }) + "\\n");
+          if (${status} < 300) fs.writeFileSync(${JSON.stringify(noted)}, "");
+          res.writeHead(${status}, { "content-type": "application/json" });
+          res.end("{}");
+        });
+      }).listen(0, "127.0.0.1", function () { console.log(this.address().port); });`;
+    const server = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "inherit"] });
+    const port = await new Promise((resolve) =>
+      server.stdout.once("data", (d) => resolve(String(d).trim())),
+    );
+    after(() => server.kill());
+    return {
+      url: `http://127.0.0.1:${port}`,
+      noted,
+      requests: () =>
+        existsSync(log)
+          ? readFileSync(log, "utf8")
+              .trim()
+              .split("\n")
+              .filter(Boolean)
+              .map((l) => JSON.parse(l))
+          : [],
+    };
+  }
+
+  const allowed = (...paths) => file(`${paths.join("\n")}\n`, "allowed-paths.txt");
+  const factoryRun = (f, server, extra = {}) =>
+    run(f, {
+      result: response(f.agent),
+      extra: [
+        "--factory",
+        "true",
+        "--issue",
+        ISSUE,
+        "--allowed-paths",
+        extra.paths ?? allowed("src/**"),
+      ],
+      env: {
+        GITHUB_REPOSITORY: "o/r",
+        GITHUB_API_URL: server.url,
+        GH_TOKEN: "ghs_JOB-TOKEN",
+        APP_TOKEN: APP,
+        ...extra.env,
+      },
+    });
+
+  it("leaves the head note on the task's issue as the engine, then pushes the tip with the App", async () => {
+    const f = fixture(edit("src/app.js"));
+    const server = await api();
+    // The origin accepts a push only once the note has been written.
+    const hook = join(f.origin, "hooks", "pre-receive");
+    writeFileSync(hook, `#!/bin/sh\ntest -f "${server.noted.replaceAll("\\", "/")}"\n`);
+    chmodSync(hook, 0o755);
+    const r = factoryRun(f, server);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), sha(f.agent));
+    const [request] = server.requests();
+    assert.equal(request.url, `/repos/o/r/issues/${ISSUE}/comments`);
+    assert.equal(request.auth, "Bearer ghs_JOB-TOKEN", "the note is the job token's: the engine's");
+    assert.equal(JSON.parse(request.body).body, headNote(f.start, sha(f.agent)));
+    assert.match(
+      headNote("a".repeat(40), "b".repeat(40)),
+      /^<!-- factory:review-response v=1 head=a{40} next=b{40} -->$/,
+    );
+    assert.doesNotMatch(r.text + r.output + r.notes, /TOKEN-MARKER/);
+  });
+
+  it("pushes nothing when the note cannot be written", async () => {
+    const f = fixture(edit("src/app.js"));
+    const server = await api(500);
+    const r = factoryRun(f, server);
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, /its note on the task's issue could not be written/);
+    assert.equal(branch(f.origin), f.start);
+    assert.equal(server.requests().length, 3, "three tries");
+  });
+
+  it("refuses a round with no App token, naming the fix, before a note or a push", async () => {
+    const f = fixture(edit("src/app.js"));
+    const server = await api();
+    const r = factoryRun(f, server, { env: { APP_TOKEN: "" } });
+    assert.equal(r.code, 1, r.text);
+    assert.ok(r.text.includes(NO_APP_MESSAGE), r.text);
+    assert.match(NO_APP_MESSAGE, /AGENT_KIT_APP_ID/);
+    assert.equal(branch(f.origin), f.start);
+    assert.equal(server.requests().length, 0);
+  });
+
+  it("refuses a bundle with a path outside the plan's Allowed paths: no note, no push", async () => {
+    const f = fixture(edit("docs/guide.md"));
+    const server = await api();
+    const r = factoryRun(f, server);
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, /outside the plan's Allowed paths/);
+    assert.equal(branch(f.origin), f.start);
+    assert.equal(server.requests().length, 0);
+  });
+
+  it("refuses one path outside among paths inside", async () => {
+    const f = fixture((dir) => {
+      write(dir, "src/app.js", "a\n");
+      write(dir, "tools/x.js", "x\n");
+      commit(dir);
+    });
+    const server = await api();
+    assert.equal(factoryRun(f, server).code, 1);
+    assert.equal(branch(f.origin), f.start);
+    assert.equal(server.requests().length, 0);
+  });
+
+  it("pushes no note and nothing else when the branch moved while the round ran", async () => {
+    const f = fixture(edit("src/app.js"));
+    const other = folder();
+    git(other, "clone", "-q", "-b", HEAD_REF, f.origin, ".");
+    write(other, "other.txt", "o\n");
+    commit(other);
+    git(other, "push", "-q", "origin", HEAD_REF);
+    const moved = branch(f.origin);
+    const server = await api();
+    const r = factoryRun(f, server);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), moved);
+    assert.match(r.notes, /branch moved/);
+    assert.equal(server.requests().length, 0);
+  });
+
+  it("outside Factory mode the Allowed paths, the note and the App are not asked for", async () => {
+    const f = fixture(edit("docs/guide.md"));
+    const r = run(f, { result: response(f.agent) });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(branch(f.origin), sha(f.agent));
+  });
+
+  describe("check, which runs before any token is minted", () => {
+    const check = (f, paths) =>
+      spawnSync(
+        process.execPath,
+        [
+          SCRIPT,
+          "check",
+          "--bundle",
+          f.bundle,
+          "--start",
+          f.start,
+          "--head-ref",
+          HEAD_REF,
+          "--allowed-paths",
+          paths,
+        ],
+        {
+          cwd: f.trusted,
+          encoding: "utf8",
+          env: { ...GIT_ENV, GITHUB_SERVER_URL: "https://github.com", GH_TOKEN: "" },
+        },
+      );
+
+    it("passes a bundle inside the Allowed paths", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = check(f, allowed("src/**"));
+      assert.equal(r.status, 0, r.stderr);
+    });
+
+    it("fails a bundle with a path outside them, and still checks the protected paths", () => {
+      const outside = fixture(edit("docs/guide.md"));
+      const refused = check(outside, allowed("src/**"));
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /outside the plan's Allowed paths/);
+      const protectedPath = fixture(edit("CLAUDE.md"));
+      const r = check(protectedPath, allowed("**"));
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /bundle failed validation/);
+    });
+
+    it("fails with no Allowed paths handed over", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = check(f, file("\n", "empty.txt"));
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /no Allowed paths/);
+    });
+  });
+});
+
+describe("Review response publish: the docs", () => {
+  it("shows the head note in the format the script writes", () => {
+    const doc = readFileSync(
+      join(dirname(SCRIPT), "..", "..", "docs", "review-response.md"),
+      "utf8",
+    );
+    assert.ok(doc.includes(headNote("<old>", "<new>")));
   });
 });
 
