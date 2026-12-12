@@ -101,9 +101,9 @@ async function factsFromSource() {
     // `factory/${issue}/attempt-${attempt}` in the source is written with <issue> and <n> on the page.
     buildBranchPattern: branch ? "factory/<issue>/attempt-<n>" : "not found in states.mjs",
     refusableStages: JSON.parse(
-      src("cli/src/factory/sweep/refusal-pause.mjs").match(
-        /REFUSABLE_STAGES = Object\.freeze\((\[[^\]]*\])\)/,
-      )[1],
+      src("cli/src/factory/sweep/refusal-pause.mjs")
+        .match(/REFUSABLE_STAGES = Object\.freeze\((\[[^\]]*\])\)/)[1]
+        .replace(/,\s*\]$/, "]"),
     ),
     refusalValues: refusals,
     releaseOutcomes: [...rel.OUTCOMES],

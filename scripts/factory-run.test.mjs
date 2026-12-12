@@ -20,21 +20,10 @@ import { resolveReviewSettings } from "../cli/src/factory/review/brief.mjs";
 import { resolveAuditSettings } from "../cli/src/factory/security/audit.mjs";
 import { checkToken } from "../cli/src/factory/run/token.mjs";
 import { PAT_PERMISSIONS, patPermissionsSummary } from "../cli/src/factory/setup/command.mjs";
+import { STATES } from "../cli/src/factory/sweep/states.mjs";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
-const STATES = [
-  "queued",
-  "planning",
-  "planned",
-  "building",
-  "reviewing",
-  "checking",
-  "resolving",
-  "ready-to-merge",
-  "merged",
-  "needs-decision",
-];
 
 /** A runner that answers what the engine asks of GitHub, and records every call. */
 function fakeGithub({

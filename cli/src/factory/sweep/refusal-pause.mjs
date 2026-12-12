@@ -18,8 +18,15 @@ import { parseReleaseComment } from "../claims/release.mjs";
 import { hasNote, noteMarker } from "./markers.mjs";
 import { PAUSED_LABEL } from "./states.mjs";
 
-/** The Stages a refusal can pause: the five that start a Launcher run. */
-const REFUSABLE_STAGES = Object.freeze(["plan", "build", "review", "security", "resolve"]);
+/** The Stages a refusal can pause: the six that start a Launcher run. */
+const REFUSABLE_STAGES = Object.freeze([
+  "plan",
+  "build",
+  "review",
+  "review-respond",
+  "security",
+  "resolve",
+]);
 
 /**
  * The refusal a Stage check says for a Claim, or null: the check is `error`, newer than the
@@ -84,6 +91,7 @@ const RESUMES = Object.freeze({
   plan: "the plan Stage runs again.",
   build: "the build Stage runs again, on a new branch.",
   review: "the review Stage runs again on the same head.",
+  "review-respond": "the review-respond Stage runs again on the same head.",
   security: "the security Stage runs again on the same head.",
   resolve: "the resolve Stage runs again on the same head.",
 });

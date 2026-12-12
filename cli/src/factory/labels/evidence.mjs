@@ -22,6 +22,7 @@ export const NEEDS = Object.freeze({
   building: 4,
   reviewing: 5,
   resolving: 5,
+  "review-responding": 5,
   checking: 6,
   "ready-to-merge": 6,
   merged: 8,
@@ -41,6 +42,7 @@ const STAGE_RANK = Object.freeze({
   build: 4,
   review: 5,
   resolve: 5,
+  "review-respond": 5,
   qa: 6,
   security: 6,
 });
@@ -64,6 +66,7 @@ const WIDER_PATHS_REQUEST = new RegExp(
 //                     Also a resolve Claim released `done`, or the publish job's note
 //                     for the pull request's head with green CI on it
 //   resolving         a resolve Claim, over the evidence for reviewing
+//   review-responding a review-respond Claim, over the evidence for reviewing
 //   ready-to-merge    as checking: the merge gate itself checks QA, security and the
 //                     head, and sends the task back when they do not hold
 //   merged            a merged pull request on one of the task's own branches
@@ -163,7 +166,7 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
 
   // A plan or build Stage has no check: its Claim's release comment carries the refusal
   // (claims/release.mjs `Refused:`), written by the engine for that Claim and Stage.
-  for (const stage of ["plan", "build", "resolve"]) {
+  for (const stage of ["plan", "build", "review-respond", "resolve"]) {
     const claim = of(stage).at(-1);
     if (refusal || !claim) continue;
     if (claim.released !== undefined && claim.released !== "paused") continue;
@@ -185,7 +188,9 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
       ? "needs-decision"
       : running.some((c) => c.stage === "resolve")
         ? "resolving"
-        : (STATE_OF_RANK[rank] ?? null),
+        : running.some((c) => c.stage === "review-respond")
+          ? "review-responding"
+          : (STATE_OF_RANK[rank] ?? null),
     asked,
     // A Claim of the engine's was edited by someone else: the sweep expires it, and
     // the label is not judged until it has.
@@ -211,6 +216,7 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
       const need = NEEDS[state];
       if (need === undefined || rank < need) return false;
       if (state === "resolving" && of("resolve").length === 0) return false;
+      if (state === "review-responding" && of("review-respond").length === 0) return false;
       // A Stage running under a live Claim of a later state: the label is behind it.
       return !running.some((c) => (STAGE_RANK[c.stage] ?? 0) > need);
     },

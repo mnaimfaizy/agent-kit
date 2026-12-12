@@ -24,6 +24,7 @@ import {
   renderSpecDoneComment,
 } from "./spec.mjs";
 import { parseChildMarker, renderCloseComment, renderSplitComment } from "./split.mjs";
+import { callerMissingNotice, REVIEW_RESPOND_STAGE } from "./review-response-notes.mjs";
 import { stateLabel } from "./states.mjs";
 import { claimsOf, sweep } from "./sweep-core.mjs";
 
@@ -286,7 +287,15 @@ function apply(action, { tracker, engine, clock, log }) {
     case "budget-notice":
       return tracker.postComment(action.issue, action.body);
     case "start-stage":
-      return engine.startStage(action);
+      try {
+        return engine.startStage(action);
+      } catch (error) {
+        // The sweep after this one reads the notice and rebuilds, so no Attempt waits on a run that never started.
+        if (error?.name === "CallerMissingError" && action.stage === REVIEW_RESPOND_STAGE) {
+          return tracker.comment(action.issue, callerMissingNotice(error.file));
+        }
+        throw error;
+      }
     case "cancel-stage":
       return engine.cancelStage(action);
     default:

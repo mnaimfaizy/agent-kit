@@ -26,14 +26,15 @@ A late result from the cancelled run is ignored: its nonce no longer matches a l
 
 **Resume.** Removing the label resumes the task from its evidence:
 
-| State            | After the label comes off                                                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planning`       | back to `factory:queued` (reason `resumed`); the plan Stage runs again                                                                                                          |
-| `building`       | back to `factory:planned` (reason `resumed`); the build Stage runs again, on a fresh branch                                                                                     |
-| `reviewing`      | no Claim is live, so the review Stage is claimed again                                                                                                                          |
-| `checking`       | no Claim is live, so the QA and security Stages are claimed again, and review too on a head the [security Stage pushed](security.md#when-the-audit-writes-a-fix) or a later one |
-| `resolving`      | no Claim is live, so the resolve Stage is claimed again; a head that no longer conflicts goes to `factory:reviewing`                                                            |
-| `ready-to-merge` | no Stage Claim was held; the [merge gate](merge-gate.md) goes on as before                                                                                                      |
+| State               | After the label comes off                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planning`          | back to `factory:queued` (reason `resumed`); the plan Stage runs again                                                                                                          |
+| `building`          | back to `factory:planned` (reason `resumed`); the build Stage runs again, on a fresh branch                                                                                     |
+| `reviewing`         | no Claim is live, so the review Stage is claimed again                                                                                                                          |
+| `checking`          | no Claim is live, so the QA and security Stages are claimed again, and review too on a head the [security Stage pushed](security.md#when-the-audit-writes-a-fix) or a later one |
+| `resolving`         | no Claim is live, so the resolve Stage is claimed again; a head that no longer conflicts goes to `factory:reviewing`                                                            |
+| `review-responding` | no Claim is live, so the review-respond Stage is claimed again on the same head; a head that moved goes to `factory:reviewing`                                                  |
+| `ready-to-merge`    | no Stage Claim was held; the [merge gate](merge-gate.md) goes on as before                                                                                                      |
 
 The move back is the engine's own, not a person's: a plan Claim released `paused` supports `factory:queued` as evidence, so [label ownership](labels.md) does not revert it.
 
@@ -62,11 +63,11 @@ The task keeps its state label (`factory:reviewing`, `factory:checking`). The ne
 
 ### A plan or build Stage refused before it starts
 
-The plan, build and resolve Stages write no Stage check (the resolve Stage is paused the same way, from `factory:resolving`), so the refusal travels in the engine's own **release comment** instead (decided in dr16: the human chose this over a new check). The Caller's `release` job passes the reusable's `refused` output to `stage-release` (`--refused`). When it is a value of the closed list, the release comment gets one more anchored line, `Refused: <value>`, and says `tokens=0` (the Launcher never ran, so nothing is charged against the [Daily cap](budget.md); a refused review or security Stage's release carries both too, with the sweep still reading its Stage check). A value outside the list is dropped; older readers read only the marker line and ignore the new one, and a newer reader of an older comment finds no such line, so the two parse each other's comments.
+A Stage with no Stage check (plan, build, review-respond and resolve) is paused the same way, from its running state, so the refusal travels in the engine's own **release comment** instead (decided in dr16: the human chose this over a new check). The Caller's `release` job passes the reusable's `refused` output to `stage-release` (`--refused`). When it is a value of the closed list, the release comment gets one more anchored line, `Refused: <value>`, and says `tokens=0` (the Launcher never ran, so nothing is charged against the [Daily cap](budget.md); a refused review or security Stage's release carries both too, with the sweep still reading its Stage check). A value outside the list is dropped; older readers read only the marker line and ignore the new one, and a newer reader of an older comment finds no such line, so the two parse each other's comments.
 
-The sweep pauses a task in `factory:planning` or `factory:building` whose live plan or build Claim has such a release comment **from the engine's identity** for that Claim's nonce and Stage: the same three actions as above (one comment, `factory:paused`, the Claim released `paused`), under the same evidence rule for the label. A comment from anyone else, for another Claim, or with a value outside the list is ignored, and the Claim's expiry keeps its failed Attempt as before.
+The sweep pauses a task in the running state of such a Stage whose live Claim has such a release comment **from the engine's identity** for that Claim's nonce and Stage: the same three actions as above (one comment, `factory:paused`, the Claim released `paused`), under the same evidence rule for the label. A comment from anyone else, for another Claim, or with a value outside the list is ignored, and the Claim's expiry keeps its failed Attempt as before.
 
-**Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again and no Attempt was used: a review or security Stage on the same head; a plan Stage from `factory:queued`; a build Stage from `factory:planned`, under a new Claim on a new `factory/<issue>/attempt-<n>` branch. A refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
+**Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again and no Attempt was used: a review or security Stage on the same head; a plan Stage from `factory:queued`; a build Stage from `factory:planned`, under a new Claim on a new `factory/<issue>/attempt-<n>` branch; a review-respond or resolve Stage from its own state, on the same head. A refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
 
 ## The Kill switch drain
 
@@ -86,7 +87,7 @@ No command sets the Kill switch.
 agent-kit factory stop [--repo <owner/name>]
 ```
 
-Stops at once, as `gh run cancel` would: it lists the queued and running runs of `factory-dispatcher.yml` and the Stage Callers (`factory-plan.yml`, `factory-build.yml`, `factory-review.yml`, `factory-qa.yml`, `factory-security.yml`, `factory-resolve.yml`) and the merge gate's `factory-merge.yml` and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
+Stops at once, as `gh run cancel` would: it lists the queued and running runs of the Dispatcher, each Stage's Caller (`factory-<stage>.yml`, `factory-review-respond.yml` included) and the merge gate's, and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
 
 - It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
 - It does not set the Kill switch. When the variable is still exactly `true`, it says so: the next sweep (every 15 minutes, or on a label event) would start new Stages. Switch the Kill switch off to keep the Factory stopped.

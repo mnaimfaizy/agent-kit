@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { STATES } from "../cli/src/factory/sweep/states.mjs";
 
 import {
   buildBundle,
@@ -78,7 +79,7 @@ function fakeGhDir() {
   const log = join(dir, "calls.log");
   const script = join(dir, "gh");
   const repository = Object.fromEntries(
-    Array.from({ length: 10 }, (_, i) => [
+    Array.from({ length: STATES.length }, (_, i) => [
       `s${i}`,
       { pageInfo: { hasNextPage: false }, nodes: [] },
     ]),
