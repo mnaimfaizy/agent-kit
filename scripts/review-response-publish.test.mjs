@@ -545,6 +545,16 @@ describe("Review response publish: Factory mode", () => {
   });
 });
 
+describe("Review response publish: the docs", () => {
+  it("shows the head note in the format the script writes", () => {
+    const doc = readFileSync(
+      join(dirname(SCRIPT), "..", "..", "docs", "review-response.md"),
+      "utf8",
+    );
+    assert.ok(doc.includes(headNote("<old>", "<new>")));
+  });
+});
+
 describe("Review response publish: the checks as functions", () => {
   const threads = openThreads(WORK_LIST);
 

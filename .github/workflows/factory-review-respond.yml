@@ -215,6 +215,7 @@ jobs:
       # Before any token exists: the bundle against the plan's Allowed paths and
       # the paths no round may touch.
       - name: Check the round against the plan's Allowed paths
+        id: fcheck
         if: steps.have.outputs.bundle == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -227,6 +228,7 @@ jobs:
             --start "$START_HEAD" --head-ref "$HEAD_REF" \
             --allowed-paths "$RUNNER_TEMP/allowed-paths.txt"
       - name: Check the App key is present
+        id: fkey
         if: steps.have.outputs.bundle == 'true'
         env:
           # Whether the secret was passed, never its value.
@@ -248,6 +250,7 @@ jobs:
           permission-contents: write
       # The Work list the result is checked against, rebuilt from GitHub.
       - name: Rebuild the Work list from the open threads
+        id: worklist
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -288,9 +291,10 @@ jobs:
           ARGS=(--pr "$PR" --start-head "$START_HEAD" --run-url "$RUN_URL")
           if [ -n "$ROUND" ]; then ARGS+=(--round "$ROUND"); fi
           node .github/agent-review-response/review-response.mjs publish "${ARGS[@]}"
-      # A round that was refused or could not be pushed says so on the pull request.
+      # A round refused or not pushed says so on the pull request. A failed reply
+      # step does not: by then the push and its note are done.
       - name: Say the round was not published
-        if: failure()
+        if: ${{ always() && (steps.fcheck.outcome == 'failure' || steps.fkey.outcome == 'failure' || steps.app-token.outcome == 'failure' || steps.worklist.outcome == 'failure' || steps.push.outcome == 'failure') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -336,7 +336,6 @@ export function buildWorkList(
     factory = null,
   } = {},
 ) {
-  // In Factory mode a person counts as a maintainer by write access, not by the Allowlist.
   const maintainers = new Set(factory ? factory.writers : allowlist);
   const reviewers = new Set(reviewerLogins.map(bare));
   const isReviewer = (author) => author?.__typename === "Bot" && reviewers.has(bare(author.login));

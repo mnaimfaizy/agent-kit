@@ -67,7 +67,7 @@ def test_the_callers_take_the_dispatchers_inputs_and_are_named_by_the_claim() ->
         assert doc["permissions"] == {"contents": "read"}, path.name
 
 
-def test_the_callers_wrap_the_reusable_in_two_jobs_with_the_factory_input() -> None:
+def test_the_callers_wrap_the_reusable_in_three_jobs_with_the_factory_input() -> None:
     version = json.loads(CLI_PACKAGE.read_text(encoding="utf-8"))["version"]
     expected = {
         BLUEPRINT: f"mnaimfaizy/agent-kit/.github/workflows/agent-review-response-reusable.yml@v{version}",
@@ -223,7 +223,13 @@ def test_the_settle_job_writes_the_note_before_the_push_and_replies_after() -> N
         reply = step(settle, "Reply on findings and resolve the fixed ones")
         assert reply["env"]["GH_TOKEN"] == "${{ github.token }}" and "APP_TOKEN" not in reply["env"]
         assert reply["env"]["ROUND"] == "${{ steps.push.outputs.round }}"
-        assert step(settle, "Say the round was not published")["if"] == "failure()"
+        # Said only for a refusal or a failed push: never after the push and its note are done.
+        said = step(settle, "Say the round was not published")["if"]
+        for failing in ("fcheck", "fkey", "app-token", "worklist", "push"):
+            assert f"steps.{failing}.outcome == 'failure'" in said, failing
+        assert "steps.reply" not in said and said.count("outcome") == 5
+        assert step(settle, "Check the round against the plan's Allowed paths")["id"] == "fcheck"
+        assert step(settle, "Check the App key is present")["id"] == "fkey"
         # The key is read in the job that names the environment, and nowhere else.
         assert "secrets.AGENT_KIT_APP_PRIVATE_KEY" not in json.dumps(load(path)["jobs"]["respond"])
 
