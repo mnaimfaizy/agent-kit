@@ -6865,7 +6865,8 @@ function standsAt(events, i, label) {
   const last = upTo.filter((e) => e.label === label).at(-1);
   if (last?.kind === "labeled") return markedWithNoState(upTo, label);
   const readd = events.findIndex((e, j) => j > i && e.label === label && e.kind === "labeled");
-  if (last === undefined || readd === -1) return false;
+  if (last === undefined) return events.find((e) => e.label === label)?.kind === "unlabeled";
+  if (readd === -1) return false;
   const through = events.slice(0, readd + 1);
   const mark = markEvent(through, label);
   return mark === null || (Date.parse(mark.at) <= at && markedWithNoState(through, label));
