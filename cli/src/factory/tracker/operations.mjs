@@ -47,8 +47,9 @@ export const OPERATIONS = Object.freeze({
   },
   "read-issue": {
     implemented: true,
-    does: "An issue's body, labels, sub-issue count and whether it has a parent, for the plan Stage's trusted step (a Spec plan is told by them).",
-    github: "REST `GET repos/{r}/issues/{n}` (`sub_issues_summary.total`, `parent_issue_url`).",
+    does: "An issue's body, labels, sub-issue count, whether it has a parent and, for a marked issue, its last 100 label events, for the plan Stage's trusted step (a Spec plan is told by them).",
+    github:
+      "REST `GET repos/{r}/issues/{n}` (`sub_issues_summary.total`, `parent_issue_url`), and for a marked issue `GET repos/{r}/issues/{n}/events`, paginated.",
   },
   "read-comments": {
     implemented: true,

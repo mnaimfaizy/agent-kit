@@ -979,8 +979,9 @@ const OPERATIONS = Object.freeze({
   },
   "read-issue": {
     implemented: true,
-    does: "An issue's body, labels, sub-issue count and whether it has a parent, for the plan Stage's trusted step (a Spec plan is told by them).",
-    github: "REST `GET repos/{r}/issues/{n}` (`sub_issues_summary.total`, `parent_issue_url`).",
+    does: "An issue's body, labels, sub-issue count, whether it has a parent and, for a marked issue, its last 100 label events, for the plan Stage's trusted step (a Spec plan is told by them).",
+    github:
+      "REST `GET repos/{r}/issues/{n}` (`sub_issues_summary.total`, `parent_issue_url`), and for a marked issue `GET repos/{r}/issues/{n}/events`, paginated.",
   },
   "read-comments": {
     implemented: true,
@@ -6804,7 +6805,8 @@ function modifierMove(timeline, label) {
 
 /**
  * Whether the latest add of a modifier label came while the issue had no Factory state: a label
- * put on a task that had one changes nothing. Actors are not read, since the Orchestrate engine's
+ * put on a task that had one changes nothing. A re-add is the sweep's put-back, not a new mark,
+ * only when a state was on at the removal as well as at the re-add. Actors are not read, since the Orchestrate engine's
  * login is its operator's own. A state label of the same second counts as present, as events
  * carry no order within a second.
  */
@@ -6813,10 +6815,16 @@ function markedWithNoState(timeline, label) {
   const inForce = new Set();
   let marked = null;
   let previous = null;
+  let removedWithState = false;
   for (const event of events) {
     if (event.label === label) {
-      const putBack = event.kind === "labeled" && previous === "unlabeled" && inForce.size > 0;
+      const putBack =
+        event.kind === "labeled" &&
+        previous === "unlabeled" &&
+        removedWithState &&
+        inForce.size > 0;
       if (event.kind === "labeled" && !putBack) marked = event;
+      if (event.kind === "unlabeled") removedWithState = inForce.size > 0;
       previous = event.kind;
     } else if (stateOfLabel(event.label) !== null) {
       if (event.kind === "labeled") inForce.add(event.label);
@@ -8523,12 +8531,9 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
     nodes { ... on Issue {
       number state closedAt createdAt
       labels(first: 50) { nodes { name } }
-      parent { number }
-      subIssues(first: 1) { totalCount }
       comments(first: 100) { totalCount nodes { databaseId author { login } body createdAt lastEditedAt } }
-      timelineItems(first: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
+      timelineItems(first: 100, itemTypes: [LABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
         ... on LabeledEvent { createdAt actor { login } label { name } }
-        ... on UnlabeledEvent { createdAt actor { login } label { name } }
         ... on CrossReferencedEvent { ${REF} } } }
       closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes {
         number state merged mergedAt mergedBy { login } headRefName headRefOid
@@ -8538,8 +8543,18 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
   }
 }`;
 
-// A spec is told from a task by the sweep's last 100 label events, so its read takes the same.
-const SPEC_QUERY = ISSUE_QUERY.replace("timelineItems(first: 100,", "timelineItems(last: 100,");
+// A spec is told from a task by the sweep's last 100 label events and nothing else in that
+// window, so the spec read asks for them apart from the cross-references.
+const SPEC_QUERY = ISSUE_QUERY.replace(
+  "      labels(first: 50) { nodes { name } }\n",
+  `      labels(first: 50) { nodes { name } }
+      parent { number }
+      subIssues(first: 1) { totalCount }
+      labelEvents: timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename
+        ... on LabeledEvent { createdAt actor { login } label { name } }
+        ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
+`,
+);
 
 const STATUS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
@@ -8593,14 +8608,16 @@ function issueOf(node) {
     ...(Number.isInteger(node.subIssues?.totalCount)
       ? { subIssueCount: node.subIssues.totalCount }
       : {}),
-    timeline: items
-      .filter((i) => i.__typename === "LabeledEvent" || i.__typename === "UnlabeledEvent")
-      .map((i) => ({
-        kind: i.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
-        label: i.label?.name,
-        actor: i.actor?.login ?? "",
-        at: i.createdAt,
-      })),
+    ...(node.labelEvents
+      ? {
+          timeline: node.labelEvents.nodes.map((i) => ({
+            kind: i.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
+            label: i.label?.name,
+            actor: i.actor?.login ?? "",
+            at: i.createdAt,
+          })),
+        }
+      : {}),
     commentsTruncated: (node.comments?.totalCount ?? 0) > 100,
     comments: (node.comments?.nodes ?? []).map(comment),
     events: items

@@ -410,10 +410,11 @@ jobs:
                   def is_state: .label.name | test("^factory:(queued|planning|planned|building|reviewing|checking|resolving|ready-to-merge|merged|needs-decision)$");
                   def marked_with_no_state:
                     ([.timelineItems.nodes[]? | select(.label.name != null)] | sort_by(.createdAt)) as $events
-                    | (reduce $events[] as $e ({inforce: {}, prev: null, mark: null};
+                    | (reduce $events[] as $e ({inforce: {}, prev: null, removed: false, mark: null};
                         if $e.label.name == "factory:spec" then
-                          (if $e.__typename == "LabeledEvent" and (.prev == "UnlabeledEvent" and (.inforce | length) > 0 | not)
+                          (if $e.__typename == "LabeledEvent" and (.prev == "UnlabeledEvent" and .removed and (.inforce | length) > 0 | not)
                            then .mark = $e.createdAt else . end)
+                          | (if $e.__typename == "UnlabeledEvent" then .removed = ((.inforce | length) > 0) else . end)
                           | .prev = $e.__typename
                         elif ($e | is_state) then
                           (if $e.__typename == "LabeledEvent" then .inforce[$e.label.name] = true else del(.inforce[$e.label.name]) end)

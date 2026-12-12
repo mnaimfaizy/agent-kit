@@ -12,7 +12,7 @@ import { runFactoryReport, parseSince } from "../cli/src/factory/report/command.
 import { bare, taskFacts } from "../cli/src/factory/report/facts.mjs";
 import { gateSection, SHADOW_BAR } from "../cli/src/factory/report/gate-section.mjs";
 import { median, percentile } from "../cli/src/factory/report/metrics.mjs";
-import { issueOf } from "../cli/src/factory/report/reads.mjs";
+import { issueOf, readTracker } from "../cli/src/factory/report/reads.mjs";
 import { matchPhase, PHASES } from "../cli/src/factory/report/rollout.mjs";
 import { renderText } from "../cli/src/factory/report/render.mjs";
 
@@ -925,14 +925,15 @@ test("a task labelled as a spec mid-life and a held nested sub-issue are no spec
   });
 });
 
-test("the read gives each issue its parent, sub-issue count and label moves, for telling a spec from a task (#839)", () => {
+test("the read gives a spec its parent, sub-issue count and label moves, apart from the cross-references (#839)", () => {
   const issue = issueOf({
     number: 7,
     state: "OPEN",
     labels: { nodes: [{ name: "factory:spec" }] },
     parent: { number: 3 },
     subIssues: { totalCount: 0 },
-    timelineItems: {
+    timelineItems: { nodes: [] },
+    labelEvents: {
       nodes: [
         {
           __typename: "LabeledEvent",
@@ -955,7 +956,35 @@ test("the read gives each issue its parent, sub-issue count and label moves, for
     { kind: "labeled", label: "factory:spec", actor: "p", at: "t1" },
     { kind: "unlabeled", label: "factory:spec", actor: "q", at: "t2" },
   ]);
-  assert.equal(issue.events.length, 1, "the facts still read adds only");
+  assert.equal(issueOf({ number: 8, timelineItems: { nodes: [] } }).timeline, undefined);
+});
+
+test("a task's read is the one it was, and a spec's label events are their own field that cross-references cannot push out (#839)", () => {
+  const queries = [];
+  const gh = (args) => {
+    const query = args.find((a) => a.startsWith("query="));
+    if (query) queries.push([args.find((a) => a.startsWith("q=")), query]);
+    return { status: 0, stdout: JSON.stringify({ data: { search: { nodes: [] } } }), stderr: "" };
+  };
+  readTracker({
+    gh,
+    repo: "o/r",
+    since: Date.parse("2026-11-01"),
+    env: {},
+    identity: "bot",
+    log() {},
+  });
+  const task = queries.find(([q]) => q.includes("factory:merged"))[1];
+  const spec = queries.find(([q]) => q.includes('label:"factory:spec"'))[1];
+  assert.doesNotMatch(task, /UNLABELED_EVENT|labelEvents|subIssues|parent \{/);
+  assert.match(
+    task,
+    /timelineItems\(first: 100, itemTypes: \[LABELED_EVENT, CROSS_REFERENCED_EVENT\]\)/,
+  );
+  assert.match(
+    spec,
+    /labelEvents: timelineItems\(last: 100, itemTypes: \[LABELED_EVENT, UNLABELED_EVENT\]\)/,
+  );
 });
 
 test("a report read with no specs says zero for each count (#839)", () => {

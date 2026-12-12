@@ -478,6 +478,20 @@ def test_a_state_added_in_the_same_second_as_the_spec_label_is_a_state_already_p
         assert SPEC_PLAN_TOLD not in run_brief("true", parent=same), order
 
 
+def test_a_spec_label_added_while_a_task_plans_is_no_put_back_when_it_was_removed_with_no_state() -> None:
+    task = own_issue(
+        labels=("factory:spec", "factory:planning"),
+        timeline=[
+            labeled("factory:spec", "2026-12-01T09:00:00Z"),
+            labeled("factory:spec", "2026-12-01T09:05:00Z", "UnlabeledEvent"),
+            labeled("factory:queued", "2026-12-02T09:00:00Z"),
+            labeled("factory:planning", "2026-12-02T09:10:00Z"),
+            labeled("factory:spec", "2026-12-02T09:20:00Z"),
+        ],
+    )
+    assert SPEC_PLAN_TOLD not in run_brief("true", parent=task)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -519,3 +519,18 @@ test("a state label added in the same second as factory:spec counts as already p
     assert.equal(isSpecPlan(issue, isEngine), false, order.join());
   }
 });
+
+test("a spec label added while a task plans is no put-back when it was removed with no state (#9)", () => {
+  const spec = (kind, at) => ({ kind, label: SPEC_LABEL, actor: "alice", at });
+  const state = (label, at) => ({ kind: "labeled", label, actor: "alice", at });
+  const timeline = [
+    spec("labeled", "2026-12-01T09:00:00Z"),
+    spec("unlabeled", "2026-12-01T09:05:00Z"),
+    state("factory:queued", "2026-12-02T09:00:00Z"),
+    state("factory:planning", "2026-12-02T09:10:00Z"),
+    spec("labeled", "2026-12-02T09:20:00Z"),
+  ];
+  assert.equal(markedWithNoState(timeline, SPEC_LABEL), false);
+  const issue = { labels: [SPEC_LABEL, "factory:planning"], subIssueCount: 0, timeline };
+  assert.equal(isSpecPlan(issue, isEngine), false);
+});

@@ -24,12 +24,9 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
     nodes { ... on Issue {
       number state closedAt createdAt
       labels(first: 50) { nodes { name } }
-      parent { number }
-      subIssues(first: 1) { totalCount }
       comments(first: 100) { totalCount nodes { databaseId author { login } body createdAt lastEditedAt } }
-      timelineItems(first: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
+      timelineItems(first: 100, itemTypes: [LABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
         ... on LabeledEvent { createdAt actor { login } label { name } }
-        ... on UnlabeledEvent { createdAt actor { login } label { name } }
         ... on CrossReferencedEvent { ${REF} } } }
       closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes {
         number state merged mergedAt mergedBy { login } headRefName headRefOid
@@ -39,8 +36,18 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
   }
 }`;
 
-// A spec is told from a task by the sweep's last 100 label events, so its read takes the same.
-const SPEC_QUERY = ISSUE_QUERY.replace("timelineItems(first: 100,", "timelineItems(last: 100,");
+// A spec is told from a task by the sweep's last 100 label events and nothing else in that
+// window, so the spec read asks for them apart from the cross-references.
+const SPEC_QUERY = ISSUE_QUERY.replace(
+  "      labels(first: 50) { nodes { name } }\n",
+  `      labels(first: 50) { nodes { name } }
+      parent { number }
+      subIssues(first: 1) { totalCount }
+      labelEvents: timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename
+        ... on LabeledEvent { createdAt actor { login } label { name } }
+        ... on UnlabeledEvent { createdAt actor { login } label { name } } } }
+`,
+);
 
 const STATUS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
@@ -94,14 +101,16 @@ export function issueOf(node) {
     ...(Number.isInteger(node.subIssues?.totalCount)
       ? { subIssueCount: node.subIssues.totalCount }
       : {}),
-    timeline: items
-      .filter((i) => i.__typename === "LabeledEvent" || i.__typename === "UnlabeledEvent")
-      .map((i) => ({
-        kind: i.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
-        label: i.label?.name,
-        actor: i.actor?.login ?? "",
-        at: i.createdAt,
-      })),
+    ...(node.labelEvents
+      ? {
+          timeline: node.labelEvents.nodes.map((i) => ({
+            kind: i.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
+            label: i.label?.name,
+            actor: i.actor?.login ?? "",
+            at: i.createdAt,
+          })),
+        }
+      : {}),
     commentsTruncated: (node.comments?.totalCount ?? 0) > 100,
     comments: (node.comments?.nodes ?? []).map(comment),
     events: items

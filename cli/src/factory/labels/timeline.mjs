@@ -60,7 +60,8 @@ export function modifierMove(timeline, label) {
 
 /**
  * Whether the latest add of a modifier label came while the issue had no Factory state: a label
- * put on a task that had one changes nothing. Actors are not read, since the Orchestrate engine's
+ * put on a task that had one changes nothing. A re-add is the sweep's put-back, not a new mark,
+ * only when a state was on at the removal as well as at the re-add. Actors are not read, since the Orchestrate engine's
  * login is its operator's own. A state label of the same second counts as present, as events
  * carry no order within a second.
  */
@@ -69,10 +70,16 @@ export function markedWithNoState(timeline, label) {
   const inForce = new Set();
   let marked = null;
   let previous = null;
+  let removedWithState = false;
   for (const event of events) {
     if (event.label === label) {
-      const putBack = event.kind === "labeled" && previous === "unlabeled" && inForce.size > 0;
+      const putBack =
+        event.kind === "labeled" &&
+        previous === "unlabeled" &&
+        removedWithState &&
+        inForce.size > 0;
       if (event.kind === "labeled" && !putBack) marked = event;
+      if (event.kind === "unlabeled") removedWithState = inForce.size > 0;
       previous = event.kind;
     } else if (stateOfLabel(event.label) !== null) {
       if (event.kind === "labeled") inForce.add(event.label);
