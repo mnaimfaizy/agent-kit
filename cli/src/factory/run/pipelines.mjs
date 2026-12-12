@@ -1,11 +1,6 @@
 // The Orchestrate engine's Stage pipelines (the seam of `local-engine.mjs`). Each runs
-// the same Kit-owned trusted steps as the Workflow engine's Callers, in this process:
-//   plan: stage-limits, brief, Launcher (no GitHub token), plan-publish, stage-release
-//   qa: qa-target, qa-start, qa-declare, qa-check, stage-release (runs no agent)
-//   review: target, start, limits, brief, Launcher, review-threads.mjs, check, release
-//   security: target, start, limits, brief, Launcher, advisory/fix, check, release
-//   build: factory-mode Chief of Staff (build/factory.mjs), Snapshot, Outbox, release
-//   resolve: engine/resolve.mjs (merge-conflict resolution)
+// the same Kit-owned trusted steps as the Workflow engine's Callers, in this process,
+// with the PAT; `docs/factory/engine.md` lists each Stage's steps.
 
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
