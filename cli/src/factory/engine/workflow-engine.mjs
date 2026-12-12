@@ -9,7 +9,7 @@
 export const WORKFLOW_ENGINE_NAME = "workflow";
 export const WORKFLOW_IDENTITY = "github-actions[bot]";
 
-// A Stage name is lowercase words joined by hyphens: `review-respond` has the Caller `factory-review-respond.yml`.
+// The name becomes part of the Caller's file name and the dispatch path, so it stays a plain slug.
 const STAGE_NAME = /^[a-z]+(?:-[a-z]+)*$/;
 
 /** The merge gate's Caller. */

@@ -5,7 +5,7 @@
 
 import { callerFile, isClaimRun } from "../engine/workflow-engine.mjs";
 
-// Lowercase words joined by single hyphens, as the engine accepts (`review-respond`).
+// The name reaches the Caller's file name and the dispatch path, so it stays a plain slug.
 const STAGE = /^[a-z]+(?:-[a-z]+)*$/;
 const NONCE = /^[A-Za-z0-9._:+-]+$/;
 

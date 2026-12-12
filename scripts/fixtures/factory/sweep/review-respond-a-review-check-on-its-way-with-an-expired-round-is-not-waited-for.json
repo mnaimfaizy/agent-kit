@@ -48,6 +48,13 @@
           "description": "running",
           "creator": "github-actions[bot]",
           "createdAt": "2026-12-02T09:55:00Z"
+        },
+        {
+          "context": "factory/review",
+          "state": "failure",
+          "description": "2 blocking findings",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:20:00Z"
         }
       ]
     }

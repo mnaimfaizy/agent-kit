@@ -1642,7 +1642,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // an expired one does, but no Attempt was spent.
     const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
 
-    // A Stage with no Stage check (plan, build, resolve) refused before its Launcher started,
+    // A Stage with no Stage check refused before its Launcher started,
     // so the engine's release comment for its live Claim carries the refusal. Only a maintainer
     // can fix it: the task is paused, the Claim released `paused`, no Attempt.
     if (
@@ -2275,10 +2275,14 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const response = reviewResponseNotes(issue.comments, isEngine).some(
         (n) => n.next === pull.head,
       );
-      // A review check that has not ended (a person re-ran it) or ended in an error is on this
-      // same head: the head has not moved, so the round is handled as on a failed head. A pending
-      // check is waited for only while the round's Claim is live.
-      const unsettled = !response && ["pending", "error"].includes(failure?.state);
+      // A review check that has not ended (a person re-ran it) or ended in an error is on the
+      // failed head only when an engine failure of the review stands under it: a re-run reads the
+      // pull request's head when it starts, so on a head someone else pushed it shows no failure
+      // and the head moved. A pending check is waited for only while the round's Claim is live.
+      const failedBefore = (read.statuses?.[pull.head] ?? []).some(
+        (s) => s?.context === REVIEW_CONTEXT && isEngine(s.creator) && s.state === "failure",
+      );
+      const unsettled = !response && failedBefore && ["pending", "error"].includes(failure?.state);
       if (
         unsettled &&
         failure.state === "pending" &&

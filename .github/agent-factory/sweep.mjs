@@ -652,7 +652,7 @@ function nameAnswers(names) {
 const WORKFLOW_ENGINE_NAME = "workflow";
 const WORKFLOW_IDENTITY = "github-actions[bot]";
 
-// A Stage name is lowercase words joined by hyphens: `review-respond` has the Caller `factory-review-respond.yml`.
+// The name becomes part of the Caller's file name and the dispatch path, so it stays a plain slug.
 const STAGE_NAME = /^[a-z]+(?:-[a-z]+)*$/;
 
 /** The merge gate's Caller. */
@@ -2355,8 +2355,8 @@ const DEFAULT_STAGE_LIMITS = Object.freeze({
   review: limitsRow(40, 45, 1_000_000),
   // Its `minutes` outlast the Caller's longest run (its own jobs and the reusable's gate, launch and
   // publish, 120 minutes in all) with the Claim's grace on top, as a Claim that expires first is
-  // cancelled and counted a failed Attempt. The Caller enforces no limit, so `turns` and `tokens`
-  // only size the Daily cap's reservation.
+  // cancelled and counted a failed Attempt. `tokens` is only the Daily cap's reservation; nothing
+  // reads `turns`.
   review_respond: limitsRow(80, 120, 2_000_000),
   qa: limitsRow(60, 45, 2_000_000),
   security: limitsRow(60, 45, 2_000_000),
@@ -12049,7 +12049,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     // an expired one does, but no Attempt was spent.
     const resumed = live.length === 0 && claims.at(-1)?.released === "paused";
 
-    // A Stage with no Stage check (plan, build, resolve) refused before its Launcher started,
+    // A Stage with no Stage check refused before its Launcher started,
     // so the engine's release comment for its live Claim carries the refusal. Only a maintainer
     // can fix it: the task is paused, the Claim released `paused`, no Attempt.
     if (
@@ -12682,10 +12682,14 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const response = reviewResponseNotes(issue.comments, isEngine).some(
         (n) => n.next === pull.head,
       );
-      // A review check that has not ended (a person re-ran it) or ended in an error is on this
-      // same head: the head has not moved, so the round is handled as on a failed head. A pending
-      // check is waited for only while the round's Claim is live.
-      const unsettled = !response && ["pending", "error"].includes(failure?.state);
+      // A review check that has not ended (a person re-ran it) or ended in an error is on the
+      // failed head only when an engine failure of the review stands under it: a re-run reads the
+      // pull request's head when it starts, so on a head someone else pushed it shows no failure
+      // and the head moved. A pending check is waited for only while the round's Claim is live.
+      const failedBefore = (read.statuses?.[pull.head] ?? []).some(
+        (s) => s?.context === REVIEW_CONTEXT && isEngine(s.creator) && s.state === "failure",
+      );
+      const unsettled = !response && failedBefore && ["pending", "error"].includes(failure?.state);
       if (
         unsettled &&
         failure.state === "pending" &&
