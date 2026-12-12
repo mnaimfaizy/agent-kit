@@ -54,18 +54,33 @@ const run = (g, extra = {}) => {
   return { code, out: out.join("\n"), err: err.join("\n") };
 };
 
-test("it stops the Dispatcher, the six Stage Callers and the merge Caller", () => {
+test("it stops the Dispatcher, the seven Stage Callers (the review-respond Caller too) and the merge Caller", () => {
   assert.deepEqual(STOP_WORKFLOWS, [
     "factory-dispatcher.yml",
     "factory-plan.yml",
     "factory-build.yml",
     "factory-review.yml",
+    "factory-review-respond.yml",
     "factory-qa.yml",
     "factory-security.yml",
     "factory-resolve.yml",
     "factory-merge.yml",
   ]);
   assert.ok(STOP_STATUSES.includes("queued") && STOP_STATUSES.includes("in_progress"));
+});
+
+test("it cancels a queued and a running factory-review-respond run, after the Dispatcher's", () => {
+  const g = fake({
+    runs: {
+      "factory-dispatcher.yml:in_progress": [11],
+      "factory-review-respond.yml:in_progress": [44],
+      "factory-review-respond.yml:queued": [55],
+    },
+  });
+  const r = run(g);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(g.cancelled[0], "11", "the Dispatcher first");
+  assert.deepEqual([...g.cancelled].sort(), ["11", "44", "55"]);
 });
 
 test("it cancels each queued and running run, Dispatcher first, with gh run cancel", () => {
