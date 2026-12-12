@@ -436,8 +436,12 @@ The deterministic loop inside a Factory engine that claims, locks, retries and c
 _Avoid_: orchestrator, scheduler, Chief of Staff
 
 **Factory state**:
-The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` and `factory:spec` markers may sit beside it, and are not states), naming where the task stands: queued, planning, planned, building, reviewing, review-responding, checking, resolving, ready to merge, merged, or needs decision.
+The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` and `factory:spec` modifiers may sit beside it, and are not states), naming where the task stands: queued, planning, planned, building, reviewing, review-responding, checking, resolving, ready to merge, merged, or needs decision.
 _Avoid_: status, stage (a Stage is a run, not a state)
+
+**Modifier label**:
+A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one.
+_Avoid_: marker (a [marker](docs/factory/markers.md) is the HTML comment the Factory writes), flag
 
 **Human move**:
 One of the few Factory state changes a person with write access may make by hand: enter a task, enter a spec, pause or unpause it, send it to needs decision, re-queue it once answered, restart it, or withdraw it; the Dispatcher reverts any other hand-made change.

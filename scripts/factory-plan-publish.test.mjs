@@ -445,6 +445,60 @@ test("a task labelled as a spec after it had a state is no Spec plan, as the swe
   assert.equal(run(github).outcome, "published", "it is planned and checked as a task");
 });
 
+test("the engine's own re-add of factory:spec after a revert leaves a Spec plan a Spec plan", () => {
+  const event = (name, at, actor, kind = "labeled") => ({
+    event: kind,
+    label: { name },
+    created_at: at,
+    actor: { login: actor },
+  });
+  const github = fakeGithub({
+    ...specIssue({}),
+    labels: ["factory:spec", "factory:planning"],
+    events: [
+      event("factory:spec", "2026-12-02T00:00:00Z", "alice"),
+      event("factory:planning", "2026-12-02T01:00:00Z", "github-actions[bot]"),
+      event("factory:spec", "2026-12-02T02:00:00Z", "bob", "unlabeled"),
+      event("factory:spec", "2026-12-02T03:00:00Z", "github-actions[bot]"),
+    ],
+  });
+  const failed = run(github, { result: resultOf(HEADER) });
+  assert.equal(failed.outcome, "failed");
+  assert.ok(failed.reasons.some((r) => r.includes("a Spec plan must split")));
+});
+
+test("an issue opened with a state and factory:spec in the same second is no Spec plan", () => {
+  const at = "2026-12-02T00:00:00Z";
+  const github = fakeGithub({
+    ...specIssue({}),
+    labels: ["factory:spec", "factory:queued"],
+    body: "## Acceptance criteria\n- [ ] The page exists\n",
+    events: [
+      { event: "labeled", label: { name: "factory:spec" }, created_at: at },
+      { event: "labeled", label: { name: "factory:queued" }, created_at: at },
+    ],
+  });
+  assert.equal(run(github).outcome, "published");
+});
+
+test("publish reads the last 100 label events, as the sweep and the briefs do", () => {
+  const noise = Array.from({ length: 100 }, (_, i) => ({
+    event: i % 2 ? "unlabeled" : "labeled",
+    label: { name: "bug" },
+    created_at: `2026-12-03T00:${String(i % 60).padStart(2, "0")}:00Z`,
+  }));
+  const github = fakeGithub({
+    ...specIssue({}),
+    body: "## Acceptance criteria\n- [ ] The page exists\n",
+    events: [
+      { event: "labeled", label: { name: "factory:spec" }, created_at: "2026-12-01T00:00:00Z" },
+      ...noise,
+    ],
+  });
+  // The add fell out of the window: a task, as the sweep and the brief see it.
+  assert.equal(run(github).outcome, "published");
+});
+
 test("a marked issue whose label events were not read fails the Attempt instead of passing as a task", () => {
   const github = fakeGithub({ ...specIssue({}), events: [] });
   const failed = run(github, { result: resultOf(SPEC_PLAN) });

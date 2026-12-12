@@ -14,7 +14,13 @@ import {
   renderRevert,
   restartsOf,
 } from "../cli/src/factory/labels/revert.mjs";
-import { markerMove, moverLogins, stateMoves } from "../cli/src/factory/labels/timeline.mjs";
+import {
+  markedWithNoState,
+  modifierMove,
+  moverLogins,
+  stateMoves,
+} from "../cli/src/factory/labels/timeline.mjs";
+import { isSpecPlan } from "../cli/src/factory/sweep/spec.mjs";
 import { applyVoid, editedByOther } from "../cli/src/factory/labels/voided.mjs";
 import { renderVoidedClaim, parseClaim } from "../cli/src/factory/sweep/markers.mjs";
 import {
@@ -34,7 +40,7 @@ const labelFixtures = readdirSync(DIR)
   .filter((f) => f.startsWith("label-") && f.endsWith(".json"))
   .sort();
 
-test("factory:spec is a marker beside the states, never a Factory state", () => {
+test("factory:spec is a modifier beside the states, never a Factory state", () => {
   assert.ok(FACTORY_LABELS.includes(SPEC_LABEL));
   assert.equal(SPEC_LABEL, "factory:spec");
   assert.equal(stateOfLabel(SPEC_LABEL), null);
@@ -46,7 +52,7 @@ test("whoever last added or removed factory:spec has their permission read", () 
     { kind: "labeled", label: "factory:spec", actor: "alice", at: "2026-12-02T09:00:00Z" },
     { kind: "unlabeled", label: "factory:spec", actor: "bob", at: "2026-12-02T09:30:00Z" },
   ];
-  assert.equal(markerMove(timeline, "factory:spec").actor, "bob");
+  assert.equal(modifierMove(timeline, "factory:spec").actor, "bob");
   assert.deepEqual(moverLogins({ labels: [], timeline }), ["bob"]);
 });
 
@@ -152,7 +158,7 @@ test("the paused move and the people whose permission a sweep reads", () => {
     { kind: "labeled", label: "factory:paused", actor: "alice", at: "2026-12-02T09:00:00Z" },
     { kind: "unlabeled", label: "factory:paused", actor: "bob", at: "2026-12-02T09:30:00Z" },
   ];
-  assert.deepEqual(markerMove(timeline, "factory:paused"), timeline[2]);
+  assert.deepEqual(modifierMove(timeline, "factory:paused"), timeline[2]);
   assert.deepEqual(moverLogins({ labels: ["factory:planned"], timeline }).sort(), [
     "bob",
     "github-actions",
@@ -482,4 +488,34 @@ test("a voided Claim is rewritten whole, not just edited, so the engine is its l
     "the rewrite replaces the release",
   );
   assert.deepEqual(t.calls.find((c) => c[0] === "setState").slice(1), [7, "planning", "queued"]);
+});
+
+test("the engine's own re-add of factory:spec, after a revert, is no add on a stateful issue", () => {
+  const timeline = [
+    { kind: "labeled", label: "factory:spec", actor: "alice", at: "2026-12-02T09:00:00Z" },
+    { kind: "labeled", label: "factory:planning", actor: BOT, at: "2026-12-02T09:10:00Z" },
+    { kind: "unlabeled", label: "factory:spec", actor: "bob", at: "2026-12-02T09:20:00Z" },
+    { kind: "labeled", label: "factory:spec", actor: BOT, at: "2026-12-02T09:30:00Z" },
+  ];
+  assert.equal(markedWithNoState(timeline, SPEC_LABEL, isEngine), true);
+  const issue = {
+    labels: [SPEC_LABEL, "factory:planning"],
+    subIssueCount: 0,
+    timeline,
+    comments: [],
+  };
+  assert.equal(isSpecPlan(issue, isEngine), true);
+});
+
+test("a state label added in the same second as factory:spec counts as already present", () => {
+  const at = "2026-12-02T09:00:00Z";
+  for (const order of [
+    ["factory:queued", SPEC_LABEL],
+    [SPEC_LABEL, "factory:queued"],
+  ]) {
+    const timeline = order.map((label) => ({ kind: "labeled", label, actor: "alice", at }));
+    assert.equal(markedWithNoState(timeline, SPEC_LABEL, isEngine), false, order.join());
+    const issue = { labels: [SPEC_LABEL, "factory:queued"], subIssueCount: 0, timeline };
+    assert.equal(isSpecPlan(issue, isEngine), false, order.join());
+  }
 });

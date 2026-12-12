@@ -1,5 +1,5 @@
 // The Factory's vocabulary as constants: the ten Factory states and the two
-// marker labels, the one label the sweep reads besides them, and the Stage names.
+// modifier labels, the one label the sweep reads besides them, and the Stage names.
 // Pure data. GLOSSARY.md (Factory section) names each term.
 
 export const STATE_PREFIX = "factory:";
@@ -39,19 +39,19 @@ export const HELD_STATES = Object.freeze([
   "ready-to-merge",
 ]);
 
-/** The marker a person sets to freeze one task. */
+/** The modifier a person sets to freeze one task. */
 export const PAUSED_LABEL = "factory:paused";
-/** The marker a person sets on a spec, never a state. */
+/** The modifier a person sets on a spec, never a state. */
 export const SPEC_LABEL = "factory:spec";
 /** The labels that sit beside the state labels: only a person moves them. */
-export const MARKER_LABELS = Object.freeze([PAUSED_LABEL, SPEC_LABEL]);
+export const MODIFIER_LABELS = Object.freeze([PAUSED_LABEL, SPEC_LABEL]);
 export const READY_LABEL = "ready-for-agent";
 
 /** The state label of a state name. */
 export const stateLabel = (state) => `${STATE_PREFIX}${state}`;
 
 /** Every label the sweep reads an issue by. */
-export const FACTORY_LABELS = Object.freeze([...STATES.map(stateLabel), ...MARKER_LABELS]);
+export const FACTORY_LABELS = Object.freeze([...STATES.map(stateLabel), ...MODIFIER_LABELS]);
 
 /** The state a label names, or null when it is not a Factory state label. */
 export function stateOfLabel(label) {

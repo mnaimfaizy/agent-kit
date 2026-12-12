@@ -823,21 +823,10 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //                              -> post-decision-request, release (question), set-state
 //                                 needs-decision: one level only
 //   a queued child whose parent is still splitting -> waits
-//
-// A marked spec (docs/factory/split.md):
-//
-//   factory:spec, no state, sub-issues, no list
-//                              -> enter-spec (the shell queues each open sub-issue with no
-//                                 state, then lists them on the parent)
-//   factory:spec on a task     -> a notice, and one note on the issue; the task goes on
-//   factory:spec on a sub-issue of a spec, with no state or in queued
-//                              -> post-decision-request, then needs-decision, once: never entered
+//   a marked spec (enter-spec, close-parent, notes)
+//                              -> docs/factory/split.md
 //   a child in `merged`, or one the gate records merged now, whose siblings are all merged
 //                              -> close-parent (before that child's own set-state merged)
-//   factory:spec, entered, every sub-issue closed and each that carried a state merged
-//                              -> close-parent
-//   factory:spec, entered, a sub-issue that carried a state closed without a merge
-//                              -> one spec-incomplete note on the parent
 //
 // Pause and drain (docs/factory/pause.md):
 //

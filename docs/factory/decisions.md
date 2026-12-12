@@ -8,12 +8,12 @@ A Decision Request is a new comment by the engine (`github-actions[bot]` on the 
 
 The sweep reads a valid plan for a live Claim and asks when any of these hold, in this order:
 
-| The plan                                                                                        | The request                                                                                                          |
-| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| has `questions`                                                                                 | Q1 to Q<n> are the planner's questions, alone. Approval waits for the plan that follows the answers.                 |
-| has a Risk tier at or above `plan_approval`                                                     | Q1 is **"Build this plan?"**, with the plan's risk, size and Allowed paths as evidence.                              |
-| is a [Spec plan](split.md#a-spec-plan)                                                          | Q1 is **"Create these sub-issues?"**, with the whole breakdown as evidence, whatever `plan_approval` or the tier is. |
-| is for an issue whose body has no acceptance criteria (a checklist under `Acceptance criteria`) | A question with the criteria drafted from the plan's test plan, next after approval, or Q1 if approval is not asked. |
+| The plan                                                                                        | The request                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| has `questions`                                                                                 | Q1 to Q<n> are the planner's questions, alone. Approval waits for the plan that follows the answers.                                                                                                 |
+| has a Risk tier at or above `plan_approval`                                                     | Q1 is **"Build this plan?"**, with the plan's risk, size and Allowed paths as evidence.                                                                                                              |
+| is a [Spec plan](split.md#a-spec-plan)                                                          | Q1 is `SPEC_APPROVAL_QUESTION` (`cli/src/factory/decision/plan.mjs`), with the breakdown as evidence (cut at `BREAKDOWN_CAP` characters, and then says so), whatever `plan_approval` or the tier is. |
+| is for an issue whose body has no acceptance criteria (a checklist under `Acceptance criteria`) | A question with the criteria drafted from the plan's test plan, next after approval, or Q1 if approval is not asked.                                                                                 |
 
 Then the sweep posts the request, moves the task to `factory:needs-decision` and releases the Claim `question`. No Attempt is counted. A sweep that ended after posting finds the request again (it carries the plan's number) and only moves the task.
 

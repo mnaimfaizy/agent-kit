@@ -24,9 +24,12 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
     nodes { ... on Issue {
       number state closedAt createdAt
       labels(first: 50) { nodes { name } }
+      parent { number }
+      subIssues(first: 1) { totalCount }
       comments(first: 100) { totalCount nodes { databaseId author { login } body createdAt lastEditedAt } }
-      timelineItems(first: 100, itemTypes: [LABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
+      timelineItems(first: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
         ... on LabeledEvent { createdAt actor { login } label { name } }
+        ... on UnlabeledEvent { createdAt actor { login } label { name } }
         ... on CrossReferencedEvent { ${REF} } } }
       closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes {
         number state merged mergedAt mergedBy { login } headRefName headRefOid
@@ -83,6 +86,19 @@ export function issueOf(node) {
     closedAt: node.closedAt,
     createdAt: node.createdAt,
     labels: (node.labels?.nodes ?? []).map((l) => l.name),
+    // What `isMarkedSpec` and `isSpecPlan` read, so a spec is told from a task as the sweep tells it.
+    ...(node.parent ? { parent: { number: node.parent.number } } : {}),
+    ...(Number.isInteger(node.subIssues?.totalCount)
+      ? { subIssueCount: node.subIssues.totalCount }
+      : {}),
+    timeline: items
+      .filter((i) => i.__typename === "LabeledEvent" || i.__typename === "UnlabeledEvent")
+      .map((i) => ({
+        kind: i.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
+        label: i.label?.name,
+        actor: i.actor?.login ?? "",
+        at: i.createdAt,
+      })),
     commentsTruncated: (node.comments?.totalCount ?? 0) > 100,
     comments: (node.comments?.nodes ?? []).map(comment),
     events: items

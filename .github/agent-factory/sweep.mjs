@@ -1099,7 +1099,7 @@ const OPERATION_NAMES = Object.freeze(Object.keys(OPERATIONS));
 
 // ---- cli/src/factory/sweep/states.mjs
 // The Factory's vocabulary as constants: the ten Factory states and the two
-// marker labels, the one label the sweep reads besides them, and the Stage names.
+// modifier labels, the one label the sweep reads besides them, and the Stage names.
 // Pure data. GLOSSARY.md (Factory section) names each term.
 
 const STATE_PREFIX = "factory:";
@@ -1139,19 +1139,19 @@ const HELD_STATES = Object.freeze([
   "ready-to-merge",
 ]);
 
-/** The marker a person sets to freeze one task. */
+/** The modifier a person sets to freeze one task. */
 const PAUSED_LABEL = "factory:paused";
-/** The marker a person sets on a spec, never a state. */
+/** The modifier a person sets on a spec, never a state. */
 const SPEC_LABEL = "factory:spec";
 /** The labels that sit beside the state labels: only a person moves them. */
-const MARKER_LABELS = Object.freeze([PAUSED_LABEL, SPEC_LABEL]);
+const MODIFIER_LABELS = Object.freeze([PAUSED_LABEL, SPEC_LABEL]);
 const READY_LABEL = "ready-for-agent";
 
 /** The state label of a state name. */
 const stateLabel = (state) => `${STATE_PREFIX}${state}`;
 
 /** Every label the sweep reads an issue by. */
-const FACTORY_LABELS = Object.freeze([...STATES.map(stateLabel), ...MARKER_LABELS]);
+const FACTORY_LABELS = Object.freeze([...STATES.map(stateLabel), ...MODIFIER_LABELS]);
 
 /** The state a label names, or null when it is not a Factory state label. */
 function stateOfLabel(label) {
@@ -2032,7 +2032,9 @@ function createGithubTracker({ gh, repo }) {
 
     /** The issue's body and label names. */
     readIssue(issue) {
-      // Undefined when the read shows no add of the marker: a marked issue's events then went unread.
+      // The sweep and both briefs read the last TRACKER_PAGE label events, so a Spec plan is told
+      // the same everywhere. Undefined when the read shows no add of the spec label at all: a
+      // marked issue's events then went unread.
       const readLabelEvents = (number) => {
         const events = (
           json(["api", `${issuePath(number)}/events?per_page=100`, "--paginate", "--slurp"]) ?? []
@@ -2041,7 +2043,7 @@ function createGithubTracker({ gh, repo }) {
           .filter((e) => (e.event === "labeled" || e.event === "unlabeled") && e.label?.name)
           .map((e) => ({ kind: e.event, label: e.label.name, at: e.created_at }));
         return events.some((e) => e.kind === "labeled" && e.label === SPEC_LABEL)
-          ? events
+          ? events.slice(-TRACKER_PAGE)
           : undefined;
       };
       const data = json(["api", issuePath(issue)]);
@@ -6790,8 +6792,8 @@ function stateMoves(timeline) {
   return moves;
 }
 
-/** The latest event of one marker label: `{ kind, actor, at }`, or null. */
-function markerMove(timeline, label) {
+/** The latest event of one modifier label: `{ kind, actor, at }`, or null. */
+function modifierMove(timeline, label) {
   return (
     [...(timeline ?? [])]
       .filter((e) => e.label === label)
@@ -6801,21 +6803,37 @@ function markerMove(timeline, label) {
 }
 
 /**
- * Whether a person's latest add of a marker label came while the issue had no Factory state.
+ * Whether the latest add of a modifier label came while the issue had no Factory state.
  * A label put on a task that already had a state is not that: the task goes on as it was.
+ * An add right after a removal, while a state is in force, is the sweep putting back a removal it
+ * reverted, not a new mark: the earlier add stands. Actors are not read, since the Orchestrate
+ * engine's login is its operator's own. A state label of the same second counts as present:
+ * events carry no order within a second, and an issue opened with both is not a spec to enter.
  */
 function markedWithNoState(timeline, label) {
-  const marked = markerMove(timeline, label);
-  if (marked?.kind !== "labeled") return false;
+  const events = [...(timeline ?? [])].sort(byTime);
   const inForce = new Set();
-  for (const event of [...(timeline ?? [])].sort(byTime)) {
-    if (stateOfLabel(event.label) === null || Date.parse(event.at) >= Date.parse(marked.at)) {
-      continue;
+  let marked = null;
+  let previous = null;
+  for (const event of events) {
+    if (event.label === label) {
+      const putBack = event.kind === "labeled" && previous === "unlabeled" && inForce.size > 0;
+      if (event.kind === "labeled" && !putBack) marked = event;
+      previous = event.kind;
+    } else if (stateOfLabel(event.label) !== null) {
+      if (event.kind === "labeled") inForce.add(event.label);
+      else inForce.delete(event.label);
     }
-    if (event.kind === "labeled") inForce.add(event.label);
-    else inForce.delete(event.label);
   }
-  return inForce.size === 0;
+  if (!marked) return false;
+  const at = Date.parse(marked.at);
+  const present = new Set();
+  for (const event of events) {
+    if (stateOfLabel(event.label) === null || Date.parse(event.at) > at) continue;
+    if (event.kind === "labeled") present.add(event.label);
+    else if (Date.parse(event.at) < at) present.delete(event.label);
+  }
+  return present.size === 0;
 }
 
 /** The distinct logins of the people whose permission a sweep must read for this issue. */
@@ -6826,8 +6844,8 @@ function moverLogins(issue) {
     const move = moves.get(label);
     if (move?.actor) logins.add(move.actor);
   }
-  for (const label of MARKER_LABELS) {
-    const marked = markerMove(issue.timeline, label);
+  for (const label of MODIFIER_LABELS) {
+    const marked = modifierMove(issue.timeline, label);
     if (marked?.actor) logins.add(marked.actor);
   }
   return [...logins];
@@ -7459,7 +7477,7 @@ function planHeld(risk, planApproval) {
 /** The question a Spec plan's breakdown asks. */
 const SPEC_APPROVAL_QUESTION = "Create these sub-issues?";
 
-/** The most characters a breakdown shows: one comment holds it whole. */
+/** The most characters of evidence a breakdown's question shows; a larger one is cut, and says so. */
 const BREAKDOWN_CAP = 30000;
 
 /** A Spec plan's whole breakdown as text: each sub-issue, its edges, its paths and its summary. */
@@ -7475,6 +7493,19 @@ function renderBreakdown(split) {
       ].join("\n"),
     )
     .join("\n\n");
+}
+
+/** The breakdown's evidence, which says so when the cap cut it: the plan comment holds all of it. */
+function specEvidence(planNumber, split) {
+  const lead = (what) =>
+    `Plan ${planNumber} (a Spec plan): ${what}, ${split.length} sub-issues, always held for you whatever plan_approval is.\n\n`;
+  const breakdown = renderBreakdown(split);
+  const whole = lead("the whole breakdown") + breakdown;
+  if (whole.length <= BREAKDOWN_CAP) return whole;
+  return (
+    lead(`the breakdown, cut at ${BREAKDOWN_CAP} characters (the plan comment holds all of it)`) +
+    breakdown
+  );
 }
 
 const bullets = (items) => items.map((c) => `- ${c}`).join("\n");
@@ -7509,7 +7540,7 @@ function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan 
       ],
       recommendation:
         "Yes, if every sub-issue is the right size and its acceptance criteria and blocked-by edges are what you want built.",
-      evidence: `Plan ${planNumber} (a Spec plan): the whole breakdown, ${header.split.length} sub-issues, always held for you whatever plan_approval is.\n\n${renderBreakdown(header.split)}`,
+      evidence: specEvidence(planNumber, header.split),
       evidenceCap: BREAKDOWN_CAP,
     });
   } else if (planHeld(header.risk, planApproval)) {
@@ -8494,9 +8525,12 @@ const ISSUE_QUERY = `query($q: String!, $cursor: String) {
     nodes { ... on Issue {
       number state closedAt createdAt
       labels(first: 50) { nodes { name } }
+      parent { number }
+      subIssues(first: 1) { totalCount }
       comments(first: 100) { totalCount nodes { databaseId author { login } body createdAt lastEditedAt } }
-      timelineItems(first: 100, itemTypes: [LABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
+      timelineItems(first: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { __typename
         ... on LabeledEvent { createdAt actor { login } label { name } }
+        ... on UnlabeledEvent { createdAt actor { login } label { name } }
         ... on CrossReferencedEvent { ${REF} } } }
       closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes {
         number state merged mergedAt mergedBy { login } headRefName headRefOid
@@ -8553,6 +8587,19 @@ function issueOf(node) {
     closedAt: node.closedAt,
     createdAt: node.createdAt,
     labels: (node.labels?.nodes ?? []).map((l) => l.name),
+    // What `isMarkedSpec` and `isSpecPlan` read, so a spec is told from a task as the sweep tells it.
+    ...(node.parent ? { parent: { number: node.parent.number } } : {}),
+    ...(Number.isInteger(node.subIssues?.totalCount)
+      ? { subIssueCount: node.subIssues.totalCount }
+      : {}),
+    timeline: items
+      .filter((i) => i.__typename === "LabeledEvent" || i.__typename === "UnlabeledEvent")
+      .map((i) => ({
+        kind: i.__typename === "UnlabeledEvent" ? "unlabeled" : "labeled",
+        label: i.label?.name,
+        actor: i.actor?.login ?? "",
+        at: i.createdAt,
+      })),
     commentsTruncated: (node.comments?.totalCount ?? 0) > 100,
     comments: (node.comments?.nodes ?? []).map(comment),
     events: items
@@ -8887,26 +8934,13 @@ function attachGateFacts(read, tracker, engine, log) {
 }
 
 // ---- cli/src/factory/labels/moves.mjs
-// The seven Human moves. A person with write access may move a Factory
-// label in exactly these ways; every other move is reverted. Pure.
-//
-// See ADR 0038.
+// The Human moves of a state label (docs/factory/labels.md). A person with write
+// access may move a Factory state label in exactly these ways; every other move is reverted. Pure.
 
 /**
- * Moves a person may make to a state label, by the state they came from. All the Human moves:
- *
- *   enter               add `factory:queued` to an issue with no Factory state
- *   enter a spec        add `factory:spec` (the sweep queues its sub-issues)
- *   pause / unpause     add or remove `factory:paused`
- *   needs-decision      set `factory:needs-decision` from any state (Claim released)
- *   answer              `factory:needs-decision` -> `factory:queued`
- *   restart             `factory:queued` from any non-terminal state
- *                       (Claim released, Attempts reset)
- *   withdraw            remove every factory label. No label read finds the issue
- *                       afterwards, so its Claim is released when the task is entered
- *                       again (docs/factory/labels.md, Limits)
- *
- * No forward jump is a Human move: a person who wants to merge merges.
+ * The move a person made to a state label, by the state they came from, or null when it is no
+ * Human move. The modifier labels are judged in reconcile.mjs, not here. No forward jump is a
+ * Human move: a person who wants to merge merges.
  */
 function humanMoveKind({ from, to, terminal = false }) {
   if (to === "needs-decision")
@@ -10050,40 +10084,20 @@ function wider(issue, isEngine, newestClaim) {
 }
 
 // ---- cli/src/factory/labels/reconcile.mjs
-// Label reconciliation for one issue: the sweep's check that the label on an
-// issue is one its evidence supports or a Human move of a person with write
-// access. Pure: the issue (with its timeline), its Claims, the evidence and the
-// write users in; actions out.
+// Label reconciliation for one issue (docs/factory/labels.md): the sweep's check
+// that the label on an issue is one its evidence supports or a Human move of a person with
+// write access. Pure: the issue (with its timeline), its Claims, the evidence and the write
+// users in; actions out.
 //
-// See ADR 0038.
+// A revert is never an Attempt (it releases no Claim as failed) and never a Decision Request.
+// Without a `timeline` (an older read) only the Trigger labels are checked; without `writers`
+// (permission unread) nothing is judged.
 
 const lowerCase = (s) => String(s ?? "").toLowerCase();
 
 const TRIGGER_PREFIX = "agent:";
 
 /**
- *   an `agent:*` Trigger label     -> remove-label, one comment (once)
- *   a label the evidence supports  -> nothing
- *   an allowed Human move          -> its effects: live Claims older than the
- *                                     move are cancelled and released `stopped`;
- *                                     enter and restart write the restart marker
- *                                     (the Attempts start again)
- *   any other move                 -> revert-label (back to the state the evidence
- *                                     supports, or off), one comment edited in
- *                                     place with a count and the latest actor
- *   two state labels               -> an allowed Human move wins (set-state);
- *                                     otherwise the evidence-backed label stays
- *   `factory:paused`, `factory:spec`
- *                                  -> only a write user adds or removes it, except the
- *                                     engine's pause on a Stage's refusal check
- *                                     (evidence.refusal), which stands
- *   the engine's `factory:queued`  -> an enter, where a spec's entry queued the
- *     on a sub-issue                  sub-issue (`specEntered`)
- *
- * A revert is never an Attempt (it releases no Claim as failed) and never a
- * Decision Request. Without a `timeline` (an older read) only the Trigger
- * labels are checked; without `writers` (permission unread) nothing is judged.
- *
  * @param {{
  *   issue: { number: number, labels?: string[], comments?: object[], timeline?: object[] },
  *   claims: Array<{ stage: string, claim: string, commentId: string|number, createdAt?: string, released?: string, voided?: boolean }>,
@@ -10165,9 +10179,9 @@ function reconcileIssue({ issue, claims, evidence, isEngine, writers, specEntere
     }
   };
 
-  // A marker label: only a write user adds or removes it. The sweep's own
+  // A modifier label: only a write user adds or removes it. The sweep's own
   // reversal of such a move is the label's next event after a recorded revert.
-  for (const marker of MARKER_LABELS) {
+  for (const marker of MODIFIER_LABELS) {
     const reverted = (issue.comments ?? [])
       .filter((c) => isEngine(c.author))
       .map((c) => parseRevert(c.body))
@@ -10181,7 +10195,7 @@ function reconcileIssue({ issue, claims, evidence, isEngine, writers, specEntere
             .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0],
       ),
     );
-    const move = markerMove(
+    const move = modifierMove(
       (issue.timeline ?? []).filter((e) => !skip.has(e)),
       marker,
     );
@@ -11045,21 +11059,10 @@ function liveClaimsOf({ read, config, engine, now }) {
 //                              -> post-decision-request, release (question), set-state
 //                                 needs-decision: one level only
 //   a queued child whose parent is still splitting -> waits
-//
-// A marked spec (docs/factory/split.md):
-//
-//   factory:spec, no state, sub-issues, no list
-//                              -> enter-spec (the shell queues each open sub-issue with no
-//                                 state, then lists them on the parent)
-//   factory:spec on a task     -> a notice, and one note on the issue; the task goes on
-//   factory:spec on a sub-issue of a spec, with no state or in queued
-//                              -> post-decision-request, then needs-decision, once: never entered
+//   a marked spec (enter-spec, close-parent, notes)
+//                              -> docs/factory/split.md
 //   a child in `merged`, or one the gate records merged now, whose siblings are all merged
 //                              -> close-parent (before that child's own set-state merged)
-//   factory:spec, entered, every sub-issue closed and each that carried a state merged
-//                              -> close-parent
-//   factory:spec, entered, a sub-issue that carried a state closed without a merge
-//                              -> one spec-incomplete note on the parent
 //
 // Pause and drain (docs/factory/pause.md):
 //

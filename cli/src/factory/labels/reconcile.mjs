@@ -1,11 +1,13 @@
-// Label reconciliation for one issue: the sweep's check that the label on an
-// issue is one its evidence supports or a Human move of a person with write
-// access. Pure: the issue (with its timeline), its Claims, the evidence and the
-// write users in; actions out.
+// Label reconciliation for one issue (docs/factory/labels.md): the sweep's check
+// that the label on an issue is one its evidence supports or a Human move of a person with
+// write access. Pure: the issue (with its timeline), its Claims, the evidence and the write
+// users in; actions out.
 //
-// See ADR 0038.
+// A revert is never an Attempt (it releases no Claim as failed) and never a Decision Request.
+// Without a `timeline` (an older read) only the Trigger labels are checked; without `writers`
+// (permission unread) nothing is judged.
 
-import { MARKER_LABELS, PAUSED_LABEL, stateLabel, stateOfLabel } from "../sweep/states.mjs";
+import { MODIFIER_LABELS, PAUSED_LABEL, stateLabel, stateOfLabel } from "../sweep/states.mjs";
 import { humanMoveKind } from "./moves.mjs";
 import {
   findRevert,
@@ -17,35 +19,13 @@ import {
   renderTriggerRefused,
   restartsOf,
 } from "./revert.mjs";
-import { markerMove, stateMoves } from "./timeline.mjs";
+import { modifierMove, stateMoves } from "./timeline.mjs";
 
 const lowerCase = (s) => String(s ?? "").toLowerCase();
 
 export const TRIGGER_PREFIX = "agent:";
 
 /**
- *   an `agent:*` Trigger label     -> remove-label, one comment (once)
- *   a label the evidence supports  -> nothing
- *   an allowed Human move          -> its effects: live Claims older than the
- *                                     move are cancelled and released `stopped`;
- *                                     enter and restart write the restart marker
- *                                     (the Attempts start again)
- *   any other move                 -> revert-label (back to the state the evidence
- *                                     supports, or off), one comment edited in
- *                                     place with a count and the latest actor
- *   two state labels               -> an allowed Human move wins (set-state);
- *                                     otherwise the evidence-backed label stays
- *   `factory:paused`, `factory:spec`
- *                                  -> only a write user adds or removes it, except the
- *                                     engine's pause on a Stage's refusal check
- *                                     (evidence.refusal), which stands
- *   the engine's `factory:queued`  -> an enter, where a spec's entry queued the
- *     on a sub-issue                  sub-issue (`specEntered`)
- *
- * A revert is never an Attempt (it releases no Claim as failed) and never a
- * Decision Request. Without a `timeline` (an older read) only the Trigger
- * labels are checked; without `writers` (permission unread) nothing is judged.
- *
  * @param {{
  *   issue: { number: number, labels?: string[], comments?: object[], timeline?: object[] },
  *   claims: Array<{ stage: string, claim: string, commentId: string|number, createdAt?: string, released?: string, voided?: boolean }>,
@@ -127,9 +107,9 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers, spe
     }
   };
 
-  // A marker label: only a write user adds or removes it. The sweep's own
+  // A modifier label: only a write user adds or removes it. The sweep's own
   // reversal of such a move is the label's next event after a recorded revert.
-  for (const marker of MARKER_LABELS) {
+  for (const marker of MODIFIER_LABELS) {
     const reverted = (issue.comments ?? [])
       .filter((c) => isEngine(c.author))
       .map((c) => parseRevert(c.body))
@@ -143,7 +123,7 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers, spe
             .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0],
       ),
     );
-    const move = markerMove(
+    const move = modifierMove(
       (issue.timeline ?? []).filter((e) => !skip.has(e)),
       marker,
     );

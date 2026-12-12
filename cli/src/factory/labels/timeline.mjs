@@ -3,7 +3,7 @@
 // unlabeled events, oldest first: `{ kind: "labeled" | "unlabeled", label,
 // actor, at }`. Pure.
 
-import { MARKER_LABELS, stateOfLabel } from "../sweep/states.mjs";
+import { MODIFIER_LABELS, stateOfLabel } from "../sweep/states.mjs";
 
 const BURST_MS = 120_000;
 
@@ -48,8 +48,8 @@ export function stateMoves(timeline) {
   return moves;
 }
 
-/** The latest event of one marker label: `{ kind, actor, at }`, or null. */
-export function markerMove(timeline, label) {
+/** The latest event of one modifier label: `{ kind, actor, at }`, or null. */
+export function modifierMove(timeline, label) {
   return (
     [...(timeline ?? [])]
       .filter((e) => e.label === label)
@@ -59,21 +59,37 @@ export function markerMove(timeline, label) {
 }
 
 /**
- * Whether a person's latest add of a marker label came while the issue had no Factory state.
+ * Whether the latest add of a modifier label came while the issue had no Factory state.
  * A label put on a task that already had a state is not that: the task goes on as it was.
+ * An add right after a removal, while a state is in force, is the sweep putting back a removal it
+ * reverted, not a new mark: the earlier add stands. Actors are not read, since the Orchestrate
+ * engine's login is its operator's own. A state label of the same second counts as present:
+ * events carry no order within a second, and an issue opened with both is not a spec to enter.
  */
 export function markedWithNoState(timeline, label) {
-  const marked = markerMove(timeline, label);
-  if (marked?.kind !== "labeled") return false;
+  const events = [...(timeline ?? [])].sort(byTime);
   const inForce = new Set();
-  for (const event of [...(timeline ?? [])].sort(byTime)) {
-    if (stateOfLabel(event.label) === null || Date.parse(event.at) >= Date.parse(marked.at)) {
-      continue;
+  let marked = null;
+  let previous = null;
+  for (const event of events) {
+    if (event.label === label) {
+      const putBack = event.kind === "labeled" && previous === "unlabeled" && inForce.size > 0;
+      if (event.kind === "labeled" && !putBack) marked = event;
+      previous = event.kind;
+    } else if (stateOfLabel(event.label) !== null) {
+      if (event.kind === "labeled") inForce.add(event.label);
+      else inForce.delete(event.label);
     }
-    if (event.kind === "labeled") inForce.add(event.label);
-    else inForce.delete(event.label);
   }
-  return inForce.size === 0;
+  if (!marked) return false;
+  const at = Date.parse(marked.at);
+  const present = new Set();
+  for (const event of events) {
+    if (stateOfLabel(event.label) === null || Date.parse(event.at) > at) continue;
+    if (event.kind === "labeled") present.add(event.label);
+    else if (Date.parse(event.at) < at) present.delete(event.label);
+  }
+  return present.size === 0;
 }
 
 /** The distinct logins of the people whose permission a sweep must read for this issue. */
@@ -84,8 +100,8 @@ export function moverLogins(issue) {
     const move = moves.get(label);
     if (move?.actor) logins.add(move.actor);
   }
-  for (const label of MARKER_LABELS) {
-    const marked = markerMove(issue.timeline, label);
+  for (const label of MODIFIER_LABELS) {
+    const marked = modifierMove(issue.timeline, label);
     if (marked?.actor) logins.add(marked.actor);
   }
   return [...logins];

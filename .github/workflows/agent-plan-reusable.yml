@@ -407,15 +407,23 @@ jobs:
               # the label was added while it already had a Factory state (the sweep's own rule).
               printf '%s' "$SPEC_READ" |
                 jq -r --arg issue "$ISSUE" '
+                  def is_state: .label.name | test("^factory:(queued|planning|planned|building|reviewing|checking|resolving|ready-to-merge|merged|needs-decision)$");
                   def marked_with_no_state:
                     ([.timelineItems.nodes[]? | select(.label.name != null)] | sort_by(.createdAt)) as $events
-                    | ([$events[] | select(.label.name == "factory:spec")] | last) as $marked
-                    | $marked != null and $marked.__typename == "LabeledEvent"
-                    and ([$events[]
-                          | select(.createdAt < $marked.createdAt
-                              and (.label.name | test("^factory:(queued|planning|planned|building|reviewing|checking|resolving|ready-to-merge|merged|needs-decision)$")))]
+                    | (reduce $events[] as $e ({inforce: {}, prev: null, mark: null};
+                        if $e.label.name == "factory:spec" then
+                          (if $e.__typename == "LabeledEvent" and (.prev == "UnlabeledEvent" and (.inforce | length) > 0 | not)
+                           then .mark = $e.createdAt else . end)
+                          | .prev = $e.__typename
+                        elif ($e | is_state) then
+                          (if $e.__typename == "LabeledEvent" then .inforce[$e.label.name] = true else del(.inforce[$e.label.name]) end)
+                        else . end)).mark as $mark
+                    | $mark != null
+                    and ([$events[] | select(is_state and .createdAt < $mark)]
                         | group_by(.label.name) | map(last)
-                        | any(.[]; .__typename == "LabeledEvent") | not);
+                        | any(.[]; .__typename == "LabeledEvent") | not)
+                    and ([$events[] | select(is_state and .createdAt == $mark and .__typename == "LabeledEvent")]
+                        | length == 0);
                   .data.repository.issue
                   | select(.parent == null and .subIssues.totalCount == 0
                       and any(.labels.nodes[]?; .name == "factory:spec")

@@ -603,7 +603,9 @@ export function createGithubTracker({ gh, repo }) {
 
     /** The issue's body and label names. */
     readIssue(issue) {
-      // Undefined when the read shows no add of the marker: a marked issue's events then went unread.
+      // The sweep and both briefs read the last TRACKER_PAGE label events, so a Spec plan is told
+      // the same everywhere. Undefined when the read shows no add of the spec label at all: a
+      // marked issue's events then went unread.
       const readLabelEvents = (number) => {
         const events = (
           json(["api", `${issuePath(number)}/events?per_page=100`, "--paginate", "--slurp"]) ?? []
@@ -612,7 +614,7 @@ export function createGithubTracker({ gh, repo }) {
           .filter((e) => (e.event === "labeled" || e.event === "unlabeled") && e.label?.name)
           .map((e) => ({ kind: e.event, label: e.label.name, at: e.created_at }));
         return events.some((e) => e.kind === "labeled" && e.label === SPEC_LABEL)
-          ? events
+          ? events.slice(-TRACKER_PAGE)
           : undefined;
       };
       const data = json(["api", issuePath(issue)]);

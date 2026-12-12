@@ -54,7 +54,7 @@ export function planHeld(risk, planApproval) {
 /** The question a Spec plan's breakdown asks. */
 export const SPEC_APPROVAL_QUESTION = "Create these sub-issues?";
 
-/** The most characters a breakdown shows: one comment holds it whole. */
+/** The most characters of evidence a breakdown's question shows; a larger one is cut, and says so. */
 export const BREAKDOWN_CAP = 30000;
 
 /** A Spec plan's whole breakdown as text: each sub-issue, its edges, its paths and its summary. */
@@ -70,6 +70,19 @@ export function renderBreakdown(split) {
       ].join("\n"),
     )
     .join("\n\n");
+}
+
+/** The breakdown's evidence, which says so when the cap cut it: the plan comment holds all of it. */
+function specEvidence(planNumber, split) {
+  const lead = (what) =>
+    `Plan ${planNumber} (a Spec plan): ${what}, ${split.length} sub-issues, always held for you whatever plan_approval is.\n\n`;
+  const breakdown = renderBreakdown(split);
+  const whole = lead("the whole breakdown") + breakdown;
+  if (whole.length <= BREAKDOWN_CAP) return whole;
+  return (
+    lead(`the breakdown, cut at ${BREAKDOWN_CAP} characters (the plan comment holds all of it)`) +
+    breakdown
+  );
 }
 
 const bullets = (items) => items.map((c) => `- ${c}`).join("\n");
@@ -104,7 +117,7 @@ export function decisionForPlan({ header, planNumber, planApproval, criteria, sp
       ],
       recommendation:
         "Yes, if every sub-issue is the right size and its acceptance criteria and blocked-by edges are what you want built.",
-      evidence: `Plan ${planNumber} (a Spec plan): the whole breakdown, ${header.split.length} sub-issues, always held for you whatever plan_approval is.\n\n${renderBreakdown(header.split)}`,
+      evidence: specEvidence(planNumber, header.split),
       evidenceCap: BREAKDOWN_CAP,
     });
   } else if (planHeld(header.risk, planApproval)) {

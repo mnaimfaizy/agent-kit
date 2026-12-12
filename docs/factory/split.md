@@ -4,7 +4,7 @@ A big issue becomes a set of queued sub-issues. The planner's [Plan header](plan
 
 ## Entering a spec that has sub-issues
 
-A parent that already has sub-issues, written with `/to-spec` and `/to-tickets` or by hand, is handed to the Factory in one [Human move](labels.md#the-seven-human-moves): add `factory:spec` to it, with no Factory state. `factory:spec` is a marker beside the state labels, never a state: the parent stays a [spec issue](slots.md#a-spec-issue-is-never-a-task), with no state, no slot and no Claim ([ADR 0056](../adr/0056-a-spec-runs-in-the-factory-as-one-pull-request-per-sub-issue.md)).
+A parent that already has sub-issues, written with `/to-spec` and `/to-tickets` or by hand, is handed to the Factory in one [Human move](labels.md#the-seven-human-moves): add `factory:spec` to it, with no Factory state. `factory:spec` is a modifier label beside the state labels, never a state: the parent stays a [spec issue](slots.md#a-spec-issue-is-never-a-task), with no state, no slot and no Claim ([ADR 0056](../adr/0056-a-spec-runs-in-the-factory-as-one-pull-request-per-sub-issue.md)).
 
 On the next sweep:
 
@@ -101,10 +101,10 @@ Sub-issues go one level deep, whoever wrote them. An issue is a sub-issue here w
 
 Such a sub-issue stops in `factory:needs-decision` with one Decision Request (kind `questions`) in two cases:
 
-| Case                      | Request title                                               | Claim               |
-| ------------------------- | ----------------------------------------------------------- | ------------------- |
-| Its own plan splits       | "plan N splits again, and a split goes one level only"      | released `question` |
-| It carries `factory:spec` | "this sub-issue is a spec, and a split goes one level only" | none is written     |
+| Case                      | Request title                          | Claim               |
+| ------------------------- | -------------------------------------- | ------------------- |
+| Its own plan splits       | `SPLIT_TOO_DEEP_TITLE`, after "plan N" | released `question` |
+| It carries `factory:spec` | `NESTED_SPEC_TITLE`                    | none is written     |
 
 A person answers it and sets `factory:queued` again: the plan Stage runs with the answer in its brief, and an earlier plan is not read as approved. To fix a nested spec, edit the breakdown: remove `factory:spec`, or move the pieces up to the parent spec and withdraw the sub-issue.
 

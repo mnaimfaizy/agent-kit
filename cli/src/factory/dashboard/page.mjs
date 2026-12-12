@@ -237,8 +237,7 @@ const budget = (data, repo) => {
   })];
 };
 
-// Specs: each open spec parent and how many of its sub-issues are in each state. A count that
-// could not be read is a message, never a zero.
+// A count that could not be read shows as a message, never as a zero.
 const specs = (data) => panel("specs", 12, "Specs", plural(data.specs.length, "spec"), null,
   data.specs.length
     ? table([{ label: "Spec", cls: "title" }, { label: "Sub-issues", num: true }, { label: "Queued", num: true }, { label: "Running", num: true }, { label: "Merged", num: true }, { label: "Closed", num: true }, { label: "Other", num: true }],

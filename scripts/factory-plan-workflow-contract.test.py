@@ -364,8 +364,8 @@ def test_a_stage_with_no_result_records_one_failed_attempt_only_for_the_factory(
     assert step(PUBLISH, "publish")["if"] == "needs.plan.result == 'success' && needs.plan.outputs.stage_code == '0'"
 
 
-def labeled(label: str, at: str, kind: str = "LabeledEvent") -> dict:
-    return {"__typename": kind, "createdAt": at, "label": {"name": label}}
+def labeled(label: str, at: str, kind: str = "LabeledEvent", actor: str = "alice") -> dict:
+    return {"__typename": kind, "createdAt": at, "actor": {"login": actor}, "label": {"name": label}}
 
 
 def own_issue(
@@ -452,6 +452,30 @@ def test_a_task_labelled_as_a_spec_after_it_had_a_state_is_no_spec_plan() -> Non
         ],
     )
     assert SPEC_PLAN_TOLD in run_brief("true", parent=cleared)
+
+
+def test_the_engines_own_re_add_of_the_spec_label_leaves_a_spec_plan() -> None:
+    # A person removed factory:spec while the Spec plan ran, and the sweep put it back.
+    reverted = own_issue(
+        labels=("factory:spec", "factory:planning"),
+        timeline=[
+            labeled("factory:spec", "2026-12-02T00:00:00Z"),
+            labeled("factory:planning", "2026-12-02T01:00:00Z", actor="github-actions[bot]"),
+            labeled("factory:spec", "2026-12-02T02:00:00Z", "UnlabeledEvent", actor="bob"),
+            labeled("factory:spec", "2026-12-02T03:00:00Z", actor="github-actions[bot]"),
+        ],
+    )
+    assert SPEC_PLAN_TOLD in run_brief("true", parent=reverted)
+
+
+def test_a_state_added_in_the_same_second_as_the_spec_label_is_a_state_already_present() -> None:
+    at = "2026-12-02T00:00:00Z"
+    for order in (("factory:queued", "factory:spec"), ("factory:spec", "factory:queued")):
+        same = own_issue(
+            labels=("factory:spec", "factory:queued"),
+            timeline=[labeled(name, at) for name in order],
+        )
+        assert SPEC_PLAN_TOLD not in run_brief("true", parent=same), order
 
 
 if __name__ == "__main__":

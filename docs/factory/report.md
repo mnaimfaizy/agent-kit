@@ -52,6 +52,8 @@ How often a conflict was resolved: the successful [resolve Stage](resolve.md) ru
 
 How many [specs](split.md#a-spec-closes) the Factory took on, planned and finished, in the window. A spec parent holds `factory:spec` and no Factory state, so it is no task and none of the counts above include it: the report reads the issues carrying `factory:spec` (open or closed, touched since the window began) apart from the terminal tasks. The counts come from the engine's own markers on the parent, never from a comment someone else wrote or edited ([ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)):
 
+An issue is a spec here by the sweep's own rule (`isMarkedSpec()` or `isSpecPlan()`, and no parent of its own): a task a person labelled `factory:spec` after it had a state, and a sub-issue held as a nested spec, are no specs and are counted nowhere.
+
 | Count      | Definition                                                                                                                                                                                                                                                                           |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Entered    | Specs whose entry fell inside the window. A spec's entry is the first of: the engine's `spec-entered` list, a `split` list (the entry of a [Spec plan](split.md#a-spec-plan)'s breakdown), or the engine's first plan Claim on it. A spec counts once, however many of these it has. |

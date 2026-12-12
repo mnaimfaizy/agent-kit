@@ -866,6 +866,27 @@ test("a task labelled as a spec after it had a state is no Spec plan, as the swe
   assert.doesNotMatch(brief, /Spec plan/);
 });
 
+test("the engine's own re-add of factory:spec after a revert leaves a Spec plan a Spec plan", async () => {
+  const event = (label, createdAt, actor, __typename = "LabeledEvent") => ({
+    __typename,
+    createdAt,
+    actor: { login: actor },
+    label: { name: label },
+  });
+  const brief = await planBriefWith(
+    ghWithOwn({
+      labels: ["factory:spec", "factory:planning"],
+      timeline: [
+        event("factory:spec", "2026-12-02T00:00:00Z", "alice"),
+        event("factory:planning", "2026-12-02T01:00:00Z", DEV),
+        event("factory:spec", "2026-12-02T02:00:00Z", "bob", "UnlabeledEvent"),
+        event("factory:spec", "2026-12-02T03:00:00Z", DEV),
+      ],
+    }),
+  );
+  assert.ok(brief.includes(SPEC_PLAN_TOLD));
+});
+
 test("a parent that cannot be read starts no plan without its spec", async () => {
   const { ctx, calls } = pipelineCtx({
     gh: (args) =>

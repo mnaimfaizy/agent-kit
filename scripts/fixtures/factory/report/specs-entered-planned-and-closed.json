@@ -1,5 +1,5 @@
 {
-  "note": "Specs the Factory entered, planned and closed. #10 entered in the window and still open. #11 entered and closed by the Factory. #12 has no sub-issues: two Spec plan runs and a split, no spec-entered list. #13 was entered in September and closed by a person in the window. #14 has a list a person edited, #15 a list a stranger wrote, #16 a lost-race claim: none counts. #17 closed in September: outside the window.",
+  "note": "Specs the Factory entered, planned and closed. #10 entered in the window and still open. #11 entered and closed by the Factory. #12 has no sub-issues: two Spec plan runs and a split, no spec-entered list. #13 was entered in September and closed by a person in the window. #14 has a list a person edited, #15 a list a stranger wrote, #16 a lost-race claim: none counts. #17 closed in September: outside the window. #18 is a task labelled as a spec after it had a state, planned and merged in the window; #19 is a sub-issue of #10 marked as a spec and held: neither is a spec, so neither counts.",
   "now": "2026-12-01T00:00:00Z",
   "days": 30,
   "read": {
@@ -189,6 +189,47 @@
         "events": [],
         "refs": [],
         "pulls": []
+      },
+      {
+        "number": 18,
+        "state": "CLOSED",
+        "closedAt": "2026-11-26T00:00:00Z",
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec", "factory:merged"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-12T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": []
+      },
+      {
+        "number": 19,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-13T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": [],
+        "parent": {
+          "number": 10
+        }
       }
     ]
   }

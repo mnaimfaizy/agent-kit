@@ -555,6 +555,8 @@ function fakeGh(fixture, { fail } = {}) {
             closedAt: i.closedAt,
             createdAt: i.createdAt,
             labels: { nodes: i.labels.map((name) => ({ name })) },
+            ...(i.parent ? { parent: i.parent } : {}),
+            subIssues: { totalCount: i.subIssueCount ?? 0 },
             comments: {
               totalCount: i.comments.length,
               nodes: i.comments.map((c) => ({
@@ -907,6 +909,53 @@ test("a spec list a person edited or a stranger wrote is no entry, and a closed 
   // Closed with a label and nothing the engine wrote: not a spec the Factory took on.
   const bare = { ...fx.read.specs[3], comments: [] };
   assert.equal(report(fx, {}, { specs: [bare] }).specs.closed, 0);
+});
+
+test("a task labelled as a spec mid-life and a held nested sub-issue are no specs, whatever Claims they hold (#839)", () => {
+  const fx = load("specs-entered-planned-and-closed");
+  const only = (numbers) => ({
+    ...fx.read,
+    specs: fx.read.specs.filter((s) => numbers.includes(s.number)),
+  });
+  assert.deepEqual(report(fx, {}, only([18, 19])).specs, {
+    entered: 0,
+    spec_plans: 0,
+    closed: 0,
+    closed_by_factory: 0,
+  });
+});
+
+test("the read gives each issue its parent, sub-issue count and label moves, for telling a spec from a task (#839)", () => {
+  const issue = issueOf({
+    number: 7,
+    state: "OPEN",
+    labels: { nodes: [{ name: "factory:spec" }] },
+    parent: { number: 3 },
+    subIssues: { totalCount: 0 },
+    timelineItems: {
+      nodes: [
+        {
+          __typename: "LabeledEvent",
+          createdAt: "t1",
+          actor: { login: "p" },
+          label: { name: "factory:spec" },
+        },
+        {
+          __typename: "UnlabeledEvent",
+          createdAt: "t2",
+          actor: { login: "q" },
+          label: { name: "factory:spec" },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(issue.parent, { number: 3 });
+  assert.equal(issue.subIssueCount, 0);
+  assert.deepEqual(issue.timeline, [
+    { kind: "labeled", label: "factory:spec", actor: "p", at: "t1" },
+    { kind: "unlabeled", label: "factory:spec", actor: "q", at: "t2" },
+  ]);
+  assert.equal(issue.events.length, 1, "the facts still read adds only");
 });
 
 test("a report read with no specs says zero for each count (#839)", () => {

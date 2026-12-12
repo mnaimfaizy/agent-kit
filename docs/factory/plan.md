@@ -44,7 +44,7 @@ The planner writes `plan_version` (1), `risk`, `risk_reason`, `allowed_paths` (n
 
 - **Acceptance criteria** are the checklist items under the issue's `Acceptance criteria` heading. A `test_plan` entry covers one when its `criterion` has the same words, ignoring the checkbox, case and spacing. An issue with no checklist has none to cover.
 - **Free text is untrusted.** Every text field is capped, control characters are removed, a mention gets a zero-width space so it cannot ping, and `<!--` is defused so text cannot pose as a marker. A path must be relative, with no `..`. Lists are capped. The header is published as JSON with backticks and `<` escaped, so it cannot close its own fence.
-- **A Spec plan** is a plan for a `factory:spec` issue with no sub-issues ([split](split.md#a-spec-plan)). The trusted step and the sweep run the check with `specPlan` on: `split` is then required, holds at least two entries, and every entry's `summary` holds an `## Acceptance criteria` heading on a line of its own (within the summary's cap, so the section is short). The issue's own acceptance criteria need no `test_plan` entry. Otherwise `split` stays optional, for an issue too big for one build.
+- **A Spec plan** is a plan for a `factory:spec` issue with no sub-issues ([split](split.md#a-spec-plan)). The trusted step and the sweep run the check with `specPlan` on: `split` is then required, holds at least `SPEC_SPLIT_MIN` entries (`cli/src/factory/checks/plan-header.mjs`), and every entry's `summary` holds an `## Acceptance criteria` heading on a line of its own (within the summary's cap, so the section is short). The issue's own acceptance criteria need no `test_plan` entry. Otherwise `split` stays optional, for an issue too big for one build.
 - **`blocked_by`** in a `split` entry names sibling entries by `title`: a child does not exist yet to be named by number. The sweep makes them native blocking edges ([split](split.md)).
 - **`qa`** is one short sentence on the QA the change needs, or `none` and why. The QA Stage reads it ([qa](qa.md#how-qa-is-declared)): `none` (alone, or followed by punctuation or a space and the reason) is the plan's half of "no manual QA needed", and the maintainers' path rule holds the other; any other sentence is carried into a held QA Report for a person.
 
@@ -99,7 +99,3 @@ The Orchestrate engine reads the planner's header prompt, `.github/agent-factory
 | The Callers                      | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`                            |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
-
-```
-
-```

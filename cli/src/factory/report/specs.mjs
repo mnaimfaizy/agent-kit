@@ -3,9 +3,10 @@
 // no Factory state and is no task. Pure: specs and a context in, counts out. A spec is entered at
 // the engine's first unedited `spec-entered` list, `split` list or plan Claim on it. A Spec plan
 // run is each of its plan Claims (a lost race aside). A spec closed has an entry and closed in the
-// window; `closed_by_factory` is those the engine's own `split-done` note closed.
+// window; `closed_by_factory` is those the engine's own `split-done` note closed. An issue is a
+// spec by the sweep's own predicates, so a task labelled mid-life or a held sub-issue is none.
 
-import { parseSpecEntered } from "../sweep/spec.mjs";
+import { isMarkedSpec, isSpecPlan, parseSpecEntered } from "../sweep/spec.mjs";
 import { hasNote, parseClaim } from "../sweep/markers.mjs";
 import { parseSplitComment } from "../sweep/split.mjs";
 
@@ -47,6 +48,9 @@ function specFacts(spec, ctx) {
 export function countSpecs(specs, ctx, { since, until }) {
   const out = { entered: 0, spec_plans: 0, closed: 0, closed_by_factory: 0 };
   for (const spec of specs) {
+    if (spec.parent !== undefined || !(isMarkedSpec(spec) || isSpecPlan(spec, ctx.isEngine))) {
+      continue;
+    }
     const facts = specFacts(spec, ctx);
     if (facts.enteredAt === null) continue;
     if (within(facts.enteredAt, since, until)) out.entered += 1;
