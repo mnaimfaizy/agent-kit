@@ -34,7 +34,7 @@ A round ended this way starts again on the same head. When the Attempts are used
 
 ## Limits and config
 
-- `limits.review_respond` of the factory config sets the Stage's `turns`, `minutes` and `tokens` ([limits](limits.md)); the Claim expires its `minutes` plus 15 minutes after it is written. Without a row it is 80 turns, 60 minutes and 2,000,000 tokens, the resolve Stage's.
+- `limits.review_respond` of the factory config sets the Stage's `turns`, `minutes` and `tokens` ([limits](limits.md)); the Claim expires its `minutes` plus 15 minutes after it is written. Without a row it is 80 turns, 60 minutes and 2,000,000 tokens, the same numbers as the resolve Stage's default.
 - `review_respond.findings` is `blocking` (the default) or `all` (the Nits too). The `factory-review-respond` Caller reads it from the default branch's config when the round starts. The sweep reads it too, so that a value that is neither says why in its log and the round takes `blocking`; a missing key is `blocking`.
 
 ## Where it lives

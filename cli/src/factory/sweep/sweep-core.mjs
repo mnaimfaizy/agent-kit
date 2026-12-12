@@ -2136,6 +2136,9 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         const response = reviewResponseNotes(issue.comments, isEngine).some(
           (n) => n.next === pull.head,
         );
+        // A review check still on its way (a person re-ran it) is on this same head: the head
+        // has not moved, so the round is left to end on its own.
+        if (!response && ["pending", "error"].includes(failure?.state)) continue;
         for (const claim of roundClaims) {
           actions.push(
             ...(response
