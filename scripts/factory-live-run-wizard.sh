@@ -952,7 +952,6 @@ run_write "queue a low task on $ORCH_REPO" \
   --title "Add a CONTRIBUTING line to the README" \
   --body $'Add one line to the README saying how to contribute.\n\n## Acceptance criteria\n\n- [ ] README.md has the line' \
   --label ready-for-agent --label risk:low --label factory:queued
-warn "On the Orchestrate engine this task's QA Stage ends 'error': the engine has no declare step yet (docs/factory/engine.md), so qa-check finds no report. That is expected here; on the Workflow repository (stages 2-9) it is a real failure."
 
 # ── Stage 13 ───────────────────────────────────────────────────────────────
 stage "Fake-only part 1: the S3 raw-folder Sink"
