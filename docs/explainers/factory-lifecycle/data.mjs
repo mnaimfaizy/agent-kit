@@ -180,7 +180,7 @@ export const DATA = {
             note:
               "Without ready-for-agent, the sweep comments why and moves queued → needs-decision instead (" +
               SC +
-              ":2571-2587).",
+              ":2578-2594).",
           },
         },
         {
@@ -209,7 +209,7 @@ export const DATA = {
           msg: "Claim plan#1",
           caption: "Sweep writes a Claim comment: Stage plan, Attempt 1, expiry.",
           delta: [{ zone: "issue", key: "claim", value: "plan#1 live" }],
-          refs: [SC + ":2970-2973"],
+          refs: [SC + ":2977-2980"],
           detail: {
             shape:
               'const attempt = failed + 1;\nconst claim = newClaim("plan", issue.number, attempt);\n{ type: "claim", issue, claim, body: renderClaimComment(claim) }',
@@ -229,7 +229,7 @@ export const DATA = {
           msg: "set-state planning",
           caption: "State label swapped: queued → planning.",
           delta: [{ zone: "issue", key: "state", value: "factory:planning" }],
-          refs: [SC + ":2974"],
+          refs: [SC + ":2981"],
           detail: { shape: '{ type: "set-state", issue, from: "queued", to: "planning" }' },
         },
         {
@@ -243,7 +243,7 @@ export const DATA = {
             { zone: "stage", key: "stage", value: "plan · Attempt 1" },
             { zone: "dispatcher", key: "slots", value: "1 of 3" },
           ],
-          refs: [SC + ":2829-2836", ST + ":23-30"],
+          refs: [SC + ":2836-2843", ST + ":23-30"],
           detail: {
             shape: '{ type: "start-stage", issue, stage: "plan", attempt, claim: claim.claim }',
             note:
@@ -359,7 +359,7 @@ export const DATA = {
               SC +
               ":792-793). An empty answer sends it back to needs-decision (" +
               SC +
-              ":2606-2626).",
+              ":2613-2633).",
           },
         },
         {
@@ -373,7 +373,7 @@ export const DATA = {
             { zone: "issue", key: "state", value: "factory:planned" },
             { zone: "issue", key: "claim", value: "none live" },
           ],
-          refs: [SC + ":2759-2765"],
+          refs: [SC + ":2766-2772"],
           detail: {
             shape:
               '{ type: "set-state", issue, from: "queued", to: "planned", reason: "plan-approved" }',
@@ -508,7 +508,7 @@ export const DATA = {
               SC +
               ":1925-1926, " +
               SC +
-              ":2215).",
+              ":2222).",
           },
         },
       ],
@@ -609,7 +609,7 @@ export const DATA = {
           msg: "start qa + security",
           caption: "QA and security Stages start, each under its own Claim.",
           delta: [{ zone: "stage", key: "stage", value: "qa + security" }],
-          refs: [SC + ":200", SC + ":1122", SC + ":2468-2484", ST + ":62"],
+          refs: [SC + ":200", SC + ":1122", SC + ":2475-2491", ST + ":62"],
           detail: {
             shape:
               '/** The Stages that run from `checking`, each under its own Claim. */\nconst CHECK_STAGES = ["qa", "security"];',
@@ -657,14 +657,14 @@ export const DATA = {
             { zone: "stage", key: "stage", value: "none" },
             { zone: "dispatcher", key: "slots", value: "0 of 3" },
           ],
-          refs: [SC + ":2370-2382"],
+          refs: [SC + ":2377-2389"],
           detail: {
             shape:
               'if (qa?.state === "success" && securityPassed(security))\n  closeStageClaims(), { type: "set-state", issue, from: "checking", to: "ready-to-merge", reason: "checks-passed" }',
             note:
               "Either check failing: back to building, new build Attempt (" +
               SC +
-              ":2551-2575). ready-to-merge holds no slot (" +
+              ":2558-2582). ready-to-merge holds no slot (" +
               ST +
               ":22-28).",
           },
@@ -1055,7 +1055,7 @@ export const DATA = {
       title: "Entry label",
       shape:
         "ready-for-agent: the one label the sweep reads besides the Factory labels\nqueued without it → comment, needs-decision",
-      refs: [ST + ":47", SC + ":2749-2765"],
+      refs: [ST + ":47", SC + ":2756-2772"],
     },
     "issue:claim": {
       title: "Claim comment",

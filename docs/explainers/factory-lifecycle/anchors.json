@@ -488,7 +488,7 @@
       "start": "export async function writeRecord({ sink, path, text, fetch = globalThis.fetch }) {",
       "end": "}"
     },
-    "cli/src/factory/report/build.mjs:13": {
+    "cli/src/factory/report/build.mjs:14": {
       "file": "cli/src/factory/report/build.mjs",
       "start": "export const REPORT_SCHEMA = \"factory-report/1\";"
     },
@@ -996,86 +996,72 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2215": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:2370-2382": {
+    "cli/src/factory/sweep/sweep-core.mjs:2377-2389": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failedStages.length === 0) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2407-2416": {
+    "cli/src/factory/sweep/sweep-core.mjs:2414-2423": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const liveStage = unexpired.filter((c) => c.stage === stage && !replaced.has(c)).at(-1);",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2462-2465": {
+    "cli/src/factory/sweep/sweep-core.mjs:2469-2472": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (refused) {",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2468-2484": {
+    "cli/src/factory/sweep/sweep-core.mjs:2475-2491": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "for (const { stage, attempt } of starts) {",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2532-2547": {
+    "cli/src/factory/sweep/sweep-core.mjs:2539-2554": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failedAttempts >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2551-2575": {
+    "cli/src/factory/sweep/sweep-core.mjs:2558-2582": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!admit(issue, respondsInChecking ? REVIEW_RESPOND_STAGE : \"build\", { keepHeld: true })) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2571-2587": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "issue: issue.number,",
-      "end": "\"In factory:resolving with no open pull request on the build Attempt's branch: left alone.\","
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:2606-2626": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "to,",
-      "end": ");"
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:2612-2623": {
+    "cli/src/factory/sweep/sweep-core.mjs:2619-2630": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The publish job asked a person instead of pushing: the choice is theirs, no Attempt.",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2749-2765": {
+    "cli/src/factory/sweep/sweep-core.mjs:2756-2772": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!noted) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2759-2765": {
+    "cli/src/factory/sweep/sweep-core.mjs:2766-2772": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2784-2804": {
+    "cli/src/factory/sweep/sweep-core.mjs:2791-2811": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (answered.status === \"empty\") {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2829-2836": {
+    "cli/src/factory/sweep/sweep-core.mjs:2836-2843": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "running += 1;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2929-2939": {
+    "cli/src/factory/sweep/sweep-core.mjs:2936-2946": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failed >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2970-2973": {
+    "cli/src/factory/sweep/sweep-core.mjs:2977-2980": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const attempt = failed + 1;",
       "end": "actions.push({ type: \"claim\", issue: issue.number, claim, body: renderClaimComment(claim) });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2974": {
+    "cli/src/factory/sweep/sweep-core.mjs:2981": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({ type: \"set-state\", issue: issue.number, from: \"queued\", to: \"planning\" });"
     },
@@ -1138,15 +1124,15 @@
       "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
       "start": "The Factory's v1 metrics are merge rate, first-pass success, lead time, escalation rate, revert rate and tokens per merged PR. All six come only from the tracker: label events, lock and release comments, Stage checks, pull requests and the merge gate's comments. One command reads them with the user's own `gh` and prints them: `agent-kit factory report [--since 30d] [--json] [--gate]`. The gate's shadow-to-on bar, the former `gate-report`, is one section of it. Stage Run Records in the Sink are kept for drill-down only. The past-runs dashboard still never reads the tracker, and it shows Stage records as runs grouped under their task, with no metric tiles."
     },
-    "examples/factory/factory-config.json:19": {
-      "file": "examples/factory/factory-config.json",
-      "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
-    },
     "examples/factory/factory-config.json:2": {
       "file": "examples/factory/factory-config.json",
       "start": "\"max_running\": 3,"
     },
     "examples/factory/factory-config.json:20": {
+      "file": "examples/factory/factory-config.json",
+      "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
+    },
+    "examples/factory/factory-config.json:21": {
       "file": "examples/factory/factory-config.json",
       "start": "\"merge\": { \"mode\": \"shadow\", \"auto_tiers\": [\"low\"], \"method\": \"squash\" }"
     },
@@ -1162,6 +1148,20 @@
       "file": "examples/factory/factory-dispatcher.yml",
       "start": "schedule:",
       "end": "- cron: \"*/15 * * * *\""
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2578-2594": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "issue: issue.number,",
+      "end": "\"In factory:resolving with no open pull request on the build Attempt's branch: left alone.\","
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2613-2633": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "to,",
+      "end": ");"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2222": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
     }
   }
 }

@@ -394,7 +394,7 @@ const back = table(
     [
       `↩ ${c("checking")} → ${c("building")}`,
       `${c("factory/qa")} or ${c("factory/security")} failed: a new build Attempt starts.`,
-      c(SC + ":2551-2575"),
+      c(SC + ":2558-2582"),
     ],
     [
       `↩ ${c("ready-to-merge")} → ${c("checking")}`,
@@ -419,17 +419,17 @@ const back = table(
     [
       `✋ ${c("resolving")} → ${c("needs-decision")}`,
       "The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.",
-      c(SC + ":2612-2623"),
+      c(SC + ":2619-2630"),
     ],
     [
       `✋ ${c("queued")} / ${c("reviewing")} / ${c("checking")} → ${c("needs-decision")}`,
       `${c("max_attempts")} failed Attempts.`,
-      `${c(SC + ":2929-2939")}, ${c(SC + ":1981-1995")}, ${c(SC + ":2532-2547")}`,
+      `${c(SC + ":2936-2946")}, ${c(SC + ":1981-1995")}, ${c(SC + ":2539-2554")}`,
     ],
     [
       `✋ ${c("queued")} → ${c("needs-decision")}`,
       `No ${c("ready-for-agent")}, or an empty answer to a Decision Request.`,
-      `${c(SC + ":2749-2765")}, ${c(SC + ":2784-2804")}`,
+      `${c(SC + ":2756-2772")}, ${c(SC + ":2791-2811")}`,
     ],
   ],
 );
@@ -503,14 +503,14 @@ const cfgTable = table(
       `${c("off")} ${m(ST + ":82; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c("shadow")} ${m(CFG + ":52")}`,
-      `${c("shadow")} ${m(EX + ":20")}`,
+      `${c("shadow")} ${m(EX + ":21")}`,
     ],
     [
       c("merge.auto_tiers"),
       `${c('["low"]')} ${m(ST + ":82; " + GC + ":36; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c('["low"]')} ${m(CFG + ":53")}`,
-      `${c('["low"]')} ${m(EX + ":20")}`,
+      `${c('["low"]')} ${m(EX + ":21")}`,
     ],
     [
       c("max_running"),
@@ -531,7 +531,7 @@ const cfgTable = table(
       m("not covered here"),
       m("not covered here"),
       `${c("8000000")} ${m(CFG + ":48")}`,
-      `${c("8000000")} ${m(EX + ":19")}`,
+      `${c("8000000")} ${m(EX + ":20")}`,
     ],
     [
       c("CLAIM_GRACE_MINUTES"),
@@ -615,7 +615,7 @@ ${back}`,
     "why won't it retry forever?",
     `          <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. ${refs(["GLOSSARY.md (Attempt)"])}</li>
-            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":2929-2939", SC + ":1981-1995", SC + ":2532-2547"])}</li>
+            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":2936-2946", SC + ":1981-1995", SC + ":2539-2554"])}</li>
             <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1444-1460"])}</li>
             <li>A person's answer starts the Attempt count again. ${refs([SC + ":789-791"])}</li>
             <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":1846-1858"])}</li>
@@ -693,7 +693,7 @@ ${holdList}
 ${refusalTable}
           <ul>
             <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1512-1528", RP + ":50-59", REL + ":179"])}</li>
-            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2047-2058", SC + ":2407-2416", SC + ":2462-2465"])}</li>
+            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2047-2058", SC + ":2414-2423", SC + ":2469-2472"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":65-66", RP + ":69-83", RP + ":104-131"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":81"])}</li>
             <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:202-214", REL + ":174-179"])}</li>
@@ -726,7 +726,7 @@ ${refusalTable}
             <li>2 → 3: the shadow bar on ${c("low")} and a ${c("low")} revert rate of 0; 3 → 4: the same on ${c("medium")}. ${refs([RO + ":115-128", RO + ":148-152"])}</li>
             <li>The shadow bar: at least 20 decisions on the tier over at least 14 days, each merged by a person unchanged, none reverted within 7 days; it is kept for ${c("low")} and ${c("medium")}. ${refs([GS + ":19-20", GS + ":73-86"])}</li>
             <li>A shadow decision is confirmed when a person merged the pull request at the head the gate judged; any divergence fails the bar. ${refs([GS + ":10-12", GS + ":80"])}</li>
-            <li>${c("factory report")} reads the tracker only, with a default window of ${c("30d")}; it reports metrics overall, by Risk tier and by merge path, and its output is ${c("factory-report/1")} with a ${c("rollout")} section. ${refs([RC + ":1-3", RC + ":17-24", RM + ":87-123", "cli/src/factory/report/build.mjs:13"])}</li>
+            <li>${c("factory report")} reads the tracker only, with a default window of ${c("30d")}; it reports metrics overall, by Risk tier and by merge path, and its output is ${c("factory-report/1")} with a ${c("rollout")} section. ${refs([RC + ":1-3", RC + ":17-24", RM + ":87-123", "cli/src/factory/report/build.mjs:14"])}</li>
             <li>The report never moves a phase. A person reads it and opens a pull request changing ${c(".github/factory/config.json")}, a Guarded path, so the gate never auto-merges it. ${refs([RO + ":135-153", GU + ":9-13"])}</li>
             <li>agent-kit's own config is Phase 0 or 1 (the Kill switch decides); a config on the code defaults matches no phase. ${refs([CFG + ":4", CFG + ":52", RO + ":16-36"])}</li>
           </ul>`,
