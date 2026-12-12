@@ -4,12 +4,16 @@ name: factory-review-respond
 # commit's local reusable.
 # The review-respond Stage's Caller, on the Workflow engine. The Dispatcher
 # starts it by workflow_dispatch with the issue, the Attempt and the Claim
-# nonce, and the nonce is in the run's name. It wraps the Review response reusable with `factory: true`, in three jobs:
+# nonce, and the nonce is in the run's name. It wraps the Review response reusable with `factory: true`, in four jobs:
 #
 #   target   finds the open pull request of the task's newest build Attempt, the
 #            plan's Allowed paths, and how many threads the round takes (the
 #            Blocking ones, or every one with `review_respond.findings: "all"`
-#            in the factory config), and refuses the round without the App;
+#            in the factory config), refuses the round without the App, and refuses a
+#            pull request that changes a protected path (the reusable's own check, run
+#            first, so the sweep can rebuild instead of waiting out the Claim);
+#   refuse   leaves that refusal on the task's issue for the round's Claim (it holds
+#            `issues: write` alone and runs no pull request code);
 #   respond  the reusable: the responder runs in a Launcher sandbox that holds no
 #            GitHub token, and a trusted publish job checks its bundle against
 #            the Allowed paths and hands bundle and result over. It pushes nothing;
@@ -59,6 +63,7 @@ jobs:
     outputs:
       pr_number: ${{ steps.target.outputs.pr_number }}
       refused: ${{ steps.gate.outputs.refused }}
+      extra_protected_paths: ${{ steps.extra.outputs.paths }}
       findings: ${{ steps.findings.outputs.findings }}
       allowed_paths: ${{ steps.plan.outputs.allowed_paths }}
     steps:
@@ -82,6 +87,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
         run: node .github/agent-factory/sweep.mjs review-target --issue "$ISSUE"
+      # The paths the Caller adds to the protected list, on one line, comma-separated. They are
+      # named here once: the gate check below, the reusable's `extra_protected_paths` and the
+      # settle job all read this output, because a list that differed would let the check pass a
+      # pull request the reusable then refuses.
+      - name: Name the extra protected paths
+        id: extra
+        env:
+          EXTRA: "skills"
+        run: echo "paths=$EXTRA" >> "$GITHUB_OUTPUT"
       # The responder's gate refuses a pull request that changes a protected path, and the
       # reusable cannot say so to this workflow. The same check runs here first, on the files
       # the pull request changes, so a refusal is known before a sandbox starts and the sweep
@@ -91,7 +105,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.target.outputs.pr_number }}
-          EXTRA_PROTECTED_PATHS: skills
+          EXTRA_PROTECTED_PATHS: ${{ steps.extra.outputs.paths }}
         run: |
           set -euo pipefail
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" | jq -j '.[] |
@@ -176,7 +190,7 @@ jobs:
       # The skill's source in this repository, not the default path through a symlink.
       skill_path: skills/address-pr-review/SKILL.md
       # Portable skills' sources: here .claude/skills is a link to them.
-      extra_protected_paths: skills
+      extra_protected_paths: ${{ needs.target.outputs.extra_protected_paths }}
       # The Launcher runs this Stage: claude-code, codex, gemini or antigravity.
       harness: ${{ vars.AGENT_KIT_HARNESS || 'claude-code' }}
       model: ${{ vars.AGENT_KIT_MODEL || '' }}
@@ -240,7 +254,7 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       FACTORY: "true"
       FACTORY_FINDINGS: ${{ needs.target.outputs.findings }}
-      EXTRA_PROTECTED_PATHS: skills
+      EXTRA_PROTECTED_PATHS: ${{ needs.target.outputs.extra_protected_paths }}
     steps:
       # Trusted code only, with the history the bundle sits on: its commits
       # arrive as objects and stay objects.
@@ -312,7 +326,7 @@ jobs:
           # The push alone.
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           ISSUE: ${{ inputs.issue }}
-          EXTRA_PROTECTED_PATHS: skills
+          EXTRA_PROTECTED_PATHS: ${{ needs.target.outputs.extra_protected_paths }}
         run: |
           set -euo pipefail
           IN="$RUNNER_TEMP/review-response-stage"
@@ -328,7 +342,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RESPONSE_FILE: ${{ runner.temp }}/review-response-stage/review-response.json
           ROUND: ${{ steps.push.outputs.round }}
-          EXTRA_PROTECTED_PATHS: skills
+          EXTRA_PROTECTED_PATHS: ${{ needs.target.outputs.extra_protected_paths }}
         run: |
           set -euo pipefail
           ROUND_NOTES="$(cat "$RUNNER_TEMP/round-notes.txt" 2>/dev/null || true)"

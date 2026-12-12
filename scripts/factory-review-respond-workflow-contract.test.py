@@ -114,7 +114,13 @@ def test_the_target_job_holds_reads_only_and_hands_over_the_plans_paths() -> Non
         target = doc["jobs"]["target"]
         assert "AGENT_KIT_FACTORY_ENABLED == 'true'" in target["if"]
         assert target["permissions"] == {"contents": "read", "issues": "read", "pull-requests": "read"}
-        assert set(target["outputs"]) == {"pr_number", "refused", "findings", "allowed_paths"}
+        assert set(target["outputs"]) == {
+            "pr_number",
+            "refused",
+            "extra_protected_paths",
+            "findings",
+            "allowed_paths",
+        }
         # No job of the Caller's but the reusable's holds a write.
         for name, job in doc["jobs"].items():
             if name in ("refuse", "respond", "settle"):
@@ -136,6 +142,11 @@ def test_a_pull_request_on_a_protected_path_is_refused_before_the_reusable_and_s
         assert "review-response.mjs check-protected" in gate["run"], path.name
         # The check reads the default branch's script, with the job token that only reads.
         assert gate["env"]["GH_TOKEN"] == "${{ github.token }}"
+        # One list of extra protected paths, read by the check, the reusable and the settle job.
+        listed = "${{ needs.target.outputs.extra_protected_paths }}"
+        assert gate["env"]["EXTRA_PROTECTED_PATHS"] == "${{ steps.extra.outputs.paths }}", path.name
+        assert doc["jobs"]["respond"]["with"]["extra_protected_paths"] == listed, path.name
+        assert doc["jobs"]["settle"]["env"]["EXTRA_PROTECTED_PATHS"] == listed, path.name
         refuse = doc["jobs"]["refuse"]
         assert refuse["needs"] == "target"
         assert refuse["if"] == "${{ needs.target.outputs.refused == 'true' }}"

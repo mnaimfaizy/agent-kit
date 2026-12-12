@@ -11879,7 +11879,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       failedOf("build") + failedOf("review") + failedOf(REVIEW_RESPOND_STAGE) + failedOf("resolve");
     const failedWork = () => failedRuns() + failedCheckHeads(issue, isEngine, afterRequest).size;
     // A task whose Caller was found missing is rebuilt from then on: nothing dispatches the Stage again.
-    const responds = canRespond && !hasCallerMissingNote(issue.comments, isEngine);
+    // Only a note after the latest Decision Request counts: an answer and a re-queue start the task afresh.
+    const callerMissing = hasCallerMissingNote(
+      (issue.comments ?? []).filter((c) => afterRequest({ commentId: c.id })),
+      isEngine,
+    );
+    const responds = canRespond && !callerMissing;
 
     // `max_attempts` failed Attempts: one Decision Request through the shared
     // renderer, posted once (a sweep that ended after the comment finds it
@@ -12823,7 +12828,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       const refused = newestRound
         ? reviewResponseRefusals(issue.comments, isEngine).has(newestRound.claim)
         : false;
-      if (refused || hasCallerMissingNote(issue.comments, isEngine)) {
+      if (refused || callerMissing) {
         rebuildInstead(refused ? "gate-refused" : "caller-missing", failure);
         continue;
       }
