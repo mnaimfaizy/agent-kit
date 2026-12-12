@@ -161,9 +161,25 @@ A round never commits to a protected path or to `.github/workflows/` either: nei
 
 The implementer's list differs from this one: see [Agent limits](plan-implement-review.md#agent-limits).
 
+## Factory mode
+
+The Factory answers a failed review in the task's own pull request: one **Response round** on the pull request of the task's newest build Attempt, pushed to the same Attempt branch. The Factory's `factory-review-respond` Caller ([the dogfood one](../.github/workflows/factory-review-respond.yml), [the example](../examples/factory/factory-review-respond.yml)) sets `factory: true` on this reusable. A run without it is the flow above, unchanged. The Dispatcher starts the Caller by `workflow_dispatch` with `issue`, `attempt` and `claim`, and names the run `factory-review-respond #<issue> attempt <n> claim=<nonce>`. The sweep does not start it yet.
+
+What differs in a Factory round:
+
+- **The Work list** holds the Blocking threads only. `factory_findings: all` adds the Nits; the Caller sets it from `review_respond.findings` in `.github/factory/config.json`, and a missing file or any other value is `blocking`. A thread's severity is the kit's own mark on its first comment (a thread with none is a Nit when it starts `nit:`), and the reviewer's own severity replies change it.
+- **Maintainer guidance** is a reply by a person with write access on the repository (`admin`, `maintain` or `write`, asked of GitHub for each person who replied), not by an `allowlist_actors` login. A reply from anyone else is dropped, whatever the Allowlist says; a lookup that fails counts as no write access.
+- **The start** is by dispatch alone, from the Factory's own Dispatcher. The label, `response_mode` and auto mode's two rounds do not apply: the Factory counts each round as an Attempt.
+- **The paths.** The round's commits must stay inside the plan's Allowed paths, the same check the build's diff passes, on top of the protected paths and the workflow-file rule. The Caller hands the plan's Allowed paths over from its own trusted job (`allowed_paths`). The reusable's publish job checks the bundle before anything else, and the Caller's `settle` job checks it again before any token is minted: one path outside, and nothing is minted, pushed or posted, and the run says so on the pull request. The check is `.github/agent-runtime/allowed-paths.mjs`, a copy of the Factory's, held equal over the same fixtures by `scripts/review-response-allowed-paths.test.mjs`.
+- **Who pushes.** Not the reusable: in Factory mode it checks the bundle and the result and hands them over (`round_ready`, `head_ref`, `head_sha`, and the `agent-kit-review-response-stage` artifact), and its permissions and jobs are the same as for every Caller. The Caller's `settle` job, which holds `issues: write` and reads the App's key from the `factory-publish` environment, does the rest: the head note, the push, then the replies, Verdicts and the summary.
+- **The head note.** Before the push, `settle` writes `<!-- factory:review-response v=1 head=<old> next=<new> -->` on the task's issue with the job token, so it is the engine's own (`github-actions[bot]`). The sweep knows a round's new head from the note alone, so a note that cannot be written (three tries) means no push, and a note whose push then fails counts for nothing.
+- **The push** is the Factory App's token (`contents: write`), never forced, so CI and every Stage start on the new head. The App is required: the Caller's `target` job refuses the round without `AGENT_KIT_APP_ID`, and `settle` without the key, both naming the fix (`agent-kit factory setup` does it). The replies, Verdicts and the summary stay on the job token.
+
+The Factory's pull request is the Factory's own: a round that finds the branch moved since it started pushes nothing and says so in the summary.
+
 ## Steer a finding
 
-Reply on the finding's thread. On the next round, a reply by a login in the Caller's `allowlist_actors` reaches the agent as **Maintainer guidance** for that finding only: "use the second option", "this is intended, decline it", "fix it in the helper instead". Replies by anyone else are dropped before the agent sees them, whatever they say: anyone can reply on a public pull request. With an empty `allowlist_actors`, no reply is guidance. The reviewer's own follow-up replies on its threads reach the agent as part of the Finding.
+Reply on the finding's thread. On the next round, a reply by a login in the Caller's `allowlist_actors` reaches the agent as **Maintainer guidance** for that finding only (in [Factory mode](#factory-mode) it is a reply by anyone with write access instead, and `allowlist_actors` is not read): "use the second option", "this is intended, decline it", "fix it in the helper instead". Replies by anyone else are dropped before the agent sees them, whatever they say: anyone can reply on a public pull request. With an empty `allowlist_actors`, no reply is guidance. The reviewer's own follow-up replies on its threads reach the agent as part of the Finding.
 
 Then apply `agent:address-review` again (in auto mode, the next review that leaves findings hands off on its own).
 
@@ -171,7 +187,7 @@ The flow keeps no state of its own. GitHub's thread state is the memory:
 
 - A **resolved** thread drops out.
 - Every reply a round posts ends with a verdict marker (`<!-- address-pr-review verdict=fixed -->`). A thread whose last trusted comment (the reviewer's, an Allowlist maintainer's, or the round's own) carries one is **answered**: it stays off the Work list until the reviewer or a maintainer replies again.
-- On the next review, the kit's reviewer reads each open thread's Verdict. It stays silent on one it accepts; on one it disputes, it replies (without a marker), which puts the thread back on the Work list.
+- On the next review, the kit's reviewer reads each open thread's Verdict. It stays silent on one it accepts; on one it disputes, it replies (without a marker), which puts the thread back on the Work list. In [Factory mode](#factory-mode) a declined Blocking thread is the exception: it keeps holding the review until a person with write access replies or resolves it ([held declined threads](factory/review.md#held-declined-threads)).
 - A finding that an earlier round reported `fixed` and is still open **persists**: the reviewer or a maintainer did not accept the fix. In CI it is declined with that note and never tried a second time; run by a person, it goes to the batched question.
 - In CI nobody can answer the batched question, so a finding that would go into it is **declined**, with the question and the agent's recommendation in its reply. Your reply on that thread is the answer, next round.
 

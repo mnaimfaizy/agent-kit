@@ -1,0 +1,301 @@
+name: factory-review-respond
+
+# Dogfood: the same Caller as examples/factory/factory-review-respond.yml, on this
+# commit's local reusable.
+# The review-respond Stage's Caller, on the Workflow engine. The Dispatcher
+# starts it by workflow_dispatch with the issue, the Attempt and the Claim
+# nonce, and the nonce is in the run's name. It wraps the Review response reusable with `factory: true`, in three jobs:
+#
+#   target   finds the open pull request of the task's newest build Attempt, the
+#            plan's Allowed paths, and how many threads the round takes (the
+#            Blocking ones, or every one with `review_respond.findings: "all"`
+#            in the factory config), and refuses the round without the App;
+#   respond  the reusable: the responder runs in a Launcher sandbox that holds no
+#            GitHub token, and a trusted publish job checks its bundle against
+#            the Allowed paths and hands bundle and result over. It pushes nothing;
+#   settle   no agent runs in it: it checks the bundle again, leaves the head note
+#            on the task's issue with the job token, pushes to the pull request's
+#            branch with the Factory's GitHub App (never forced), so CI and every
+#            Stage run on the new head, and only then posts the replies, Verdicts
+#            and the summary.
+#
+# It needs the Factory App as factory-build does: the AGENT_KIT_APP_ID variable
+# and the AGENT_KIT_APP_PRIVATE_KEY secret of the `factory-publish` environment.
+# The reusable shares the pull request's concurrency group with the review, so a
+# review and a round never run on one pull request at once. See
+# docs/review-response.md.
+run-name: "factory-review-respond #${{ inputs.issue }} attempt ${{ inputs.attempt }} claim=${{ inputs.claim }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "The issue number."
+        required: true
+        type: string
+      attempt:
+        description: "The Attempt number."
+        required: true
+        type: string
+      claim:
+        description: "The Claim nonce the Dispatcher wrote."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    # The Kill switch: nothing runs unless the Factory is on.
+    if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The plan comment, which holds the Allowed paths.
+      issues: read
+      pull-requests: read
+    outputs:
+      pr_number: ${{ steps.target.outputs.pr_number }}
+      findings: ${{ steps.findings.outputs.findings }}
+      allowed_paths: ${{ steps.plan.outputs.allowed_paths }}
+    steps:
+      # The bundle always comes from the default branch's tip.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check the Factory's App is set up
+        env:
+          # Whether the variable is set; the key is read by the `settle` job.
+          HAS_APP_ID: ${{ vars.AGENT_KIT_APP_ID != '' }}
+        run: |
+          if [ "$HAS_APP_ID" != true ]; then
+            echo "::error title=GitHub App missing::The round is refused: the Factory's GitHub App is not set up, so the round cannot push: set the AGENT_KIT_APP_ID variable and the AGENT_KIT_APP_PRIVATE_KEY secret of the factory-publish environment (agent-kit factory setup does). No responder runs."
+            exit 1
+          fi
+      - name: Find the pull request to answer
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: node .github/agent-factory/sweep.mjs review-target --issue "$ISSUE"
+      - name: Read the plan's Allowed paths
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          set -euo pipefail
+          node .github/agent-factory/sweep.mjs build-plan --issue "$ISSUE" \
+            --plan-out "$RUNNER_TEMP/verified-plan.md" --paths-out "$RUNNER_TEMP/allowed-paths.txt"
+          delimiter="ALLOWED_PATHS_$(openssl rand -hex 16)"
+          {
+            echo "allowed_paths<<$delimiter"
+            cat "$RUNNER_TEMP/allowed-paths.txt"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+      # `review_respond.findings` of the factory config on the default branch: `all`
+      # adds the Nits, and a missing file or any other value is `blocking`.
+      - name: Read how many threads the round takes
+        id: findings
+        run: |
+          set -euo pipefail
+          findings=blocking
+          if [ -f .github/factory/config.json ] \
+            && [ "$(jq -r '.review_respond.findings // empty' .github/factory/config.json)" = all ]; then
+            findings=all
+          fi
+          echo "findings=$findings" >> "$GITHUB_OUTPUT"
+
+  respond:
+    needs: target
+    # What the reusable's jobs request, and GitHub refuses the run if the Caller
+    # grants less. Only its publish job holds the writes.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      packages: read
+    uses: ./.github/workflows/agent-review-response-reusable.yml
+    with:
+      kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
+      factory: true
+      factory_findings: ${{ needs.target.outputs.findings }}
+      allowed_paths: ${{ needs.target.outputs.allowed_paths }}
+      # The Dispatcher moves the Factory state; there is no trigger label to consume.
+      trigger_label: ""
+      pr_number: ${{ needs.target.outputs.pr_number }}
+      # The skill's source in this repository, not the default path through a symlink.
+      skill_path: skills/address-pr-review/SKILL.md
+      # Portable skills' sources: here .claude/skills is a link to them.
+      extra_protected_paths: skills
+      # The Launcher runs this Stage: claude-code, codex, gemini or antigravity.
+      harness: ${{ vars.AGENT_KIT_HARNESS || 'claude-code' }}
+      model: ${{ vars.AGENT_KIT_MODEL || '' }}
+      effort: ${{ vars.AGENT_KIT_EFFORT || '' }}
+      # In the sandbox, on the kit's image: uv fetches the Python .python-version
+      # names from GitHub's releases. Setup runs in a container of its own: the
+      # workspace's .venv/ and node_modules/ cross to the agent's, and so does the
+      # Python uv put in setup_paths, which .venv/ links to.
+      setup_registries: |
+        pypi.org
+        files.pythonhosted.org
+        registry.npmjs.org
+        github.com
+        release-assets.githubusercontent.com
+      setup_paths: |
+        /root/.local/share/uv/python
+      setup_commands: |
+        command -v uv >/dev/null || pip install uv==0.11.23
+        uv sync --locked
+        npm ci
+      # Lint and format only: CI is the Factory's check of the pushed head.
+      verify_commands: |
+        set -e
+        .venv/bin/ruff check .
+        .venv/bin/ruff format --check .
+        npx prettier --check --log-level warn .
+      format_commands: |
+        set -e
+        .venv/bin/ruff format .
+        npx prettier --write --log-level warn .
+    secrets:
+      claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+      gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+
+  # The round's note, push and replies (docs/review-response.md). The reusable
+  # checks the bundle and the result and hands them over, and this job alone
+  # pushes: it leaves the head note on the task's issue with the job token (the
+  # engine's identity), then pushes with the Factory App's token, never forced,
+  # so CI and every Stage start on the new head. Only then does it post the
+  # replies, Verdicts and the summary. The App's key is read here, in the job
+  # that names the environment. No agent runs in it.
+  settle:
+    needs: [target, respond]
+    if: ${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' && needs.respond.outputs.round_ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: factory-publish
+    permissions:
+      # Resolving a review thread, which GitHub refuses without contents: write.
+      contents: write
+      # The head note on the task's issue.
+      issues: write
+      # The replies and the summary.
+      pull-requests: write
+    env:
+      PR: ${{ needs.target.outputs.pr_number }}
+      START_HEAD: ${{ needs.respond.outputs.head_sha }}
+      HEAD_REF: ${{ needs.respond.outputs.head_ref }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FACTORY: "true"
+      FACTORY_FINDINGS: ${{ needs.target.outputs.findings }}
+      EXTRA_PROTECTED_PATHS: skills
+    steps:
+      # Trusted code only, with the history the bundle sits on: its commits
+      # arrive as objects and stay objects.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the Stage result and the bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-review-response-stage
+          path: ${{ runner.temp }}/review-response-stage
+      - name: Look at what the round handed over
+        id: have
+        run: test -f "$RUNNER_TEMP/review-response-stage/branch.bundle" && echo "bundle=true" >> "$GITHUB_OUTPUT" || true
+      # Before any token exists: the bundle against the plan's Allowed paths and
+      # the paths no round may touch.
+      - name: Check the round against the plan's Allowed paths
+        id: fcheck
+        if: steps.have.outputs.bundle == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWED_PATHS: ${{ needs.target.outputs.allowed_paths }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$ALLOWED_PATHS" > "$RUNNER_TEMP/allowed-paths.txt"
+          node .github/agent-runtime/review-response-publish.mjs check \
+            --bundle "$RUNNER_TEMP/review-response-stage/branch.bundle" \
+            --start "$START_HEAD" --head-ref "$HEAD_REF" \
+            --allowed-paths "$RUNNER_TEMP/allowed-paths.txt"
+      - name: Check the App key is present
+        id: fkey
+        if: steps.have.outputs.bundle == 'true'
+        env:
+          # Whether the secret was passed, never its value.
+          HAS_APP_KEY: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_APP_KEY" != true ]; then
+            echo "::error title=GitHub App missing::The round is refused: the Factory's GitHub App is not set up, so the round cannot push: set the AGENT_KIT_APP_ID variable and the AGENT_KIT_APP_PRIVATE_KEY secret of the factory-publish environment (agent-kit factory setup does)."
+            exit 1
+          fi
+      # This repository alone, Contents write alone (so never a workflow file),
+      # revoked when the job ends.
+      - name: Mint the GitHub App token
+        id: app-token
+        if: steps.have.outputs.bundle == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENT_KIT_APP_ID }}
+          private-key: ${{ secrets.AGENT_KIT_APP_PRIVATE_KEY }}
+          permission-contents: write
+      # The Work list the result is checked against, rebuilt from GitHub.
+      - name: Rebuild the Work list from the open threads
+        id: worklist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/review-response-trusted"
+          node .github/agent-review-response/review-response.mjs extract --pr "$PR" \
+            --with-reviewer-threads true \
+            --out "$RUNNER_TEMP/review-response-trusted/work-list.json"
+      - name: Leave the head note and push the round's commits
+        id: push
+        env:
+          # The note on the issue and every read: the job token.
+          GH_TOKEN: ${{ github.token }}
+          # The push alone.
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE: ${{ inputs.issue }}
+          EXTRA_PROTECTED_PATHS: skills
+        run: |
+          set -euo pipefail
+          IN="$RUNNER_TEMP/review-response-stage"
+          : > "$RUNNER_TEMP/round-notes.txt"
+          ARGS=(--result "$IN/review-response.json" --work-list "$RUNNER_TEMP/review-response-trusted/work-list.json"
+            --start "$START_HEAD" --head-ref "$HEAD_REF"
+            --out "$RUNNER_TEMP/round.json" --notes "$RUNNER_TEMP/round-notes.txt"
+            --factory true --issue "$ISSUE" --allowed-paths "$RUNNER_TEMP/allowed-paths.txt")
+          if [ -f "$IN/branch.bundle" ]; then ARGS+=(--bundle "$IN/branch.bundle"); fi
+          node .github/agent-runtime/review-response-publish.mjs push "${ARGS[@]}"
+      - name: Reply on findings and resolve the fixed ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESPONSE_FILE: ${{ runner.temp }}/review-response-stage/review-response.json
+          ROUND: ${{ steps.push.outputs.round }}
+          EXTRA_PROTECTED_PATHS: skills
+        run: |
+          set -euo pipefail
+          ROUND_NOTES="$(cat "$RUNNER_TEMP/round-notes.txt" 2>/dev/null || true)"
+          export ROUND_NOTES
+          ARGS=(--pr "$PR" --start-head "$START_HEAD" --run-url "$RUN_URL")
+          if [ -n "$ROUND" ]; then ARGS+=(--round "$ROUND"); fi
+          node .github/agent-review-response/review-response.mjs publish "${ARGS[@]}"
+      # A round refused or not pushed says so on the pull request. A failed reply
+      # step does not: by then the push and its note are done.
+      - name: Say the round was not published
+        if: ${{ always() && (steps.fcheck.outcome == 'failure' || steps.fkey.outcome == 'failure' || steps.app-token.outcome == 'failure' || steps.worklist.outcome == 'failure' || steps.push.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "Review response failed: nothing was pushed or posted, because the round's bundle or result failed its checks, the Factory's GitHub App could not be used, or the head note could not be written. [Run]($RUN_URL)"

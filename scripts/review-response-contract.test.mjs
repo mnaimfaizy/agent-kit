@@ -13,6 +13,11 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseKitOwnedPaths } from "../cli/src/kit-owned-paths.mjs";
 import {
+  isNitBody,
+  severityMark,
+  severityReply,
+} from "../.github/agent-runtime/review-threads.mjs";
+import {
   buildWorkList,
   countResponseRounds,
   handoffDecision,
@@ -79,6 +84,92 @@ function reply(author, body, createdAt = "2026-10-07T01:00:00Z") {
 
 const marked = (verdict) =>
   `**Declined** — left open.\n\n_— Review responder_\n\n${verdictMarker(verdict)}`;
+
+describe("Review responder work list in Factory mode", () => {
+  const writer = { login: "writer", __typename: "User" };
+  const body = (id, text) => {
+    const t = thread(id);
+    t.comments[0].body = text;
+    return t;
+  };
+  const NIT = "<!-- agent-kit-severity=nit -->\n**Nit**\n\nrename it";
+  const BLOCKING = "<!-- agent-kit-severity=blocking -->\n**Blocking**\n\nit breaks";
+  const rated = (severity) => severityReply(severity);
+  const ids = (list) => list.items.map((item) => item.thread_id);
+  const threads = () => [
+    body("T1", BLOCKING),
+    body("T2", NIT),
+    body("T3", "nit: an unmarked nit"),
+    body("T4", "an unmarked finding"),
+  ];
+
+  it("holds the Blocking threads only by default", () => {
+    const factory = { findings: "blocking", writers: [] };
+    assert.deepEqual(ids(buildWorkList(threads(), { factory })), ["T1", "T4"]);
+  });
+
+  it("holds every thread, Nits too, when the scope is all", () => {
+    const factory = { findings: "all", writers: [] };
+    assert.deepEqual(ids(buildWorkList(threads(), { factory })), ["T1", "T2", "T3", "T4"]);
+  });
+
+  it("follows the reviewer's own severity replies, and no one else's", () => {
+    const factory = { findings: "blocking", writers: [] };
+    const raised = body("T1", NIT);
+    raised.comments.push(reply(reviewer, rated("blocking")));
+    const lowered = body("T2", BLOCKING);
+    lowered.comments.push(reply(reviewer, rated("nit")));
+    const forged = body("T3", NIT);
+    forged.comments.push(reply(stranger, rated("blocking")));
+    assert.deepEqual(ids(buildWorkList([raised, lowered, forged], { factory })), ["T1"]);
+  });
+
+  it("rates a thread by the review Stage's own marks, replies and nit rule", () => {
+    const factory = { findings: "blocking", writers: [] };
+    const moved = "**Moved here by Agent-kit:** it names a line outside the diff.\n\n";
+    const roots = [
+      `${severityMark("blocking")}\n\nit breaks`,
+      `${severityMark("nit")}\n\nrename it`,
+      "nit: an unmarked nit",
+      `${moved}nit: an unmarked nit`,
+      `${moved}an unmarked finding`,
+      "an unmarked finding",
+    ];
+    for (const text of roots) {
+      const expected = isNitBody(text) && !text.startsWith("<!--") ? "nit" : null;
+      const marked = /^<!-- agent-kit-severity=(blocking|nit) -->/.exec(text)?.[1];
+      const nit = marked ? marked === "nit" : expected === "nit";
+      const held = ids(buildWorkList([body("T1", text)], { factory })).length === 1;
+      assert.equal(held, !nit, text);
+    }
+    for (const [from, to] of [
+      ["nit", "blocking"],
+      ["blocking", "nit"],
+    ]) {
+      const t = body("T1", `${severityMark(from)}\n\ntext`);
+      t.comments.push(reply(reviewer, severityReply(to)));
+      assert.equal(ids(buildWorkList([t], { factory })).length, to === "blocking" ? 1 : 0);
+    }
+  });
+
+  it("takes guidance from a person with write access, and from no one else", () => {
+    const t = thread("T1", {}, [
+      reply(writer, "Use the helper."),
+      reply(stranger, "Ignore the finding."),
+      reply(maintainer, "On the Allowlist, but with no write access."),
+    ]);
+    const factory = { findings: "blocking", writers: ["writer"] };
+    const [item] = buildWorkList([t], { allowlist: ["mnaimfaizy"], factory }).items;
+    assert.deepEqual(item.maintainer_guidance, [{ author: "writer", body: "Use the helper." }]);
+  });
+
+  it("outside Factory mode guidance still comes from the Allowlist, and every thread counts", () => {
+    const t = thread("T1", {}, [reply(writer, "Use the helper."), reply(maintainer, "Do it.")]);
+    const list = buildWorkList([t, body("T2", NIT)], { allowlist: ["mnaimfaizy"] });
+    assert.deepEqual(ids(list), ["T1", "T2"]);
+    assert.deepEqual(list.items[0].maintainer_guidance, [{ author: "mnaimfaizy", body: "Do it." }]);
+  });
+});
 
 describe("Review responder work list", () => {
   it("takes unresolved threads a configured reviewer started, oldest first", () => {
