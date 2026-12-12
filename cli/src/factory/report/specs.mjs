@@ -1,10 +1,6 @@
-// What `factory report` counts of specs, from the tracker's evidence alone and never the Sink:
-// the issues carrying `factory:spec`, read apart from the terminal tasks, since a spec parent holds
-// no Factory state and is no task. Pure: specs and a context in, counts out. A spec is entered at
-// the engine's first unedited `spec-entered` list, `split` list or plan Claim on it. A Spec plan
-// run is each of its plan Claims (a lost race aside). A spec closed has an entry and closed in the
-// window; `closed_by_factory` is those the engine's own `split-done` note closed. An issue is a
-// spec by the sweep's own predicates, so a task labelled mid-life or a held sub-issue is none.
+// What `factory report` counts of specs (docs/factory/report.md#specs), from the tracker alone
+// and never the Sink. The specs are read apart from the terminal tasks, since a spec parent holds
+// no Factory state and is no task. Pure: specs and a context in, counts out.
 
 import { isMarkedSpec, isSpecPlan, parseSpecEntered } from "../sweep/spec.mjs";
 import { hasNote, parseClaim } from "../sweep/markers.mjs";
