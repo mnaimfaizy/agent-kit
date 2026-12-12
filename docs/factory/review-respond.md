@@ -65,7 +65,7 @@ Nothing is asked when the Attempts are used up first: that is the `attempts` req
 | **3, rebuild**                | The task is queued as before: the plan Stage runs again at Attempt 1, and the next build opens a new pull request, which closes this one as superseded ([build](build.md#a-rebuild-closes-the-pull-requests-it-replaced)).                                                                                                                             |
 | anything that names no option | One comment says so, and the task goes back to `factory:needs-decision`. Nothing starts.                                                                                                                                                                                                                                                               |
 
-A re-review or another round needs an open pull request on the newest Attempt's branch; without one the answer is a rebuild. Both wait while `max_running` or the Daily cap leaves no room, staying `factory:queued`.
+A re-review or another round needs an open pull request on the newest Attempt's branch; without one the answer is a rebuild, and so is "another round" on an engine that runs no review-respond Stage or whose Caller was found missing. An answer is used once: after any Claim is written following the request, a later re-queue is read as an ordinary one. Both wait while `max_running` or the Daily cap leaves no room, staying `factory:queued`.
 
 ## Known limits
 

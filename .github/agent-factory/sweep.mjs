@@ -12988,7 +12988,13 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
-      if (leftNoHead) {
+      // A request already posted for this round, whose move did not land, is waited on, not answered by another round.
+      const newestClaimId = Math.max(0, ...claims.map((c) => Number(c.commentId)));
+      if (
+        leftNoHead ||
+        (lastRequest?.kinds.includes("review-respond") &&
+          Number(lastRequest.commentId) > newestClaimId)
+      ) {
         actions.push(
           ...askAboutReview(pull, "no-head", 0),
           move("needs-decision", "round-no-head"),
@@ -13677,7 +13683,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       }
       // An answered `review-respond` request keeps the pull request unless it says rebuild: a new
       // review on the same head, or one more round. The answer starts the Attempts again.
-      if (answered.request?.kinds.includes("review-respond")) {
+      // Only while no Claim and no restart came after the request: the answer is used once.
+      if (
+        answered.request?.kinds.includes("review-respond") &&
+        Number(lastRequest.commentId) > restartFloor &&
+        since.length === 0
+      ) {
         const choice = reviewRespondChoice(answered);
         if (choice === null) {
           const marker = noteMarker("unclear-answer");
