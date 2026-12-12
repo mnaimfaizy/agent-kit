@@ -105,25 +105,26 @@ export function markedWithNoState(timeline, label) {
 }
 
 /**
- * When a task's own life ended on an issue now marked, in milliseconds, or -Infinity: the last
- * time a state came off that had come on while no mark was standing. A state that came on under a
- * mark made with no state is the spec's (a Spec plan's), and a re-add of the label moves nothing.
+ * When a task's own life ended on an issue now marked, in milliseconds, or -Infinity. A Spec
+ * plan's states come on under the mark and are the spec's, so a removal of one at its split must
+ * not hide the spec's evidence. A state whose coming on was cut from the read is taken as the
+ * spec's, since dropping a spec's evidence is the worse error; events of one second carry no order.
  */
 export function taskEndedAt(timeline, label) {
   if (!markEvent(timeline, label)) return Number.NEGATIVE_INFINITY;
   const events = [...(timeline ?? [])].sort(byTime);
   const own = new Map();
   let end = Number.NEGATIVE_INFINITY;
-  events.forEach((event, i) => {
-    if (stateOfLabel(event.label) === null) return;
+  for (const event of events) {
+    if (stateOfLabel(event.label) === null) continue;
     if (event.kind === "labeled") {
-      const before = events.slice(0, i);
-      const last = before.filter((e) => e.label === label).at(-1);
-      own.set(event.label, last?.kind === "labeled" && markedWithNoState(before, label));
-    } else if (own.get(event.label) !== true) {
+      const by = events.filter((e) => Date.parse(e.at) <= Date.parse(event.at));
+      const last = by.filter((e) => e.label === label).at(-1);
+      own.set(event.label, last?.kind === "labeled" && markedWithNoState(by, label));
+    } else if (own.get(event.label) === false) {
       end = Math.max(end, Date.parse(event.at));
     }
-  });
+  }
   return end;
 }
 
