@@ -579,6 +579,18 @@ _Avoid_: estimate, effort (Effort is a model setting), complexity
 The most tokens a Factory may spend in one repository in one UTC day, counting what finished runs spent and the full cap of every run still going; reaching it starts nothing new until midnight.
 _Avoid_: budget, spend cap, quota
 
+**Token split**:
+What one Factory Stage run spent, broken down by kind of token (input, cache write, cache read, output) and named by the model that answered; its kinds add up to the run's total, which is what the **Daily cap** counts.
+_Avoid_: usage breakdown, token mix
+
+**Estimated cost**:
+A money figure worked out from a run's **Token split** and a price list the maintainer keeps; shown for runs paid per token only, and never used to start or stop work, which only the **Daily cap** does.
+_Avoid_: cost, spend, bill
+
+**Price list**:
+The per-model, per-kind token prices Agent-kit ships with each release, each provider's entries dated by when they were last checked against the provider's own published prices; a Consumer may override single entries. It feeds only the **Estimated cost**.
+_Avoid_: pricing table, rate card
+
 **Rollout phase**:
 One step on a Consumer's supervised path from an installed Factory to one that auto-merges a Risk tier, each step entered by a person only once the measured bar of the step before it is met.
 _Avoid_: stage (a Stage is one agent run), level, autonomy level
