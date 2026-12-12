@@ -163,7 +163,7 @@ The implementer's list differs from this one: see [Agent limits](plan-implement-
 
 ## Factory mode
 
-The Factory answers a failed review in the task's own pull request: one **Response round** on the pull request of the task's newest build Attempt, pushed to the same Attempt branch. The Factory's `factory-review-respond` Caller ([the dogfood one](../.github/workflows/factory-review-respond.yml), [the example](../examples/factory/factory-review-respond.yml)) sets `factory: true` on this reusable. A run without it is the flow above, unchanged. The Dispatcher starts the Caller by `workflow_dispatch` with `issue`, `attempt` and `claim`, and names the run `factory-review-respond #<issue> attempt <n> claim=<nonce>`, so the engine can cancel it by the nonce. The sweep does not start it yet.
+The Factory answers a failed review in the task's own pull request: one **Response round** on the pull request of the task's newest build Attempt, pushed to the same Attempt branch. The Factory's `factory-review-respond` Caller ([the dogfood one](../.github/workflows/factory-review-respond.yml), [the example](../examples/factory/factory-review-respond.yml)) sets `factory: true` on this reusable. A run without it is the flow above, unchanged. The Dispatcher starts the Caller by `workflow_dispatch` with `issue`, `attempt` and `claim`, and names the run `factory-review-respond #<issue> attempt <n> claim=<nonce>`. The sweep does not start it yet.
 
 What differs in a Factory round:
 

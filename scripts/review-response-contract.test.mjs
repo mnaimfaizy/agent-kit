@@ -13,6 +13,11 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseKitOwnedPaths } from "../cli/src/kit-owned-paths.mjs";
 import {
+  isNitBody,
+  severityMark,
+  severityReply,
+} from "../.github/agent-runtime/review-threads.mjs";
+import {
   buildWorkList,
   countResponseRounds,
   handoffDecision,
@@ -89,10 +94,7 @@ describe("Review responder work list in Factory mode", () => {
   };
   const NIT = "<!-- agent-kit-severity=nit -->\n**Nit**\n\nrename it";
   const BLOCKING = "<!-- agent-kit-severity=blocking -->\n**Blocking**\n\nit breaks";
-  const rated = (severity) =>
-    severity === "nit"
-      ? "**The reviewer now rates this finding a Nit.**\n\n<!-- agent-kit-severity=nit -->"
-      : "**The reviewer now rates this finding Blocking.**\n\n<!-- agent-kit-severity=blocking -->";
+  const rated = (severity) => severityReply(severity);
   const ids = (list) => list.items.map((item) => item.thread_id);
   const threads = () => [
     body("T1", BLOCKING),
@@ -120,6 +122,34 @@ describe("Review responder work list in Factory mode", () => {
     const forged = body("T3", NIT);
     forged.comments.push(reply(stranger, rated("blocking")));
     assert.deepEqual(ids(buildWorkList([raised, lowered, forged], { factory })), ["T1"]);
+  });
+
+  it("rates a thread by the review Stage's own marks, replies and nit rule", () => {
+    const factory = { findings: "blocking", writers: [] };
+    const moved = "**Moved here by Agent-kit:** it names a line outside the diff.\n\n";
+    const roots = [
+      `${severityMark("blocking")}\n\nit breaks`,
+      `${severityMark("nit")}\n\nrename it`,
+      "nit: an unmarked nit",
+      `${moved}nit: an unmarked nit`,
+      `${moved}an unmarked finding`,
+      "an unmarked finding",
+    ];
+    for (const text of roots) {
+      const expected = isNitBody(text) && !text.startsWith("<!--") ? "nit" : null;
+      const marked = /^<!-- agent-kit-severity=(blocking|nit) -->/.exec(text)?.[1];
+      const nit = marked ? marked === "nit" : expected === "nit";
+      const held = ids(buildWorkList([body("T1", text)], { factory })).length === 1;
+      assert.equal(held, !nit, text);
+    }
+    for (const [from, to] of [
+      ["nit", "blocking"],
+      ["blocking", "nit"],
+    ]) {
+      const t = body("T1", `${severityMark(from)}\n\ntext`);
+      t.comments.push(reply(reviewer, severityReply(to)));
+      assert.equal(ids(buildWorkList([t], { factory })).length, to === "blocking" ? 1 : 0);
+    }
   });
 
   it("takes guidance from a person with write access, and from no one else", () => {

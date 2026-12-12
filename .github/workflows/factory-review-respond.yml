@@ -4,8 +4,7 @@ name: factory-review-respond
 # commit's local reusable.
 # The review-respond Stage's Caller, on the Workflow engine. The Dispatcher
 # starts it by workflow_dispatch with the issue, the Attempt and the Claim
-# nonce, and the nonce is in the run's name so `factory stop` finds the run to
-# cancel. It wraps the Review response reusable with `factory: true`, in three jobs:
+# nonce, and the nonce is in the run's name. It wraps the Review response reusable with `factory: true`, in three jobs:
 #
 #   target   finds the open pull request of the task's newest build Attempt, the
 #            plan's Allowed paths, and how many threads the round takes (the
