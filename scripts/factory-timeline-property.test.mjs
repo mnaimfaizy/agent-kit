@@ -35,10 +35,19 @@ function window(random, ties) {
 const CASES = Array.from({ length: 3000 }, (_, i) => window(rng(i + 1), true));
 const ORDERED = Array.from({ length: 3000 }, (_, i) => window(rng(i + 1), false));
 
-// A marked issue carries the label now, so the other windows are no spec's.
-const MARKED = ORDERED.filter(
-  (events) => events.filter((e) => e.label === SPEC).at(-1)?.kind === "labeled",
-);
+// A marked issue carries the label and holds no state now, so other windows are no spec's.
+const standing = (events, upTo = events.length) => {
+  const on = new Set();
+  for (const e of events.slice(0, upTo)) {
+    if (e.kind === "labeled") on.add(e.label);
+    else on.delete(e.label);
+  }
+  return on;
+};
+const MARKED = ORDERED.filter((events) => {
+  const on = standing(events);
+  return on.has(SPEC) && on.size === 1 && markedWithNoState(events, SPEC);
+});
 
 test("taskEndedAt never throws, on any window of label events", () => {
   for (const events of CASES) {
@@ -48,27 +57,22 @@ test("taskEndedAt never throws, on any window of label events", () => {
   }
 });
 
-// A read that opens on an add shows nothing of what was cut before it, and a state before that add
-// looks a former task's: only a cut that shows itself is compared, or one that loses no label event.
-// A cut leaving the last mark made with a state shows an ignored add, so it is left out too.
-const shows = (cut) => {
-  const first = cut.find((e) => e.label === SPEC);
-  return first === undefined || first.kind === "unlabeled";
-};
-
-test("cutting more history off the front never moves the task's end later", () => {
+test("a cut that shows itself changes the task's end in neither direction", () => {
   for (const events of MARKED) {
     const full = taskEndedAt(events, SPEC);
     for (let from = 1; from < events.length; from += 1) {
-      const keptSpec = events.slice(0, from).every((e) => e.label !== SPEC);
+      // A cut at a removal of the label, with no state on, shows every state add after it.
       if (
-        !(keptSpec || shows(events.slice(from))) ||
-        !markedWithNoState(events.slice(from), SPEC)
-      ) {
+        events[from].label !== SPEC ||
+        events[from].kind !== "unlabeled" ||
+        [...standing(events, from)].some((l) => l !== SPEC)
+      )
         continue;
-      }
+      if (!markedWithNoState(events.slice(from), SPEC)) continue;
+      // An end before the cut belonged to a state the cut took away, and the rest is the spec's.
+      const want = full >= Date.parse(events[from].at) ? full : Number.NEGATIVE_INFINITY;
       const cut = taskEndedAt(events.slice(from), SPEC);
-      assert.ok(cut <= full, `${from}: ${cut} > ${full} in ${JSON.stringify(events)}`);
+      assert.equal(cut, want, `${from}: ${cut} != ${want} in ${JSON.stringify(events)}`);
     }
   }
 });

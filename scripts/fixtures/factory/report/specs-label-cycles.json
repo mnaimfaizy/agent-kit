@@ -21,7 +21,8 @@
     "45": "a Spec plan whose state moved in the very second its label came off, the label put back, then split",
     "46": "a long-lived Spec plan whose read of 100 label events starts inside a put-back gap, after its first add",
     "47": "a long-lived Spec plan answered plan again after a put-back, its window cut after the first add, then split and re-marked",
-    "48": "a read that opens on a removal of the label: a state that came on after it, with the removal's own state unseen, is read as the spec's"
+    "48": "a read that opens on a removal of the label: a former task whose states came on with the label visibly off, withdrawn and re-marked, keeps no Claim of the task",
+    "49": "the same former task with its first add still in the read"
   },
   "expect": {
     "30": {
@@ -98,7 +99,11 @@
     },
     "48": {
       "entered": 1,
-      "spec_plans": 1
+      "spec_plans": 0
+    },
+    "49": {
+      "entered": 1,
+      "spec_plans": 0
     }
   },
   "read": {
@@ -1218,6 +1223,13 @@
             "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
             "createdAt": "2026-11-04T12:00:00Z",
             "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=70 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-11-07T00:00:00Z",
+            "editedAt": null
           }
         ],
         "events": [],
@@ -1233,21 +1245,104 @@
           },
           {
             "kind": "labeled",
-            "label": "factory:planning",
+            "label": "factory:queued",
             "actor": "maintainer",
             "at": "2026-11-04T00:00Z"
           },
           {
-            "kind": "labeled",
-            "label": "factory:spec",
+            "kind": "unlabeled",
+            "label": "factory:queued",
             "actor": "maintainer",
-            "at": "2026-11-05T00:00Z"
+            "at": "2026-11-04T06:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "maintainer",
+            "at": "2026-11-04T06:00Z"
           },
           {
             "kind": "unlabeled",
             "label": "factory:planning",
             "actor": "maintainer",
             "at": "2026-11-06T00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-07T00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 49,
+        "state": "OPEN",
+        "closedAt": null,
+        "createdAt": "2026-08-01T00:00:00Z",
+        "labels": ["factory:spec"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c1 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+            "createdAt": "2026-11-04T12:00:00Z",
+            "editedAt": null
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=spec-entered children=70 -->\nThe Factory took on this spec.",
+            "createdAt": "2026-11-07T00:00:00Z",
+            "editedAt": null
+          }
+        ],
+        "events": [],
+        "refs": [],
+        "pulls": [],
+        "subIssueCount": 0,
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-03T00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-03T12:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:queued",
+            "actor": "maintainer",
+            "at": "2026-11-04T00:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:queued",
+            "actor": "maintainer",
+            "at": "2026-11-04T06:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:planning",
+            "actor": "maintainer",
+            "at": "2026-11-04T06:00Z"
+          },
+          {
+            "kind": "unlabeled",
+            "label": "factory:planning",
+            "actor": "maintainer",
+            "at": "2026-11-06T00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:spec",
+            "actor": "maintainer",
+            "at": "2026-11-07T00:00Z"
           }
         ]
       }

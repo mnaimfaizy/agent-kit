@@ -113,13 +113,12 @@ function standsAt(events, i, label) {
     return markEvent(upTo, label) === null || markedWithNoState(upTo, label);
   }
   const readd = events.findIndex((e, j) => j > i && e.label === label && e.kind === "labeled");
-  const addCut = events.find((e) => e.label === label)?.kind === "unlabeled";
-  if (last === undefined) return addCut;
+  if (last === undefined) return events.find((e) => e.label === label)?.kind === "unlabeled";
   if (readd === -1) return false;
   const through = events.slice(0, readd + 1);
   const mark = markEvent(through, label);
   if (mark === null) return true;
-  return Date.parse(mark.at) <= at ? markedWithNoState(through, label) : addCut;
+  return Date.parse(mark.at) <= at && markedWithNoState(through, label);
 }
 
 /**
@@ -127,12 +126,21 @@ function standsAt(events, i, label) {
  * plan's states come on under the mark and are the spec's, so a removal of one at its split must
  * not hide the spec's evidence. The mark is the one `markEvent` keeps once the label's next add
  * after the state is read, so a put-back gap stands, as it does for the sweep. A state whose mark
- * the read cut (no mark to read, or the read opens on a removal) is the spec's, since dropping a
+ * the read cut (no mark to read, or no label event before it and the read opens on a removal) is the spec's, since dropping a
  * spec's evidence is the worse error; events of one second carry no order.
  */
 export function taskEndedAt(timeline, label) {
-  if (!markEvent(timeline, label)) return Number.NEGATIVE_INFINITY;
-  const events = [...(timeline ?? [])].sort(byTime);
+  const read = [...(timeline ?? [])].sort(byTime);
+  const seen = new Set();
+  const earlier = [];
+  for (const e of read) {
+    if (stateOfLabel(e.label) === null || seen.has(e.label)) continue;
+    seen.add(e.label);
+    if (e.kind === "unlabeled")
+      earlier.push({ ...e, kind: "labeled", at: new Date(0).toISOString() });
+  }
+  const events = [...earlier, ...read];
+  if (!markEvent(events, label)) return Number.NEGATIVE_INFINITY;
   const own = new Map();
   let end = Number.NEGATIVE_INFINITY;
   events.forEach((event, i) => {
