@@ -534,3 +534,19 @@ test("a spec label added while a task plans is no put-back when it was removed w
   const issue = { labels: [SPEC_LABEL, "factory:planning"], subIssueCount: 0, timeline };
   assert.equal(isSpecPlan(issue, isEngine), false);
 });
+
+test("a person's own remove and re-add of factory:spec keeps the first mark only while a state was on at both", () => {
+  const ev = (kind, label, at) => ({ kind, label, actor: "alice", at });
+  const head = [ev("labeled", SPEC_LABEL, "2026-12-01T09:00:00Z")];
+  const planning = ev("labeled", "factory:planning", "2026-12-01T09:10:00Z");
+  const gone = ev("unlabeled", "factory:planning", "2026-12-01T09:25:00Z");
+  const off = ev("unlabeled", SPEC_LABEL, "2026-12-01T09:20:00Z");
+  const on = ev("labeled", SPEC_LABEL, "2026-12-01T09:30:00Z");
+  // A state on at the removal and at the re-add: a put-back, the first mark stands.
+  assert.equal(markedWithNoState([...head, planning, off, on], SPEC_LABEL), true);
+  // The state left between the removal and the re-add: the re-add is a new mark with no state.
+  assert.equal(markedWithNoState([...head, planning, off, gone, on], SPEC_LABEL), true);
+  // A state came in between instead: the re-add is a new mark made with a state on.
+  const later = ev("labeled", "factory:planning", "2026-12-01T09:25:00Z");
+  assert.equal(markedWithNoState([...head, off, later, on], SPEC_LABEL), false);
+});

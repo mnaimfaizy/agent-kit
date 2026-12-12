@@ -6806,9 +6806,9 @@ function modifierMove(timeline, label) {
 /**
  * Whether the latest add of a modifier label came while the issue had no Factory state: a label
  * put on a task that had one changes nothing. A re-add is the sweep's put-back, not a new mark,
- * only when a state was on at the removal as well as at the re-add. Actors are not read, since the Orchestrate engine's
- * login is its operator's own. A state label of the same second counts as present, as events
- * carry no order within a second.
+ * only when a state was on at the removal as well as at the re-add. Actors are not read, since
+ * the Orchestrate engine's login is its operator's own. A state label of the same second counts
+ * as present, as events carry no order within a second.
  */
 function markedWithNoState(timeline, label) {
   const events = [...(timeline ?? [])].sort(byTime);

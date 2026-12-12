@@ -492,6 +492,21 @@ def test_a_spec_label_added_while_a_task_plans_is_no_put_back_when_it_was_remove
     assert SPEC_PLAN_TOLD not in run_brief("true", parent=task)
 
 
+def test_a_remove_and_re_add_is_a_put_back_only_while_a_state_was_on_at_both() -> None:
+    def brief(timeline: list[dict]) -> str:
+        return run_brief("true", parent=own_issue(labels=("factory:spec", "factory:planning"), timeline=timeline))
+
+    head = labeled("factory:spec", "2026-12-01T09:00:00Z")
+    planning = labeled("factory:planning", "2026-12-01T09:10:00Z")
+    off = labeled("factory:spec", "2026-12-01T09:20:00Z", "UnlabeledEvent")
+    gone = labeled("factory:planning", "2026-12-01T09:25:00Z", "UnlabeledEvent")
+    on = labeled("factory:spec", "2026-12-01T09:30:00Z")
+    assert SPEC_PLAN_TOLD in brief([head, planning, off, on])
+    assert SPEC_PLAN_TOLD in brief([head, planning, off, gone, on])
+    later = labeled("factory:planning", "2026-12-01T09:25:00Z")
+    assert SPEC_PLAN_TOLD not in brief([head, off, later, on])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
