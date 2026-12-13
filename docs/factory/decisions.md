@@ -54,7 +54,7 @@ When the security Stage has a change only a person may apply ([security](securit
 
 ## The resolve Stage's requests
 
-The [resolve Stage](resolve.md) asks instead of choosing, and asks before running when it cannot push the base. Its trusted publish job (or, for the workflow-files request, its `target` step) posts the request on the issue, nothing is pushed, and the sweep moves the task to `factory:needs-decision`, releases the Claim `question` and counts no Attempt.
+The [resolve Stage](resolve.md) asks instead of choosing, and asks before running when it cannot push the base. Its trusted publish job posts the request on the issue (for the workflow-files request, `target` writes it and no agent runs), nothing is pushed, and the sweep moves the task to `factory:needs-decision`, releases the Claim `question` and counts no Attempt.
 
 **`conflict`**: both sides changed behaviour and neither intent clearly wins. The questions, options and recommendations are the resolver's, and each question's evidence quotes the branch and the base. It is answered like any other request, with these two markers in place of the usual ones:
 
