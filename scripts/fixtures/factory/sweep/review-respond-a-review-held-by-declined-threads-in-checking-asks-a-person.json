@@ -1,0 +1,110 @@
+{
+  "note": "In checking the review fails alone while QA is still pending, and the round does not fit the Daily cap: the review's note is written so the build reads it (it opens as a review's findings do), the task waits, and should QA fail later the rebuild carries the review's findings.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "budget": {
+      "daily_tokens": 5000000,
+      "notify": ["alice", "bob"]
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 90,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:security-fix v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa next=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nfix"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "ci": "SUCCESS",
+            "reviewHeld": 2
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/security",
+          "state": "failure",
+          "description": "fixed on next head",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ],
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": [
+        {
+          "context": "factory/review",
+          "state": "failure",
+          "description": "changes requested",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        },
+        {
+          "context": "factory/qa",
+          "state": "pending",
+          "description": "running",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:56:00Z"
+        }
+      ]
+    },
+    "spend": {
+      "comments": [
+        {
+          "issue": 9,
+          "id": 50,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:release v=1 claim=x1 stage=build attempt=1 outcome=done tokens=1500000 -->\nFactory release.",
+          "createdAt": "2026-12-02T08:00:00Z",
+          "updatedAt": "2026-12-02T08:00:00Z"
+        }
+      ]
+    },
+    "control": {
+      "number": 1,
+      "comments": []
+    }
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:review-findings v=1 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nThe review Stage asked for changes on pull request #9, on the head the security fix pushed. The findings are on the pull request.\n<!-- factory:check-failed v=1 stage=review head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->"
+    },
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=review-respond -->\n## Decision Request: The review still fails and the Factory needs you to say what happens next\n\nEvery thread that still fails the review is a Blocking thread the Review responder declined, and a declined Blocking thread holds until a person with write access replies on it or resolves it (2 held). No Response round started: another one would answer nothing new. The task is moved to factory:needs-decision. To withdraw it, remove its factory label instead of answering.\n\n### Q1: How should the failed review of pull request #9 be answered?\n\n**Options:**\n\n1. Re-review: I resolved or answered the threads. Queue the task and a new review runs on the same head.\n2. Another round: my replies on the threads are the guidance. Queue the task and the Factory runs one more Response round on this pull request.\n3. Rebuild: queue the task and the Factory plans and builds it again from `main`, as it did before Response rounds.\n\n**Evidence:**\n\n> Pull request #9 at bbbbbbb. Held declined Blocking threads: 2. They are listed under \"Held declined threads\" in the latest Review report on it.\n\n**Recommendation:** 1 if you resolved or answered the threads, 2 if you replied to them with what the round should do, and 3 only if the pull request cannot be worked on.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "checking",
+      "to": "needs-decision",
+      "reason": "review-held"
+    }
+  ]
+}
