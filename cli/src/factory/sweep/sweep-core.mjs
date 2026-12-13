@@ -7,6 +7,7 @@
 //
 // See ADR 0034.
 
+import { attemptOfBranch, isAttemptBranch } from "../build/attempt-branch.mjs";
 import { FINDING_CAP } from "../build/findings.mjs";
 import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
@@ -153,13 +154,12 @@ const supersededClosures = (issue, claims, isEngine, newest) => {
   const attempt = claims.filter((c) => c.stage === "build").at(-1)?.attempt;
   // A replacement from a fork is not the Factory's: it closes nothing.
   if (!attempt || !newest || newest.fork !== false) return [];
-  const own = new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`);
   return (issue.pulls ?? [])
     .filter((p) => {
-      const m = own.exec(p.branch ?? "");
+      const own = attemptOfBranch(p.branch, issue.number);
       return (
-        m !== null &&
-        Number(m[1]) < attempt &&
+        own !== null &&
+        own < attempt &&
         p.state === "OPEN" &&
         p.fork === false &&
         Array.isArray(p.comments) &&
@@ -1178,9 +1178,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   for (const raw of issues) {
     if (!HELD_STATES.includes(stateOf(raw)) || raw.state === "CLOSED") continue;
     if (
-      (raw.pulls ?? []).some(
-        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${raw.number}/attempt-`),
-      )
+      (raw.pulls ?? []).some((p) => p.state === "MERGED" && isAttemptBranch(p.branch, raw.number))
     )
       continue;
     const plan = latestPlan(applyVoid(raw, isEngine).comments, isEngine);
@@ -2932,7 +2930,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       );
       // Any merged pull request of this task's own branches counts, whichever Attempt wrote it.
       const mergedPull = (issue.pulls ?? []).some(
-        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
+        (p) => p.state === "MERGED" && isAttemptBranch(p.branch, issue.number),
       );
       const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
       if (!mergedPull && pull?.state === "OPEN" && issue.state !== "CLOSED") {
