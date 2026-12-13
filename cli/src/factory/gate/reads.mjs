@@ -8,6 +8,7 @@
 //   read.gate = { byIssue: { [issue]: { pull, rulesText, gateComment, required,
 //                 headChecks, baseGreen, behind, conflict, carry } } }
 
+import { attemptOfBranch } from "../build/attempt-branch.mjs";
 import { parseGateComment } from "./comment.mjs";
 
 /** The risk rules, read from the base branch only, never from a pull request. */
@@ -20,8 +21,7 @@ const gateLogin = (login) =>
 
 /** The open pull request of the newest build Attempt's branch (`factory/<issue>/attempt-<n>`). */
 function pullOf(issue) {
-  const attempt = (p) =>
-    Number(new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`).exec(p.branch)?.[1] ?? -1);
+  const attempt = (p) => attemptOfBranch(p.branch, issue.number) ?? -1;
   return (
     (issue.pulls ?? [])
       .filter((p) => p.state === "OPEN" && attempt(p) >= 0)
