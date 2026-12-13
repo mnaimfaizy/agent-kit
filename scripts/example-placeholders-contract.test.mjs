@@ -50,6 +50,15 @@ describe("example placeholders", () => {
     assert.match(read(FLOWS.pipeline.example), /^name: agent-pipeline$/m);
     assert.match(read(FLOWS.audit.example), /^name: security-audit$/m);
     assert.match(read(FLOWS["review-response"].example), /^name: agent-review-response$/m);
+    assert.match(read(FLOWS.resolve.example), /^name: agent-resolve-conflicts$/m);
+  });
+
+  it("the resolve example passes both App halves and reads its Kill switch", () => {
+    const text = read(FLOWS.resolve.example);
+    assert.match(text, /kill_switch: \$\{\{ vars\.AGENT_KIT_RESOLVE_ENABLED != 'true' \}\}/);
+    assert.match(text, /trigger_label: "agent:resolve-conflicts"/);
+    assert.match(text, /^ {6}app_id: \$\{\{ vars\.AGENT_KIT_APP_ID \|\| '' \}\}$/m);
+    assert.match(text, /app_private_key: \$\{\{ secrets\.AGENT_KIT_APP_PRIVATE_KEY \}\}/);
   });
 
   it("the review-response example takes the auto-mode dispatch and reads both variables", () => {
@@ -70,6 +79,7 @@ describe("example placeholders", () => {
   for (const [flow, jobs] of [
     ["pipeline", 3],
     ["review-response", 1],
+    ["resolve", 1],
   ]) {
     for (const preset of presets) {
       it(`setup preset ${preset} inlines under ${flow}'s setup_commands with every line indented`, () => {

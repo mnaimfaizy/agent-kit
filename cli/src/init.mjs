@@ -79,6 +79,12 @@ const RESPONSE_LABEL = [
   "Agent-kit: answer the review on this PR",
 ];
 
+const RESOLVE_LABEL = [
+  "agent:resolve-conflicts",
+  "D93F0B",
+  "Agent-kit: resolve merge conflicts on this PR",
+];
+
 const DEFAULT_HARNESS = "claude-code";
 const HARNESS_NAME = /^[a-z][a-z0-9-]*$/;
 const SECRET_INPUT = /^[a-z][a-z0-9_]*$/;
@@ -93,6 +99,7 @@ const FLOW_STAGES = {
   pipeline: ["plan", "implement", "review"],
   audit: ["security-audit"],
   "review-response": ["review-response"],
+  resolve: ["resolve"],
 };
 const STAGE_NAMES = {
   plan: "plan",
@@ -100,6 +107,7 @@ const STAGE_NAMES = {
   review: "review",
   "security-audit": "static security audit",
   "review-response": "Review response",
+  resolve: "conflict resolution",
 };
 /** The Stages that need a pair at `tried` or above (ADR 0028). */
 const SECURITY_STAGES = new Set(["security-audit"]);
@@ -110,8 +118,8 @@ export const QUESTIONS = [
   { key: "tag", flag: "--tag <vX>", ask: "Agent-kit tag to adopt (for example v1.0.0)" },
   {
     key: "flows",
-    flag: "--flows pipeline,audit,review-response",
-    ask: "Flows to set up (pipeline, audit, review-response)",
+    flag: "--flows pipeline,audit,review-response,resolve",
+    ask: "Flows to set up (pipeline, audit, review-response, resolve)",
   },
   {
     key: "actors",
@@ -123,13 +131,13 @@ export const QUESTIONS = [
     key: "verify",
     flag: "--verify <commands>",
     ask: "verify_commands (lint/tests/typecheck; use \\n between commands)",
-    only: ["pipeline", "review-response"],
+    only: ["pipeline", "review-response", "resolve"],
   },
   {
     key: "preset",
     flag: "--preset <name|none>",
     ask: "setup_commands preset (python, node, mixed, or none)",
-    only: ["pipeline", "review-response"],
+    only: ["pipeline", "review-response", "resolve"],
   },
   {
     key: "threatPackDir",
@@ -169,7 +177,7 @@ export function parseAnswer(key, raw, { prompted = false } = {}) {
       const bad = flows.filter((f) => !(f in FLOWS));
       if (flows.length === 0 || bad.length) {
         return {
-          error: `--flows takes pipeline, audit and/or review-response, got ${JSON.stringify(s)}`,
+          error: `--flows takes pipeline, audit, review-response and/or resolve, got ${JSON.stringify(s)}`,
         };
       }
       return { value: Object.keys(FLOWS).filter((f) => flows.includes(f)) };
@@ -679,7 +687,7 @@ export function planInit({ runner, root, snap, answers, force }) {
       if (err instanceof TemplateError) throw new Refusal(err.message);
       throw err;
     }
-    if ((flow === "pipeline" || flow === "review-response") && preset?.sandbox) {
+    if (["pipeline", "review-response", "resolve"].includes(flow) && preset?.sandbox) {
       rendered = withSandbox(rendered, preset.sandbox, { preset: answers.preset, tag });
     }
     if (fileTarget(caller, "Caller")) {
@@ -780,6 +788,7 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
   const pipeline = flows.includes("pipeline");
   const audit = flows.includes("audit");
   const response = flows.includes("review-response");
+  const resolve = flows.includes("resolve");
   const lines = [];
   let n = 0;
   // A command prints after `$`; a `{ note }` prints as text between commands.
@@ -830,7 +839,11 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
       ...advisories,
     );
   }
-  const labels = [...(pipeline ? LABELS : []), ...(response ? [RESPONSE_LABEL] : [])];
+  const labels = [
+    ...(pipeline ? LABELS : []),
+    ...(response ? [RESPONSE_LABEL] : []),
+    ...(resolve ? [RESOLVE_LABEL] : []),
+  ];
   if (labels.length) {
     step(
       "Trigger labels:",
@@ -850,7 +863,19 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
     );
   }
   // Offered only where a Caller names it: an older tag's workflows take none.
-  if ((pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers)) {
+  if (resolve) {
+    // Unlike the other flows, resolve cannot run on the job token: a push it
+    // makes starts no CI, and the Caller already passes both App halves.
+    step(
+      "Required for the resolve flow, your own GitHub App (a push made with the job token starts " +
+        "no CI): create an App with Contents: read and write (https://github.com/settings/apps/new), " +
+        "install it on this repository, then set both (one without the other fails the run), as " +
+        `${serverUrl}/${kitRepo}/blob/${tag}/docs/resolve-conflicts.md says:`,
+      command("gh", "variable", "set", "AGENT_KIT_APP_ID"),
+      command("gh", "secret", "set", "AGENT_KIT_APP_PRIVATE_KEY"),
+      { note: "The secret is a file: append < path/to/your-app.private-key.pem to that command." },
+    );
+  } else if ((pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers)) {
     step(
       "Recommended, your own GitHub App, so CI starts on agent pushes with no approval (skip it " +
         "to use the job token and ci_workflow): create an App with Contents and Pull requests: " +
@@ -879,6 +904,7 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
     ...(pipeline ? [setVariable("AGENT_KIT_AGENT_FLOW_ENABLED", "true")] : []),
     ...(audit ? [setVariable("AGENT_KIT_SECURITY_AUDIT_ENABLED", "true")] : []),
     ...(response ? [setVariable("AGENT_KIT_REVIEW_RESPONSE_ENABLED", "true")] : []),
+    ...(resolve ? [setVariable("AGENT_KIT_RESOLVE_ENABLED", "true")] : []),
   );
   if (response) {
     step(

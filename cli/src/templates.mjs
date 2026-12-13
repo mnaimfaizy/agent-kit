@@ -21,6 +21,10 @@ export const FLOWS = {
     example: "examples/review-response-caller.yml",
     caller: ".github/workflows/agent-review-response.yml",
   },
+  resolve: {
+    example: "examples/resolve-conflicts-caller.yml",
+    caller: ".github/workflows/agent-resolve-conflicts.yml",
+  },
 };
 
 export const DEFAULT_THREAT_PACK_DIR = ".security";
@@ -35,7 +39,8 @@ export const COMMENT_AUDIT_STARTER = "skills/comment-audit/starter.config.yml";
 
 const VERIFY_LINE =
   /^( *)echo "Provide Consumer verify commands here \(lint\/tests\/typecheck\)\."$/gm;
-const SETUP_BLOCK = /^( *)# setup_commands: \|\n\1# {3}set -euo pipefail\n\1# {3}\.\.\.$/gm;
+const SETUP_BLOCK =
+  /^( *)# setup_commands: \|\n\1# {3}set -euo pipefail\n\1# {3}(?:\.\.\.|npm ci)$/gm;
 const KIT_PIN =
   /(\/agent-kit\/\.github\/workflows\/[A-Za-z0-9._-]+\.ya?ml)@v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?(?=$|[\s"'#])/gm;
 
@@ -55,31 +60,31 @@ export const PLACEHOLDERS = [
   {
     name: "your-github-login",
     pattern: /your-github-login/g,
-    counts: { pipeline: 5, audit: 1, "review-response": 1 },
+    counts: { pipeline: 5, audit: 1, "review-response": 1, resolve: 1 },
     replace: (v) => () => v.actors.join('","'),
   },
   {
     name: "the @vX.Y.Z pin of each Agent-kit uses:",
     pattern: KIT_PIN,
-    counts: { pipeline: 3, audit: 1, "review-response": 1 },
+    counts: { pipeline: 3, audit: 1, "review-response": 1, resolve: 1 },
     replace: (v) => (_, path) => `${path}@${v.tag}`,
   },
   {
     name: '"main" (the default branch)',
     pattern: /"main"/g,
-    counts: { pipeline: 2, audit: 0, "review-response": 0 },
+    counts: { pipeline: 2, audit: 0, "review-response": 0, resolve: 0 },
     replace: (v) => () => `"${v.defaultBranch}"`,
   },
   {
     name: "the placeholder verify_commands echo line",
     pattern: VERIFY_LINE,
-    counts: { pipeline: 1, audit: 0, "review-response": 1 },
+    counts: { pipeline: 1, audit: 0, "review-response": 1, resolve: 1 },
     replace: (v) => (_, indent) => indentLines(v.verify, indent),
   },
   {
     name: "the commented `# setup_commands: |` block",
     pattern: SETUP_BLOCK,
-    counts: { pipeline: 1, audit: 0, "review-response": 1 },
+    counts: { pipeline: 1, audit: 0, "review-response": 1, resolve: 1 },
     replace: (v) => (match, indent) =>
       v.preset === null
         ? match
@@ -88,13 +93,13 @@ export const PLACEHOLDERS = [
   {
     name: '".security/threat-model.md"',
     pattern: /"\.security\/threat-model\.md"/g,
-    counts: { pipeline: 0, audit: 1, "review-response": 0 },
+    counts: { pipeline: 0, audit: 1, "review-response": 0, resolve: 0 },
     replace: (v) => () => `"${v.threatPackDir}/threat-model.md"`,
   },
   {
     name: '".security/findings-ledger.md"',
     pattern: /"\.security\/findings-ledger\.md"/g,
-    counts: { pipeline: 0, audit: 1, "review-response": 0 },
+    counts: { pipeline: 0, audit: 1, "review-response": 0, resolve: 0 },
     replace: (v) => () => `"${v.threatPackDir}/findings-ledger.md"`,
   },
 ];

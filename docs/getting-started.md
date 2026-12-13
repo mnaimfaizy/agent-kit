@@ -42,10 +42,10 @@ The CLI (from `v1.0.0-beta.1`) writes the files for steps 3, 5 and 7, then print
 npx @mnaimfaizy/agent-kit init --tag <tag>
 ```
 
-On a terminal it asks for the flows (`pipeline` for plan → implement → review, `audit` for the security audit, `review-response` for the [Review response](review-response.md), or several), the logins for `allowlist_actors`, the default branch, `verify_commands`, a [setup preset](../examples/setup-presets/), where the Threat pack goes and the harness. Each answer is also a flag (`--flows`, `--actors`, `--default-branch`, `--verify`, `--preset`, `--threat-pack-dir`, `--harness`), and `--yes` asks nothing, for scripts and CI. It also asks whether to write a comment audit config (`--comment-audit-config`, below). It then:
+On a terminal it asks for the flows (`pipeline` for plan → implement → review, `audit` for the security audit, `review-response` for the [Review response](review-response.md), `resolve` for [conflict resolution](resolve-conflicts.md), or several), the logins for `allowlist_actors`, the default branch, `verify_commands`, a [setup preset](../examples/setup-presets/), where the Threat pack goes and the harness. Each answer is also a flag (`--flows`, `--actors`, `--default-branch`, `--verify`, `--preset`, `--threat-pack-dir`, `--harness`), and `--yes` asks nothing, for scripts and CI. It also asks whether to write a comment audit config (`--comment-audit-config`, below). It then:
 
 - copies every Kit-owned path from the tag (step 3);
-- writes `.github/workflows/agent-pipeline.yml`, `.github/workflows/security-audit.yml` and/or `.github/workflows/agent-review-response.yml` from the tag's `examples/`, with your logins, the tag, your default branch, your `verify_commands` and the preset filled in (step 5). It refuses a tag whose example does not have the placeholders it expects, rather than write a half-filled Caller;
+- writes `.github/workflows/agent-pipeline.yml`, `.github/workflows/security-audit.yml`, `.github/workflows/agent-review-response.yml` and/or `.github/workflows/agent-resolve-conflicts.yml` from the tag's `examples/`, with your logins, the tag, your default branch, your `verify_commands` and the preset filled in (step 5). It refuses a tag whose example does not have the placeholders it expects, rather than write a half-filled Caller;
 - writes the Threat pack skeleton to `.security/threat-model.md` and `.security/findings-ledger.md`, or to `--threat-pack-dir`, and points the audit Caller there (step 7). Fill in the threat model before the first audit;
 - creates `.github/dependabot.yml` with the `github-actions` block if you have none; otherwise it prints the block for you to merge;
 - prints the secrets, labels, rulesets and Kill switch steps as `gh` commands (for the pipeline it also prints, as text, the "Allow GitHub Actions to create and approve pull requests" setting), offers your own GitHub App's steps as recommended, then `ci_workflow` for a repository without one, and runs the `doctor --ci` checks.
@@ -137,7 +137,7 @@ Copy the templates for the flows you want into `.github/workflows/`:
 - [`examples/security-audit-caller.yml`](../examples/security-audit-caller.yml)
 - [`examples/plan-implement-review-caller.yml`](../examples/plan-implement-review-caller.yml)
 - [`examples/review-response-caller.yml`](../examples/review-response-caller.yml)
-- [`examples/resolve-conflicts-caller.yml`](../examples/resolve-conflicts-caller.yml), which `init` does not write: [Resolve conflicts](resolve-conflicts.md#set-it-up)
+- [`examples/resolve-conflicts-caller.yml`](../examples/resolve-conflicts-caller.yml)
 - [`examples/comment-audit-caller.yml`](../examples/comment-audit-caller.yml), which `init` does not write: [Weekly comment audit](comment-audit.md#set-it-up)
 - [`examples/deep-scan-caller.yml`](../examples/deep-scan-caller.yml), opt-in: it needs a Scan recipe and its own secret (step 4), and its scan is refused while its harness is below the `tried` [Support Level](harnesses.md#support-levels). See [Deep scan in CI](security-audit.md#deep-scan-in-ci).
 
@@ -169,7 +169,7 @@ gh label create "agent:address-review" --color FBCA04 --description "Agent-kit: 
 
 <!-- /generated:trigger-labels -->
 
-Each run removes its label when it finishes, so adding it again re-runs the stage. For [conflict resolution](resolve-conflicts.md), which `init` does not set up, create its label too (its run removes it when it starts):
+Each run removes its label when it finishes, so adding it again re-runs the stage. For [conflict resolution](resolve-conflicts.md), which `init --flows resolve` prints the label for, create its label by hand if you did not use `init` (its run removes it when it starts):
 
 ```bash
 gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve this PR's merge conflicts"
