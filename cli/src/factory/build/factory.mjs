@@ -42,6 +42,7 @@ export const REFUSAL_SWEEPS = 5;
 /** How long the engine lets the Chief of Staff exit on its own once it has ended the Stage. */
 export const EXIT_GRACE_MS = 30_000;
 
+export { attemptOfBranch, isAnyAttemptBranch, isAttemptBranch } from "./attempt-branch.mjs";
 export const buildBranchOf = (issue, attempt) => `factory/${issue}/attempt-${attempt}`;
 
 const FACTORY_BRIEF = (snapshotDir, outboxDir) =>
