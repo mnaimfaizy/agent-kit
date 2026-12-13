@@ -1,9 +1,9 @@
-// The Price list and the one pure function that prices a run. The list is the data file `price-list.json` beside this one: a machine can
+// The Price list and the one pure function that prices a run. The list is the data file `price-list.mjs` beside this one: a machine can
 // update it without touching code (docs/factory/prices.md). The estimate is for the dashboard
 // only. The sweep and the Daily cap must never import this module: scripts/factory-price.test.mjs
 // holds that.
 
-import { readFileSync } from "node:fs";
+import { PRICE_LIST } from "./price-list.mjs";
 
 /** The kinds a model's price may name, in the order the Token split lists them. */
 export const PRICE_KINDS = Object.freeze(["input", "cacheWrite", "cacheRead", "output"]);
@@ -15,9 +15,7 @@ const DAY_MS = 86_400_000;
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** The list Agent-kit ships with this release. */
-export const SHIPPED_PRICE_LIST = Object.freeze(
-  JSON.parse(readFileSync(new URL("./price-list.json", import.meta.url), "utf8")),
-);
+export const SHIPPED_PRICE_LIST = Object.freeze(PRICE_LIST);
 
 /** The shipped list with every provider's checked date set to `checked` (the demo and tests). */
 export function withChecked(list, checked) {

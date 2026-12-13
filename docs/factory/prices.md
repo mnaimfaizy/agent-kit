@@ -4,7 +4,7 @@ The dashboard shows an **Estimated cost** for each run paid per token ([ADR 0058
 
 ## Where the Price list lives
 
-Agent-kit ships it with each release as one data file, [`cli/src/factory/prices/price-list.json`](../../cli/src/factory/prices/price-list.json). `agent-kit factory upgrade` brings the current one to a Consumer with the rest of the Kit, so a Consumer keeps no prices of their own unless they override one. Nothing fetches prices at runtime.
+Agent-kit ships it with each release as one data file (an object of numbers and strings with no code in it), [`cli/src/factory/prices/price-list.mjs`](../../cli/src/factory/prices/price-list.mjs). `agent-kit factory upgrade` brings the current one to a Consumer with the rest of the Kit, so a Consumer keeps no prices of their own unless they override one. Nothing fetches prices at runtime.
 
 The file holds:
 

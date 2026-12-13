@@ -38,6 +38,7 @@ const PAGE_STYLE = `
 
 // The client script. `STATE` is the first state; in live mode `/events` pushes each change.
 // Written without template literals, so nothing in it is read as this module's interpolation.
+// The script's lines are indented to read; the page drops the indent and the comment lines, which no line depends on.
 const SCRIPT = `
 const store = (kind) => { try { return window[kind]; } catch { return null; } };
 const THEMES = ["system", "light", "dark"];
@@ -459,7 +460,7 @@ ${PAGE_STYLE}</style>
 <header class="ak-header" id="header"></header>
 <main class="ak-container" id="root"></main>
 <script type="application/json" id="state">${embedJson(state)}</script>
-<script>${SCRIPT}</script>
+<script>${SCRIPT.replace(/^[ \t]+/gm, "").replace(/^\/\/.*\n/gm, "")}</script>
 </body>
 </html>
 `;
