@@ -58,6 +58,19 @@ def test_readme_links_restore_doc() -> None:
     assert "docs/copilot-restore.md" in data
 
 
+def test_archived_security_audit_has_no_counts_only_wording() -> None:
+    prompt = read(ARCHIVE_DIR / "prompts" / "security-audit-prompt.md")
+    workflow = read(ARCHIVE_DIR / "security-audit.yml")
+    archive_readme = read(ARCHIVE_DIR / "README.md")
+    restore_doc = read(RESTORE_DOC)
+
+    for text in (prompt, workflow):
+        assert "counts-only" not in text
+
+    for text in (prompt, workflow, archive_readme, restore_doc):
+        assert "no finding bodies" in text
+
+
 if __name__ == "__main__":
     test_archive_files_are_inert_location()
     test_copilot_prompt_pack_is_forked()
@@ -65,4 +78,5 @@ if __name__ == "__main__":
     test_contracts_still_apply_and_no_auto_fix_loop()
     test_later_paragraph_for_first_party_agentic_options()
     test_readme_links_restore_doc()
+    test_archived_security_audit_has_no_counts_only_wording()
     print("copilot archive contract tests passed")
