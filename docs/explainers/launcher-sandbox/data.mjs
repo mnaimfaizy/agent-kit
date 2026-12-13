@@ -915,7 +915,7 @@ export const DATA = {
       title: "Bundle checks",
       shape:
         "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; local actions and every harness's\ninstruction files and config added to the protected paths;\nat most 100 MiB",
-      refs: [`${IP}:4-11`, `${IP}:43`, `${IP}:48-55`],
+      refs: [`${IP}:4-11`, `${IP}:44`, `${IP}:49-56`],
     },
     "publish:push": {
       title: "Push",
@@ -1007,7 +1007,7 @@ export const MANIFEST = {
     modelProxyMaxInFlight: "cli/src/model-proxy/core.mjs:39 MAX_IN_FLIGHT",
     resourceLabel: "cli/src/deep-scan/docker-driver.mjs:85 LABEL",
     sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:130",
-    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:43 MAX_BUNDLE_BYTES",
+    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:44 MAX_BUNDLE_BYTES",
     publishBundleMaxCommits:
       ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS",
   },

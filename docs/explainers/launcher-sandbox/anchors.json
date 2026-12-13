@@ -15,11 +15,11 @@
       "start": "// push validates the Stage result and the git bundle, then pushes the",
       "end": "// to the protected paths. Anything else pushes nothing."
     },
-    ".github/agent-runtime/implement-publish.mjs:43": {
+    ".github/agent-runtime/implement-publish.mjs:44": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;"
     },
-    ".github/agent-runtime/implement-publish.mjs:48-55": {
+    ".github/agent-runtime/implement-publish.mjs:49-56": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "/** Refused beside ADR 0005's protected and workflow paths. */",
       "end": "const HARNESS_NAMES = new Set("
