@@ -134,12 +134,8 @@ function halfSet(repo, settings, jobs) {
   return result(ID, TITLE, "fail", `${there} is set and ${missing} is not.`, { details, fix });
 }
 
-/**
- * The resolve flow's run ends at its GitHub App setup check with neither half
- * set, so the job token that would push is never reached. A Factory resolve job
- * runs factory-resolve-reusable.yml, which is no pushing job here, and
- * `factory-client-id` reports its App.
- */
+// A resolve job reaches here only through agent-resolve-conflicts-reusable.yml: the
+// Factory's resolve workflow is no pushing job, and `factory-client-id` covers it.
 function neitherSet(repo, resolving) {
   return result(
     ID,
@@ -172,7 +168,7 @@ export function checkGitHubApp(opts) {
   const { idSet, keySet, unknown, environmentOnly, orgNote } = settings;
   if (unknown) return result(ID, TITLE, "skip", unknown);
   if (!idSet && !keySet) {
-    const resolving = jobs.filter((job) => job.stage === "resolve" && !job.factory);
+    const resolving = jobs.filter((job) => job.stage === "resolve");
     if (resolving.length) return neitherSet(repo, resolving);
     const implement = jobs.some((job) => job.stage === "implement" && !job.factory);
     return result(

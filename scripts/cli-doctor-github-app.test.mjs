@@ -740,8 +740,8 @@ describe("a resolve Caller with no GitHub App fails (#869)", () => {
     assert.equal(r.status, "pass", text(r));
   });
 
-  it("does not fail a resolve job that runs as a Factory job", () => {
+  it("fails a resolve job that passes factory: true, a workflow with no such input", () => {
     const r = doctor(resolve({ inputs: ["factory: true"] })).check("github-app");
-    assert.equal(r.status, "pass", text(r));
+    assert.equal(r.status, "fail", text(r));
   });
 });
