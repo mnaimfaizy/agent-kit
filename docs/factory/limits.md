@@ -12,7 +12,7 @@ The `limits.<stage>` row holds `{turns, minutes, tokens}` for `plan`, `review`, 
 
 <!-- /generated:factory-limit-stages -->
 
-With no `limits.resolve`, the [resolve Stage](resolve.md) has the `s` build's limits. The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
+The [review-respond Stage](review-respond.md) uses the `review_respond` row. With no `limits.resolve`, the [resolve Stage](resolve.md) has the `s` build's limits. The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
 
 `stage-limits` (`node .github/agent-factory/sweep.mjs stage-limits --stage <s> --harness <h>`) reads the config **from the default branch**, never the pull request's, and prints the Launcher's own flags: `--max-turns`, `--max-tokens` and `--scan-minutes`. A config that is not JSON, or a limit that is not a whole number of 1 or more, refuses the run: a typo can cost a Stage, never loosen a limit. No config file means the starting values.
 
