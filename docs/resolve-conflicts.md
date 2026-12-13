@@ -7,7 +7,7 @@ It runs the [`resolve-merge-conflicts`](resolve-merge-conflicts.md) skill, which
 ## Set it up
 
 1. Copy the Kit-owned paths ([Adopt](adopt.md)) and the skill to `.agents/skills/resolve-merge-conflicts/`, from the same tag as your workflow pin, to your default branch. A run reads its trusted code from there, never from the pull request.
-2. Copy [`examples/resolve-conflicts-caller.yml`](../examples/resolve-conflicts-caller.yml) to `.github/workflows/`. Put your login in `allowlist_actors` and your checks in `verify_commands`.
+2. Write the Caller: `npx @mnaimfaizy/agent-kit init --tag <tag> --flows resolve` writes `.github/workflows/agent-resolve-conflicts.yml` from the tag's [`examples/resolve-conflicts-caller.yml`](../examples/resolve-conflicts-caller.yml) with your login in `allowlist_actors`, the tag pin, your checks in `verify_commands` and a setup preset, and prints steps 3 and 4 as `gh` commands. By hand, copy that example to `.github/workflows/` and fill those in yourself.
 3. Create your own GitHub App with `contents: read and write`, install it on the repository, and set the variable `AGENT_KIT_APP_ID` and the secret `AGENT_KIT_APP_PRIVATE_KEY`. The flow needs it: a push made with the job token starts no CI.
 4. Pass a model credential, set the variable `AGENT_KIT_RESOLVE_ENABLED` to `true`, and create the label `agent:resolve-conflicts`.
 

@@ -41,6 +41,7 @@ const NO_PACK = "v1.0.0-alpha.12";
 const TAG = "v1.0.0-alpha.13";
 const BROKEN = "v1.0.0-alpha.20";
 const NO_RESPONSE = "v1.0.0-alpha.21";
+const NO_RESOLVE = "v1.0.0-alpha.19";
 // Its Callers read the variables by the names ADR 0022 replaced.
 const OLD_NAMES = "v1.0.0-alpha.22";
 // Ships cli/harnesses.json; the tags above predate harness choice.
@@ -112,6 +113,7 @@ const examples = Object.fromEntries(
     "examples/plan-implement-review-caller.yml",
     "examples/security-audit-caller.yml",
     "examples/review-response-caller.yml",
+    "examples/resolve-conflicts-caller.yml",
     ...readdirSync(join(repoRoot, "examples/setup-presets")).map(
       (f) => `examples/setup-presets/${f}`,
     ),
@@ -202,6 +204,9 @@ before(() => {
   git(kit, "rm", "-q", "examples/review-response-caller.yml");
   git(kit, "commit", "-qm", "no review-response example");
   git(kit, "tag", "-a", NO_RESPONSE, "-m", NO_RESPONSE);
+  git(kit, "rm", "-q", "examples/resolve-conflicts-caller.yml");
+  git(kit, "commit", "-qm", "no resolve example");
+  git(kit, "tag", "-a", NO_RESOLVE, "-m", NO_RESOLVE);
   // Those tags knew no GitHub App of the Consumer's own either.
   const beforeApp = (text) => older(text).replace(/^.*AGENT_KIT_APP.*\n/gm, "");
   writeTree(kit, Object.fromEntries(Object.entries(examples).map(([p, t]) => [p, beforeApp(t)])));
@@ -972,7 +977,10 @@ describe("init: the review-response flow", () => {
       "audit",
       "review-response",
     ]);
-    assert.match(parseAnswer("flows", "respond").error, /pipeline, audit and\/or review-response/);
+    assert.match(
+      parseAnswer("flows", "respond").error,
+      /pipeline, audit, review-response and\/or resolve/,
+    );
     const lines = manualSteps({
       flows: ["pipeline", "review-response"],
       tag: TAG,
@@ -981,6 +989,179 @@ describe("init: the review-response flow", () => {
     });
     for (const label of ["agent:review", "agent:address-review"]) {
       assert.equal(lines.filter((l) => l.includes(`label create ${label} `)).length, 1, label);
+    }
+  });
+});
+
+describe("init: the resolve flow", () => {
+  const ARGS = [
+    "--tag",
+    TAG,
+    "--flows",
+    "resolve",
+    "--actors",
+    "alice",
+    "--verify",
+    "make test",
+    "--preset",
+    "node",
+    "--yes",
+  ];
+  let dir;
+  let res;
+  before(async () => {
+    dir = makeConsumer();
+    res = await init(dir, ARGS);
+  });
+
+  it("writes the resolve Caller with every placeholder filled in", () => {
+    assert.equal(res.code, 0, res.text);
+    const text = read(dir, ".github/workflows/agent-resolve-conflicts.yml");
+    assert.match(text, /^name: agent-resolve-conflicts$/m);
+    assert.doesNotMatch(text, /your-github-login|Provide Consumer verify/);
+    assert.match(text, /allowlist_actors: '\["alice"\]'/);
+    assert.ok(findKitPins(text).every((p) => p.ref === TAG));
+    assert.equal(findKitPins(text)[0].file, "agent-resolve-conflicts-reusable.yml");
+    assert.match(text, /\n {8}# else here\.\n {8}make test\n {6}# setup_commands installs/);
+    assert.match(text, /\n {6}setup_commands: \|\n {8}#!\/usr\/bin\/env bash\n/);
+    assert.match(
+      text,
+      /\n {6}sandbox_image: "node:22-bookworm"\n {6}setup_registries: \|\n {8}registry\.npmjs\.org\n {6}setup_commands: \|\n/,
+    );
+    assert.equal(parseCaller(text).jobs.length, 1);
+  });
+
+  it("writes no other flow's Caller and no Threat pack", () => {
+    assert.ok(!existsSync(join(dir, ".github/workflows/agent-pipeline.yml")));
+    assert.ok(!existsSync(join(dir, ".github/workflows/agent-review-response.yml")));
+    assert.ok(!existsSync(join(dir, ".security")));
+  });
+
+  it("prints its label, the GitHub App and the Kill switch, and none of the other flows'", () => {
+    for (const line of [
+      "$ gh secret set CLAUDE_CODE_OAUTH_TOKEN",
+      "$ gh label create agent:resolve-conflicts --color D93F0B --description 'Agent-kit: resolve merge conflicts on this PR'",
+      "$ gh variable set AGENT_KIT_APP_ID",
+      "$ gh secret set AGENT_KIT_APP_PRIVATE_KEY",
+      "$ gh variable set AGENT_KIT_RESOLVE_ENABLED --body true",
+    ]) {
+      assert.ok(res.text.includes(line), `${line}\n${res.text}`);
+    }
+    assert.match(res.text, /Required for the resolve flow, your own GitHub App/);
+    assert.match(res.text, /blob\/v1\.0\.0-alpha\.13\/docs\/resolve-conflicts\.md/);
+    assert.doesNotMatch(
+      res.text,
+      /agent:plan|agent:address-review|AGENT_KIT_AGENT_FLOW_ENABLED|AGENT_KIT_REVIEW_RESPONSE|Recommended, your own/,
+    );
+  });
+
+  it("asks for verify_commands and the preset on a terminal", async () => {
+    const asked = [];
+    const out = await init(makeConsumer(), ["--tag", TAG, "--flows", "resolve"], {
+      prompt: async (q) => {
+        asked.push(q);
+        return q.startsWith("Allowlist") ? "alice" : q.startsWith("verify") ? "make test" : "";
+      },
+      confirm: async () => false,
+    });
+    assert.equal(out.code, 1, out.text);
+    assert.ok(
+      asked.some((q) => q.startsWith("verify_commands")),
+      asked.join("\n"),
+    );
+    assert.ok(
+      asked.some((q) => q.startsWith("setup_commands preset")),
+      asked.join("\n"),
+    );
+  });
+
+  it("with --yes and no --verify, names --verify among the missing flags", async () => {
+    const out = await init(makeConsumer(), ["--flows", "resolve", "--tag", TAG, "--actors", "a"]);
+    assert.equal(out.code, 2, out.text);
+    assert.match(out.text, /pass --verify <commands> and --yes/);
+  });
+
+  it("refuses a tag that has no resolve example, and writes nothing", async () => {
+    const consumer = makeConsumer();
+    const before = snapshot(consumer);
+    const out = await init(consumer, ["--tag", NO_RESOLVE, ...ARGS.slice(2)]);
+    assert.equal(out.code, 1, out.text);
+    assert.match(
+      out.text,
+      /REFUSED.*v1\.0\.0-alpha\.19 has no examples\/resolve-conflicts-caller\.yml/s,
+    );
+    assert.deepEqual(snapshot(consumer), before);
+  });
+
+  it("takes resolve with the other flows, each label printed once", () => {
+    assert.deepEqual(parseAnswer("flows", "resolve,audit pipeline").value, [
+      "pipeline",
+      "audit",
+      "resolve",
+    ]);
+    assert.match(
+      parseAnswer("flows", "merge").error,
+      /pipeline, audit, review-response and\/or resolve/,
+    );
+    const lines = manualSteps({
+      flows: ["pipeline", "review-response", "resolve"],
+      tag: TAG,
+      kitRepo: KIT,
+      serverUrl: "https://github.com",
+      callers:
+        readRepo("examples/plan-implement-review-caller.yml") +
+        readRepo("examples/resolve-conflicts-caller.yml"),
+    });
+    for (const label of ["agent:review", "agent:address-review", "agent:resolve-conflicts"]) {
+      assert.equal(lines.filter((l) => l.includes(`label create ${label} `)).length, 1, label);
+    }
+    assert.equal(lines.filter((l) => /^\d+\. Required for the resolve flow/.test(l)).length, 1);
+    assert.equal(lines.filter((l) => /^\d+\. Recommended, your own GitHub App/.test(l)).length, 0);
+  });
+});
+
+describe("init: the resolve App step beside other flows", () => {
+  const PIPELINE = readRepo("examples/plan-implement-review-caller.yml");
+  const RESPONSE = readRepo("examples/review-response-caller.yml");
+  const RESOLVE = readRepo("examples/resolve-conflicts-caller.yml");
+  const appStep = (flows, callers) =>
+    manualSteps({
+      flows,
+      tag: TAG,
+      kitRepo: KIT,
+      serverUrl: "https://github.com",
+      callers,
+    })
+      .filter((l) => /^\d+\. Required for the resolve flow/.test(l))
+      .join("\n");
+
+  for (const [flows, callers, named] of [
+    [["pipeline", "resolve"], PIPELINE + RESOLVE, "the pipeline Caller"],
+    [["review-response", "resolve"], RESPONSE + RESOLVE, "the Review response Caller"],
+    [
+      ["pipeline", "review-response", "resolve"],
+      PIPELINE + RESPONSE + RESOLVE,
+      "the pipeline and Review response Callers",
+    ],
+  ]) {
+    it(`with ${flows.join(" and ")} asks for Pull requests access and to uncomment in ${named}`, () => {
+      const text = appStep(flows, callers);
+      assert.match(text, /Contents and Pull requests: read and write/);
+      assert.ok(
+        text.includes(`uncomment app_id and app_private_key in ${named} (the resolve Caller`),
+        text,
+      );
+    });
+  }
+
+  it("asks for Contents only, and no uncomment, with resolve alone or a tag whose Callers take no App", () => {
+    for (const [flows, callers] of [
+      [["resolve"], RESOLVE],
+      [["pipeline", "resolve"], "on: issues"],
+    ]) {
+      const text = appStep(flows, callers);
+      assert.match(text, /App with Contents: read and write/);
+      assert.doesNotMatch(text, /Pull requests|uncomment app_id/);
     }
   });
 });
@@ -1054,6 +1235,16 @@ describe("init: the harness", () => {
     ]);
     has(res.text, `CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE[0].whereToGet}`);
     has(res.text, `or set ANTHROPIC_API_KEY instead: ${CLAUDE[1].whereToGet}`);
+  });
+
+  it("covers the resolve Stage: another harness's variable and secrets are printed for it", async () => {
+    const args = ALL.map((a) => (a === "pipeline,audit,review-response" ? "resolve" : a));
+    const res = await withHarness("codex", args);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(matching(res.text, HARNESS_COMMANDS), [
+      "gh variable set AGENT_KIT_HARNESS --body codex",
+    ]);
+    assert.deepEqual(matching(res.text, SECRETS), ["gh secret set OPENAI_API_KEY"]);
   });
 
   it("prints AGENT_KIT_HARNESS for another harness, and writes none of it into the Callers", async () => {
