@@ -1025,18 +1025,14 @@ async function launch({
   if (fixPass) out("Fix pass: finished. Nothing was pushed.");
   // The run's usage, for the Factory's trusted step: numbers from the kit's own
   // proxy and clocks, written before anything that can fail below. A harness the
-  // proxy cannot front has no count, so it writes none.
+  // proxy cannot front has no count, so it writes none. Beside the total it carries
+  // the Token split, the model and the credential kind (`usageText`), so a reader
+  // can tell where the tokens went; the total stays the figure everything reads.
+  // The credential itself is never written, only its kind.
   if (files["--usage"] !== undefined && hosts === null && proxy) {
     const named = { [TURNS]: "turns", [TOKENS]: "tokens", [WALL_CLOCK]: "minutes" };
-    writeFileSync(
-      files["--usage"],
-      `${JSON.stringify({
-        tokens: proxy.tokens(),
-        stopped: stopped ? (named[stopped.limit] ?? null) : null,
-        ...tokenSplit(proxy, kind),
-      })}\n`,
-      { mode: 0o600, flag: "wx" },
-    );
+    const limit = stopped ? (named[stopped.limit] ?? null) : null;
+    writeFileSync(files["--usage"], usageText(proxy, limit, kind), { mode: 0o600, flag: "wx" });
   }
   const failed = agent !== null && agent.status !== 0;
   if (stopped) {
@@ -1379,6 +1375,12 @@ function tokenSplit(proxy, credential) {
   }
   if (Object.values(split).reduce((sum, n) => sum + n, 0) !== total) return {};
   return { split, model, credential };
+}
+
+/** The usage file's text: the total, the limit that stopped the run, and the Token split when it has one. */
+function usageText(proxy, stopped, credential) {
+  const split = tokenSplit(proxy, credential);
+  return `${JSON.stringify({ tokens: proxy.tokens(), stopped, ...split })}\n`;
 }
 
 /**
