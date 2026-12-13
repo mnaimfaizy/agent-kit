@@ -204,7 +204,6 @@ before(() => {
   git(kit, "rm", "-q", "examples/review-response-caller.yml");
   git(kit, "commit", "-qm", "no review-response example");
   git(kit, "tag", "-a", NO_RESPONSE, "-m", NO_RESPONSE);
-  // A tag from before the resolve example.
   git(kit, "rm", "-q", "examples/resolve-conflicts-caller.yml");
   git(kit, "commit", "-qm", "no resolve example");
   git(kit, "tag", "-a", NO_RESOLVE, "-m", NO_RESOLVE);

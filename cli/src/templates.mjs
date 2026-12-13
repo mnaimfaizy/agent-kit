@@ -39,6 +39,7 @@ export const COMMENT_AUDIT_STARTER = "skills/comment-audit/starter.config.yml";
 
 const VERIFY_LINE =
   /^( *)echo "Provide Consumer verify commands here \(lint\/tests\/typecheck\)\."$/gm;
+// The resolve example's commented block ends in `npm ci`, the others in `...`.
 const SETUP_BLOCK =
   /^( *)# setup_commands: \|\n\1# {3}set -euo pipefail\n\1# {3}(?:\.\.\.|npm ci)$/gm;
 const KIT_PIN =

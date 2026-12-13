@@ -169,10 +169,10 @@ gh label create "agent:address-review" --color FBCA04 --description "Agent-kit: 
 
 <!-- /generated:trigger-labels -->
 
-Each run removes its label when it finishes, so adding it again re-runs the stage. For [conflict resolution](resolve-conflicts.md), which `init --flows resolve` prints the label for, create its label by hand if you did not use `init` (its run removes it when it starts):
+Each run removes its label when it finishes, so adding it again re-runs the stage. For [conflict resolution](resolve-conflicts.md), create its label too; `init --flows resolve` prints this command (its run removes the label when it starts):
 
 ```bash
-gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve this PR's merge conflicts"
+gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve merge conflicts on this PR"
 ```
 
 If you use Plan, set up the triage labels named in the [Plan workflow inputs](reference.md#plan). Use the defaults, pass your own label names, or pass empty inputs to disable the roles you do not use.
