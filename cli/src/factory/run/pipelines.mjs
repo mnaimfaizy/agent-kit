@@ -7,6 +7,7 @@ import { join, posix } from "node:path";
 
 import { STAGE_WIRED_HARNESSES, stageHarness } from "./secrets.mjs";
 import { createBuildHost } from "../build/host.mjs";
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import {
   ADVISORIES_TOKEN_REFUSAL,
   THREAT_PACK_REFUSAL,
@@ -611,7 +612,7 @@ function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
       if (!posted) say(`the review suggestions could not be posted; the patch is ${patch}`);
       return false;
     }
-    if (!new RegExp(`^factory/${ctx.issue}/attempt-[0-9]+$`).test(branch ?? "")) {
+    if (!isAttemptBranch(branch, ctx.issue)) {
       say("the pull request's branch is not a build Attempt's: the fix is not pushed");
       return false;
     }

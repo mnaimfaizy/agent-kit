@@ -24,6 +24,7 @@
 // Exit 2 is a usage error. The write token is the job's GITHUB_TOKEN, with
 // `statuses: write`, so the creator is the Workflow engine's identity.
 
+import { attemptOfBranch } from "../build/attempt-branch.mjs";
 import { reviewStageCheck } from "../checks/review.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
@@ -61,14 +62,12 @@ const reviewRunUrl = (option, env, repo) => {
 
 /** The task's newest build Attempt's open pull request, from this repository. */
 export function newestBuildPull(pulls, { repo, issue }) {
-  const branch = new RegExp(`^factory/${Number(issue)}/attempt-([1-9][0-9]*)$`);
   let best = null;
   for (const pull of pulls ?? []) {
     if (pull?.state !== "open") continue;
     if (pull.head?.repo?.full_name !== repo) continue;
-    const match = branch.exec(String(pull.head?.ref ?? ""));
-    if (!match) continue;
-    const attempt = Number(match[1]);
+    const attempt = attemptOfBranch(pull.head?.ref, issue);
+    if (attempt === null) continue;
     if (!best || attempt > best.attempt) best = { attempt, pull };
   }
   return best?.pull ?? null;

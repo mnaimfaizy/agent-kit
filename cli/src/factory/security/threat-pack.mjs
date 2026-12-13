@@ -8,9 +8,9 @@
 // `.security/`, and existing audit-flow Consumers have that path pinned in their Callers.
 
 import { isFactoryJob } from "../../checks/secrets-and-variables.mjs";
-/** Where the Factory's security Caller and the Orchestrate engine read the pack (from the default branch). */
-export const THREAT_MODEL = "security/threat-model.md";
-export const FINDINGS_LEDGER = "security/findings-ledger.md";
+import { FINDINGS_LEDGER, THREAT_MODEL } from "./threat-pack-paths.mjs";
+
+export { FINDINGS_LEDGER, THREAT_MODEL };
 
 /** The pack's files in the repository, and the starter each is copied from in the pinned tag. */
 export const FACTORY_THREAT_PACK = Object.freeze([
