@@ -74,9 +74,10 @@ import {
   todaysReleases,
   tokensSpent,
 } from "../budget/budget.mjs";
-import { stageSpendsTokens, taskSizeOf } from "../limits/limits.mjs";
+import { limitKeyOf, stageSpendsTokens, taskSizeOf, TOKEN_STAGES } from "../limits/limits.mjs";
 import { decisionForPlan } from "../decision/plan.mjs";
 import { renderResolutionsRequest } from "../decision/resolutions.mjs";
+import { renderReviewRespondRequest, reviewRespondChoice } from "../decision/review-respond.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
 import { gateActions } from "../gate/task.mjs";
 import { evidenceOf } from "../labels/evidence.mjs";
@@ -88,7 +89,6 @@ import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
   hasCallerMissingNote,
-  limitKeyOf,
   REVIEW_RESPOND_STAGE,
   reviewRespondOutcome,
   reviewResponseNotes,
@@ -567,7 +567,7 @@ export function budgetOf({ read, config, engine, now }) {
   // Stage cap. Null when a cap cannot be read.
   const worstSpendStage = (number) => {
     let worst = { stage: "build", cap: -1 };
-    for (const stage of ["plan", "build", "review", REVIEW_RESPOND_STAGE, "security", "resolve"]) {
+    for (const stage of TOKEN_STAGES) {
       const cap = spendCapFor(stage, number);
       if (cap === null) return null;
       if (cap > worst.cap) worst = { stage, cap };
@@ -1473,6 +1473,32 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       ];
     };
 
+    // A failed review that no round can answer: one `review-respond` request, posted once. A
+    // request newer than every Claim is the one this task is still waiting on.
+    const askAboutReview = (pull, reason, held) => {
+      const newestClaim = Math.max(0, ...claims.map((c) => Number(c.commentId)));
+      if (
+        lastRequest?.kinds.includes("review-respond") &&
+        Number(lastRequest.commentId) > newestClaim
+      ) {
+        return [];
+      }
+      return [
+        {
+          type: "post-decision-request",
+          issue: issue.number,
+          body: renderReviewRespondRequest({
+            attempt: Math.max(1, failedWork()),
+            plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+            pull: pull.number,
+            head: pull.head,
+            reason,
+            held,
+          }),
+        },
+      ];
+    };
+
     // The successful resolutions that count against `max_resolutions`: those after a restart,
     // and after the latest `resolutions` request once a person has re-queued the task: it is
     // queued, the timeline shows it was, or a plan or resolve Claim was written since, which
@@ -1614,7 +1640,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // A failed review in `from` moves to `review-responding` under a review-respond Claim: the
     // round answers the open threads in the pull request. A Claim this engine wrote on a task
     // that has not moved yet (a sweep ended between the Claim and the move) is carried on.
-    const toReviewResponding = (from) => {
+    const toReviewResponding = (from, reason = "review-failed") => {
       const resumable = unexpired.find((c) => c.stage === REVIEW_RESPOND_STAGE);
       const attempt = resumable?.attempt ?? failedOf(REVIEW_RESPOND_STAGE) + 1;
       const claim = resumable ?? newClaim(REVIEW_RESPOND_STAGE, issue.number, attempt);
@@ -1632,7 +1658,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           issue: issue.number,
           from,
           to: "review-responding",
-          reason: resumable ? "resume-claim" : "review-failed",
+          reason: resumable ? "resume-claim" : reason,
         },
         {
           type: "start-stage",
@@ -2082,7 +2108,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }));
       // The head's Stage check, read only when the engine wrote it. A new head
       // has none, so a fix push is always reviewed again.
-      const check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);
+      const latestCheck = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);
+      // A failure older than a live review Claim is the review before it: a re-review on the same
+      // head is running, and its own check replaces that one.
+      const rerunning = unexpired.filter((c) => c.stage === "review").at(-1);
+      const check =
+        latestCheck?.state === "failure" &&
+        rerunning &&
+        Date.parse(latestCheck.createdAt) < Date.parse(rerunning.createdAt)
+          ? null
+          : latestCheck;
       if (check?.state === "success") {
         actions.push(
           {
@@ -2101,6 +2136,23 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         // One failed Attempt, whoever the Claim was: a Response round answers it, or with no
         // such Stage on the engine, back to building with the findings.
         const failedAttempts = failedRuns() + 1;
+        // Only declined Blocking threads fail the review: another round would answer nothing new,
+        // so a person decides. No Stage starts, so the Daily cap does not hold it.
+        if (responds && failedAttempts < cfg.max_attempts && pull.reviewHeld > 0) {
+          actions.push(
+            ...releaseReviews("failed"),
+            ...askAboutReview(pull, "held", pull.reviewHeld),
+            {
+              type: "set-state",
+              issue: issue.number,
+              from: "reviewing",
+              to: "needs-decision",
+              reason: "review-held",
+            },
+          );
+          running -= 1;
+          continue;
+        }
         // Under the Daily cap a task that cannot start its next Stage waits as it is: nothing
         // is released or noted yet, so the Attempt is counted once, when the Stage starts.
         if (
@@ -2388,11 +2440,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // The head still carries the failed review. The Stage has no check of its own: a run that
       // ended says so in its release comment, and one that did not is waited for until it expires.
       const current = unexpired.filter((c) => c.stage === REVIEW_RESPOND_STAGE).at(-1);
+      // A round that counted as an Attempt and left no new head: another round would meet the
+      // same threads, so a person decides. The first `error` in a row is free and retries.
+      let leftNoHead = false;
       if (current) {
         const ended = reviewRespondOutcome(issue.comments, isEngine, current.claim);
         if (ended === null) continue;
+        const roundsBefore = failedOf(REVIEW_RESPOND_STAGE);
         if (ended === "error") erroredNow.add(current);
         else failedNow.add(current);
+        leftNoHead = failedOf(REVIEW_RESPOND_STAGE) > roundsBefore;
         actions.push({
           type: "release",
           issue: issue.number,
@@ -2402,6 +2459,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       for (const claim of expiredNow.filter((c) => c.stage === REVIEW_RESPOND_STAGE)) {
         actions.push(...cancelAndRelease(issue, claim));
+        leftNoHead = true;
       }
       // A round that ended without a head is another Attempt, on the same failed review.
       const spent = failedWork();
@@ -2409,6 +2467,20 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         actions.push(
           ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
           move("needs-decision", "attempts-exhausted"),
+        );
+        running -= 1;
+        continue;
+      }
+      // A request already posted for this round, whose move did not land, is waited on, not answered by another round.
+      const newestClaimId = Math.max(0, ...claims.map((c) => Number(c.commentId)));
+      if (
+        leftNoHead ||
+        (lastRequest?.kinds.includes("review-respond") &&
+          Number(lastRequest.commentId) > newestClaimId)
+      ) {
+        actions.push(
+          ...askAboutReview(pull, "no-head", 0),
+          move("needs-decision", "round-no-head"),
         );
         running -= 1;
         continue;
@@ -2779,6 +2851,17 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         running -= 1;
         continue;
       }
+      if (respondsInChecking && pull.reviewHeld > 0) {
+        actions.push(...closeStageClaims(), ...askAboutReview(pull, "held", pull.reviewHeld), {
+          type: "set-state",
+          issue: issue.number,
+          from: "checking",
+          to: "needs-decision",
+          reason: "review-held",
+        });
+        running -= 1;
+        continue;
+      }
       if (!admit(issue, respondsInChecking ? REVIEW_RESPOND_STAGE : "build", { keepHeld: true })) {
         continue;
       }
@@ -3081,6 +3164,70 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
         continue;
       }
+      // An answered `review-respond` request keeps the pull request unless it says rebuild: a new
+      // review on the same head, or one more round. The answer starts the Attempts again.
+      // Only while no Claim and no restart came after the request: the answer is used once.
+      if (
+        answered.request?.kinds.includes("review-respond") &&
+        Number(lastRequest.commentId) > restartFloor &&
+        since.length === 0
+      ) {
+        const choice = reviewRespondChoice(answered);
+        if (choice === null) {
+          const marker = noteMarker("unclear-answer");
+          const last = (issue.comments ?? []).at(-1);
+          const body =
+            `${marker}\nThis task was set to \`${stateLabel("queued")}\`, but A1 names none of the three options, ` +
+            `so the Factory moved it back to \`${stateLabel("needs-decision")}\`. ` +
+            "Reply with the number of an option (`1`, `2` or `3`), then set `" +
+            `${stateLabel("queued")}\` again.`;
+          if (!(last && isEngine(last.author) && last.body === body)) {
+            actions.push({ type: "comment", issue: issue.number, body });
+          }
+          actions.push({
+            type: "set-state",
+            issue: issue.number,
+            from: "queued",
+            to: "needs-decision",
+            reason: "unclear-answer",
+          });
+          continue;
+        }
+        const pull = buildPullOf(issue, claims);
+        if (choice !== "rebuild" && pull?.head && (choice === "re-review" || responds)) {
+          for (const claim of expiredNow) {
+            actions.push(...cancelAndRelease(issue, claim));
+          }
+          if (running >= cfg.max_running) continue;
+          const stage = choice === "round" ? REVIEW_RESPOND_STAGE : "review";
+          if (!admit(issue, stage)) continue;
+          running += 1;
+          if (choice === "round") {
+            toReviewResponding("queued", "round-answered");
+            continue;
+          }
+          const attempt = failedOf("review") + 1;
+          const claim = newClaim("review", issue.number, attempt);
+          actions.push(
+            { type: "claim", issue: issue.number, claim, body: renderClaimComment(claim) },
+            {
+              type: "set-state",
+              issue: issue.number,
+              from: "queued",
+              to: "reviewing",
+              reason: "re-review",
+            },
+            {
+              type: "start-stage",
+              issue: issue.number,
+              stage: "review",
+              attempt,
+              claim: claim.claim,
+            },
+          );
+          continue;
+        }
+      }
       // Approval or drafted criteria, answered yes for the plan still on the issue:
       // that plan stands, so the task goes on to build without planning again.
       const plan = latestPlan(issue.comments, isEngine);
@@ -3094,6 +3241,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         !answered.request.kinds.includes("security") &&
         !answered.request.kinds.includes("conflict") &&
         !answered.request.kinds.includes("resolutions") &&
+        !answered.request.kinds.includes("review-respond") &&
         plan !== null &&
         plan.n === answered.request.plan &&
         checkPlanHeader(plan.data, { trusted: true, specPlan: onSpecPlan }).ok;

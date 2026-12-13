@@ -9,6 +9,7 @@
 
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
 import { attemptOfBranch } from "../build/attempt-branch.mjs";
+import { parseReviewHeader, REVIEW_CONTEXT } from "../checks/review.mjs";
 import { securityNotes } from "../checks/security.mjs";
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { conflictEvent, renderRunEvent } from "../records/event.mjs";
@@ -157,6 +158,7 @@ export function runSweep({
   if (!off) attachSplitParents(read, tracker, log);
   if (!off) attachSpecParents(read, tracker, engine, log);
   if (!off) attachPullComments(read, tracker, log);
+  if (!off) attachReviewHolds(read, tracker, engine, log);
   if (!off) attachFailedChecks(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachWriters(read, tracker, engine, log);
   if (!off && tracker.readWriters) attachMovers(read, tracker, log);
@@ -384,6 +386,51 @@ function attachPullComments(read, tracker, log) {
       } catch (error) {
         log(
           `notice #${issue.number}: the comments of pull request #${p.number} could not be read (${error instanceof Error ? error.message : error}); it is not closed this sweep`,
+        );
+      }
+    }
+  }
+}
+
+const ENGINE_REPORT_TITLE = "**Agent-kit review report**";
+
+/**
+ * Whether the declined Blocking threads are all that fails a review: for each open pull request
+ * of a task in review or checks whose head carries the engine's failed `factory/review`, the
+ * newest Review report the engine wrote for that head, read by its strict header. The count
+ * lands on the pull request as `reviewHeld`; a head with no such report, an unreadable one, or
+ * a failed read leaves it unset, so the task is answered as any failed review is.
+ */
+function attachReviewHolds(read, tracker, engine, log) {
+  if (typeof tracker.readComments !== "function") return;
+  const bare = (login) => lower(login).replace(/\[bot\]$/, "");
+  for (const issue of read.issues ?? []) {
+    const labels = issue.labels ?? [];
+    if (!labels.includes("factory:reviewing") && !labels.includes("factory:checking")) continue;
+    for (const pull of issue.pulls ?? []) {
+      if (pull.state !== "OPEN" || !pull.head) continue;
+      const failed = (read.statuses?.[pull.head] ?? []).some(
+        (s) =>
+          s?.context === REVIEW_CONTEXT &&
+          s.state === "failure" &&
+          bare(s.creator) === bare(engine.identity),
+      );
+      if (!failed) continue;
+      try {
+        const report = tracker
+          .readComments(pull.number)
+          .filter(
+            (c) =>
+              bare(c.author) === bare(engine.identity) &&
+              String(c.body ?? "").startsWith(ENGINE_REPORT_TITLE) &&
+              parseReviewHeader(c.body)?.head === pull.head,
+          )
+          .at(-1);
+        const held = parseReviewHeader(report?.body)?.held;
+        if (held > 0) pull.reviewHeld = held;
+      } catch (error) {
+        log(
+          `notice #${issue.number}: the Review report of pull request #${pull.number} could not be read (${error instanceof Error ? error.message : error}); its failed review is answered as any is`,
         );
       }
     }

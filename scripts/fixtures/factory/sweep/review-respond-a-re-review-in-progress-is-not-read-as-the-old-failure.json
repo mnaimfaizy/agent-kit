@@ -1,5 +1,5 @@
 {
-  "note": "A round whose Claim expired: its run is cancelled by nonce, the Claim released expired (one Attempt, with the failed review), and the next round starts under a new Claim, with no move.",
+  "note": "A review Claim was written after the answer, newer than the failed check on this head: the failure is the earlier review's, so no round starts and no request is posted while the review runs.",
   "now": "2026-12-02T10:00:00Z",
   "killSwitch": "true",
   "config": {},
@@ -8,7 +8,7 @@
       {
         "number": 7,
         "title": "Issue 7",
-        "labels": ["factory:review-responding"],
+        "labels": ["factory:reviewing"],
         "comments": [
           {
             "id": 1,
@@ -24,14 +24,8 @@
           {
             "id": 2,
             "author": "github-actions[bot]",
-            "createdAt": "2026-12-02T08:00:00Z",
-            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=review attempt=1 run=900 expires=2026-12-02T09:00:00Z released=failed -->"
-          },
-          {
-            "id": 3,
-            "author": "github-actions[bot]",
-            "createdAt": "2026-12-02T08:30:00Z",
-            "body": "<!-- factory:claim v=1 engine=workflow claim=q1 stage=review-respond attempt=1 run=900 expires=2026-12-02T09:30:00Z -->"
+            "createdAt": "2026-12-02T09:58:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review attempt=1 run=1001 expires=2026-12-02T11:30:00Z -->"
           }
         ],
         "pulls": [
@@ -57,38 +51,5 @@
       ]
     }
   },
-  "expect": [
-    {
-      "type": "cancel-stage",
-      "issue": 7,
-      "stage": "review-respond",
-      "claim": "q1"
-    },
-    {
-      "type": "release",
-      "issue": 7,
-      "commentId": 3,
-      "reason": "expired"
-    },
-    {
-      "type": "claim",
-      "issue": 7,
-      "claim": {
-        "engine": "workflow",
-        "claim": "n7a2",
-        "stage": "review-respond",
-        "attempt": 2,
-        "run": "1001",
-        "expires": "2026-12-02T12:15:00Z"
-      },
-      "body": "<!-- factory:claim v=1 engine=workflow claim=n7a2 stage=review-respond attempt=2 run=1001 expires=2026-12-02T12:15:00Z -->\nFactory claim: review-respond stage, attempt 2, run 1001. Expires 2026-12-02T12:15:00Z."
-    },
-    {
-      "type": "start-stage",
-      "issue": 7,
-      "stage": "review-respond",
-      "attempt": 2,
-      "claim": "n7a2"
-    }
-  ]
+  "expect": []
 }
