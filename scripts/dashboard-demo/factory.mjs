@@ -46,11 +46,18 @@ import { createAnalyticsReader } from "../../cli/src/factory/dashboard/analytics
 import { DEFAULT_INTERVAL_MS } from "../../cli/src/factory/dashboard/command.mjs";
 import { renderPage } from "../../cli/src/factory/dashboard/page.mjs";
 import { readModel } from "../../cli/src/factory/dashboard/read.mjs";
+import { SHIPPED_PRICE_LIST, withChecked } from "../../cli/src/factory/prices/prices.mjs";
 import { SWEEP_CONFIG_PATH } from "../../cli/src/factory/sweep/run.mjs";
 
 export const FACTORY_FIXTURES = fileURLToPath(
   new URL("../fixtures/dashboard-demo/factory/", import.meta.url),
 );
+
+/**
+ * What a fixture's `pricesChecked` defaults to: before every fixture's `now`, so the Price list is
+ * fresh unless a fixture says otherwise, and a read does not change when the Kit updates the list.
+ */
+export const DEFAULT_PRICES_CHECKED = "2026-11-20";
 
 const ABOUT = ["scenario", "title", "description", "shows"];
 const MODES = ["once", "live"];
@@ -201,6 +208,7 @@ export function readFactoryScenario(fixture) {
         clock: () => at,
         tracker: over,
         analytics,
+        priceList: withChecked(SHIPPED_PRICE_LIST, fixture.pricesChecked ?? DEFAULT_PRICES_CHECKED),
       });
     } catch (error) {
       throw misses[0] ?? error;

@@ -1,0 +1,11 @@
+{
+  "scenario": "stale-prices",
+  "title": "Stale prices: the Price list was last checked long ago",
+  "description": "The cap-reached day read against a Price list last checked on 2026-09-01, 93 days before the read: every estimate is marked as possibly out of date, and so is the Price list tile.",
+  "shows": [
+    "the Price list tile naming the checked date and marked prices may be out of date",
+    "each estimate in the ledger, the foot's spent figure and the Budget tile's estimate marked as possibly out of date"
+  ],
+  "extends": "cap-reached",
+  "pricesChecked": "2026-09-01"
+}

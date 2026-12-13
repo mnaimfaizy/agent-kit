@@ -16,6 +16,7 @@ import { LIMIT_STAGES, stageLimits, TASK_SIZES } from "../limits/limits.mjs";
 import { taskCapShare } from "./task-caps.mjs";
 import { qaAppPathsFromConfig } from "../qa/decide.mjs";
 import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
+import { priceOverrideProblems } from "../prices/prices.mjs";
 import { parseRiskRules, riskTier } from "../plan/risk.mjs";
 
 export const FACTORY_FILE_CHECKS = Object.freeze([
@@ -52,6 +53,7 @@ const TOP_KEYS = [
   "plan_approval",
   "limits",
   "budget",
+  "prices",
   "merge",
   "qa",
 ];
@@ -146,6 +148,7 @@ export function configProblems(text) {
       if (budget.problem) problems.push(`${budget.problem}.`);
     }
   }
+  if ("prices" in data) problems.push(...priceOverrideProblems(data.prices));
   if ("merge" in data) {
     if (!isObject(data.merge)) problems.push("merge is not an object.");
     else {

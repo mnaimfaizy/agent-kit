@@ -28,6 +28,7 @@ export const ORCHESTRATE = "orchestrate";
  *   spend?: { comments: object[] } | { error: string },
  *   specs?: Record<number, { children: object[] } | { error: string }>,
  *   warnings?: string[],
+ *   priceList?: object,
  * }} read
  * @param {{ repo: string, now: number }} options
  */
@@ -75,6 +76,7 @@ export function dashboardOf(read, { repo, now }) {
               .filter(([, identity]) => identity)
               .map(([name, identity]) => ({ name, identity })),
             now,
+            priceList: read.priceList,
           }),
           feed: {
             items: feedOf({

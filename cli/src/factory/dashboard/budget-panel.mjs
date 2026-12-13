@@ -4,8 +4,11 @@
 // here decides what a run costs the cap or parses a Claim or a release again. The one thing this
 // file adds is the sweep's answer to "may a new Claim start": `admissionOf()` in `sweep-core.mjs`,
 // the same pure function `admit()` calls, so the rule and the wording of a wait live there only.
+// The Estimated cost is worked out here from the Price list and never flows back: nothing above
+// reads it, so money cannot start, hold or stop a Stage.
 
 import { stageSpendsTokens, TOKEN_STAGES } from "../limits/limits.mjs";
+import { priceListAge, priceOf, SHIPPED_PRICE_LIST, withOverrides } from "../prices/prices.mjs";
 import { admissionOf, budgetOf } from "../sweep/sweep-core.mjs";
 
 /**
@@ -42,7 +45,7 @@ export const SPLIT_KINDS = Object.freeze(["input", "cacheWrite", "cacheRead", "o
  * sum; `split` is set only for a split that adds up to the total. `note` is why a row has no split
  * or a total that is not its own (docs/factory/dashboard.md lists them).
  */
-function runRowOf(run, titles) {
+function runRowOf(run, titles, list) {
   const noAgent = !stageSpendsTokens(run.stage);
   const note =
     run.claim === null
@@ -67,19 +70,30 @@ function runRowOf(run, titles) {
     model: run.usage?.model ?? null,
     credential: run.usage?.credential ?? null,
     split: run.usage?.reliable ? run.usage.split : null,
+    // Only a split that adds up is priced; every other row has no figure to show.
+    cost: run.usage?.reliable
+      ? priceOf({
+          split: run.usage.split,
+          model: run.usage.model,
+          credential: run.usage.credential,
+          list,
+        })
+      : null,
   };
 }
 
 /**
  * @param {{ read: object, config?: object, engines: { name: string, identity: string }[], now: number }} input
- * @returns {{ status: "none" } | { status: "ok", engines: object[] }}
+ * @returns {{ status: "none", priceList: object } | { status: "ok", engines: object[], priceList: object }}
  */
-export function budgetPanelOf({ read, config, engines, now }) {
+export function budgetPanelOf({ read, config, engines, now, priceList = SHIPPED_PRICE_LIST }) {
+  const list = withOverrides(priceList, config?.prices);
+  const age = priceListAge({ list: priceList, now });
   const titles = new Map((read.issues ?? []).map((i) => [i.number, i.title ?? null]));
   const out = [];
   for (const engine of engines) {
     const budget = budgetOf({ read, config, engine, now });
-    if (!budget) return { status: "none" };
+    if (!budget) return { status: "none", priceList: age };
     const running = [];
     for (const [issue, stages] of budget.heldBy ?? []) {
       for (const [stage, held] of stages) {
@@ -89,12 +103,21 @@ export function budgetPanelOf({ read, config, engines, now }) {
     running.sort((a, b) => a.issue - b.issue || a.stage.localeCompare(b.stage));
     // Newest first; a run with no release comment has no end time and goes last.
     const runs = (budget.finished ?? [])
-      .map((run) => runRowOf(run, titles))
+      .map((run) => runRowOf(run, titles, list))
       .sort((a, b) => Date.parse(b.endedAt ?? 0) - Date.parse(a.endedAt ?? 0) || a.issue - b.issue);
     const kinds = Object.fromEntries(
       SPLIT_KINDS.map((k) => [k, runs.reduce((sum, r) => sum + (r.split?.[k] ?? 0), 0)]),
     );
     const readable = !budget.blocked;
+    const estimates = runs.filter((r) => r.cost?.kind === "estimate");
+    const estimate = {
+      usd: estimates.reduce((sum, r) => sum + r.cost.usd, 0),
+      priced: estimates.length,
+      notBilled: runs.filter((r) => r.cost?.kind === "not-billed").length,
+      // Finished runs with no figure: no price, or no credential kind. Not counted in `usd`.
+      unpriced: runs.filter((r) => r.cost?.kind === "no-price").length,
+      stale: age.stale,
+    };
     out.push({
       engine: engine.name,
       cap: Number.isFinite(budget.cap) ? budget.cap : null,
@@ -108,10 +131,13 @@ export function budgetPanelOf({ read, config, engines, now }) {
       // total or at their Stage's cap. The kinds and this add up to `spent`.
       kinds: readable ? kinds : null,
       noSplit: readable ? budget.spent - SPLIT_KINDS.reduce((sum, k) => sum + kinds[k], 0) : null,
+      estimate: readable ? estimate : null,
       runs: readable ? runs : [],
       running: readable ? running : [],
       answer: answerOf(budget),
     });
   }
-  return out.length ? { status: "ok", engines: out } : { status: "none" };
+  return out.length
+    ? { status: "ok", engines: out, priceList: age }
+    : { status: "none", priceList: age };
 }

@@ -1017,7 +1017,7 @@ test("a blocked budget's line on the page is admissionOf()'s own reason, not a c
 });
 
 test("no cap, an unreadable cap and an unreadable spend each say so, never zeros", () => {
-  assert.deepEqual(panelOf(model()), { status: "none" });
+  assert.equal(panelOf(model()).status, "none");
   const html = (m) => renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
   assert.match(html(model()), /No Daily cap is configured/);
 

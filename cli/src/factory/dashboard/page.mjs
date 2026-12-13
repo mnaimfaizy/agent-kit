@@ -91,6 +91,8 @@ const tokens = (n) => {
   const f = (v, u) => (Math.round(v * 10) / 10).toLocaleString("en-US") + u;
   return n >= 1e6 ? f(n / 1e6, "M") : n >= 1e3 ? f(n / 1e3, "K") : n.toLocaleString("en-US");
 };
+const usd = (n) => (n > 0 && n < 0.01 ? "<$0.01" : "$" + n.toFixed(2));
+const STALE = "prices may be out of date";
 const percent = (part, whole) => Math.round((part / whole) * 100) + "%";
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many ?? one + "s");
 
@@ -112,6 +114,13 @@ const overdueFirst = (at) => (a, b) => (b.overdue === true) - (a.overdue === tru
 const tile = (label, value, sub, role) => h("div", { class: "ak-tile" + (role ? " is-role ak-role-" + role : "") },
   h("span", { class: "ak-tile__label" }, label), h("span", { class: "ak-tile__value" }, value), sub ? h("span", { class: "ak-tile__sub" }, sub) : null);
 const word = (text) => h("span", { class: "ak-tile__value--word" }, text);
+// The day's Estimated cost for the Budget tile: a figure, "not billed per token", or nothing.
+const estimateNote = (e) => {
+  const x = e.estimate;
+  if (!x) return "";
+  const part = x.priced ? " \\u00b7 est. " + usd(x.usd) : x.notBilled ? " \\u00b7 not billed per token" : "";
+  return part + (part && x.stale ? " (" + STALE + ")" : "");
+};
 const summary = (repo) => {
   const run = repo.panels.running, budget = repo.panels.budget, ref = repo.readAt;
   const out = h("div", { class: "ak-tiles ak-summary" });
@@ -143,9 +152,15 @@ const summary = (repo) => {
       out.append(e.blocked || e.cap == null
         ? tile("Budget \\u00b7 " + e.engine, unknown(e.blocked ?? "the cap is unreadable"), e.cap == null ? "cap unreadable" : "cap " + tokens(e.cap))
         : tile("Budget \\u00b7 " + e.engine, [percent(e.spent, e.cap), " ", h("small", null, "+ " + percent(e.reserved, e.cap) + " held")],
-          tokens(e.spent) + " spent of " + tokens(e.cap), e.spent >= e.cap ? "severe" : null));
+          tokens(e.spent) + " spent of " + tokens(e.cap) + estimateNote(e), e.spent >= e.cap ? "severe" : null));
     }
   } else if (budget) out.append(tile("Daily cap", word("not configured"), "nothing limits a new Claim"));
+  const prices = budget?.priceList;
+  if (prices) {
+    out.append(tile("Price list", h("time", { datetime: prices.checked }, prices.checked),
+      prices.stale ? STALE + " \\u00b7 checked " + plural(prices.ageDays, "day") + " ago" : "checked " + plural(prices.ageDays, "day") + " ago",
+      prices.stale ? "attention" : null));
+  }
   return out;
 };
 
@@ -200,6 +215,10 @@ const KINDS = [
   { key: "cacheRead", label: "Cache read", color: "var(--chart-6)" },
   { key: "output", label: "Output", color: "var(--chart-5)" },
 ];
+const costCell = (c) => c == null ? muted("\\u2014")
+  : c.kind === "estimate" ? usd(c.usd)
+    : c.kind === "not-billed" ? muted("not billed per token")
+      : muted(c.why === "model" ? "no price for this model" : "no credential kind recorded");
 const NOTES = { "no-total": "no total: charged at its cap", "no-release": "no release: charged at its cap", "no-agent": "no agent ran", "no-split": "no split" };
 const ledger = (e) => {
   const gap = (n) => Array(n).fill("");
@@ -212,17 +231,22 @@ const ledger = (e) => {
     r.credential ? r.credential.replace("-", " ") : none,
     ...KINDS.map((k) => (r.split ? tokens(r.split[k.key]) : "")),
     h("b", null, tokens(r.total)),
+    costCell(r.cost),
   ] }));
-  const running = e.running.map((r) => ({ cells: [pill("accent", "running"), muted("now"), task(r.issue, r.title), r.stage, muted("no split until it ends"), ...gap(5), h("span", { class: "ak-hatch" }, "held " + tokens(r.held))] }));
-  const foot = (label, kinds, n, extra) => ({ severe: extra, cells: [h("b", null, label), ...gap(5), ...(kinds ?? gap(4)), h("b", null, n)] });
+  const running = e.running.map((r) => ({ cells: [pill("accent", "running"), muted("now"), task(r.issue, r.title), r.stage, muted("no split until it ends"), ...gap(5), h("span", { class: "ak-hatch" }, "held " + tokens(r.held)), muted("no estimate for held tokens")] }));
+  const foot = (label, kinds, n, extra, cost) => ({ severe: extra, cells: [h("b", null, label), ...gap(5), ...(kinds ?? gap(4)), h("b", null, n), cost ?? ""] });
+  const x = e.estimate;
+  const spentCost = x.priced
+    ? [h("b", null, usd(x.usd)), x.unpriced ? muted(" + " + plural(x.unpriced, "run") + " with no figure") : null, x.stale ? [" ", pill("attention", STALE)] : null]
+    : x.notBilled ? muted("not billed per token") : x.unpriced ? muted("no price for this model") : muted("\\u2014");
   const rows = [
     ...finished, ...running,
-    foot("Spent", KINDS.map((k) => h("b", null, tokens(e.kinds[k.key]))), tokens(e.spent)),
+    foot("Spent", KINDS.map((k) => h("b", null, tokens(e.kinds[k.key]))), tokens(e.spent), false, spentCost),
     ...(e.noSplit ? [foot("No split: charged at cap", null, tokens(e.noSplit))] : []),
     foot("Held", null, tokens(e.reserved)),
     foot("Free", null, tokens(e.free) + " of " + tokens(e.cap), e.spent >= e.cap),
   ];
-  return table(["Status", "Ended", { label: "Task", cls: "title" }, "Stage", "Model", "Paid by", ...KINDS.map((k) => ({ label: k.label, num: true })), { label: "Total", num: true }], rows, { min: 1080 });
+  return table(["Status", "Ended", { label: "Task", cls: "title" }, "Stage", "Model", "Paid by", ...KINDS.map((k) => ({ label: k.label, num: true })), { label: "Total", num: true }, { label: "Estimated cost", num: true }], rows, { min: 1240 });
 };
 const budget = (data, repo) => {
   const title = h("h2", { class: "ak-section-title" }, "Today against the Daily cap ", h("small", null, "since 00:00 UTC"));

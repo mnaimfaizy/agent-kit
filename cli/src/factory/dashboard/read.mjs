@@ -10,6 +10,7 @@
 import { budgetDayStart, budgetFromConfig, effectiveCap } from "../budget/budget.mjs";
 import { UNREADABLE } from "../decision/plan.mjs";
 import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
+import { pricesFromConfig, SHIPPED_PRICE_LIST } from "../prices/prices.mjs";
 import { SWEEP_CONFIG_PATH } from "../sweep/run.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
@@ -29,7 +30,14 @@ const message = (error) => (error instanceof Error ? error.message : String(erro
  * }} deps
  * @returns {object} the read `dashboardOf()` takes, plus `now` (synchronous, not a Promise)
  */
-export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given }) {
+export function readDashboard({
+  gh,
+  repo,
+  env,
+  clock = Date.now,
+  tracker: given,
+  priceList = SHIPPED_PRICE_LIST,
+}) {
   const tracker = given ?? createGithubTracker({ gh, repo });
   const warnings = [];
   const now = clock();
@@ -105,7 +113,12 @@ export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given 
   // config, the owner's variable, and (only when a cap can be read) today's release comments.
   // A failure is carried in the read, and `budgetOf()` turns it into the reason a Claim waits.
   const budget = budgetFromConfig(configText);
-  config = { ...config, budget: budget.value, daily_override: dailyOverrideOf({ gh, repo }) };
+  config = {
+    ...config,
+    budget: budget.value,
+    daily_override: dailyOverrideOf({ gh, repo }),
+    prices: typeof configText === "string" ? pricesFromConfig(configText) : {},
+  };
   const cap = effectiveCap({ budget: config.budget, override: config.daily_override });
   if (!cap.none && !cap.error) {
     read.spend = readSpend({ tracker, identities, now });
@@ -127,7 +140,7 @@ export function readDashboard({ gh, repo, env, clock = Date.now, tracker: given 
       specs[parent.number] = { error: message(error) };
     }
   }
-  return { ...read, specs, config, killSwitch, control, identities, warnings, now };
+  return { ...read, specs, config, killSwitch, control, identities, warnings, now, priceList };
 }
 
 /**
