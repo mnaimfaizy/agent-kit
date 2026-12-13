@@ -447,5 +447,14 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]))
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+// Compare real paths so running through a symlinked skill directory still starts main.
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1]))
   process.exitCode = main(process.argv.slice(2));
