@@ -15,6 +15,6 @@ This amends the status-comment bullet of ADR 0026 and the outside-the-Factory bu
 
 ## Considered Options
 
-- **A single neutral phrase for every successful run.** Rejected: `held`, `fixed` and `suggest` are already visible from the failing check and the pushed commit or suggestions, so the phrases add nothing about a finding, and a reader gets more from them than from one phrase.
+- **A single neutral phrase for every successful run.** Rejected: the failing check and the pushed commit or suggestions already show held, fixed and suggest, so the comment adds no disclosure beyond them, and one phrase would hide that distinction from a reader for no gain.
 - **Quiet only the status comment.** Rejected: the same count is in the Collect and publisher logs, which are as public as the comment.
 - **A one-line amendment to ADR 0055 only.** Rejected: this is a public-disclosure policy covering two ADRs, so it gets its own record.
