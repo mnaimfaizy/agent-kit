@@ -36,7 +36,7 @@ After restore, the same first-class-flow contracts still apply:
 - draft PR only, no merge/approve/ready by the implementer
 - no workflow edits in implement contract
 - review is on-demand three-axis with no auto-fix loop
-- security audit keeps private delivery and counts-only public comments
+- security audit keeps private delivery and puts no finding bodies in public comments
 
 ## First-party GitHub alternatives (later)
 
