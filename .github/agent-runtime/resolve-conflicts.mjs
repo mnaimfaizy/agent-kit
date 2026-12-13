@@ -59,8 +59,9 @@ export function editedAfterPosting(comment) {
 /**
  * The question the kit's latest result asked on the pull request, and the
  * `A<n>:` lines people with write access posted after it. A later result of any
- * kind ends the question. A later answer to the same number wins. Nothing from
- * anyone else is taken.
+ * kind ends the question. A later answer to the same number wins. A reply
+ * changed after it was posted is not taken: GitHub does not say who changed it.
+ * Nothing from anyone else is taken.
  * @param {Array<{ user: { login: string }, body: string, created_at?: string, updated_at?: string }>} comments  oldest first
  * @param {(login: string) => boolean} isWriter
  * @returns {{ question: string, answers: Array<{ n: number, login: string, text: string }> } | null}

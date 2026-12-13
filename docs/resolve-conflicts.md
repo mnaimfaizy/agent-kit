@@ -37,7 +37,7 @@ A1: 2
 A2: keep both, the new flag first
 ```
 
-The next run gets the question and your answers. Only `A<n>:` lines from people with write access count, and only those posted after the latest question. Post answers as a new reply: comments edited after posting are ignored. A later result of any kind, such as a resolved merge, ends the question, so a later run gets none of it. A later answer to the same number wins.
+The next run gets the question and your answers. Only `A<n>:` lines from people with write access count, and only those posted after the latest question. A reply that was edited after it was posted is not read, since GitHub does not say who edited it: to change an answer, post a new reply. A later result of any kind, such as a resolved merge, ends the question, so a later run gets none of it. A later answer to the same number wins.
 
 ## What it refuses
 
