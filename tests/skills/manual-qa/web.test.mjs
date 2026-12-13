@@ -1447,6 +1447,99 @@ test(
   },
 );
 
+// ── A popup stops the run at the action that opened it (#940) ───────────────
+
+/**
+ * A fake Playwright whose click returns at once, as the real one does, and whose
+ * popup is only seen later: `windowOpen` and `page` are delivered after a macrotask,
+ * the way Chromium reports a window a form submission opens in a later task.
+ * @param {"windowOpen" | "page"} signal how the popup is announced
+ */
+function popupAfterClickModule(signal) {
+  const log = { clicks: 0, stills: 0 };
+  const module = {
+    chromium: {
+      launch: async () => ({
+        newContext: async () => {
+          const pageListeners = [];
+          const cdpListeners = {};
+          const page = {
+            url: () => "http://127.0.0.1:3000/",
+            on: () => {},
+            goto: async () => {},
+            getByRole: () => ({
+              click: async () => {
+                log.clicks += 1;
+                if (log.clicks === 1)
+                  setTimeout(() => {
+                    if (signal === "page")
+                      for (const h of pageListeners) h({ close: async () => {} });
+                    else for (const h of cdpListeners["Page.windowOpen"] ?? []) h({});
+                  }, 0);
+              },
+            }),
+            evaluate: async () => new Promise((resolve) => setTimeout(resolve, 5)),
+            frames: () => [],
+            screenshot: async () => {
+              log.stills += 1;
+              return Buffer.from("png");
+            },
+          };
+          return {
+            setDefaultTimeout: () => {},
+            setDefaultNavigationTimeout: () => {},
+            newPage: async () => page,
+            newCDPSession: async () => ({
+              on: (event, handler) => {
+                (cdpListeners[event] ??= []).push(handler);
+              },
+              send: async () => {},
+            }),
+            route: async () => {},
+            on: (event, handler) => {
+              if (event === "page") pageListeners.push(handler);
+            },
+            close: async () => {},
+          };
+        },
+        close: async () => {},
+      }),
+    },
+  };
+  return { module, log };
+}
+
+for (const signal of ["windowOpen", "page"]) {
+  test(`a popup that is announced after click() returns is named by the click, with no later step (${signal}) (#940)`, async () => {
+    const out = mkdtempSync(join(tmpdir(), "web-popup-order-"));
+    try {
+      const fake = popupAfterClickModule(signal);
+      const result = await runSequence(
+        {
+          actions: [
+            { session: "A", goto: "/form" },
+            { session: "A", click: { role: "button", name: "Open" } },
+            { session: "A", step: "Never reached" },
+            { session: "A", click: { role: "button", name: "Again" } },
+          ],
+        },
+        { base: "http://127.0.0.1:3000", env: ENV, out, video: false, playwright: fake.module },
+      );
+      assert.equal(result.completed, false);
+      assert.equal(result.error.action, 2);
+      assert.equal(result.error.verb, "click");
+      assert.match(result.error.why, /during or after action 2\b/);
+      assert.equal(result.actions, 1, "the click did not complete");
+      assert.equal(fake.log.clicks, 1, "no later action ran");
+      assert.equal(fake.log.stills, 0, "no still was taken after the popup");
+      const saved = JSON.parse(readFileSync(join(out, "steps.json"), "utf8"));
+      assert.deepEqual(saved.steps, []);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+}
+
 // ── Rate-limit recording (#538) ────────────────────────────────────────────
 
 test("runSequence records 429 and 503-with-Retry-After in steps.json, never the body or other statuses (#538)", async () => {
