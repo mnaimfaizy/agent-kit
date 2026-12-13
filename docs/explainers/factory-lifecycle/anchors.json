@@ -1139,19 +1139,19 @@
       "file": "examples/factory/factory-config.json",
       "start": "\"max_running\": 3,"
     },
-    "examples/factory/factory-config.json:21": {
+    "examples/factory/factory-config.json:20": {
       "file": "examples/factory/factory-config.json",
       "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
     },
-    "examples/factory/factory-config.json:22": {
+    "examples/factory/factory-config.json:21": {
       "file": "examples/factory/factory-config.json",
-      "start": "\"merge\": { \"mode\": \"shadow\", \"auto_tiers\": [\"low\"], \"method\": \"squash\" }"
+      "start": "\"merge\": { \"mode\": \"shadow\", \"auto_tiers\": [\"low\"], \"method\": \"squash\" },"
     },
     "examples/factory/factory-config.json:3": {
       "file": "examples/factory/factory-config.json",
       "start": "\"max_attempts\": 3,"
     },
-    "examples/factory/factory-config.json:6": {
+    "examples/factory/factory-config.json:5": {
       "file": "examples/factory/factory-config.json",
       "start": "\"plan_approval\": \"low\","
     },

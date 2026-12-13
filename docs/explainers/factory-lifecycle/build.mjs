@@ -522,21 +522,21 @@ const cfgTable = table(
       `${c("high")} ${m(ST + ":82; " + DP + ":10, :25, :36")}`,
       `${c("low")}, holds every plan ${m(DP + ":26-42")}`,
       `${c("low")} ${m(CFG + ":4")}`,
-      `${c("low")} ${m(EX + ":6")}`,
+      `${c("low")} ${m(EX + ":5")}`,
     ],
     [
       c("merge.mode"),
       `${c("off")} ${m(ST + ":84; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c("shadow")} ${m(CFG + ":52")}`,
-      `${c("shadow")} ${m(EX + ":22")}`,
+      `${c("shadow")} ${m(EX + ":21")}`,
     ],
     [
       c("merge.auto_tiers"),
       `${c('["low"]')} ${m(ST + ":84; " + GC + ":36; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c('["low"]')} ${m(CFG + ":53")}`,
-      `${c('["low"]')} ${m(EX + ":22")}`,
+      `${c('["low"]')} ${m(EX + ":21")}`,
     ],
     [
       c("max_running"),
@@ -557,7 +557,7 @@ const cfgTable = table(
       m("not covered here"),
       m("not covered here"),
       `${c("8000000")} ${m(CFG + ":48")}`,
-      `${c("8000000")} ${m(EX + ":21")}`,
+      `${c("8000000")} ${m(EX + ":20")}`,
     ],
     [
       c("CLAIM_GRACE_MINUTES"),

@@ -1654,12 +1654,12 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
           <div class="table-wrap"><table>
             <thead><tr><th scope="col">Setting</th><th scope="col">Code default</th><th scope="col">Config unreadable or invalid</th><th scope="col">agent-kit (.github/factory/config.json)</th><th scope="col">Example blueprint (examples/factory/factory-config.json)</th></tr></thead>
             <tbody>
-              <tr><td><code>plan_approval</code></td><td><code>high</code> <span class="muted">cli/src/factory/sweep/states.mjs:82; cli/src/factory/decision/plan.mjs:10, :25, :36</span></td><td><code>low</code>, holds every plan <span class="muted">cli/src/factory/decision/plan.mjs:26-42</span></td><td><code>low</code> <span class="muted">.github/factory/config.json:4</span></td><td><code>low</code> <span class="muted">examples/factory/factory-config.json:6</span></td></tr>
-              <tr><td><code>merge.mode</code></td><td><code>off</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>shadow</code> <span class="muted">.github/factory/config.json:52</span></td><td><code>shadow</code> <span class="muted">examples/factory/factory-config.json:22</span></td></tr>
-              <tr><td><code>merge.auto_tiers</code></td><td><code>[&quot;low&quot;]</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/gate-core.mjs:36; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">.github/factory/config.json:53</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">examples/factory/factory-config.json:22</span></td></tr>
+              <tr><td><code>plan_approval</code></td><td><code>high</code> <span class="muted">cli/src/factory/sweep/states.mjs:82; cli/src/factory/decision/plan.mjs:10, :25, :36</span></td><td><code>low</code>, holds every plan <span class="muted">cli/src/factory/decision/plan.mjs:26-42</span></td><td><code>low</code> <span class="muted">.github/factory/config.json:4</span></td><td><code>low</code> <span class="muted">examples/factory/factory-config.json:5</span></td></tr>
+              <tr><td><code>merge.mode</code></td><td><code>off</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>shadow</code> <span class="muted">.github/factory/config.json:52</span></td><td><code>shadow</code> <span class="muted">examples/factory/factory-config.json:21</span></td></tr>
+              <tr><td><code>merge.auto_tiers</code></td><td><code>[&quot;low&quot;]</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/gate-core.mjs:36; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">.github/factory/config.json:53</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">examples/factory/factory-config.json:21</span></td></tr>
               <tr><td><code>max_running</code></td><td><code>3</code> <span class="muted">cli/src/factory/sweep/states.mjs:75</span></td><td><span class="muted">not covered here</span></td><td><code>3</code> <span class="muted">.github/factory/config.json:2</span></td><td><code>3</code> <span class="muted">examples/factory/factory-config.json:2</span></td></tr>
               <tr><td><code>max_attempts</code></td><td><code>3</code> <span class="muted">cli/src/factory/sweep/states.mjs:76</span></td><td><span class="muted">not covered here</span></td><td><code>3</code> <span class="muted">.github/factory/config.json:3</span></td><td><code>3</code> <span class="muted">examples/factory/factory-config.json:3</span></td></tr>
-              <tr><td><code>budget.daily_tokens</code></td><td><span class="muted">not covered here</span></td><td><span class="muted">not covered here</span></td><td><code>8000000</code> <span class="muted">.github/factory/config.json:48</span></td><td><code>8000000</code> <span class="muted">examples/factory/factory-config.json:21</span></td></tr>
+              <tr><td><code>budget.daily_tokens</code></td><td><span class="muted">not covered here</span></td><td><span class="muted">not covered here</span></td><td><code>8000000</code> <span class="muted">.github/factory/config.json:48</span></td><td><code>8000000</code> <span class="muted">examples/factory/factory-config.json:20</span></td></tr>
               <tr><td><code>CLAIM_GRACE_MINUTES</code></td><td><code>15</code> <span class="muted">cli/src/factory/sweep/states.mjs:107</span></td><td><span class="muted">not a config key</span></td><td><span class="muted">not a config key</span></td><td><span class="muted">not a config key</span></td></tr>
               <tr><td>Rollout phase it matches</td><td>none: no phase has <code>mode: off</code> <span class="muted">cli/src/factory/report/rollout.mjs:16-36</span></td><td><span class="muted">not covered here</span></td><td>Phase 0 or 1: the Kill switch decides <span class="muted">cli/src/factory/report/rollout.mjs:17-18</span></td><td>Phase 0 or 1: the Kill switch decides <span class="muted">cli/src/factory/report/rollout.mjs:17-18</span></td></tr>
             </tbody>
@@ -5113,19 +5113,19 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "examples/factory/factory-config.json",
    "start": "\"max_running\": 3,"
   },
-  "examples/factory/factory-config.json:21": {
+  "examples/factory/factory-config.json:20": {
    "file": "examples/factory/factory-config.json",
    "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
   },
-  "examples/factory/factory-config.json:22": {
+  "examples/factory/factory-config.json:21": {
    "file": "examples/factory/factory-config.json",
-   "start": "\"merge\": { \"mode\": \"shadow\", \"auto_tiers\": [\"low\"], \"method\": \"squash\" }"
+   "start": "\"merge\": { \"mode\": \"shadow\", \"auto_tiers\": [\"low\"], \"method\": \"squash\" },"
   },
   "examples/factory/factory-config.json:3": {
    "file": "examples/factory/factory-config.json",
    "start": "\"max_attempts\": 3,"
   },
-  "examples/factory/factory-config.json:6": {
+  "examples/factory/factory-config.json:5": {
    "file": "examples/factory/factory-config.json",
    "start": "\"plan_approval\": \"low\","
   },
