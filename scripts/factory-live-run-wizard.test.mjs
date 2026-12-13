@@ -555,6 +555,22 @@ describe("the first live run wizard, continued", () => {
     // run() feeds no answer for the evidence folder, so the first "y" names it.
     assert.ok(existsSync(join(box.work, "y", "scratch-merge-gate-shadow.json")));
     assert.ok(!r.calls.some((c) => /factory:gate/.test(c)));
+    assert.match(r.out, /QA and security both start from factory:checking on this engine/);
+    assert.match(r.out, /needs threat pack/);
+  });
+
+  it("warns in Stage 12 that the engine has no qa-declare step at v1.0.0-beta.20", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: true, input: "\n", tag: "v1.0.0-beta.20" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /The engine at v1\.0\.0-beta\.20 has no qa-declare step/);
+    assert.match(r.out, /moves to factory:needs-decision after the QA retries/);
+  });
+
+  it("drops the Stage 12 qa-declare warning at a tag that ships the declare step", () => {
+    const r = run(sandbox({ exit: 0 }), { dry: true, input: "\n", tag: "v1.0.0-beta.21" });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /QA and security both start from factory:checking on this engine/);
+    assert.doesNotMatch(r.out, /has no qa-declare step/);
   });
 
   it("defers the gate and keeps the old-tag caveats at a tag before the QA reusable", () => {
@@ -565,6 +581,9 @@ describe("the first live run wizard, continued", () => {
     assert.equal((r.out.match(/does not lock/g) ?? []).length, 3, "the lock caveats");
     assert.match(r.out, /does not offer the optional Run Record sink/);
     assert.match(r.out, /DEFERRED until a tag that ships the QA reusable/);
+    assert.match(r.out, /QA and security both start from factory:checking on this engine/);
+    assert.match(r.out, /needs threat pack/);
+    assert.match(r.out, /The engine at v1\.0\.0-beta\.16 has no qa-declare step/);
     assert.doesNotMatch(r.out, /On the Orchestrate engine this task's QA Stage ends 'error'/);
     assert.match(
       r.out,
