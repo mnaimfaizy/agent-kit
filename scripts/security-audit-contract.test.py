@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "security-audit-reusable.yml"
 NOTIFIER = ROOT / ".github" / "security-audit" / "notify-email.sh"
 PUBLISH = ROOT / ".github" / "security-audit" / "publish-draft-advisory.sh"
-COMMENT = ROOT / ".github" / "security-audit" / "comment-pr-counts.sh"
 SECURITY_AUDIT_DOC = ROOT / "docs" / "security-audit.md"
 CALLER_EXAMPLE = ROOT / "examples" / "security-audit-caller.yml"
 AUDIT_SKILL = ROOT / "skills" / "security-audit" / "SKILL.md"
@@ -49,12 +48,6 @@ def test_private_delivery_sink_present() -> None:
     assert "/security-advisories" in publish
     assert "vulnerabilities" in publish
     assert "Draft advisory created" in publish
-
-
-def test_counts_only_comment() -> None:
-    comment = read(COMMENT)
-    assert "Medium+ finding(s)" in comment
-    assert "private draft advisory" in comment
 
 
 def test_private_org_docs_use_same_job() -> None:

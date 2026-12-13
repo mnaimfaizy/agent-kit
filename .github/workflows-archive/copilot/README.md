@@ -16,7 +16,7 @@ Files here are intentionally inert because they are outside `.github/workflows/`
 - This archive is a restore path, not a second live first-class runner.
 - Restore is choose-one with Claude callers. Archive Claude callers first.
 - Kill-switch names intentionally differ from Claude naming to prevent accidental dual enablement.
-- Restored flow still follows kit contracts: trusted verified plan, draft PR only, no workflow edits, no auto-fix loop, counts-only public audit comments.
+- Restored flow still follows kit contracts: trusted verified plan, draft PR only, no workflow edits, no auto-fix loop, no finding bodies in public audit comments.
 
 ## Inert by design
 

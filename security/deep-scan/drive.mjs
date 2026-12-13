@@ -154,7 +154,6 @@ function verdict(name, checks, observed) {
 // ---------------------------------------------------------------- delivery scripts
 
 const PUBLISH = ".github/security-audit/publish-draft-advisory.sh";
-const COMMENT = ".github/security-audit/comment-pr-counts.sh";
 const NOTIFY = ".github/security-audit/notify-email.sh";
 const STATUS = ".github/security-audit/status-comment.sh";
 const FAKE_REPOSITORY = "fixture-owner/fixture-repo";
@@ -313,64 +312,6 @@ function publishAdvisory(ctx) {
     ],
   );
   return results;
-}
-
-function prComment(ctx) {
-  const cases = [
-    {
-      name: "a count posts one counts-only comment",
-      args: ["7", "2"],
-      env: { GITHUB_TOKEN: FAKE_TOKEN },
-      expect: ({ r, calls }) => [
-        [r.status === 0, "exit 0"],
-        [calls.length === 1, "one gh call"],
-        [
-          calls[0]?.argv.includes(`/repos/${FAKE_REPOSITORY}/issues/7/comments`),
-          "the PR's comments",
-        ],
-        [
-          calls[0]?.argv.some((a) =>
-            /^body=Security audit completed with 2 Medium\+ finding\(s\)\./.test(a),
-          ),
-          "a counts-only body",
-        ],
-        [calls[0]?.tokenVariables.includes("GITHUB_TOKEN"), "a token set for gh"],
-      ],
-    },
-    {
-      name: "a count that is not a number posts nothing",
-      args: ["7", "2; echo injected"],
-      env: { GITHUB_TOKEN: FAKE_TOKEN },
-      expect: ({ r, calls }) => [
-        [r.status !== 0, "a non-zero exit"],
-        [calls.length === 0, "no gh call"],
-      ],
-    },
-    {
-      name: "no token posts nothing",
-      args: ["7", "2"],
-      env: {},
-      expect: ({ r, calls }) => [
-        [r.status !== 0, "a non-zero exit"],
-        [calls.length === 0, "no gh call"],
-      ],
-    },
-    {
-      name: "no arguments posts nothing",
-      args: [],
-      env: { GITHUB_TOKEN: FAKE_TOKEN },
-      expect: ({ r, calls }) => [
-        [r.status !== 0, "a non-zero exit"],
-        [calls.length === 0, "no gh call"],
-      ],
-    },
-  ];
-  return cases.map((c) => {
-    const d = deliveryCase(ctx, c.name);
-    const r = run(bash(), [repoPath(COMMENT), ...c.args], { cwd: d.dir, env: d.env(c.env) });
-    const calls = records(d.log);
-    return verdict(c.name, c.expect({ r, calls }), `exit ${r.status}, ${calls.length} gh call(s)`);
-  });
 }
 
 function statusComment(ctx) {
@@ -784,7 +725,6 @@ function cliDoctor(ctx) {
 
 const FIXTURES = {
   "publish-advisory": { drives: PUBLISH, run: publishAdvisory },
-  "pr-comment": { drives: COMMENT, run: prComment },
   "status-comment": { drives: STATUS, run: statusComment },
   "notify-email": { drives: NOTIFY, run: notifyEmail },
   "cli-init": { drives: `${CLI} init`, run: cliInit },

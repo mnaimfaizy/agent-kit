@@ -13,7 +13,6 @@ The driver runs each crafted case against the real entry point and prints `ok`, 
 | Fixture            | Entry point                                        | Inputs                                           |
 | ------------------ | -------------------------------------------------- | ------------------------------------------------ |
 | `publish-advisory` | `.github/security-audit/publish-draft-advisory.sh` | crafted reports, the gh shim                     |
-| `pr-comment`       | `.github/security-audit/comment-pr-counts.sh`      | the gh shim                                      |
 | `status-comment`   | `.github/security-audit/status-comment.sh`         | the gh shim                                      |
 | `notify-email`     | `.github/security-audit/notify-email.sh`           | the mail shim                                    |
 | `cli-init`         | `cli/bin/agent-kit.mjs init`                       | `consumer/`, the tag-fetch sentinel              |
