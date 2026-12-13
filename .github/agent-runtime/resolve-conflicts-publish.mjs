@@ -13,6 +13,7 @@ import {
   isUnportablePath,
   parseProtectedPaths,
 } from "../agent-review-response/review-response.mjs";
+import { tokenEnv } from "./implement-publish.mjs";
 import { BRANCH, isForbidden, mergeOf, output, parseArgs } from "./resolve-conflicts.mjs";
 
 /** The most the result holds (cli/src/stage/resolve-conflicts.mjs holds the same). */
@@ -150,17 +151,6 @@ export function receiveMerge({ cwd, bundle, headSha, baseSha, result, extraProte
     if (markers(cwd, tip, path) > had) throw new Refused("a file still has conflict markers");
   }
   return { tree };
-}
-
-/** GH_TOKEN, for one git command's environment alone. */
-function tokenEnv() {
-  const token = process.env.GH_TOKEN;
-  if (!token) return {};
-  return {
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: `http.${process.env.GITHUB_SERVER_URL}/.extraheader`,
-    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-  };
 }
 
 const plainRefs = ({ headRef, baseRef }) => {
