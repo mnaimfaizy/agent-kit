@@ -48,6 +48,8 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 
 <!-- /generated:support-levels -->
 
+A static security audit cell may also carry a `fixPass` field in [`cli/harnesses.json`](#harnessesjson), citing a recorded run of the [Fix pass](security-audit.md#the-fix-pass-on-a-pr-audit); none is cited yet, so the Fix pass is off for every harness, and a [Proving run](#proving-runs) turns it on.
+
 Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the subscription credential path, not the API-key path.
 
 ## What a level allows

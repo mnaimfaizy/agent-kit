@@ -1,6 +1,6 @@
 # The Factory's Decision Requests
 
-When the Factory needs a person, it asks in **one Decision Request** and resumes from the answer. This page covers the questions a plan asks, plan approval, drafted acceptance criteria, the security Stage's and the resolve Stage's requests, the request at the resolution limit, and what happens when a person answers. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The sweep is in [dispatcher.md](dispatcher.md) and the plan Stage in [plan.md](plan.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
+When the Factory needs a person, it asks in **one Decision Request** and resumes from the answer. This page covers the questions a plan asks, plan approval, drafted acceptance criteria, the security Stage's and the resolve Stage's requests, the request at the resolution limit, the request for a failed review no round can answer, and what happens when a person answers. The design is [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500); the hard calls are ADRs [0034](../adr/0034-stages-never-move-a-factory-label.md) and [0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md). The sweep is in [dispatcher.md](dispatcher.md) and the plan Stage in [plan.md](plan.md). Vocabulary is the Factory section of the [glossary](../../GLOSSARY.md).
 
 A Decision Request is a new comment by the engine (`github-actions[bot]` on the Workflow engine). It is never edited into, and the answer is never read from it.
 
@@ -27,7 +27,7 @@ A Spec plan, the plan Stage run on a `factory:spec` issue with no sub-issues, is
 
 ````text
 <!-- factory:decision-request attempt=<n> -->
-<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions,...> -->
+<!-- factory:decision-context v=1 plan=<p> kinds=<questions|approval|criteria|attempts|security|resolutions|review-respond,...> -->
 ## Decision Request: <title>
 
 ### Q1: <question>
@@ -80,6 +80,18 @@ It asks "Should the Factory keep resolving this task's conflicts?". Answer and s
 
 To withdraw the task instead, remove its factory label ([labels](labels.md)).
 
+## The review-respond request
+
+A failed review that [no Response round can answer](review-respond.md#when-a-person-decides) gets one request (kind `review-respond`), and the task moves to `factory:needs-decision`: when only declined Blocking threads fail the review (no round starts), or when a round left no new head. It carries the usual two markers and one question, "How should the failed review of pull request #N be answered?", whose evidence is the pull request's number and short head, and either the number of held threads or that the round pushed nothing. It quotes no thread: the threads are on the pull request, and the held ones are listed in its Review report. Its text is fixed apart from those three values, which the renderer checks (`cli/src/factory/decision/review-respond.mjs`).
+
+Answer with the option's number or its first words, then swap `factory:needs-decision` for `factory:queued`. The Attempt count starts again, as for every request.
+
+1. **Re-review**: you resolved or answered the threads. A new review runs on the same head, and the task goes to `factory:reviewing`.
+2. **Another round**: your replies on the threads are the guidance. One more Response round runs, at Attempt 1.
+3. **Rebuild**: the plan Stage runs again and the build opens a new pull request.
+
+An answer that names none of the three sends the task back to `factory:needs-decision` with one comment. A task with no open pull request is rebuilt whichever option was chosen.
+
 ## How a person answers
 
 1. Reply with a **new comment**: copy the `A<n>:` block, fill in every answer. A multi-line answer runs to the next `A<n>:`. To pick one of a question's options, its **number or its word** both work: `A1: 1` is the same pick as `A1: Yes`.
@@ -89,14 +101,15 @@ Answering alone changes nothing: `factory:needs-decision` is left only by a pers
 
 At the swap, the sweep reads the latest request:
 
-| The answers                                                                              | The sweep                                                                                                |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| An `A<n>:` is empty or missing                                                           | Comments naming it (`A2 is empty`), and moves the task back to `factory:needs-decision`. Not an Attempt. |
-| Approval or drafted criteria only, every answer **yes**, for the plan still on the issue | Moves to `factory:planned`: that plan stands, and the task builds without planning again.                |
-| A `conflict` request, every answer filled in                                             | Resolves again ([the resolve Stage's requests](#the-resolve-stages-requests)).                           |
-| A `resolutions` request answered **yes**                                                 | Resolves again, and the count starts over ([the `resolutions` request](#the-resolutions-request)).       |
-| Anything else (answers to questions, or a no)                                            | Plans again, as the next Attempt. The answered block reaches that Stage's brief.                         |
-| Write access could not be read                                                           | Leaves the task queued, with a notice, until the next sweep.                                             |
+| The answers                                                                              | The sweep                                                                                                      |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| An `A<n>:` is empty or missing                                                           | Comments naming it (`A2 is empty`), and moves the task back to `factory:needs-decision`. Not an Attempt.       |
+| Approval or drafted criteria only, every answer **yes**, for the plan still on the issue | Moves to `factory:planned`: that plan stands, and the task builds without planning again.                      |
+| A `conflict` request, every answer filled in                                             | Resolves again ([the resolve Stage's requests](#the-resolve-stages-requests)).                                 |
+| A `resolutions` request answered **yes**                                                 | Resolves again, and the count starts over ([the `resolutions` request](#the-resolutions-request)).             |
+| A `review-respond` request, one of its three options                                     | Re-reviews, runs one more round, or plans again ([the `review-respond` request](#the-review-respond-request)). |
+| Anything else (answers to questions, or a no)                                            | Plans again, as the next Attempt. The answered block reaches that Stage's brief.                               |
+| Write access could not be read                                                           | Leaves the task queued, with a notice, until the next sweep.                                                   |
 
 **An option's number** is read as that option when it is the whole answer: `2`, or `2.`. It is the option's place in the list, even when the options are themselves numbers. The sweep's yes-or-no reading and the planner's brief take the option's text. A number the question lists no option for, or text that only starts with one (`1 file is enough, but rename it`), stays as written. A [Task size raise](limits.md) takes the option's text too: the number of an option that says `size: m` or `size: l` raises the size as writing it out does.
 
@@ -113,7 +126,7 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 - **The drafted criteria stay in the Decision Request.** An accepted answer does not write them into the issue, so a later Stage that reads the issue's own checklist still finds none.
 - **A person who edits the engine's request** (an admin can) changes what the sweep reads of the questions. A comment last edited by anyone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the engine's request is read as not there, and an `A<n>:` reply edited by someone other than its author is not read ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
 - **A split is not asked about.** A plan with a `split` and no questions or approval is turned into queued sub-issues ([a plan that splits](split.md)). A sub-issue of a spec is the exception: its split, or its own `factory:spec` label, asks the [one-level request](split.md#one-level-only). A [Spec plan](split.md#a-spec-plan) is the other: it is always asked, because its split is the whole plan.
-- **Only the plan, the security and resolve Stages, exhausted Attempts and the resolution limit ask** with this renderer. A closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
+- **Only the plan, the security and resolve Stages, exhausted Attempts, the resolution limit and a failed review no round can answer ask** with this renderer. A closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
 - **The collaborators read** needs the job token to see a login's permission. The fake-`gh` suites test its shape only: try a re-queue once on a scratch repository before relying on it.
 
 - **Criteria are asked once.** After a request that asked for drafted criteria, later plans of the task do not ask again, whatever the answer was; the answer then reaches the planner's brief.
@@ -123,17 +136,18 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 
 ## Where it lives
 
-| Part                              | File                                                                                                                 |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| The request, rendered and parsed  | `cli/src/factory/decision/request.mjs`                                                                               |
-| Answers and write users           | `cli/src/factory/decision/answers.mjs`                                                                               |
-| What a plan asks, `plan_approval` | `cli/src/factory/decision/plan.mjs`                                                                                  |
-| What a conflict asks, its answers | `cli/src/factory/decision/conflict.mjs`                                                                              |
-| What the resolution limit asks    | `cli/src/factory/decision/resolutions.mjs`                                                                           |
-| The brief's answers command       | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                     |
-| The sweep's moves                 | `cli/src/factory/sweep/sweep-core.mjs`                                                                               |
-| Write access, the issue's text    | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                              |
-| The planner's instructions        | `.github/agent-factory/planner-header-prompt.md`                                                                     |
-| Tests and fixtures                | `scripts/factory-decision-request.test.mjs`, `scripts/fixtures/factory/decision/`, `scripts/fixtures/factory/sweep/` |
+| Part                                  | File                                                                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The request, rendered and parsed      | `cli/src/factory/decision/request.mjs`                                                                               |
+| Answers and write users               | `cli/src/factory/decision/answers.mjs`                                                                               |
+| What a plan asks, `plan_approval`     | `cli/src/factory/decision/plan.mjs`                                                                                  |
+| What a conflict asks, its answers     | `cli/src/factory/decision/conflict.mjs`                                                                              |
+| What the resolution limit asks        | `cli/src/factory/decision/resolutions.mjs`                                                                           |
+| What a failed review asks, its answer | `cli/src/factory/decision/review-respond.mjs`                                                                        |
+| The brief's answers command           | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                     |
+| The sweep's moves                     | `cli/src/factory/sweep/sweep-core.mjs`                                                                               |
+| Write access, the issue's text        | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                              |
+| The planner's instructions            | `.github/agent-factory/planner-header-prompt.md`                                                                     |
+| Tests and fixtures                    | `scripts/factory-decision-request.test.mjs`, `scripts/fixtures/factory/decision/`, `scripts/fixtures/factory/sweep/` |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

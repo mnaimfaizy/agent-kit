@@ -1,6 +1,6 @@
-// The Consumer's optional GitHub App (ADR 0026): the repository variable
-// AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY, which the
-// implement and Review response Callers pass as `app_id` and
+// The Consumer's GitHub App, optional except for the resolve flow: the
+// repository variable AGENT_KIT_APP_ID and the secret AGENT_KIT_APP_PRIVATE_KEY,
+// which the implement, Review response and resolve Callers pass as `app_id` and
 // `app_private_key`. With both, the App's token makes the implement push and
 // pull request and the Review response push. Set together or not at all.
 // On a Factory the key may be a `factory-publish` environment secret instead,
@@ -134,6 +134,31 @@ function halfSet(repo, settings, jobs) {
   return result(ID, TITLE, "fail", `${there} is set and ${missing} is not.`, { details, fix });
 }
 
+// A resolve job reaches here only through agent-resolve-conflicts-reusable.yml: the
+// Factory's resolve workflow is no pushing job, and `factory-client-id` covers it.
+function neitherSet(repo, resolving) {
+  return result(
+    ID,
+    TITLE,
+    "fail",
+    "A resolve Caller is set up and no GitHub App is: the App is required for the resolve flow.",
+    {
+      details: [
+        ...resolving.map(
+          (job) =>
+            `${job.where}: its run ends at the GitHub App setup check and nothing is pushed.`,
+        ),
+        `Set ${APP_VARIABLE} and ${APP_SECRET}, and have the Caller pass both as app_id and ${APP_KEY_INPUT}.`,
+      ],
+      // No --body: gh prompts for the value, so it never lands in shell history.
+      fix: [
+        setCommand("variable", APP_VARIABLE, repo).cmd,
+        setCommand("secret", APP_SECRET, repo).cmd,
+      ],
+    },
+  );
+}
+
 /**
  * @param {{ repo: string, settings: ReturnType<typeof readAppSettings>,
  *   jobs: ReturnType<typeof pushingJobs>, unread?: string[], tag?: string }} opts
@@ -143,6 +168,8 @@ export function checkGitHubApp(opts) {
   const { idSet, keySet, unknown, environmentOnly, orgNote } = settings;
   if (unknown) return result(ID, TITLE, "skip", unknown);
   if (!idSet && !keySet) {
+    const resolving = jobs.filter((job) => job.stage === "resolve");
+    if (resolving.length) return neitherSet(repo, resolving);
     const implement = jobs.some((job) => job.stage === "implement" && !job.factory);
     return result(
       ID,
