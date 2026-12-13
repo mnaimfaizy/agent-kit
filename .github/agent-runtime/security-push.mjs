@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { tokenEnv } from "./implement-publish.mjs";
 import { checkPatch, FIX_COMMIT_MESSAGE, FIX_IDENTITY } from "./security-fix.mjs";
 
 /**
@@ -220,16 +221,6 @@ function fixCommit(head, tip, token) {
   ).trim();
 }
 
-/** git's authentication for one command, never in the URL or `.git/config`. */
-function auth(token) {
-  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
-  return {
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: `http.${process.env.GITHUB_SERVER_URL}/.extraheader`,
-    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
-  };
-}
-
 const repositoryUrl = () => `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}.git`;
 
 function readPull(values) {
@@ -252,7 +243,7 @@ function readChecked(values) {
   git(
     cwd,
     ["fetch", "--quiet", "--no-tags", repositoryUrl(), `refs/pull/${values.pr}/head`],
-    auth(process.env.GH_TOKEN),
+    tokenEnv(process.env.GH_TOKEN),
   );
   return checkPatch({
     cwd,
@@ -286,7 +277,7 @@ function push(values) {
         repositoryUrl(),
         `${commit}:${ref}`,
       ],
-      auth(fixToken),
+      tokenEnv(fixToken),
     );
   } catch {
     throw new Refusal(

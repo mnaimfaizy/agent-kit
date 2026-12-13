@@ -198,13 +198,16 @@ function git(args, env) {
   }).trim();
 }
 
-/** GH_TOKEN (the job token, or the App's), for one git command's environment alone. */
-function tokenEnv() {
-  const token = process.env.GH_TOKEN;
+/**
+ * `token` (GH_TOKEN by default: the job token, or the App's) as git's authentication for
+ * one command's environment alone, never in the URL or `.git/config`. Every runtime publish
+ * script takes it from here; scripts/runtime-token-env.test.mjs holds the CLI's two copies equal.
+ */
+export function tokenEnv(token = process.env.GH_TOKEN, env = process.env) {
   if (!token) return {};
   return {
     GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: `http.${process.env.GITHUB_SERVER_URL}/.extraheader`,
+    GIT_CONFIG_KEY_0: `http.${env.GITHUB_SERVER_URL}/.extraheader`,
     GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
   };
 }
