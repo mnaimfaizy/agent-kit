@@ -24,6 +24,8 @@ import {
 } from "../cli/src/factory/decision/plan.mjs";
 import { renderResolutionsRequest } from "../cli/src/factory/decision/resolutions.mjs";
 import {
+  REVIEW_RESPOND_CHOICES,
+  REVIEW_RESPOND_OPTIONS,
   renderReviewRespondRequest,
   reviewRespondChoice,
 } from "../cli/src/factory/decision/review-respond.mjs";
@@ -642,4 +644,20 @@ test("the answer to a review-respond request is read by its option's number or i
     assert.equal(reviewRespondChoice(answerOf(text)), choice, text);
   }
   assert.equal(reviewRespondChoice({ status: "empty" }), null);
+});
+
+test("the docs name each review-respond option as the request lists it, in its order", () => {
+  assert.equal(REVIEW_RESPOND_OPTIONS.length, REVIEW_RESPOND_CHOICES.length);
+  const leads = REVIEW_RESPOND_OPTIONS.map((o) => o.split(":")[0]);
+  for (const page of ["docs/factory/decisions.md", "docs/factory/review-respond.md"]) {
+    const text = readFileSync(new URL(`../${page}`, import.meta.url), "utf8");
+    let at = text.indexOf("review-respond");
+    for (const [i, lead] of leads.entries()) {
+      const found = text.toLowerCase().indexOf(`**${i + 1}, ${lead.toLowerCase()}**`, at);
+      const alt = text.indexOf(`${i + 1}. **${lead}**`, at);
+      const hit = found >= 0 ? found : alt;
+      assert.ok(hit >= 0, `${page} lacks option ${i + 1}, ${lead}, in order`);
+      at = hit;
+    }
+  }
 });

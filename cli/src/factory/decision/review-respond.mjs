@@ -9,7 +9,7 @@ import { stateLabel } from "../sweep/states.mjs";
 /** What a person may choose, in the order the request lists them. */
 export const REVIEW_RESPOND_CHOICES = Object.freeze(["re-review", "round", "rebuild"]);
 
-const OPTIONS = [
+export const REVIEW_RESPOND_OPTIONS = [
   "Re-review: I resolved or answered the threads. Queue the task and a new review runs on the same head.",
   "Another round: my replies on the threads are the guidance. Queue the task and the Factory runs one more Response round on this pull request.",
   "Rebuild: queue the task and the Factory plans and builds it again from `main`, as it did before Response rounds.",
@@ -49,7 +49,7 @@ export function renderReviewRespondRequest({ attempt, plan, pull, head, reason, 
     questions: [
       {
         question: `How should the failed review of pull request #${pull} be answered?`,
-        options: OPTIONS,
+        options: REVIEW_RESPOND_OPTIONS,
         recommendation:
           "1 if you resolved or answered the threads, 2 if you replied to them with what the round should do, and 3 only if the pull request cannot be worked on.",
         evidence,
@@ -66,6 +66,6 @@ export function renderReviewRespondRequest({ attempt, plan, pull, head, reason, 
 export function reviewRespondChoice(answered) {
   const answer = answered?.answers?.[0];
   if (!answer) return null;
-  const text = String(pickedOption(answer.answer, OPTIONS)).trim();
+  const text = String(pickedOption(answer.answer, REVIEW_RESPOND_OPTIONS)).trim();
   return CHOICE_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? null;
 }
