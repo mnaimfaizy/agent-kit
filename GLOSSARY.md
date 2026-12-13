@@ -549,6 +549,10 @@ _Avoid_: merge question
 The **Decision Request**, of kind `resolutions`, that the **Dispatcher** posts instead of starting another resolve **Stage** once a Factory task has had `max_resolutions` successful **Conflict resolutions**; a yes resolves again and starts the count again, a no plans the task again.
 _Avoid_: resolution limit notice
 
+**Review-respond Decision Request**:
+The **Decision Request**, of kind `review-respond`, that the **Dispatcher** posts instead of another **Response round** when a review fails only on declined Blocking threads, or when a round left no new head; the answer is a re-review of the same head, one more round, or a rebuild, and starts the Attempts again.
+_Avoid_: review limit notice
+
 **Stage check writer**:
 The shared trusted step that records a **Stage check**, refusing anything but a valid check; the Stage's agent never writes one, and the merge gate accepts a check only from the engine's identity.
 _Avoid_: status poster, verdict writer

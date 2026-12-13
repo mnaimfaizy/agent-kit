@@ -936,16 +936,40 @@ async function review(ctx, commands) {
   return { outcome: state === "success" ? "done" : "failed", state };
 }
 
+// Match by nonce and this engine's identity because the tracker may hold another engine's Claims.
+function releaseClaimError(ctx) {
+  try {
+    const comments = ctx.tracker?.readClaim?.(ctx.issue);
+    if (!Array.isArray(comments)) return;
+    const claim = claimsOf({ comments }, { name: LOCAL_ENGINE_NAME, identity: ctx.identity }).find(
+      (c) => c.claim === ctx.claim && c.released === undefined && !c.voided,
+    );
+    if (claim) ctx.tracker.release(claim.commentId, "error");
+  } catch (error) {
+    ctx.log?.(
+      `#${ctx.issue} could not release Claim ${ctx.claim}: ${error instanceof Error ? error.message : error}`,
+    );
+  }
+}
+
 /**
- * The QA Stage: find the pull request, mark `pending`, declare QA (no agent), then write the
- * check and release. `qa-check` always runs after `qa-declare` unless cancelled, so a failed
- * declaration leaves `factory/qa` as `error` and counts as an Attempt.
+ * The QA Stage: find the pull request, check `limits.qa`, mark `pending`, declare QA (no agent),
+ * then write the check and release. `qa-check` always runs after `qa-declare` unless cancelled,
+ * so a failed declaration leaves `factory/qa` as `error` and counts as an Attempt. A limits
+ * refusal stops before `qa-start` and releases the Claim `error` at once so the sweep retries
+ * instead of waiting for expiry.
  */
 async function qa(ctx, commands) {
   const found = step(commands.qaTarget, ctx, ["--issue", String(ctx.issue)]);
   if (found.code !== 0) return { outcome: "failed", code: found.code };
   const { head_sha: sha, pr_number: pr } = found.outputs;
   if (ctx.trace) ctx.trace.head = sha;
+  const limits = step(commands.limits, ctx, ["--stage", "qa"]);
+  if (ctx.signal.aborted) return { outcome: "cancelled" };
+  if (limits.code !== 0) {
+    releaseClaimError(ctx);
+    return { outcome: "failed", code: limits.code };
+  }
   step(commands.qaStart, ctx, ["--sha", sha]);
   if (ctx.signal.aborted) return { outcome: "cancelled" };
   step(commands.qaDeclare, ctx, ["--issue", String(ctx.issue), "--pr", pr, "--sha", sha]);

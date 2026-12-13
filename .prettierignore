@@ -6,6 +6,11 @@ release-notes/
 # during a round and hidden from git only by .git/info/exclude.
 /review-response-brief.md
 /review-response.json
+# Claude Code's sandbox places the checkout's .claude/skills symlink as real
+# files and hides them from git only by .git/info/exclude. Prettier does not
+# read that file, and the resolver may not edit the copies. The tracked
+# originals under skills/ and .agents/skills/ stay the ones a check sees.
+/.claude/skills/
 # Hand-tuned Explainer Pages are not formatted (explainer BUILD.md, Constraints).
 skills/explainer/examples/
 # Generated Explainer Pages: each build is the source of truth (docs/explainers/<page>/README.md).

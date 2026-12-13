@@ -17,6 +17,7 @@ import { WORKFLOW_PATH } from "../cli/src/checks/ci-workflow.mjs";
 import { formatReport, LOCAL_ONLY_CHECKS, runDoctor } from "../cli/src/doctor.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
+import { FLOWS, renderCaller } from "../cli/src/templates.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (...p) => readFileSync(join(root, ...p), "utf8");
@@ -129,6 +130,7 @@ function fakeGh({
   organization = true,
   hiddenInstallations = false,
   rulesets = [],
+  labels = [],
   hiddenOrganization = false,
   // The factory-publish environment: its secrets, or an HTTP status for a read.
   environment = null,
@@ -189,7 +191,7 @@ function fakeGh({
     }
     const ruleset = /rulesets\/(\d+)$/.exec(endpoint)?.[1];
     if (ruleset) return ok(JSON.stringify(rulesets[ruleset - 1]));
-    if (endpoint === "repos/acme/app/labels") return ok("");
+    if (endpoint === "repos/acme/app/labels") return ok(labels.join("\n"));
     return notFound(endpoint);
   };
 }
@@ -702,5 +704,78 @@ describe("the agent:resolve-conflicts flow's job pushes with the App (#824)", ()
       r.details.join("\n"),
       /resolve-conflicts: passes app_id and not the app_private_key/,
     );
+  });
+});
+
+describe("a resolve Caller with no GitHub App fails (#869)", () => {
+  const resolve = (extra = {}) => ({
+    callers: { "resolve.yml": caller({ jobs: ["resolve-conflicts"], ...extra }) },
+  });
+
+  it("fails with neither half set, saying what fails and how to set both", () => {
+    const r = doctor(resolve()).check("github-app");
+    assert.equal(r.status, "fail", text(r));
+    assert.match(text(r), /required for the resolve flow/);
+    assert.match(text(r), /resolve\.yml:resolve-conflicts/);
+    assert.match(text(r), /GitHub App setup check/);
+    assert.match(text(r), /nothing is pushed/);
+    assert.ok(r.fix.some((cmd) => /gh variable set AGENT_KIT_APP_ID --repo /.test(cmd)));
+    assert.ok(r.fix.some((cmd) => /gh secret set AGENT_KIT_APP_PRIVATE_KEY --repo /.test(cmd)));
+  });
+
+  it("still passes with no resolve job, and keeps the old summary", () => {
+    const r = doctor().check("github-app");
+    assert.equal(r.status, "pass");
+    assert.match(r.summary, /No GitHub App of your own is set/);
+  });
+
+  it("leaves a Factory resolve job to factory-client-id", () => {
+    const factory = [
+      "on:",
+      "  workflow_dispatch:",
+      "jobs:",
+      "  resolve:",
+      `    uses: ${KIT}/.github/workflows/factory-resolve-reusable.yml@${TAG}`,
+      "",
+    ].join("\n");
+    const r = doctor({ callers: { "factory-resolve.yml": factory } }).check("github-app");
+    assert.equal(r.status, "pass", text(r));
+  });
+
+  it("fails a resolve job that passes factory: true, a workflow with no such input", () => {
+    const r = doctor(resolve({ inputs: ["factory: true"] })).check("github-app");
+    assert.equal(r.status, "fail", text(r));
+  });
+});
+
+describe("a resolve Caller written by init (#868)", () => {
+  const written = renderCaller("resolve", readRepo(FLOWS.resolve.example), {
+    actors: ["alice"],
+    tag: TAG,
+    defaultBranch: "main",
+    verify: "make test",
+    preset: null,
+    threatPackDir: ".security",
+  });
+  const settings = { ...APP, labels: ["agent:resolve-conflicts"] };
+
+  it("passes the Stage, App and label checks with both App halves set", () => {
+    const { report, check } = doctor({
+      ...settings,
+      callers: { "agent-resolve-conflicts.yml": written },
+    });
+    for (const id of ["stage-harness", "stage-credential", "github-app", "trigger-labels"]) {
+      assert.equal(check(id).status, "pass", `${id}\n${formatReport(report)}`);
+    }
+    assert.equal(check("github-app-installed").status, "pass");
+    assert.match(text(check("stage-harness")), /resolve/);
+  });
+
+  it("fails the App check when the key is not set, and the label check without the label", () => {
+    const callers = { "agent-resolve-conflicts.yml": written };
+    const half = doctor({ ...settings, secrets: ["CLAUDE_CODE_OAUTH_TOKEN"], callers });
+    assert.equal(half.check("github-app").status, "fail", text(half.check("github-app")));
+    const unlabelled = doctor({ ...settings, labels: [], callers });
+    assert.equal(unlabelled.check("trigger-labels").status, "fail");
   });
 });

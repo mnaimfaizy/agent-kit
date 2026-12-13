@@ -961,7 +961,14 @@ test("a cancelled plan run writes no note and no release: its Claim is released 
   assert.ok(!calls.some((c) => c[0] === "publish" || c[0] === "release"));
 });
 
-function qaHarness({ declareCode = 0, checkState = "success", onDeclare } = {}) {
+function qaHarness({
+  limitsCode = 0,
+  limitsErr = "::error title=Limits refused::limits.qa.turns must be a wholeNumber number of 1 or more",
+  onLimits,
+  declareCode = 0,
+  checkState = "success",
+  onDeclare,
+} = {}) {
   const seen = [];
   const sha = "a".repeat(40);
   const commands = {
@@ -971,6 +978,12 @@ function qaHarness({ declareCode = 0, checkState = "success", onDeclare } = {}) 
       appendOutput(`head_sha=${sha}`),
       0
     ),
+    limits: ({ args, err }) => {
+      seen.push(["stage-limits", args.join(" ")]);
+      onLimits?.();
+      if (limitsCode !== 0 && limitsErr) err(limitsErr);
+      return limitsCode;
+    },
     qaStart: ({ args }) => (seen.push(["qa-start", args.join(" ")]), 0),
     qaDeclare: ({ args, env }) => {
       seen.push(["qa-declare", args.join(" "), env.AGENT_KIT_FACTORY_IDENTITY]);
@@ -987,7 +1000,7 @@ function qaHarness({ declareCode = 0, checkState = "success", onDeclare } = {}) 
   return { seen, sha, commands };
 }
 
-test("QA declares with the engine's identity, writes its Stage check and a release, and runs no Launcher", async () => {
+test("QA checks limits.qa, declares with the engine's identity, writes its Stage check and a release, and runs no Launcher", async () => {
   const { seen, sha, commands } = qaHarness();
   const launched = [];
   const { ctx } = pipelineCtx({ stage: "qa", launch: async () => launched.push("qa") });
@@ -996,8 +1009,9 @@ test("QA declares with the engine's identity, writes its Stage check and a relea
   assert.deepEqual(launched, []);
   assert.deepEqual(
     seen.map((s) => s[0]),
-    ["qa-target", "qa-start", "qa-declare", "qa-check", "release"],
+    ["qa-target", "stage-limits", "qa-start", "qa-declare", "qa-check", "release"],
   );
+  assert.equal(seen.find((s) => s[0] === "stage-limits")[1], "--stage qa");
   const declare = seen.find((s) => s[0] === "qa-declare");
   assert.equal(declare[1], `--issue 7 --pr 12 --sha ${sha}`);
   assert.equal(declare[2], DEV);
@@ -1011,7 +1025,7 @@ test("QA still runs qa-check and releases when qa-declare exits 1", async () => 
   assert.deepEqual(done, { outcome: "failed", state: "error" });
   assert.deepEqual(
     seen.map((s) => s[0]),
-    ["qa-target", "qa-start", "qa-declare", "qa-check", "release"],
+    ["qa-target", "stage-limits", "qa-start", "qa-declare", "qa-check", "release"],
   );
   assert.match(seen.find((s) => s[0] === "release")[1], /--stage qa --outcome failed/);
 });
@@ -1023,8 +1037,63 @@ test("a cancelled QA run between qa-declare and qa-check writes no check and no 
   assert.deepEqual(done, { outcome: "cancelled" });
   assert.deepEqual(
     seen.map((s) => s[0]),
-    ["qa-target", "qa-start", "qa-declare"],
+    ["qa-target", "stage-limits", "qa-start", "qa-declare"],
   );
+});
+
+test("when stage-limits refuses QA, no check runs, the refusal is logged, and the Claim is released as error", async () => {
+  const claimBody =
+    "<!-- factory:claim v=1 engine=orchestrate claim=n7a1 stage=qa attempt=1 run=r1 expires=2099-01-01T00:00:00Z -->";
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:checking"],
+      comments: [{ id: 42, author: DEV, body: claimBody }],
+    },
+  ]);
+  const logs = [];
+  const refusal =
+    "::error title=Limits refused::limits.qa.turns must be a wholeNumber number of 1 or more";
+  const { seen, commands } = qaHarness({ limitsCode: 1, limitsErr: refusal });
+  const { ctx } = pipelineCtx({
+    stage: "qa",
+    tracker,
+    log: (line) => logs.push(line),
+  });
+  const done = await createPipelines(commands).qa(ctx);
+  assert.deepEqual(done, { outcome: "failed", code: 1 });
+  assert.deepEqual(
+    seen.map((s) => s[0]),
+    ["qa-target", "stage-limits"],
+  );
+  assert.ok(logs.some((line) => line.startsWith("#7 ") && line.includes("limits.qa.turns")));
+  assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, "error");
+});
+
+test("a cancelled QA run during stage-limits returns cancelled without running qa-start or releasing", async () => {
+  for (const limitsCode of [0, 1]) {
+    const claimBody =
+      "<!-- factory:claim v=1 engine=orchestrate claim=n7a1 stage=qa attempt=1 run=r1 expires=2099-01-01T00:00:00Z -->";
+    const tracker = fakeTracker([
+      {
+        number: 7,
+        labels: ["factory:checking"],
+        comments: [{ id: 42, author: DEV, body: claimBody }],
+      },
+    ]);
+    const { ctx } = pipelineCtx({ stage: "qa", tracker });
+    const { seen, commands } = qaHarness({
+      limitsCode,
+      onLimits: () => ctx.controller.abort(),
+    });
+    const done = await createPipelines(commands).qa(ctx);
+    assert.deepEqual(done, { outcome: "cancelled" });
+    assert.deepEqual(
+      seen.map((s) => s[0]),
+      ["qa-target", "stage-limits"],
+    );
+    assert.equal(parseClaim(tracker.state.get(7).comments[0].body).released, undefined);
+  }
 });
 
 test("the brief builder fences the issue text and the flag parser reads the limits", () => {

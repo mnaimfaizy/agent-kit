@@ -1,0 +1,76 @@
+{
+  "note": "A sweep that ended after posting the request finds it again, newer than every Claim, and only moves the task.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:reviewing"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->"
+          },
+          {
+            "id": 90,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=b6 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review attempt=1 run=900 expires=2026-12-02T11:00:00Z -->"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:56:00Z",
+            "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=review-respond -->\n## Decision Request: The review still fails and the Factory needs you to say what happens next\n\nEvery thread that still fails the review is a Blocking thread the Review responder declined, and a declined Blocking thread holds until a person with write access replies on it or resolves it (2 held). No Response round started: another one would answer nothing new. The task is moved to factory:needs-decision. To withdraw it, remove its factory label instead of answering.\n\n### Q1: How should the failed review of pull request #9 be answered?\n\n**Options:**\n\n1. Re-review: I resolved or answered the threads. Queue the task and a new review runs on the same head.\n2. Another round: my replies on the threads are the guidance. Queue the task and the Factory runs one more Response round on this pull request.\n3. Rebuild: queue the task and the Factory plans and builds it again from `main`, as it did before Response rounds.\n\n**Evidence:**\n\n> Pull request #9 at aaaaaaa. Held declined Blocking threads: 2. They are listed under \"Held declined threads\" in the latest Review report on it.\n\n**Recommendation:** 1 if you resolved or answered the threads, 2 if you replied to them with what the round should do, and 3 only if the pull request cannot be worked on.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS",
+            "reviewHeld": 2
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/review",
+          "state": "failure",
+          "description": "changes requested: 2 open findings above nit",
+          "creator": "github-actions[bot]",
+          "createdAt": "2026-12-02T09:55:00Z"
+        }
+      ]
+    }
+  },
+  "expect": [
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 2,
+      "reason": "failed"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "reviewing",
+      "to": "needs-decision",
+      "reason": "review-held"
+    }
+  ]
+}

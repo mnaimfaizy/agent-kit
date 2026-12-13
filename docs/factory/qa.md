@@ -85,16 +85,16 @@ In `factory:checking`, for the pull request of the task's newest build Attempt, 
 
 - It stands after the read-back only if it is the oldest live Claim of that Stage: the security Claim made in the same sweep does not compete with it, and both Stages start.
 - It lasts `limits.qa.minutes` plus the grace; an expired Claim is cancelled by its nonce and released `expired`, and QA starts again.
-- An `error` check newer than the live Claim releases it `error` and starts QA again: free the first time in a row, one failed Attempt for each `error` after it.
+- An `error` check newer than the live Claim — or, on the Orchestrate engine, `qa()` releasing the live Claim `error` at once when `stage-limits --stage qa` refuses (with no `factory/qa` check written) — leaves the Claim `error` and starts QA again: free the first time in a row, one failed Attempt for each `error` after it.
 - QA that has run `max_attempts` times without a result sends the task to `factory:needs-decision` with a Decision Request.
 - A `failure` is not an Attempt of the QA Stage: it keeps the move back to `factory:building`, as before.
 
-The task holds one slot for both Stages, the Daily cap admits security's cap (QA counts 0 while it runs no agent), and `factory:paused` cancels the Claims. A head's QA ends `error` only when the reusable could not post a report (a diff GitHub cut short, a head that moved, a failed write), which counts as above.
+The task holds one slot for both Stages, the Daily cap admits security's cap (QA counts 0 while it runs no agent), and `factory:paused` cancels the Claims. A head's QA ends `error` when the declaration step could not post a report (a diff GitHub cut short, a head that moved, a failed write) or, on the Orchestrate engine, when `stage-limits --stage qa` refuses and `qa()` releases the live Claim `error` at once without writing a check; both count as above (first free, each later `error` one Attempt).
 
 ## Known limits of this slice
 
 - No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), on both the Workflow engine (`factory-qa-reusable.yml`) and the Orchestrate engine (which runs `qa-declare` in-process, with no Launcher), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape ([the engine](engine.md)).
-- The Launcher run, with its limits and token total, lands with a later QA that runs an agent. Until then the Caller reads and checks `limits.qa`, runs no agent, and writes the Claim's release comment with `tokens=0` and the check's outcome ([limits](limits.md#qa-in-shape-only)).
+- The Launcher run, with its limits and token total, lands with a later QA that runs an agent. Until then both engines read and check `limits.qa` (`stage-limits --stage qa`, no harness), run no agent, and write the Claim's release comment with `tokens=0` and the check's outcome; the Orchestrate engine also releases the Claim `error` at once when `stage-limits` refuses ([limits](limits.md#qa-in-shape-only)).
 - An `error` check stays on the head until the next run writes `pending`.
 - The status description is not a place for findings; the QA Report comment is.
 
