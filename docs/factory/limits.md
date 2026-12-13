@@ -22,7 +22,7 @@ How each Caller gets the flags:
 - **Review and security** read them in the Caller's trusted `target` job and pass them as the reusable's `factory_flags` input, which the Launcher step accepts only as `--max-turns <n> --max-tokens <n> --scan-minutes <n>` with whole numbers. The plan and implement reusables check the flags they read themselves the same way, and refuse anything else before the Launcher starts. The security audit runs every harness through the Launcher, which enforces the limits, and refuses one below the [`tried` Support Level](../harnesses.md#support-levels) before the agent starts. So a Consumer's Factory security Stage runs on `claude-code`, the Caller's default, or `codex` (`AGENT_KIT_FACTORY_SECURITY_HARNESS`).
 - **Review-respond** takes its Launcher limits from the Review response reusable's own configuration; the sweep reads `limits.review_respond.minutes` for the Claim's expiry, and the Daily cap reserves `limits.review_respond.tokens`. Nothing enforces its `turns`, and its `minutes` default outlasts the Caller's longest run.
 - **Resolve** reads them in the reusable's `target` job (`stage-limits --stage resolve`), and its Launcher step accepts them only in the same form.
-- **QA** has no agent yet (below): its Caller reads and checks `limits.qa` and no more.
+- **QA** has no agent yet (below): both engines read and check `limits.qa` (`stage-limits --stage qa`, no harness) and no more.
 
 `minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires the Stage's `minutes` plus 15 minutes after it is written (for the build, the `minutes` of the row its [Task size](#task-size-and-the-builds-cap) names: `s`, `m` or `l`), so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
 
@@ -102,9 +102,9 @@ A Factory Stage runs only on a harness whose model traffic the model proxy can f
 
 ## QA: in shape only
 
-The sweep starts the QA Caller from `factory:checking` under a `qa` Claim that lasts `limits.qa.minutes` plus the grace ([qa](qa.md#how-the-sweep-starts-qa)).
+The sweep starts QA from `factory:checking` under a `qa` Claim that lasts `limits.qa.minutes` plus the grace ([qa](qa.md#how-the-sweep-starts-qa)).
 
-No QA agent exists ([qa](qa.md)): the QA reusable declares QA and runs no agent, so there is no Launcher run to bound. The Launcher run lands with a later QA that runs one. Until then the QA Caller reads and checks `limits.qa`, takes no harness, and writes the same release comment with `tokens=0` and the outcome from its Stage check (`success` is `done`, `failure` is `failed`, anything else `error`).
+No QA agent exists ([qa](qa.md)): QA declares the verdict and runs no agent, so there is no Launcher run to bound. The Launcher run lands with a later QA that runs one. Until then both engines read and check `limits.qa` (`stage-limits --stage qa`, no harness) after `qa-target` and before `qa-start` — the Orchestrate engine also releases the Claim `error` at once when `stage-limits` refuses — and write the same release comment with `tokens=0` and the outcome from the Stage check (`success` is `done`, `failure` is `failed`, anything else `error`).
 
 ## Known limits of this slice
 
