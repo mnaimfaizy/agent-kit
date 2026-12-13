@@ -52,7 +52,7 @@ The first step refuses a run it cannot make, and its message names the cause: th
 - **Limits.** Setup 10 minutes, the audit 30 minutes and 5,000,000 tokens, or 40,000,000 on a `full` audit; Claude Code also stops at its turn limit; Codex CLI has none. The token cap counts every token the model API reports, cache reads in full, and the whole conversation is sent again on each turn, so a walk of a whole repository counts far more than the files it reads. Every run's log says what it spent, in a public repository too: one `Tokens counted:` line with the total, the cap and the split by kind ([why that is public](#private-delivery-and-public-log-rule)). A `factory: true` run takes its limits from `factory_flags` instead, and `agent-kit stage audit` run by hand keeps 5,000,000 unless `--max-tokens` says otherwise. The job's timeout is 70 minutes, so a run that reaches its limits still has time to deliver. A run completes only when the harness exits cleanly and leaves a report that opens with `## Security audit report`. A run that does not, a limit included, files no report: the failed-run draft carries the transcript, the error output and any partial report.
 - **Transcript.** Copied raw into the draft advisory and never read: nothing of it reaches the log.
 - **Status comment.** On a `pr` audit a trusted step posts one comment (Stage, harness, run link) and edits it to the outcome, with the finding count. It carries no agent text. A `full` audit has no pull request to comment on. A comment that cannot be posted does not fail the run.
-- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins. A `pr` audit's [verdict](#the-fix-pass-on-a-pr-audit) also needs these files there:
+- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins. A `pr` audit's [verdict](#the-fix-pass-on-a-pr-audit) also needs the files listed below there, and [delivering its patch](#delivering-the-patch) needs `.github/agent-runtime/security-push.mjs` too:
 
 <!-- generated:fix-verdict-files -->
 
@@ -61,8 +61,6 @@ The first step refuses a run it cannot make, and its message names the cause: th
 - `.github/agent-review-response/review-response.mjs`
 
 <!-- /generated:fix-verdict-files -->
-
-[Delivering its patch](#delivering-the-patch) needs `.github/agent-runtime/security-push.mjs` too.
 
 On your own machine, from a checkout of the commit to audit, the same command runs with a brief you give it and an accepted [sandbox runtime](#sandbox-runtimes):
 

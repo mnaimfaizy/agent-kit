@@ -99,7 +99,7 @@ export const DATA = {
       id: "model",
       label: "Model API",
       role: "outside",
-      refs: [SA + ":336"],
+      refs: [SA + ":334"],
     },
     {
       id: "response",
