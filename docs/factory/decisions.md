@@ -72,7 +72,7 @@ One request holds at most 12 questions of nine options each, and fewer when they
 1. **Done**: you merged the base into the branch yourself. The Factory goes on from the new head.
 2. **Try again**: queue the task and the resolve Stage reads the base once more.
 
-The evidence lists the workflow files the base changes, 15 at most, then "and N more". The recommendation is option 1, because only a person, or a token with the `workflows` permission, can push this merge.
+The evidence lists the workflow files the base changes, 15 at most (`WORKFLOW_PATHS_SHOWN` in `conflict.mjs`), then "and N more". The recommendation is option 1, because only a person, or a token with the `workflows` permission, can push this merge.
 
 To answer, merge the base into the pull request's branch yourself, locally or with GitHub's "Update branch", as an account allowed to push workflow changes. Then reply `A1: 1` (or `A1: Done`) and swap `factory:needs-decision` for `factory:queued`. The task goes back to `factory:resolving`, and goes to `factory:reviewing` when the new head merges cleanly. No resolver brief carries the answer: the push changed the head, and no agent ran for this request. Answering `2` without merging only reads the base again: while the base still changes workflow files, the same request is posted again. An empty answer sends the task back, as for every request.
 
