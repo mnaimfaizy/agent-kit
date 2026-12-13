@@ -704,3 +704,44 @@ describe("the agent:resolve-conflicts flow's job pushes with the App (#824)", ()
     );
   });
 });
+
+describe("a resolve Caller with no GitHub App fails (#869)", () => {
+  const resolve = (extra = {}) => ({
+    callers: { "resolve.yml": caller({ jobs: ["resolve-conflicts"], ...extra }) },
+  });
+
+  it("fails with neither half set, saying what fails and how to set both", () => {
+    const r = doctor(resolve()).check("github-app");
+    assert.equal(r.status, "fail", text(r));
+    assert.match(text(r), /required for the resolve flow/);
+    assert.match(text(r), /resolve\.yml:resolve-conflicts/);
+    assert.match(text(r), /GitHub App setup check/);
+    assert.match(text(r), /nothing is pushed/);
+    assert.ok(r.fix.some((cmd) => /gh variable set AGENT_KIT_APP_ID --repo /.test(cmd)));
+    assert.ok(r.fix.some((cmd) => /gh secret set AGENT_KIT_APP_PRIVATE_KEY --repo /.test(cmd)));
+  });
+
+  it("still passes with no resolve job, and keeps the old summary", () => {
+    const r = doctor().check("github-app");
+    assert.equal(r.status, "pass");
+    assert.match(r.summary, /No GitHub App of your own is set/);
+  });
+
+  it("leaves a Factory resolve job to factory-client-id", () => {
+    const factory = [
+      "on:",
+      "  workflow_dispatch:",
+      "jobs:",
+      "  resolve:",
+      `    uses: ${KIT}/.github/workflows/factory-resolve-reusable.yml@${TAG}`,
+      "",
+    ].join("\n");
+    const r = doctor({ callers: { "factory-resolve.yml": factory } }).check("github-app");
+    assert.equal(r.status, "pass", text(r));
+  });
+
+  it("fails a resolve job that passes factory: true, a workflow with no such input", () => {
+    const r = doctor(resolve({ inputs: ["factory: true"] })).check("github-app");
+    assert.equal(r.status, "fail", text(r));
+  });
+});
