@@ -7,7 +7,8 @@
     "the cap spent: no new Claim until 00:00 UTC",
     "a Stage whose token cap is unreadable",
     "an engine blocked, with admissionOf()'s own reason",
-    "no reservation on the Workflow engine",
+    "no running Stage on the Workflow engine",
+    "the Workflow engine's run ledger at the cap: an API key run with its Token split, an older release with no usage line, and an edited release whose usage line is ignored and that counts at its Stage's full cap",
     "the Kill switch off (the variable says false)",
     "an Engine lease that was let go, so none stands",
     "the 80% and 100% Daily cap notices in the feed"
@@ -82,13 +83,14 @@
       {
         "issue": 142,
         "author": "github-actions[bot]",
-        "body": "<!-- factory:release v=1 claim=x142 stage=plan attempt=1 outcome=done tokens=950000 -->\nFactory release: plan stage, attempt 1, outcome done, 950000 tokens.",
-        "createdAt": "2026-12-03T05:30:00Z"
+        "body": "<!-- factory:release v=1 claim=x142 stage=plan attempt=1 outcome=done tokens=950000 -->\n<!-- factory:usage v=1 input=50000 cache_write=60000 cache_read=800000 output=40000 model=claude-opus-5-5 credential=api-key -->\nFactory release: plan stage, attempt 1, outcome done, 950000 tokens.",
+        "createdAt": "2026-12-03T05:30:00Z",
+        "updatedAt": "2026-12-03T05:45:00Z"
       },
       {
         "issue": 143,
         "author": "github-actions[bot]",
-        "body": "<!-- factory:release v=1 claim=x143 stage=build attempt=1 outcome=done tokens=3650000 -->\nFactory release: build stage, attempt 1, outcome done, 3650000 tokens.",
+        "body": "<!-- factory:release v=1 claim=x143 stage=build attempt=1 outcome=done tokens=3650000 -->\n<!-- factory:usage v=1 input=400000 cache_write=400000 cache_read=2650000 output=200000 model=claude-sonnet-5-5 credential=api-key -->\nFactory release: build stage, attempt 1, outcome done, 3650000 tokens.",
         "createdAt": "2026-12-03T07:55:00Z"
       },
       {

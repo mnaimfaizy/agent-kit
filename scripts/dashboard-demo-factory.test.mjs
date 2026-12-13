@@ -290,36 +290,47 @@ test("the busy and cap-reached days show each engine's run ledger, and its foot 
   );
 });
 
-test("a demo day whose releases carry usage lines shows the split, read by the real path", () => {
-  const busy = scenarios.find((f) => f.scenario === "busy");
-  const withUsage = structuredClone(busy);
-  for (const c of withUsage.tracker.readReleases) {
-    if (c.issue !== 91) continue;
-    c.body = c.body.replace(
-      "\n",
-      "\n<!-- factory:usage v=1 input=200000 cache_write=600000 cache_read=5000000 output=400000 model=claude-sonnet-5-5 credential=subscription -->\n",
-    );
-  }
-  const { model } = renderFactoryScenario(withUsage);
-  const e = model.repos[busy.repo].panels.budget.engines.find((x) => x.engine === "workflow");
-  const run = e.runs.find((r) => r.issue === 91);
-  assert.deepEqual(run.split, {
-    input: 200_000,
-    cacheWrite: 600_000,
-    cacheRead: 5_000_000,
-    output: 400_000,
+test("the real demo days show each kind of split: API key, subscription, OpenAI, unreliable, none, edited", () => {
+  const run = (scenario, engine, issue) =>
+    ledgerOf(scenario)
+      .find((e) => e.engine === engine)
+      .runs.find((r) => r.issue === issue);
+  assert.deepEqual(run("busy", "workflow", 90).split, {
+    input: 100_000,
+    cacheWrite: 100_000,
+    cacheRead: 600_000,
+    output: 50_000,
   });
   assert.deepEqual(
-    [run.model, run.credential, run.total],
-    ["claude-sonnet-5-5", "subscription", 6_200_000],
+    [run("busy", "workflow", 90).credential, run("busy", "workflow", 91).credential],
+    ["api-key", "subscription"],
   );
-  assert.equal(
-    Object.values(e.kinds).reduce((a, n) => a + n, 0),
-    6_200_000,
+  assert.deepEqual(run("busy", "orchestrate", 95).split, {
+    input: 2_800_000,
+    cacheWrite: 0,
+    cacheRead: 0,
+    output: 300_000,
+  });
+  const unreliable = run("busy", "workflow", 94);
+  assert.deepEqual(
+    [unreliable.note, unreliable.split, unreliable.total],
+    ["unreliable", null, 5_000_000],
   );
-  const plain = ledgerOf("busy").find((x) => x.engine === "workflow");
-  assert.equal(e.spent, plain.spent, "a usage line never changes what is spent");
-  assert.equal(Object.values(e.kinds).reduce((a, n) => a + n, 0) + e.noSplit, e.spent);
+  const older = run("cap-reached", "workflow", 141);
+  assert.deepEqual([older.note, older.split, older.total], ["no-split", null, 7_900_000]);
+  const edited = run("cap-reached", "workflow", 142);
+  assert.deepEqual(
+    [edited.note, edited.split, edited.model, edited.total],
+    ["no-total", null, null, 1_000_000],
+  );
+  for (const scenario of ["busy", "cap-reached"]) {
+    for (const e of ledgerOf(scenario).filter((x) => !x.blocked)) {
+      assert.ok(
+        e.runs.some((r) => r.split),
+        `${scenario} ${e.engine}: a split shows`,
+      );
+    }
+  }
 });
 
 test("coverage: Analytics read, not read, and errored with and without an earlier read", () => {
