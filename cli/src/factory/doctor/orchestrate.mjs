@@ -62,8 +62,14 @@ function checkReach({ gh, repo, read }) {
   if (!read.token) return make("factory-token", "skip", read.why, { details: read.details });
   const reach = checkToken({ gh, repo, token: read.token });
   if (reach.refused) {
+    const [varName, varAccess] = PAT_PERMISSIONS.find(([, , path]) =>
+      path.includes("/actions/variables"),
+    );
+    const detail = reach.refused.includes(`give it ${varName}: ${varAccess}`)
+      ? `Give the token ${varName}: ${varAccess} on ${repo}, and make sure it names ${repo} alone: agent-kit factory setup prints how.`
+      : `Make a fine-grained token for ${repo} alone: agent-kit factory setup prints how.`;
     return make("factory-token", "fail", `The engine would refuse this token: ${reach.refused}.`, {
-      details: [`Make a fine-grained token for ${repo} alone: agent-kit factory setup prints how.`],
+      details: [detail],
     });
   }
   if (reach.notice) {
@@ -84,7 +90,7 @@ export const readsFor = (repo, branch, permissions = PAT_PERMISSIONS) =>
   ]);
 
 function checkReads({ gh, repo, defaultBranch, host, read, reach }) {
-  if (!read.token || reach.status !== "pass") {
+  if (!read.token || reach.status === "fail" || reach.status === "skip") {
     const why = !read.token
       ? (read.why ?? read.bad)
       : "its reach is not shown to be right, so nothing is read through it.";
@@ -92,11 +98,13 @@ function checkReads({ gh, repo, defaultBranch, host, read, reach }) {
   }
   const hostArgs = host && host !== "github.com" ? ["--hostname", host] : [];
   const lacking = [];
+  const unreadable = [];
   for (const [name, endpoint] of readsFor(repo, defaultBranch)) {
     const r = gh(["api", ...hostArgs, "--method", "GET", endpoint]);
     if (r.status === 0) continue;
     const text = `${r.stderr}\n${r.stdout}`;
-    if (/HTTP (?:401|403|404)/.test(text)) lacking.push(name);
+    if (/HTTP (?:401|403|404)/.test(text) && !/rate limit/i.test(text)) lacking.push(name);
+    else if (/rate limit|HTTP 429/i.test(text)) unreadable.push(name);
     else throw new Error(`read ${name}: ${firstLine(r.stderr) || "gh failed"}`);
   }
   if (lacking.length) {
@@ -110,6 +118,13 @@ function checkReads({ gh, repo, defaultBranch, host, read, reach }) {
           "Edit the token's repository permissions on GitHub, or make a new one.",
         ],
       },
+    );
+  }
+  if (unreadable.length) {
+    return make(
+      "factory-token-reads",
+      "warn",
+      `Could not read ${unreadable.join(", ")} on ${repo} due to rate limiting, so permissions were not checked.`,
     );
   }
   return make(

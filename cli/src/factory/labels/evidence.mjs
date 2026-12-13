@@ -4,6 +4,7 @@
 //
 // See ADR 0038.
 
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT } from "../checks/security.mjs";
@@ -114,7 +115,7 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
       )
     : undefined;
   const mergedPull = (issue.pulls ?? []).some(
-    (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
+    (p) => p.state === "MERGED" && isAttemptBranch(p.branch, issue.number),
   );
 
   let rank = 0;

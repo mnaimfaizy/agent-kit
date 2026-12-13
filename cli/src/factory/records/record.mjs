@@ -10,21 +10,14 @@
 // published CLI and cannot import the skill.
 
 import { parseUsage } from "../claims/release.mjs";
+import { FACTORY_STAGES } from "../stages.mjs";
 
 export const RECORD_SCHEMA = "run-record/2";
 /** The engine's identity in the Sink path: GITHUB_TOKEN's own login, the one that writes the Stage check. */
 export const ENGINE_LOGIN = "github-actions";
 const STATUS_CREATOR = "github-actions[bot]";
 
-export const STAGES = Object.freeze([
-  "plan",
-  "build",
-  "review",
-  "review-respond",
-  "qa",
-  "security",
-  "resolve",
-]);
+export const STAGES = FACTORY_STAGES;
 const CHECKS = Object.freeze(["pending", "success", "failure", "error"]);
 const EXITS = Object.freeze([
   "completed",

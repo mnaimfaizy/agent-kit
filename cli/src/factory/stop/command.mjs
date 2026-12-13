@@ -6,11 +6,12 @@
 // runs `gh run list` and `gh run cancel`, so it needs no write through `gh api`.
 
 import { callerFile } from "../engine/workflow-engine.mjs";
+import { FACTORY_STAGES } from "../stages.mjs";
 
 /** The workflows a stop reaches: the Dispatcher, then each Stage's Caller and the merge gate's. */
 export const STOP_WORKFLOWS = Object.freeze([
   "factory-dispatcher.yml",
-  ...["plan", "build", "review", "review-respond", "qa", "security", "resolve"].map(callerFile),
+  ...FACTORY_STAGES.map(callerFile),
   "factory-merge.yml",
 ]);
 

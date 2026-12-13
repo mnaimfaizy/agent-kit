@@ -7,6 +7,7 @@
 //
 // See ADR 0034.
 
+import { attemptOfBranch, isAttemptBranch } from "../build/attempt-branch.mjs";
 import { FINDING_CAP } from "../build/findings.mjs";
 import { buildFailureFor, buildQuestionsFor, widerPathsRequestFor } from "../build/notes.mjs";
 import { acceptanceCriteria, checkPlanHeader, untrustedText } from "../checks/plan-header.mjs";
@@ -73,7 +74,7 @@ import {
   todaysReleases,
   tokensSpent,
 } from "../budget/budget.mjs";
-import { stageSpendsTokens, taskSizeOf } from "../limits/limits.mjs";
+import { limitKeyOf, stageSpendsTokens, taskSizeOf, TOKEN_STAGES } from "../limits/limits.mjs";
 import { decisionForPlan } from "../decision/plan.mjs";
 import { renderResolutionsRequest } from "../decision/resolutions.mjs";
 import { renderReviewRespondRequest, reviewRespondChoice } from "../decision/review-respond.mjs";
@@ -88,7 +89,6 @@ import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
   hasCallerMissingNote,
-  limitKeyOf,
   REVIEW_RESPOND_STAGE,
   reviewRespondOutcome,
   reviewResponseNotes,
@@ -155,13 +155,12 @@ const supersededClosures = (issue, claims, isEngine, newest) => {
   const attempt = claims.filter((c) => c.stage === "build").at(-1)?.attempt;
   // A replacement from a fork is not the Factory's: it closes nothing.
   if (!attempt || !newest || newest.fork !== false) return [];
-  const own = new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`);
   return (issue.pulls ?? [])
     .filter((p) => {
-      const m = own.exec(p.branch ?? "");
+      const own = attemptOfBranch(p.branch, issue.number);
       return (
-        m !== null &&
-        Number(m[1]) < attempt &&
+        own !== null &&
+        own < attempt &&
         p.state === "OPEN" &&
         p.fork === false &&
         Array.isArray(p.comments) &&
@@ -568,7 +567,7 @@ export function budgetOf({ read, config, engine, now }) {
   // Stage cap. Null when a cap cannot be read.
   const worstSpendStage = (number) => {
     let worst = { stage: "build", cap: -1 };
-    for (const stage of ["plan", "build", "review", REVIEW_RESPOND_STAGE, "security", "resolve"]) {
+    for (const stage of TOKEN_STAGES) {
       const cap = spendCapFor(stage, number);
       if (cap === null) return null;
       if (cap > worst.cap) worst = { stage, cap };
@@ -1180,9 +1179,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   for (const raw of issues) {
     if (!HELD_STATES.includes(stateOf(raw)) || raw.state === "CLOSED") continue;
     if (
-      (raw.pulls ?? []).some(
-        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${raw.number}/attempt-`),
-      )
+      (raw.pulls ?? []).some((p) => p.state === "MERGED" && isAttemptBranch(p.branch, raw.number))
     )
       continue;
     const plan = latestPlan(applyVoid(raw, isEngine).comments, isEngine);
@@ -3017,7 +3014,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       );
       // Any merged pull request of this task's own branches counts, whichever Attempt wrote it.
       const mergedPull = (issue.pulls ?? []).some(
-        (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${issue.number}/attempt-`),
+        (p) => p.state === "MERGED" && isAttemptBranch(p.branch, issue.number),
       );
       const pull = onBranch.find((p) => p.state === "OPEN") ?? onBranch[0];
       if (!mergedPull && pull?.state === "OPEN" && issue.state !== "CLOSED") {

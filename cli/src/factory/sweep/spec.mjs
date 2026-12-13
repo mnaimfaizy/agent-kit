@@ -3,6 +3,7 @@
 //
 // See ADR 0056.
 
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { markedWithNoState, stateMoves } from "../labels/timeline.mjs";
@@ -188,7 +189,7 @@ const awaitsRecord = (child, read) =>
   (child.labels ?? []).includes(stateLabel("ready-to-merge")) &&
   (read?.state !== "CLOSED" ||
     (read.pulls ?? []).some(
-      (p) => p.state === "MERGED" && p.branch.startsWith(`factory/${child.number}/attempt-`),
+      (p) => p.state === "MERGED" && isAttemptBranch(p.branch, child.number),
     ));
 
 /**
