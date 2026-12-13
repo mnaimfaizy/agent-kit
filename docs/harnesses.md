@@ -32,7 +32,7 @@ A **Support Level** belongs to a harness and Stage pair, never to a harness as a
 - `tried`: one recorded run of this Stage on this harness through the Launcher, in the kit's repository, with a valid Stage result and every Guard probe passing. Any other gap is named.
 - `verified`: a recorded run with no named gap. The Stage's whole outcome landed, and the wall clock and the token cap were seen to hold.
 
-A pair whose Guard probe fails has no level, and is refused. A level changes only by a pull request that cites the run, and each level above `documented` links to it. A static security audit cell may also carry a `fixPass` field in [`cli/harnesses.json`](#harnessesjson), citing a recorded run of the [Fix pass](security-audit.md#the-fix-pass-on-a-pr-audit); none is cited yet, so the Fix pass is off for every harness, and a [Proving run](#proving-runs) turns it on:
+A pair whose Guard probe fails has no level, and is refused. A level changes only by a pull request that cites the run, and each level above `documented` links to it:
 
 <!-- generated:support-levels -->
 
@@ -47,6 +47,8 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 | resolve               | `documented`                                                                             | `documented`                                                                | `documented`                                                                | `documented`                                                                | `documented` | `documented`                                                                |
 
 <!-- /generated:support-levels -->
+
+A static security audit cell may also carry a `fixPass` field in [`cli/harnesses.json`](#harnessesjson), citing a recorded run of the [Fix pass](security-audit.md#the-fix-pass-on-a-pr-audit); none is cited yet, so the Fix pass is off for every harness, and a [Proving run](#proving-runs) turns it on.
 
 Named gap of Claude Code on the Deep scan at `tried`: its recorded run used the subscription credential path, not the API-key path.
 
