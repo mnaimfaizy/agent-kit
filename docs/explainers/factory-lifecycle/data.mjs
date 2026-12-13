@@ -25,6 +25,9 @@ const GU = "cli/src/factory/gate/guarded.mjs";
 const BP = "cli/src/factory/init/blueprint.mjs";
 const BU = "cli/src/factory/budget/budget.mjs";
 const SH = "cli/src/factory/sweep/shell.mjs";
+const RR = "cli/src/factory/decision/review-respond.mjs";
+const RN = "cli/src/factory/sweep/review-response-notes.mjs";
+const RW = ".github/workflows/factory-review-respond.yml";
 const EX = "examples/factory/factory-config.json";
 const ADR44 = "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md";
 
@@ -54,6 +57,9 @@ export const P = {
   BP,
   BU,
   SH,
+  RR,
+  RN,
+  RW,
   ADR44,
   EX,
 };
@@ -565,9 +571,9 @@ export const DATA = {
             shape:
               "// A new head has none, so a fix push is always reviewed again.\nconst check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);",
             note:
-              "A factory/review failure comments the findings and goes back to building with a new build Attempt (" +
+              "A factory/review failure releases the review Claim failed and, on an engine that runs the review-respond Stage, starts a Response round (chapter 5); on one that does not, it comments the findings and goes back to building with a new build Attempt (" +
               SC +
-              ":2210-2216).",
+              ":2199-2222).",
           },
         },
         {
@@ -591,9 +597,157 @@ export const DATA = {
       ],
     },
     {
+      id: "review-respond",
+      title: "A failed review is answered in its pull request",
+      settles: "What happens when the review fails, and when does a person decide?",
+      disclaimer:
+        "Chapter 5 is an example scenario: the review fails on the pull request that chapter 4 built.",
+      start: [
+        { zone: "issue", key: "state", value: "factory:reviewing" },
+        { zone: "issue", key: "claim", value: "review#1 live" },
+        { zone: "pr", key: "checks", value: "review ✗" },
+      ],
+      startNote:
+        "Scenario premise: factory/review is a failure on the head, and the open Blocking threads are not all declined.",
+      end: {
+        "issue.state": "factory:queued",
+        "issue.claim": "review-respond#1 released (stopped)",
+        "stage.stage": "none",
+        pr: "review ✗, a person has answered the request",
+      },
+      beats: [
+        {
+          id: "respond-1",
+          from: "dispatcher",
+          to: "issue",
+          actor: "dispatcher",
+          msg: "set-state review-responding",
+          caption: "Review failed: Claim released failed, a round Claim written.",
+          delta: [
+            { zone: "issue", key: "state", value: "factory:review-responding" },
+            {
+              zone: "issue",
+              key: "claim",
+              value: "review#1 released (failed) · review-respond#1 live",
+            },
+            { zone: "stage", key: "stage", value: "review-respond · Attempt 1" },
+          ],
+          refs: [SC + ":2179", SC + ":2199", SC + ":1643-1670"],
+          detail: {
+            shape:
+              'actions.push(...releaseReviews("failed"));\nif (responds) { toReviewResponding("reviewing"); continue; }',
+            note:
+              "No findings note and no rebuild: the round reads the open threads of the pull request. An engine that does not run the Stage keeps the old rebuild (" +
+              SC +
+              ":2200-2222).",
+          },
+        },
+        {
+          id: "respond-2",
+          from: "stage",
+          to: "pr",
+          actor: "stage",
+          msg: "push the response head",
+          caption: "The settle job notes the head, then pushes to the pull request's branch.",
+          delta: [{ zone: "pr", key: "checks", value: "new head, no checks yet" }],
+          refs: [RW + ":237-242", RN + ":15-17"],
+          detail: {
+            shape:
+              "<!-- factory:review-response v=1 head=<failed head> next=<new head> -->\npush to the pull request's branch (never forced), then replies and Verdicts",
+            note: "The sweep knows a head is the round's by that note alone. The settle job runs in the factory-publish environment, with the Factory's App.",
+          },
+        },
+        {
+          id: "respond-3",
+          from: "dispatcher",
+          to: "issue",
+          actor: "dispatcher",
+          msg: "set-state reviewing",
+          caption: "Response head seen: round released done, new head reviewed.",
+          delta: [
+            { zone: "issue", key: "state", value: "factory:reviewing" },
+            { zone: "issue", key: "claim", value: "review-respond#1 released (done)" },
+            { zone: "stage", key: "stage", value: "none" },
+          ],
+          refs: [SC + ":2412-2428"],
+          detail: {
+            shape: 'actions.push(move("reviewing", response ? "response-pushed" : "head-moved"));',
+            note: "A review that then passes goes to checking as in chapter 4. One that fails again starts the next round, until max_attempts.",
+          },
+        },
+        {
+          id: "respond-4",
+          from: "dispatcher",
+          to: "issue",
+          actor: "dispatcher",
+          msg: "rebuild instead",
+          caption: "A round that cannot run falls back to a rebuild.",
+          delta: [
+            { zone: "issue", key: "state", value: "factory:building" },
+            {
+              zone: "issue",
+              key: "claim",
+              value: "review-respond#1 released (stopped) · build#2 live",
+            },
+            { zone: "stage", key: "stage", value: "build · Attempt 2" },
+          ],
+          refs: [SC + ":2323-2335", SC + ":2354-2359", SC + ":2437"],
+          detail: {
+            shape:
+              'rebuildInstead(refused ? "gate-refused" : "caller-missing", failure);\n// round Claim released stopped, then a build Claim from main\nmove("building", reason)',
+            note: "The failed review was counted when the round started and the round ran nothing, so the fallback adds no Attempt. With the Attempts used up the task goes to needs-decision instead.",
+          },
+        },
+        {
+          id: "respond-5",
+          from: "dispatcher",
+          to: "issue",
+          actor: "dispatcher",
+          msg: "Decision Request review-respond",
+          caption: "Held threads or a round with no head: a person decides.",
+          delta: [
+            { zone: "issue", key: "note", value: "Decision Request (review-respond)" },
+            { zone: "issue", key: "state", value: "factory:needs-decision" },
+            { zone: "issue", key: "claim", value: "review-respond#1 released (stopped)" },
+            { zone: "stage", key: "stage", value: "none" },
+          ],
+          refs: [SC + ":2144", SC + ":2482", RR + ":35"],
+          detail: {
+            shape:
+              'askAboutReview(pull, "held", pull.reviewHeld)   // or "no-head"\n{ type: "set-state", issue, from: "reviewing", to: "needs-decision", reason: "review-held" }',
+            note: "One request with a fixed text and no thread quoted: the threads are on the pull request. It is posted once, until a Claim is newer than it.",
+          },
+        },
+        {
+          id: "respond-6",
+          from: "person",
+          to: "issue",
+          actor: "person",
+          msg: "answer 1, 2 or 3",
+          caption: "Re-review, another round or rebuild; then needs-decision becomes queued.",
+          delta: [
+            { zone: "issue", key: "state", value: "factory:queued" },
+            { zone: "person", key: "move", value: "answer" },
+          ],
+          refs: [RR + ":12-16", SC + ":3175", SC + ":3206"],
+          detail: {
+            shape:
+              '1 re-review: a new review on the same head\n2 another round: toReviewResponding("queued", "round-answered")\n3 rebuild: plan and build again from main',
+            note: "An answer that names no option moves the task back to needs-decision with a note. An answer is used once, and it starts the Attempts again.",
+          },
+        },
+      ],
+    },
+    {
       id: "checks",
       title: "QA and security, side by side",
       settles: "What does ready-to-merge require?",
+      start: [
+        { zone: "issue", key: "state", value: "factory:checking" },
+        { zone: "issue", key: "claim", value: "review#1 released (done)" },
+        { zone: "pr", key: "checks", value: "review ✓" },
+        { zone: "stage", key: "stage", value: "none" },
+      ],
       end: {
         "issue.state": "factory:ready-to-merge",
         "issue.claim": "none live",
@@ -775,7 +929,7 @@ export const DATA = {
       title: "Watch and tune the Factory",
       settles: "How does the Factory earn the right to merge by itself, and what pulls it back?",
       disclaimer:
-        "Chapter 7 is an example scenario: the numbers are the bars the code requires, not agent-kit's own history.",
+        "Chapter 8 is an example scenario: the numbers are the bars the code requires, not agent-kit's own history.",
       start: [{ zone: "gate", key: "phase", value: "2 (scenario)" }],
       startNote:
         "Scenario premise: the config already matches Phase 2 (plan_approval high, merge.mode shadow). agent-kit's own config is Phase 0 or 1.",
