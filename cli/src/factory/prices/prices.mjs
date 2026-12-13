@@ -8,7 +8,6 @@ import { PRICE_LIST } from "./price-list.mjs";
 /** The kinds a model's price may name, in the order the Token split lists them. */
 export const PRICE_KINDS = Object.freeze(["input", "cacheWrite", "cacheRead", "output"]);
 
-/** Estimates are marked out of date once the check is older than this many days. */
 export const STALE_AFTER_DAYS = 45;
 
 const DAY_MS = 86_400_000;
@@ -133,6 +132,10 @@ export function priceListAge({ list, now }) {
   }));
   const oldest = providers.map((p) => p.checked).sort()[0];
   // A check dated after the read (a clock behind) is fresh, never negative.
-  const ageDays = Math.max(Math.floor((now - Date.parse(oldest)) / DAY_MS), 0);
+  const age = Math.floor((now - Date.parse(oldest)) / DAY_MS);
+  // A date that cannot be read is as good as no check: stale, never "NaN days ago".
+  if (!Number.isFinite(age))
+    return { checked: String(oldest), ageDays: STALE_AFTER_DAYS + 1, stale: true, providers };
+  const ageDays = Math.max(age, 0);
   return { checked: oldest, ageDays, stale: ageDays > STALE_AFTER_DAYS, providers };
 }

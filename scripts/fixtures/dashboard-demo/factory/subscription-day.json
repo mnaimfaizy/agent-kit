@@ -1,7 +1,7 @@
 {
   "scenario": "subscription-day",
   "title": "Subscription day: nothing is billed per token",
-  "description": "Every run of the day was paid by a subscription, so no estimate is shown anywhere: each run says not billed per token, and one run names a model the Price list does not know.",
+  "description": "Every run with a split was paid by a subscription, so no estimate is shown: each says not billed per token. One API key run names a model the Price list does not know, so it says no price for this model.",
   "shows": [
     "every finished run paid by a subscription: not billed per token in the ledger, the foot and the Budget tile",
     "a run on a model that is not in the Price list, paid by an API key: no price for this model"

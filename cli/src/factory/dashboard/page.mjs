@@ -119,7 +119,7 @@ const word = (text) => h("span", { class: "ak-tile__value--word" }, text);
 const estimateNote = (e) => {
   const x = e.estimate;
   if (!x) return "";
-  const part = x.priced ? " \\u00b7 est. " + usd(x.usd) : x.notBilled ? " \\u00b7 not billed per token" : "";
+  const part = x.priced ? " \\u00b7 est. " + usd(x.usd) : x.notBilled ? " \\u00b7 not billed per token" : x.unpriced ? " \\u00b7 no price for this model" : "";
   return part + (part && x.stale ? " (" + STALE + ")" : "");
 };
 const summary = (repo) => {
@@ -219,7 +219,7 @@ const KINDS = [
 const costCell = (c) => c == null ? muted("\\u2014")
   : c.kind === "estimate" ? usd(c.usd)
     : c.kind === "not-billed" ? muted("not billed per token")
-      : muted(c.why === "model" ? "no price for this model" : "no credential kind recorded");
+      : muted("no price for this model");
 const NOTES = { "no-total": "no total: charged at its cap", "no-release": "no release: charged at its cap", "no-agent": "no agent ran", "no-split": "no split" };
 const ledger = (e) => {
   const gap = (n) => Array(n).fill("");

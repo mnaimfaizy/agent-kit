@@ -274,3 +274,10 @@ test("the sweep bundle and budgetOf() never reach the pricing module or the list
     }
   }
 });
+
+test("a checked date that cannot be read counts as stale, never as NaN days", () => {
+  const broken = { providers: { anthropic: { checked: "not-a-date", source: "https://x" } } };
+  const age = priceListAge({ list: broken, now: Date.parse("2026-12-14T00:00:00Z") });
+  assert.equal(age.stale, true);
+  assert.ok(Number.isInteger(age.ageDays));
+});
