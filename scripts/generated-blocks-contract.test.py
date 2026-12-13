@@ -43,6 +43,8 @@ MODEL_BLOCK = "stage-harness-model-and-effort"
 LIMITS_BLOCK = "deep-scan-limits"
 RECIPE_FIELDS_BLOCK = "deep-scan-recipe-fields"
 PAT_BLOCK = "factory-pat-permissions"
+VERDICT_BLOCK = "fix-verdict-files"
+VERDICT_SCRIPT = Path("cli/src/factory/security/fix-verdict.mjs")
 PAT_SCRIPT = Path("cli/src/factory/setup/command.mjs")
 DASHBOARD_COMMAND = Path("cli/src/factory/dashboard/command.mjs")
 DASHBOARD_ANALYTICS = Path("cli/src/factory/dashboard/analytics-panel.mjs")
@@ -74,6 +76,7 @@ BLOCK_PAGES = {
     LIMITS_BLOCK: ["docs/security-audit.md"],
     RECIPE_FIELDS_BLOCK: ["docs/security-audit.md"],
     PAT_BLOCK: ["docs/factory/setup.md"],
+    VERDICT_BLOCK: ["docs/security-audit.md"],
     LEVELS_BLOCK: ["docs/harnesses.md"],
     STAGE_HARNESSES_BLOCK: ["docs/harnesses.md"],
     **{name: [DASHBOARD_PAGE] for name in DASHBOARD_BLOCKS},
@@ -500,6 +503,31 @@ def test_a_new_recipe_field_with_no_description_fails_and_names_it() -> None:
     assert result.returncode == 1, f"--check passed with an undescribed recipe field:\n{result.stdout}"
     assert "Traceback" not in result.stderr, result.stderr
     assert "services" in result.stderr and "scripts/gen_doc_blocks.py" in result.stderr, result.stderr
+
+
+def test_the_verdict_block_holds_each_verdict_file() -> None:
+    files = block(VERDICT_BLOCK, "docs/security-audit.md")
+    for path in (
+        ".github/agent-runtime/security-fix.mjs",
+        ".github/agent-runtime/implement-publish.mjs",
+        ".github/agent-review-response/review-response.mjs",
+    ):
+        assert f"- `{path}`" in files, files
+
+
+def test_a_new_verdict_file_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(
+            root / VERDICT_SCRIPT,
+            '  ".github/agent-review-response/review-response.mjs",\n]',
+            '  ".github/agent-review-response/review-response.mjs",\n  ".github/agent-runtime/extra.mjs",\n]',
+        )
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after a verdict file was added:\n{result.stdout}"
+    assert f"docs/security-audit.md: generated:{VERDICT_BLOCK} is stale" in result.stderr, result.stderr
 
 
 def test_the_pat_block_holds_each_permission_with_its_access() -> None:

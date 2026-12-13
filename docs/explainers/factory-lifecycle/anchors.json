@@ -35,6 +35,11 @@
       "start": "schedule:",
       "end": "- cron: \"*/15 * * * *\""
     },
+    ".github/workflows/factory-review-respond.yml:237-242": {
+      "file": ".github/workflows/factory-review-respond.yml",
+      "start": "settle:",
+      "end": "environment: factory-publish"
+    },
     "cli/src/factory/budget/budget.mjs:205-207": {
       "file": "cli/src/factory/budget/budget.mjs",
       "start": "/** The notice marker, and its reader. One comment per threshold per UTC day. */",
@@ -164,6 +169,20 @@
       "file": "cli/src/factory/decision/plan.mjs",
       "start": "export function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan = false }) {",
       "end": "evidence: `Plan ${planNumber}: risk ${header.risk} (${header.risk_reason}), size ${header.size}, held because plan_approval is ${planApproval}.\\nAllowed paths:\\n${bullets(header.allowed_paths.map((p) => `\\`${p}\\``))}`,"
+    },
+    "cli/src/factory/decision/request.mjs:9-19": {
+      "file": "cli/src/factory/decision/request.mjs",
+      "start": "/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, how to resolve a merge conflict, or whether to go on after `max_resolutions` resolutions, or what to do about a failed review no Response round can answer. */",
+      "end": "]);"
+    },
+    "cli/src/factory/decision/review-respond.mjs:12-16": {
+      "file": "cli/src/factory/decision/review-respond.mjs",
+      "start": "export const REVIEW_RESPOND_OPTIONS = [",
+      "end": "];"
+    },
+    "cli/src/factory/decision/review-respond.mjs:35": {
+      "file": "cli/src/factory/decision/review-respond.mjs",
+      "start": "export function renderReviewRespondRequest({ attempt, plan, pull, head, reason, held = 0 }) {"
     },
     "cli/src/factory/engine/lease.mjs:1-10": {
       "file": "cli/src/factory/engine/lease.mjs",
@@ -651,6 +670,21 @@
       "file": "cli/src/factory/sweep/refusal-pause.mjs",
       "start": "`Remove \\`${PAUSED_LABEL}\\` once it is fixed: ${RESUMES[stage]}`,"
     },
+    "cli/src/factory/sweep/review-response-notes.mjs:15-17": {
+      "file": "cli/src/factory/sweep/review-response-notes.mjs",
+      "start": "const RESPONSE_NOTE = new RegExp(",
+      "end": ");"
+    },
+    "cli/src/factory/sweep/shell.mjs:144-145": {
+      "file": "cli/src/factory/sweep/shell.mjs",
+      "start": "// The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read.",
+      "end": "if (!off && config?.merge?.mode === \"on\") {"
+    },
+    "cli/src/factory/sweep/shell.mjs:81-90": {
+      "file": "cli/src/factory/sweep/shell.mjs",
+      "start": "/**",
+      "end": "}"
+    },
     "cli/src/factory/sweep/states.mjs:107": {
       "file": "cli/src/factory/sweep/states.mjs",
       "start": "export const CLAIM_GRACE_MINUTES = 15;"
@@ -741,57 +775,6 @@
       "start": "// The sweep core: one tracker read, the config, the Kill switch and the clock",
       "end": "// scripts/factory-sweep-core.test.mjs over scripts/fixtures/factory/sweep/."
     },
-    "cli/src/factory/sweep/sweep-core.mjs:23": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
-    },
-    "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:11": {
-      "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
-      "start": "- **Counted over** Factory tasks that reached a terminal state (merged, withdrawn, or closed unmerged) inside the window. A restart counts as the same task. Each metric is shown by Risk tier. Revert rate and lead time are also shown by merge path (person or gate)."
-    },
-    "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:17": {
-      "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
-      "start": "- **Join Stage Run Records from the Sink on `(repo, task)`.** Rejected for three reasons. It would need a second credential. A Caller without a sink secret keeps no records, so its runs would vanish from the numbers. And merges and reverts leave no Run Record anyway, so the tracker would still be needed."
-    },
-    "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:7": {
-      "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
-      "start": "The Factory's v1 metrics are merge rate, first-pass success, lead time, escalation rate, revert rate and tokens per merged PR. All six come only from the tracker: label events, lock and release comments, Stage checks, pull requests and the merge gate's comments. One command reads them with the user's own `gh` and prints them: `agent-kit factory report [--since 30d] [--json] [--gate]`. The gate's shadow-to-on bar, the former `gate-report`, is one section of it. Stage Run Records in the Sink are kept for drill-down only. The past-runs dashboard still never reads the tracker, and it shows Stage records as runs grouped under their task, with no metric tiles."
-    },
-    "examples/factory/factory-config.json:2": {
-      "file": "examples/factory/factory-config.json",
-      "start": "\"max_running\": 3,"
-    },
-    "examples/factory/factory-config.json:20": {
-      "file": "examples/factory/factory-config.json",
-      "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
-    },
-    "examples/factory/factory-config.json:21": {
-      "file": "examples/factory/factory-config.json",
-      "start": "\"merge\": { \"mode\": \"shadow\", \"auto_tiers\": [\"low\"], \"method\": \"squash\" }"
-    },
-    "examples/factory/factory-config.json:3": {
-      "file": "examples/factory/factory-config.json",
-      "start": "\"max_attempts\": 3,"
-    },
-    "examples/factory/factory-config.json:5": {
-      "file": "examples/factory/factory-config.json",
-      "start": "\"plan_approval\": \"low\","
-    },
-    "examples/factory/factory-dispatcher.yml:19-20": {
-      "file": "examples/factory/factory-dispatcher.yml",
-      "start": "schedule:",
-      "end": "- cron: \"*/15 * * * *\""
-    },
-    "cli/src/factory/sweep/shell.mjs:144-145": {
-      "file": "cli/src/factory/sweep/shell.mjs",
-      "start": "// The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read.",
-      "end": "if (!off && config?.merge?.mode === \"on\") {"
-    },
-    "cli/src/factory/sweep/shell.mjs:81-90": {
-      "file": "cli/src/factory/sweep/shell.mjs",
-      "start": "/**",
-      "end": "}"
-    },
     "cli/src/factory/sweep/sweep-core.mjs:1022": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const splitActions = (issue, plan, split, { from, release }) => {"
@@ -814,6 +797,11 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const used = resolutionsUsed();",
       "end": "}"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:1643-1670": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const toReviewResponding = (from, reason = \"review-failed\") => {",
+      "end": ");"
     },
     "cli/src/factory/sweep/sweep-core.mjs:1673-1676": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -933,20 +921,51 @@
       "start": "// The head's Stage check, read only when the engine wrote it. A new head",
       "end": "// has none, so a fix push is always reviewed again."
     },
+    "cli/src/factory/sweep/sweep-core.mjs:2109-2111": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "// The head's Stage check, read only when the engine wrote it. A new head",
+      "end": "const latestCheck = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);"
+    },
     "cli/src/factory/sweep/sweep-core.mjs:2121-2131": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (check?.state === \"success\") {",
       "end": ");"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2141-2152": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "if (responds && failedAttempts < cfg.max_attempts && pull.reviewHeld > 0) {",
+      "end": ");"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2144": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "...askAboutReview(pull, \"held\", pull.reviewHeld),"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2179": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "actions.push(...releaseReviews(\"failed\"));"
     },
     "cli/src/factory/sweep/sweep-core.mjs:2180-2194": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failedAttempts >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2210-2216": {
+    "cli/src/factory/sweep/sweep-core.mjs:2199": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "actions.push({",
-      "end": "});"
+      "start": "toReviewResponding(\"reviewing\");"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2199-2222": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "toReviewResponding(\"reviewing\");",
+      "end": "claim: claim.claim,"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2200-2222": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "continue;",
+      "end": "claim: claim.claim,"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:221": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
     },
     "cli/src/factory/sweep/sweep-core.mjs:2217-2223": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -958,14 +977,52 @@
       "start": "// A refusal before the Launcher started (#687): the engine's own `error` check, newer than",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:221": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
-    },
     "cli/src/factory/sweep/sweep-core.mjs:2296-2306": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!admit(issue, \"review\")) continue;",
       "end": "});"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:23": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2323-2335": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const rebuildInstead = (reason, failure) => {",
+      "end": "// The next build reads the failed head's findings from the note, once per head."
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2354-2359": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "actions.push(...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, \"stopped\")));",
+      "end": "move(\"building\", reason),"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2412-2428": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "continue;",
+      "end": "actions.push(move(\"reviewing\", response ? \"response-pushed\" : \"head-moved\"));"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2437": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "rebuildInstead(refused ? \"gate-refused\" : \"caller-missing\", failure);"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2453-2458": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "actions.push({",
+      "end": "});"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2459-2462": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "}",
+      "end": "leftNoHead = true;"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2482": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "...askAboutReview(pull, \"no-head\", 0),"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2482-2483": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "...askAboutReview(pull, \"no-head\", 0),",
+      "end": "move(\"needs-decision\", \"round-no-head\"),"
     },
     "cli/src/factory/sweep/sweep-core.mjs:2516": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -1015,6 +1072,14 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (answered.status === \"empty\") {",
       "end": "});"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:3175": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const choice = reviewRespondChoice(answered);"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:3206": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "toReviewResponding(\"queued\", \"round-answered\");"
     },
     "cli/src/factory/sweep/sweep-core.mjs:3307-3313": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -1078,15 +1143,42 @@
       "start": "// A paused task is frozen, not running: it holds no `max_running` slot.",
       "end": ").length;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2109-2111": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "// The head's Stage check, read only when the engine wrote it. A new head",
-      "end": "const latestCheck = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);"
+    "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:11": {
+      "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
+      "start": "- **Counted over** Factory tasks that reached a terminal state (merged, withdrawn, or closed unmerged) inside the window. A restart counts as the same task. Each metric is shown by Risk tier. Revert rate and lead time are also shown by merge path (person or gate)."
     },
-    "cli/src/factory/decision/request.mjs:9-19": {
-      "file": "cli/src/factory/decision/request.mjs",
-      "start": "/** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, how to resolve a merge conflict, or whether to go on after `max_resolutions` resolutions, or what to do about a failed review no Response round can answer. */",
-      "end": "]);"
+    "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:17": {
+      "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
+      "start": "- **Join Stage Run Records from the Sink on `(repo, task)`.** Rejected for three reasons. It would need a second credential. A Caller without a sink secret keeps no records, so its runs would vanish from the numbers. And merges and reverts leave no Run Record anyway, so the tracker would still be needed."
+    },
+    "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md:7": {
+      "file": "docs/adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md",
+      "start": "The Factory's v1 metrics are merge rate, first-pass success, lead time, escalation rate, revert rate and tokens per merged PR. All six come only from the tracker: label events, lock and release comments, Stage checks, pull requests and the merge gate's comments. One command reads them with the user's own `gh` and prints them: `agent-kit factory report [--since 30d] [--json] [--gate]`. The gate's shadow-to-on bar, the former `gate-report`, is one section of it. Stage Run Records in the Sink are kept for drill-down only. The past-runs dashboard still never reads the tracker, and it shows Stage records as runs grouped under their task, with no metric tiles."
+    },
+    "examples/factory/factory-config.json:2": {
+      "file": "examples/factory/factory-config.json",
+      "start": "\"max_running\": 3,"
+    },
+    "examples/factory/factory-config.json:20": {
+      "file": "examples/factory/factory-config.json",
+      "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
+    },
+    "examples/factory/factory-config.json:21": {
+      "file": "examples/factory/factory-config.json",
+      "start": "\"merge\": { \"mode\": \"shadow\", \"auto_tiers\": [\"low\"], \"method\": \"squash\" },"
+    },
+    "examples/factory/factory-config.json:3": {
+      "file": "examples/factory/factory-config.json",
+      "start": "\"max_attempts\": 3,"
+    },
+    "examples/factory/factory-config.json:5": {
+      "file": "examples/factory/factory-config.json",
+      "start": "\"plan_approval\": \"low\","
+    },
+    "examples/factory/factory-dispatcher.yml:19-20": {
+      "file": "examples/factory/factory-dispatcher.yml",
+      "start": "schedule:",
+      "end": "- cron: \"*/15 * * * *\""
     }
   }
 }

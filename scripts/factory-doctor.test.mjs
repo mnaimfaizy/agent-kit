@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { formatReport, runDoctor } from "../cli/src/doctor.mjs";
+import { FACTORY_CALLERS } from "../cli/src/factory/doctor/files.mjs";
 import {
   FACTORY_FILE_CHECKS,
   FACTORY_LOCAL_CHECKS,
@@ -19,6 +20,7 @@ import {
 } from "../cli/src/factory/doctor/index.mjs";
 import { readsFor } from "../cli/src/factory/doctor/orchestrate.mjs";
 import { PAT_PERMISSIONS, patPermissionsSummary } from "../cli/src/factory/setup/command.mjs";
+import { SETUP_LABELS } from "../cli/src/factory/setup/labels.mjs";
 import { openKitTag } from "../cli/src/kit-tag.mjs";
 import {
   callerText,
@@ -216,6 +218,66 @@ describe("file checks (run in CI mode too)", () => {
     assert.equal(r.status, "PASS", r.text);
   });
 
+  it("a missing review-respond Caller fails factory-callers and names it", async () => {
+    const dir = makeConsumer(tmp, {
+      files: { ".github/workflows/factory-review-respond.yml": null },
+    });
+    const r = await check("factory-callers", { ci: true }, dir);
+    assert.equal(r.status, "FAIL", r.text);
+    assert.match(r.text, /factory-review-respond\.yml is not there/);
+    assert.equal(r.code, 1);
+  });
+
+  it("the config schema takes review_respond.findings of blocking or all, and nothing else", async () => {
+    for (const findings of ["blocking", "all"]) {
+      const dir = makeConsumer(tmp, {
+        files: { ".github/factory/config.json": config((c) => (c.review_respond = { findings })) },
+      });
+      const r = await check("factory-config", { ci: true }, dir);
+      assert.equal(r.status, "PASS", r.text);
+    }
+    for (const bad of [{ findings: "some" }, { findings: 1 }, { finding: "all" }, "all"]) {
+      const dir = makeConsumer(tmp, {
+        files: { ".github/factory/config.json": config((c) => (c.review_respond = bad)) },
+      });
+      const r = await check("factory-config", { ci: true }, dir);
+      assert.equal(r.status, "FAIL", JSON.stringify(bad));
+    }
+  });
+
+  it("the doctor page names every blueprint Caller and counts them", () => {
+    const row = readFileSync(join(ROOT, "docs", "factory", "doctor.md"), "utf8")
+      .split("\n")
+      .find((l) => l.startsWith("| `factory-callers`"));
+    assert.ok(row, "the page has a factory-callers row");
+    const words = [
+      "zero",
+      "one",
+      "two",
+      "three",
+      "four",
+      "five",
+      "six",
+      "seven",
+      "eight",
+      "nine",
+      "ten",
+      "eleven",
+      "twelve",
+    ];
+    assert.ok(row.includes(`All ${words[FACTORY_CALLERS.length]} blueprint Callers`), "the count");
+    for (const name of FACTORY_CALLERS) {
+      const short = name === "factory-dispatcher" ? name : name.replace("factory", "");
+      assert.ok(row.includes(`\`${short}\``), name);
+    }
+  });
+
+  it("the example config shows review_respond.findings and limits.review_respond", () => {
+    const c = JSON.parse(example("factory-config.json"));
+    assert.equal(c.review_respond.findings, "blocking");
+    assert.ok(c.limits.review_respond.tokens > 0);
+  });
+
   it("Callers pinned to different tags fail the pins check and leave factory-callers skipped", async () => {
     const stale = callerText("plan").replaceAll(TAG, "v1.0.0-beta.14");
     const dir = makeConsumer(tmp, { files: { ".github/workflows/factory-plan.yml": stale } });
@@ -406,6 +468,23 @@ describe("local checks (an admin gh login)", () => {
       failText: /Threat pack is not on main[^\n]*\n[^\n]*security\/threat-model\.md/,
     },
   };
+  it("factory-labels names a missing factory:review-responding and passes once it exists", async () => {
+    const dir = makeConsumer(tmp);
+    const without = SETUP_LABELS.map((l) => l.name).filter(
+      (n) => n !== "factory:review-responding",
+    );
+    const bad = await check(
+      "factory-labels",
+      { routes: { ...goodRoutes(), "repos/acme/app/labels": without } },
+      dir,
+    );
+    assert.equal(bad.status, "FAIL", bad.text);
+    assert.match(bad.text, /factory:review-responding/);
+    assert.equal(bad.code, 1);
+    const good = await check("factory-labels", {}, dir);
+    assert.equal(good.status, "PASS", good.text);
+  });
+
   for (const [id, c] of Object.entries(cases)) {
     it(`${id} passes on a good repository`, async () => {
       const dir = makeConsumer(tmp);

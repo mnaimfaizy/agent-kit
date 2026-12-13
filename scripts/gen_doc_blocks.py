@@ -373,6 +373,11 @@ def deep_scan_recipe_fields(sources: Sources) -> str:
     return _table(["Field", "Required", "Holds"], rows)
 
 
+def fix_verdict_files(sources: Sources) -> str:
+    """The files a `pr` audit's verdict needs on the trusted commit: FIX_VERDICT_FILES, the one list."""
+    return "\n".join(f"- `{path}`" for path in sources.js["fix-verdict-files"]["FIX_VERDICT_FILES"])
+
+
 def factory_pat_permissions(sources: Sources) -> str:
     """The engine token's repository permissions: PAT_PERMISSIONS, the one list (#666)."""
     rows = [[f"**{row['name']}**", row["access"]] for row in sources.js["factory-pat-permissions"]]
@@ -557,6 +562,7 @@ FACTS: dict[str, Callable[[Sources], str]] = {
     "stage-harness-model-and-effort": stage_harness_model_and_effort,
     "deep-scan-limits": deep_scan_limits,
     "deep-scan-recipe-fields": deep_scan_recipe_fields,
+    "fix-verdict-files": fix_verdict_files,
     "factory-pat-permissions": factory_pat_permissions,
     "factory-stages": factory_stages,
     "factory-limit-stages": factory_limit_stages,

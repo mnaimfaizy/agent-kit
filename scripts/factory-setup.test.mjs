@@ -336,6 +336,10 @@ describe("factory setup on the Workflow engine", () => {
     assert.ok(fake.state.labels.has("factory:spec"));
   });
 
+  it("creates factory:review-responding by name", () => {
+    assert.ok(fake.state.labels.has("factory:review-responding"));
+  });
+
   it("creates the control issue with its marker, and pins it", () => {
     assert.equal(fake.state.issues.length, 1);
     assert.match(fake.state.issues[0].body, /<!-- factory:control v=1 -->/);
