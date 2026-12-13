@@ -20,8 +20,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
+import { isEntryPoint } from "./entry-point.mjs";
 import { problemsIn } from "./result.mjs";
 
 class Refusal extends Error {}
@@ -447,5 +447,4 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]))
-  process.exitCode = main(process.argv.slice(2));
+if (isEntryPoint(import.meta.url)) process.exitCode = main(process.argv.slice(2));
