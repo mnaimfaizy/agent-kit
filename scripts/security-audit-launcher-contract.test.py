@@ -431,7 +431,10 @@ def test_the_status_comment_is_edited_to_a_kit_written_outcome(tmp_path: Path) -
             {"PUBLISHED": "success", "RESULT": "clean"},
             "completed: passed. Any findings are in the private draft advisory.",
         ),
-        ({"PUBLISHED": "success", "RESULT": "fixed"}, "completed: a fix is pushed to this pull request;"),
+        (
+            {"PUBLISHED": "success", "RESULT": "fixed"},
+            "completed: a fix was written; it is pushed to this pull request or posted as review suggestions next.",
+        ),
         ({"PUBLISHED": "success", "RESULT": "suggest"}, "completed: a fix is posted as review suggestions"),
         ({"PUBLISHED": "success", "RESULT": "held"}, "completed: held for a maintainer."),
         ({"PUBLISHED": "success", "RESULT": AGENT_TEXT}, "completed: held for a maintainer."),

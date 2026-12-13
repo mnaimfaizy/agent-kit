@@ -30,7 +30,7 @@ outcome() {
     success)
       case "${RESULT:-}" in
         clean) echo "completed: passed. Any findings are in the private draft advisory." ;;
-        fixed) echo "completed: a fix is pushed to this pull request; the audit runs again on the new head." ;;
+        fixed) echo "completed: a fix was written; it is pushed to this pull request or posted as review suggestions next." ;;
         suggest) echo "completed: a fix is posted as review suggestions for a person to apply." ;;
         *) echo "completed: held for a maintainer. Details are in the private draft advisory." ;;
       esac
