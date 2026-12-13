@@ -194,7 +194,6 @@ const answerText = (a) => {
   }
   return "No new Claim can start: " + a.reason;
 };
-// The Token split's kinds, in the model's order.
 const KINDS = [
   { key: "input", label: "Input", color: "var(--chart-1)" },
   { key: "cacheWrite", label: "Cache write", color: "var(--chart-7)" },
@@ -250,7 +249,7 @@ const budget = (data, repo) => {
       h("div", { class: "ak-meter__track", role: "img", "aria-label": tokens(e.spent) + " spent and " + tokens(e.reserved) + " held of " + tokens(e.cap) },
         parts.map((p) => h("span", { class: "ak-meter__fill", style: "width:" + width(p.n) + ";--fill:" + p.color })), h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + heldWidth })),
       h("div", { class: "ak-meter__legend" },
-        parts.filter((p, i) => i < 4 || p.n).map((p) => h("span", null, swatch(p.color), " " + p.label + " ", h("b", { class: "ak-num" }, tokens(p.n)))),
+        parts.filter((p, i) => i < KINDS.length || p.n).map((p) => h("span", null, swatch(p.color), " " + p.label + " ", h("b", { class: "ak-num" }, tokens(p.n)))),
         h("span", null, swatch("var(--color-accent-fg)", "ak-hatch"), " held ", h("b", { class: "ak-num" }, tokens(e.reserved)))));
     const stages = e.answer.stages;
     const fits = h("div", { class: "ak-fits", "aria-label": answerText(e.answer) }, stages.map((s) => h("span", null, muted(s.stage),

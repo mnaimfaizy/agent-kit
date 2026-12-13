@@ -7592,12 +7592,12 @@ function todaysReleases({ comments, isEngine, nowMs }) {
  * total is unknown, plus the full cap of each Stage run that left no release.
  * `finished` is those same runs, one row each and in that order, with what each was charged
  * (`charged`): a release's entry from `todaysReleases()`, or for a run that left no release
- * `claim`, `endedAt` and `outcome` null and `tokens` "unknown". The Factory dashboard's run
- * ledger lists them, so the runs it shows and `spent` are one count: `spent` is the sum of
- * `charged`. A run's Token split, if its release carries one, is only ever evidence beside its
- * total, and never changes what the run is charged: a split that does not add up to the total is
- * marked unreliable by `parseReleaseUsage()`, and the total stands.
- * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown" }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
+ * `claim`, `endedAt` and `outcome` null and `tokens` "unknown". `spent` is the sum of `charged`, so
+ * a reader that lists the runs and one that reads `spent` cannot disagree. A run's Token split is
+ * only evidence beside its total and never changes what the run is charged: a split that does not
+ * add up to the total is marked unreliable by `parseReleaseUsage()`, and the total stands.
+ * The runs and `spent` are one count on purpose; nothing else may re-add them.
+ * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown", claim?: string, endedAt?: string, outcome?: string, usage?: object | null }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
  * @returns {{ spent: number } | { error: string }}
  */
 function tokensSpent({ releases, missing, capFor }) {
@@ -7675,10 +7675,7 @@ function renderBudgetNotice({ nowMs, threshold, cap, spent, source, notify }) {
 }
 
 /**
- * One finished Stage run of the day as `tokensSpent()` counts it, for the Factory dashboard's run
- * ledger: a release's entry from `todaysReleases()`, or a run that left no release (`claim`,
- * `endedAt` and `outcome` null, `tokens` "unknown"). `charged` is what it adds to `spent`, so the
- * `charged` of every run adds up to it.
+ * One run of `tokensSpent().finished`: `charged` is what it adds to `spent`.
  * @typedef {object} FinishedRun
  * @property {number} issue
  * @property {string} stage

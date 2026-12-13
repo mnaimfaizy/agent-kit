@@ -39,11 +39,8 @@ export const SPLIT_KINDS = Object.freeze(["input", "cacheWrite", "cacheRead", "o
 
 /**
  * One finished run as a ledger row. `total` is what the Daily cap charged it, never the split's
- * sum; `split` is set only for a split that adds up to the total, and `note` says why a row has
- * none or a total that is not its own: `no-total` (charged at its Stage's cap), `no-release` (the
- * run left no release comment), `no-agent` (a Stage that runs no agent), `unreliable` (the kinds do
- * not add up to the total), `no-split` (no usage line: an older Caller, or an edited release).
- * A later ticket adds fields to a row (an estimated cost), none of these change.
+ * sum; `split` is set only for a split that adds up to the total. `note` is why a row has no split
+ * or a total that is not its own (docs/factory/dashboard.md lists them).
  */
 function runRowOf(run, titles) {
   const noAgent = !stageSpendsTokens(run.stage);
