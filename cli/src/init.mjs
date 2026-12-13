@@ -863,19 +863,22 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
     );
   }
   // Offered only where a Caller names it: an older tag's workflows take none.
+  const appInCallers = (pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers);
   if (resolve) {
-    // Unlike the other flows, resolve cannot run on the job token: a push it
-    // makes starts no CI, and the Caller already passes both App halves.
     step(
       "Required for the resolve flow, your own GitHub App (a push made with the job token starts " +
-        "no CI): create an App with Contents: read and write (https://github.com/settings/apps/new), " +
-        "install it on this repository, then set both (one without the other fails the run), as " +
+        `no CI): create an App with ${appInCallers ? "Contents and Pull requests" : "Contents"}: ` +
+        "read and write (https://github.com/settings/apps/new), install it on this repository, " +
+        (appInCallers
+          ? "uncomment app_id and app_private_key in the pipeline and Review response Callers (the resolve Caller passes them already), "
+          : "") +
+        "then set both (one without the other fails the run), as " +
         `${serverUrl}/${kitRepo}/blob/${tag}/docs/resolve-conflicts.md says:`,
       command("gh", "variable", "set", "AGENT_KIT_APP_ID"),
       command("gh", "secret", "set", "AGENT_KIT_APP_PRIVATE_KEY"),
       { note: "The secret is a file: append < path/to/your-app.private-key.pem to that command." },
     );
-  } else if ((pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers)) {
+  } else if (appInCallers) {
     step(
       "Recommended, your own GitHub App, so CI starts on agent pushes with no approval (skip it " +
         "to use the job token and ci_workflow): create an App with Contents and Pull requests: " +

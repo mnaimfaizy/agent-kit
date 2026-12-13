@@ -1115,9 +1115,46 @@ describe("init: the resolve flow", () => {
     for (const label of ["agent:review", "agent:address-review", "agent:resolve-conflicts"]) {
       assert.equal(lines.filter((l) => l.includes(`label create ${label} `)).length, 1, label);
     }
-    // One App step, the required one: never also the recommended one.
     assert.equal(lines.filter((l) => /^\d+\. Required for the resolve flow/.test(l)).length, 1);
     assert.equal(lines.filter((l) => /^\d+\. Recommended, your own GitHub App/.test(l)).length, 0);
+  });
+});
+
+describe("init: the resolve App step beside other flows", () => {
+  const callers =
+    readRepo("examples/plan-implement-review-caller.yml") +
+    readRepo("examples/review-response-caller.yml") +
+    readRepo("examples/resolve-conflicts-caller.yml");
+  for (const other of ["pipeline", "review-response"]) {
+    it(`with ${other} asks for Pull requests access and the uncomment instruction`, () => {
+      const text = manualSteps({
+        flows: [other, "resolve"],
+        tag: TAG,
+        kitRepo: KIT,
+        serverUrl: "https://github.com",
+        callers,
+      }).join("\n");
+      assert.match(
+        text,
+        /Required for the resolve flow[^\n]*Contents and Pull requests: read and write/,
+      );
+      assert.match(
+        text,
+        /uncomment app_id and app_private_key in the pipeline and Review response Callers/,
+      );
+    });
+  }
+
+  it("with resolve alone asks for Contents only and no uncomment instruction", () => {
+    const text = manualSteps({
+      flows: ["resolve"],
+      tag: TAG,
+      kitRepo: KIT,
+      serverUrl: "https://github.com",
+      callers,
+    }).join("\n");
+    assert.match(text, /with Contents: read and write|App with Contents: read and write/);
+    assert.doesNotMatch(text, /Pull requests|uncomment app_id/);
   });
 });
 
