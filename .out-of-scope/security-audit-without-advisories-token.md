@@ -4,7 +4,7 @@ On the Workflow engine, the Factory's security Stage does not run its audit when
 
 ## Why this is out of scope
 
-The audit's only place for a finding is a **private draft security advisory**. Nothing public carries a finding, a count or a severity: no comment, no job log, no status beyond `clean` or `held` ([docs/factory/security.md](../docs/factory/security.md)). The reusable checks that it can write an advisory _before_ the agent starts (an empty POST that a token with the permission answers with 422), so that:
+The audit's only place for a finding is a **private draft security advisory**. Nothing public carries a finding, a count or a severity: no comment, no job log, and no status beyond `passed`, `held for a maintainer`, `fixed on next head` or a fixed refusal description such as `needs advisories token` ([docs/factory/security.md](../docs/factory/security.md#what-may-appear-in-public)). The reusable checks that it can write an advisory _before_ the agent starts (an empty POST that a token with the permission answers with 422), so that:
 
 - **No finding is left with nowhere to go.** If the scan ran first and then found something, there would be no private place to file it. The Stage would hold, the finding would exist only in a transcript, and the reason for the hold could not say what was found without leaking it.
 - **No model spend is wasted.** An audit whose result cannot be filed is spent tokens with nothing to show for them, and the outcome is the same hold.
