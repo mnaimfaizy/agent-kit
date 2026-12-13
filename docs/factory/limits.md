@@ -4,7 +4,15 @@ Every Factory Stage runs its agent through the Launcher behind the model proxy (
 
 ## `limits.<stage>`
 
-The factory config (`.github/factory/config.json`, a Guarded path) holds `limits.<stage>` as `{turns, minutes, tokens}` for `plan`, `review`, [`review_respond`](review-respond.md), `qa`, `security` and [`resolve`](resolve.md), and `limits.build` keyed by Task size (`s`, `m`, `l`). With no `limits.resolve`, the resolve Stage has the `s` build's limits. The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
+The factory config (`.github/factory/config.json`, a Guarded path) sets the Stage limits.
+
+<!-- generated:factory-limit-stages -->
+
+The `limits.<stage>` row holds `{turns, minutes, tokens}` for `plan`, `review`, `review_respond`, `qa`, `security` and `resolve`. `limits.build` holds one row per Task size (`s`, `m` and `l`).
+
+<!-- /generated:factory-limit-stages -->
+
+With no `limits.resolve`, the [resolve Stage](resolve.md) has the `s` build's limits. The starting values are in [`examples/factory/factory-config.json`](../../examples/factory/factory-config.json).
 
 `stage-limits` (`node .github/agent-factory/sweep.mjs stage-limits --stage <s> --harness <h>`) reads the config **from the default branch**, never the pull request's, and prints the Launcher's own flags: `--max-turns`, `--max-tokens` and `--scan-minutes`. A config that is not JSON, or a limit that is not a whole number of 1 or more, refuses the run: a typo can cost a Stage, never loosen a limit. No config file means the starting values.
 

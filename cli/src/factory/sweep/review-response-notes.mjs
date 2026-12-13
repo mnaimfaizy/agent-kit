@@ -38,9 +38,6 @@ export function reviewResponseNotes(comments, isEngine) {
   return out;
 }
 
-/** The key of a Stage's row in the factory config's `limits`: `review-respond` is `review_respond`. */
-export const limitKeyOf = (stage) => stage.replaceAll("-", "_");
-
 /**
  * How a round's run ended, from the engine's release comment for its Claim: `error` for a run
  * that ended in error (the first is free), `failed` for one that failed or was stopped by a

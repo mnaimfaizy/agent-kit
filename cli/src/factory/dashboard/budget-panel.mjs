@@ -4,10 +4,8 @@
 // Claim start": `admissionOf()` in `sweep-core.mjs`, the same pure function `admit()` calls, so
 // the rule and the wording of a wait live there only.
 
+import { TOKEN_STAGES } from "../limits/limits.mjs";
 import { admissionOf, budgetOf } from "../sweep/sweep-core.mjs";
-
-/** The Stages that spend tokens, in pipeline order (QA spends none, so it always fits). */
-export const TOKEN_STAGES = ["plan", "build", "review", "review-respond", "security", "resolve"];
 
 /**
  * What the sweep would answer for a new Claim of each Stage: it starts, or why it waits. The

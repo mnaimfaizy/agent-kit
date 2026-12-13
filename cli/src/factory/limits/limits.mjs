@@ -9,15 +9,10 @@
 // clock, the tokens by the model proxy's cap. A fired limit exits 3 and the
 // usage file says which; the run counts as one Attempt.
 
-export const LIMIT_STAGES = Object.freeze([
-  "plan",
-  "build",
-  "review",
-  "review_respond",
-  "qa",
-  "security",
-  "resolve",
-]);
+import { FACTORY_STAGES } from "../stages.mjs";
+
+export const limitKeyOf = (stage) => stage.replaceAll("-", "_");
+export const LIMIT_STAGES = Object.freeze(FACTORY_STAGES.map(limitKeyOf));
 export const TASK_SIZES = Object.freeze(["s", "m", "l"]);
 
 const limitsRow = (turns, minutes, tokens) => Object.freeze({ turns, minutes, tokens });
@@ -60,6 +55,7 @@ export function mergedLimits(limits) {
  * docs/factory/qa.md), make this return true for `qa` and the Daily cap reserves its cap again.
  */
 export const stageSpendsTokens = (stage) => stage !== "qa";
+export const TOKEN_STAGES = Object.freeze(FACTORY_STAGES.filter(stageSpendsTokens));
 
 const wholeNumber = (v) => Number.isSafeInteger(v) && v > 0;
 export const LIMIT_MAX_MINUTES = Math.floor((2 ** 31 - 1) / 60_000);

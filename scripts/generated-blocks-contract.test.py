@@ -56,6 +56,12 @@ DASHBOARD_BLOCKS = [
 ]
 LEVELS_BLOCK = "support-levels"
 STAGE_HARNESSES_BLOCK = "stage-harnesses"
+FACTORY_STAGES_SCRIPT = Path("cli/src/factory/stages.mjs")
+FACTORY_STAGE_BLOCKS = {
+    "factory-stages": ["GLOSSARY.md"],
+    "factory-limit-stages": ["docs/factory/limits.md"],
+    "factory-refusing-reusables": ["docs/factory/pause.md"],
+}
 PIPELINE_CALLER = Path("examples/plan-implement-review-caller.yml")
 PLAN_WORKFLOW = Path(".github/workflows/agent-plan-reusable.yml")
 RESPONSE_CALLER = Path("examples/review-response-caller.yml")
@@ -71,6 +77,7 @@ BLOCK_PAGES = {
     LEVELS_BLOCK: ["docs/harnesses.md"],
     STAGE_HARNESSES_BLOCK: ["docs/harnesses.md"],
     **{name: [DASHBOARD_PAGE] for name in DASHBOARD_BLOCKS},
+    **FACTORY_STAGE_BLOCKS,
 }
 
 
@@ -148,6 +155,32 @@ def test_a_new_protected_path_without_regenerating_fails() -> None:
     assert result.returncode == 1, f"--check passed after a protected path was added:\n{result.stdout}"
     for page in ["docs/review-response.md", "CONTRIBUTING.md"]:
         assert f"{page}: generated:{PROTECTED_BLOCK}" in result.stderr, result.stderr
+
+
+def test_a_new_factory_stage_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / FACTORY_STAGES_SCRIPT, '  "resolve",', '  "resolve",\n  "new-stage",')
+        workflows = root / ".github/workflows"
+        shutil.copy2(workflows / "factory-plan.yml", workflows / "factory-new-stage.yml")
+
+        result = check(root)
+
+    assert result.returncode == 1, result.stdout
+    for fact, (page,) in FACTORY_STAGE_BLOCKS.items():
+        assert f"{page}: generated:{fact} is stale" in result.stderr, result.stderr
+
+
+def test_changing_a_reusable_refused_output_makes_the_pause_block_stale() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / PLAN_WORKFLOW, "\n      refused:\n", "\n      unused-refused:\n")
+
+        result = check(root)
+
+    assert result.returncode == 1, result.stdout
+    assert "docs/factory/pause.md: generated:factory-refusing-reusables is stale" in result.stderr, result.stderr
+    assert result.stderr.count(" is stale") == 1, result.stderr
 
 
 def test_a_support_level_raised_without_regenerating_fails() -> None:
@@ -407,6 +440,8 @@ if __name__ == "__main__":
     test_each_block_is_in_its_pages()
     test_check_names_a_stale_block_and_the_fix()
     test_a_new_protected_path_without_regenerating_fails()
+    test_a_new_factory_stage_without_regenerating_fails()
+    test_changing_a_reusable_refused_output_makes_the_pause_block_stale()
     test_a_changed_init_label_without_regenerating_fails()
     test_the_label_block_holds_inits_labels()
     test_the_stage_blocks_hold_each_stages_variables()
