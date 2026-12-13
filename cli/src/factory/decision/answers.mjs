@@ -61,6 +61,13 @@ export const isAffirmative = (answer) => AFFIRMATIVE.test(String(answer ?? "").t
 export const pickedOption = (answer, options) =>
   options[Number(OPTION_NUMBER.exec(answer)?.[1]) - 1] ?? answer;
 
+/** An answer as every reader reads it: control characters out, trimmed and cut (`untrustedText`),
+ * with `reading` the option a bare number picks. The one place that says so. */
+export const answerReading = (answer, options = []) => ({
+  answer: untrustedText(answer, ANSWER_CAP),
+  reading: untrustedText(pickedOption(answer, options), ANSWER_CAP),
+});
+
 /**
  * Where the latest request stands.
  *  - `none`      there is no request
@@ -91,8 +98,7 @@ export function readAnswers(comments, { isEngine, writers }) {
   const answers = request.questions.map((q) => ({
     n: q.n,
     question: q.question,
-    answer: untrustedText(given.get(q.n), ANSWER_CAP),
-    reading: untrustedText(pickedOption(given.get(q.n), q.options), ANSWER_CAP),
+    ...answerReading(given.get(q.n), q.options),
   }));
   return {
     status: "answered",

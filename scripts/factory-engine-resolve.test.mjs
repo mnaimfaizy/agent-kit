@@ -4,6 +4,7 @@
 // (build/resolve.mjs) deciding what is pushed or asked. The fake Launcher's "agent" runs the
 // resolve-merge-conflicts skill's own script; GitHub and the push are fakes.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -11,6 +12,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -79,6 +81,7 @@ function conflicted({ behind = false } = {}) {
   identify(upstream);
   put(upstream, "src/a.txt", "one\n");
   put(upstream, "docs/b.txt", "docs\n");
+  put(upstream, ".gitignore", "node_modules\n");
   commitAll(upstream, "start");
   sh(upstream, "checkout", "-q", "-b", BRANCH);
   put(upstream, "src/a.txt", "from the branch\n");
@@ -131,6 +134,11 @@ function resolveInSandbox(c, launch, { forge } = {}) {
   sh(box, "checkout", "-q", "--detach", c.head);
   sh(box, "update-ref", `refs/heads/${task.branch}`, c.head);
   sh(box, "update-ref", `refs/remotes/origin/${task.base}`, task.base_sha);
+  if (launch.setupPath) {
+    const setup = spawnSync("bash", ["-e", launch.setupPath], { cwd: box });
+    if (setup.error) throw setup.error;
+    if (setup.status !== 0) return setup.status ?? 1;
+  }
   const work = join(c.dir, "work");
   const script = launch.inputPaths.find((path) => basename(path) === "resolve.mjs");
   const skill = (...args) => {
@@ -141,12 +149,24 @@ function resolveInSandbox(c, launch, { forge } = {}) {
     ...["start", "--branch", task.branch, "--base", `origin/${task.base}`, "--dir", work],
     ...task.paths.flatMap((path) => ["--path", path]),
   );
+  const dependencies = join(box, "node_modules");
+  if (existsSync(dependencies)) symlinkSync(dependencies, join(work, "worktree", "node_modules"));
   writeFileSync(join(work, "worktree", "src/a.txt"), "from both\n");
   writeFileSync(
     join(c.dir, "notes.json"),
     JSON.stringify({ files: [{ path: "src/a.txt", kept: "Both." }], outside: [] }),
   );
-  skill("finish", "--dir", work, "--notes", join(c.dir, "notes.json"), "--test", "true");
+  const verifyPath = launch.inputPaths.find((path) => basename(path) === "verify.sh");
+  const command = verifyPath ? `bash '${verifyPath}'` : "true";
+  const finished = runner(
+    process.execPath,
+    [script, "finish", "--dir", work, "--notes", join(c.dir, "notes.json"), "--test", command],
+    { cwd: box },
+  );
+  if (finished.status !== 0) {
+    if (verifyPath) return finished.status ?? 1;
+    assert.equal(finished.status, 0, finished.stderr);
+  }
   sh(box, "update-ref", "--no-deref", "HEAD", sh(box, "rev-parse", `refs/heads/${task.branch}`));
   const result = JSON.parse(readFileSync(join(work, "result.json"), "utf8"));
   forge?.({ box, result });
@@ -186,6 +206,7 @@ function run(
     postStatus = 0,
     cancel = false,
     compareFiles = [],
+    config = null,
   } = {},
 ) {
   const posted = [];
@@ -242,7 +263,15 @@ function run(
         args.map((a) => (a === url ? c.upstream : a)),
       );
     },
-    tracker: { readComments: all, readWriters: () => ["maintainer"] },
+    tracker: {
+      readComments: all,
+      readWriters: () => ["maintainer"],
+      readFile: (path, ref) => {
+        assert.equal(path, ".github/factory/config.json");
+        assert.equal(ref, TRUSTED);
+        return config;
+      },
+    },
     checkout: checkouts,
     runDir: () => runDir,
     trustedCommit: () => TRUSTED,
@@ -266,15 +295,16 @@ function run(
         head: sh(launch.cwd, "rev-parse", "HEAD"),
         detached: gitIn(launch.cwd, ["symbolic-ref", "-q", "HEAD"]).status !== 0,
         brief: readFileSync(launch.briefPath, "utf8"),
+        setup: launch.setupPath && readFileSync(launch.setupPath, "utf8"),
         inputs: Object.fromEntries(
           launch.inputPaths.map((p) => [basename(p), readFileSync(p, "utf8")]),
         ),
       };
       launches.push({ ...launch, at });
       if (cancel) controller.abort();
-      await agent(launch);
+      const agentCode = await agent(launch);
       writeFileSync(launch.usagePath, '{"tokens":42,"stopped":null}');
-      return code;
+      return agentCode ?? code;
     },
   };
   const commands = {
@@ -315,6 +345,7 @@ test("the resolve Stage runs on a detached worktree at the pull request head, re
   assert.notEqual(launch.cwd, c.repo);
   assert.equal(launch.at.head, c.head);
   assert.equal(launch.at.detached, true);
+  assert.equal(launch.setupPath, undefined);
   worktreeGone(launch);
   assert.equal(sh(c.repo, "rev-parse", "HEAD"), before, "the host's checkout never moves");
 });
@@ -362,6 +393,63 @@ test("the Launcher gets the Workflow engine's brief and inputs, the limits and t
   });
   assert.match(launch.at.brief, /# Conflict resolution: pull request #12/);
   assert.match(launch.at.brief, /\/agent-kit\/in\/snapshot\.json/);
+});
+
+test("the resolve Stage passes the default branch's checks to the Launcher", async () => {
+  const got = run(conflicted(), {
+    agent: () => {},
+    config: JSON.stringify({
+      resolve: {
+        test_command: "npm test\r\nnpm run lint",
+        setup_commands: "npm ci\r\nnpm run prepare-tests",
+        setup_registries: "registry.npmjs.org\nregistry.example.test",
+        setup_paths: "/opt/test-cache\n/root/.cache/ms-playwright",
+      },
+    }),
+  });
+  await got.go();
+  const [launch] = got.launches;
+  assert.equal(launch.at.inputs["verify.sh"], "set -eo pipefail\nnpm test\nnpm run lint\n");
+  assert.equal(
+    launch.at.setup,
+    "export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false\nnpm ci\nnpm run prepare-tests\n",
+  );
+  assert.equal(launch.setupRegistries, "registry.npmjs.org\nregistry.example.test");
+  assert.equal(launch.setupPaths, "/opt/test-cache\n/root/.cache/ms-playwright");
+});
+
+const RESOLVE_SETUP = "mkdir -p node_modules\nprintf ready > node_modules/resolve-fixture";
+const RESOLVE_TEST =
+  'test "$(cat node_modules/resolve-fixture)" = ready\ngrep -qx "from both" src/a.txt';
+
+test("the resolve Stage can push when the configured tests pass with setup's dependencies", async () => {
+  const got = run(conflicted(), {
+    config: JSON.stringify({
+      resolve: { setup_commands: RESOLVE_SETUP, test_command: RESOLVE_TEST },
+    }),
+  });
+  assert.deepEqual(await got.go(), { outcome: "done" }, got.logs.join("\n"));
+  assert.equal(got.pushes.length, 1);
+});
+
+for (const [name, resolve] of [
+  ["setup fails", { setup_commands: "exit 7", test_command: RESOLVE_TEST }],
+  ["the configured tests fail", { setup_commands: RESOLVE_SETUP, test_command: "exit 7" }],
+]) {
+  test(`the resolve Stage records a failed Attempt when ${name}`, async () => {
+    const got = run(conflicted(), { config: JSON.stringify({ resolve }) });
+    assert.equal((await got.go()).outcome, "failed");
+    assert.match(got.logs.join("\n"), /the Launcher exited [1-9]/);
+    failedAttempt(got);
+  });
+}
+
+test("invalid resolve settings stop the Stage before launching", async () => {
+  const got = run(conflicted(), { config: '{"resolve":{"test_command":false}}' });
+  assert.equal((await got.go()).outcome, "failed");
+  assert.deepEqual(got.launches, []);
+  assert.match(got.logs.join("\n"), /resolve\.test_command must be a string/);
+  failedAttempt(got);
 });
 
 test("a resolution goes through the Outbox and is pushed as one merge commit of the base into the head", async () => {
