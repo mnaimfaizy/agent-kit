@@ -146,6 +146,8 @@ By default the two pushes that need CI to start, the implement publish and the [
 
 Its token is minted only in the trusted publish jobs, where no agent runs (`publish` and `draft-pr` here, `publish` in Review response), for this repository alone, with those two permissions, and revoked when the job ends. It makes exactly these writes: the implement push, the draft pull request and the Review response push. The pull request's author is then your App, CI starts on it with no approval, and `ci_workflow` is ignored, with a log line. Every comment, thread, reply and Verdict stays on the job token. One of the two settings without the other fails the run, naming the missing one, and a token that cannot be minted fails the job rather than falling back to the job token.
 
+The one flow that cannot do without it is [conflict resolution](resolve-conflicts.md): its run ends at its GitHub App setup check, with nothing pushed, unless both are set and passed. `agent-kit doctor` fails a resolve Caller (a job of `agent-resolve-conflicts-reusable.yml`) when neither is set.
+
 No Stage needs the Claude GitHub App. Keep your App off every [ruleset bypass list](repository-hardening.md); `agent-kit doctor` [checks the setup](adopt.md#check-an-adoption-with-doctor).
 
 ## The review through the Launcher

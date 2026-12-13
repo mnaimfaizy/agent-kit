@@ -1124,3 +1124,112 @@ test("a Caller missing for the review-respond Stage is noted once, and the task 
   assert.equal(notices().length, 1);
   assert.ok(!engine.started.some((s) => s.stage === "review-respond"));
 });
+
+// A task in review whose head carries the engine's failed review, with the Review report on the pull request.
+const HELD_HEAD = "a".repeat(40);
+const heldReport = (extra = "", head = HELD_HEAD) =>
+  `**Agent-kit review report**\n<!-- agent-kit-review v=1 result=fail head=${head} blocking=2 -->\n${extra}\n\n## Held declined threads\n`;
+const heldIssue = (label = "factory:reviewing") => ({
+  number: 7,
+  labels: [label],
+  comments: [
+    {
+      id: 3,
+      author: BOT,
+      createdAt: "2026-12-02T08:00:00Z",
+      body: "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:30:00Z released=done -->",
+    },
+    {
+      id: 4,
+      author: BOT,
+      createdAt: "2026-12-02T09:00:00Z",
+      body: "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+    },
+  ],
+  pulls: [
+    {
+      number: 9,
+      state: "OPEN",
+      branch: "factory/7/attempt-1",
+      head: HELD_HEAD,
+      ci: "SUCCESS",
+      fork: false,
+    },
+  ],
+});
+const failedReview = (creator = BOT) => [
+  {
+    context: "factory/review",
+    state: "failure",
+    description: "changes requested: 2 open findings above nit",
+    creator,
+    createdAt: "2026-12-02T09:55:00Z",
+  },
+];
+const sweepHeld = ({ comments, creator, label, fail = false }) => {
+  const tracker = fakeTracker([heldIssue(label)], {
+    failOn: fail ? (call) => call[0] === "readComments" : undefined,
+  });
+  tracker.statuses[HELD_HEAD] = failedReview(creator);
+  tracker.pullComments.set(9, comments);
+  const engine = fakeEngine();
+  const { actions } = sweepOnce(tracker, engine);
+  return { tracker, engine, actions };
+};
+const HELD_MARK = "<!-- factory:review-held v=1 count=2 -->";
+
+test("a failed review whose report holds only declined threads asks a person: no round starts", () => {
+  const { tracker, engine, actions } = sweepHeld({
+    comments: [{ author: BOT, body: heldReport(HELD_MARK) }],
+  });
+  assert.equal(engine.started.length, 0);
+  assert.ok(actions.some((a) => a.type === "post-decision-request"));
+  assert.ok(tracker.state.get(7).labels.includes("factory:needs-decision"));
+});
+
+test("a report that does not carry the held marker, or is not the engine's, or is for another head, holds nothing", () => {
+  const rounds = (comments) => sweepHeld({ comments }).engine.started.map((s) => s.stage);
+  assert.deepEqual(rounds([{ author: BOT, body: heldReport() }]), ["review-respond"]);
+  assert.deepEqual(rounds([{ author: "someone", body: heldReport(HELD_MARK) }]), [
+    "review-respond",
+  ]);
+  assert.deepEqual(rounds([{ author: BOT, body: heldReport(HELD_MARK, "b".repeat(40)) }]), [
+    "review-respond",
+  ]);
+  assert.deepEqual(rounds([{ author: BOT, body: `quoted:\n${heldReport(HELD_MARK)}` }]), [
+    "review-respond",
+  ]);
+});
+
+test("the newest report of the head is the one read", () => {
+  const rounds = (comments) => sweepHeld({ comments }).engine.started.map((s) => s.stage);
+  assert.deepEqual(
+    rounds([
+      { author: BOT, body: heldReport(HELD_MARK) },
+      { author: BOT, body: heldReport() },
+    ]),
+    ["review-respond"],
+  );
+});
+
+test("a failed review check by someone else, and a report that cannot be read, are answered like any failed review", () => {
+  const comments = [{ author: BOT, body: heldReport(HELD_MARK) }];
+  assert.deepEqual(
+    sweepHeld({ comments, creator: "someone" }).tracker.calls.filter(
+      (c) => c[0] === "readComments",
+    ),
+    [],
+  );
+  const unread = sweepHeld({ comments, fail: true });
+  assert.deepEqual(
+    unread.engine.started.map((s) => s.stage),
+    ["review-respond"],
+  );
+});
+
+test("a task outside review and checks reads no report", () => {
+  const tracker = fakeTracker([heldIssue("factory:building")]);
+  tracker.statuses[HELD_HEAD] = failedReview();
+  sweepOnce(tracker, fakeEngine());
+  assert.equal(tracker.calls.filter((c) => c[0] === "readComments").length, 0);
+});
