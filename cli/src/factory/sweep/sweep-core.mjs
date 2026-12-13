@@ -74,7 +74,7 @@ import {
   todaysReleases,
   tokensSpent,
 } from "../budget/budget.mjs";
-import { stageSpendsTokens, taskSizeOf } from "../limits/limits.mjs";
+import { limitKeyOf, stageSpendsTokens, taskSizeOf, TOKEN_STAGES } from "../limits/limits.mjs";
 import { decisionForPlan } from "../decision/plan.mjs";
 import { renderResolutionsRequest } from "../decision/resolutions.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
@@ -88,7 +88,6 @@ import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
   hasCallerMissingNote,
-  limitKeyOf,
   REVIEW_RESPOND_STAGE,
   reviewRespondOutcome,
   reviewResponseNotes,
@@ -567,7 +566,7 @@ export function budgetOf({ read, config, engine, now }) {
   // Stage cap. Null when a cap cannot be read.
   const worstSpendStage = (number) => {
     let worst = { stage: "build", cap: -1 };
-    for (const stage of ["plan", "build", "review", REVIEW_RESPOND_STAGE, "security", "resolve"]) {
+    for (const stage of TOKEN_STAGES) {
       const cap = spendCapFor(stage, number);
       if (cap === null) return null;
       if (cap > worst.cap) worst = { stage, cap };

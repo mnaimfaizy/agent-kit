@@ -42,7 +42,15 @@ The move back is the engine's own, not a person's: a plan Claim released `paused
 
 A Stage can be refused before the Launcher starts, for a reason only a maintainer can fix: a missing credential, a missing or unusable advisories token, a Threat pack missing from the default branch (on the Workflow engine, from the trusted branch: `trusted_branch`, else the default branch), a harness not wired for the Stage. Retrying cannot help, and every retry is a run that cannot pass and is charged against the [Daily cap](budget.md). So the engine pauses it instead, on both engines.
 
-**The signal.** Each of the five Factory reusables that run an agent (plan, implement, review, security audit, [resolve](resolve.md)) has a `refused` output. Only its early check steps, the first being the check of the harness, model, effort and credential (Kit code from the pinned tag, run before any pull request code is checked out, from the Caller's inputs and the presence of its secrets), sets it, and only to a value of the Kit's closed list:
+**The signal.**
+
+<!-- generated:factory-refusing-reusables -->
+
+The reusable workflows for `plan`, `build`, `review`, `security` and `resolve` expose a `refused` output.
+
+<!-- /generated:factory-refusing-reusables -->
+
+The reusable's early check steps set this output from the Caller's inputs and the presence of its secrets. The first step checks the harness, model, effort and credential using Kit code from the pinned tag, before any pull request code is checked out. The output takes a value from the Kit's closed list.
 
 | Value                       | Meaning                                                                                                                                                                                                                                                 | The Stage check's description |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
