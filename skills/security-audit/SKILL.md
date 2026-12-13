@@ -34,7 +34,7 @@ Report shape: [report-format.md](report-format.md)
 - Never deliver a runnable exploit: no payload, script, request body or step-by-step recipe goes into the report or the draft advisory, not even privately.
 - Never include finding bodies in public logs, artifacts, or public issues.
 - Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public.
-- `pr` public comments, when used, carry no finding bodies and no finding count.
+- `pr` public comments, when used, carry a finding count and no finding text.
 - Do not change code or open a fix PR during this audit. Where the kit runs a Fix pass on a `pr` audit, it is a separate step with a brief of its own, after the report is written.
 
 ## Process
