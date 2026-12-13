@@ -54,7 +54,7 @@ When the security Stage has a change only a person may apply ([security](securit
 
 ## The resolve Stage's requests
 
-The [resolve Stage](resolve.md) asks instead of choosing. Its trusted publish job posts the request on the issue, nothing is pushed, and the sweep moves the task to `factory:needs-decision`, releases the Claim `question` and counts no Attempt.
+The [resolve Stage](resolve.md) asks instead of choosing, and asks before running when it cannot push the base. Its trusted publish job posts the request on the issue (for the workflow-files request, `target` writes it and no agent runs), nothing is pushed, and the sweep moves the task to `factory:needs-decision`, releases the Claim `question` and counts no Attempt.
 
 **`conflict`**: both sides changed behaviour and neither intent clearly wins. The questions, options and recommendations are the resolver's, and each question's evidence quotes the branch and the base. It is answered like any other request, with these two markers in place of the usual ones:
 
@@ -66,6 +66,15 @@ The [resolve Stage](resolve.md) asks instead of choosing. Its trusted publish jo
 Reply with the `A<n>:` block filled in, then swap `factory:needs-decision` for `factory:queued`. The task goes back to `factory:resolving`, not to planning, and the next resolve Stage's brief carries your answers in an `<untrusted_decision_answers>` block. They are carried only while the pull request's head is the one the question was about: after a push, the resolver asks again if it still has to. An empty answer sends it back, as for every request. If the head merges cleanly by then, the task goes to `factory:reviewing`.
 
 One request holds at most 12 questions of nine options each, and fewer when they are very long: it says how many it left out.
+
+**Workflow files (`conflict`)**: the base changes files under `.github/workflows/` since the branch left it. The merge commit would carry them, and the Factory App's token has no `workflows` permission, so GitHub would refuse the push. `target` finds this before any agent runs, so no resolver runs, no token is spent and nothing is pushed ([resolve](resolve.md#how-it-ends) and its [known limits](resolve.md#known-limits), which include the 300-file cap on the compare). The text is the Factory's own, not a resolver's (`renderWorkflowsRequest` in `conflict.mjs`), and it carries the same two `conflict` markers as above. It asks one question, "Who merges the base into this branch?", with two options:
+
+1. **Done**: you merged the base into the branch yourself. The Factory goes on from the new head.
+2. **Try again**: queue the task and the resolve Stage reads the base once more.
+
+The evidence lists the workflow files the base changes, 15 at most (`WORKFLOW_PATHS_SHOWN` in `conflict.mjs`), then "and N more". The recommendation is option 1, because only a person, or a token with the `workflows` permission, can push this merge.
+
+To answer, merge the base into the pull request's branch yourself, locally or with GitHub's "Update branch", as an account allowed to push workflow changes. Then reply `A1: 1` (or `A1: Done`) and swap `factory:needs-decision` for `factory:queued`. The task goes back to `factory:resolving`, and goes to `factory:reviewing` when the new head merges cleanly. No resolver brief carries the answer: the push changed the head, and no agent ran for this request. Answering `2` without merging only reads the base again: while the base still changes workflow files, the same request is posted again. An empty answer sends the task back, as for every request.
 
 **Wider paths**: the resolution needs a change outside the plan's Allowed paths. It is the build Stage's [Wider-paths request](build.md#the-wider-paths-ending), worded for the resolver, and is answered by what it says: widen the plan, or merge the base in yourself.
 
@@ -105,7 +114,7 @@ At the swap, the sweep reads the latest request:
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | An `A<n>:` is empty or missing                                                           | Comments naming it (`A2 is empty`), and moves the task back to `factory:needs-decision`. Not an Attempt.       |
 | Approval or drafted criteria only, every answer **yes**, for the plan still on the issue | Moves to `factory:planned`: that plan stands, and the task builds without planning again.                      |
-| A `conflict` request, every answer filled in                                             | Resolves again ([the resolve Stage's requests](#the-resolve-stages-requests)).                                 |
+| A `conflict` request (the resolver's or the workflow-files one), every answer filled in  | Resolves again ([the resolve Stage's requests](#the-resolve-stages-requests)).                                 |
 | A `resolutions` request answered **yes**                                                 | Resolves again, and the count starts over ([the `resolutions` request](#the-resolutions-request)).             |
 | A `review-respond` request, one of its three options                                     | Re-reviews, runs one more round, or plans again ([the `review-respond` request](#the-review-respond-request)). |
 | Anything else (answers to questions, or a no)                                            | Plans again, as the next Attempt. The answered block reaches that Stage's brief.                               |
@@ -136,18 +145,19 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 
 ## Where it lives
 
-| Part                                  | File                                                                                                                 |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| The request, rendered and parsed      | `cli/src/factory/decision/request.mjs`                                                                               |
-| Answers and write users               | `cli/src/factory/decision/answers.mjs`                                                                               |
-| What a plan asks, `plan_approval`     | `cli/src/factory/decision/plan.mjs`                                                                                  |
-| What a conflict asks, its answers     | `cli/src/factory/decision/conflict.mjs`                                                                              |
-| What the resolution limit asks        | `cli/src/factory/decision/resolutions.mjs`                                                                           |
-| What a failed review asks, its answer | `cli/src/factory/decision/review-respond.mjs`                                                                        |
-| The brief's answers command           | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                     |
-| The sweep's moves                     | `cli/src/factory/sweep/sweep-core.mjs`                                                                               |
-| Write access, the issue's text        | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                              |
-| The planner's instructions            | `.github/agent-factory/planner-header-prompt.md`                                                                     |
-| Tests and fixtures                    | `scripts/factory-decision-request.test.mjs`, `scripts/fixtures/factory/decision/`, `scripts/fixtures/factory/sweep/` |
+| Part                                                                               | File                                                                                                                 |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The request, rendered and parsed                                                   | `cli/src/factory/decision/request.mjs`                                                                               |
+| Answers and write users                                                            | `cli/src/factory/decision/answers.mjs`                                                                               |
+| What a plan asks, `plan_approval`                                                  | `cli/src/factory/decision/plan.mjs`                                                                                  |
+| What a conflict asks (the resolver's, and the workflow-files request), its answers | `cli/src/factory/decision/conflict.mjs`                                                                              |
+| What the resolution limit asks                                                     | `cli/src/factory/decision/resolutions.mjs`                                                                           |
+| What a failed review asks, its answer                                              | `cli/src/factory/decision/review-respond.mjs`                                                                        |
+| The brief's answers command                                                        | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                     |
+| Where the base's workflow files are found                                          | `cli/src/factory/build/resolve.mjs` (`baseWorkflowChanges`)                                                          |
+| The sweep's moves                                                                  | `cli/src/factory/sweep/sweep-core.mjs`                                                                               |
+| Write access, the issue's text                                                     | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                              |
+| The planner's instructions                                                         | `.github/agent-factory/planner-header-prompt.md`                                                                     |
+| Tests and fixtures                                                                 | `scripts/factory-decision-request.test.mjs`, `scripts/fixtures/factory/decision/`, `scripts/fixtures/factory/sweep/` |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
