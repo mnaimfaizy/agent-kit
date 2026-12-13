@@ -935,7 +935,7 @@ async function review(ctx, commands) {
   return { outcome: state === "success" ? "done" : "failed", state };
 }
 
-/** Releases this run's live Claim on the tracker as `error` when QA stops before `qa-start`. */
+// Match by nonce and this engine's identity because the tracker may hold another engine's Claims.
 function releaseClaimError(ctx) {
   try {
     const comments = ctx.tracker?.readClaim?.(ctx.issue);

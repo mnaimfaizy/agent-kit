@@ -85,11 +85,11 @@ In `factory:checking`, for the pull request of the task's newest build Attempt, 
 
 - It stands after the read-back only if it is the oldest live Claim of that Stage: the security Claim made in the same sweep does not compete with it, and both Stages start.
 - It lasts `limits.qa.minutes` plus the grace; an expired Claim is cancelled by its nonce and released `expired`, and QA starts again.
-- An `error` check newer than the live Claim releases it `error` and starts QA again: free the first time in a row, one failed Attempt for each `error` after it.
+- An `error` check newer than the live Claim — or, on the Orchestrate engine, `qa()` releasing the live Claim `error` at once when `stage-limits --stage qa` refuses (with no `factory/qa` check written) — leaves the Claim `error` and starts QA again: free the first time in a row, one failed Attempt for each `error` after it.
 - QA that has run `max_attempts` times without a result sends the task to `factory:needs-decision` with a Decision Request.
 - A `failure` is not an Attempt of the QA Stage: it keeps the move back to `factory:building`, as before.
 
-The task holds one slot for both Stages, the Daily cap admits security's cap (QA counts 0 while it runs no agent), and `factory:paused` cancels the Claims. A head's QA ends `error` only when the reusable could not post a report (a diff GitHub cut short, a head that moved, a failed write), which counts as above.
+The task holds one slot for both Stages, the Daily cap admits security's cap (QA counts 0 while it runs no agent), and `factory:paused` cancels the Claims. A head's QA ends `error` when the declaration step could not post a report (a diff GitHub cut short, a head that moved, a failed write) or, on the Orchestrate engine, when `stage-limits --stage qa` refuses and `qa()` releases the live Claim `error` at once without writing a check; both count as above (first free, each later `error` one Attempt).
 
 ## Known limits of this slice
 
