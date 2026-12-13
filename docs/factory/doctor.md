@@ -42,6 +42,8 @@ The engine decides which checks apply. A checkout with `factory-*.yml` Callers i
 
 **gh cannot list which repositories an App installed on "selected" repositories covers.** `factory-app` passes on the permissions and the selection, and its detail line says to check by hand that only this repository is selected.
 
+**A Factory resolve job gets one App result, not two.** The general [App check](../adopt.md#check-an-adoption-with-doctor) fails a resolve Caller (`agent-resolve-conflicts-reusable.yml`) that has no GitHub App, because that run ends at its GitHub App setup check and pushes nothing. It does not look at the Factory's `factory-resolve-reusable.yml` job, so `factory-client-id` alone reports a missing `AGENT_KIT_APP_ID` there.
+
 ## The Orchestrate engine's own checks
 
 On the Orchestrate engine (a Factory with no Caller) `doctor` adds two local checks for the PAT, in place of the App checks it skips. They read **through the token itself**, `GET` only, and only where `doctor` can read the token: a literal `AGENT_KIT_GITHUB_TOKEN` in its own environment. The token is never printed. A Workflow checkout lists neither.
