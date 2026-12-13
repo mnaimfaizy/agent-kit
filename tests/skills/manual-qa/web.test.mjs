@@ -1447,7 +1447,7 @@ test(
   },
 );
 
-// ── A popup stops the run at the action that opened it (#940) ───────────────
+// A popup stops the run at the action that opened it, not the next one.
 
 /**
  * A fake Playwright whose click returns at once, as the real one does, and whose
