@@ -171,9 +171,13 @@ gh label create "agent:address-review" --color FBCA04 --description "Agent-kit: 
 
 Conflict resolution has its own label, and also needs your GitHub App (the variable `AGENT_KIT_APP_ID` and the secret `AGENT_KIT_APP_PRIVATE_KEY`) and `AGENT_KIT_RESOLVE_ENABLED` set to `true`:
 
+<!-- generated:resolve-label -->
+
 ```bash
-gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve this PR's merge conflicts"
+gh label create "agent:resolve-conflicts" --color D93F0B --description "Agent-kit: resolve merge conflicts on this PR"
 ```
+
+<!-- /generated:resolve-label -->
 
 The [weekly comment audit](docs/comment-audit.md) runs on Mondays, or by hand, once `AGENT_KIT_COMMENT_AUDIT_ENABLED` is `true`. It needs no secret, only the `needs-triage` label:
 

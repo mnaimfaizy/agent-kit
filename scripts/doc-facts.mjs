@@ -49,10 +49,11 @@ async function constants(relativePath, names) {
 }
 
 // `init` prints a `gh label create` line for each: LABELS for the Agent flow,
-// RESPONSE_LABEL for Review response.
-const { LABELS, RESPONSE_LABEL } = await constants("cli/src/init.mjs", [
+// RESPONSE_LABEL for Review response, RESOLVE_LABEL for conflict resolution.
+const { LABELS, RESPONSE_LABEL, RESOLVE_LABEL } = await constants("cli/src/init.mjs", [
   "LABELS",
   "RESPONSE_LABEL",
+  "RESOLVE_LABEL",
 ]);
 
 // `factory setup` prints, and `factory-token-reads` reads, each of these.
@@ -99,6 +100,11 @@ const facts = {
   ]),
   "factory-pat-permissions": PAT_PERMISSIONS.map(([name, access]) => ({ name, access })),
   "trigger-labels": [...LABELS, RESPONSE_LABEL].map(([name, color, description]) => ({
+    name,
+    color,
+    description,
+  })),
+  "resolve-label": [RESOLVE_LABEL].map(([name, color, description]) => ({
     name,
     color,
     description,
