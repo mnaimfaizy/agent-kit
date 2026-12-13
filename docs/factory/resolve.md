@@ -54,15 +54,15 @@ Every failure is **one failed [Attempt](attempts.md)**, counted with the task's 
 
 ## Settings
 
-| Setting       | Where                                                            | Default                                                            |
-| ------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Limits        | `limits.resolve` in the factory config on the default branch     | The `s` build's turns, minutes and token cap ([limits](limits.md)) |
-| Harness       | `AGENT_KIT_RESOLVE_HARNESS`, else `AGENT_KIT_HARNESS`            | `claude-code`. Also `codex`, `gemini` and `antigravity`.           |
-| Model         | `AGENT_KIT_RESOLVE_MODEL`, else `AGENT_KIT_MODEL`                | The harness's own                                                  |
-| Effort        | `AGENT_KIT_RESOLVE_EFFORT`, else `AGENT_KIT_EFFORT`              | The harness's own                                                  |
-| The skill     | the Caller's `skill_dir`                                         | `.agents/skills/resolve-merge-conflicts`                           |
-| The tests     | the Caller's `test_command`                                      | The resolver takes the repository's own                            |
-| The toolchain | the Caller's `setup_commands`, `setup_registries`, `setup_paths` | None                                                               |
+| Setting       | Where                                                                                                                                             | Default                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Limits        | `limits.resolve` in the factory config on the default branch                                                                                      | The `s` build's turns, minutes and token cap ([limits](limits.md)) |
+| Harness       | `AGENT_KIT_RESOLVE_HARNESS`, else `AGENT_KIT_HARNESS`                                                                                             | `claude-code`. Also `codex`, `gemini` and `antigravity`.           |
+| Model         | `AGENT_KIT_RESOLVE_MODEL`, else `AGENT_KIT_MODEL`                                                                                                 | The harness's own                                                  |
+| Effort        | `AGENT_KIT_RESOLVE_EFFORT`, else `AGENT_KIT_EFFORT`                                                                                               | The harness's own                                                  |
+| The skill     | the Caller's `skill_dir`                                                                                                                          | `.agents/skills/resolve-merge-conflicts`                           |
+| The tests     | the Caller's `test_command`; on the Orchestrate engine, `resolve.test_command` in the factory config                                              | The resolver takes the repository's own                            |
+| The toolchain | the Caller's `setup_commands`, `setup_registries`, `setup_paths`; on the Orchestrate engine, the same names under `resolve` in the factory config | None                                                               |
 
 `setup_commands` install for the pull request's head, so they run with dependency install scripts off.
 
