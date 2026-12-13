@@ -18,6 +18,7 @@ import {
 } from "../cli/src/factory/engine/lease.mjs";
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
 import { acquireLock } from "../cli/src/factory/engine/lockfile.mjs";
+import { runStageRelease } from "../cli/src/factory/claims/command.mjs";
 import { createKeepAwake } from "../cli/src/factory/run/awake.mjs";
 import {
   buildPlannerBrief,
@@ -1168,4 +1169,42 @@ test("a lease the engine wrote and someone else edited does not count", () => {
   assert.equal(standingLease(tracker.controlIssue.comments, T0, DEV), null);
   tracker.controlIssue.comments[0].editor = DEV;
   assert.equal(standingLease(tracker.controlIssue.comments, T0, DEV).id, "x");
+});
+
+// the Orchestrate engine's release writes the usage line where it writes a release comment.
+test("the Orchestrate engine's release carries the usage line from the Launcher's usage file, and a refusal none", async () => {
+  const usage = JSON.stringify({
+    tokens: 26,
+    stopped: null,
+    split: { input: 3, cache_write: 7, cache_read: 11, output: 5 },
+    model: "m1",
+    credential: "api-key",
+  });
+  const ran = async (env) => {
+    const posted = [];
+    const { ctx } = pipelineCtx({
+      env: { AGENT_KIT_HARNESS: "codex", AGENT_KIT_MODEL: "m1", ...env },
+      readFile: (path) => (path.endsWith("usage.json") ? Buffer.from(usage) : null),
+      tracker: {
+        readIssue: () => ({ body: "Do it", labels: [] }),
+        readComments: () => [],
+        postComment: (_issue, body) => posted.push(body),
+      },
+    });
+    const calls = [];
+    await createPipelines({
+      ...fakeCommands(calls),
+      release: runStageRelease,
+    }).plan(ctx);
+    return posted.at(-1);
+  };
+  const body = await ran({ OPENAI_API_KEY: "sk-test" });
+  assert.match(
+    body,
+    /^<!-- factory:release v=1 claim=n7a1 stage=plan attempt=1 outcome=done tokens=26 -->\n/,
+  );
+  assert.equal(
+    body.split("\n")[1],
+    "<!-- factory:usage v=1 input=3 cache_write=7 cache_read=11 output=5 model=m1 credential=api-key -->",
+  );
 });

@@ -718,11 +718,11 @@ ${holdList}
           </ul>
 ${refusalTable}
           <ul>
-            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1678-1695", RP + ":50-59", REL + ":177"])}</li>
+            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1678-1695", RP + ":50-59", REL + ":229"])}</li>
             <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2246-2257", SC + ":2708-2717", SC + ":2763-2766"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":65-66", RP + ":69-83", RP + ":104-131"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":81"])}</li>
-            <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:202-214", REL + ":172-177"])}</li>
+            <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:207-220", REL + ":223-229"])}</li>
             <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1697-1706", SC + ":1984-1992", SC + ":1968", SC + ":2296-2306"])}</li>
           </ul>`,
   ),
@@ -733,7 +733,7 @@ ${refusalTable}
     `          <ul>
             <li>Every Stage run ends with an engine release comment on the issue: ${c("<!-- factory:release v=1 claim=… stage=… attempt=… outcome=… tokens=… -->")}. ${refs([REL + ":6", REL + ":116"])}</li>
             <li>Its outcomes are ${c("done")}, ${c("failed")}, ${c("error")}, ${c("stopped:turns")}, ${c("stopped:minutes")} and ${c("stopped:tokens")}. ${refs([REL + ":41-48"])}</li>
-            <li>A run that did not end ${c("done")} may add human lines ${c("Reason:")}, ${c("Run:")} and ${c("Refused:")}; the reasons are ${c("no-code")}, ${c("agent-failed")}, ${c("limit-turns")}, ${c("limit-minutes")}, ${c("limit-tokens")}, ${c("no-result")} and ${c("refused")}. ${refs([REL + ":58-66", REL + ":172-177"])}</li>
+            <li>A run that did not end ${c("done")} may add human lines ${c("Reason:")}, ${c("Run:")} and ${c("Refused:")}; the reasons are ${c("no-code")}, ${c("agent-failed")}, ${c("limit-turns")}, ${c("limit-minutes")}, ${c("limit-tokens")}, ${c("no-result")} and ${c("refused")}. ${refs([REL + ":58-66", REL + ":223-229"])}</li>
             <li>The gate leaves one gate comment on the pull request: ${c("Would merge at <sha>.")} in shadow, or ${c("Held: tier <t> only (would merge at <sha>).")} when the tier alone holds. ${refs(["cli/src/factory/gate/comment.mjs:55", "cli/src/factory/gate/comment.mjs:66", FA + ":49-72"])}</li>
             <li>Each Stage run also yields a ${c("run-record/2")} Run Record; its ${c("exit")} is one of a closed list. ${refs(["cli/src/factory/records/record.mjs:15", "cli/src/factory/records/record.mjs:22-29", "cli/src/factory/records/record.mjs:149-174"])}</li>
             <li>On the Workflow engine the record goes to a private sink repository, create-only; a sink that is not private gets nothing. ${refs(["cli/src/factory/records/sink.mjs:23-57"])}</li>
@@ -767,7 +767,7 @@ ${refusalTable}
             <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, ${c("on")} acts as ${c("shadow")}. ${refs([TR + ":1-3", GC + ":47-59"])}</li>
             <li>A person with write access clears it by editing the marker to ${c("state=cleared")}; ${c("on")} returns only once the shadow bar is met again, counted from the trip. ${refs([TR + ":8-11", TR + ":76-86"])}</li>
             <li>The trip is read only when ${c("merge.mode")} is ${c("on")}. ${refs([SH + ":144-145"])}</li>
-            <li>Daily cap notices are posted at 80% and 100% of the cap, once per threshold per UTC day, marked ${c("factory:budget-notice")}. ${refs([BU + ":22", BU + ":205-207"])}</li>
+            <li>Daily cap notices are posted at 80% and 100% of the cap, once per threshold per UTC day, marked ${c("factory:budget-notice")}. ${refs([BU + ":22", BU + ":212-214"])}</li>
             <li>agent-kit's cap is ${c("budget.daily_tokens")} ${c("8000000")}. ${refs([CFG + ":48"])}</li>
             <li>The Engine lease, a comment on the same issue, belongs to the Orchestrate engine only. ${refs(["cli/src/factory/engine/lease.mjs:1-10"])}</li>
           </ul>`,

@@ -903,3 +903,40 @@ test("the release a refused Stage leaves spends nothing, not the Stage's cap", (
   });
   assert.deepEqual(tokensSpent({ releases, missing: [], capFor: () => 1_000_000 }), { spent: 0 });
 });
+
+// a Token split is evidence only from the engine's own unedited release.
+test("the usage line of a release is read from the engine's unedited comment alone", () => {
+  const usageBody = (tokens, line = "input=3 cache_write=7 cache_read=11 output=5") =>
+    `<!-- factory:release v=1 claim=a stage=build attempt=1 outcome=done tokens=${tokens} -->\n<!-- factory:usage v=1 ${line} model=m-1 credential=subscription -->\nFactory release: build stage, attempt 1, outcome done, ${tokens} tokens.`;
+  const read = (comment) =>
+    todaysReleases({ comments: [comment], isEngine, nowMs: NOW }).get("build:a");
+  const made = read(release("a", "build", 26, { body: usageBody(26) }));
+  assert.deepEqual(made.usage, {
+    split: { input: 3, cacheWrite: 7, cacheRead: 11, output: 5 },
+    model: "m-1",
+    credential: "subscription",
+    reliable: true,
+  });
+  assert.equal(made.tokens, 26);
+  assert.equal(
+    read(release("a", "build", 27, { body: usageBody(27) })).usage.reliable,
+    false,
+    "kinds that do not add up are unreliable, and the total stays",
+  );
+  assert.equal(read(release("a", "build", 27, { body: usageBody(27) })).tokens, 27);
+  for (const edit of [{ updatedAt: "2026-12-02T09:00:00Z" }, { editor: "mallory" }]) {
+    const edited = read(release("a", "build", 26, { body: usageBody(26), ...edit }));
+    assert.equal(edited.usage, null, "an edited release");
+    assert.equal(edited.tokens, "unknown");
+  }
+  assert.equal(
+    todaysReleases({
+      comments: [release("a", "build", 26, { body: usageBody(26), author: "mallory" })],
+      isEngine,
+      nowMs: NOW,
+    }).size,
+    0,
+    "written by anyone else",
+  );
+  assert.equal(read(release("a", "build", 26)).usage, null, "an older Caller's release has none");
+});
