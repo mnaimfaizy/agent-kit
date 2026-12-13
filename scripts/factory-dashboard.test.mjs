@@ -785,6 +785,11 @@ test("the panel's spent, reserved and cap are budgetOf()'s for the same input", 
     "300 released, plus a Claim with no release at its full cap",
   );
   assert.equal(engineOf(m, "workflow").reserved, 18_000_000);
+  assert.equal(
+    engineOf(m, "workflow").free,
+    30_000_000 - 8_000_300 - 18_000_000,
+    "free: what is left",
+  );
 });
 
 test("each running Stage lists the task and Stage that holds it, and what it holds", () => {
@@ -958,6 +963,7 @@ test("the page draws the ledger in place of the reservations table", () => {
     "Paid by",
     "no total: charged at its cap",
     "no agent ran",
+    "unreliable",
     "No split: charged at cap",
     "no split until it ends",
   ]) {

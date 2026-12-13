@@ -106,6 +106,7 @@ export function budgetPanelOf({ read, config, engines, now }) {
       // A cap or a spend that could not be read is a message, never a zero.
       spent: readable ? budget.spent : null,
       reserved: readable ? budget.reservedTotal : null,
+      free: readable ? Math.max(budget.cap - budget.spent - budget.reservedTotal, 0) : null,
       // What spent has beyond the kinds of the split runs: runs with no split, charged at their
       // total or at their Stage's cap. The kinds and this add up to `spent`.
       kinds: readable ? kinds : null,

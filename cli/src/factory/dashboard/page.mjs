@@ -194,54 +194,34 @@ const answerText = (a) => {
   }
   return "No new Claim can start: " + a.reason;
 };
-// The kinds of token, in the model's order, each with its chart colour; spent is split by them.
+// The Token split's kinds, in the model's order.
 const KINDS = [
   { key: "input", label: "Input", color: "var(--chart-1)" },
   { key: "cacheWrite", label: "Cache write", color: "var(--chart-7)" },
   { key: "cacheRead", label: "Cache read", color: "var(--chart-6)" },
   { key: "output", label: "Output", color: "var(--chart-5)" },
 ];
-// Why a finished run has no split, or a total that is not its own: the model's note.
-const RUN_NOTES = {
-  "no-total": ["attention", "no total: charged at its cap"],
-  "no-release": ["attention", "no release: charged at its cap"],
-  "no-agent": [null, "no agent ran"],
-  "no-split": [null, "no split"],
-  "unreliable": ["attention", "unreliable: the kinds do not add up"],
-};
-const PAID_BY = { "api-key": "API key", "subscription": "subscription" };
-// One engine's run ledger: the day's finished runs (newest first), the Stages still running with
-// what each holds, then foot rows. The foot rows are the model's numbers; nothing is added here.
+const NOTES = { "no-total": "no total: charged at its cap", "no-release": "no release: charged at its cap", "no-agent": "no agent ran", "no-split": "no split" };
 const ledger = (e) => {
-  const blank = (n) => Array.from({ length: n }, () => "");
-  const finished = e.runs.map((r) => {
-    const note = RUN_NOTES[r.note];
-    const status = r.note === "no-total" ? pill("attention", "no total") : r.note === "no-release" ? pill("attention", "no release")
-      : pill(r.status === "done" ? "success" : "danger", r.status);
-    return { cells: [
-      status,
-      r.endedAt ? h("time", { datetime: r.endedAt, title: short(r.endedAt) + " UTC" }, clock(new Date(r.endedAt))) : muted("\\u2014"),
-      task(r.issue, r.title),
-      r.stage,
-      r.model ? h("span", { class: "ak-mono", title: r.model }, r.model) : note ? (note[0] ? pill(note[0], note[1]) : muted(note[1])) : muted("\\u2014"),
-      r.credential ? PAID_BY[r.credential] ?? r.credential : muted("\\u2014"),
-      ...KINDS.map((k) => (r.split ? tokens(r.split[k.key]) : "")),
-      h("b", { title: r.note === "no-total" || r.note === "no-release" ? "charged at its Stage's cap" : null }, tokens(r.total)),
-    ] };
-  });
-  const running = e.running.map((r) => ({ cells: [
-    pill("accent", "running"), muted("now"), task(r.issue, r.title), r.stage, muted("no split until it ends"), "", ...blank(4),
-    h("span", { class: "ak-hatch", style: "padding:0 4px", title: "held while it runs" }, "held " + tokens(r.held)),
+  const gap = (n) => Array(n).fill("");
+  const none = muted("\u2014");
+  const finished = e.runs.map((r) => ({ cells: [
+    r.note === "no-total" ? pill("attention", "no total") : r.note === "no-release" ? pill("attention", r.status) : pill(r.status === "done" ? "success" : "danger", r.status),
+    r.endedAt ? h("time", { datetime: r.endedAt, title: short(r.endedAt) + " UTC" }, clock(new Date(r.endedAt))) : none,
+    task(r.issue, r.title), r.stage,
+    r.model ? [r.model, r.note === "unreliable" ? pill("attention", "unreliable", "the kinds do not add up to the total") : null] : (r.note ? (r.note === "no-agent" || r.note === "no-split" ? muted(NOTES[r.note]) : pill("attention", NOTES[r.note])) : none),
+    r.credential ? r.credential.replace("-", " ") : none,
+    ...KINDS.map((k) => (r.split ? tokens(r.split[k.key]) : "")),
+    h("b", null, tokens(r.total)),
   ] }));
-  const free = Math.max(e.cap - e.spent - e.reserved, 0);
-  const foot = (label, ...cells) => ({ cells: [h("b", null, label), ...blank(5), ...cells] });
-  const total = (n) => h("b", null, tokens(n));
+  const running = e.running.map((r) => ({ cells: [pill("accent", "running"), muted("now"), task(r.issue, r.title), r.stage, muted("no split until it ends"), ...gap(5), h("span", { class: "ak-hatch" }, "held " + tokens(r.held))] }));
+  const foot = (label, kinds, n, extra) => ({ severe: extra, cells: [h("b", null, label), ...gap(5), ...(kinds ?? gap(4)), h("b", null, n)] });
   const rows = [
     ...finished, ...running,
-    foot("Spent", ...KINDS.map((k) => total(e.kinds[k.key])), total(e.spent)),
-    ...(e.noSplit ? [foot("No split: charged at cap", ...blank(4), total(e.noSplit))] : []),
-    foot("Held", ...blank(4), total(e.reserved)),
-    { severe: e.spent >= e.cap, cells: [h("b", null, "Free"), ...blank(5), ...blank(4), h("b", null, tokens(free) + " of " + tokens(e.cap))] },
+    foot("Spent", KINDS.map((k) => h("b", null, tokens(e.kinds[k.key]))), tokens(e.spent)),
+    ...(e.noSplit ? [foot("No split: charged at cap", null, tokens(e.noSplit))] : []),
+    foot("Held", null, tokens(e.reserved)),
+    foot("Free", null, tokens(e.free) + " of " + tokens(e.cap), e.spent >= e.cap),
   ];
   return table(["Status", "Ended", { label: "Task", cls: "title" }, "Stage", "Model", "Paid by", ...KINDS.map((k) => ({ label: k.label, num: true })), { label: "Total", num: true }], rows, { min: 1080 });
 };
@@ -258,23 +238,19 @@ const budget = (data, repo) => {
       return panel("budget-" + e.engine, wide, e.engine + " engine", meta, pill("danger", "none start"),
         body(h("div", { class: "ak-note ak-role-danger" }, mark("danger"), h("span", null, h("b", null, "No new Claim. "), e.answer.reason + "."))));
     }
-    const free = Math.max(e.cap - e.spent - e.reserved, 0);
-    // Past the cap the bar scales down, so the kinds still fit the track.
     const scale = e.spent > e.cap ? e.cap / e.spent : 1;
     const width = (n) => Math.max(n / e.cap, 0) * 100 * scale + "%";
     const swatch = (fill, cls) => h("i", { class: "ak-swatch" + (cls ? " " + cls : ""), style: "--fill:" + fill });
-    const segs = KINDS.map((k) => h("span", { class: "ak-meter__fill", style: "width:" + width(e.kinds[k.key]) + ";--fill:" + k.color, title: k.label + " " + tokens(e.kinds[k.key]) }));
-    if (e.noSplit) segs.push(h("span", { class: "ak-meter__fill", style: "width:" + width(e.noSplit) + ";--fill:var(--cause-quiet)", title: "no split " + tokens(e.noSplit) }));
-    const heldWidth = Math.min(e.reserved, Math.max(e.cap - e.spent, 0)) / e.cap * 100 + "%";
+    const parts = [...KINDS.map((k) => ({ label: k.label, color: k.color, n: e.kinds[k.key] })), { label: "No split", color: "var(--cause-quiet)", n: e.noSplit }];
+    const heldWidth = width(Math.min(e.reserved, Math.max(e.cap - e.spent, 0) / scale));
     const meter = h("div", { class: "ak-meter" },
       h("div", { class: "ak-meter__top" },
-        h("span", { class: "ak-num" }, h("b", null, tokens(e.spent)), " spent \\u00b7 ", h("b", null, tokens(e.reserved)), " held \\u00b7 " + tokens(free) + " free"),
+        h("span", { class: "ak-num" }, h("b", null, tokens(e.spent)), " spent \\u00b7 ", h("b", null, tokens(e.reserved)), " held \\u00b7 " + tokens(e.free) + " free"),
         h("span", { class: "ak-num ak-muted" }, "cap " + tokens(e.cap))),
       h("div", { class: "ak-meter__track", role: "img", "aria-label": tokens(e.spent) + " spent and " + tokens(e.reserved) + " held of " + tokens(e.cap) },
-        segs, h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + heldWidth })),
+        parts.map((p) => h("span", { class: "ak-meter__fill", style: "width:" + width(p.n) + ";--fill:" + p.color })), h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + heldWidth })),
       h("div", { class: "ak-meter__legend" },
-        KINDS.map((k) => h("span", null, swatch(k.color), " " + k.label + " ", h("b", { class: "ak-num" }, tokens(e.kinds[k.key])))),
-        e.noSplit ? h("span", null, swatch("var(--cause-quiet)"), " no split ", h("b", { class: "ak-num" }, tokens(e.noSplit))) : null,
+        parts.filter((p, i) => i < 4 || p.n).map((p) => h("span", null, swatch(p.color), " " + p.label + " ", h("b", { class: "ak-num" }, tokens(p.n)))),
         h("span", null, swatch("var(--color-accent-fg)", "ak-hatch"), " held ", h("b", { class: "ak-num" }, tokens(e.reserved)))));
     const stages = e.answer.stages;
     const fits = h("div", { class: "ak-fits", "aria-label": answerText(e.answer) }, stages.map((s) => h("span", null, muted(s.stage),

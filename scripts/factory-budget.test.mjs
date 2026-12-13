@@ -139,9 +139,17 @@ test("spent is the totals, plus the full cap of an unknown total and of a run wi
     ["plan:a", { stage: "plan", tokens: 300 }],
     ["build:b", { stage: "build", tokens: "unknown", issue: 3 }],
   ]);
-  assert.deepEqual(tokensSpent({ releases, missing: [{ stage: "plan" }], capFor }), {
-    spent: 300 + 8000 + 1000,
-  });
+  const got = tokensSpent({ releases, missing: [{ stage: "plan" }], capFor });
+  assert.equal(got.spent, 300 + 8000 + 1000);
+  assert.deepEqual(
+    got.finished.map((r) => [r.stage, r.tokens, r.charged, r.claim]),
+    [
+      ["plan", 300, 300, undefined],
+      ["build", "unknown", 8000, undefined],
+      ["plan", "unknown", 1000, null],
+    ],
+    "one row per run, the unreleased one last, each charged as spent counts it",
+  );
   assert.ok(tokensSpent({ releases, missing: [{ stage: "qa" }], capFor }).error);
 });
 
@@ -671,16 +679,14 @@ test("a refused run's release is an ordinary 0: it spends 0, an unknown one its 
   const capFor = (stage) => ({ plan: 1000, review: 600, build: 8000 })[stage] ?? null;
   const at = (...rows) => new Map(rows.map((r, i) => [`${r.stage}:${i}`, r]));
   const refused = { stage: "review", tokens: 0, issue: 3 };
-  assert.deepEqual(tokensSpent({ releases: at(refused), missing: [], capFor }), { spent: 0 });
-  assert.deepEqual(
-    tokensSpent({ releases: at({ ...refused, tokens: "unknown" }), missing: [], capFor }),
-    { spent: 600 },
+  assert.equal(tokensSpent({ releases: at(refused), missing: [], capFor }).spent, 0);
+  assert.equal(
+    tokensSpent({ releases: at({ ...refused, tokens: "unknown" }), missing: [], capFor }).spent,
+    600,
   );
-  assert.deepEqual(
-    tokensSpent({ releases: at(), missing: [{ stage: "review", issue: 3 }], capFor }),
-    {
-      spent: 600,
-    },
+  assert.equal(
+    tokensSpent({ releases: at(), missing: [{ stage: "review", issue: 3 }], capFor }).spent,
+    600,
   );
   // A refused release read through the spend read is 0 for the engine's comment only.
   const body = (claim) =>
@@ -901,7 +907,7 @@ test("the release a refused Stage leaves spends nothing, not the Stage's cap", (
     isEngine,
     nowMs: NOW,
   });
-  assert.deepEqual(tokensSpent({ releases, missing: [], capFor: () => 1_000_000 }), { spent: 0 });
+  assert.equal(tokensSpent({ releases, missing: [], capFor: () => 1_000_000 }).spent, 0);
 });
 
 // a Token split is evidence only from the engine's own unedited release.

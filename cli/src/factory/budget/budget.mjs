@@ -133,13 +133,12 @@ export function budgetStageCap({ limits, stage, size }) {
 /**
  * The release comments posted today by the engine, one per Stage run (its
  * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage, endedAt, outcome }>`.
- * `usage` is the comment's Token split from `parseReleaseUsage` (the split, model,
- * credential kind and a `reliable` flag), or null for a comment with no usage line
- * and for an edited one. `endedAt` is the comment's `createdAt` and `outcome` the release's, both of
- * the comment whose total won (the Factory dashboard's run ledger shows them). `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
- * or edited after it was written (an edit is anything that moved the comment's
- * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for
- * the same run keeps the worse total.
+ * `usage` is the comment's Token split from `parseReleaseUsage` (the split, model, credential kind
+ * and a `reliable` flag), null with no usage line or when edited; `endedAt` and `outcome` are the
+ * comment's `createdAt` and the release's. `tokens` is a whole number, or `"unknown"` when the total is
+ * missing, malformed or edited after it was written (an edit is anything that moved the comment's
+ * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for the same run keeps
+ * the worse total (and its split, end time and outcome).
  * @param {{ comments: Array<{ issue?: number, author: string, body: string, createdAt: string, updatedAt?: string, editor?: string | null }>, isEngine: (login: string) => boolean, nowMs: number }} input
  */
 export function todaysReleases({ comments, isEngine, nowMs }) {
@@ -183,27 +182,25 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
 /**
  * Tokens spent today: each release's total, or the Stage's full cap where the
  * total is unknown, plus the full cap of each Stage run that left no release.
+ * `finished` is those same runs, one row each and in that order, with what each was charged
+ * (`charged`): a release's entry from `todaysReleases()`, or for a run that left no release
+ * `claim`, `endedAt` and `outcome` null and `tokens` "unknown". The Factory dashboard's run
+ * ledger lists them, so the runs it shows and `spent` are one count: `spent` is the sum of
+ * `charged`. A run's Token split, if its release carries one, is only ever evidence beside its
+ * total, and never changes what the run is charged: a split that does not add up to the total is
+ * marked unreliable by `parseReleaseUsage()`, and the total stands.
  * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown" }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
  * @returns {{ spent: number } | { error: string }}
  */
 export function tokensSpent({ releases, missing, capFor }) {
-  let spent = 0;
-  const full = capFor;
-  for (const release of releases.values()) {
-    if (release.tokens === "unknown") {
-      const cap = full(release.stage, release.issue);
-      if (cap === null) return { error: `the ${release.stage} Stage's token cap is not readable` };
-      spent += cap;
-    } else {
-      spent += release.tokens;
-    }
+  const unreleased = { claim: null, endedAt: null, outcome: null, tokens: "unknown", usage: null };
+  const finished = [];
+  for (const run of [...releases.values(), ...missing.map((m) => ({ ...unreleased, ...m }))]) {
+    const charged = run.tokens === "unknown" ? capFor(run.stage, run.issue) : run.tokens;
+    if (charged === null) return { error: `the ${run.stage} Stage's token cap is not readable` };
+    finished.push({ ...run, charged });
   }
-  for (const run of missing) {
-    const cap = full(run.stage, run.issue);
-    if (cap === null) return { error: `the ${run.stage} Stage's token cap is not readable` };
-    spent += cap;
-  }
-  return { spent };
+  return { spent: finished.reduce((sum, run) => sum + run.charged, 0), finished };
 }
 
 /** A Stage may start only if what is spent, what is reserved and its own cap fit the cap. */
@@ -268,3 +265,19 @@ export function renderBudgetNotice({ nowMs, threshold, cap, spent, source, notif
     who,
   ].join("\n");
 }
+
+/**
+ * One finished Stage run of the day as `tokensSpent()` counts it, for the Factory dashboard's run
+ * ledger: a release's entry from `todaysReleases()`, or a run that left no release (`claim`,
+ * `endedAt` and `outcome` null, `tokens` "unknown"). `charged` is what it adds to `spent`, so the
+ * `charged` of every run adds up to it.
+ * @typedef {object} FinishedRun
+ * @property {number} issue
+ * @property {string} stage
+ * @property {string | null} claim
+ * @property {string | null} endedAt
+ * @property {string | null} outcome
+ * @property {number | "unknown"} tokens the release's total
+ * @property {number} charged
+ * @property {{ split: { input: number, cacheWrite: number, cacheRead: number, output: number }, model: string, credential: string, reliable: boolean } | null} usage
+ */
