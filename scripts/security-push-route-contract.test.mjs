@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -35,7 +35,7 @@ function refuses({ head, repository, hasToken }) {
   const bin = join(tmp, "bin");
   const stub = join(bin, "gh");
   rmSync(bin, { recursive: true, force: true });
-  spawnSync("mkdir", ["-p", bin]);
+  mkdirSync(bin, { recursive: true });
   writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "$HEAD_FULL_NAME"\n`);
   chmodSync(stub, 0o755);
   const run = spawnSync("bash", ["-c", shellRule()], {

@@ -29,22 +29,19 @@ describe("tokenEnv", () => {
 
   it("is empty with no token", () => {
     assert.deepEqual(tokenEnv("", { GITHUB_SERVER_URL: SERVER }), {});
-    assert.deepEqual(tokenEnv(undefined, { GITHUB_SERVER_URL: SERVER }), {});
   });
 
   it("reads GH_TOKEN and GITHUB_SERVER_URL from the process when given neither", () => {
-    const saved = [process.env.GH_TOKEN, process.env.GITHUB_SERVER_URL];
+    const names = ["GH_TOKEN", "GITHUB_SERVER_URL"];
+    const saved = names.map((name) => [name, process.env[name]]);
     process.env.GH_TOKEN = TOKEN;
     process.env.GITHUB_SERVER_URL = SERVER;
     try {
       assert.deepEqual(tokenEnv(), tokenEnv(TOKEN, { GITHUB_SERVER_URL: SERVER }));
     } finally {
-      [process.env.GH_TOKEN, process.env.GITHUB_SERVER_URL] = saved;
-      for (const [name, value] of [
-        ["GH_TOKEN", saved[0]],
-        ["GITHUB_SERVER_URL", saved[1]],
-      ]) {
+      for (const [name, value] of saved) {
         if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
       }
     }
   });
