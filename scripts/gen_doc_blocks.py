@@ -516,6 +516,44 @@ def stage_harnesses(sources: Sources) -> str:
     return _table(["Stage", "Runs on", "Through the Launcher"], rows)
 
 
+def factory_stages(sources: Sources) -> str:
+    return f"Factory Stages are {_code(sources.js['factory-stages']['FACTORY_STAGES'])}."
+
+
+def factory_limit_stages(sources: Sources) -> str:
+    fact = sources.js["factory-stages"]
+    stages = [stage for stage in fact["LIMIT_STAGES"] if stage != "build"]
+    return (
+        f"The `limits.<stage>` row holds `{{turns, minutes, tokens}}` for {_code(stages)}. "
+        f"`limits.build` holds one row per Task size ({_code(fact['TASK_SIZES'])})."
+    )
+
+
+def factory_refusing_reusables(sources: Sources) -> str:
+    stages = []
+    workflows = sources.root / ".github/workflows"
+    for stage in sources.js["factory-stages"]["FACTORY_STAGES"]:
+        caller_path = workflows / f"factory-{stage}.yml"
+        if not caller_path.is_file():
+            raise SystemExit(f"{caller_path.relative_to(sources.root).as_posix()} is missing for the {stage} Stage")
+        caller = yaml.safe_load(caller_path.read_text(encoding="utf-8"))
+        for job in caller["jobs"].values():
+            uses = job.get("uses", "")
+            if not uses.startswith("./.github/workflows/"):
+                continue
+            reusable_path = sources.root / uses
+            if not reusable_path.is_file():
+                raise SystemExit(f"{uses} is missing: the {stage} Caller invokes it")
+            reusable = yaml.safe_load(reusable_path.read_text(encoding="utf-8"))
+            call = reusable.get("on", reusable.get(True, {})).get("workflow_call") or {}
+            if "refused" in (call.get("outputs") or {}):
+                stages.append(stage)
+                break
+    if not stages:
+        return "No Factory reusable workflow exposes a `refused` output."
+    return f"The reusable workflows for {_code(stages)} expose a `refused` output."
+
+
 # Each fact's name, as its markers spell it, and the function that writes its block.
 FACTS: dict[str, Callable[[Sources], str]] = {
     "review-response-protected-paths": review_response_protected_paths,
@@ -526,6 +564,9 @@ FACTS: dict[str, Callable[[Sources], str]] = {
     "deep-scan-recipe-fields": deep_scan_recipe_fields,
     "fix-verdict-files": fix_verdict_files,
     "factory-pat-permissions": factory_pat_permissions,
+    "factory-stages": factory_stages,
+    "factory-limit-stages": factory_limit_stages,
+    "factory-refusing-reusables": factory_refusing_reusables,
     "support-levels": support_levels,
     "stage-harnesses": stage_harnesses,
     "factory-dashboard-options": factory_dashboard_options,

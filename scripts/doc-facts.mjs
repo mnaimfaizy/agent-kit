@@ -76,6 +76,10 @@ const dashboard = {
 };
 
 const facts = {
+  "factory-stages": {
+    ...(await constants("cli/src/factory/stages.mjs", ["FACTORY_STAGES"])),
+    ...(await constants("cli/src/factory/limits/limits.mjs", ["LIMIT_STAGES", "TASK_SIZES"])),
+  },
   "factory-dashboard": dashboard,
   "review-response-protected-paths": await constants(
     ".github/agent-review-response/review-response.mjs",
