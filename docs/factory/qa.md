@@ -94,7 +94,7 @@ The task holds one slot for both Stages, the Daily cap admits security's cap (QA
 ## Known limits of this slice
 
 - No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), on both the Workflow engine (`factory-qa-reusable.yml`) and the Orchestrate engine (which runs `qa-declare` in-process, with no Launcher), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape ([the engine](engine.md)).
-- The Launcher run, with its limits and token total, lands with a later QA that runs an agent. Until then the Caller reads and checks `limits.qa`, runs no agent, and writes the Claim's release comment with `tokens=0` and the check's outcome ([limits](limits.md#qa-in-shape-only)).
+- The Launcher run, with its limits and token total, lands with a later QA that runs an agent. Until then both engines read and check `limits.qa` (`stage-limits --stage qa`, no harness), run no agent, and write the Claim's release comment with `tokens=0` and the check's outcome; the Orchestrate engine also releases the Claim `error` at once when `stage-limits` refuses ([limits](limits.md#qa-in-shape-only)).
 - An `error` check stays on the head until the next run writes `pending`.
 - The status description is not a place for findings; the QA Report comment is.
 
