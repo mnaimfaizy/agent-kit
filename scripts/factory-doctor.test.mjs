@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { formatReport, runDoctor } from "../cli/src/doctor.mjs";
+import { FACTORY_CALLERS } from "../cli/src/factory/doctor/files.mjs";
 import {
   FACTORY_FILE_CHECKS,
   FACTORY_LOCAL_CHECKS,
@@ -221,6 +222,33 @@ describe("file checks (run in CI mode too)", () => {
       });
       const r = await check("factory-config", { ci: true }, dir);
       assert.equal(r.status, "FAIL", JSON.stringify(bad));
+    }
+  });
+
+  it("the doctor page names every blueprint Caller and counts them", () => {
+    const row = readFileSync(join(ROOT, "docs", "factory", "doctor.md"), "utf8")
+      .split("\n")
+      .find((l) => l.startsWith("| `factory-callers`"));
+    assert.ok(row, "the page has a factory-callers row");
+    const words = [
+      "zero",
+      "one",
+      "two",
+      "three",
+      "four",
+      "five",
+      "six",
+      "seven",
+      "eight",
+      "nine",
+      "ten",
+      "eleven",
+      "twelve",
+    ];
+    assert.ok(row.includes(`All ${words[FACTORY_CALLERS.length]} blueprint Callers`), "the count");
+    for (const name of FACTORY_CALLERS) {
+      const short = name === "factory-dispatcher" ? name : name.replace("factory", "");
+      assert.ok(row.includes(`\`${short}\``), name);
     }
   });
 

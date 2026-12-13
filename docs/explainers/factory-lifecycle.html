@@ -989,9 +989,9 @@ td {
         </div>
         <figcaption>The stage without script: the eight zones and their edges. The beats that cross each edge, as chapter.beat in the beat log below (■ Dispatcher · ◆ Stage job · ● Person · ▶ GitHub event · ⬢ factory report mark who acts there):
           <ul class="fb-list">
-            <li><strong>A</strong> Person – Issue: 1.1, 2.5, 5.6</li>
+            <li><strong>A</strong> Person – Issue: 1.1, 2.5, 5.7</li>
             <li><strong>B</strong> Person – Pull request: 7.5, 8.5</li>
-            <li><strong>C</strong> Issue – Dispatcher: 1.2, 1.3, 1.4, 2.3, 2.4, 2.6, 3.1, 3.5, 4.4, 5.1, 5.3, 5.4, 5.5, 6.4, 7.6</li>
+            <li><strong>C</strong> Issue – Dispatcher: 1.2, 1.3, 1.4, 2.3, 2.4, 2.6, 3.1, 3.5, 4.4, 5.1, 5.3, 5.4, 5.5, 5.6, 6.4, 7.6</li>
             <li><strong>D</strong> Dispatcher – Stage job: 1.5, 3.2, 4.1, 6.1</li>
             <li><strong>E</strong> Stage job – Issue: 2.1</li>
             <li><strong>F</strong> Stage job – Pull request: 3.3, 4.2, 5.2, 6.2, 6.3</li>
@@ -1279,16 +1279,25 @@ move(&quot;building&quot;, reason)</pre>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-5">
-              <a class="log-go" href="#story" data-go-beat="respond-5"><span class="n">5.5</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">Dispatcher → Issue</span> <code>Decision Request review-respond</code> <span class="cap">Held threads or a round with no head: a person decides.</span></a>
+              <a class="log-go" href="#story" data-go-beat="respond-5"><span class="n">5.5</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">Dispatcher → Issue</span> <code>Decision Request (no head)</code> <span class="cap">Or instead, a round that pushed nothing: its Claim is released failed.</span></a>
               <div class="detail">
-                <pre>askAboutReview(pull, &quot;held&quot;, pull.reviewHeld)   // or &quot;no-head&quot;
-{ type: &quot;set-state&quot;, issue, from: &quot;reviewing&quot;, to: &quot;needs-decision&quot;, reason: &quot;review-held&quot; }</pre>
-                <p>One request with a fixed text and no thread quoted: the threads are on the pull request. It is posted once, until a Claim is newer than it.</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2144</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2482</code>, <code>cli/src/factory/decision/review-respond.mjs:35</code></p>
+                <pre>actions.push({ type: &quot;release&quot;, issue, commentId, reason: ended === &quot;error&quot; ? &quot;error&quot; : &quot;failed&quot; });
+...askAboutReview(pull, &quot;no-head&quot;, 0), move(&quot;needs-decision&quot;, &quot;round-no-head&quot;)</pre>
+                <p>A round that timed out is released expired by cancelAndRelease instead (cli/src/factory/sweep/sweep-core.mjs:2459-2462). The request has a fixed text and quotes no thread; it is posted once, until a Claim is newer than it.</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2453-2458</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2482-2483</code>, <code>cli/src/factory/decision/review-respond.mjs:35</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-6">
-              <a class="log-go" href="#story" data-go-beat="respond-6"><span class="n">5.6</span> <span class="actor" title="Person (Human move)"><span aria-hidden="true">●</span><span class="sr-only">Person (Human move):</span></span> <span class="route">Person → Issue</span> <code>answer 1, 2 or 3</code> <span class="cap">Re-review, another round or rebuild; then needs-decision becomes queued.</span></a>
+              <a class="log-go" href="#story" data-go-beat="respond-6"><span class="n">5.6</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">Dispatcher → Issue</span> <code>Decision Request (held)</code> <span class="cap">Or, from reviewing: only declined Blocking threads fail it, so no round starts.</span></a>
+              <div class="detail">
+                <pre>actions.push(...releaseReviews(&quot;failed&quot;), ...askAboutReview(pull, &quot;held&quot;, pull.reviewHeld),
+  { type: &quot;set-state&quot;, issue, from: &quot;reviewing&quot;, to: &quot;needs-decision&quot;, reason: &quot;review-held&quot; });</pre>
+                <p>No round Claim exists on this path: the review Claim is the one released.</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2141-2152</code></p>
+              </div>
+            </li>
+            <li class="log-beat" data-beat="respond-7">
+              <a class="log-go" href="#story" data-go-beat="respond-7"><span class="n">5.7</span> <span class="actor" title="Person (Human move)"><span aria-hidden="true">●</span><span class="sr-only">Person (Human move):</span></span> <span class="route">Person → Issue</span> <code>answer 1, 2 or 3</code> <span class="cap">Re-review, another round or rebuild; then needs-decision becomes queued.</span></a>
               <div class="detail">
                 <pre>1 re-review: a new review on the same head
 2 another round: toReviewResponding(&quot;queued&quot;, &quot;round-answered&quot;)
@@ -1298,7 +1307,7 @@ move(&quot;building&quot;, reason)</pre>
               </div>
             </li>
           </ol>
-          <p class="log-end"><strong>End state:</strong> issue.state <code>factory:queued</code>; issue.claim <code>review-respond#1 released (stopped)</code>; stage.stage <code>none</code>; pr <code>review ✗, a person has answered the request</code>.</p>
+          <p class="log-end"><strong>End state:</strong> issue.state <code>factory:queued</code>; issue.claim <code>review#1 released (failed)</code>; stage.stage <code>none</code>; pr <code>review ✗, a person has answered the request</code>.</p>
         </li>
         <li class="log-ch" data-chapter="checks">
           <h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="checks">6. QA and security, side by side</a></h3>
@@ -2757,7 +2766,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "startNote": "Scenario premise: factory/review is a failure on the head, and the open Blocking threads are not all declined.",
    "end": {
     "issue.state": "factory:queued",
-    "issue.claim": "review-respond#1 released (stopped)",
+    "issue.claim": "review#1 released (failed)",
     "stage.stage": "none",
     "pr": "review ✗, a person has answered the request"
    },
@@ -2890,8 +2899,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      "from": "dispatcher",
      "to": "issue",
      "actor": "dispatcher",
-     "msg": "Decision Request review-respond",
-     "caption": "Held threads or a round with no head: a person decides.",
+     "msg": "Decision Request (no head)",
+     "caption": "Or instead, a round that pushed nothing: its Claim is released failed.",
      "delta": [
       {
        "zone": "issue",
@@ -2906,7 +2915,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       {
        "zone": "issue",
        "key": "claim",
-       "value": "review-respond#1 released (stopped)"
+       "value": "review-respond#1 released (failed)"
       },
       {
        "zone": "stage",
@@ -2915,17 +2924,54 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2144",
-      "cli/src/factory/sweep/sweep-core.mjs:2482",
+      "cli/src/factory/sweep/sweep-core.mjs:2453-2458",
+      "cli/src/factory/sweep/sweep-core.mjs:2482-2483",
       "cli/src/factory/decision/review-respond.mjs:35"
      ],
      "detail": {
-      "shape": "askAboutReview(pull, \"held\", pull.reviewHeld)   // or \"no-head\"\n{ type: \"set-state\", issue, from: \"reviewing\", to: \"needs-decision\", reason: \"review-held\" }",
-      "note": "One request with a fixed text and no thread quoted: the threads are on the pull request. It is posted once, until a Claim is newer than it."
+      "shape": "actions.push({ type: \"release\", issue, commentId, reason: ended === \"error\" ? \"error\" : \"failed\" });\n...askAboutReview(pull, \"no-head\", 0), move(\"needs-decision\", \"round-no-head\")",
+      "note": "A round that timed out is released expired by cancelAndRelease instead (cli/src/factory/sweep/sweep-core.mjs:2459-2462). The request has a fixed text and quotes no thread; it is posted once, until a Claim is newer than it."
      }
     },
     {
      "id": "respond-6",
+     "from": "dispatcher",
+     "to": "issue",
+     "actor": "dispatcher",
+     "msg": "Decision Request (held)",
+     "caption": "Or, from reviewing: only declined Blocking threads fail it, so no round starts.",
+     "delta": [
+      {
+       "zone": "issue",
+       "key": "note",
+       "value": "Decision Request (review-respond)"
+      },
+      {
+       "zone": "issue",
+       "key": "state",
+       "value": "factory:needs-decision"
+      },
+      {
+       "zone": "issue",
+       "key": "claim",
+       "value": "review#1 released (failed)"
+      },
+      {
+       "zone": "stage",
+       "key": "stage",
+       "value": "none"
+      }
+     ],
+     "refs": [
+      "cli/src/factory/sweep/sweep-core.mjs:2141-2152"
+     ],
+     "detail": {
+      "shape": "actions.push(...releaseReviews(\"failed\"), ...askAboutReview(pull, \"held\", pull.reviewHeld),\n  { type: \"set-state\", issue, from: \"reviewing\", to: \"needs-decision\", reason: \"review-held\" });",
+      "note": "No round Claim exists on this path: the review Claim is the one released."
+     }
+    },
+    {
+     "id": "respond-7",
      "from": "person",
      "to": "issue",
      "actor": "person",
@@ -4905,6 +4951,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "if (check?.state === \"success\") {",
    "end": ");"
   },
+  "cli/src/factory/sweep/sweep-core.mjs:2141-2152": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "if (responds && failedAttempts \u003c cfg.max_attempts && pull.reviewHeld > 0) {",
+   "end": ");"
+  },
   "cli/src/factory/sweep/sweep-core.mjs:2144": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "...askAboutReview(pull, \"held\", pull.reviewHeld),"
@@ -4974,9 +5025,24 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "rebuildInstead(refused ? \"gate-refused\" : \"caller-missing\", failure);"
   },
+  "cli/src/factory/sweep/sweep-core.mjs:2453-2458": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "actions.push({",
+   "end": "});"
+  },
+  "cli/src/factory/sweep/sweep-core.mjs:2459-2462": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "}",
+   "end": "leftNoHead = true;"
+  },
   "cli/src/factory/sweep/sweep-core.mjs:2482": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "...askAboutReview(pull, \"no-head\", 0),"
+  },
+  "cli/src/factory/sweep/sweep-core.mjs:2482-2483": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "...askAboutReview(pull, \"no-head\", 0),",
+   "end": "move(\"needs-decision\", \"round-no-head\"),"
   },
   "cli/src/factory/sweep/sweep-core.mjs:2516": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",

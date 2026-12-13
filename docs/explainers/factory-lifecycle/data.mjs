@@ -611,7 +611,7 @@ export const DATA = {
         "Scenario premise: factory/review is a failure on the head, and the open Blocking threads are not all declined.",
       end: {
         "issue.state": "factory:queued",
-        "issue.claim": "review-respond#1 released (stopped)",
+        "issue.claim": "review#1 released (failed)",
         "stage.stage": "none",
         pr: "review ✗, a person has answered the request",
       },
@@ -703,23 +703,47 @@ export const DATA = {
           from: "dispatcher",
           to: "issue",
           actor: "dispatcher",
-          msg: "Decision Request review-respond",
-          caption: "Held threads or a round with no head: a person decides.",
+          msg: "Decision Request (no head)",
+          caption: "Or instead, a round that pushed nothing: its Claim is released failed.",
           delta: [
             { zone: "issue", key: "note", value: "Decision Request (review-respond)" },
             { zone: "issue", key: "state", value: "factory:needs-decision" },
-            { zone: "issue", key: "claim", value: "review-respond#1 released (stopped)" },
+            { zone: "issue", key: "claim", value: "review-respond#1 released (failed)" },
             { zone: "stage", key: "stage", value: "none" },
           ],
-          refs: [SC + ":2144", SC + ":2482", RR + ":35"],
+          refs: [SC + ":2453-2458", SC + ":2482-2483", RR + ":35"],
           detail: {
             shape:
-              'askAboutReview(pull, "held", pull.reviewHeld)   // or "no-head"\n{ type: "set-state", issue, from: "reviewing", to: "needs-decision", reason: "review-held" }',
-            note: "One request with a fixed text and no thread quoted: the threads are on the pull request. It is posted once, until a Claim is newer than it.",
+              'actions.push({ type: "release", issue, commentId, reason: ended === "error" ? "error" : "failed" });\n...askAboutReview(pull, "no-head", 0), move("needs-decision", "round-no-head")',
+            note:
+              "A round that timed out is released expired by cancelAndRelease instead (" +
+              SC +
+              ":2459-2462). The request has a fixed text and quotes no thread; it is posted once, until a Claim is newer than it.",
           },
         },
         {
           id: "respond-6",
+          from: "dispatcher",
+          to: "issue",
+          actor: "dispatcher",
+          msg: "Decision Request (held)",
+          caption:
+            "Or, from reviewing: only declined Blocking threads fail it, so no round starts.",
+          delta: [
+            { zone: "issue", key: "note", value: "Decision Request (review-respond)" },
+            { zone: "issue", key: "state", value: "factory:needs-decision" },
+            { zone: "issue", key: "claim", value: "review#1 released (failed)" },
+            { zone: "stage", key: "stage", value: "none" },
+          ],
+          refs: [SC + ":2141-2152"],
+          detail: {
+            shape:
+              'actions.push(...releaseReviews("failed"), ...askAboutReview(pull, "held", pull.reviewHeld),\n  { type: "set-state", issue, from: "reviewing", to: "needs-decision", reason: "review-held" });',
+            note: "No round Claim exists on this path: the review Claim is the one released.",
+          },
+        },
+        {
+          id: "respond-7",
           from: "person",
           to: "issue",
           actor: "person",

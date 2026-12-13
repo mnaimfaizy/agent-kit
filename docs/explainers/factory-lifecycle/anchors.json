@@ -931,6 +931,11 @@
       "start": "if (check?.state === \"success\") {",
       "end": ");"
     },
+    "cli/src/factory/sweep/sweep-core.mjs:2141-2152": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "if (responds && failedAttempts < cfg.max_attempts && pull.reviewHeld > 0) {",
+      "end": ");"
+    },
     "cli/src/factory/sweep/sweep-core.mjs:2144": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "...askAboutReview(pull, \"held\", pull.reviewHeld),"
@@ -1000,9 +1005,24 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "rebuildInstead(refused ? \"gate-refused\" : \"caller-missing\", failure);"
     },
+    "cli/src/factory/sweep/sweep-core.mjs:2453-2458": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "actions.push({",
+      "end": "});"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2459-2462": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "}",
+      "end": "leftNoHead = true;"
+    },
     "cli/src/factory/sweep/sweep-core.mjs:2482": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "...askAboutReview(pull, \"no-head\", 0),"
+    },
+    "cli/src/factory/sweep/sweep-core.mjs:2482-2483": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "...askAboutReview(pull, \"no-head\", 0),",
+      "end": "move(\"needs-decision\", \"round-no-head\"),"
     },
     "cli/src/factory/sweep/sweep-core.mjs:2516": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
