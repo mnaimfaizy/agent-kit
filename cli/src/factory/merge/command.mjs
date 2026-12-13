@@ -14,6 +14,7 @@
 // A merge job that finds the pull request already merged at that head (a second
 // dispatch for the same decision) records and exits 0. Any other state is an error.
 
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { MERGING_TEXT, parseGateComment, renderMergedComment } from "../gate/comment.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 
@@ -100,7 +101,7 @@ export function runMergeRun({ gh, env, args, out, err }) {
   }
   // The job never trusts its inputs: the pull request must be this task's own build branch,
   // and the engine's gate comment must say it decided to merge exactly this head.
-  if (!new RegExp(`^factory/${t.issue}/attempt-\\d+$`).test(pull.branch)) {
+  if (!isAttemptBranch(pull.branch, t.issue)) {
     err(`merge-run: refused: #${t.pull} is on ${pull.branch}, not a build branch of #${t.issue}`);
     return 1;
   }

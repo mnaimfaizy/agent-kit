@@ -6,44 +6,44 @@
       "start": "export function bundleChangedPaths({ git, bundle, baseSha }) {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:118-127": {
+    "cli/src/factory/build/factory.mjs:119-128": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const limits = step(commands.limits, ctx, [\"--stage\", \"build\", \"--harness\", harness]);",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:129-136": {
+    "cli/src/factory/build/factory.mjs:130-137": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const plan = host.readPlan();",
       "end": "const findings = host.findings();"
     },
-    "cli/src/factory/build/factory.mjs:131-132": {
+    "cli/src/factory/build/factory.mjs:132-133": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "if (!plan || !checkedPlan.ok)",
       "end": "return failed([\"the issue has no valid plan of the engine's\"], 1, null);"
     },
-    "cli/src/factory/build/factory.mjs:138-150": {
+    "cli/src/factory/build/factory.mjs:139-151": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const state = {",
       "end": "};"
     },
-    "cli/src/factory/build/factory.mjs:160": {
+    "cli/src/factory/build/factory.mjs:161": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "? { ...pull, closes: new RegExp(`^Closes #${issueNumber}$`, \"m\").test(pull.body ?? \"\") }"
     },
-    "cli/src/factory/build/factory.mjs:164-194": {
+    "cli/src/factory/build/factory.mjs:165-195": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const writeSnapshot = () => {",
       "end": "};"
     },
-    "cli/src/factory/build/factory.mjs:184": {
+    "cli/src/factory/build/factory.mjs:185": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "delegations: live().map((d) => ({ id: d.id, state: d.state, report: d.report })),"
     },
-    "cli/src/factory/build/factory.mjs:185": {
+    "cli/src/factory/build/factory.mjs:186": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "refusals: state.refusals.filter((r) => r.sweep > state.sweep - REFUSAL_SWEEPS).slice(-20),"
     },
-    "cli/src/factory/build/factory.mjs:196-240": {
+    "cli/src/factory/build/factory.mjs:197-241": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const startDelegation = (id, brief) => {",
       "end": "};"
@@ -53,96 +53,96 @@
       "start": "// questions a Decision Request tagged with the Claim; the sweep releases the",
       "end": "// Claim `question`, which is not an Attempt"
     },
-    "cli/src/factory/build/factory.mjs:222-234": {
+    "cli/src/factory/build/factory.mjs:223-235": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": ".then(",
       "end": "},"
     },
-    "cli/src/factory/build/factory.mjs:228-233": {
+    "cli/src/factory/build/factory.mjs:229-234": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "if (host.fs.read(join(d, \"work.bundle\")) !== null) {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:242-279": {
+    "cli/src/factory/build/factory.mjs:243-280": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "// Opens the pull request or rewrites it. `from` is the Outbox entry that asked for it.",
       "end": "};"
     },
-    "cli/src/factory/build/factory.mjs:242-288": {
+    "cli/src/factory/build/factory.mjs:243-289": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "// Opens the pull request or rewrites it. `from` is the Outbox entry that asked for it.",
       "end": "};"
     },
-    "cli/src/factory/build/factory.mjs:261-263": {
+    "cli/src/factory/build/factory.mjs:262-264": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "if (state.written && readPull()?.base !== base.branch) {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:281-288": {
+    "cli/src/factory/build/factory.mjs:282-289": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const retryPullWrite = () => {",
       "end": "};"
     },
-    "cli/src/factory/build/factory.mjs:290-295": {
+    "cli/src/factory/build/factory.mjs:291-296": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const refuse = ({ index, kind, file }, reason) => {",
       "end": "};"
     },
-    "cli/src/factory/build/factory.mjs:298-315": {
+    "cli/src/factory/build/factory.mjs:299-316": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const pump = () => {",
       "end": "if (entries.length === 0) return retryPullWrite();"
     },
-    "cli/src/factory/build/factory.mjs:301": {
+    "cli/src/factory/build/factory.mjs:302": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": ".filter((n) => n.endsWith(\".json\") && !state.seen.has(n));"
     },
-    "cli/src/factory/build/factory.mjs:306-311": {
+    "cli/src/factory/build/factory.mjs:307-312": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "let parsed;",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:317-322": {
+    "cli/src/factory/build/factory.mjs:318-323": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const bundlePaths = {};",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:337-339": {
+    "cli/src/factory/build/factory.mjs:338-340": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "for (const r of refused) {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:345-346": {
+    "cli/src/factory/build/factory.mjs:346-347": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"delegate\":",
       "end": "startDelegation(entry.id, entry.brief);"
     },
-    "cli/src/factory/build/factory.mjs:348-355": {
+    "cli/src/factory/build/factory.mjs:349-356": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"message\": {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:356-361": {
+    "cli/src/factory/build/factory.mjs:357-362": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"cancel\": {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:362-371": {
+    "cli/src/factory/build/factory.mjs:363-372": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"push\": {",
       "end": "state.pushedHead = entry.head;"
     },
-    "cli/src/factory/build/factory.mjs:362-377": {
+    "cli/src/factory/build/factory.mjs:363-378": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"push\": {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:380-385": {
+    "cli/src/factory/build/factory.mjs:381-386": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"pr\":",
       "end": "break;"
     },
-    "cli/src/factory/build/factory.mjs:386-390": {
+    "cli/src/factory/build/factory.mjs:387-391": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"reply\": {",
       "end": "}"
@@ -151,7 +151,7 @@
       "file": "cli/src/factory/build/factory.mjs",
       "start": "export const BUILD_PUMP_MS = 15_000;"
     },
-    "cli/src/factory/build/factory.mjs:391-401": {
+    "cli/src/factory/build/factory.mjs:392-402": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "case \"ruling\":",
       "end": "break;"
@@ -161,25 +161,25 @@
       "start": "/** A refusal stays in the Snapshot for this many sweeps, so a Chief of Staff that reads between two writes still sees it. */",
       "end": "export const REFUSAL_SWEEPS = 5;"
     },
-    "cli/src/factory/build/factory.mjs:407-411": {
+    "cli/src/factory/build/factory.mjs:408-412": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "// The pull request: opened by a `pr` entry, and rewritten (title, and the body with",
       "end": "else retryPullWrite();"
     },
-    "cli/src/factory/build/factory.mjs:410": {
+    "cli/src/factory/build/factory.mjs:411": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "else if (ruled && state.pullText) syncPullBody(state.pullText, ruled);"
     },
-    "cli/src/factory/build/factory.mjs:412-418": {
+    "cli/src/factory/build/factory.mjs:413-419": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "// Judged after this pump's writes: a `done` while one is pending comes back like any other.",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:422": {
+    "cli/src/factory/build/factory.mjs:423": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "writeSnapshot();"
     },
-    "cli/src/factory/build/factory.mjs:423-446": {
+    "cli/src/factory/build/factory.mjs:424-447": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "host.fs.writeFiles(dir, { \"chief-brief.md\": FACTORY_BRIEF(snapshotDir, outboxDir) });",
       "end": "}),"
@@ -188,50 +188,50 @@
       "file": "cli/src/factory/build/factory.mjs",
       "start": "export const EXIT_GRACE_MS = 30_000;"
     },
-    "cli/src/factory/build/factory.mjs:45": {
+    "cli/src/factory/build/factory.mjs:46": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "export const buildBranchOf = (issue, attempt) => `factory/${issue}/attempt-${attempt}`;"
     },
-    "cli/src/factory/build/factory.mjs:461-468": {
+    "cli/src/factory/build/factory.mjs:462-469": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "while (!exited && !ctx.signal.aborted && state.result === null) {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:469-475": {
+    "cli/src/factory/build/factory.mjs:470-476": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "if (state.result !== null && !exited) {",
       "end": "}"
     },
-    "cli/src/factory/build/factory.mjs:47-53": {
+    "cli/src/factory/build/factory.mjs:48-54": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const FACTORY_BRIEF = (snapshotDir, outboxDir) =>",
       "end": "].join(\"\\n\");"
     },
-    "cli/src/factory/build/factory.mjs:481-484": {
+    "cli/src/factory/build/factory.mjs:482-485": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "if (!ctx.signal.aborted) pump();",
       "end": "await Promise.allSettled(live().map((d) => d.done));"
     },
-    "cli/src/factory/build/factory.mjs:487-530": {
+    "cli/src/factory/build/factory.mjs:488-531": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "// ── the ending ────────────────────────────────────────────────────────────────",
       "end": ");"
     },
-    "cli/src/factory/build/factory.mjs:501-518": {
+    "cli/src/factory/build/factory.mjs:502-519": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "if (result?.result === \"done\") {",
       "end": "return failed([\"the head the Chief of Staff named is not a verified head on GitHub\"]);"
     },
-    "cli/src/factory/build/factory.mjs:504-512": {
+    "cli/src/factory/build/factory.mjs:505-513": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const verified =",
       "end": "state.regate === \"passed\";"
     },
-    "cli/src/factory/build/factory.mjs:51": {
+    "cli/src/factory/build/factory.mjs:52": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "`Your Outbox is ${outboxDir}. Write one JSON file per entry, named <sequence>-<kind>.json.`,"
     },
-    "cli/src/factory/build/factory.mjs:84-88": {
+    "cli/src/factory/build/factory.mjs:85-89": {
       "file": "cli/src/factory/build/factory.mjs",
       "start": "const dir = ctx.runDir(ctx.claim);",
       "end": "for (const d of [snapshotDir, outboxDir, delegationsDir]) host.fs.mkdir(d);"
@@ -285,135 +285,135 @@
       "start": "export function checkAllowedPaths({ allowedPaths, changedPaths }) {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:104": {
+    "cli/src/factory/outbox/check.mjs:105": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (resulted) return refuse(\"an entry after the result: the Stage has ended\");"
     },
-    "cli/src/factory/outbox/check.mjs:107-117": {
+    "cli/src/factory/outbox/check.mjs:108-118": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"delegate\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:109": {
+    "cli/src/factory/outbox/check.mjs:110": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (delegations.has(raw.id)) return refuse(`${raw.id} already exists`);"
     },
-    "cli/src/factory/outbox/check.mjs:118-126": {
+    "cli/src/factory/outbox/check.mjs:119-127": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"message\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:127-135": {
+    "cli/src/factory/outbox/check.mjs:128-136": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"cancel\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:136-158": {
+    "cli/src/factory/outbox/check.mjs:137-159": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"push\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:143-145": {
+    "cli/src/factory/outbox/check.mjs:144-146": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (raw.branch !== undefined && raw.branch !== ctx.branch) {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:159-169": {
+    "cli/src/factory/outbox/check.mjs:160-170": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"pr\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:17-26": {
-      "file": "cli/src/factory/outbox/check.mjs",
-      "start": "export const OUTBOX_KINDS = Object.freeze([",
-      "end": "]);"
-    },
-    "cli/src/factory/outbox/check.mjs:170-176": {
+    "cli/src/factory/outbox/check.mjs:171-177": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"reply\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:177-182": {
+    "cli/src/factory/outbox/check.mjs:178-183": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"ruling\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:183-235": {
+    "cli/src/factory/outbox/check.mjs:18-27": {
+      "file": "cli/src/factory/outbox/check.mjs",
+      "start": "export const OUTBOX_KINDS = Object.freeze([",
+      "end": "]);"
+    },
+    "cli/src/factory/outbox/check.mjs:184-236": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "case \"result\": {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:192-207": {
+    "cli/src/factory/outbox/check.mjs:193-208": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "for (const item of q) {",
       "end": ");"
     },
-    "cli/src/factory/outbox/check.mjs:212-229": {
+    "cli/src/factory/outbox/check.mjs:213-230": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (raw.result === \"done\") {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:216-229": {
+    "cli/src/factory/outbox/check.mjs:217-230": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (!FULL_SHA.test(raw.head ?? \"\")) return refuse(\"done names the head it verified\");",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:225-229": {
+    "cli/src/factory/outbox/check.mjs:226-230": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (ctx.pull.ci !== \"SUCCESS\") {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:225-233": {
+    "cli/src/factory/outbox/check.mjs:226-234": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (ctx.pull.ci !== \"SUCCESS\") {",
       "end": "resulted = true;"
     },
-    "cli/src/factory/outbox/check.mjs:233": {
+    "cli/src/factory/outbox/check.mjs:234": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "resulted = true;"
     },
-    "cli/src/factory/outbox/check.mjs:27": {
+    "cli/src/factory/outbox/check.mjs:28": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "export const RESULTS = Object.freeze([\"done\", \"questions\", \"failed\"]);"
     },
-    "cli/src/factory/outbox/check.mjs:28-37": {
+    "cli/src/factory/outbox/check.mjs:29-38": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "export const OUTBOX_CAPS = Object.freeze({",
       "end": "export const MAX_QUESTIONS = 12;"
     },
-    "cli/src/factory/outbox/check.mjs:32": {
+    "cli/src/factory/outbox/check.mjs:33": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "body: 20_000,"
     },
-    "cli/src/factory/outbox/check.mjs:43": {
+    "cli/src/factory/outbox/check.mjs:44": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "delegate: [\"kind\", \"id\", \"brief\"],"
     },
-    "cli/src/factory/outbox/check.mjs:44": {
+    "cli/src/factory/outbox/check.mjs:45": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "message: [\"kind\", \"to\", \"text\"],"
     },
-    "cli/src/factory/outbox/check.mjs:45": {
+    "cli/src/factory/outbox/check.mjs:46": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "cancel: [\"kind\", \"id\"],"
     },
-    "cli/src/factory/outbox/check.mjs:46": {
+    "cli/src/factory/outbox/check.mjs:47": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "push: [\"kind\", \"bundle\", \"base\", \"head\", \"branch\"],"
     },
-    "cli/src/factory/outbox/check.mjs:47": {
+    "cli/src/factory/outbox/check.mjs:48": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "pr: [\"kind\", \"title\", \"body\", \"number\"],"
     },
-    "cli/src/factory/outbox/check.mjs:48": {
+    "cli/src/factory/outbox/check.mjs:49": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "reply: [\"kind\", \"thread\", \"text\"],"
     },
-    "cli/src/factory/outbox/check.mjs:49": {
+    "cli/src/factory/outbox/check.mjs:50": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "ruling: [\"kind\", \"id\", \"question\", \"options\", \"choice\", \"reason\", \"evidence\"],"
     },
-    "cli/src/factory/outbox/check.mjs:50": {
+    "cli/src/factory/outbox/check.mjs:51": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "result: [\"kind\", \"result\", \"summary\", \"questions\", \"head\", \"regate\"],"
     },
@@ -422,7 +422,7 @@
       "start": "// Eight kinds, and no other: delegate, message, cancel, push, pr, reply, ruling, result.",
       "end": "// belong to the Dispatcher and the gate. A refusal comes back in the next Snapshot and"
     },
-    "cli/src/factory/outbox/check.mjs:71": {
+    "cli/src/factory/outbox/check.mjs:72": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "* @property {Array<{ id: string, state: \"running\" | \"done\" | \"failed\" | \"cancelled\" }>} delegations"
     },
@@ -431,17 +431,17 @@
       "start": "// belong to the Dispatcher and the gate. A refusal comes back in the next Snapshot and",
       "end": "// is never an Attempt. Contract suite: scripts/factory-outbox-check.test.mjs over"
     },
-    "cli/src/factory/outbox/check.mjs:92-117": {
+    "cli/src/factory/outbox/check.mjs:93-118": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "entries.forEach((raw, index) => {",
       "end": "}"
     },
-    "cli/src/factory/outbox/check.mjs:95-104": {
+    "cli/src/factory/outbox/check.mjs:96-105": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (raw === null || typeof raw !== \"object\" || Array.isArray(raw))",
       "end": "if (resulted) return refuse(\"an entry after the result: the Stage has ended\");"
     },
-    "cli/src/factory/outbox/check.mjs:97-101": {
+    "cli/src/factory/outbox/check.mjs:98-102": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "if (!OUTBOX_KINDS.includes(kind)) {",
       "end": "}"
@@ -494,7 +494,7 @@
       "start": "export const DEFAULT_POLL_MS = 60_000;",
       "end": "export const MIN_POLL_MS = 30_000;"
     },
-    "cli/src/factory/run/pipelines.mjs:1009-1014": {
+    "cli/src/factory/run/pipelines.mjs:1010-1015": {
       "file": "cli/src/factory/run/pipelines.mjs",
       "start": "build: createFactoryBuild({",
       "end": "}),"

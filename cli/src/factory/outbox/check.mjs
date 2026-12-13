@@ -10,6 +10,7 @@
 // is never an Attempt. Contract suite: scripts/factory-outbox-check.test.mjs over
 // scripts/fixtures/factory/outbox/.
 
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { STAGE_SHA } from "../checks/stage-check.mjs";
 import { rulingProblems } from "./rulings.mjs";
@@ -266,8 +267,7 @@ export function checkResolveEntry(entry, { issue, branch, head, ending }) {
   if (stray !== undefined)
     return refuse(`${entry.kind} has no key ${JSON.stringify(stray.slice(0, 40))}`);
   if (entry.kind === "push") {
-    const attempt = new RegExp(`^factory/${Number(issue)}/attempt-[1-9][0-9]*$`);
-    if (entry.branch !== branch || !attempt.test(branch))
+    if (entry.branch !== branch || !isAttemptBranch(branch, issue))
       return refuse("a push reaches the task's attempt branch only");
     if (entry.base !== head) return refuse("base is not the head this Stage resolved");
     if (!safeRelative(entry.bundle))
