@@ -1,9 +1,8 @@
 // The share of the Daily cap that one size-m task's per-run caps take. Each running Stage
 // holds its full cap, so a task at half the Daily cap leaves room for about one a day. The
-// doctor warning and the dashboard's both read this function, so they never disagree.
+// doctor warning reads this function, and the dashboard can import it so the two never disagree.
 
 import { budgetStageCap } from "../budget/budget.mjs";
-import { stageSpendsTokens } from "../limits/limits.mjs";
 
 /** The Stages one size-m task runs, each once: plan, build (size m), review and security. QA holds 0. */
 export const TASK_CAP_STAGES = Object.freeze(["plan", "build", "review", "security"]);
@@ -19,7 +18,6 @@ export const TASK_CAPS_WARN_SHARE = 0.5;
 export function taskCapShare({ limits, dailyTokens }) {
   let tokens = 0;
   for (const stage of TASK_CAP_STAGES) {
-    if (!stageSpendsTokens(stage)) continue;
     tokens += budgetStageCap({ limits, stage, size: "m" }) ?? 0;
   }
   const capped = Number.isSafeInteger(dailyTokens) && dailyTokens >= 1;
