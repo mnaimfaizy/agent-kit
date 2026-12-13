@@ -52,7 +52,17 @@ The first step refuses a run it cannot make, and its message names the cause: th
 - **Limits.** Setup 10 minutes, the audit 30 minutes and 5,000,000 tokens, or 40,000,000 on a `full` audit; Claude Code also stops at its turn limit; Codex CLI has none. The token cap counts every token the model API reports, cache reads in full, and the whole conversation is sent again on each turn, so a walk of a whole repository counts far more than the files it reads. Every run's log says what it spent, in a public repository too: one `Tokens counted:` line with the total, the cap and the split by kind ([why that is public](#private-delivery-and-public-log-rule)). A `factory: true` run takes its limits from `factory_flags` instead, and `agent-kit stage audit` run by hand keeps 5,000,000 unless `--max-tokens` says otherwise. The job's timeout is 70 minutes, so a run that reaches its limits still has time to deliver. A run completes only when the harness exits cleanly and leaves a report that opens with `## Security audit report`. A run that does not, a limit included, files no report: the failed-run draft carries the transcript, the error output and any partial report.
 - **Transcript.** Copied raw into the draft advisory and never read: nothing of it reaches the log.
 - **Status comment.** On a `pr` audit a trusted step posts one comment (Stage, harness, run link) and edits it to the outcome, with the finding count. It carries no agent text. A `full` audit has no pull request to comment on. A comment that cannot be posted does not fail the run.
-- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins. A `pr` audit's [verdict](#the-fix-pass-on-a-pr-audit) also needs `.github/agent-runtime/security-fix.mjs`, `.github/agent-runtime/implement-publish.mjs` and `.github/agent-review-response/review-response.mjs` there, and [delivering its patch](#delivering-the-patch) needs `.github/agent-runtime/security-push.mjs` too.
+- **Files to copy.** `.github/security-audit/status-comment.sh` must be on the trusted commit, with the rest of `.github/security-audit/` at the tag your Caller pins. A `pr` audit's [verdict](#the-fix-pass-on-a-pr-audit) also needs these files there:
+
+<!-- generated:fix-verdict-files -->
+
+- `.github/agent-runtime/security-fix.mjs`
+- `.github/agent-runtime/implement-publish.mjs`
+- `.github/agent-review-response/review-response.mjs`
+
+<!-- /generated:fix-verdict-files -->
+
+[Delivering its patch](#delivering-the-patch) needs `.github/agent-runtime/security-push.mjs` too.
 
 On your own machine, from a checkout of the commit to audit, the same command runs with a brief you give it and an accepted [sandbox runtime](#sandbox-runtimes):
 
@@ -132,7 +142,7 @@ Once its push has succeeded, and only then, the push step:
 
 A push that fails, or never happens, leaves the draft unmarked. A push that succeeds with the mark failing keeps the commit; outside the Factory it also fails the job: add the lines by hand. A successful push still does not show that the patch covers every Introduced finding: `fixed` is a verdict on the patch's paths and shape, and the audit of the pushed head is what shows the findings are gone. Outside the Factory the push step is `.github/agent-runtime/security-push.mjs`, which does this with the advisories token. The Factory's push step does this, with `AGENT_KIT_ADVISORIES_TOKEN` on the Workflow engine and `AGENT_KIT_GITHUB_TOKEN` on the Orchestrate engine; a mark that fails is a warning, and the pushed fix stays.
 
-Without the verdict's three files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`. Without `security-push.mjs` there is no Fix pass outside the Factory.
+Without the verdict's files on the trusted commit (**Files to copy**, above), there is no Fix pass and no placing: any finding is `held`. Without `security-push.mjs` there is no Fix pass outside the Factory.
 
 ## Dependabot alert grounding (optional)
 

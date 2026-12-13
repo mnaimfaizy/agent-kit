@@ -90,6 +90,9 @@ const facts = {
     "RECIPE_FIELDS",
     "ENTRY_KINDS",
   ]),
+  "fix-verdict-files": await constants("cli/src/factory/security/fix-verdict.mjs", [
+    "FIX_VERDICT_FILES",
+  ]),
   "factory-pat-permissions": PAT_PERMISSIONS.map(([name, access]) => ({ name, access })),
   "trigger-labels": [...LABELS, RESPONSE_LABEL].map(([name, color, description]) => ({
     name,
