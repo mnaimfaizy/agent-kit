@@ -21,6 +21,7 @@ import { mergeFromConfig } from "../gate/config.mjs";
 import { CONFIG_PATH, RISK_RULES_PATH } from "../init/blueprint.mjs";
 import { LIMIT_STAGES, stageLimits, TASK_SIZES } from "../limits/limits.mjs";
 import { qaAppPathsFromConfig } from "../qa/decide.mjs";
+import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
 import { parseRiskRules, riskTier } from "../plan/risk.mjs";
 
 export const FACTORY_FILE_CHECKS = Object.freeze([
@@ -39,6 +40,7 @@ export const FACTORY_CALLERS = Object.freeze([
   "factory-plan",
   "factory-build",
   "factory-review",
+  "factory-review-respond",
   "factory-qa",
   "factory-security",
   "factory-resolve",
@@ -51,6 +53,7 @@ const TOP_KEYS = [
   "max_running",
   "max_attempts",
   "max_resolutions",
+  "review_respond",
   "plan_approval",
   "limits",
   "budget",
@@ -103,6 +106,17 @@ export function configProblems(text) {
   for (const key of ["max_running", "max_attempts", "max_resolutions"]) {
     if (key in data && !whole(data[key]))
       problems.push(`${key} must be a whole number of 1 or more.`);
+  }
+  if ("review_respond" in data) {
+    // The sweep's own reader names a bad value; only its review_respond problems belong here.
+    if (isObject(data.review_respond)) {
+      for (const key of Object.keys(data.review_respond)) {
+        if (key !== "findings") problems.push(`review_respond.${key} is not a review_respond key.`);
+      }
+    }
+    for (const p of sweepKnobsFromConfig(text).problems) {
+      if (p.startsWith("review_respond")) problems.push(`${p}.`);
+    }
   }
   const approval = planApprovalFromConfig(text);
   if (approval.problem) problems.push(`${approval.problem}.`);

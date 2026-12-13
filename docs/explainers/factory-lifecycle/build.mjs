@@ -339,7 +339,14 @@ const states = table(
       "review; not started while the head conflicts with its base",
       yes,
       yes,
-      `→ checking on the engine's ${c("factory/review")} success. ↩ building on a review failure. → resolving when the head conflicts.`,
+      `→ checking on the engine's ${c("factory/review")} success. → review-responding on a review failure. ↩ building on a review failure when the engine does not run that Stage. ⏸ needs-decision when only declined Blocking threads fail it. → resolving when the head conflicts.`,
+    ],
+    [
+      c("factory:review-responding"),
+      "review-respond: a Response round answers the open threads on the pull request's own branch",
+      yes,
+      yes,
+      `→ reviewing once the round pushed a head. ↩ building when the round cannot run. ⏸ needs-decision when the round pushed nothing, or the Attempts are used up.`,
     ],
     [
       c("factory:checking"),
@@ -387,9 +394,24 @@ const back = table(
       `${c(SC + ":2033-2034")}, ${c(SC + ":2050-2064")}, ${c(SC + ":780")}`,
     ],
     [
+      `→ ${c("reviewing")} → ${c("review-responding")}`,
+      `${c("factory/review")} failed: a Response round starts on the pull request, with no new build Attempt.`,
+      `${c(SC + ":2199")}, ${c(SC + ":1643-1670")}`,
+    ],
+    [
       `↩ ${c("reviewing")} → ${c("building")}`,
-      `${c("factory/review")} failed: the findings are commented and a new build Attempt starts.`,
+      `${c("factory/review")} failed on an engine that does not run the review-respond Stage: the findings are commented and a new build Attempt starts.`,
       c(SC + ":2217-2223"),
+    ],
+    [
+      `↩ ${c("review-responding")} → ${c("building")}`,
+      "The round cannot run (the gate refused it, no open pull request, or its Caller is missing): a build Attempt starts from main instead.",
+      `${c(SC + ":2323-2335")}, ${c(SC + ":2437")}`,
+    ],
+    [
+      `✋ ${c("reviewing")} / ${c("review-responding")} → ${c("needs-decision")}`,
+      `Only declined Blocking threads fail the review, or a round pushed nothing: one Decision Request of kind ${c("review-respond")}.`,
+      `${c(SC + ":2144")}, ${c(SC + ":2482")}`,
     ],
     [
       `↩ ${c("checking")} → ${c("building")}`,

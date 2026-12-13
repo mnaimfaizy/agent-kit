@@ -73,6 +73,7 @@ Implement reads only a Verified plan comment that:
 - where the repository's documented rules limit code comments, the Standards axis also reports each added comment that breaks them
 - the **Review report**, a comment a trusted step writes: under each axis, one entry per thread, linking it, and no finding of its own; what the reviewer checked and found fine goes below a `### Checked` line at the end of the axis, and on re-review the earlier findings the head fixed go below a `### Fixed` line; neither is an entry
 - on re-review, the reviewer's brief lists its open threads with their latest Verdict (read only from the Review responder's marked replies; no reply text reaches it). It posts no second thread for a finding, stays silent on a Verdict it accepts, and disputes one in a reply (its result's `replies`), which a trusted step posts on the thread, putting it back on the next Work list
+- in the Factory, a review that fails only on declined Blocking threads is held: the sweep starts no Response round and no rebuild, and asks a person ([held declined threads](factory/review.md#held-declined-threads))
 - Spec axis uses a Verified plan when the PR (or `issue_number`) names one
 - without a Verified plan, the Spec axis uses the latest issue comment that starts with `<!-- agent-kit-brief -->` and is written by a login in `trusted_spec_authors` (empty by default, which turns this off; logins match exactly, and an invalid value fails the review); a triage agent brief can carry the marker to become the spec
 - no push or product execution, no auto-fix

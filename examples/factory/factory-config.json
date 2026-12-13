@@ -18,5 +18,6 @@
   },
   "qa": { "app_paths": ["**"] },
   "budget": { "daily_tokens": 8000000, "notify": [] },
-  "merge": { "mode": "shadow", "auto_tiers": ["low"], "method": "squash" }
+  "merge": { "mode": "shadow", "auto_tiers": ["low"], "method": "squash" },
+  "review_respond": { "findings": "blocking" }
 }

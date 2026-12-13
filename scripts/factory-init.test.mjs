@@ -293,6 +293,28 @@ describe("init --factory on the Workflow engine", () => {
   });
 });
 
+describe("init --factory and the review-respond Caller", () => {
+  const PATH = ".github/workflows/factory-review-respond.yml";
+
+  it("writes the factory-review-respond Caller, pinned to the tag", async () => {
+    const dir = makeConsumer();
+    const res = await init(dir);
+    assert.equal(res.code, 0, res.text);
+    const text = read(dir, PATH);
+    assert.match(text, /^name: factory-review-respond$/m);
+    assert.ok(findKitPins(text).length > 0 && findKitPins(text).every((p) => p.ref === TAG));
+  });
+
+  it("never overwrites a Caller the Consumer has: it refuses and leaves the file as it is", async () => {
+    const mine = "name: factory-review-respond\n# mine\n";
+    const dir = makeConsumer({ [PATH]: mine });
+    const res = await init(dir);
+    assert.notEqual(res.code, 0, res.text);
+    assert.match(res.text, /factory-review-respond\.yml/);
+    assert.equal(read(dir, PATH), mine);
+  });
+});
+
 describe("init --factory and the Threat pack (#804)", () => {
   const mine = { "security/threat-model.md": "# mine\n", "security/findings-ledger.md": "# F-1\n" };
 
