@@ -7,8 +7,8 @@
 // are skipped, and the sweep goes on with the next issue. A Claim that is not
 // read back as the winner fails the same way, so the issue is never moved.
 
-import { attemptOfBranch } from "../build/attempt-branch.mjs";
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
+import { attemptOfBranch } from "../build/attempt-branch.mjs";
 import { securityNotes } from "../checks/security.mjs";
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { conflictEvent, renderRunEvent } from "../records/event.mjs";

@@ -4,7 +4,7 @@
 // data: a git bundle and a result, checked here as git objects before any token
 // exists. Contract suite: scripts/factory-resolve-command.test.mjs.
 
-import { isAttemptBranch } from "./attempt-branch.mjs";
+import { isAnyAttemptBranch } from "./attempt-branch.mjs";
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { STAGE_REPO, STAGE_SHA } from "../checks/stage-check.mjs";
@@ -549,7 +549,8 @@ export function runResolvePush({ gh, git, env, args, readFile, out, err }) {
     pr: /^[1-9][0-9]*$/,
     claim: RESOLVE_CLAIM,
     attempt: /^[1-9][0-9]*$/,
-    branch: { test: (value) => isAttemptBranch(value) },
+    // A predicate in a slot built for regexes: `resolveArgs` only calls `.test`.
+    branch: { test: (value) => isAnyAttemptBranch(value) },
     head: STAGE_SHA,
     base: STAGE_SHA,
     commit: STAGE_SHA,

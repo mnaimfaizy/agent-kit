@@ -49,12 +49,12 @@
 import { writeFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { securityStageCheck } from "../checks/security.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
+import { newestBuildPull } from "../review/command.mjs";
 import { AUDIT_PROMPT, AUDIT_SKILL } from "./audit-paths.mjs";
 import { FINDINGS_LEDGER, THREAT_MODEL } from "./threat-pack-paths.mjs";
-import { isAttemptBranch } from "../build/attempt-branch.mjs";
-import { newestBuildPull } from "../review/command.mjs";
 import {
   fixNote,
   markAdvisoriesFixed,

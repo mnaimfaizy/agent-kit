@@ -10,7 +10,6 @@
 import { isFactoryJob } from "../../checks/secrets-and-variables.mjs";
 import { FINDINGS_LEDGER, THREAT_MODEL } from "./threat-pack-paths.mjs";
 
-/** Where the Factory's security Caller and the Orchestrate engine read the pack (from the default branch). */
 export { FINDINGS_LEDGER, THREAT_MODEL };
 
 /** The pack's files in the repository, and the starter each is copied from in the pinned tag. */

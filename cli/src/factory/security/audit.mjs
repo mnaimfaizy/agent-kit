@@ -21,7 +21,6 @@ import { fixPassMarker } from "./publish.mjs";
 
 export { fixPassMarker };
 
-/** The Kit-owned files the audit brief reads from the default branch (all under Kit-owned paths). */
 export {
   AUDIT_PROMPT,
   AUDIT_REPORT_FORMAT,

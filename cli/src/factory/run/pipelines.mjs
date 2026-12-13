@@ -2,12 +2,12 @@
 // the same Kit-owned trusted steps as the Workflow engine's Callers, in this process,
 // with the PAT; `docs/factory/engine.md` lists each Stage's steps.
 
-import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 
 import { STAGE_WIRED_HARNESSES, stageHarness } from "./secrets.mjs";
 import { createBuildHost } from "../build/host.mjs";
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import {
   ADVISORIES_TOKEN_REFUSAL,
   THREAT_PACK_REFUSAL,
