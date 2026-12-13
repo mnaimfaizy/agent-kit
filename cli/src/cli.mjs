@@ -169,15 +169,16 @@ for when missing, on a terminal; --tag and --yes and --force work as below):
 
 Options for init (each one is asked for when missing, on a terminal):
   --tag <vX>              The Agent-kit tag to adopt.
-  --flows <list>          pipeline, audit and/or review-response
+  --flows <list>          pipeline, audit, review-response and/or resolve
                           (comma-separated).
   --actors <logins>       GitHub logins allowed to trigger runs.
   --default-branch <b>    Default branch (default: origin's HEAD, else main).
   --verify <commands>     verify_commands (pipeline: implement's checks;
-                          review-response: the agent's checks). In a
+                          review-response: the agent's checks; resolve: the
+                          merged tree's checks). In a
                           prompt, \\n separates commands.
   --preset <name|none>    Inline examples/setup-presets/<name>.sh as
-                          setup_commands (pipeline, review-response;
+                          setup_commands (pipeline, review-response, resolve;
                           default none), and the sandbox_image and
                           setup_registries its header names into the
                           implement job.
