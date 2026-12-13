@@ -37,8 +37,14 @@ The First-class flow plan → implement → review, behind one master Kill switc
 _Avoid_: pipeline, agent pipeline
 
 **Stage**:
-One agent run with its own harness, model and effort (and, in a First-class flow, its own Kill switch): in a First-class flow, plan, implement, review, review response, security audit or resolve; in the Factory, plan, build, review, review-respond, QA, security or resolve.
+One agent run with its own harness, model and effort (and, in a First-class flow, its own Kill switch). In a First-class flow the Stages are plan, implement, review, review response, security audit and resolve.
 _Avoid_: step, phase, pipeline
+
+<!-- generated:factory-stages -->
+
+Factory Stages are `plan`, `build`, `review`, `review-respond`, `qa`, `security` and `resolve`.
+
+<!-- /generated:factory-stages -->
 
 **Launcher**:
 What starts a Stage on its harness, hands the agent its brief, and collects the result; one Launcher serves every harness, in CI and on a maintainer's machine alike.

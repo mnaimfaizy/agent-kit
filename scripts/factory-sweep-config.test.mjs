@@ -10,8 +10,8 @@ import {
   DEFAULT_STAGE_LIMITS,
   LIMIT_STAGES,
   TASK_SIZES,
+  limitKeyOf,
 } from "../cli/src/factory/limits/limits.mjs";
-import { limitKeyOf } from "../cli/src/factory/sweep/review-response-notes.mjs";
 import { sweepKnobsFromConfig } from "../cli/src/factory/sweep/knobs.mjs";
 import { runFromEnvironment } from "../cli/src/factory/sweep/run.mjs";
 import { DEFAULT_CONFIG, STAGE_OF_STATE } from "../cli/src/factory/sweep/states.mjs";
@@ -50,6 +50,8 @@ test("a config value overrides each default, and a missing key keeps it", () => 
 
 test("every Stage has a minutes row, so a Claim for QA or security has an expiry and cannot throw", () => {
   const cfg = effectiveConfig({});
+  assert.deepEqual(Object.keys(DEFAULT_STAGE_LIMITS).sort(), [...LIMIT_STAGES].sort());
+  assert.deepEqual(Object.keys(cfg.limits).sort(), [...LIMIT_STAGES].sort());
   for (const stage of LIMIT_STAGES) {
     if (stage === "build") {
       for (const size of TASK_SIZES) assert.ok(cfg.limits.build[size].minutes > 0, size);

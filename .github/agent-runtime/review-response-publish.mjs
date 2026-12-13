@@ -40,7 +40,7 @@ import {
   receiveRound,
 } from "../agent-review-response/review-response.mjs";
 import { checkAllowedPaths } from "./allowed-paths.mjs";
-import { isHarnessPath, LOCAL_ACTIONS } from "./implement-publish.mjs";
+import { isHarnessPath, LOCAL_ACTIONS, tokenEnv } from "./implement-publish.mjs";
 
 /** The most the result holds (cli/src/stage/review-response.mjs holds the same). */
 export const MAX_RESULT_BYTES = 150_000;
@@ -166,16 +166,6 @@ export function holdToAllowedPaths(round, allowedPaths) {
   if (!ok) {
     throw new Error(`the round changes ${outside.length} path(s) outside the plan's Allowed paths`);
   }
-}
-
-/** The token for one git command's environment alone: GH_TOKEN, or `token` when given. */
-function tokenEnv(token = process.env.GH_TOKEN) {
-  if (!token) return {};
-  return {
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: `http.${process.env.GITHUB_SERVER_URL}/.extraheader`,
-    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-  };
 }
 
 function output(values) {
