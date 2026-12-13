@@ -16,6 +16,7 @@ import { result } from "../../checks/result.mjs";
 import { versionForTag } from "../../tags.mjs";
 import { budgetFromConfig, budgetStageCap } from "../budget/budget.mjs";
 import { planApprovalFromConfig } from "../decision/plan.mjs";
+import { resolveConfig } from "../engine/resolve-config.mjs";
 import { GUARDED_PATHS } from "../gate/guarded.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { CONFIG_PATH, RISK_RULES_PATH } from "../init/blueprint.mjs";
@@ -59,6 +60,7 @@ const TOP_KEYS = [
   "budget",
   "merge",
   "qa",
+  "resolve",
 ];
 const BUDGET_KEYS = ["daily_tokens", "notify"];
 const MERGE_KEYS = ["mode", "auto_tiers", "method"];
@@ -172,6 +174,8 @@ export function configProblems(text) {
     const rule = qaAppPathsFromConfig(text);
     if (rule.problem) problems.push(`${rule.problem}.`);
   }
+  const resolve = resolveConfig(data);
+  if (resolve.error) problems.push(`${resolve.error}.`);
   return [...new Set(problems)];
 }
 
