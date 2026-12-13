@@ -1,12 +1,9 @@
 // `agent-kit stage --usage <file>` (#515, dr25): the Launcher writes what the
-// Factory's trusted step reads, and nothing else: `{ "tokens": <n>, "stopped":
-// "turns" | "tokens" | "minutes" | null }`, mode 0600, from the model proxy's
-// count and the Launcher's own clocks, never from the agent's output. It is
-// written even under the public-log rule (GITHUB_ACTIONS=true), because two
-// numbers hold nothing the agent wrote.
-//
-// The same count goes to the log of every run, public ones included, as one
-// `Tokens counted:` line: the total and its split by kind (#820).
+// Factory's trusted step reads: `tokens` and `stopped` ("turns", "tokens",
+// "minutes" or null), and for a run the proxy counted, a Token split. Mode 0600,
+// from the model proxy's count and the Launcher's own clocks, never from the
+// agent's output, and written even under the public-log rule (GITHUB_ACTIONS=true).
+// The same count goes to the log of every run as one `Tokens counted:` line.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -21,7 +18,7 @@ import {
   MINUTE,
   REAL_KEY,
 } from "./cli-deep-scan-fixtures.mjs";
-import { auditRepo, runStage, stageHost } from "./cli-stage-fixtures.mjs";
+import { auditRepo, OAUTH_TOKEN, OPENAI_KEY, runStage, stageHost } from "./cli-stage-fixtures.mjs";
 
 const usageFile = () => join(mkdtempSync(join(tmpdir(), "usage-")), "usage.json");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -165,5 +162,107 @@ describe("agent-kit stage: the Tokens counted line (#820)", () => {
     const res = await runCounting(1, []);
     assert.equal(res.code, 0, res.text);
     assert.equal(counted(res).length, 1, res.text);
+  });
+});
+
+describe("agent-kit stage --usage: the Token split (a run whose proxy counted an answer)", () => {
+  const USAGE = {
+    input_tokens: 3,
+    cache_creation_input_tokens: 7,
+    cache_read_input_tokens: 11,
+    output_tokens: 5,
+  };
+  const MODEL = "claude-canary-model";
+
+  async function runCounting({ usage = USAGE, requests = 2, env } = {}) {
+    const file = usageFile();
+    const api = await fakeModelApi({ model: MODEL, usage });
+    try {
+      const host = stageHost({ extra: { "~set -eu": { model: requests } } });
+      const res = await runStage(auditRepo(), ["--usage", file], {
+        host,
+        modelApi: api.url,
+        ...(env && { env }),
+      });
+      return { res, file };
+    } finally {
+      await api.close();
+    }
+  }
+
+  it("writes the four kinds, the model and the credential kind, and they add up to the total", async () => {
+    const { res, file } = await runCounting({ requests: 1 });
+    assert.equal(res.code, 0, res.text);
+    const usage = read(file);
+    assert.deepEqual(usage, {
+      tokens: 26,
+      stopped: null,
+      split: { input: 3, cache_write: 7, cache_read: 11, output: 5 },
+      model: MODEL,
+      credential: "api-key",
+    });
+    assert.equal(
+      Object.values(usage.split).reduce((a, b) => a + b, 0),
+      usage.tokens,
+    );
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+  });
+
+  it("adds up across requests, and under the public-log rule", async () => {
+    const { res, file } = await runCounting({
+      env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: "true" },
+    });
+    assert.equal(res.code, 0, res.text);
+    const usage = read(file);
+    assert.equal(usage.tokens, 52);
+    assert.deepEqual(usage.split, { input: 6, cache_write: 14, cache_read: 22, output: 10 });
+  });
+
+  it("never writes the credential, only its kind", async () => {
+    const { file } = await runCounting({ requests: 1 });
+    assert.doesNotMatch(readFileSync(file, "utf8"), new RegExp(REAL_KEY));
+  });
+
+  it("writes no split for a run whose proxy counted no answer", async () => {
+    const file = usageFile();
+    const res = await runStage(auditRepo(), ["--usage", file]);
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(Object.keys(read(file)).sort(), ["stopped", "tokens"]);
+  });
+
+  it("names a subscription run's credential kind, never the token", async () => {
+    const { res, file } = await runCounting({
+      requests: 1,
+      env: { PATH: "/usr/bin", CLAUDE_CODE_OAUTH_TOKEN: OAUTH_TOKEN },
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(read(file).credential, "subscription");
+    assert.doesNotMatch(readFileSync(file, "utf8"), new RegExp(OAUTH_TOKEN));
+  });
+
+  it("carries input and output alone for an OpenAI run", async () => {
+    const file = usageFile();
+    const api = await fakeModelApi({
+      model: "gpt-canary",
+      usage: { input_tokens: 4, output_tokens: 6, input_tokens_details: { cached_tokens: 2 } },
+    });
+    try {
+      const host = stageHost({ extra: { "~set -eu": { model: true } } });
+      const res = await runStage(auditRepo(), ["--harness", "codex", "--usage", file], {
+        host,
+        modelApi: api.url,
+        env: { PATH: "/usr/bin", OPENAI_API_KEY: OPENAI_KEY },
+      });
+      assert.equal(res.code, 0, res.text);
+      assert.deepEqual(read(file), {
+        tokens: 10,
+        stopped: null,
+        split: { input: 4, output: 6 },
+        model: "gpt-canary",
+        credential: "api-key",
+      });
+    } finally {
+      await api.close();
+    }
   });
 });

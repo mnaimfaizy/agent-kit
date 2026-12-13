@@ -184,6 +184,7 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
     const bytes = file ? readFile(file) : null;
     const text = bytes === null || bytes === undefined ? null : Buffer.from(bytes).toString("utf8");
     const ended = outcomeOf({ exitCode, usageText: text });
+    const parsed = text === null ? null : parseUsage(text);
     release = {
       claim,
       stage,
@@ -192,8 +193,12 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
       reason: reasonOf({
         outcome: ended.outcome,
         launcherCode,
-        usage: text === null ? null : parseUsage(text),
+        usage: parsed,
       }),
+      // The usage line needs the usage file's split; a refusal drops it below, QA never has one.
+      ...(parsed?.split
+        ? { usage: { split: parsed.split, model: parsed.model, credential: parsed.credential } }
+        : {}),
     };
   }
   // The run's link: the runner's own environment, else the engine's run id. Never an input.
@@ -207,6 +212,7 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
     // be charged at the Stage's full cap against the Daily cap.
     release.refused = refused;
     release.tokens = 0;
+    delete release.usage;
     // Whatever the exit code and usage file say, the marker's outcome is `failed`, never `done`
     // or `stopped`: older readers drop a release with an outcome they do not know (#731).
     release.outcome = "failed";

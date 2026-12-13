@@ -16,7 +16,7 @@
 // invalid `budget` or `limits` value and an unreadable spend all stop new Claims.
 
 import { mergedLimits, TASK_SIZES } from "../limits/limits.mjs";
-import { parseReleaseComment } from "../claims/release.mjs";
+import { parseReleaseComment, parseReleaseUsage } from "../claims/release.mjs";
 
 /** The two thresholds that post a notice on the Factory control issue, in percent. */
 export const BUDGET_THRESHOLDS = Object.freeze([80, 100]);
@@ -132,8 +132,10 @@ export function budgetStageCap({ limits, stage, size }) {
 
 /**
  * The release comments posted today by the engine, one per Stage run (its
- * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, counted }>`.
- * `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
+ * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage }>`.
+ * `usage` is the comment's Token split from `parseReleaseUsage` (the split, model,
+ * credential kind and a `reliable` flag), or null for a comment with no usage line
+ * and for an edited one. `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
  * or edited after it was written (an edit is anything that moved the comment's
  * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for
  * the same run keeps the worse total.
@@ -152,6 +154,8 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
       Boolean(comment.editor) ||
       (comment.updatedAt !== undefined && Date.parse(comment.updatedAt) !== at);
     const tokens = edited ? "unknown" : release.tokens;
+    // The Token split is evidence only from the engine's own unedited comment.
+    const usage = edited ? null : parseReleaseUsage(comment.body, release.tokens);
     const key = `${release.stage}:${release.claim}`;
     const before = out.get(key);
     const worse =
@@ -160,11 +164,14 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
         : before.tokens === "unknown" || tokens === "unknown"
           ? "unknown"
           : Math.max(before.tokens, tokens);
+    // The split goes with the comment whose total won: the later one only when it is the worse.
+    const ours = before === undefined || (worse === tokens && worse !== before.tokens);
     out.set(key, {
       stage: release.stage,
       claim: release.claim,
       issue: comment.issue ?? before?.issue,
       tokens: worse,
+      usage: worse === "unknown" ? null : ours ? usage : before.usage,
     });
   }
   return out;

@@ -20,6 +20,15 @@ spent today + reserved by running Stages + this Stage's cap  <=  the effective c
 
 The reservation is pessimistic: a busy day stops starting work before the tokens are spent, and a Stage that ended a moment ago counts at its full cap until its release comment is read.
 
+## The Token split
+
+The Daily cap counts one raw total per run, and nothing here changes that. Beside it, every Stage run that ran an agent records its **Token split** (ADR 0058): the tokens by kind (input, cache write, cache read, output), the model that answered and the credential kind (`api-key` or `subscription`, never the credential). The Launcher's usage file carries it (see [limits](limits.md#the-claims-release-comment)), and the trusted release step writes it on a second marker line of the release comment, `factory:usage v=1` ([markers](markers.md)), under the unchanged `factory:release v=1` line, so a maintainer reading the comment sees where the tokens went.
+
+- **The kinds add up to the total.** The total is the figure the Daily cap counts. A split whose kinds do not add up to a release's `tokens` is read as unreliable and never replaces it.
+- **An OpenAI run has input and output only.** Its cached and reasoning tokens are parts of those.
+- **Where there is no split, there is no line.** A run refused before the Launcher, a missing or malformed usage file, a run whose answers named no model, and QA write no usage line, and neither does a Caller copied before this change. Their `tokens` is as before.
+- **It is evidence only from the engine's own, unedited release comment** (`todaysReleases` returns it as `usage`). An edited release counts at the Stage's full cap as above, and its usage line is ignored.
+
 ## Waiting, skipping ahead and the midnight reset
 
 The sweep walks the queued tasks oldest-queued first, the order of [slots](slots.md). A task whose Stage does not fit **waits where it is** (a notice in the log, `daily-cap-wait`), keeps its state and spends no Attempt, and a later, smaller one that does fit may start before it. On an engine that runs the [review-respond Stage](review-respond.md), a failed review whose Response round does not fit (`limits.review_respond.tokens`) stays in `factory:reviewing` with nothing released yet, so the Attempt is counted when the round starts; a review that fails alone in `factory:checking` waits the same way. A review held by declined Blocking threads starts no round and no build, so it never waits on the cap: it asks a person at once. On an engine without the Stage, a failed review whose next build does not fit waits for the build as before, and the Attempt is counted once, when the build starts.

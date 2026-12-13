@@ -11,6 +11,7 @@ import { runStageLimits, runStageRelease } from "../cli/src/factory/claims/comma
 import {
   outcomeOf,
   parseReleaseComment,
+  parseReleaseUsage,
   parseUsage,
   REASONS,
   reasonOf,
@@ -782,4 +783,109 @@ test("the review_respond default minutes outlast the Caller's longest run, with 
   ].reduce((a, b) => a + b, 0);
   const { limits } = stageLimits({ configText: null, stage: "review_respond" });
   assert.ok(limits.minutes + CLAIM_GRACE_MINUTES >= worst, `${limits.minutes} + grace < ${worst}`);
+});
+
+// the Token split is a second marker line; the `factory:release` line above it is untouched.
+const USAGE_LINE =
+  /^<!-- factory:usage v=1 input=\d+(?: cache_write=\d+ cache_read=\d+)? output=\d+ model=\S+ credential=(?:api-key|subscription) -->$/;
+for (const c of CASES.usageRelease) {
+  test(`stage-release writes the usage line: ${c.name}`, () => {
+    const t = tracker();
+    const r = run(runStageRelease, c.args, t, { readFile: () => Buffer.from(c.usage) });
+    assert.equal(r.code, 0, r.err.join("\n"));
+    const body = t.state.posted[0].body;
+    assert.equal(body, c.comment);
+    const [marker, line] = body.split("\n");
+    assert.match(marker, MARKER_LINE);
+    assert.match(line, USAGE_LINE);
+    // The marker line is what the same run wrote before the usage line existed.
+    const { usage, ...before } = parseReleaseComment(body);
+    assert.equal(marker, renderReleaseComment({ ...before, tokens: before.tokens }).split("\n")[0]);
+    assert.deepEqual(parseReleaseComment(body), parseReleaseComment(marker));
+  });
+}
+for (const c of CASES.noUsageLine) {
+  test(`stage-release writes no usage line: ${c.name}`, () => {
+    const t = tracker();
+    const r = run(runStageRelease, c.args, t, {
+      readFile: () => (c.usage === null ? null : Buffer.from(c.usage)),
+    });
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.equal(t.state.posted[0].body, c.comment);
+    assert.doesNotMatch(t.state.posted[0].body, /factory:usage/);
+  });
+}
+
+test("the usage line reads back as the split, model and credential kind, with a reliability flag", () => {
+  const usage = {
+    split: { input: 3, cache_write: 7, cache_read: 11, output: 5 },
+    model: "m-1",
+    credential: "api-key",
+  };
+  const body = renderReleaseComment({
+    claim: "a",
+    stage: "build",
+    attempt: 1,
+    outcome: "done",
+    tokens: 26,
+    usage,
+  });
+  assert.deepEqual(parseReleaseUsage(body, 26), {
+    split: { input: 3, cacheWrite: 7, cacheRead: 11, output: 5 },
+    model: "m-1",
+    credential: "api-key",
+    reliable: true,
+  });
+  assert.equal(parseReleaseUsage(body, 27).reliable, false, "kinds that do not add up");
+  assert.equal(parseReleaseUsage(body, "unknown").reliable, false, "no total to check");
+  const openai = renderReleaseComment({
+    claim: "a",
+    stage: "build",
+    attempt: 1,
+    outcome: "done",
+    tokens: 10,
+    usage: { split: { input: 4, output: 6 }, model: "gpt-5.5", credential: "api-key" },
+  });
+  assert.deepEqual(parseReleaseUsage(openai, 10).split, {
+    input: 4,
+    cacheWrite: 0,
+    cacheRead: 0,
+    output: 6,
+  });
+});
+
+test("only line 2 of a comment is a usage line, and a plain one", () => {
+  const line = "<!-- factory:usage v=1 input=1 output=1 model=m credential=api-key -->";
+  const marker = "<!-- factory:release v=1 claim=a stage=build attempt=1 outcome=done tokens=2 -->";
+  assert.ok(parseReleaseUsage(`${marker}\n${line}\nsentence`, 2));
+  assert.equal(parseReleaseUsage(`${marker}\nsentence\n${line}`, 2), null, "not on line 2");
+  assert.equal(parseReleaseUsage(`${marker}\n${line.replace("v=1", "v=2")}`, 2), null);
+  assert.equal(
+    parseReleaseUsage(`${marker}\n${line.replace("credential=api-key", "credential=sk-ant-x")}`, 2),
+    null,
+  );
+  assert.equal(parseReleaseUsage(`${marker}\n${line} trailing`, 2), null);
+  assert.equal(parseReleaseUsage(`${marker}\nFactory release: build stage.`, 2), null);
+  assert.equal(parseReleaseUsage(null, 2), null);
+});
+
+test("a usage file's split must add up to its total, or the file is no usage", () => {
+  const file = {
+    tokens: 4,
+    stopped: null,
+    split: { input: 1, output: 3 },
+    model: "m",
+    credential: "api-key",
+  };
+  assert.deepEqual(parseUsage(JSON.stringify(file)), file);
+  for (const bad of [
+    { ...file, tokens: 5 },
+    { ...file, credential: "sk-secret" },
+    { ...file, model: "has space" },
+    { ...file, split: { input: 1, output: 3, cache_read: 0 } },
+    { ...file, split: { input: 1, output: -3 } },
+    { ...file, extra: 1 },
+  ]) {
+    assert.equal(parseUsage(JSON.stringify(bad)), null, JSON.stringify(bad));
+  }
 });

@@ -303,6 +303,7 @@ const MARKERS = {
   "factory:control": "this file",
   "agent-kit-plan": "this file",
   "factory:release": "scripts/factory-limits.test.mjs",
+  "factory:usage": "scripts/factory-limits.test.mjs",
   "factory:gate": "scripts/factory-gate-merge.test.mjs",
   "factory:trip": "scripts/factory-gate-merge.test.mjs",
   "factory:budget-notice": "scripts/factory-budget.test.mjs",
