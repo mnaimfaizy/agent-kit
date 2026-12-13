@@ -194,6 +194,57 @@ const answerText = (a) => {
   }
   return "No new Claim can start: " + a.reason;
 };
+// The kinds of token, in the model's order, each with its chart colour; spent is split by them.
+const KINDS = [
+  { key: "input", label: "Input", color: "var(--chart-1)" },
+  { key: "cacheWrite", label: "Cache write", color: "var(--chart-7)" },
+  { key: "cacheRead", label: "Cache read", color: "var(--chart-6)" },
+  { key: "output", label: "Output", color: "var(--chart-5)" },
+];
+// Why a finished run has no split, or a total that is not its own: the model's note.
+const RUN_NOTES = {
+  "no-total": ["attention", "no total: charged at its cap"],
+  "no-release": ["attention", "no release: charged at its cap"],
+  "no-agent": [null, "no agent ran"],
+  "no-split": [null, "no split"],
+  "unreliable": ["attention", "unreliable: the kinds do not add up"],
+};
+const PAID_BY = { "api-key": "API key", "subscription": "subscription" };
+// One engine's run ledger: the day's finished runs (newest first), the Stages still running with
+// what each holds, then foot rows. The foot rows are the model's numbers; nothing is added here.
+const ledger = (e) => {
+  const blank = (n) => Array.from({ length: n }, () => "");
+  const finished = e.runs.map((r) => {
+    const note = RUN_NOTES[r.note];
+    const status = r.note === "no-total" ? pill("attention", "no total") : r.note === "no-release" ? pill("attention", "no release")
+      : pill(r.status === "done" ? "success" : "danger", r.status);
+    return { cells: [
+      status,
+      r.endedAt ? h("time", { datetime: r.endedAt, title: short(r.endedAt) + " UTC" }, clock(new Date(r.endedAt))) : muted("\\u2014"),
+      task(r.issue, r.title),
+      r.stage,
+      r.model ? h("span", { class: "ak-mono", title: r.model }, r.model) : note ? (note[0] ? pill(note[0], note[1]) : muted(note[1])) : muted("\\u2014"),
+      r.credential ? PAID_BY[r.credential] ?? r.credential : muted("\\u2014"),
+      ...KINDS.map((k) => (r.split ? tokens(r.split[k.key]) : "")),
+      h("b", { title: r.note === "no-total" || r.note === "no-release" ? "charged at its Stage's cap" : null }, tokens(r.total)),
+    ] };
+  });
+  const running = e.running.map((r) => ({ cells: [
+    pill("accent", "running"), muted("now"), task(r.issue, r.title), r.stage, muted("no split until it ends"), "", ...blank(4),
+    h("span", { class: "ak-hatch", style: "padding:0 4px", title: "held while it runs" }, "held " + tokens(r.held)),
+  ] }));
+  const free = Math.max(e.cap - e.spent - e.reserved, 0);
+  const foot = (label, ...cells) => ({ cells: [h("b", null, label), ...blank(5), ...cells] });
+  const total = (n) => h("b", null, tokens(n));
+  const rows = [
+    ...finished, ...running,
+    foot("Spent", ...KINDS.map((k) => total(e.kinds[k.key])), total(e.spent)),
+    ...(e.noSplit ? [foot("No split: charged at cap", ...blank(4), total(e.noSplit))] : []),
+    foot("Held", ...blank(4), total(e.reserved)),
+    { severe: e.spent >= e.cap, cells: [h("b", null, "Free"), ...blank(5), ...blank(4), h("b", null, tokens(free) + " of " + tokens(e.cap))] },
+  ];
+  return table(["Status", "Ended", { label: "Task", cls: "title" }, "Stage", "Model", "Paid by", ...KINDS.map((k) => ({ label: k.label, num: true })), { label: "Total", num: true }], rows, { min: 1080 });
+};
 const budget = (data, repo) => {
   const title = h("h2", { class: "ak-section-title" }, "Today against the Daily cap ", h("small", null, "since 00:00 UTC"));
   if (data.status === "none") {
@@ -208,19 +259,23 @@ const budget = (data, repo) => {
         body(h("div", { class: "ak-note ak-role-danger" }, mark("danger"), h("span", null, h("b", null, "No new Claim. "), e.answer.reason + "."))));
     }
     const free = Math.max(e.cap - e.spent - e.reserved, 0);
-    const width = (n) => Math.min(Math.max(n / e.cap, 0), 1) * 100 + "%";
-    const swatch = (style, cls) => h("i", { class: "ak-swatch" + (cls ? " " + cls : ""), style });
+    // Past the cap the bar scales down, so the kinds still fit the track.
+    const scale = e.spent > e.cap ? e.cap / e.spent : 1;
+    const width = (n) => Math.max(n / e.cap, 0) * 100 * scale + "%";
+    const swatch = (fill, cls) => h("i", { class: "ak-swatch" + (cls ? " " + cls : ""), style: "--fill:" + fill });
+    const segs = KINDS.map((k) => h("span", { class: "ak-meter__fill", style: "width:" + width(e.kinds[k.key]) + ";--fill:" + k.color, title: k.label + " " + tokens(e.kinds[k.key]) }));
+    if (e.noSplit) segs.push(h("span", { class: "ak-meter__fill", style: "width:" + width(e.noSplit) + ";--fill:var(--cause-quiet)", title: "no split " + tokens(e.noSplit) }));
+    const heldWidth = Math.min(e.reserved, Math.max(e.cap - e.spent, 0)) / e.cap * 100 + "%";
     const meter = h("div", { class: "ak-meter" },
       h("div", { class: "ak-meter__top" },
-        h("span", { class: "ak-num" }, h("b", null, tokens(e.spent)), " spent \\u00b7 ", h("b", null, tokens(e.reserved)), " reserved \\u00b7 " + tokens(free) + " free"),
+        h("span", { class: "ak-num" }, h("b", null, tokens(e.spent)), " spent \\u00b7 ", h("b", null, tokens(e.reserved)), " held \\u00b7 " + tokens(free) + " free"),
         h("span", { class: "ak-num ak-muted" }, "cap " + tokens(e.cap))),
-      h("div", { class: "ak-meter__track", role: "img", "aria-label": tokens(e.spent) + " spent and " + tokens(e.reserved) + " reserved of " + tokens(e.cap) },
-        h("span", { class: "ak-meter__fill", style: "width:" + width(e.spent) + (e.spent >= e.cap ? ";--fill:var(--color-severe-fg)" : "") }),
-        h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + width(e.reserved) })),
+      h("div", { class: "ak-meter__track", role: "img", "aria-label": tokens(e.spent) + " spent and " + tokens(e.reserved) + " held of " + tokens(e.cap) },
+        segs, h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + heldWidth })),
       h("div", { class: "ak-meter__legend" },
-        h("span", null, swatch("--fill:var(--color-accent-fg)"), " spent"),
-        h("span", null, swatch("--fill:var(--color-accent-fg)", "ak-hatch"), " reserved"),
-        h("span", null, swatch("--fill:var(--color-bg-subtle);box-shadow:inset 0 0 0 1px var(--color-border-strong)"), " free")));
+        KINDS.map((k) => h("span", null, swatch(k.color), " " + k.label + " ", h("b", { class: "ak-num" }, tokens(e.kinds[k.key])))),
+        e.noSplit ? h("span", null, swatch("var(--cause-quiet)"), " no split ", h("b", { class: "ak-num" }, tokens(e.noSplit))) : null,
+        h("span", null, swatch("var(--color-accent-fg)", "ak-hatch"), " held ", h("b", { class: "ak-num" }, tokens(e.reserved)))));
     const stages = e.answer.stages;
     const fits = h("div", { class: "ak-fits", "aria-label": answerText(e.answer) }, stages.map((s) => h("span", null, muted(s.stage),
       s.own == null ? unknown("this Stage's cap is unreadable") : s.fits ? pill("success", "fits", tokens(s.own) + " needed") : pill("attention", "does not fit", s.reason))));
@@ -228,12 +283,9 @@ const budget = (data, repo) => {
     return panel("budget-" + e.engine, wide, e.engine + " engine", meta,
       e.answer.canStart ? pill(waits.length ? "attention" : "success", waits.length ? "some wait" : "can start") : pill("danger", "none start"),
       body(meter, fits,
-        waits.length ? h("div", { class: "ak-waits" }, waits.map((s) => h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, s.stage + " waits. "), s.reason)))) : null,
-        h("div", { class: "ak-panel__sub" }, "Reservations ", h("span", { class: "ak-badge" }, e.reservations.length)),
-        e.reservations.length
-          ? h("div", { class: "ak-flush" }, table([{ label: "Task", cls: "title" }, "Stage", { label: "Held", num: true }],
-            e.reservations.map((r) => ({ cells: [task(r.issue, r.title), r.stage, tokens(r.tokens)] }))))
-          : empty("No Stage is running, so nothing is reserved.")));
+        waits.length ? h("div", { class: "ak-waits" }, waits.map((s) => h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, s.stage + " waits. "), s.reason)))) : null),
+      h("div", { class: "ak-panel__sub" }, "Today's runs ", h("span", { class: "ak-badge" }, e.runs.length + e.running.length)),
+      h("div", { class: "ak-panel__body ak-panel__body--flush" }, ledger(e)));
   })];
 };
 

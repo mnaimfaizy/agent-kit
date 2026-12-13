@@ -950,3 +950,48 @@ test("the usage line of a release is read from the engine's unedited comment alo
   assert.equal(both.tokens, "unknown");
   assert.equal(both.usage, null, "a split never outlives its total");
 });
+
+test("a release keeps when it ended and what it ended as, from the comment whose total won", () => {
+  const first = release("a", "build", 10, { createdAt: "2026-12-02T06:00:00Z" });
+  const later = release("a", "build", 20, {
+    createdAt: "2026-12-02T08:00:00Z",
+    body: release("a", "build", 20).body.replace("outcome=done", "outcome=failed"),
+  });
+  const one = todaysReleases({ comments: [first], isEngine, nowMs: NOW }).get("build:a");
+  assert.deepEqual([one.endedAt, one.outcome], ["2026-12-02T06:00:00Z", "done"]);
+  const both = todaysReleases({ comments: [first, later], isEngine, nowMs: NOW }).get("build:a");
+  assert.deepEqual(
+    [both.tokens, both.endedAt, both.outcome],
+    [20, "2026-12-02T08:00:00Z", "failed"],
+  );
+});
+
+test("budgetOf() lists the day's finished runs, each charged as spent counts it", () => {
+  const read = {
+    issues: [],
+    spend: {
+      comments: [
+        { ...release("a", "plan", 100), issue: 1 },
+        { ...release("b", "build", "unknown"), issue: 2 },
+        { ...release("c", "qa", 0), issue: 3 },
+        { ...release("d", "review", 7, { editor: "mallory" }), issue: 4 },
+      ],
+    },
+  };
+  const budget = budgetOf({
+    read,
+    config: { budget: { notify: [], daily_tokens: 50_000_000 } },
+    engine: { name: "workflow", identity: BOT },
+    now: NOW,
+  });
+  const by = Object.fromEntries(budget.finished.map((r) => [r.issue, r]));
+  assert.deepEqual([by[1].charged, by[1].tokens], [100, 100]);
+  assert.deepEqual([by[2].charged, by[2].tokens], [8_000_000, "unknown"]);
+  assert.equal(by[3].charged, 0, "a QA run spends nothing");
+  assert.deepEqual([by[4].tokens, by[4].usage], ["unknown", null]);
+  assert.equal(
+    budget.finished.reduce((sum, r) => sum + r.charged, 0),
+    budget.spent,
+    "the runs add up to spent",
+  );
+});

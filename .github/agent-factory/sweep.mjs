@@ -7540,10 +7540,11 @@ function budgetStageCap({ limits, stage, size }) {
 
 /**
  * The release comments posted today by the engine, one per Stage run (its
- * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage }>`.
+ * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage, endedAt, outcome }>`.
  * `usage` is the comment's Token split from `parseReleaseUsage` (the split, model,
  * credential kind and a `reliable` flag), or null for a comment with no usage line
- * and for an edited one. `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
+ * and for an edited one. `endedAt` is the comment's `createdAt` and `outcome` the release's, both of
+ * the comment whose total won (the Factory dashboard's run ledger shows them). `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
  * or edited after it was written (an edit is anything that moved the comment's
  * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for
  * the same run keeps the worse total.
@@ -7580,6 +7581,8 @@ function todaysReleases({ comments, isEngine, nowMs }) {
       issue: comment.issue ?? before?.issue,
       tokens: worse,
       usage: worse === "unknown" ? null : ours ? usage : before.usage,
+      endedAt: ours ? comment.createdAt : before.endedAt,
+      outcome: ours ? release.outcome : before.outcome,
     });
   }
   return out;
@@ -11157,6 +11160,22 @@ function admissionOf(budget, stage, { issue, keepHeld = false } = {}) {
 }
 
 /**
+ * One finished Stage run of the day, as `budgetOf()` counts it: `charged` is what it adds to `spent`
+ * (its total, or its Stage's full cap where the total is unknown, edited or was never released), so
+ * the `charged` of every run adds up to `spent`. `usage` is the unedited release's Token split or null.
+ *
+ * @typedef {object} FinishedRun
+ * @property {number} issue
+ * @property {string} stage
+ * @property {string | null} claim the Claim nonce; null for a run that left no release comment
+ * @property {string | null} endedAt when its release comment was posted; null with no release
+ * @property {string | null} outcome what the release says it ended as; null with no release
+ * @property {number | "unknown"} tokens the release's total; "unknown" for a missing, malformed or edited one, and for no release
+ * @property {number} charged
+ * @property {{ split: { input: number, cacheWrite: number, cacheRead: number, output: number }, model: string, credential: string, reliable: boolean } | null} usage
+ */
+
+/**
  * The Daily cap's reservation (ADR 0042), pure: what is spent today and what the Stages still
  * running hold, from one tracker read. The sweep calls it once and goes on reserving on its own
  * copy; a caller that only reads it (the Factory dashboard) gets the numbers before any new Claim.
@@ -11171,6 +11190,7 @@ function admissionOf(budget, stage, { issue, keepHeld = false } = {}) {
  * @property {number} reservedTotal what the Stages still running hold, the sum of `reservedBy`
  * @property {Map<number, number>} reservedBy tokens held, by issue number
  * @property {Map<number, Map<string, number>>} [heldBy] tokens held, by issue number and Stage (absent while `blocked`)
+ * @property {FinishedRun[]} [finished] the day's finished runs, one per release comment and one per run that left none (absent while `blocked`)
  * @property {(stage: string, issue: number) => number | null} [capFor] what a Stage of an issue would hold (absent when `blocked` before the Stage caps are read)
  *
  * @param {{ read: object, config?: object, engine: { name: string, identity: string, stages?: string[] }, now: Date | number | string }} input
@@ -11341,6 +11361,29 @@ function budgetOf({ read, config, engine, now }) {
     return state;
   }
   state.spent = tally.spent;
+  // The ledger rows are the releases and unreleased runs `tokensSpent()` just added up.
+  state.finished = [
+    ...[...releases.values()].map((r) => ({
+      issue: r.issue,
+      stage: r.stage,
+      claim: r.claim,
+      endedAt: r.endedAt,
+      outcome: r.outcome,
+      tokens: r.tokens,
+      charged: r.tokens === "unknown" ? spendCapFor(r.stage, r.issue) : r.tokens,
+      usage: r.usage,
+    })),
+    ...missing.map((m) => ({
+      issue: m.issue,
+      stage: m.stage,
+      claim: null,
+      endedAt: null,
+      outcome: null,
+      tokens: "unknown",
+      charged: spendCapFor(m.stage, m.issue),
+      usage: null,
+    })),
+  ];
   state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
   return state;
 }

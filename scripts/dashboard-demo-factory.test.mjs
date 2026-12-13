@@ -247,13 +247,79 @@ test("coverage: the Daily cap none, normal and blocked, from either source, and 
   );
   covers(["all", "some", "cannot start"], answers, "a new-Claim answer");
   assert.ok(
-    engines.some((e) => !e.blocked && e.reservations.length > 0),
-    "reservations",
+    engines.some((e) => !e.blocked && e.running.length > 0),
+    "a running Stage",
   );
   assert.ok(
-    engines.some((e) => !e.blocked && e.reservations.length === 0),
-    "no reservation",
+    engines.some((e) => !e.blocked && e.running.length === 0),
+    "no running Stage",
   );
+});
+
+const ledgerOf = (scenario) =>
+  repoOf(scenarios.find((f) => f.scenario === scenario)).panels.budget.engines;
+
+test("the busy and cap-reached days show each engine's run ledger, and its foot adds up", () => {
+  for (const scenario of ["busy", "cap-reached"]) {
+    for (const e of ledgerOf(scenario).filter((x) => !x.blocked)) {
+      assert.ok(e.runs.length > 0, `${scenario} ${e.engine}: finished runs`);
+      assert.equal(
+        e.runs.reduce((sum, r) => sum + r.total, 0),
+        e.spent,
+        `${scenario} ${e.engine}: the runs add up to spent`,
+      );
+      assert.equal(
+        Object.values(e.kinds).reduce((sum, n) => sum + n, 0) + e.noSplit,
+        e.spent,
+        `${scenario} ${e.engine}: the kinds and no split add up to spent`,
+      );
+    }
+  }
+  const busy = ledgerOf("busy").flatMap((e) => e.runs);
+  assert.ok(
+    busy.some((r) => r.note === "no-total"),
+    "an unknown total",
+  );
+  assert.ok(
+    busy.some((r) => r.note === "no-agent"),
+    "a QA run",
+  );
+  assert.ok(
+    ledgerOf("busy").some((e) => e.running.length > 0),
+    "running Stages with what they hold",
+  );
+});
+
+test("a demo day whose releases carry usage lines shows the split, read by the real path", () => {
+  const busy = scenarios.find((f) => f.scenario === "busy");
+  const withUsage = structuredClone(busy);
+  for (const c of withUsage.tracker.readReleases) {
+    if (c.issue !== 91) continue;
+    c.body = c.body.replace(
+      "\n",
+      "\n<!-- factory:usage v=1 input=200000 cache_write=600000 cache_read=5000000 output=400000 model=claude-sonnet-5-5 credential=subscription -->\n",
+    );
+  }
+  const { model } = renderFactoryScenario(withUsage);
+  const e = model.repos[busy.repo].panels.budget.engines.find((x) => x.engine === "workflow");
+  const run = e.runs.find((r) => r.issue === 91);
+  assert.deepEqual(run.split, {
+    input: 200_000,
+    cacheWrite: 600_000,
+    cacheRead: 5_000_000,
+    output: 400_000,
+  });
+  assert.deepEqual(
+    [run.model, run.credential, run.total],
+    ["claude-sonnet-5-5", "subscription", 6_200_000],
+  );
+  assert.equal(
+    Object.values(e.kinds).reduce((a, n) => a + n, 0),
+    6_200_000,
+  );
+  const plain = ledgerOf("busy").find((x) => x.engine === "workflow");
+  assert.equal(e.spent, plain.spent, "a usage line never changes what is spent");
+  assert.equal(Object.values(e.kinds).reduce((a, n) => a + n, 0) + e.noSplit, e.spent);
 });
 
 test("coverage: Analytics read, not read, and errored with and without an earlier read", () => {

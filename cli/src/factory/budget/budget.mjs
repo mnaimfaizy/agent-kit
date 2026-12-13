@@ -132,10 +132,11 @@ export function budgetStageCap({ limits, stage, size }) {
 
 /**
  * The release comments posted today by the engine, one per Stage run (its
- * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage }>`.
+ * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage, endedAt, outcome }>`.
  * `usage` is the comment's Token split from `parseReleaseUsage` (the split, model,
  * credential kind and a `reliable` flag), or null for a comment with no usage line
- * and for an edited one. `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
+ * and for an edited one. `endedAt` is the comment's `createdAt` and `outcome` the release's, both of
+ * the comment whose total won (the Factory dashboard's run ledger shows them). `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
  * or edited after it was written (an edit is anything that moved the comment's
  * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for
  * the same run keeps the worse total.
@@ -172,6 +173,8 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
       issue: comment.issue ?? before?.issue,
       tokens: worse,
       usage: worse === "unknown" ? null : ours ? usage : before.usage,
+      endedAt: ours ? comment.createdAt : before.endedAt,
+      outcome: ours ? release.outcome : before.outcome,
     });
   }
   return out;
