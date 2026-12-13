@@ -285,8 +285,8 @@ def _shell_word(value: str) -> str:
     return f'"{value}"' if not set(value) & set('"\\$`!') else shlex.quote(value)
 
 
-def trigger_labels(sources: Sources) -> str:
-    labels = sources.js["trigger-labels"]
+def _label_commands(labels: list[dict]) -> str:
+    """The `gh label create` lines for these labels, in a fenced block with the names aligned."""
     width = max((len(_shell_word(label["name"])) for label in labels), default=0)
     lines = [
         f"gh label create {_shell_word(label['name']).ljust(width)} --color {label['color']}"
@@ -294,6 +294,14 @@ def trigger_labels(sources: Sources) -> str:
         for label in labels
     ]
     return "\n".join(["```bash", *lines, "```"])
+
+
+def trigger_labels(sources: Sources) -> str:
+    return _label_commands(sources.js["trigger-labels"])
+
+
+def resolve_label(sources: Sources) -> str:
+    return _label_commands(sources.js["resolve-label"])
 
 
 # How the Limits table names each limit in cli/src/deep-scan/limits.mjs, and what enforces it.
@@ -558,6 +566,7 @@ def factory_refusing_reusables(sources: Sources) -> str:
 FACTS: dict[str, Callable[[Sources], str]] = {
     "review-response-protected-paths": review_response_protected_paths,
     "trigger-labels": trigger_labels,
+    "resolve-label": resolve_label,
     "stage-kill-switches": stage_kill_switches,
     "stage-harness-model-and-effort": stage_harness_model_and_effort,
     "deep-scan-limits": deep_scan_limits,
