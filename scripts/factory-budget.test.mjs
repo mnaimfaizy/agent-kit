@@ -939,4 +939,14 @@ test("the usage line of a release is read from the engine's unedited comment alo
     "written by anyone else",
   );
   assert.equal(read(release("a", "build", 26)).usage, null, "an older Caller's release has none");
+  const both = todaysReleases({
+    comments: [
+      release("a", "build", 26, { body: usageBody(26) }),
+      release("a", "build", 26, { body: usageBody(26), editor: "mallory" }),
+    ],
+    isEngine,
+    nowMs: NOW,
+  }).get("build:a");
+  assert.equal(both.tokens, "unknown");
+  assert.equal(both.usage, null, "a split never outlives its total");
 });
