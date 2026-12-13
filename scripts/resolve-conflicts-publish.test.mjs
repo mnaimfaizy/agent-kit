@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import {
   answersTo,
   brief,
+  editedAfterPosting,
   QUESTION_MARKER,
   SKILL_FILES,
 } from "../.github/agent-runtime/resolve-conflicts.mjs";
@@ -372,7 +373,7 @@ describe("the comment", () => {
 
 describe("answers", () => {
   const bot = "github-actions[bot]";
-  const said = (login, body) => ({ user: { login }, body });
+  const said = (login, body, times = {}) => ({ user: { login }, body, ...times });
   const asked = (n) => said(bot, `${QUESTION_MARKER}base=x from=y head=y -->\nquestion ${n}`);
   const writer = (login) => login.startsWith("maint");
 
@@ -430,6 +431,73 @@ describe("answers", () => {
       asked: { question: "Q", answers: [{ n: 1, login: "maint", text: "the base's" }] },
     });
     assert.match(withAnswers, /A1 \(maint\): the base's/);
+  });
+
+  it("ignores a reply edited after posting, keeping an earlier unedited answer", () => {
+    const found = answersTo(
+      [
+        asked(1),
+        said("maint", "A1: keep ours", {
+          created_at: "2026-12-13T10:00:00Z",
+          updated_at: "2026-12-13T10:00:00Z",
+        }),
+        said("maint", "A1: take theirs", {
+          created_at: "2026-12-13T10:01:00Z",
+          updated_at: "2026-12-13T10:02:00Z",
+        }),
+      ],
+      writer,
+    );
+    assert.deepEqual(found.answers, [{ n: 1, login: "maint", text: "keep ours" }]);
+  });
+
+  it("yields no answers and omits the answers section when the only reply was edited", () => {
+    const checked = [];
+    const askedResult = answersTo(
+      [
+        asked(1),
+        said("maint", "A1: edited", {
+          created_at: "2026-12-13T10:00:00Z",
+          updated_at: "2026-12-13T10:01:00Z",
+        }),
+      ],
+      (login) => {
+        checked.push(login);
+        return writer(login);
+      },
+    );
+    assert.deepEqual(askedResult.answers, []);
+    assert.deepEqual(checked, []);
+    const text = brief({
+      pr: 7,
+      headRef: "feature",
+      baseRef: "main",
+      baseSha: "b".repeat(40),
+      conflicts: ["a.js"],
+      asked: askedResult,
+    });
+    assert.doesNotMatch(text, /earlier question/);
+  });
+
+  it("treats updated_at without created_at as edited and skips isWriter", () => {
+    assert.equal(editedAfterPosting({ updated_at: "2026-12-13T10:00:00Z" }), true);
+    assert.equal(
+      editedAfterPosting({
+        created_at: "2026-12-13T10:00:00Z",
+        updated_at: "2026-12-13T10:00:00Z",
+      }),
+      false,
+    );
+    const checked = [];
+    const found = answersTo(
+      [asked(1), said("maint", "A1: missing created_at", { updated_at: "2026-12-13T10:00:00Z" })],
+      (login) => {
+        checked.push(login);
+        return writer(login);
+      },
+    );
+    assert.deepEqual(found.answers, []);
+    assert.deepEqual(checked, []);
   });
 });
 

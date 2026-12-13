@@ -49,12 +49,19 @@ export function mergeOf(cwd, head, base) {
   return { tree, conflicts };
 }
 
+/** REST comments omit the editor, so any post-creation edit could be a non-writer's; fail closed without `created_at`. */
+export function editedAfterPosting(comment) {
+  if (!comment?.updated_at) return false;
+  if (!comment.created_at) return true;
+  return comment.updated_at !== comment.created_at;
+}
+
 /**
  * The question the kit's latest result asked on the pull request, and the
  * `A<n>:` lines people with write access posted after it. A later result of any
  * kind ends the question. A later answer to the same number wins. Nothing from
  * anyone else is taken.
- * @param {Array<{ user: { login: string }, body: string }>} comments  oldest first
+ * @param {Array<{ user: { login: string }, body: string, created_at?: string, updated_at?: string }>} comments  oldest first
  * @param {(login: string) => boolean} isWriter
  * @returns {{ question: string, answers: Array<{ n: number, login: string, text: string }> } | null}
  */
@@ -65,9 +72,11 @@ export function answersTo(comments, isWriter) {
   if (at === -1 || !comments[at].body.startsWith(QUESTION_MARKER)) return null;
   const writers = new Map();
   const answers = new Map();
-  for (const { user, body } of comments.slice(at + 1)) {
+  for (const comment of comments.slice(at + 1)) {
+    const { user, body } = comment;
     const login = user?.login;
     if (!login || login.endsWith("[bot]")) continue;
+    if (editedAfterPosting(comment)) continue;
     const found = [...(body ?? "").replace(/\r\n/g, "\n").matchAll(ANSWER)];
     if (!found.length) continue;
     if (!writers.has(login)) writers.set(login, isWriter(login));
