@@ -57,10 +57,10 @@ import {
   splitTooDeepRequest,
 } from "./split.mjs";
 import {
+  answerReading,
   latestDecisionRequest,
   nameAnswers,
   parseAnswers,
-  pickedOption,
   readAnswers,
 } from "../decision/answers.mjs";
 import {
@@ -414,7 +414,7 @@ function taskSizeFor(issue, isEngine) {
     }
     for (const [n, answer] of parseAnswers(comment.body)) {
       const options = questions.find((q) => q.n === n)?.options ?? [];
-      answers.push({ n, answer, reading: pickedOption(answer, options) });
+      answers.push({ n, ...answerReading(answer, options) });
     }
   }
   const sized = taskSizeOf({ header: checked.header, answers });

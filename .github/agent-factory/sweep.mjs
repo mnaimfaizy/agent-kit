@@ -588,6 +588,13 @@ const isAffirmative = (answer) => AFFIRMATIVE.test(String(answer ?? "").trim());
 const pickedOption = (answer, options) =>
   options[Number(OPTION_NUMBER.exec(answer)?.[1]) - 1] ?? answer;
 
+/** An answer as every reader reads it: control characters out, trimmed and cut (`untrustedText`),
+ * with `reading` the option a bare number picks. The one place that says so. */
+const answerReading = (answer, options = []) => ({
+  answer: untrustedText(answer, ANSWER_CAP),
+  reading: untrustedText(pickedOption(answer, options), ANSWER_CAP),
+});
+
 /**
  * Where the latest request stands.
  *  - `none`      there is no request
@@ -618,8 +625,7 @@ function readAnswers(comments, { isEngine, writers }) {
   const answers = request.questions.map((q) => ({
     n: q.n,
     question: q.question,
-    answer: untrustedText(given.get(q.n), ANSWER_CAP),
-    reading: untrustedText(pickedOption(given.get(q.n), q.options), ANSWER_CAP),
+    ...answerReading(given.get(q.n), q.options),
   }));
   return {
     status: "answered",
@@ -10957,7 +10963,7 @@ function taskSizeFor(issue, isEngine) {
     }
     for (const [n, answer] of parseAnswers(comment.body)) {
       const options = questions.find((q) => q.n === n)?.options ?? [];
-      answers.push({ n, answer, reading: pickedOption(answer, options) });
+      answers.push({ n, ...answerReading(answer, options) });
     }
   }
   const sized = taskSizeOf({ header: checked.header, answers });
