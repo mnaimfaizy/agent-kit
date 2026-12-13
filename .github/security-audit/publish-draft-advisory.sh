@@ -155,6 +155,8 @@ if [ "$RUN_STATUS" = "empty-report" ]; then
 fi
 
 # Safe metadata only (no finding bodies) — helps debug false cleans in Actions logs.
+# The reusable drops this output on a pr audit and in the Factory; a full audit
+# and a local run still print it.
 echo "Report path: $REPORT"
 echo "Report bytes: $(wc -c < "$REPORT" | tr -d '[:space:]')"
 # The report is written by the agent and this log is world-readable, so no line

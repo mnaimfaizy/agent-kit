@@ -427,9 +427,15 @@ def test_the_status_comment_names_the_stage_the_harness_and_the_run(tmp_path: Pa
 
 def test_the_status_comment_is_edited_to_a_kit_written_outcome(tmp_path: Path) -> None:
     for env, outcome in (
-        ({"PUBLISHED": "success", "COUNT": "2"}, "completed with 2 Medium+ finding(s)."),
-        ({"PUBLISHED": "success", "COUNT": AGENT_TEXT}, "completed. Full details"),
-        ({"PUBLISHED": "success", "COUNT": "0", "FORMAT_MISMATCH": "true"}, "could not be counted"),
+        (
+            {"PUBLISHED": "success", "RESULT": "clean"},
+            "completed: passed. Any findings are in the private draft advisory.",
+        ),
+        ({"PUBLISHED": "success", "RESULT": "fixed"}, "completed: a fix is pushed to this pull request;"),
+        ({"PUBLISHED": "success", "RESULT": "suggest"}, "completed: a fix is posted as review suggestions"),
+        ({"PUBLISHED": "success", "RESULT": "held"}, "completed: held for a maintainer."),
+        ({"PUBLISHED": "success", "RESULT": AGENT_TEXT}, "completed: held for a maintainer."),
+        ({"PUBLISHED": "success"}, "completed: held for a maintainer."),
         ({"PUBLISHED": "failure"}, "failed: the report could not be filed."),
         ({"PUBLISHED": "skipped", "STAGE_CODE": "3"}, "stopped at a limit"),
         ({"PUBLISHED": "", "STAGE_CODE": ""}, "failed: no report was filed."),
@@ -439,6 +445,19 @@ def test_the_status_comment_is_edited_to_a_kit_written_outcome(tmp_path: Path) -
         assert "repos/owner/repo/issues/comments/4242" in sent and "PATCH" in sent, env
         assert outcome in body_of(sent), (env, body_of(sent))
         assert AGENT_TEXT not in body_of(sent), env
+
+
+def test_the_status_comment_never_carries_a_count_or_a_severity(tmp_path: Path) -> None:
+    # Whatever the result, and even with a stray COUNT in the env.
+    for result_word in ("clean", "fixed", "suggest", "held", AGENT_TEXT, ""):
+        result, sent, _ = status(tmp_path, "finish", "4242", PUBLISHED="success", RESULT=result_word, COUNT="2")
+        assert result.returncode == 0, result.stderr
+        body = body_of(sent)
+        outside_the_link = body.replace("https://github.com/owner/repo/actions/runs/1", "")
+        assert not re.search(r"\d", outside_the_link), (result_word, body)
+        for leak in ("finding(s)", "Medium+"):
+            assert leak not in body, (result_word, body)
+        assert not re.search(r"critical|high|medium|low", body, re.IGNORECASE), (result_word, body)
 
 
 def test_a_comment_that_cannot_be_posted_never_fails_the_audit(tmp_path: Path) -> None:
