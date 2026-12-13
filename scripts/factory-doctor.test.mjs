@@ -189,11 +189,31 @@ describe("file checks (run in CI mode too)", () => {
       (c) => (c.qa = { app_paths: [""] }),
       (c) => (c.qa = {}),
       (c) => (c.qa = { app_paths: ["src/**"], app_path: ["x"] }),
+      (c) => (c.resolve = null),
+      (c) => (c.resolve = { setup_command: "npm ci" }),
+      (c) => (c.resolve = { setup_paths: ["/opt/cache"] }),
     ]) {
       const dir = makeConsumer(tmp, { files: { ".github/factory/config.json": config(edit) } });
       const r = await check("factory-config", { ci: true }, dir);
       assert.equal(r.status, "FAIL", String(edit));
     }
+  });
+
+  it("the config schema accepts the Orchestrate engine's resolve settings", async () => {
+    const dir = makeConsumer(tmp, {
+      files: {
+        ".github/factory/config.json": config((c) => {
+          c.resolve = {
+            test_command: "npm test",
+            setup_commands: "npm ci",
+            setup_registries: "registry.npmjs.org",
+            setup_paths: "/opt/cache",
+          };
+        }),
+      },
+    });
+    const r = await check("factory-config", { ci: true }, dir);
+    assert.equal(r.status, "PASS", r.text);
   });
 
   it("Callers pinned to different tags fail the pins check and leave factory-callers skipped", async () => {
