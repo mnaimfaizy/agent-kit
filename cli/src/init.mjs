@@ -864,13 +864,14 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
   }
   // Offered only where a Caller names it: an older tag's workflows take none.
   const appInCallers = (pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers);
+  const callerNames = `the ${[...(pipeline ? ["pipeline"] : []), ...(response ? ["Review response"] : [])].join(" and ")} ${pipeline && response ? "Callers" : "Caller"}`;
   if (resolve) {
     step(
       "Required for the resolve flow, your own GitHub App (a push made with the job token starts " +
         `no CI): create an App with ${appInCallers ? "Contents and Pull requests" : "Contents"}: ` +
         "read and write (https://github.com/settings/apps/new), install it on this repository, " +
         (appInCallers
-          ? "uncomment app_id and app_private_key in the pipeline and Review response Callers (the resolve Caller passes them already), "
+          ? `uncomment app_id and app_private_key in ${callerNames} (the resolve Caller passes them already), `
           : "") +
         "then set both (one without the other fails the run), as " +
         `${serverUrl}/${kitRepo}/blob/${tag}/docs/resolve-conflicts.md says:`,

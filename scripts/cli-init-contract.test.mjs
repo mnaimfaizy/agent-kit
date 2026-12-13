@@ -1121,40 +1121,48 @@ describe("init: the resolve flow", () => {
 });
 
 describe("init: the resolve App step beside other flows", () => {
-  const callers =
-    readRepo("examples/plan-implement-review-caller.yml") +
-    readRepo("examples/review-response-caller.yml") +
-    readRepo("examples/resolve-conflicts-caller.yml");
-  for (const other of ["pipeline", "review-response"]) {
-    it(`with ${other} asks for Pull requests access and the uncomment instruction`, () => {
-      const text = manualSteps({
-        flows: [other, "resolve"],
-        tag: TAG,
-        kitRepo: KIT,
-        serverUrl: "https://github.com",
-        callers,
-      }).join("\n");
-      assert.match(
-        text,
-        /Required for the resolve flow[^\n]*Contents and Pull requests: read and write/,
-      );
-      assert.match(
-        text,
-        /uncomment app_id and app_private_key in the pipeline and Review response Callers/,
-      );
-    });
-  }
-
-  it("with resolve alone asks for Contents only and no uncomment instruction", () => {
-    const text = manualSteps({
-      flows: ["resolve"],
+  const PIPELINE = readRepo("examples/plan-implement-review-caller.yml");
+  const RESPONSE = readRepo("examples/review-response-caller.yml");
+  const RESOLVE = readRepo("examples/resolve-conflicts-caller.yml");
+  const appStep = (flows, callers) =>
+    manualSteps({
+      flows,
       tag: TAG,
       kitRepo: KIT,
       serverUrl: "https://github.com",
       callers,
-    }).join("\n");
-    assert.match(text, /with Contents: read and write|App with Contents: read and write/);
-    assert.doesNotMatch(text, /Pull requests|uncomment app_id/);
+    })
+      .filter((l) => /^\d+\. Required for the resolve flow/.test(l))
+      .join("\n");
+
+  for (const [flows, callers, named] of [
+    [["pipeline", "resolve"], PIPELINE + RESOLVE, "the pipeline Caller"],
+    [["review-response", "resolve"], RESPONSE + RESOLVE, "the Review response Caller"],
+    [
+      ["pipeline", "review-response", "resolve"],
+      PIPELINE + RESPONSE + RESOLVE,
+      "the pipeline and Review response Callers",
+    ],
+  ]) {
+    it(`with ${flows.join(" and ")} asks for Pull requests access and to uncomment in ${named}`, () => {
+      const text = appStep(flows, callers);
+      assert.match(text, /Contents and Pull requests: read and write/);
+      assert.ok(
+        text.includes(`uncomment app_id and app_private_key in ${named} (the resolve Caller`),
+        text,
+      );
+    });
+  }
+
+  it("asks for Contents only, and no uncomment, with resolve alone or a tag whose Callers take no App", () => {
+    for (const [flows, callers] of [
+      [["resolve"], RESOLVE],
+      [["pipeline", "resolve"], "on: issues"],
+    ]) {
+      const text = appStep(flows, callers);
+      assert.match(text, /App with Contents: read and write/);
+      assert.doesNotMatch(text, /Pull requests|uncomment app_id/);
+    }
   });
 });
 
