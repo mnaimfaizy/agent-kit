@@ -47,11 +47,14 @@
 // with `statuses: write`, so the creator is the Workflow engine's identity.
 
 import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { posix, resolve } from "node:path";
 
+import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import { securityStageCheck } from "../checks/security.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
 import { newestBuildPull } from "../review/command.mjs";
+import { AUDIT_PROMPT, AUDIT_SKILL } from "./audit-paths.mjs";
+import { FINDINGS_LEDGER, THREAT_MODEL } from "./threat-pack-paths.mjs";
 import {
   fixNote,
   markAdvisoriesFixed,
@@ -63,10 +66,7 @@ import {
 
 /** The audit's verdict script, and what the audit adds to its power paths. */
 const FIX_VERDICT_SCRIPT = ".github/agent-runtime/security-fix.mjs";
-/** The Threat pack as the Factory's Caller names it (threat-pack.mjs holds the same). */
-const FIX_THREAT_MODEL = "security/threat-model.md";
-const FIX_LEDGER = "security/findings-ledger.md";
-const FIX_POWER_PATHS = [".agents/skills/security-audit", ".github/security-audit/prompt.md"];
+const FIX_POWER_PATHS = [posix.dirname(AUDIT_SKILL), AUDIT_PROMPT];
 /** One Introduced finding and nothing else, so the verdict turns on the patch alone. */
 const PATCH_ONLY_REPORT =
   "- **Finding count:** 1\n\n### F1 — patch check\n\n- **Introduced:** yes\n";
@@ -233,9 +233,9 @@ export function runSecurityFixCheck({
       "--head",
       c.option("sha"),
       "--ledger",
-      FIX_LEDGER,
+      FINDINGS_LEDGER,
       "--threat-model",
-      FIX_THREAT_MODEL,
+      THREAT_MODEL,
       ...FIX_POWER_PATHS.flatMap((path) => ["--power", path]),
     ],
     // No GITHUB_OUTPUT: the script then prints its word, which this step judges.
@@ -268,7 +268,7 @@ export function runSecurityFixPush({ gh, git, env, args, out, err, appendOutput 
     err("security-fix-push: --issue, --pr or --sha is not what it should be");
     return 2;
   }
-  if (!new RegExp(`^factory/${issue}/attempt-[0-9]+$`).test(branch)) {
+  if (!isAttemptBranch(branch, issue)) {
     err("security-fix-push: --branch is not a build Attempt's branch of this task");
     return 2;
   }

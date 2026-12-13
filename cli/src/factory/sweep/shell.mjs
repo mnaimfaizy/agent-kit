@@ -8,6 +8,7 @@
 // read back as the winner fails the same way, so the issue is never moved.
 
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
+import { attemptOfBranch } from "../build/attempt-branch.mjs";
 import { securityNotes } from "../checks/security.mjs";
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { conflictEvent, renderRunEvent } from "../records/event.mjs";
@@ -366,13 +367,10 @@ function attachPullComments(read, tracker, log) {
   if (typeof tracker.readComments !== "function") return;
   for (const issue of read.issues ?? []) {
     const labels = issue.labels ?? [];
-    const attemptOf = (p) =>
-      new RegExp(`^factory/${issue.number}/attempt-(\\d+)$`).exec(p.branch ?? "")?.[1];
-    const open = (issue.pulls ?? []).filter(
-      (p) => p.state === "OPEN" && attemptOf(p) !== undefined,
-    );
+    const attemptOf = (p) => attemptOfBranch(p.branch, issue.number);
+    const open = (issue.pulls ?? []).filter((p) => p.state === "OPEN" && attemptOf(p) !== null);
     if (open.length < 2) continue;
-    const newest = open.reduce((a, b) => (Number(attemptOf(b)) > Number(attemptOf(a)) ? b : a));
+    const newest = open.reduce((a, b) => (attemptOf(b) > attemptOf(a) ? b : a));
     // Only where the core can plan a close: a verified head in building, or review and checking.
     const planned =
       labels.includes("factory:reviewing") ||
