@@ -45,14 +45,14 @@ The description of a result is exactly one of three strings, or a fixed refusal 
 
 There is no count, severity or link in the text, and no input to it reaches the text: the function (`cli/src/factory/checks/security.mjs`) picks one of three constants. An audit that cannot run for a reason outside the refusal list below is held like one that found something, so the two cannot be told apart on the head: a hold is the safe side, and a person reads the advisory (or the failed run) to see which it was. A refused audit is the exception and writes `error`: a refusal before the Launcher starts, for a reason only a maintainer can fix (the harness's model credential missing, an advisories token that is missing or cannot write advisories, a Threat pack missing from the default branch, a harness not wired). The check then says so in a fixed description (`needs secret <name>`, `needs advisories token`, `needs threat pack`, `harness <name> not wired`), and the sweep [pauses the task](pause.md#a-stage-refused-before-it-starts) instead of retrying, with no Attempt. Its fixtures are `scripts/fixtures/factory/security/`.
 
-With `factory: true` the reusable also keeps findings out of everything else that is public:
+With `factory: true` the reusable also keeps public output free of status comments and returns a bare verdict:
 
-- It posts **no comment** with a count: the audit's status comment is off.
-- It prints **no report metadata** to the job log: not the finding count, the maximum severity, the final line the agent printed, nor the publisher script's own summary (its standard output goes to `/dev/null`; its outputs travel through `GITHUB_OUTPUT`).
+- It posts **no status comment**: the audit's status comment is off (outside the Factory, a `pr` audit posts one with a bare result and no count).
+- Like every audit ([Public-log rule](../security-audit.md#private-delivery-and-public-log-rule)), it prints **no report metadata** to the job log: not the finding count, the maximum severity, the F-heading count, the final line the agent printed, nor the publisher script's own summary (its standard output goes to `/dev/null`; its outputs travel through `GITHUB_OUTPUT`).
 - Its `result` output is a bare verdict. It is `clean` only when the agent completed, the report was filed as a private draft advisory, the report's header matched its headings, and no finding is `Introduced: yes` or `unsure`: findings that were exploitable before the pull request do not hold it. With a [Fix pass](../security-audit.md#the-fix-pass-on-a-pr-audit) patch it is `fixed` or `suggest`. Anything else, a report it could not read included, is `held`. Where the verdict's files are not on the trusted commit, `clean` needs a finding count of exactly `0`. The count itself is never an output.
 - An email notice, if the Consumer turns `notify_email` on, still goes by the audit's own rules, and the Caller leaves it off.
 
-Everything else about the audit is as it is without the Factory: the same instructions, the same sandbox and the same private delivery.
+Everything else about the audit is as it is without the Factory: the same instructions, the same sandbox, the same quiet job log, and the same private delivery.
 
 The Orchestrate engine gives the same verdict from the same script, read from the default branch, and acts on it the same way: with its own `AGENT_KIT_GITHUB_TOKEN`, it leaves the same note and then pushes the patch and marks the advisory, or posts the suggestions.
 

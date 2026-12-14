@@ -257,7 +257,7 @@ Each harness and Stage pair has a **Support Level**, and the run summary names i
 
 ## 9. First run
 
-**Security audit:** Actions → your audit Caller → **Run workflow** (mode `full`). On success, the log shows only validated metadata (counts, severity); the full report is in Security → Advisories as a draft.
+**Security audit:** Actions → your audit Caller → **Run workflow** (mode `full`). On success, the log prints no finding count or severity (the Collect step logs only the report's and transcript's byte sizes); the full report is in Security → Advisories as a draft.
 
 **Plan → implement → review:**
 

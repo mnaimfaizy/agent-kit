@@ -143,7 +143,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment, no report metadata in the job log). Every `pr` audit, with or without `factory`, also logs no report metadata and drops the publisher's stdout, and keeps a status comment with a bare result and no count; `factory` additionally turns the status comment off. The `result` output says only `clean`, `held`, `fixed` or `suggest`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it keeps its status comment (a `pr` audit) and, on a `full` audit, its report metadata in the log."
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment; no audit, with or without `factory`, logs report metadata or publisher stdout). The `result` output says only `clean`, `held`, `fixed` or `suggest`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a `pr` audit without it keeps its status comment, with a bare result and no count."
         required: false
         type: boolean
         default: false
@@ -230,9 +230,6 @@ jobs:
       refused: ${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}
     env:
       MODE: ${{ inputs.mode }}
-      # True where a count or a severity must not reach a public log: the
-      # Factory's Stage, and every pr audit.
-      QUIET_REPORT_METADATA: ${{ inputs.factory || inputs.mode == 'pr' }}
       THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
       FINDINGS_LEDGER_PATH: ${{ inputs.findings_ledger_path }}
       AUDIT_PROMPT_PATH: ${{ inputs.audit_prompt_path }}
@@ -1184,45 +1181,8 @@ jobs:
 
           echo "Report bytes: $(wc -c < "$REPORT" | tr -d '[:space:]')"
           echo "Session transcript bytes: $(wc -c < "$SESSION" | tr -d '[:space:]')"
-          # A pr audit, in the Factory or out, stops here: the metadata below
-          # names the count and the severity, and this log is world-readable
-          # next to a public pull request.
-          if [ "${QUIET_REPORT_METADATA:-}" = true ]; then exit 0; fi
-          # The report is written by the agent step and this log is world-readable,
-          # so no line of the report may reach stdout. Read one key at a time and
-          # emit its value only when the whole value matches a closed pattern.
-          # Duplicated in publish-draft-advisory.sh deliberately: the staged copies
-          # are runnable scripts, not a library, and this step must not source a
-          # helper out of the agent-writable workspace.
-          report_field() {
-            sed -n "s/^- [*][*]$1:[*][*][[:space:]]*//p" "$REPORT" | tail -n 1 | sed 's/[[:space:]]*$//'
-          }
-
-          log_report_field() {
-            local value
-            value="$(report_field "$1")"
-            if [ -z "$value" ]; then
-              echo "$1: (absent)"
-            elif printf '%s' "$value" | grep -qxiE "$2"; then
-              echo "$1: $value"
-            else
-              echo "$1: (unrecognized)"
-            fi
-          }
-
-          echo "Report metadata (validated):"
-          log_report_field "Mode" 'pr|full'
-          log_report_field "Date" '[0-9]{4}-[0-9]{2}-[0-9]{2}'
-          log_report_field "Max severity" 'none|medium|high|critical'
-          log_report_field "Finding count" '[0-9]{1,6}'
-          if grep -qE '^- [*][*]Scope:[*][*]' "$REPORT"; then
-            echo "Scope: present (free text, not logged)"
-          else
-            echo "Scope: (absent)"
-          fi
-
-          FCOUNT="$(grep -cE '^### F[0-9]+ [—-]' "$REPORT" || true)"
-          echo "F-heading count: $(printf '%s' "$FCOUNT" | tr -d '[:space:]')"
+          # No audit logs report metadata: this log is world-readable, and a
+          # count or a severity says what only the private draft advisory may say.
 
       # The verdict (ADR 0055): which findings the pull request introduced, and
       # whether the Fix pass's patch is one the kit may push. It reads the
@@ -1277,17 +1237,10 @@ jobs:
           # Staged before the scan from a trusted commit; never the workspace copy.
           SCRIPT="$STAGED_DIR/publish-draft-advisory.sh"
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
-          # A pr audit prints none of the script's report metadata (count,
-          # severity, advisory id): it reaches GITHUB_OUTPUT, not the log.
-          # stderr still flows, so a failed publish stays visible.
-          if [ "${QUIET_REPORT_METADATA:-}" = true ]; then
-            "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null
-          else
-            "$SCRIPT" \
-              "$REPORT_PATH" \
-              "$cli_log" \
-              "$session"
-          fi
+          # No audit logs the publisher's report metadata (count, severity,
+          # advisory id): it reaches GITHUB_OUTPUT, not the log. stderr still
+          # flows, so a failed publish stays visible.
+          "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null
 
       - name: Optional email notification
         if: ${{ success() && inputs.notify_email }}

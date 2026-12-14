@@ -8,7 +8,7 @@ Security finding bodies must never appear in:
 - uploaded artifacts
 - public issue or PR text
 
-A finding count and a maximum severity are held to the same rule on a `pr` audit, inside the Factory or out: they appear in neither its status comment nor its job logs, because they disclose that the pull request carries a vulnerability before a fix or an advisory exists. They go to the private draft advisory only. See [the Public-log rule](security-audit.md#private-delivery-and-public-log-rule) and [ADR 0059](adr/0059-a-pr-audits-public-output-carries-no-count-or-severity.md).
+A finding count, a maximum severity and an F-heading count are held to the same rule on every audit (`pr` or `full`, inside the Factory or out): they appear in neither the job logs (Collect logs only byte sizes, and the publisher's standard output is dropped) nor a `pr` audit's status comment, because they disclose that the pull request or shipped default branch carries a vulnerability before a fix or an advisory exists. They go to the private draft advisory only. See [the Public-log rule](security-audit.md#private-delivery-and-public-log-rule) and [ADR 0059](adr/0059-a-pr-audits-public-output-carries-no-count-or-severity.md).
 
 ## Private delivery
 

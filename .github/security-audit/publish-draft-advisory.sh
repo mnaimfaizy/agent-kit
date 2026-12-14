@@ -154,16 +154,13 @@ if [ "$RUN_STATUS" = "empty-report" ]; then
   exit 0
 fi
 
-# Safe metadata only (no finding bodies) — helps debug false cleans in Actions logs.
-# The reusable drops this output on a pr audit and in the Factory; a full audit
-# and a local run still print it.
+# Safe metadata only (no finding bodies) — the reusable drops stdout on every
+# audit so no count or severity reaches the public log; a manual run still sees it.
 echo "Report path: $REPORT"
 echo "Report bytes: $(wc -c < "$REPORT" | tr -d '[:space:]')"
-# The report is written by the agent and this log is world-readable, so no line
-# of the report may reach stdout. Read one key at a time and emit its value only
-# when the whole value matches a closed pattern. Duplicated in the workflow's
-# Collect transcript step deliberately — the staged copy is a runnable script,
-# not a library, and that step must not source a helper out of the workspace.
+# The report is written by the agent and stdout may be read when run by hand,
+# so no line of the report may reach stdout. Read one key at a time and emit its
+# value only when the whole value matches a closed pattern.
 report_field() {
   sed -n "s/^- [*][*]$1:[*][*][[:space:]]*//p" "$REPORT" | tail -n 1 | sed 's/[[:space:]]*$//'
 }
