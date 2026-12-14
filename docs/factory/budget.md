@@ -22,7 +22,7 @@ The reservation is pessimistic: a busy day stops starting work before the tokens
 
 ## The Token split
 
-The Daily cap counts one raw total per run, and nothing here changes that. Beside it, every Stage run that ran an agent records its **Token split** (ADR 0058): the tokens by kind (input, cache write, cache read, output), the model that answered and the credential kind (`api-key` or `subscription`, never the credential). The Launcher's usage file carries it (see [limits](limits.md#the-claims-release-comment)), and the trusted release step writes it on a second marker line of the release comment, `factory:usage v=1` ([markers](markers.md)), under the unchanged `factory:release v=1` line, so a maintainer reading the comment sees where the tokens went.
+The Daily cap counts one raw total per run. When the model proxy can attribute the entire total, the Launcher also records the run's **Token split** (ADR 0058). It gives the tokens by kind (input, cache write, cache read, output) for each answering model and the credential kind (`api-key` or `subscription`). The trusted release step reads the [Launcher's usage file](limits.md#the-claims-release-comment) and puts the [`factory:usage` marker](markers.md) on line 2, below the raw total in `factory:release v=1`.
 
 - **The kinds add up to the total.** The total is the figure the Daily cap counts. A split whose kinds do not add up to a release's `tokens` is read as unreliable and never replaces it.
 - **An OpenAI run has input and output only.** Its cached and reasoning tokens are parts of those.

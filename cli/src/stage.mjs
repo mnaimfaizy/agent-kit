@@ -1353,28 +1353,20 @@ const SPLIT_KEYS = Object.freeze({
   output: "output",
 });
 
-/**
- * The Token split the usage file carries beside the total: the kinds the
- * proxy counted, the first model an answer named and the credential kind (`api-key` or
- * `subscription`, never the credential). It is `{}`, leaving the file as it was, when the
- * proxy counted no answer's model, when a kind is not one a split names (Gemini counts a
- * total alone) or when the kinds do not add up to the total (an answer that reported no
- * usage was counted at its reservation, which is no kind).
- * @param {{ tokens: () => number, usage: () => { total: number, kinds: Record<string, number> }, models: () => string[] }} proxy
- * @param {string} credential
- */
 function tokenSplit(proxy, credential) {
-  const [model] = proxy.models();
-  if (model === undefined) return {};
-  const { total, kinds } = proxy.usage();
-  const split = {};
-  for (const [label, n] of Object.entries(kinds)) {
-    if (label === "reserved" && n === 0) continue;
-    if (!Object.hasOwn(SPLIT_KEYS, label)) return {};
-    split[SPLIT_KEYS[label]] = n;
+  const models = [];
+  let attributed = 0;
+  for (const { model, kinds } of proxy.usageByModel()) {
+    const split = {};
+    for (const [label, n] of Object.entries(kinds)) {
+      if (!Object.hasOwn(SPLIT_KEYS, label)) return {};
+      split[SPLIT_KEYS[label]] = n;
+      attributed += n;
+    }
+    models.push({ model, split });
   }
-  if (Object.values(split).reduce((sum, n) => sum + n, 0) !== total) return {};
-  return { split, model, credential };
+  if (models.length === 0 || attributed !== proxy.tokens()) return {};
+  return models.length === 1 ? { ...models[0], credential } : { models, credential };
 }
 
 /** The usage file's text: the total, the limit that stopped the run, and the Token split when it has one. */

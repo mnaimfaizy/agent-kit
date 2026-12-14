@@ -96,21 +96,23 @@ function entryOf(list, model) {
 }
 
 /**
- * What a run costs, from its Token split, the model that answered and how it was paid. Answers
+ * What a run costs, from the Token split of each model that answered and how it was paid. Answers
  * `{ kind: "estimate", usd, byKind }`, `{ kind: "not-billed" }` (a subscription), or
  * `{ kind: "no-price", why }`: never a guess.
- * @param {{ split: Record<string, number>, model: string | null, credential: string | null, list: object }} run
+ * @param {{ split?: Record<string, number>, model?: string | null, models?: { model: string, split: Record<string, number> }[], credential: string | null, list: object }} run
  */
-export function priceOf({ split, model, credential, list }) {
+export function priceOf({ split, model, models = [{ model, split }], credential, list }) {
   if (credential === "subscription") return { kind: "not-billed" };
   if (credential !== "api-key") return { kind: "no-price", why: "credential" };
-  const entry = model ? entryOf(list, model) : null;
-  if (!entry) return { kind: "no-price", why: "model" };
-  const byKind = {};
-  for (const kind of PRICE_KINDS) {
-    const tokens = split[kind] ?? 0;
-    if (tokens > 0 && typeof entry[kind] !== "number") return { kind: "no-price", why: "model" };
-    byKind[kind] = (tokens * (entry[kind] ?? 0)) / 1e6;
+  const byKind = Object.fromEntries(PRICE_KINDS.map((kind) => [kind, 0]));
+  for (const counts of models) {
+    const entry = counts.model ? entryOf(list, counts.model) : null;
+    if (!entry) return { kind: "no-price", why: "model" };
+    for (const kind of PRICE_KINDS) {
+      const tokens = counts.split[kind] ?? 0;
+      if (tokens > 0 && typeof entry[kind] !== "number") return { kind: "no-price", why: "model" };
+      byKind[kind] += (tokens * (entry[kind] ?? 0)) / 1e6;
+    }
   }
   return {
     kind: "estimate",

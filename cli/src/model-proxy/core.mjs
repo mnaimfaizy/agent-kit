@@ -151,7 +151,7 @@ const DROPPED = [
  *   given, is the only value accepted as the caller's key, in one of the
  *   profile's key headers or as a bearer value; the launcher always gives one.
  *   `name` is what the proxy calls itself in what it answers.
- * @returns {Promise<{ port: number, refused: string[], tokens: () => number, usage: () => { total: number, kinds: Record<string, number> }, models: () => string[], credentialRefused: () => boolean, summary: () => string, close: () => Promise<void> }>}
+ * @returns {Promise<{ port: number, refused: string[], tokens: () => number, usage: () => { total: number, kinds: Record<string, number> }, usageByModel: () => { model: string, kinds: Record<string, number> }[], models: () => string[], credentialRefused: () => boolean, summary: () => string, close: () => Promise<void> }>}
  *   `usage` is the counted total and its split, by each kind's label in the
  *   profile's order, then `reserved`, the reservations counted for answers that
  *   reported no usage. The kinds add up to the total, which is `tokens`.
@@ -213,14 +213,16 @@ export async function startProxy(
   let forwarded = 0;
   let tokens = 0;
   const kinds = new Map(profile.usageKinds.map(({ key }) => [key, 0]));
+  const modelKinds = new Map();
   let unreported = 0;
   // Count what an answer newly reports, and give back how much that was. A
   // value that is no positive whole number under a listed kind is not counted.
-  const countUsage = (delta) => {
+  const countUsage = (delta, answerKinds) => {
     let added = 0;
     for (const [key, sum] of kinds) {
       const n = tokenCount(delta?.[key]);
       kinds.set(key, sum + n);
+      answerKinds.set(key, (answerKinds.get(key) ?? 0) + n);
       added += n;
     }
     tokens += added;
@@ -231,10 +233,12 @@ export async function startProxy(
   let moreModels = false;
   // What an answer names is kept only as a plain, short id.
   const answeredBy = (model) => {
-    if (typeof model !== "string" || model.length > MAX_ENTRY || !MODEL_ID.test(model)) return;
-    if (models.includes(model)) return;
-    if (models.length < MAX_KEPT) models.push(model);
-    else moreModels = true;
+    if (typeof model !== "string" || model.length > MAX_ENTRY || !MODEL_ID.test(model)) return null;
+    if (!models.includes(model)) {
+      if (models.length < MAX_KEPT) models.push(model);
+      else moreModels = true;
+    }
+    return model;
   };
   let pastCap = 0;
   /** Answers the profile read as a refused credential, by neither 401 nor 403. */
@@ -369,6 +373,8 @@ export async function startProxy(
       let settled = false;
       /** The tokens the answer has reported, and whether it is a successful one. */
       let used = 0;
+      const answerKinds = new Map();
+      let answerModel;
       let succeeded = false;
       let answered = false;
       let stop = () => {};
@@ -383,6 +389,11 @@ export async function startProxy(
         if (succeeded && used === 0) {
           unreported += reservation;
           tokens += reservation;
+        }
+        if (answerModel && used > 0) {
+          const counts = modelKinds.get(answerModel) ?? new Map();
+          for (const [key, n] of answerKinds) counts.set(key, (counts.get(key) ?? 0) + n);
+          modelKinds.set(answerModel, counts);
         }
       };
       const headers = requestHeaders(req.headers);
@@ -417,9 +428,12 @@ export async function startProxy(
             r,
             profile,
             (delta) => {
-              used += countUsage(delta);
+              used += countUsage(delta, answerKinds);
             },
-            answeredBy,
+            (model) => {
+              const named = answeredBy(model);
+              answerModel = answerModel === undefined || answerModel === named ? named : null;
+            },
             judge,
             settle,
           );
@@ -489,6 +503,13 @@ export async function startProxy(
         ["reserved", unreported],
       ]),
     }),
+    usageByModel: () =>
+      [...modelKinds].map(([model, counts]) => ({
+        model,
+        kinds: Object.fromEntries(
+          profile.usageKinds.map(({ key, label }) => [label, counts.get(key)]),
+        ),
+      })),
     models: () => [...models],
     // Every forwarded request answered, and each answer a refusal of the credential.
     credentialRefused: () =>

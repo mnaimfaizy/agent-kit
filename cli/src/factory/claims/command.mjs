@@ -172,9 +172,7 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
         usage: parsed,
       }),
       // The usage line needs the usage file's split; a refusal drops it below, QA never has one.
-      ...(parsed?.split
-        ? { usage: { split: parsed.split, model: parsed.model, credential: parsed.credential } }
-        : {}),
+      ...(parsed?.credential ? { usage: parsed } : {}),
     };
   }
   // The run's link: the runner's own environment, else the engine's run id. Never an input.
