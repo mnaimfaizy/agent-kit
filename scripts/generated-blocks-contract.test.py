@@ -38,6 +38,7 @@ LIMITS_SCRIPT = Path("cli/src/deep-scan/limits.mjs")
 RECIPE_SCRIPT = Path("cli/src/deep-scan/recipe.mjs")
 PROTECTED_BLOCK = "review-response-protected-paths"
 LABELS_BLOCK = "trigger-labels"
+RESOLVE_LABEL_BLOCK = "resolve-label"
 KILL_SWITCH_BLOCK = "stage-kill-switches"
 MODEL_BLOCK = "stage-harness-model-and-effort"
 LIMITS_BLOCK = "deep-scan-limits"
@@ -71,6 +72,7 @@ RESPONSE_CALLER = Path("examples/review-response-caller.yml")
 BLOCK_PAGES = {
     PROTECTED_BLOCK: ["docs/review-response.md", "CONTRIBUTING.md"],
     LABELS_BLOCK: ["docs/getting-started.md", "CONTRIBUTING.md"],
+    RESOLVE_LABEL_BLOCK: ["docs/getting-started.md", "CONTRIBUTING.md"],
     KILL_SWITCH_BLOCK: ["docs/getting-started.md"],
     MODEL_BLOCK: ["docs/getting-started.md"],
     LIMITS_BLOCK: ["docs/security-audit.md"],
@@ -284,6 +286,29 @@ def test_the_label_block_holds_inits_labels() -> None:
     assert '--description "Agent-kit: answer the review on this PR"' in labels, labels
 
 
+def test_a_changed_resolve_label_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(
+            root / INIT_SCRIPT,
+            '"Agent-kit: resolve merge conflicts on this PR",',
+            '"Agent-kit: fix the conflicts on this PR",',
+        )
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after the resolve label's description changed:\n{result.stdout}"
+    for page in BLOCK_PAGES[RESOLVE_LABEL_BLOCK]:
+        assert f"{page}: generated:{RESOLVE_LABEL_BLOCK} is stale" in result.stderr, result.stderr
+
+
+def test_the_resolve_label_block_holds_inits_label() -> None:
+    for page in BLOCK_PAGES[RESOLVE_LABEL_BLOCK]:
+        label = block(RESOLVE_LABEL_BLOCK, page)
+        assert 'gh label create "agent:resolve-conflicts" --color D93F0B' in label, label
+        assert '--description "Agent-kit: resolve merge conflicts on this PR"' in label, label
+
+
 def test_the_stage_blocks_hold_each_stages_variables() -> None:
     switches = block(KILL_SWITCH_BLOCK)
     assert "`AGENT_KIT_AGENT_FLOW_ENABLED` is `true` and `AGENT_KIT_IMPLEMENT_ENABLED` is not `false`" in switches, (
@@ -447,6 +472,8 @@ if __name__ == "__main__":
     test_changing_a_reusable_refused_output_makes_the_pause_block_stale()
     test_a_changed_init_label_without_regenerating_fails()
     test_the_label_block_holds_inits_labels()
+    test_a_changed_resolve_label_without_regenerating_fails()
+    test_the_resolve_label_block_holds_inits_label()
     test_the_stage_blocks_hold_each_stages_variables()
     test_a_changed_harness_default_model_without_regenerating_fails()
     test_workflows_that_disagree_on_the_default_model_fail_and_are_named()

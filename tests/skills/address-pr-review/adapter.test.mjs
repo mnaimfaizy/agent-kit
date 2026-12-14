@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -285,4 +285,21 @@ test("a flow list reports an empty item, and keeps a quoted comma inside its ite
 test("a JSON problem is on the line of its key, not of an earlier value that names it", () => {
   const text = '{\n  "working_dir": "worktree",\n  "worktree": "no"\n}';
   assert.match(printed(parseConfigJson(text))[0], /^line 3: `worktree`: expected true or false/);
+});
+
+test("adapter.mjs runs main when invoked through a symlinked skill directory", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "address-pr-review-adapter-link-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, "address-pr-review");
+  symlinkSync(SKILL, link, "junction");
+
+  const usage = spawnSync(process.execPath, [join(link, "adapter.mjs")], { encoding: "utf8" });
+  assert.equal(usage.status, 2);
+  assert.match(usage.stderr, /^usage: adapter\.mjs check/);
+
+  const ok = spawnSync(process.execPath, [join(link, "adapter.mjs"), "check", "--repo", dir], {
+    encoding: "utf8",
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout), { path: null, config: DEFAULTS });
 });

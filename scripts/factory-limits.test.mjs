@@ -335,6 +335,11 @@ test("a size raise needs a write user's answer to a request that follows the pla
   assert.equal(sizeOf([request, answer("maint")], ["maint"]), "size=m");
   assert.equal(sizeOf([request, answer("maint", "A1: 1")], ["maint"]), "size=m", "by number");
   assert.equal(sizeOf([request, answer("maint", "A1: 2")], ["maint"]), "size=s", "the other one");
+  assert.equal(
+    sizeOf([request, answer("maint", "A1: size:\x07m")], ["maint"]),
+    "size=m",
+    "a control character is stripped",
+  );
   assert.equal(sizeOf([request, answer("stranger")], ["maint"]), "size=s", "no write access");
   assert.equal(sizeOf([request, answer("maint", "A1: please")], ["maint"]), "size=s");
   assert.equal(sizeOf([request], ["maint"]), "size=s", "unanswered");

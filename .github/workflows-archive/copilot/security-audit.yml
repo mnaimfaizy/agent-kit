@@ -81,7 +81,7 @@ jobs:
         shell: bash
         run: ./.github/security-audit/publish-draft-advisory.sh ".tmp/security-audit-report.md" "$GITHUB_REPOSITORY"
 
-      - name: PR comment counts-only
+      - name: PR comment (finding count only, no finding bodies)
         if: >-
           steps.gate.outputs.proceed == 'true' &&
           github.event_name == 'pull_request'
