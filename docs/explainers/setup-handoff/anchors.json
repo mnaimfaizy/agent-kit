@@ -1,10 +1,10 @@
 {
-  "note": "Expected content at each cited line; verified against the tree at main 5693d654 on 2026-12-09.",
+  "note": "Expected content at each cited line. The implement-publish.mjs:1-5 anchor was checked against f3717eae on 2026-12-14.",
   "anchors": {
-    ".github/agent-runtime/implement-publish.mjs:1-24": {
+    ".github/agent-runtime/implement-publish.mjs:1-5": {
       "file": ".github/agent-runtime/implement-publish.mjs",
-      "start": "// The trusted publish of the implement Stage on the Launcher (ADR 0026), run",
-      "end": "// their text reaches a shell or the log."
+      "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
+      "end": "// See ADR 0026."
     },
     ".github/workflows/agent-implement-reusable.yml:1063-1072": {
       "file": ".github/workflows/agent-implement-reusable.yml",

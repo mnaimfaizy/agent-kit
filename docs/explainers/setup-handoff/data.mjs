@@ -850,7 +850,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
             `${WFI}:927-952`,
             `${WFI}:1063-1072`,
             `${WFI}:1208-1217`,
-            `${PUB}:1-24`,
+            `${PUB}:1-5`,
           ],
           detail: {
             shape:
@@ -912,7 +912,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Publish, verify, draft PR",
       shape:
         "publish   validates the result and the bundle as data, then pushes the branch\nverify    runs setup_commands and verify_commands on the branch, no write credential\ndraft-pr  opens the draft pull request\nno agent runs in any of these jobs",
-      refs: [`${WFI}:3-9`, `${WFI}:927-952`, `${WFI}:1063-1072`, `${WFI}:1208-1217`, `${PUB}:1-24`],
+      refs: [`${WFI}:3-9`, `${WFI}:927-952`, `${WFI}:1063-1072`, `${WFI}:1208-1217`, `${PUB}:1-5`],
     },
     "launcher:inputs": {
       title: "What the launch job hands the Launcher",
