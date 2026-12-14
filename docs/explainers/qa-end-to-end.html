@@ -1101,7 +1101,7 @@ local-file                                  → a surface whose driver opens fil
 
 node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → must exit 0</pre>
                 <p>It is the same check manual-qa runs before it accepts a plan.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:185</code>, <code>skills/qa-plan/adapter.mjs:1695</code>, <code>skills/qa-plan/adapter.mjs:1784</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:185</code>, <code>skills/qa-plan/adapter.mjs:1602</code>, <code>skills/qa-plan/adapter.mjs:1685</code></p>
               </div>
             </li>
           </ol>
@@ -1120,7 +1120,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
   tracker-issue  one issue per subject; the pull request gets a &lt;!-- qa-plan-link --&gt; comment
   pr-comment     one comment on the pull request, its first line the marker</pre>
                 <p>The example takes one of the two that reach the pull request.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code>, <code>skills/qa-plan/adapter.mjs:92-94</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code>, <code>skills/qa-plan/adapter.mjs:37-39</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-2">
@@ -1171,7 +1171,7 @@ Surface:, Observes:          format=2 or later
 Capture:, Expected before:   format=3 or later
 Story:                       format=4 or later</pre>
 
-                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1695</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1602</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="take-3">
@@ -1179,7 +1179,7 @@ Story:                       format=4 or later</pre>
               <div class="detail">
                 <pre>line &lt;n&gt;: looks like &lt;kind&gt;; &lt;the no-credentials rule&gt;</pre>
 
-                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1862</code>, <code>skills/manual-qa/SKILL.md:75</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1763</code>, <code>skills/manual-qa/SKILL.md:75</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="take-4">
@@ -1229,7 +1229,7 @@ a driver that opens file://      local-file</pre>
                 <pre>PLAYWRIGHT_PACKAGES = [&quot;playwright&quot;, &quot;@playwright/test&quot;, &quot;playwright-core&quot;]
 loaded from the repository under test's own node_modules; never installed</pre>
 
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:128</code>, <code>skills/manual-qa/adapter.mjs:1035</code>, <code>skills/manual-qa/adapter.mjs:1045</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:128</code>, <code>skills/manual-qa/adapter.mjs:951</code>, <code>skills/manual-qa/adapter.mjs:961</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="drivers-4">
@@ -1272,7 +1272,7 @@ no driver here observes &lt;value&gt; and &lt;value&gt; together</pre>
               <div class="detail">
                 <pre>QA_A_EMAIL=… QA_A_PASSWORD=… node &quot;&lt;skill&gt;/http.mjs&quot; run s1-http.json --base &lt;address&gt; --log s1-http.log</pre>
                 <p>Sign-in values come only from QA_* variables of that one command, named in the sequence as {{env:QA_NAME}}.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/http.mjs:14</code>, <code>skills/manual-qa/http.mjs:22-25</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/http.mjs:820</code>, <code>skills/manual-qa/http.mjs:913-925</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-2">
@@ -1282,7 +1282,7 @@ no driver here observes &lt;value&gt; and &lt;value&gt; together</pre>
 each header the sequence names (Set-Cookie always), response body
 redacted: sign-in values, cookie values, secret copied fields, tokens</pre>
 
-                <p class="refs">Refs: <code>skills/manual-qa/http.mjs:22-25</code>, <code>skills/manual-qa/SKILL.md:265</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/http.mjs:913-925</code>, <code>skills/manual-qa/SKILL.md:265</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-3">
@@ -1374,7 +1374,7 @@ exit 1 with refused: a field holds a sign-in value, a secret or token-shaped tex
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> Session A signs in as the role user. The still at that step withholds the password. What does the MP4 show? Choices: The sign-in, with the password field as dots · Nothing: the Scene opens after sign-in · A blurred sign-in.
-              <div class="detail"><p>Answer: The sign-in, with the password field as dots. A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.</p><p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:202</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p></div>
+              <div class="detail"><p>Answer: The sign-in, with the password field as dots. A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.</p><p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:139</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p></div>
             </li>
             <li class="log-beat" data-beat="evidence-10">
               <a class="log-go" href="#story" data-go-beat="evidence-10"><span class="n">5.10</span> <span class="actor" title="manual-qa (the runner)"><span aria-hidden="true">●</span><span class="sr-only">manual-qa (the runner):</span></span> <span class="route">in working_dir evidence</span> <span class="cap">A role's Scene plays from recording start: the sign-in is on camera.</span></a>
@@ -1382,7 +1382,7 @@ exit 1 with refused: a field holds a sign-in value, a secret or token-shaped tex
                 <pre>opensAtStart = kind === &quot;role&quot; || kind === &quot;nobody&quot;
 Scenes split at each change of Session: here A, B, A</pre>
                 <p>Session A signs in as the role user, so the MP4 plays A's sign-in: the password field as dots (best-effort), any value the page shows by itself visible.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:199-203</code>, <code>skills/manual-qa/mp4.mjs:291-293</code>, <code>skills/manual-qa/storyboard.mjs:255-260</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:136-140</code>, <code>skills/manual-qa/mp4.mjs:228-230</code>, <code>skills/manual-qa/storyboard.mjs:255-260</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-11">
@@ -1390,7 +1390,7 @@ Scenes split at each change of Session: here A, B, A</pre>
               <div class="detail">
 
                 <p>A rule, not this run's case: both Sessions here sign in as roles. A Scenario account's values are chosen during the run and never go into the evidence.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:199-203</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:136-140</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code></p>
               </div>
             </li>
           </ol>
@@ -1405,7 +1405,7 @@ Scenes split at each change of Session: here A, B, A</pre>
               <div class="detail">
                 <pre>PASS · FAIL: regression · FAIL: pre-existing · Not proven · left for a person</pre>
 
-                <p class="refs">Refs: <code>skills/manual-qa/report.mjs:340-346</code>, <code>skills/manual-qa/SKILL.md:240-246</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/report.mjs:253-259</code>, <code>skills/manual-qa/SKILL.md:240-246</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="report-2">
@@ -1419,7 +1419,7 @@ QA passed                     every row is PASS
 ## Follow-ups
 - Review, for a person: [local] docs/x.html says the token lasts 30 days</pre>
                 <p>The headline is implied by the rows alone. A Review box is not a row: it goes under Follow-ups, and the posted comment lists it under Left for a person.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/report.mjs:381-386</code>, <code>skills/manual-qa/SKILL.md:442-446</code>, <code>skills/manual-qa/SKILL.md:330</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/report.mjs:294-299</code>, <code>skills/manual-qa/SKILL.md:442-446</code>, <code>skills/manual-qa/SKILL.md:330</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="report-3">
@@ -1456,7 +1456,7 @@ None.
 
 - [local] docs/x.html says the token lasts 30 days</pre>
                 <p>left-for-person counts items in a Place that holds a merge (local); deferred counts the others. The full report stays local.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:387</code>, <code>skills/manual-qa/report.mjs:1240-1242</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:387</code>, <code>skills/manual-qa/report.mjs:1121-1123</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="report-5">
@@ -1558,23 +1558,23 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <p class="settles">Settles: what must you change together?</p>
           <h4>Contract 1: the plan file</h4>
           <ul>
-            <li>A plan's first line is its marker, such as <code>&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;</code>. It matches <code>/^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1784</code>)</span></li>
-            <li>The formats read are <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>; the composer writes <code>format=4</code>, the last of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1695</code>, <code>skills/qa-plan/adapter.mjs:1697</code>)</span></li>
+            <li>A plan's first line is its marker, such as <code>&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;</code>. It matches <code>/^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1685</code>)</span></li>
+            <li>The formats read are <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>; the composer writes <code>format=4</code>, the last of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1602</code>, <code>skills/qa-plan/adapter.mjs:1604</code>)</span></li>
             <li>A copy refuses any other <code>format</code>, and a field in a plan older than the field. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:31</code>)</span></li>
             <li>The plan has nine <code>##</code> sections, in a fixed order, and no other. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:9-21</code>)</span></li>
             <li><code>ANATOMY.md</code>, <code>adapter.mjs</code> are owned by <code>qa-plan</code>; <code>manual-qa</code> carries byte-identical copies, and a contract test fails when either pair differs. <span class="refs">(<code>scripts/qa-shared-files-contract.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code>)</span></li>
             <li>A change to the plan format or the config reader is made in <code>qa-plan</code> and copied into <code>manual-qa</code> in the same change. <span class="refs">(<code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:19</code>)</span></li>
-            <li>One config file, the first of <code>qa.config.yml</code>, <code>qa.config.yaml</code>, <code>qa.config.json</code> present, has the top keys <code>working_dir</code>, <code>plan</code>, <code>hazards</code>, <code>run</code>, <code>report</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:67-74</code>)</span></li>
-            <li>A mistake in <code>run:</code> never stops <code>qa-plan</code>, and one in <code>plan:</code> never stops <code>manual-qa</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:617-618</code>)</span></li>
+            <li>One config file, the first of <code>qa.config.yml</code>, <code>qa.config.yaml</code>, <code>qa.config.json</code> present, has the top keys <code>working_dir</code>, <code>plan</code>, <code>hazards</code>, <code>run</code>, <code>report</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:13-20</code>)</span></li>
+            <li>A mistake in <code>run:</code> never stops <code>qa-plan</code>, and one in <code>plan:</code> never stops <code>manual-qa</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:552-553</code>)</span></li>
           </ul>
           <h4>Contract 2: the header line</h4>
           <ul>
-            <li>The report comment's first line is <code>&lt;!-- qa-report --&gt;</code>. <code>report.mjs</code> and <code>checks/qa.mjs</code> each define it, with the same value. <span class="refs">(<code>skills/manual-qa/report.mjs:96</code>, <code>cli/src/factory/checks/qa.mjs:24</code>)</span></li>
-            <li>The header has two forms: <code>QA Report: result=passed|failed; commit=&lt;sha&gt;; left-for-person=&lt;n&gt;; deferred=&lt;n&gt;</code> and <code>QA Report: no manual QA needed; commit=&lt;sha&gt;</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:122-126</code>, <code>cli/src/factory/checks/qa.mjs:30-33</code>)</span></li>
-            <li><code>&lt;sha&gt;</code> is 40 hex digits, or 64, in both readers. <span class="refs">(<code>skills/manual-qa/report.mjs:101</code>, <code>cli/src/factory/checks/qa.mjs:29</code>)</span></li>
-            <li>Both readers accept <code>&lt;n&gt;</code> as <code>0</code>, or one to six digits with no leading zero. <span class="refs">(<code>cli/src/factory/checks/qa.mjs:26</code>, <code>skills/manual-qa/report.mjs:124</code>)</span></li>
-            <li><code>report.mjs</code> skips a <code>**Stale:**</code> line before the header; <code>checks/qa.mjs</code> does not, by design, so a report marked stale reads as <code>error</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:181</code>, <code>cli/src/factory/checks/qa.mjs:13-16</code>)</span></li>
-            <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1240-1242</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
+            <li>The report comment's first line is <code>&lt;!-- qa-report --&gt;</code>. <code>report.mjs</code> and <code>checks/qa.mjs</code> each define it, with the same value. <span class="refs">(<code>skills/manual-qa/report.mjs:17</code>, <code>cli/src/factory/checks/qa.mjs:24</code>)</span></li>
+            <li>The header has two forms: <code>QA Report: result=passed|failed; commit=&lt;sha&gt;; left-for-person=&lt;n&gt;; deferred=&lt;n&gt;</code> and <code>QA Report: no manual QA needed; commit=&lt;sha&gt;</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:42-46</code>, <code>cli/src/factory/checks/qa.mjs:30-33</code>)</span></li>
+            <li><code>&lt;sha&gt;</code> is 40 hex digits, or 64, in both readers. <span class="refs">(<code>skills/manual-qa/report.mjs:22</code>, <code>cli/src/factory/checks/qa.mjs:29</code>)</span></li>
+            <li>Both readers accept <code>&lt;n&gt;</code> as <code>0</code>, or one to six digits with no leading zero. <span class="refs">(<code>cli/src/factory/checks/qa.mjs:26</code>, <code>skills/manual-qa/report.mjs:44</code>)</span></li>
+            <li><code>report.mjs</code> skips a <code>**Stale:**</code> line before the header; <code>checks/qa.mjs</code> does not, by design, so a report marked stale reads as <code>error</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:101</code>, <code>cli/src/factory/checks/qa.mjs:13-16</code>)</span></li>
+            <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1121-1123</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
             <li>The Factory's <code>factory/qa</code> check reads only the newest report comment its engine's identity wrote. <span class="refs">(<code>cli/src/factory/qa/command.mjs:152-161</code>)</span></li>
             <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.test.mjs:98</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
             <li>A malformed header, or counts that disagree with the list, means no report. <span class="refs">(<code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:21</code>)</span></li>
@@ -1586,11 +1586,11 @@ result=passed, left-for-person=n → success passed; held n</pre>
         <div class="ref-body" id="ref-surfaces">
           <p class="settles">Settles: where can a scenario run?</p>
           <ul>
-            <li>The Surfaces are <code>web</code>, <code>desktop</code>, <code>mobile</code>, <code>api</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:116</code>)</span></li>
-            <li><code>run.surface</code> in the config may be one Surface or a list of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:639</code>, <code>skills/qa-plan/adapter.mjs:642</code>)</span></li>
-            <li>The <code>Observes:</code> values are <code>headers</code>, <code>cookies</code>, <code>httponly-cookies</code>, <code>status</code>, <code>body</code>, <code>screen</code>, <code>local-file</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1632-1640</code>)</span></li>
-            <li>The <code>Capture:</code> values are <code>screenshot</code>, <code>video</code>, <code>transcript</code>, <code>none</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1655</code>)</span></li>
-            <li>With no <code>Capture:</code>, a scenario keeps <code>transcript</code> on <code>api</code> and <code>screenshot</code> elsewhere. <span class="refs">(<code>skills/qa-plan/adapter.mjs:2491</code>)</span></li>
+            <li>The Surfaces are <code>web</code>, <code>desktop</code>, <code>mobile</code>, <code>api</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:61</code>)</span></li>
+            <li><code>run.surface</code> in the config may be one Surface or a list of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:574</code>, <code>skills/qa-plan/adapter.mjs:577</code>)</span></li>
+            <li>The <code>Observes:</code> values are <code>headers</code>, <code>cookies</code>, <code>httponly-cookies</code>, <code>status</code>, <code>body</code>, <code>screen</code>, <code>local-file</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1540-1548</code>)</span></li>
+            <li>The <code>Capture:</code> values are <code>screenshot</code>, <code>video</code>, <code>transcript</code>, <code>none</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1562</code>)</span></li>
+            <li>With no <code>Capture:</code>, a scenario keeps <code>transcript</code> on <code>api</code> and <code>screenshot</code> elsewhere. <span class="refs">(<code>skills/qa-plan/adapter.mjs:2382</code>)</span></li>
             <li>A scenario drives its effective surface: its own <code>Surface:</code>, else the Run brief's. <span class="refs">(<code>skills/manual-qa/SKILL.md:126</code>)</span></li>
             <li>One driver runs a whole scenario; with no driver that observes every value it lists, the scenario is left for a person before the stack starts. <span class="refs">(<code>skills/manual-qa/SKILL.md:140</code>)</span></li>
           </ul>
@@ -1608,11 +1608,11 @@ result=passed, left-for-person=n → success passed; held n</pre>
             </tbody>
           </table></div>
           <ul>
-            <li><code>http.mjs</code>: <code>node http.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --log &lt;path&gt;</code>. Exit 0: every request completed. Exit 1: refused, or a request did not complete. Exit 2: usage. <span class="refs">(<code>skills/manual-qa/http.mjs:32</code>, <code>skills/manual-qa/http.mjs:34-36</code>)</span></li>
+            <li><code>http.mjs</code>: <code>node http.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --log &lt;path&gt;</code>. Exit 0: every request completed. Exit 1: refused, or a request did not complete. Exit 2: usage. <span class="refs">(<code>skills/manual-qa/http.mjs:932</code>, <code>skills/manual-qa/http.mjs:941</code>, <code>skills/manual-qa/http.mjs:987</code>, <code>skills/manual-qa/http.mjs:999</code>)</span></li>
             <li><code>web.mjs</code>: <code>node web.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --out &lt;dir&gt; [--video] [--playwright-dir &lt;dir&gt;]</code>. <span class="refs">(<code>skills/manual-qa/web.mjs:38</code>)</span></li>
             <li><code>web.mjs</code> exit 0: every action completed. Exit 1: the sequence was refused, or an action did not complete. <span class="refs">(<code>skills/manual-qa/web.mjs:1576</code>, <code>skills/manual-qa/web.mjs:1617</code>)</span></li>
             <li><code>web.mjs</code> exit 2: usage, no Playwright with Chromium, a bad Playwright dir, or Chromium did not start. <span class="refs">(<code>skills/manual-qa/web.mjs:1526</code>, <code>skills/manual-qa/web.mjs:1579</code>, <code>skills/manual-qa/web.mjs:1581-1582</code>, <code>skills/manual-qa/web.mjs:1603</code>)</span></li>
-            <li>Playwright is loaded from the repository under test, and never installed. <span class="refs">(<code>skills/manual-qa/adapter.mjs:1035</code>, <code>skills/manual-qa/adapter.mjs:1045</code>, <code>skills/manual-qa/adapter.mjs:1154</code>, <code>skills/manual-qa/web.mjs:1513</code>)</span></li>
+            <li>Playwright is loaded from the repository under test, and never installed. <span class="refs">(<code>skills/manual-qa/adapter.mjs:951</code>, <code>skills/manual-qa/adapter.mjs:961</code>, <code>skills/manual-qa/adapter.mjs:1066</code>, <code>skills/manual-qa/web.mjs:1513</code>)</span></li>
             <li>Its exit says whether the actions completed, not whether the scenario passed: <code>web.mjs</code> makes no assertions. <span class="refs">(<code>skills/manual-qa/SKILL.md:285</code>, <code>docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:7</code>)</span></li>
             <li>Its actions are <code>goto</code>, <code>click</code>, <code>fill</code>, <code>press</code>, <code>wait</code>, <code>step</code>. <span class="refs">(<code>skills/manual-qa/web.mjs:53-59</code>)</span></li>
             <li>A placeholder name matches <code>^QA_[A-Z0-9_]+$</code>, and a placeholder goes only in a <code>fill</code>'s value. <span class="refs">(<code>skills/manual-qa/web.mjs:117</code>, <code>skills/manual-qa/web.mjs:285</code>)</span></li>
@@ -1630,10 +1630,10 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li>A video cannot withhold a moment, so a role's sign-in plays on camera. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:13</code>)</span></li>
             <li>A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. <span class="refs">(<code>skills/manual-qa/web.mjs:1348-1354</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>)</span></li>
             <li>A Scenario account's sign-in is never on camera: its Scene opens on its first step. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
-            <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:65</code>, <code>skills/manual-qa/mp4.mjs:199-203</code>)</span></li>
+            <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:65</code>, <code>skills/manual-qa/mp4.mjs:136-140</code>)</span></li>
             <li>Scenes split at each change of Session. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:255-260</code>)</span></li>
             <li>Every still and caption the Storyboard and the MP4 show goes through a privacy check first. <span class="refs">(<code>skills/manual-qa/SKILL.md:298</code>, <code>skills/manual-qa/SKILL.md:306</code>)</span></li>
-            <li><code>report.mjs evidence</code> warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. <span class="refs">(<code>skills/manual-qa/report.mjs:445</code>, <code>skills/manual-qa/report.mjs:474</code>, <code>skills/manual-qa/report.mjs:1894-1895</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
+            <li><code>report.mjs evidence</code> warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. <span class="refs">(<code>skills/manual-qa/report.mjs:347</code>, <code>skills/manual-qa/report.mjs:376</code>, <code>skills/manual-qa/report.mjs:1774-1775</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
             <li>A still and a video follow different rules on purpose: nobody should change one to match the other without revisiting ADR 0020. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:17</code>, <code>GLOSSARY.md (Storyboard)</code>)</span></li>
           </ul>
         </div>
@@ -1643,14 +1643,14 @@ result=passed, left-for-person=n → success passed; held n</pre>
         <div class="ref-body" id="ref-results">
           <p class="settles">Settles: what does a report's verdict mean?</p>
           <ul>
-            <li>Every scenario gets exactly one of five results: <code>PASS</code>, <code>FAIL: regression</code>, <code>FAIL: pre-existing</code>, <code>Not proven</code>, <code>left for a person</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:340-346</code>, <code>skills/manual-qa/SKILL.md:35</code>)</span></li>
-            <li>A report opens with one of three headlines: <code>QA failed</code>, <code>QA passed, with items listed</code>, <code>QA passed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:351-355</code>)</span></li>
-            <li><code>QA failed</code>: any row is <code>FAIL: regression</code>, or the run stopped on a blocking outcome. <span class="refs">(<code>skills/manual-qa/SKILL.md:444</code>, <code>skills/manual-qa/report.mjs:382</code>)</span></li>
-            <li><code>QA passed, with items listed</code>: no regression, but a row is <code>FAIL: pre-existing</code>, <code>Not proven</code> or <code>left for a person</code>; or Results is <code>None.</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:445</code>, <code>skills/manual-qa/report.mjs:383-384</code>)</span></li>
-            <li><code>QA passed</code>: every row is <code>PASS</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:446</code>, <code>skills/manual-qa/report.mjs:385</code>)</span></li>
-            <li>An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. <span class="refs">(<code>skills/manual-qa/SKILL.md:330</code>, <code>skills/manual-qa/report.mjs:1212-1230</code>, <code>GLOSSARY.md (Review box)</code>)</span></li>
-            <li>The posted header says <code>failed</code> only when the headline is <code>QA failed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1239-1242</code>)</span></li>
-            <li><code>report.mjs</code> has the subcommands <code>read</code>, <code>merge</code>, <code>find</code>, <code>stale</code>, <code>comment</code>, <code>summary</code>, <code>tracker</code>, <code>evidence</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1952</code>, <code>skills/manual-qa/report.mjs:1961</code>, <code>skills/manual-qa/report.mjs:1969</code>)</span></li>
+            <li>Every scenario gets exactly one of five results: <code>PASS</code>, <code>FAIL: regression</code>, <code>FAIL: pre-existing</code>, <code>Not proven</code>, <code>left for a person</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:253-259</code>, <code>skills/manual-qa/SKILL.md:35</code>)</span></li>
+            <li>A report opens with one of three headlines: <code>QA failed</code>, <code>QA passed, with items listed</code>, <code>QA passed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:264-268</code>)</span></li>
+            <li><code>QA failed</code>: any row is <code>FAIL: regression</code>, or the run stopped on a blocking outcome. <span class="refs">(<code>skills/manual-qa/SKILL.md:444</code>, <code>skills/manual-qa/report.mjs:295</code>)</span></li>
+            <li><code>QA passed, with items listed</code>: no regression, but a row is <code>FAIL: pre-existing</code>, <code>Not proven</code> or <code>left for a person</code>; or Results is <code>None.</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:445</code>, <code>skills/manual-qa/report.mjs:296-297</code>)</span></li>
+            <li><code>QA passed</code>: every row is <code>PASS</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:446</code>, <code>skills/manual-qa/report.mjs:298</code>)</span></li>
+            <li>An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. <span class="refs">(<code>skills/manual-qa/SKILL.md:330</code>, <code>skills/manual-qa/report.mjs:1093-1111</code>, <code>GLOSSARY.md (Review box)</code>)</span></li>
+            <li>The posted header says <code>failed</code> only when the headline is <code>QA failed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1120-1123</code>)</span></li>
+            <li><code>report.mjs</code> has the subcommands <code>read</code>, <code>merge</code>, <code>find</code>, <code>stale</code>, <code>comment</code>, <code>summary</code>, <code>tracker</code>, <code>evidence</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1832</code>, <code>skills/manual-qa/report.mjs:1841</code>, <code>skills/manual-qa/report.mjs:1849</code>)</span></li>
             <li>A person's report comment is one per pull request, edited on a re-run; a comment someone else wrote is never edited. <span class="refs">(<code>skills/manual-qa/SKILL.md:357</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:27</code>, <code>GLOSSARY.md (QA Report)</code>)</span></li>
           </ul>
         </div>
@@ -1660,10 +1660,10 @@ result=passed, left-for-person=n → success passed; held n</pre>
         <div class="ref-body" id="ref-places">
           <p class="settles">Settles: which left-for-a-person items hold a merge?</p>
           <ul>
-            <li>The default Places are <code>local</code>, <code>staging</code>, <code>production</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:77</code>)</span></li>
-            <li>Only <code>local</code> holds a merge; the others are deferred. <span class="refs">(<code>skills/qa-plan/adapter.mjs:78</code>, <code>skills/manual-qa/SKILL.md:387</code>, <code>GLOSSARY.md (Place)</code>)</span></li>
-            <li><code>report.places: none</code> turns Places off: items carry no Place, and all hold. <span class="refs">(<code>skills/qa-plan/adapter.mjs:523</code>, <code>skills/manual-qa/SKILL.md:387</code>)</span></li>
-            <li><code>left-for-person=</code> counts the items in a Place that holds; <code>deferred=</code> counts the rest. <span class="refs">(<code>skills/manual-qa/report.mjs:1236-1242</code>)</span></li>
+            <li>The default Places are <code>local</code>, <code>staging</code>, <code>production</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:22</code>)</span></li>
+            <li>Only <code>local</code> holds a merge; the others are deferred. <span class="refs">(<code>skills/qa-plan/adapter.mjs:23</code>, <code>skills/manual-qa/SKILL.md:387</code>, <code>GLOSSARY.md (Place)</code>)</span></li>
+            <li><code>report.places: none</code> turns Places off: items carry no Place, and all hold. <span class="refs">(<code>skills/qa-plan/adapter.mjs:458</code>, <code>skills/manual-qa/SKILL.md:387</code>)</span></li>
+            <li><code>left-for-person=</code> counts the items in a Place that holds; <code>deferred=</code> counts the rest. <span class="refs">(<code>skills/manual-qa/report.mjs:1117-1123</code>)</span></li>
             <li>The Factory's held item uses the Place <code>local</code>. It is its own constant, not imported from <code>manual-qa</code>'s config, with the same value. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:23</code>)</span></li>
           </ul>
         </div>
@@ -1738,7 +1738,7 @@ merge-base 4f1c0e2b7a9d3c5e8f6a1b2c3d4e5f6071829304</pre><p class="refs">Refs: <
             <dd><strong>The plan marker</strong> <span class="muted">(marker ▣ contract)</span><pre class="shape">&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;
 regex: /^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/
 formats read: [1, 2, 3, 4]; the composer writes the last
-Surface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4</pre><p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1784</code>, <code>skills/qa-plan/adapter.mjs:1695</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p></dd>
+Surface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4</pre><p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1685</code>, <code>skills/qa-plan/adapter.mjs:1602</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p></dd>
             <dd><strong>The nine sections, in order</strong> <span class="muted">(sections)</span><pre class="shape">1. ## Anchors
 2. ## What automation already proves
 3. ## Expected red herrings
@@ -1803,11 +1803,11 @@ the same marker the composer wrote: the file is the whole interface</pre><p clas
 - **Expected result:** session A shows **Sign in to continue**; session B shows **Password updated**.
 - **A failure means:** …</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:126</code>, <code>skills/manual-qa/SKILL.md:156-162</code></p></dd>
             <dd><strong>The headline</strong> <span class="muted">(headline)</span><pre class="shape">QA failed · QA passed, with items listed: · QA passed
-implied by the Results rows alone</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:351-355</code>, <code>skills/manual-qa/report.mjs:381-386</code></p></dd>
+implied by the Results rows alone</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:264-268</code>, <code>skills/manual-qa/report.mjs:294-299</code></p></dd>
             <dt>Drivers <span class="muted">(one per scenario)</span></dt>
             <dd><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:128-130</code></p></dd>
             <dd><strong>http.mjs (api)</strong> <span class="muted">(http.mjs)</span><pre class="shape">node http.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --log &lt;path&gt;
-exit 0 every request completed · 1 refused or a request did not complete · 2 usage</pre><p class="refs">Refs: <code>skills/manual-qa/http.mjs:32</code>, <code>skills/manual-qa/http.mjs:34-36</code></p></dd>
+exit 0 every request completed · 1 refused or a request did not complete · 2 usage</pre><p class="refs">Refs: <code>skills/manual-qa/http.mjs:932</code>, <code>skills/manual-qa/http.mjs:941</code>, <code>skills/manual-qa/http.mjs:987</code>, <code>skills/manual-qa/http.mjs:999</code></p></dd>
             <dd><strong>web.mjs (web)</strong> <span class="muted">(web.mjs)</span><pre class="shape">node web.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --out &lt;dir&gt; [--video] [--playwright-dir &lt;dir&gt;]
 exit 0 every action completed · 1 refused, or an action did not complete
 exit 2 usage, no Playwright with Chromium, a bad Playwright dir, Chromium did not start</pre><p class="refs">Refs: <code>skills/manual-qa/web.mjs:38</code>, <code>skills/manual-qa/web.mjs:1526</code>, <code>skills/manual-qa/web.mjs:1576</code>, <code>skills/manual-qa/web.mjs:1579</code>, <code>skills/manual-qa/web.mjs:1581-1582</code>, <code>skills/manual-qa/web.mjs:1603</code>, <code>skills/manual-qa/web.mjs:1617</code></p></dd>
@@ -1822,10 +1822,10 @@ a driver that opens file://      local-file</pre><p class="refs">Refs: <code>ski
             <dd><p class="refs">Refs: <code>skills/qa-plan/ANATOMY.md:74</code></p></dd>
             <dd><strong>Target</strong> <span class="muted">(target)</span><pre class="shape">stack  a local QA Stack the tester starts
 url    a hosted test environment someone else deployed</pre><p class="refs">Refs: <code>skills/qa-plan/ANATOMY.md:74</code></p></dd>
-            <dd><strong>Sessions</strong> <span class="muted">(sessions)</span><pre class="shape">one isolated context (web) or cookie jar (api) per Session</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:156-162</code>, <code>skills/manual-qa/http.mjs:14</code></p></dd>
+            <dd><strong>Sessions</strong> <span class="muted">(sessions)</span><pre class="shape">one isolated context (web) or cookie jar (api) per Session</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:156-162</code>, <code>skills/manual-qa/http.mjs:820</code></p></dd>
             <dt>working_dir evidence <span class="muted">(local)</span></dt>
             <dd><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:265</code>, <code>skills/manual-qa/SKILL.md:266</code>, <code>skills/manual-qa/SKILL.md:267</code>, <code>skills/manual-qa/SKILL.md:268</code></p></dd>
-            <dd><strong>s1-http.log</strong> <span class="muted">(api log)</span><pre class="shape">qa-report-pr-130/s1-http.log: one per api scenario, every Session in it</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:265</code>, <code>skills/manual-qa/http.mjs:22-25</code></p></dd>
+            <dd><strong>s1-http.log</strong> <span class="muted">(api log)</span><pre class="shape">qa-report-pr-130/s1-http.log: one per api scenario, every Session in it</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:265</code>, <code>skills/manual-qa/http.mjs:913-925</code></p></dd>
             <dd><strong>s2-web/ and its step records</strong> <span class="muted">(web steps)</span><pre class="shape">qa-report-pr-130/s2-web/steps.json, step-&lt;NN&gt;-&lt;session&gt;.png
 
 { &quot;session&quot;: &quot;A&quot;, &quot;index&quot;: 1, &quot;caption&quot;: &quot;A signs in&quot;, &quot;still&quot;: null, &quot;subject&quot;: null,
@@ -1846,7 +1846,7 @@ and one when the pointer cannot be taken out of the page.</pre><p class="refs">R
 s2.mp4: linked right after it (Capture: video only)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:267</code>, <code>skills/manual-qa/SKILL.md:268</code></p></dd>
             <dd><strong>What has left working_dir</strong> <span class="muted">(left working_dir)</span><pre class="shape">nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:&lt;tag&gt;)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:363-368</code></p></dd>
             <dt>Pull request <span class="muted">(comments)</span></dt>
-            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code>, <code>skills/manual-qa/report.mjs:96</code></p></dd>
+            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code>, <code>skills/manual-qa/report.mjs:17</code></p></dd>
             <dd><strong>The delivered plan</strong> <span class="muted">(plan)</span><pre class="shape">pr-comment: a comment whose first line is the plan marker
 tracker-issue: a &lt;!-- qa-plan-link --&gt; comment naming the plan's issue</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code></p></dd>
             <dd><strong>The person's QA Report comment</strong> <span class="muted">(person's report)</span><pre class="shape">&lt;!-- qa-report --&gt;
@@ -1868,14 +1868,14 @@ None.
 
 ### Left for a person
 
-- [local] docs/x.html says the token lasts 30 days</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:96</code>, <code>skills/manual-qa/SKILL.md:387</code></p></dd>
+- [local] docs/x.html says the token lasts 30 days</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:17</code>, <code>skills/manual-qa/SKILL.md:387</code></p></dd>
             <dd><strong>Its header (contract 2)</strong> <span class="muted">(its header ▣ contract)</span><pre class="shape">QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0
 
 the two grammars:
 QA Report: result=passed|failed; commit=&lt;sha&gt;; left-for-person=&lt;n&gt;; deferred=&lt;n&gt;
 QA Report: no manual QA needed; commit=&lt;sha&gt;
 &lt;sha&gt;: 40 hex digits, or 64 (SHA-256)
-&lt;n&gt; both readers accept: 0, or 1 to 6 digits with no leading zero</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:122-126</code>, <code>cli/src/factory/checks/qa.mjs:26</code></p></dd>
+&lt;n&gt; both readers accept: 0, or 1 to 6 digits with no leading zero</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:42-46</code>, <code>cli/src/factory/checks/qa.mjs:26</code></p></dd>
             <dd><strong>The engine's QA Report comment</strong> <span class="muted">(engine's report)</span><pre class="shape">a held report, or QA Report: no manual QA needed; commit=&lt;head&gt;</pre><p class="refs">Refs: <code>cli/src/factory/qa/report.mjs:23-49</code></p></dd>
             <dd><strong>Its header (contract 2)</strong> <span class="muted">(its header ▣ contract)</span><pre class="shape">QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0</pre><p class="refs">Refs: <code>cli/src/factory/qa/report.mjs:39</code></p></dd>
             <dt>Factory QA Stage <span class="muted">(no agent · runs nothing)</span></dt>
@@ -1971,7 +1971,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "role": "comments",
    "refs": [
     "skills/qa-plan/SKILL.md:192-207",
-    "skills/manual-qa/report.mjs:96"
+    "skills/manual-qa/report.mjs:17"
    ]
   },
   {
@@ -2380,8 +2380,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/qa-plan/SKILL.md:185",
-      "skills/qa-plan/adapter.mjs:1695",
-      "skills/qa-plan/adapter.mjs:1784"
+      "skills/qa-plan/adapter.mjs:1602",
+      "skills/qa-plan/adapter.mjs:1685"
      ],
      "detail": {
       "shape": "\u003c!-- qa-plan format=4 subject=#118 pr=#130 -->   ← line 1\n# \u003ctitle>\n…nine sections…\n\nnode \u003cskill>/adapter.mjs plan \u003cworking_dir>/qa-plan-pr-130.md   → must exit 0",
@@ -2414,7 +2414,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/qa-plan/SKILL.md:192-207",
-      "skills/qa-plan/adapter.mjs:92-94"
+      "skills/qa-plan/adapter.mjs:37-39"
      ],
      "detail": {
       "shape": "node \u003cskill>/adapter.mjs delivery --label \u003clabel> …   → to:\n  working-copy   the file is the plan; its path is handed on\n  tracker-issue  one issue per subject; the pull request gets a \u003c!-- qa-plan-link --> comment\n  pr-comment     one comment on the pull request, its first line the marker",
@@ -2519,7 +2519,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "Reads formats 1–4; refuses any other, and a field newer than its format.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/adapter.mjs:1695",
+      "skills/qa-plan/adapter.mjs:1602",
       "skills/qa-plan/ANATOMY.md:31"
      ],
      "detail": {
@@ -2533,7 +2533,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A credential-shaped value in the plan stops the run.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/adapter.mjs:1862",
+      "skills/qa-plan/adapter.mjs:1763",
       "skills/manual-qa/SKILL.md:75"
      ],
      "detail": {
@@ -2639,8 +2639,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/manual-qa/SKILL.md:128",
-      "skills/manual-qa/adapter.mjs:1035",
-      "skills/manual-qa/adapter.mjs:1045"
+      "skills/manual-qa/adapter.mjs:951",
+      "skills/manual-qa/adapter.mjs:961"
      ],
      "detail": {
       "shape": "PLAYWRIGHT_PACKAGES = [\"playwright\", \"@playwright/test\", \"playwright-core\"]\nloaded from the repository under test's own node_modules; never installed"
@@ -2720,8 +2720,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "http.mjs sends S1's requests; one cookie jar per Session.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/http.mjs:14",
-      "skills/manual-qa/http.mjs:22-25"
+      "skills/manual-qa/http.mjs:820",
+      "skills/manual-qa/http.mjs:913-925"
      ],
      "detail": {
       "shape": "QA_A_EMAIL=… QA_A_PASSWORD=… node \"\u003cskill>/http.mjs\" run s1-http.json --base \u003caddress> --log s1-http.log",
@@ -2743,7 +2743,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/manual-qa/http.mjs:22-25",
+      "skills/manual-qa/http.mjs:913-925",
       "skills/manual-qa/SKILL.md:265"
      ],
      "detail": {
@@ -2912,8 +2912,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A role's Scene plays from recording start: the sign-in is on camera.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/mp4.mjs:199-203",
-      "skills/manual-qa/mp4.mjs:291-293",
+      "skills/manual-qa/mp4.mjs:136-140",
+      "skills/manual-qa/mp4.mjs:228-230",
       "skills/manual-qa/storyboard.mjs:255-260",
       "docs/adr/0020-a-qa-video-shows-the-sign-in.md:7"
      ],
@@ -2929,7 +2929,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A Scenario account's Scene opens after sign-in, on a Title card.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/mp4.mjs:199-203",
+      "skills/manual-qa/mp4.mjs:136-140",
       "docs/adr/0020-a-qa-video-shows-the-sign-in.md:9"
      ],
      "detail": {
@@ -2968,7 +2968,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/manual-qa/report.mjs:340-346",
+      "skills/manual-qa/report.mjs:253-259",
       "skills/manual-qa/SKILL.md:240-246"
      ],
      "detail": {
@@ -2988,7 +2988,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/manual-qa/report.mjs:381-386",
+      "skills/manual-qa/report.mjs:294-299",
       "skills/manual-qa/SKILL.md:442-446",
       "skills/manual-qa/SKILL.md:330"
      ],
@@ -3031,7 +3031,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/manual-qa/SKILL.md:387",
-      "skills/manual-qa/report.mjs:1240-1242",
+      "skills/manual-qa/report.mjs:1121-1123",
       "docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19"
      ],
      "detail": {
@@ -3208,7 +3208,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "correct": 0,
    "why": "A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.",
    "refs": [
-    "skills/manual-qa/mp4.mjs:202",
+    "skills/manual-qa/mp4.mjs:139",
     "docs/adr/0020-a-qa-video-shows-the-sign-in.md:7"
    ]
   },
@@ -3296,8 +3296,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The plan marker",
    "shape": "\u003c!-- qa-plan format=4 subject=#118 pr=#130 -->\nregex: /^\u003c!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/\nformats read: [1, 2, 3, 4]; the composer writes the last\nSurface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4",
    "refs": [
-    "skills/qa-plan/adapter.mjs:1784",
-    "skills/qa-plan/adapter.mjs:1695",
+    "skills/qa-plan/adapter.mjs:1685",
+    "skills/qa-plan/adapter.mjs:1602",
     "skills/qa-plan/ANATOMY.md:31"
    ]
   },
@@ -3359,16 +3359,18 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The headline",
    "shape": "QA failed · QA passed, with items listed: · QA passed\nimplied by the Results rows alone",
    "refs": [
-    "skills/manual-qa/report.mjs:351-355",
-    "skills/manual-qa/report.mjs:381-386"
+    "skills/manual-qa/report.mjs:264-268",
+    "skills/manual-qa/report.mjs:294-299"
    ]
   },
   "drivers:http": {
    "title": "http.mjs (api)",
    "shape": "node http.mjs run \u003csequence.json> --base \u003caddress> --log \u003cpath>\nexit 0 every request completed · 1 refused or a request did not complete · 2 usage",
    "refs": [
-    "skills/manual-qa/http.mjs:32",
-    "skills/manual-qa/http.mjs:34-36"
+    "skills/manual-qa/http.mjs:932",
+    "skills/manual-qa/http.mjs:941",
+    "skills/manual-qa/http.mjs:987",
+    "skills/manual-qa/http.mjs:999"
    ]
   },
   "drivers:web": {
@@ -3404,7 +3406,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "shape": "one isolated context (web) or cookie jar (api) per Session",
    "refs": [
     "skills/manual-qa/SKILL.md:156-162",
-    "skills/manual-qa/http.mjs:14"
+    "skills/manual-qa/http.mjs:820"
    ]
   },
   "evidence:http": {
@@ -3412,7 +3414,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "shape": "qa-report-pr-130/s1-http.log: one per api scenario, every Session in it",
    "refs": [
     "skills/manual-qa/SKILL.md:265",
-    "skills/manual-qa/http.mjs:22-25"
+    "skills/manual-qa/http.mjs:913-925"
    ]
   },
   "evidence:steps": {
@@ -3464,7 +3466,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The person's QA Report comment",
    "shape": "\u003c!-- qa-report -->\n\nQA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0\n\n## QA Report\n\nRun by an agent on `c0ffee1` (\u003ctarget, surfaces, date>). Result: **QA passed**\n\n| Scenario | Result | Notes |\n| -------- | ------ | ----- |\n| S1: The refresh cookie is HttpOnly | PASS | |\n| S2: An admin's password reset ends the user's session | PASS | |\n\n### Failures and how each was resolved\n\nNone.\n\n### Left for a person\n\n- [local] docs/x.html says the token lasts 30 days",
    "refs": [
-    "skills/manual-qa/report.mjs:96",
+    "skills/manual-qa/report.mjs:17",
     "skills/manual-qa/SKILL.md:387"
    ]
   },
@@ -3472,7 +3474,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "Its header (contract 2)",
    "shape": "QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0\n\nthe two grammars:\nQA Report: result=passed|failed; commit=\u003csha>; left-for-person=\u003cn>; deferred=\u003cn>\nQA Report: no manual QA needed; commit=\u003csha>\n\u003csha>: 40 hex digits, or 64 (SHA-256)\n\u003cn> both readers accept: 0, or 1 to 6 digits with no leading zero",
    "refs": [
-    "skills/manual-qa/report.mjs:122-126",
+    "skills/manual-qa/report.mjs:42-46",
     "cli/src/factory/checks/qa.mjs:26"
    ]
   },
@@ -3902,143 +3904,150 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "scripts/qa-shared-files-contract.test.mjs",
    "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];"
   },
-  "skills/manual-qa/adapter.mjs:1035": {
-   "file": "skills/manual-qa/adapter.mjs",
-   "start": "const PLAYWRIGHT_PACKAGES = [\"playwright\", \"@playwright/test\", \"playwright-core\"];"
-  },
-  "skills/manual-qa/adapter.mjs:1045": {
-   "file": "skills/manual-qa/adapter.mjs",
-   "start": "const require = createRequire(join(resolve(dir), \"package.json\"));"
-  },
-  "skills/manual-qa/adapter.mjs:1154": {
+  "skills/manual-qa/adapter.mjs:1066": {
    "file": "skills/manual-qa/adapter.mjs",
    "start": "return { dir: root, from: null, found: findPlaywright(root), error: null };"
   },
-  "skills/manual-qa/http.mjs:14": {
-   "file": "skills/manual-qa/http.mjs",
-   "start": "// - Each Session (`A`, `B`, …) has its own cookie jar, `HttpOnly` cookies"
+  "skills/manual-qa/adapter.mjs:951": {
+   "file": "skills/manual-qa/adapter.mjs",
+   "start": "const PLAYWRIGHT_PACKAGES = [\"playwright\", \"@playwright/test\", \"playwright-core\"];"
   },
-  "skills/manual-qa/http.mjs:22-25": {
-   "file": "skills/manual-qa/http.mjs",
-   "start": "// - The log records, for each request, the method, path, any filled",
-   "end": "// cookie values, secret copied fields and tokens redacted."
+  "skills/manual-qa/adapter.mjs:961": {
+   "file": "skills/manual-qa/adapter.mjs",
+   "start": "const require = createRequire(join(resolve(dir), \"package.json\"));"
   },
-  "skills/manual-qa/http.mjs:32": {
+  "skills/manual-qa/http.mjs:820": {
    "file": "skills/manual-qa/http.mjs",
-   "start": "// node http.mjs run \u003csequence.json> --base \u003caddress> --log \u003cpath>"
+   "start": "if (!jars.has(session)) jars.set(session, new CookieJar());"
   },
-  "skills/manual-qa/http.mjs:34-36": {
+  "skills/manual-qa/http.mjs:913-925": {
    "file": "skills/manual-qa/http.mjs",
-   "start": "// Exit 0: every request completed. Exit 1: the sequence was refused (no",
-   "end": "// up to it). Exit 2: usage. Stdout is a JSON summary, redacted like the log."
+   "start": "lines.push(\"\", `## ${e.n}. ${e.session} ${e.method} ${path}`);",
+   "end": "if (e.body) lines.push(\"\", redact.body(e.body));"
   },
-  "skills/manual-qa/mp4.mjs:199-203": {
+  "skills/manual-qa/http.mjs:932": {
+   "file": "skills/manual-qa/http.mjs",
+   "start": "const USAGE = \"usage: node http.mjs run \u003csequence.json> --base \u003caddress> --log \u003cpath>\\n\";"
+  },
+  "skills/manual-qa/http.mjs:941": {
+   "file": "skills/manual-qa/http.mjs",
+   "start": "const usage = { code: 2, out: USAGE };"
+  },
+  "skills/manual-qa/http.mjs:987": {
+   "file": "skills/manual-qa/http.mjs",
+   "start": "if (problems.length) return { code: 1, out: json({ completed: false, problems }) };"
+  },
+  "skills/manual-qa/http.mjs:999": {
+   "file": "skills/manual-qa/http.mjs",
+   "start": "return { code: result.completed ? 0 : 1, out };"
+  },
+  "skills/manual-qa/mp4.mjs:136-140": {
    "file": "skills/manual-qa/mp4.mjs",
    "start": "function opensAtStart(meta, session) {",
    "end": "}"
   },
-  "skills/manual-qa/mp4.mjs:202": {
+  "skills/manual-qa/mp4.mjs:139": {
    "file": "skills/manual-qa/mp4.mjs",
    "start": "return entry?.kind === \"role\" || entry?.kind === \"nobody\";"
   },
-  "skills/manual-qa/mp4.mjs:291-293": {
+  "skills/manual-qa/mp4.mjs:228-230": {
    "file": "skills/manual-qa/mp4.mjs",
    "start": "from = opensAtStart(meta, a.session)",
    "end": ": Math.max(reached ? time(reached) : ((reachedLast?.atMs ?? start) - start) / 1000, 0);"
   },
   "skills/manual-qa/report.mjs:101": {
    "file": "skills/manual-qa/report.mjs",
-   "start": "const HEAD_HEX = \"[0-9a-f]{40}(?:[0-9a-f]{24})?\";"
+   "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
   },
-  "skills/manual-qa/report.mjs:1212-1230": {
+  "skills/manual-qa/report.mjs:1093-1111": {
    "file": "skills/manual-qa/report.mjs",
    "start": "report.reviewItems.forEach(({ text, ruling }) => {",
    "end": "});"
   },
-  "skills/manual-qa/report.mjs:122-126": {
-   "file": "skills/manual-qa/report.mjs",
-   "start": "const HEADER_RESULT = new RegExp(",
-   "end": "const HEADER_NONE = new RegExp(`^QA Report: no manual QA needed; commit=(${HEAD_HEX})$`);"
-  },
-  "skills/manual-qa/report.mjs:1236-1242": {
+  "skills/manual-qa/report.mjs:1117-1123": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const holding = items.filter(",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
   },
-  "skills/manual-qa/report.mjs:1239-1242": {
+  "skills/manual-qa/report.mjs:1120-1123": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const failed = report.headline === \"QA failed\";",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
   },
-  "skills/manual-qa/report.mjs:124": {
-   "file": "skills/manual-qa/report.mjs",
-   "start": "\"left-for-person=(0|[1-9]\\\\d{0,5}); deferred=(0|[1-9]\\\\d{0,5})$\","
-  },
-  "skills/manual-qa/report.mjs:1240-1242": {
+  "skills/manual-qa/report.mjs:1121-1123": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const header =",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
   },
-  "skills/manual-qa/report.mjs:181": {
+  "skills/manual-qa/report.mjs:17": {
    "file": "skills/manual-qa/report.mjs",
-   "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
+   "start": "export const REPORT_MARKER = \"\u003c!-- qa-report -->\";"
   },
-  "skills/manual-qa/report.mjs:1894-1895": {
+  "skills/manual-qa/report.mjs:1774-1775": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const warning = signInWarning(file, scenario, read);",
    "end": "if (warning) out.warnings.push(warning);"
   },
-  "skills/manual-qa/report.mjs:1952": {
+  "skills/manual-qa/report.mjs:1832": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (command === \"find\") {"
   },
-  "skills/manual-qa/report.mjs:1961": {
+  "skills/manual-qa/report.mjs:1841": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (command === \"stale\") {"
   },
-  "skills/manual-qa/report.mjs:1969": {
+  "skills/manual-qa/report.mjs:1849": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (![\"read\", \"merge\", \"comment\", \"summary\", \"tracker\", \"evidence\"].includes(command))"
   },
-  "skills/manual-qa/report.mjs:340-346": {
+  "skills/manual-qa/report.mjs:22": {
+   "file": "skills/manual-qa/report.mjs",
+   "start": "const HEAD_HEX = \"[0-9a-f]{40}(?:[0-9a-f]{24})?\";"
+  },
+  "skills/manual-qa/report.mjs:253-259": {
    "file": "skills/manual-qa/report.mjs",
    "start": "export const RESULTS = /** @type {const} */ ([",
    "end": "]);"
   },
-  "skills/manual-qa/report.mjs:351-355": {
+  "skills/manual-qa/report.mjs:264-268": {
    "file": "skills/manual-qa/report.mjs",
    "start": "export const HEADLINES = /** @type {const} */ ({",
    "end": "});"
   },
-  "skills/manual-qa/report.mjs:381-386": {
+  "skills/manual-qa/report.mjs:294-299": {
    "file": "skills/manual-qa/report.mjs",
    "start": "export function impliedHeadline(results, stopped) {",
    "end": "}"
   },
-  "skills/manual-qa/report.mjs:382": {
+  "skills/manual-qa/report.mjs:295": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (stopped || results.some((row) => row.result === \"FAIL: regression\")) return \"QA failed\";"
   },
-  "skills/manual-qa/report.mjs:383-384": {
+  "skills/manual-qa/report.mjs:296-297": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (!results.length || results.some((row) => row.result !== \"PASS\"))",
    "end": "return \"QA passed, with items listed\";"
   },
-  "skills/manual-qa/report.mjs:385": {
+  "skills/manual-qa/report.mjs:298": {
    "file": "skills/manual-qa/report.mjs",
    "start": "return \"QA passed\";"
   },
-  "skills/manual-qa/report.mjs:445": {
+  "skills/manual-qa/report.mjs:347": {
    "file": "skills/manual-qa/report.mjs",
    "start": "function signInWarning(mp4, scenarioPath, read) {"
   },
-  "skills/manual-qa/report.mjs:474": {
+  "skills/manual-qa/report.mjs:376": {
    "file": "skills/manual-qa/report.mjs",
    "start": "return `\\`${mp4}\\` plays the sign-in of ${who} on camera (ADR 0020): ${SIGN_IN_CAVEAT}`;"
   },
-  "skills/manual-qa/report.mjs:96": {
+  "skills/manual-qa/report.mjs:42-46": {
    "file": "skills/manual-qa/report.mjs",
-   "start": "export const REPORT_MARKER = \"\u003c!-- qa-report -->\";"
+   "start": "const HEADER_RESULT = new RegExp(",
+   "end": "const HEADER_NONE = new RegExp(`^QA Report: no manual QA needed; commit=(${HEAD_HEX})$`);"
+  },
+  "skills/manual-qa/report.mjs:44": {
+   "file": "skills/manual-qa/report.mjs",
+   "start": "\"left-for-person=(0|[1-9]\\\\d{0,5}); deferred=(0|[1-9]\\\\d{0,5})$\","
   },
   "skills/manual-qa/SKILL.md:12": {
    "file": "skills/manual-qa/SKILL.md",
@@ -4323,73 +4332,73 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/web.mjs",
    "start": "const no = (why) => ({ withheld: `${ON_SCREEN}, and it could not be redacted: ${why}` });"
   },
-  "skills/qa-plan/adapter.mjs:116": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "export const SURFACES = /** @type {const} */ ([\"web\", \"desktop\", \"mobile\", \"api\"]);"
-  },
-  "skills/qa-plan/adapter.mjs:1632-1640": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "export const OBSERVES = /** @type {const} */ ([",
-   "end": "]);"
-  },
-  "skills/qa-plan/adapter.mjs:1655": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
-  },
-  "skills/qa-plan/adapter.mjs:1695": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);"
-  },
-  "skills/qa-plan/adapter.mjs:1697": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "export const FORMAT = FORMATS.at(-1);"
-  },
-  "skills/qa-plan/adapter.mjs:1784": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "const MARKER = /^\u003c!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
-  },
-  "skills/qa-plan/adapter.mjs:1862": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
-  },
-  "skills/qa-plan/adapter.mjs:2491": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
-  },
-  "skills/qa-plan/adapter.mjs:523": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "if (report.places === \"none\") return null;"
-  },
-  "skills/qa-plan/adapter.mjs:617-618": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "* `run:` section it owns. Kept apart from `configProblems`, so a mistake in",
-   "end": "* `run:` never stops `qa-plan` and one in `plan:` never stops `manual-qa`."
-  },
-  "skills/qa-plan/adapter.mjs:639": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "if (typeof run.surface === \"string\") {"
-  },
-  "skills/qa-plan/adapter.mjs:642": {
-   "file": "skills/qa-plan/adapter.mjs",
-   "start": "} else if (Array.isArray(run.surface)) {"
-  },
-  "skills/qa-plan/adapter.mjs:67-74": {
+  "skills/qa-plan/adapter.mjs:13-20": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "/** Lookup order: the first file present is the config (ADAPTER.md). */",
    "end": "export const TOP_KEYS = /** @type {const} */ ([\"working_dir\", \"plan\", \"hazards\", \"run\", \"report\"]);"
   },
-  "skills/qa-plan/adapter.mjs:77": {
+  "skills/qa-plan/adapter.mjs:1540-1548": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "export const OBSERVES = /** @type {const} */ ([",
+   "end": "]);"
+  },
+  "skills/qa-plan/adapter.mjs:1562": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
+  },
+  "skills/qa-plan/adapter.mjs:1602": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);"
+  },
+  "skills/qa-plan/adapter.mjs:1604": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "export const FORMAT = FORMATS.at(-1);"
+  },
+  "skills/qa-plan/adapter.mjs:1685": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "const MARKER = /^\u003c!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
+  },
+  "skills/qa-plan/adapter.mjs:1763": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
+  },
+  "skills/qa-plan/adapter.mjs:22": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const DEFAULT_PLACES = Object.freeze([\"local\", \"staging\", \"production\"]);"
   },
-  "skills/qa-plan/adapter.mjs:78": {
+  "skills/qa-plan/adapter.mjs:23": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const DEFAULT_HOLDS = Object.freeze([\"local\"]);"
   },
-  "skills/qa-plan/adapter.mjs:92-94": {
+  "skills/qa-plan/adapter.mjs:2382": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
+  },
+  "skills/qa-plan/adapter.mjs:37-39": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "\"working-copy\",",
    "end": "\"pr-comment\","
+  },
+  "skills/qa-plan/adapter.mjs:458": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "if (report.places === \"none\") return null;"
+  },
+  "skills/qa-plan/adapter.mjs:552-553": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "* `run:` section it owns. Kept apart from `configProblems`, so a mistake in",
+   "end": "* `run:` never stops `qa-plan` and one in `plan:` never stops `manual-qa`."
+  },
+  "skills/qa-plan/adapter.mjs:574": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "if (typeof run.surface === \"string\") {"
+  },
+  "skills/qa-plan/adapter.mjs:577": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "} else if (Array.isArray(run.surface)) {"
+  },
+  "skills/qa-plan/adapter.mjs:61": {
+   "file": "skills/qa-plan/adapter.mjs",
+   "start": "export const SURFACES = /** @type {const} */ ([\"web\", \"desktop\", \"mobile\", \"api\"]);"
   },
   "skills/qa-plan/ANATOMY.md:11-19": {
    "file": "skills/qa-plan/ANATOMY.md",

@@ -1,57 +1,3 @@
-// The QA config reader: one place that turns `qa.config.{yml,yaml,json}` into
-// an object, for `qa-plan` and `manual-qa` alike (ADAPTER.md). It also holds
-// the one reading of the plan format both skills share (ANATOMY.md):
-// `validatePlan` is how `manual-qa` accepts a plan and `qa-plan` checks a
-// draft, so the composer and the runner cannot read the format differently.
-//
-// ONE FILE, TWO SKILLS
-//   `qa-plan` owns this file and `manual-qa` carries a byte-identical copy,
-//   enforced by a contract test (DESIGN.md, "Two skills, one format"). Each
-//   skill reads its own section and ignores the other's: `plan:` and
-//   `hazards` are checked by `configProblems`, which `check --for plan` uses;
-//   `run:` is checked by `runProblems`, which only `check --for run` uses, so
-//   a mistake in one skill's section never stops the other skill.
-//
-// WHY A PARSER, AND WHY THIS SMALL
-//   Both skills import only Node built-ins, and Node ships no YAML parser.
-//   This reader takes JSON whole, and YAML only in the subset ADAPTER.md
-//   documents. Anything outside that subset, any unknown key and any value of
-//   the wrong shape is a **problem**, reported with its line, never a silent
-//   default. The approach is copied from the `instruction-drift-audit` skill's
-//   reader, not imported: a Portable skill carries everything it runs.
-//
-// THE YAML SUBSET
-//   - block mappings and block sequences, indented with spaces; a sequence may
-//     sit at its key's own indent (`suites:` then `- name: backend`);
-//   - plain, single-quoted or double-quoted scalars;
-//   - flow lists and flow mappings that open and close on one line, nested
-//     freely (`{ name: api, surfaces: ["api/**"] }`, `[]`, `{}`);
-//   - full-line `#` comments anywhere, and a trailing ` # comment`.
-//   Every scalar is a string. Tabs, anchors, aliases, multi-line scalars,
-//   escapes inside quotes and duplicate keys are outside it; JSON is the
-//   dialect for anything the subset cannot say.
-//
-// CLI (run from the repository root; `--repo <dir>` points elsewhere)
-//   node adapter.mjs check --for plan      config, problems, effective values, readiness
-//   node adapter.mjs check --for plan --answers <file.json>
-//                                          the same, with answers given up front
-//                                          merged over the config (none written)
-//   node adapter.mjs check --for run [--plan <file>]
-//                                          the same for `run:`, against a plan's Run brief
-//   node adapter.mjs plan [<file>]         a QA Plan (the file, or stdin) against ANATOMY.md
-//   node adapter.mjs host <url> [--target stack|url] [--confirmed <host>]
-//                                          whether a run may sign in at this address
-//   node adapter.mjs hazards < files.txt   Hazard packs matching the changed paths
-//   node adapter.mjs delivery [--label L]… where the plan goes, by `plan.publish`
-//   node adapter.mjs render [--write [--drop-comments]] < answers.json
-//                                          the config with the answers merged in
-//   node adapter.mjs where <skill>         whether this copy of the skill is the
-//                                          repository's own (`whichCopy`)
-//   Each prints JSON (render prints the new file body, or writes it with --write;
-//   --write over a commented YAML config exits 3 unless --drop-comments)
-//   and exits 1 on any problem, 2 on bad usage; `host` exits 0 when the run may
-//   sign in, 1 on a stop, 3 when the QA person must confirm the host in chat.
-
 import {
   existsSync,
   readdirSync,
@@ -73,7 +19,6 @@ export const CONFIG_FILES = /** @type {const} */ ([
 
 export const TOP_KEYS = /** @type {const} */ (["working_dir", "plan", "hazards", "run", "report"]);
 export const REPORT_KEYS = /** @type {const} */ (["places", "holds"]);
-/** The Places a repository starts with: `local` holds a merge, the others are deferred (ADR 0033). */
 export const DEFAULT_PLACES = Object.freeze(["local", "staging", "production"]);
 export const DEFAULT_HOLDS = Object.freeze(["local"]);
 /** A Place's name: one lowercase word, so `[<place>]` reads back. */
@@ -114,11 +59,6 @@ export const ROLE_KEYS = /** @type {const} */ (["id", "purpose"]);
 export const EVIDENCE_KEYS = /** @type {const} */ (["upload"]);
 export const TARGETS = /** @type {const} */ (["stack", "url"]);
 export const SURFACES = /** @type {const} */ (["web", "desktop", "mobile", "api"]);
-/**
- * Marks a writer may leave stuck to the end of a first-word value (#201). A comma,
- * semicolon, colon or parenthesis already ends the word (ANATOMY.md, "First-word
- * values"), so none of them is ever left on it.
- */
 const STUCK_MARKS = [".", "!", "?"];
 
 /** ADAPTER.md's defaults. `base_ref` and `suites` have none: the readiness check asks. */
@@ -127,8 +67,6 @@ export const DEFAULTS = Object.freeze({
   publish: Object.freeze([Object.freeze({ default: true, to: "working-copy" })]),
   tracker: "none",
 });
-
-// ── YAML subset ─────────────────────────────────────────────────────────────
 
 const KEY_LINE = /^([A-Za-z_][\w-]*):(?:[ \t]+(.*?)|[ \t]*)$/;
 const SEQUENCE_LINE = /^-(?:[ \t]|$)/;
@@ -380,8 +318,6 @@ export function parseYamlSubset(text) {
   return { value, problems, lines: where };
 }
 
-// ── Shapes ──────────────────────────────────────────────────────────────────
-
 const isMapping = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isStringList = (v) => Array.isArray(v) && v.every((item) => typeof item === "string");
 const isTrue = (v) => v === true || v === "true";
@@ -470,7 +406,6 @@ function sharedProblems(sink, config) {
   reportProblems(sink, config.report);
 }
 
-/** `report:`, the Places a posted QA Report tags its Left for a person items with (ADR 0033). */
 function reportProblems(sink, report) {
   if (!present(report)) return;
   if (!isMapping(report)) return sink.add("report", "expected a mapping");
@@ -795,8 +730,6 @@ export function runProblems(config, lines, options = {}) {
   return sink.problems;
 }
 
-// ── Reading ─────────────────────────────────────────────────────────────────
-
 /**
  * Parse a config's text in the dialect its name says.
  *
@@ -969,17 +902,6 @@ const orListed = (items) =>
 const configuredSurfaces = (value) =>
   typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
 
-/**
- * The readiness need when the config's `run.surface` does not include the Run
- * brief's (#223, #378): the surfaces in dispute, the scenarios each answer moves
- * (those whose effective surface is the Run brief's, as step 4 applies it), and
- * those that keep their own **Surface:** whatever the answer.
- *
- * @param {string | string[]} configured the config's surface or surfaces
- * @param {string} briefed the Run brief's surface
- * @param {string[]} moving scenario IDs whose Surface changes
- * @param {{id: string, surface: string | null}[]} keeping scenarios retaining their Surface
- */
 function surfaceQuestion(configured, briefed, moving, keeping) {
   const list = configuredSurfaces(configured);
   const one = moving.length === 1;
@@ -1011,12 +933,6 @@ function surfaceQuestion(configured, briefed, moving, keeping) {
   );
 }
 
-// ── The `web` driver's tools ────────────────────────────────────────────────
-
-/**
- * The readiness notes for the `web` driver's optional tools (#232, #236; ADAPTER.md
- * "Readiness check"). Notes, never needs: without either, the run goes on.
- */
 export const WEB_NOTES = /** @type {const} */ ({
   chromium:
     "`web`: Playwright with Chromium is installed in this repository, so `web.mjs` drives the `web` scenarios",
@@ -1063,8 +979,6 @@ export function findPlaywright(dir) {
 }
 
 /**
- * First-level folders under `repo` that hold a `package.json` and Playwright with
- * Chromium, in sorted order. Searches one folder level only, never deeper (#533).
  * @param {string} repo
  * @returns {string[]}
  */
@@ -1097,8 +1011,6 @@ export function findPlaywrightSubdirs(repo) {
 }
 
 /**
- * The readiness note when the repository root has no Playwright with Chromium,
- * `run.playwright` is unset, and one or more first-level folders have it (#533).
  * @param {string[]} dirs
  */
 export function hintedNoChromiumNote(dirs) {
@@ -1393,8 +1305,6 @@ export function runReadiness(
   };
 }
 
-// ── Hazard packs ────────────────────────────────────────────────────────────
-
 /**
  * A glob as a regular expression over a `/`-separated, repository-relative
  * path. `**` spans directories, `*` and `?` stay inside one; nothing else is
@@ -1565,8 +1475,6 @@ export function matchHazards(read, config, changed) {
   return { packs, problems };
 }
 
-// ── QA Plans ────────────────────────────────────────────────────────────────
-
 /** ANATOMY.md's nine sections, in the order a plan carries them. */
 export const PLAN_SECTIONS = /** @type {const} */ ([
   "Anchors",
@@ -1638,7 +1546,6 @@ export const OBSERVES = /** @type {const} */ ([
   "screen",
   "local-file",
 ]);
-/** What each Surface's drivers can observe, from `qa-plan` and `manual-qa` SKILL.md (#378). */
 export const SURFACE_OBSERVES = /** @type {const} */ ({
   api: ["headers", "cookies", "httponly-cookies", "status", "body", "local-file"],
   web: ["body", "screen", "local-file"],
@@ -1726,12 +1633,6 @@ const NEAR_REVIEW_BOX = /^\s*[-*]\s+\[[ xX]\]\s+[*_]*review[*_]*\s*[*_]*:/i;
 const ACCOUNT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 export const NOT_RUN = "_Not run yet._";
 
-/**
- * The words a shell command starts with (#199). A Setup line or a step that begins with
- * one followed by an argument, or holds a backticked span that does, reads as a command,
- * not a product action. Matched in lower case only, and only as a whole word followed by
- * an argument, so `Export the CSV` and a lone `docker` label are prose.
- */
 export const COMMAND_WORDS = /** @type {const} */ ([
   "docker",
   "docker-compose",
@@ -2015,12 +1916,9 @@ export function validatePlan(text, { places } = {}) {
         .split(/[\s,;:()]+/)[0] ?? ""
     ).replace(/^[*_]+|[*_]+$/g, "");
   /**
-   * A first-word value that fails only because a mark is stuck to its end (#201), such
-   * as `api.` for `api`: the word as read, the mark and the fix, for the problem to name.
-   * The plan still fails; this only says why. `null` when `word` is valid, or is not
-   * valid without its last mark either.
-   * @param {string} word the value as `plainWord` read it
-   * @param {(word: string) => boolean} valid
+   * Names a first-word value that fails only because a mark is stuck to its end,
+   * so the problem can say the mark and the fix. The plan still fails; this only
+   * says why. `null` when `word` is valid, or is not valid without its last mark.
    */
   const stuckMark = (word, valid) => {
     const mark = word.slice(-1);
@@ -2120,12 +2018,9 @@ export function validatePlan(text, { places } = {}) {
   };
 
   /**
-   * The shell command a line of Setup or Steps reads as (#199): `$ `, or the command word
-   * that the line's text, or a backticked span on it, begins with before an argument
-   * (`COPY_WORDS` before one that reads as a command's); `null` for a product action. A
-   * `continuation` (an indented line, no list item, right under prose) carries on that
-   * prose, so only its spans and a `$ ` prompt are read. A lone word, such as a
-   * role id or a label, is no command.
+   * A continuation carries on the prose above it, so a line that could read as
+   * either prose or a command is scanned only for a backticked span or a `$ `
+   * prompt. Any other line is scanned whole.
    */
   const commandIn = (text, continuation) => {
     const starts = (value) => {
@@ -2176,11 +2071,11 @@ export function validatePlan(text, { places } = {}) {
         column ??= text.length - numbered[3].length;
         if (numbered[1].length < column) step = numbered[2];
       }
-      // An indented line that is no list item carries on the prose just above it, when that
-      // line is in this range, non-blank, not fenced and not itself an indented line read
-      // whole (#215); line `from` is read as `first`, so a bare `- **Steps:**` label is no
-      // prose. Any other line, a column-0 one even when it wraps prose, is read whole: the
-      // check errs toward reporting.
+      // An indented line that is not a list item carries on the prose above it when
+      // that line is in this range, non-blank, not fenced, and not itself an indented
+      // line read whole. Line `from` is read as `first`, so a bare label is not prose.
+      // A column-0 line is read whole even when it wraps prose: the check errs toward
+      // reporting.
       const above = n - 1 === from && first !== undefined ? first : lines[n - 1];
       const indented = !numbered && !/^\s*[-*+]\s/.test(text) && /^\s/.test(text);
       const continuation =
@@ -2368,7 +2263,6 @@ export function validatePlan(text, { places } = {}) {
       const positions = [...before, ...after].map(position).filter((p) => p !== -1);
       if (positions.some((p, k) => k > 0 && p < positions[k - 1]))
         at(head.n, `${id}: its fields are out of order (ANATOMY.md, "Scenarios")`);
-      // A Surface per scenario (#203): checked on its own line, apart from the order above.
       let surface = plan.brief.surface;
       /** False when the scenario's own **Surface:** was refused: its surface is then unknown. */
       let surfaceKnown = true;
@@ -2400,7 +2294,6 @@ export function validatePlan(text, { places } = {}) {
         else surface = word;
         if (surface !== word) surfaceKnown = false;
       }
-      // The service it tests (#418): after its Surface, else after its sign-in field.
       /** @type {string | null} */
       let service = null;
       const services = found.filter((entry) => entry.label === SCENARIO_SERVICE);
@@ -2432,7 +2325,6 @@ export function validatePlan(text, { places } = {}) {
           );
         else service = word;
       }
-      // What the scenario observes (#204): after its Surface, else after its sign-in field.
       /** @type {string[]} */
       const observes = [];
       const observing = found.filter((entry) => entry.label === SCENARIO_OBSERVES);
@@ -2487,7 +2379,6 @@ export function validatePlan(text, { places } = {}) {
             );
         }
       }
-      // What a run keeps (#233): after Observes, or wherever Observes would sit.
       const defaultCapture = surface === "api" ? "transcript" : "screenshot";
       let capture = defaultCapture;
       const captures = found.filter((entry) => entry.label === SCENARIO_CAPTURE);
@@ -2537,7 +2428,6 @@ export function validatePlan(text, { places } = {}) {
           );
         else capture = word;
       }
-      // The story, one sentence per Scene (#382): right after Capture, or where it would sit.
       /** @type {string[]} */
       let story = [];
       /** The **Story:** line, when its list read; its count is checked against the Scenes below. */
@@ -2597,8 +2487,6 @@ export function validatePlan(text, { places } = {}) {
           ownCapture.n,
           `${id}: **${SCENARIO_CAPTURE}:** \`video\` needs a **${SCENARIO_STORY}:**, one sentence per Scene, in order, so each Scene of the video opens on its Title card`,
         );
-      // What the merge-base shows (#233): right after Expected result. Its text is the
-      // scenario's, so it is read in full, as Expected result is.
       /** @type {string | null} */
       let expectedBefore = null;
       const expectedBefores = found.filter((entry) => entry.label === SCENARIO_EXPECTED_BEFORE);
@@ -2779,8 +2667,6 @@ export function validatePlan(text, { places } = {}) {
   problems.push(...credentialProblems(lines));
   return { plan, problems };
 }
-
-// ── Host rule ───────────────────────────────────────────────────────────────
 
 /** Hostname labels that mark a hosted test environment (`qa.example.com`). */
 export const TEST_LABELS = ["staging", "dev", "test", "qa", "sandbox", "preview", "uat"];
@@ -2968,8 +2854,6 @@ export function resolveHosts(entries, scenarios, typed = {}) {
   }));
   return { hosts, held, scenarioHosts, environments };
 }
-
-// ── Writing ─────────────────────────────────────────────────────────────────
 
 const PLAIN_SAFE = /^[A-Za-z0-9_./@~+-][A-Za-z0-9_./@~+=-]*$/;
 const RESERVED = /^(?:true|false|null|yes|no|on|off|~)$/i;
@@ -3201,8 +3085,6 @@ export function yamlCommentLines(text) {
   return found;
 }
 
-// ── CLI ─────────────────────────────────────────────────────────────────────
-
 function repoReader(repo) {
   return (path) => {
     const absolute = join(repo, path);
@@ -3214,15 +3096,6 @@ function repoReader(repo) {
     }
   };
 }
-
-// ── Which copy runs ─────────────────────────────────────────────────────────
-//
-// A harness can hand a session a user-level copy of this skill (under the home
-// folder) while the repository the run is for keeps its own pinned copy. The
-// two drift apart, and the user-level one would then run out-of-date rules.
-// `whichCopy` is the comparison SKILL.md asks for before anything else: it is
-// copied, not imported, into each Portable skill that runs it, so each one
-// carries it.
 
 /** The repository folders a harness reads skills from, in the order checked. */
 export const PROJECT_SKILL_DIRS = /** @type {const} */ ([
@@ -3580,7 +3453,6 @@ export function main(argv, io = {}) {
   const readPlan = (path, places = effectivePlaces(loaded.config)) => {
     const text = path === undefined ? stdin() : readFile(path);
     if (text === null) return { plan: null, problems: [`${path}: no such file`] };
-    // Each `Review:` box's Place is checked against the configured ones (ADR 0033).
     return validatePlan(text, { places });
   };
 

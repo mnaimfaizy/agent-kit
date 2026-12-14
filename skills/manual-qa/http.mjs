@@ -1,40 +1,3 @@
-// The `api` surface's driver (SKILL.md steps 4 and 6, ADAPTER.md "The api
-// driver", DESIGN.md "A driver for the api surface").
-//
-// WHAT IT DOES
-//   Runs a request sequence the runner wrote from one scenario's steps, and
-//   writes that scenario's evidence log. It uses Node's built-in `fetch` and
-//   no dependency, so no shell quoting or line ending can change a request.
-//
-//   - The sequence is a JSON file under `working_dir`. A plan is never run as
-//     code: the runner reads the plan's steps and writes the sequence.
-//   - Every request goes to the one address the run checked (`--base`, the
-//     address `adapter.mjs host` let through); a path is relative to it, and
-//     a redirect is recorded, never followed.
-//   - Each Session (`A`, `B`, …) has its own cookie jar, `HttpOnly` cookies
-//     included; no Session ever sends another's cookie.
-//   - Sign-in values come only from `QA_*` environment variables, named in
-//     the sequence as `{{env:QA_NAME}}`. Never from the sequence file or the
-//     command line: a sequence that carries a secret inline is refused, and
-//     nothing is sent. Later requests may also read a Session's cookie via
-//     `{{cookie:<name>}}` or a string/number field from an earlier JSON
-//     response via `{{json:<n>:<path>}}`.
-//   - The log records, for each request, the method, path, any filled
-//     `{{json:…}}` sources, status, each header the sequence names
-//     (`Set-Cookie` always) and the response body, with sign-in values,
-//     cookie values, secret copied fields and tokens redacted.
-//
-//   Its exit status says whether every request completed (got a response,
-//   whatever its status), never whether the scenario passed: the runner judges
-//   that against the scenario's **Expected result:**.
-//
-// CLI (run from the repository root)
-//   node http.mjs run <sequence.json> --base <address> --log <path>
-//
-//   Exit 0: every request completed. Exit 1: the sequence was refused (no
-//   request sent), or a request did not complete (the log holds every request
-//   up to it). Exit 2: usage. Stdout is a JSON summary, redacted like the log.
-
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -449,8 +412,6 @@ function envValue(env, name) {
   return typeof value === "string" ? value.replace(/[\r\n]+$/, "") : undefined;
 }
 
-// ── Cookies ─────────────────────────────────────────────────────────────────
-
 /**
  * One Session's cookies, for the one checked origin: kept by name and Path,
  * dropped when the server expires them, sent where their Path matches.
@@ -528,8 +489,6 @@ function pathMatches(requestPath, cookiePath) {
   if (!path.startsWith(cookiePath)) return false;
   return cookiePath.endsWith("/") || path[cookiePath.length] === "/";
 }
-
-// ── Redaction ───────────────────────────────────────────────────────────────
 
 /**
  * The redaction rule (ADAPTER.md "The api driver"). Everything written to the
@@ -610,8 +569,6 @@ export class Redactor {
       : out;
   }
 }
-
-// ── Running ─────────────────────────────────────────────────────────────────
 
 /**
  * Returns the exact source text of the JSON number at `segments` in valid JSON
@@ -971,8 +928,6 @@ export async function runSequence(sequence, { base, env, fetch: send = fetch }) 
   // Each summary field that can carry a value (path, error) is redacted above.
   return { completed, log, requests: summary };
 }
-
-// ── CLI ─────────────────────────────────────────────────────────────────────
 
 const USAGE = "usage: node http.mjs run <sequence.json> --base <address> --log <path>\n";
 

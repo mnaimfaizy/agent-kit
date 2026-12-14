@@ -1,82 +1,3 @@
-// Posting a QA Report, and choosing which QA Artifacts to upload (SKILL.md
-// steps 8 to 11, DESIGN.md "Posting is a second step").
-//
-// WHAT IT DOES
-//   Builds the text the skill posts and checks what it may upload. It runs no
-//   `gh` command itself: SKILL.md runs each one, after the person has seen the
-//   results and said yes, and hands this file what `gh` printed.
-//
-//   1. `read`: reads a QA Report file (SKILL.md "The QA Report") into its
-//      headline, its anchors, its optional **Run deviations:** and
-//      `Run answers reused from` header lines,
-//      and one result per scenario, each one of the five (`RESULTS`) with its
-//      Before cell, and says whether the run failed (a FAIL of either kind,
-//      or a run stopped on a blocking outcome). It checks that the headline
-//      is the one the rows imply, that `Not proven` rests on a Before that
-//      showed the expected result, that `FAIL: pre-existing` names its
-//      merge-base evidence, and that a `url` run ran no Before. A row that
-//      ran links its evidence in backticks, its own Storyboard first when it has
-//      one and its own MP4 right after it, never a raw `web.mjs` recording, or
-//      says `none: <reason>`; a row left for a person may say a bare
-//      `none`. With `--plan`, it also checks the report against the plan it
-//      ran: the same anchors, one row per scenario, a Before cell (and
-//      `Not proven`) only on a fix scenario, one that has **Expected
-//      before:**, and each fix scenario's Before filled;
-//      each scenario that signs in as a Scenario account left for a person
-//      when the scenario creating it did not pass; and each `Review:` box the
-//      plan leaves open listed under Follow-ups, with the box's text.
-//   2. `find`: from a pull request's comments, the one QA Report comment to
-//      update (its body's first line is exactly `<!-- qa-report -->`, and the
-//      person posting wrote it), so a re-run edits it and never posts a second; and the tracker issue the
-//      plan's `<!-- qa-plan-link -->` comment names. With `--head`, the
-//      plan's head, it says whether that comment is for an older head.
-//   3. `comment`: the PR comment body: the marker, a strict header line, and
-//      the short summary of the report (ADR 0033): one line saying an agent
-//      ran it, a Scenario/Result/Notes table (a deviation that limits trust
-//      in its row's Notes, each uploaded file linked there), the failures, and
-//      what is left for a person, each item under its Place from the config's
-//      `report.places`. The full report stays local. `parseSummary` and
-//      `parseHeader` are the pure strict readers of that comment; `summary`
-//      is their command line.
-//   4. `stale`: a report comment's body with a **Stale:** line after the
-//      marker, for `qa-plan` to edit in on the person's yes after a revision.
-//      The next `comment` replaces the whole body, Stale line included.
-//   5. `tracker`: the tracker issue's new body: the plan as delivered, with
-//      each PASS scenario's Sign-off box ticked (every other box of a
-//      scenario cleared) and its Execution record replaced by the report's.
-//   6. `evidence`: which picked files may go to the `gh-release:<tag>`
-//      prerelease, and under what asset names. Nothing goes with
-//      `evidence.upload: none`; a file the report does not list as evidence
-//      is refused, as is one neither media nor plain text (an archive, a
-//      PDF, a trace); media from a failed run is refused; of the media, only
-//      a Storyboard, an MP4 and the stills of a row with no Storyboard go,
-//      never a Before still, a still behind a Storyboard or a raw recording,
-//      each refusal naming its rule; a public repository gets a warning,
-//      and so does each MP4 that plays a sign-in, naming the roles its
-//      scenario file says sign in on camera (ADR 0020), never refused for it.
-//   7. `merge`: merges a scoped QA Delegation's results (`mergeReports`) into
-//      the earlier QA Report for the same head: replaces only the named
-//      scenarios' `left for a person` rows, adds the `- **Scoped runs:**`
-//      provenance line, and updates the headline and Execution record.
-//
-//   Every body it builds, and every picked text file (a log, a HAR), is
-//   checked for sign-in values with the plan's own credential scan, and
-//   refused when one looks present.
-//
-// CLI (run from the repository root; `--repo <dir>` points elsewhere)
-//   node report.mjs read <report> [--plan <plan>]
-//   node report.mjs merge <base-report> --with <scoped-report> --delegation <id> [--scenarios <S1,S2>] [--plan <plan>]
-//   node report.mjs find --login <login> [--head <sha>] < comments.jsonl
-//   node report.mjs stale --head <sha> < comment-body.md
-//   node report.mjs comment <report> [--link <path>=<url>]…
-//   node report.mjs summary <comment>
-//   node report.mjs tracker <report> --issue-body <file> [--link <path>=<url>]…
-//   node report.mjs evidence <report> [--pick <path>]… [--visibility <v>]
-//                            [--release missing|prerelease|release] [--github <owner/name>]
-//
-//   Exit 0: done, or nothing refused. Exit 1: a problem or a refusal, named
-//   in the output. Exit 2: usage.
-
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -118,7 +39,6 @@ function staleFor(body) {
     : null;
   return named && FULL_HEAD.test(named) ? named : null;
 }
-/** The two fixed forms of the posted comment's header line (ADR 0033). */
 const HEADER_RESULT = new RegExp(
   `^QA Report: result=(passed|failed); commit=(${HEAD_HEX}); ` +
     "left-for-person=(0|[1-9]\\d{0,5}); deferred=(0|[1-9]\\d{0,5})$",
@@ -200,13 +120,6 @@ function headOf(body) {
 }
 
 /**
- * Read a posted QA Report comment strictly (ADR 0033): the marker first, one
- * header in a fixed form, and under `### Left for a person` only items written
- * `- [<place>] <text>` with a configured Place (or `- <text>` with Places off).
- * A top-level list item anywhere else, a malformed Place line, or counts that
- * differ from the items per Place make the report unreadable. Pure: it runs
- * nothing and reads no file.
- *
  * @param {string} body the comment's body
  * @param {{places?: {name: string, holds: boolean}[] | null}} [options] the
  *   configured Places (`effectivePlaces`); `null` is Places turned off
@@ -431,17 +344,6 @@ const SIGN_IN_CAVEAT =
   "masking is best-effort, and any value the page itself shows, such as an email in a " +
   "header, is visible; whether it goes is still your call";
 
-/**
- * The warning an MP4 draws when it plays a sign-in (ADR 0020): the first Scene
- * of every Session signed in as a role plays from its recording's start. A
- * Scenario account's Session, a signed-out one and one with no `kind` open on
- * their first step, so their ids are never named. Never a refusal.
- *
- * @param {string} mp4 the picked path, as the report writes it
- * @param {string} scenarioPath its scenario file, `s<n>-storyboard.json` beside it
- * @param {(path: string) => string} read
- * @returns {string | null}
- */
 function signInWarning(mp4, scenarioPath, read) {
   let sessions;
   try {
@@ -860,8 +762,6 @@ export function readReport(text) {
         ranTwice: RAN_TWICE.test(note),
       });
     }
-    // `None.` in place of the table: a plan whose Residue is only `Review:` boxes has no
-    // scenarios to run (#205). Against its plan, one row per scenario still decides.
     const saysNone =
       lines
         .slice(results.start + 1, results.end)
@@ -915,14 +815,6 @@ export function readReport(text) {
 }
 
 /**
- * What a QA Report owes the plan it ran (SKILL.md step 8): it is that plan's
- * report, with one row per scenario, in order; and each scenario with a session
- * that signs in as a Scenario account is left for a person, saying why, when the
- * scenario that creates the account did not pass. A dependent left for a person did not
- * pass either, so the rule carries down a chain. A run stopped on a blocking
- * outcome before a dependent may give it its stop note instead. Its Follow-ups
- * lists each `Review:` box the plan leaves open, with the box's text (#222).
- *
  * @param {ReturnType<typeof readReport>["report"]} report
  * @param {string} planText
  * @returns {string[]}
@@ -1193,17 +1085,6 @@ const formatScopedRuns = (scopedRuns) =>
 const listed = (items) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
-/**
- * The summary the pull request gets (ADR 0033, prototype variant A): marker,
- * header, one run line, a three-column table, failures, and what is left for a
- * person. Run facts, evidence paths, run deviations, the Execution record and
- * side notes stay in the local report.
- *
- * @param {ReturnType<typeof readReport>["report"]} report
- * @param {{name: string, holds: boolean}[] | null} places
- * @param {Record<string, string>} links
- * @returns {{body: string | null, problems: string[]}}
- */
 function summaryBody(report, places, links) {
   const problems = [];
   const holder = places?.find((place) => place.holds)?.name ?? null;
@@ -1302,9 +1183,8 @@ function summaryBody(report, places, links) {
 }
 
 /**
- * The PR comment body: the short summary (ADR 0033), the marker on its first
- * line. The full report stays local. The body is read back by `parseSummary`
- * before it is returned, so a malformed post is never handed out.
+ * The body is read back by `parseSummary` before it is returned, so a malformed
+ * post is never handed out.
  *
  * @param {string} reportText
  * @param {{links?: Record<string, string>, places?: {name: string, holds: boolean}[] | null}} [options]
