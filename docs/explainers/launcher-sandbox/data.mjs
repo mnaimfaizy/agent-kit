@@ -8,13 +8,14 @@ const RT = "cli/src/deep-scan/runtime.mjs";
 const CO = "cli/src/model-proxy/core.mjs";
 const WS = "cli/src/stage/workspace.mjs";
 const IP = ".github/agent-runtime/implement-publish.mjs";
+const RR = ".github/agent-review-response/review-response.mjs";
 const WF = ".github/workflows/agent-implement-reusable.yml";
 const A25 = "docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md";
 const A47 =
   "docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md";
 
 /** The cited files, by the names the refs use (anchors.mjs --relocate rewrites `${NAME}:a-b`). */
-export const P = { S, DD, SR, CR, PF, RT, CO, WS, IP, WF, A25, A47 };
+export const P = { S, DD, SR, CR, PF, RT, CO, WS, IP, RR, WF, A25, A47 };
 
 const CK = "‹placeholder›-‹hex›";
 
@@ -75,7 +76,7 @@ export const DATA = {
       role: "other job",
       kind: "outside",
       rows: 2,
-      refs: [`${IP}:1-24`, `${WF}:927-929`],
+      refs: [`${IP}:1-5`, `${WF}:927-929`],
     },
   ],
   edges: [
@@ -720,7 +721,7 @@ export const DATA = {
           caption:
             "Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.",
           delta: [{ zone: "publish", key: "bundle", value: "checked" }],
-          refs: [`${IP}:4-11`],
+          refs: [`${IP}:213-248`, `${RR}:793-887`],
           detail: {
             shape:
               "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
@@ -733,7 +734,7 @@ export const DATA = {
           outcome: "ok",
           caption: "Push only if every check passes; else nothing is pushed.",
           delta: [{ zone: "publish", key: "push", value: "pushed, or nothing" }],
-          refs: [`${IP}:4-11`, `${WF}:1024-1045`],
+          refs: [`${IP}:213-248`, `${WF}:1024-1045`],
           detail: {
             shape:
               "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha <base> --branch <branch> --base-branch <base branch>",
@@ -915,13 +916,13 @@ export const DATA = {
       title: "Bundle checks",
       shape:
         "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; local actions and every harness's\ninstruction files and config added to the protected paths;\nat most 100 MiB",
-      refs: [`${IP}:4-11`, `${IP}:44`, `${IP}:49-56`],
+      refs: [`${IP}:213-248`, `${IP}:25`, `${IP}:30-38`, `${RR}:793-887`],
     },
     "publish:push": {
       title: "Push",
       shape:
         "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
-      refs: [`${IP}:4-11`, `${WF}:1024-1045`],
+      refs: [`${IP}:213-248`, `${WF}:1024-1045`],
     },
   },
   sandbox: {
@@ -1007,7 +1008,7 @@ export const MANIFEST = {
     modelProxyMaxInFlight: "cli/src/model-proxy/core.mjs:39 MAX_IN_FLIGHT",
     resourceLabel: "cli/src/deep-scan/docker-driver.mjs:85 LABEL",
     sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:130",
-    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:44 MAX_BUNDLE_BYTES",
+    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:25 MAX_BUNDLE_BYTES",
     publishBundleMaxCommits:
       ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS",
   },

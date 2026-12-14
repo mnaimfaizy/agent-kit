@@ -1,30 +1,9 @@
-// The trusted verdict of a `pr` security audit (ADR 0055), run from the trusted
-// commit in a step where no agent runs.
+// The trusted verdict of a pr security audit, run from the trusted commit in
+// a step where no agent runs. It pushes nothing. The report and the bundle
+// are the agent's: both are read as data, and nothing of them, nor of git's
+// output about them, is printed.
 //
-//   node security-fix.mjs --report <file> --head <sha> --ledger <path>
-//        --threat-model <path> [--bundle <file>] [--power <path>]...
-//
-// It reads which findings the pull request Introduced, checks the Fix pass's
-// patch (a git bundle of one commit on the head) as git objects, and writes
-// `result=<word>` to GITHUB_OUTPUT:
-//
-//   clean    no finding, or Pre-existing findings alone
-//   held     a finding it cannot place, or an Introduced one with no usable patch
-//   fixed    Introduced findings, and a patch on ordinary paths alone
-//   suggest  Introduced findings, and a patch that touches a power path, which
-//            the kit never pushes: workflows, local actions, the kit's runtime,
-//            every harness's config and instruction files (implement's
-//            protected paths), the threat model, and each --power path
-//
-// A patch that touches the findings ledger, adds a symbolic link or submodule,
-// names a path unsafe to check out, or is not that one commit under the fixed
-// message and author is refused: held. It pushes nothing: security-push.mjs, in
-// a job of its own, does. A patch it accepts
-// is written back over the bundle as that one commit alone, so nothing else the
-// agent put in the file is handed on.
-//
-// The report and the bundle are the agent's: both are read as data, and nothing
-// of them, nor of git's output about them, is printed.
+// See ADR 0055.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -199,8 +178,9 @@ function rewriteBundle({ cwd, bundle, head, tip }) {
 /**
  * The Fix pass's patch checked as git objects: `fixed` (ordinary paths alone),
  * `suggest` (it touches a power path) or `held` (refused). A patch it accepts is
- * written back over the bundle as that one commit alone, and `tip` is that
- * commit. The push step checks it again with this before it pushes.
+ * written back over the bundle as that one commit alone, so nothing else the
+ * agent put in the file is handed on, and `tip` is that commit. The push step
+ * checks it again with this before it pushes.
  * @param {{ ledger: string, threatModel: string, power?: string[], cwd?: string, head?: string, bundle?: string }} input
  * @returns {{ result: "held" | "fixed" | "suggest", tip?: string }}
  */

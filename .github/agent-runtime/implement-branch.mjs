@@ -1,16 +1,9 @@
-// The implement Stage's branch name on the Launcher's path (ADR 0026): a
-// trusted step computes it from the Caller's `branch_prefix` and
-// `branch_name_template`, before any agent runs. The agent has no say in it.
-//
-// The rules are the ones the kit has always named branches by, so a Consumer's
-// branch names do not change: the default is `<prefix>issue-<N>-<timestamp>`,
-// lower case and at most 50 characters; a template may use {{prefix}},
-// {{entityType}}, {{entityNumber}}, {{timestamp}}, {{sha}}, {{label}} and
-// {{description}}. A template whose name is taken, or is not a valid branch
-// name, falls back to the default; a taken default gets a number.
-//
-// The issue's title and label are untrusted. Only their ASCII letters, digits
+// A trusted step names the implement Stage's branch from the Caller's prefix
+// and template before any agent runs, so the agent has no say in it. The
+// issue title and label are untrusted, so only their ASCII letters, digits
 // and hyphens reach a name.
+//
+// See ADR 0026.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";

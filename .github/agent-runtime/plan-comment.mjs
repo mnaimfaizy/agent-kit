@@ -1,18 +1,10 @@
 #!/usr/bin/env node
 /**
- * Trusted writes of the issue-triggered plan Stage (ADR 0026):
+ * Trusted writes of the issue-triggered plan Stage. The result is the agent's
+ * text: data, published with no mention that can ping anyone and no HTML
+ * comment that could pose as a marker. Nothing of it reaches the log.
  *
- *   publish   post the plan or questions under the marker Implement reads,
- *             then update the issue's triage labels
- *   status    the run's one status comment: `status start`, and
- *             `status finish` with the outcome
- *
- * The result is the agent's text: data, published with no mention that can ping
- * anyone and no HTML comment that could pose as a marker. Nothing of it reaches
- * the log. GitHub is reached through `gh`, with the job token, so the comments
- * are github-actions[bot]'s.
- *
- * Reads GITHUB_REPOSITORY, and for `status start` GITHUB_OUTPUT.
+ * See ADR 0026.
  */
 
 import { execFileSync } from "node:child_process";
@@ -185,8 +177,8 @@ const given = (args, name, fallback = "") =>
   args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 
 /**
- * The run's one status comment (ADR 0026): the kit writes every word of it,
- * and nothing reads it. A comment that cannot be written fails nothing.
+ * The run's one status comment: the kit writes every word of it, and nothing
+ * reads it. A comment that cannot be written fails nothing.
  */
 function status([step, ...args]) {
   const harness = option(args, "harness");

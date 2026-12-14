@@ -1,23 +1,8 @@
-// Delivers a `pr` security audit's Fix pass patch outside the Factory (ADR
-// 0055), run from the trusted commit in a job where no agent runs.
+// Delivers a pr security audit's Fix pass patch outside the Factory, run from
+// the trusted commit in a job where no agent runs. Nothing of a finding, an
+// advisory or a token is printed.
 //
-//   node security-push.mjs route|push|suggest --pr <n> --head <sha>
-//        --result fixed|suggest --bundle <file> --ledger <path>
-//        --threat-model <path> [--power <path>]... [--trusted-branch <name>]
-//
-//   route    writes `route=push|suggest|none` to GITHUB_OUTPUT: push only a
-//            `fixed` patch, to a same-repository pull request's own branch,
-//            never the default or the trusted branch
-//   push     commits the patch as the fix token's user, under the kit's fixed
-//            committer name and message, pushes it with
-//            AGENT_KIT_SECURITY_FIX_TOKEN, so the new head starts CI and the
-//            next audit, then marks the audited head's draft advisory fixed
-//            with ADVISORY_TOKEN
-//   suggest  posts the patch as a pull request review of suggestion blocks
-//            under a constant body, with GH_TOKEN
-//
-// The patch is checked again as git objects before either. Nothing of a
-// finding, an advisory or a token is printed.
+// See ADR 0055.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
@@ -53,7 +38,7 @@ class Refusal extends Error {}
 
 /**
  * Where a patch goes: `push`, `suggest`, or `none` when the pull request is
- * closed or its head is no longer the audited one.
+ * closed or its head is not the audited one.
  * @returns {"push" | "suggest" | "none"}
  */
 export function route({ pull, repository, head, result, trustedBranch }) {
