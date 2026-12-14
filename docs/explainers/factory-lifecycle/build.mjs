@@ -557,7 +557,7 @@ const cfgTable = table(
       m("not covered here"),
       m("not covered here"),
       `${c("8000000")} ${m(CFG + ":48")}`,
-      `${c("8000000")} ${m(EX + ":20")}`,
+      `${c("40000000")} ${m(EX + ":20")}`,
     ],
     [
       c("CLAIM_GRACE_MINUTES"),
@@ -722,7 +722,7 @@ ${refusalTable}
             <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2246-2257", SC + ":2708-2717", SC + ":2763-2766"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":65-66", RP + ":69-83", RP + ":104-131"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":81"])}</li>
-            <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:207-220", REL + ":223-229"])}</li>
+            <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:183-196", REL + ":223-229"])}</li>
             <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1697-1706", SC + ":1984-1992", SC + ":1968", SC + ":2296-2306"])}</li>
           </ul>`,
   ),

@@ -1668,7 +1668,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
               <tr><td><code>merge.auto_tiers</code></td><td><code>[&quot;low&quot;]</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/gate-core.mjs:36; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">.github/factory/config.json:53</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">examples/factory/factory-config.json:21</span></td></tr>
               <tr><td><code>max_running</code></td><td><code>3</code> <span class="muted">cli/src/factory/sweep/states.mjs:75</span></td><td><span class="muted">not covered here</span></td><td><code>3</code> <span class="muted">.github/factory/config.json:2</span></td><td><code>3</code> <span class="muted">examples/factory/factory-config.json:2</span></td></tr>
               <tr><td><code>max_attempts</code></td><td><code>3</code> <span class="muted">cli/src/factory/sweep/states.mjs:76</span></td><td><span class="muted">not covered here</span></td><td><code>3</code> <span class="muted">.github/factory/config.json:3</span></td><td><code>3</code> <span class="muted">examples/factory/factory-config.json:3</span></td></tr>
-              <tr><td><code>budget.daily_tokens</code></td><td><span class="muted">not covered here</span></td><td><span class="muted">not covered here</span></td><td><code>8000000</code> <span class="muted">.github/factory/config.json:48</span></td><td><code>8000000</code> <span class="muted">examples/factory/factory-config.json:20</span></td></tr>
+              <tr><td><code>budget.daily_tokens</code></td><td><span class="muted">not covered here</span></td><td><span class="muted">not covered here</span></td><td><code>8000000</code> <span class="muted">.github/factory/config.json:48</span></td><td><code>40000000</code> <span class="muted">examples/factory/factory-config.json:20</span></td></tr>
               <tr><td><code>CLAIM_GRACE_MINUTES</code></td><td><code>15</code> <span class="muted">cli/src/factory/sweep/states.mjs:107</span></td><td><span class="muted">not a config key</span></td><td><span class="muted">not a config key</span></td><td><span class="muted">not a config key</span></td></tr>
               <tr><td>Rollout phase it matches</td><td>none: no phase has <code>mode: off</code> <span class="muted">cli/src/factory/report/rollout.mjs:16-36</span></td><td><span class="muted">not covered here</span></td><td>Phase 0 or 1: the Kill switch decides <span class="muted">cli/src/factory/report/rollout.mjs:17-18</span></td><td>Phase 0 or 1: the Kill switch decides <span class="muted">cli/src/factory/report/rollout.mjs:17-18</span></td></tr>
             </tbody>
@@ -1719,7 +1719,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             <li>Review and security write an <code>error</code> Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. <p class="refs">Refs: <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:59-60</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2246-2257</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2708-2717</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2763-2766</code></p></li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason <code>refused-&lt;stage&gt;-&lt;claim&gt;</code>); add <code>factory:paused</code> (reason <code>refused</code>); release the Claim <code>paused</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:65-66</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:69-83</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:104-131</code></p></li>
             <li>The comment tells the person to remove <code>factory:paused</code> once it is fixed. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:81</code></p></li>
-            <li>The refused run's release comment reads <code>refused before it started</code> and carries <code>tokens=0</code>; its marker keeps outcome <code>failed</code>, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim <code>paused</code>, so no Attempt is spent. <p class="refs">Refs: <code>cli/src/factory/claims/command.mjs:207-220</code>, <code>cli/src/factory/claims/release.mjs:223-229</code></p></li>
+            <li>The refused run's release comment reads <code>refused before it started</code> and carries <code>tokens=0</code>; its marker keeps outcome <code>failed</code>, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim <code>paused</code>, so no Attempt is spent. <p class="refs">Refs: <code>cli/src/factory/claims/command.mjs:183-196</code>, <code>cli/src/factory/claims/release.mjs:223-229</code></p></li>
             <li>Resume after the label is removed: <code>planning</code> → <code>queued</code>, <code>building</code> → <code>planned</code> (the next build is a new Attempt number, so a new branch); review and security claim again. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1697-1706</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1984-1992</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1968</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2296-2306</code></p></li>
           </ul>
         </div>
@@ -4126,7 +4126,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "export const STAGE_CHECK_CONTEXTS = Object.freeze({",
    "end": "export const STAGE_CHECK_STATES = Object.freeze([\"pending\", \"success\", \"failure\", \"error\"]);"
   },
-  "cli/src/factory/claims/command.mjs:207-220": {
+  "cli/src/factory/claims/command.mjs:183-196": {
    "file": "cli/src/factory/claims/command.mjs",
    "start": "// A Stage (any but qa) refused before its Launcher started (#687): a value of the closed",
    "end": "}"
@@ -5181,7 +5181,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
   },
   "examples/factory/factory-config.json:20": {
    "file": "examples/factory/factory-config.json",
-   "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
+   "start": "\"budget\": { \"daily_tokens\": 40000000, \"notify\": [] },"
   },
   "examples/factory/factory-config.json:21": {
    "file": "examples/factory/factory-config.json",

@@ -106,7 +106,7 @@
       "start": "export const STAGE_CHECK_CONTEXTS = Object.freeze({",
       "end": "export const STAGE_CHECK_STATES = Object.freeze([\"pending\", \"success\", \"failure\", \"error\"]);"
     },
-    "cli/src/factory/claims/command.mjs:207-220": {
+    "cli/src/factory/claims/command.mjs:183-196": {
       "file": "cli/src/factory/claims/command.mjs",
       "start": "// A Stage (any but qa) refused before its Launcher started (#687): a value of the closed",
       "end": "}"
@@ -1161,7 +1161,7 @@
     },
     "examples/factory/factory-config.json:20": {
       "file": "examples/factory/factory-config.json",
-      "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
+      "start": "\"budget\": { \"daily_tokens\": 40000000, \"notify\": [] },"
     },
     "examples/factory/factory-config.json:21": {
       "file": "examples/factory/factory-config.json",
