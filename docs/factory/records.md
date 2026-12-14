@@ -85,7 +85,7 @@ The Orchestrate engine writes the same record itself at every Stage run's teardo
 
 - **Needs a release and a pin bump.** The job runs `src/factory/records/main.mjs` from the published CLI the Callers pin, which has no such file until a release carries it. Until then the job's last step prints `no Run Record was kept` and the run is unharmed. The release and the bump are the Chief of Staff's, as for `--usage` ([limits](limits.md)).
 - **The Workflow engine's record job has no S3 Sink.** It writes to a private GitHub repository with a PAT. The Orchestrate engine can also upload run folders to an S3 raw-folder Sink with `--upload-raw` ([the engine](engine.md#run-folders-and-run-records)).
-- **Absent counts.** The Launcher's usage file holds `tokens` and `stopped`, and, when the proxy counted an answer, the [Token split](budget.md#the-token-split), the first model and the credential kind. Per-model tokens (a split per model), `model_requests`, `denials` and the duration need a Launcher change.
+- **Absent counts.** Run Records use the total in the Launcher's usage file. The Factory run ledger uses the per-model [Token split](budget.md#the-token-split) from the same file via the release comment. The Run Record also omits `model_requests`, `denials` and the duration.
 - **`parent_run_id` is `null`**, and a build record has no `head_sha`, for the reasons in the table.
 
 ## Where it lives

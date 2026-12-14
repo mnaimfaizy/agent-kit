@@ -106,7 +106,7 @@
       "start": "export const STAGE_CHECK_CONTEXTS = Object.freeze({",
       "end": "export const STAGE_CHECK_STATES = Object.freeze([\"pending\", \"success\", \"failure\", \"error\"]);"
     },
-    "cli/src/factory/claims/command.mjs:183-196": {
+    "cli/src/factory/claims/command.mjs:181-194": {
       "file": "cli/src/factory/claims/command.mjs",
       "start": "// A Stage (any but qa) refused before its Launcher started (#687): a value of the closed",
       "end": "}"
@@ -115,12 +115,12 @@
       "file": "cli/src/factory/claims/release.mjs",
       "start": "`^<!-- factory:release v=(\\\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+(?:-[a-z]+)*) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,"
     },
-    "cli/src/factory/claims/release.mjs:223-229": {
+    "cli/src/factory/claims/release.mjs:244-251": {
       "file": "cli/src/factory/claims/release.mjs",
-      "start": "return [",
+      "start": "const ended = refused ? \"refused before it started\" : `outcome ${outcome}`;",
       "end": "...(refused ? [`Refused: ${refused}`] : []),"
     },
-    "cli/src/factory/claims/release.mjs:229": {
+    "cli/src/factory/claims/release.mjs:251": {
       "file": "cli/src/factory/claims/release.mjs",
       "start": "...(refused ? [`Refused: ${refused}`] : []),"
     },

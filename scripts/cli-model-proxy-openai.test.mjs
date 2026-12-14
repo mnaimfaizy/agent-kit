@@ -363,6 +363,9 @@ describe("the openai profile's usage reducer counts each token once", () => {
           assert.equal(proxy.tokens(), 140);
           assert.deepEqual(proxy.usage().kinds, { input: 100, output: 40, reserved: 0 });
           assert.deepEqual(proxy.models(), ["gpt-test-2"]);
+          assert.deepEqual(proxy.usageByModel(), [
+            { model: "gpt-test-2", kinds: { input: 100, output: 40 } },
+          ]);
         },
       ));
   }

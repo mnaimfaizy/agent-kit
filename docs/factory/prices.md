@@ -15,17 +15,17 @@ A check updates the file only: new models are added, retired ones marked, and th
 
 ## What an estimate says
 
-A run is priced from its [Token split](../../GLOSSARY.md), the model that answered and how it was paid:
+A run's estimate uses the [Token split](../../GLOSSARY.md) for each model that answered and the credential kind.
 
 | The run                                                     | The ledger says                                          |
 | ----------------------------------------------------------- | -------------------------------------------------------- |
-| Paid by an API key, the model is in the list                | A figure: each kind's tokens times its price             |
+| Paid by an API key, all answering models have prices        | A figure summed across models and token kinds            |
 | Paid by a subscription                                      | "not billed per token"                                   |
-| Paid by an API key, the model is not in the list            | "no price for this model"                                |
+| Paid by an API key, an answering model lacks a price        | "no price for this model"                                |
 | No usable split (an older release, an edited one, a QA run) | No figure                                                |
 | A Stage still running                                       | No figure: its held tokens are a worst case, not a price |
 
-The Spent foot row and each Budget tile add up the runs that have a figure. The cache write price is the provider's 5-minute cache write price. A run's usage line names one model, and the whole split is priced at that model's rates: a run that used more than one model is priced at its first model's rates, and the figure may be off. An OpenAI run's split carries input and output only, so its cached input is priced as input and the estimate runs high. Where a model's price depends on the prompt length (Claude Haiku 5.5, OpenAI's long-context rates), the list holds the lower rate, so a long prompt costs more than the estimate says.
+The Spent foot row and each Budget tile add up the runs that have a figure. Each model's token kinds use that model's rates. A release with the original single-model usage format still uses the model recorded in that comment. The cache write price is the provider's 5-minute cache write price. An OpenAI run's split carries input and output only, so its cached input is priced as input and the estimate runs high. Where a model's price depends on the prompt length (Claude Haiku 5.5, OpenAI's long-context rates), the list holds the lower rate, so a long prompt costs more than the estimate says.
 
 ## Override one entry
 

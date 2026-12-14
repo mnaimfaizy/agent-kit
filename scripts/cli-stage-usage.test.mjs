@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { parseUsage, renderReleaseComment } from "../cli/src/factory/claims/release.mjs";
 import {
   fakeModelApi,
   fakeTimers,
@@ -19,6 +20,7 @@ import {
   REAL_KEY,
 } from "./cli-deep-scan-fixtures.mjs";
 import { auditRepo, OAUTH_TOKEN, OPENAI_KEY, runStage, stageHost } from "./cli-stage-fixtures.mjs";
+import { factoryScenarios, readFactoryScenario } from "./dashboard-demo/factory.mjs";
 
 const usageFile = () => join(mkdtempSync(join(tmpdir(), "usage-")), "usage.json");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -174,9 +176,9 @@ describe("agent-kit stage --usage: the Token split (a run whose proxy counted an
   };
   const MODEL = "claude-canary-model";
 
-  async function runCounting({ usage = USAGE, requests = 2, env } = {}) {
+  async function runCounting({ usage = USAGE, requests = 2, env, model = MODEL } = {}) {
     const file = usageFile();
-    const api = await fakeModelApi({ model: MODEL, usage });
+    const api = await fakeModelApi({ model, usage });
     try {
       const host = stageHost({ extra: { "~set -eu": { model: requests } } });
       const res = await runStage(auditRepo(), ["--usage", file], {
@@ -216,6 +218,80 @@ describe("agent-kit stage --usage: the Token split (a run whose proxy counted an
     const usage = read(file);
     assert.equal(usage.tokens, 52);
     assert.deepEqual(usage.split, { input: 6, cache_write: 14, cache_read: 22, output: 10 });
+  });
+
+  it("attributes the Token split to each answering model across requests", async () => {
+    const { res, file } = await runCounting({
+      requests: 3,
+      model: (index) => ["claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-5"][index],
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(read(file), {
+      tokens: 78,
+      stopped: null,
+      credential: "api-key",
+      models: [
+        {
+          model: "claude-opus-5-5",
+          split: { input: 6, cache_write: 14, cache_read: 22, output: 10 },
+        },
+        {
+          model: "claude-sonnet-5-5",
+          split: { input: 3, cache_write: 7, cache_read: 11, output: 5 },
+        },
+      ],
+    });
+
+    const fixture = factoryScenarios().find(({ scenario }) => scenario === "busy");
+    const release = fixture.tracker.readReleases.find(({ issue }) => issue === 90);
+    const usage = parseUsage(readFileSync(file, "utf8"));
+    release.body = renderReleaseComment({
+      claim: "x90",
+      stage: "plan",
+      attempt: 1,
+      outcome: "done",
+      tokens: usage.tokens,
+      usage,
+    });
+    const ledger = () =>
+      readFactoryScenario(fixture).state.model.repos[fixture.repo].panels.budget.engines.find(
+        ({ engine }) => engine === "workflow",
+      );
+    const engine = ledger();
+    const row = engine.runs.find(({ issue }) => issue === 90);
+    assert.equal(row.model, "claude-opus-5-5, claude-sonnet-5-5");
+    assert.deepEqual(row.split, { input: 9, cacheWrite: 21, cacheRead: 33, output: 15 });
+    assert.equal(row.total, 78);
+    assert.ok(Math.abs(row.cost.usd - 0.000373) < 1e-12);
+    assert.equal(engine.estimate.usd, row.cost.usd);
+
+    fixture.tracker.readFile.json.prices = { "claude-sonnet-5-5": { output: 12 } };
+    assert.ok(Math.abs(ledger().estimate.usd - 0.000383) < 1e-12);
+    delete fixture.tracker.readFile.json.prices;
+
+    const original = release.body;
+    release.body = release.body.replace("claude-sonnet-5-5", "unknown-model");
+    const noPrice = ledger();
+    assert.deepEqual(noPrice.runs.find(({ issue }) => issue === 90).cost, {
+      kind: "no-price",
+      why: "model",
+    });
+    assert.equal(noPrice.estimate.priced, 0);
+    assert.equal(noPrice.spent, engine.spent);
+
+    release.body = original.replace("tokens=78", "tokens=79");
+    const mismatched = ledger().runs.find(({ issue }) => issue === 90);
+    assert.equal(mismatched.total, 79);
+    assert.equal(mismatched.cost, null);
+    assert.equal(mismatched.note, "unreliable");
+  });
+
+  it("keeps the raw total when one of the answers lacks model attribution", async () => {
+    const { res, file } = await runCounting({
+      model: (index) => (index === 0 ? MODEL : undefined),
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(read(file), { tokens: 52, stopped: null });
   });
 
   it("never writes the credential, only its kind", async () => {

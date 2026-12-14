@@ -895,10 +895,11 @@ export async function fakeModelApi({ model, usage = { input_tokens: 3, output_to
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
+      const answeringModel = typeof model === "function" ? model(seen.length - 1) : model;
       res.end(
         JSON.stringify({
           type: "message",
-          ...(model !== undefined ? { model } : {}),
+          ...(answeringModel !== undefined ? { model: answeringModel } : {}),
           usage,
         }),
       );

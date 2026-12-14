@@ -855,6 +855,52 @@ for (const c of CASES.noUsageLine) {
   });
 }
 
+test("stage-release carries each model's split on line 2 and keeps the raw release total", () => {
+  const t = tracker();
+  const models = [
+    { model: "m1", split: { input: 4, output: 6 } },
+    { model: "m2", split: { input: 8, output: 2 } },
+  ];
+  const r = run(runStageRelease, [...RELEASE_ARGS, "--exit-code", "0", "--usage", "u.json"], t, {
+    readFile: () =>
+      Buffer.from(JSON.stringify({ tokens: 20, stopped: null, credential: "api-key", models })),
+  });
+  assert.equal(r.code, 0, r.err.join("\n"));
+  const body = t.state.posted[0].body;
+  const [marker, usage] = body.split("\n");
+  assert.match(usage, /^<!-- factory:usage v=2 /);
+  assert.deepEqual(parseReleaseComment(body), parseReleaseComment(marker));
+  assert.equal(parseReleaseComment(marker).tokens, 20);
+  assert.deepEqual(parseReleaseUsage(body, 20), {
+    credential: "api-key",
+    models: [
+      { model: "m1", split: { input: 4, cacheWrite: 0, cacheRead: 0, output: 6 } },
+      { model: "m2", split: { input: 8, cacheWrite: 0, cacheRead: 0, output: 2 } },
+    ],
+    split: { input: 12, cacheWrite: 0, cacheRead: 0, output: 8 },
+    reliable: true,
+  });
+  assert.equal(parseReleaseUsage(body, 21).reliable, false);
+  assert.equal(parseReleaseUsage(body.replace('"m2"', '"m1"'), 20), null);
+});
+
+test("the release keeps its raw token total when the split would exceed the comment limit", () => {
+  const models = Array.from({ length: 1000 }, (_, index) => ({
+    model: `model-${"x".repeat(65)}-${index}`,
+    split: { input: 1, output: 1 },
+  }));
+  const body = renderReleaseComment({
+    claim: "a",
+    stage: "build",
+    attempt: 1,
+    outcome: "done",
+    tokens: 2000,
+    usage: { models, credential: "api-key" },
+  });
+  assert.equal(parseReleaseComment(body).tokens, 2000);
+  assert.doesNotMatch(body, /factory:usage/);
+});
+
 test("the usage line reads back as the split, model and credential kind, with a reliability flag", () => {
   const usage = {
     split: { input: 3, cache_write: 7, cache_read: 11, output: 5 },

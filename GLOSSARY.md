@@ -594,7 +594,7 @@ The most tokens a Factory may spend in one repository in one UTC day, counting w
 _Avoid_: budget, spend cap, quota
 
 **Token split**:
-What one Factory Stage run spent, broken down by kind of token (input, cache write, cache read, output) and named by the model that answered; its kinds add up to the run's total, which is what the **Daily cap** counts.
+What one Factory Stage run spent, broken down by answering model and kind of token (input, cache write, cache read, output). The counts across all models add up to the run's total, which the **Daily cap** counts.
 _Avoid_: usage breakdown, token mix
 
 **Estimated cost**:
