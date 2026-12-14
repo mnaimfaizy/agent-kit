@@ -68,18 +68,11 @@ function runRowOf(run, titles, list) {
     status: run.claim === null ? "no release" : run.outcome,
     total: run.charged,
     note,
-    model: run.usage?.model ?? null,
+    model: run.usage?.models?.map(({ model }) => model).join(", ") ?? run.usage?.model ?? null,
     credential: run.usage?.credential ?? null,
     split: run.usage?.reliable ? run.usage.split : null,
     // Only a split that adds up is priced; every other row has no figure to show.
-    cost: run.usage?.reliable
-      ? priceOf({
-          split: run.usage.split,
-          model: run.usage.model,
-          credential: run.usage.credential,
-          list,
-        })
-      : null,
+    cost: run.usage?.reliable ? priceOf({ ...run.usage, list }) : null,
   };
 }
 

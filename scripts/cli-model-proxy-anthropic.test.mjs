@@ -392,6 +392,12 @@ describe("the anthropic profile's usage reducer counts each token once", () => {
           kinds: { input: 7, "cache write": 0, "cache read": 3, output: 25, reserved: 0 },
         });
         assert.deepEqual(proxy.models(), ["claude-test-2"]);
+        assert.deepEqual(proxy.usageByModel(), [
+          {
+            model: "claude-test-2",
+            kinds: { input: 7, "cache write": 0, "cache read": 3, output: 25 },
+          },
+        ]);
       },
     ));
 
