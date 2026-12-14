@@ -28,8 +28,9 @@ export const DEFAULT_STAGE_LIMITS = Object.freeze({
   review: limitsRow(40, 45, 1_000_000),
   // Its `minutes` outlast the Caller's longest run (its own jobs and the reusable's gate, launch and
   // publish, 120 minutes in all) with the Claim's grace on top, as a Claim that expires first is
-  // cancelled and counted a failed Attempt. `tokens` is only the Daily cap's reservation; nothing
-  // reads `turns`.
+  // cancelled and counted a failed Attempt. `turns` and `tokens` are the Launcher's caps for the
+  // round (the Caller passes them); `tokens` is also the Daily cap's reservation, and `minutes` is
+  // the Claim's expiry, not a Launcher wall clock.
   review_respond: limitsRow(80, 120, 2_000_000),
   qa: limitsRow(60, 45, 2_000_000),
   security: limitsRow(60, 45, 2_000_000),

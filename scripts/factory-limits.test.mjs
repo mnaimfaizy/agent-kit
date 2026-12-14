@@ -790,6 +790,40 @@ test("the review_respond default minutes outlast the Caller's longest run, with 
   assert.ok(limits.minutes + CLAIM_GRACE_MINUTES >= worst, `${limits.minutes} + grace < ${worst}`);
 });
 
+test("stage-limits ties limits.review_respond to the Caller's flags and the reusable's regex, and refuses invalid limits", () => {
+  const configured = JSON.stringify({
+    limits: { review_respond: { turns: 9, minutes: 8, tokens: 7 } },
+  });
+  const ok = run(
+    runStageLimits,
+    ["--stage", "review_respond", "--harness", "claude-code"],
+    tracker({ config: configured }),
+  );
+  assert.equal(ok.code, 0, ok.err.join("\n"));
+  const outputValue = (prefix) =>
+    ok.outputs.find((l) => l.startsWith(prefix))?.slice(prefix.length);
+  const callerFlags = `--max-turns ${outputValue("turns=")} --max-tokens ${outputValue("tokens=")}`;
+  assert.equal(callerFlags, "--max-turns 9 --max-tokens 7");
+
+  const reusable = readFileSync(
+    `${REPO_ROOT}/.github/workflows/agent-review-response-reusable.yml`,
+    "utf8",
+  );
+  const match = reusable.match(/flags_re='([^']+)'/);
+  assert.ok(match, "expected flags_re in agent-review-response-reusable.yml");
+  assert.match(callerFlags, new RegExp(match[1]));
+  assert.doesNotMatch(callerFlags, /--scan-minutes/);
+
+  const bad = run(
+    runStageLimits,
+    ["--stage", "review_respond", "--harness", "claude-code"],
+    tracker({ config: JSON.stringify({ limits: { review_respond: { turns: 0 } } }) }),
+  );
+  assert.equal(bad.code, 1);
+  assert.deepEqual(bad.outputs, []);
+  assert.match(bad.err.join("\n"), /limits\.review_respond\.turns/);
+});
+
 // the Token split is a second marker line; the `factory:release` line above it is untouched.
 const USAGE_LINE =
   /^<!-- factory:usage v=1 input=\d+(?: cache_write=\d+ cache_read=\d+)? output=\d+ model=\S+ credential=(?:api-key|subscription) -->$/;

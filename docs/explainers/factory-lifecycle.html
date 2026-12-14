@@ -1257,7 +1257,7 @@ if (responds) { toReviewResponding(&quot;reviewing&quot;); continue; }</pre>
                 <pre>&lt;!-- factory:review-response v=1 head=&lt;failed head&gt; next=&lt;new head&gt; --&gt;
 push to the pull request's branch (never forced), then replies and Verdicts</pre>
                 <p>The sweep knows a head is the round's by that note alone. The settle job runs in the factory-publish environment, with the Factory's App.</p>
-                <p class="refs">Refs: <code>.github/workflows/factory-review-respond.yml:237-242</code>, <code>cli/src/factory/sweep/review-response-notes.mjs:15-17</code></p>
+                <p class="refs">Refs: <code>.github/workflows/factory-review-respond.yml:249-254</code>, <code>cli/src/factory/sweep/review-response-notes.mjs:15-17</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-3">
@@ -2820,7 +2820,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      ".github/workflows/factory-review-respond.yml:237-242",
+      ".github/workflows/factory-review-respond.yml:249-254",
       "cli/src/factory/sweep/review-response-notes.mjs:15-17"
      ],
      "detail": {
@@ -4055,7 +4055,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "schedule:",
    "end": "- cron: \"*/15 * * * *\""
   },
-  ".github/workflows/factory-review-respond.yml:237-242": {
+  ".github/workflows/factory-review-respond.yml:249-254": {
    "file": ".github/workflows/factory-review-respond.yml",
    "start": "settle:",
    "end": "environment: factory-publish"
