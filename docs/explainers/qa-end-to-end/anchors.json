@@ -295,143 +295,150 @@
       "file": "scripts/qa-shared-files-contract.test.mjs",
       "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];"
     },
-    "skills/manual-qa/adapter.mjs:1035": {
-      "file": "skills/manual-qa/adapter.mjs",
-      "start": "const PLAYWRIGHT_PACKAGES = [\"playwright\", \"@playwright/test\", \"playwright-core\"];"
-    },
-    "skills/manual-qa/adapter.mjs:1045": {
-      "file": "skills/manual-qa/adapter.mjs",
-      "start": "const require = createRequire(join(resolve(dir), \"package.json\"));"
-    },
-    "skills/manual-qa/adapter.mjs:1154": {
+    "skills/manual-qa/adapter.mjs:1066": {
       "file": "skills/manual-qa/adapter.mjs",
       "start": "return { dir: root, from: null, found: findPlaywright(root), error: null };"
     },
-    "skills/manual-qa/http.mjs:14": {
-      "file": "skills/manual-qa/http.mjs",
-      "start": "// - Each Session (`A`, `B`, …) has its own cookie jar, `HttpOnly` cookies"
+    "skills/manual-qa/adapter.mjs:951": {
+      "file": "skills/manual-qa/adapter.mjs",
+      "start": "const PLAYWRIGHT_PACKAGES = [\"playwright\", \"@playwright/test\", \"playwright-core\"];"
     },
-    "skills/manual-qa/http.mjs:22-25": {
-      "file": "skills/manual-qa/http.mjs",
-      "start": "// - The log records, for each request, the method, path, any filled",
-      "end": "// cookie values, secret copied fields and tokens redacted."
+    "skills/manual-qa/adapter.mjs:961": {
+      "file": "skills/manual-qa/adapter.mjs",
+      "start": "const require = createRequire(join(resolve(dir), \"package.json\"));"
     },
-    "skills/manual-qa/http.mjs:32": {
+    "skills/manual-qa/http.mjs:820": {
       "file": "skills/manual-qa/http.mjs",
-      "start": "// node http.mjs run <sequence.json> --base <address> --log <path>"
+      "start": "if (!jars.has(session)) jars.set(session, new CookieJar());"
     },
-    "skills/manual-qa/http.mjs:34-36": {
+    "skills/manual-qa/http.mjs:913-925": {
       "file": "skills/manual-qa/http.mjs",
-      "start": "// Exit 0: every request completed. Exit 1: the sequence was refused (no",
-      "end": "// up to it). Exit 2: usage. Stdout is a JSON summary, redacted like the log."
+      "start": "lines.push(\"\", `## ${e.n}. ${e.session} ${e.method} ${path}`);",
+      "end": "if (e.body) lines.push(\"\", redact.body(e.body));"
     },
-    "skills/manual-qa/mp4.mjs:199-203": {
+    "skills/manual-qa/http.mjs:932": {
+      "file": "skills/manual-qa/http.mjs",
+      "start": "const USAGE = \"usage: node http.mjs run <sequence.json> --base <address> --log <path>\\n\";"
+    },
+    "skills/manual-qa/http.mjs:941": {
+      "file": "skills/manual-qa/http.mjs",
+      "start": "const usage = { code: 2, out: USAGE };"
+    },
+    "skills/manual-qa/http.mjs:987": {
+      "file": "skills/manual-qa/http.mjs",
+      "start": "if (problems.length) return { code: 1, out: json({ completed: false, problems }) };"
+    },
+    "skills/manual-qa/http.mjs:999": {
+      "file": "skills/manual-qa/http.mjs",
+      "start": "return { code: result.completed ? 0 : 1, out };"
+    },
+    "skills/manual-qa/mp4.mjs:136-140": {
       "file": "skills/manual-qa/mp4.mjs",
       "start": "function opensAtStart(meta, session) {",
       "end": "}"
     },
-    "skills/manual-qa/mp4.mjs:202": {
+    "skills/manual-qa/mp4.mjs:139": {
       "file": "skills/manual-qa/mp4.mjs",
       "start": "return entry?.kind === \"role\" || entry?.kind === \"nobody\";"
     },
-    "skills/manual-qa/mp4.mjs:291-293": {
+    "skills/manual-qa/mp4.mjs:228-230": {
       "file": "skills/manual-qa/mp4.mjs",
       "start": "from = opensAtStart(meta, a.session)",
       "end": ": Math.max(reached ? time(reached) : ((reachedLast?.atMs ?? start) - start) / 1000, 0);"
     },
     "skills/manual-qa/report.mjs:101": {
       "file": "skills/manual-qa/report.mjs",
-      "start": "const HEAD_HEX = \"[0-9a-f]{40}(?:[0-9a-f]{24})?\";"
+      "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
     },
-    "skills/manual-qa/report.mjs:1212-1230": {
+    "skills/manual-qa/report.mjs:1093-1111": {
       "file": "skills/manual-qa/report.mjs",
       "start": "report.reviewItems.forEach(({ text, ruling }) => {",
       "end": "});"
     },
-    "skills/manual-qa/report.mjs:122-126": {
-      "file": "skills/manual-qa/report.mjs",
-      "start": "const HEADER_RESULT = new RegExp(",
-      "end": "const HEADER_NONE = new RegExp(`^QA Report: no manual QA needed; commit=(${HEAD_HEX})$`);"
-    },
-    "skills/manual-qa/report.mjs:1236-1242": {
+    "skills/manual-qa/report.mjs:1117-1123": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const holding = items.filter(",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
     },
-    "skills/manual-qa/report.mjs:1239-1242": {
+    "skills/manual-qa/report.mjs:1120-1123": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const failed = report.headline === \"QA failed\";",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
     },
-    "skills/manual-qa/report.mjs:124": {
-      "file": "skills/manual-qa/report.mjs",
-      "start": "\"left-for-person=(0|[1-9]\\\\d{0,5}); deferred=(0|[1-9]\\\\d{0,5})$\","
-    },
-    "skills/manual-qa/report.mjs:1240-1242": {
+    "skills/manual-qa/report.mjs:1121-1123": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const header =",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
     },
-    "skills/manual-qa/report.mjs:181": {
+    "skills/manual-qa/report.mjs:17": {
       "file": "skills/manual-qa/report.mjs",
-      "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
+      "start": "export const REPORT_MARKER = \"<!-- qa-report -->\";"
     },
-    "skills/manual-qa/report.mjs:1894-1895": {
+    "skills/manual-qa/report.mjs:1774-1775": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const warning = signInWarning(file, scenario, read);",
       "end": "if (warning) out.warnings.push(warning);"
     },
-    "skills/manual-qa/report.mjs:1952": {
+    "skills/manual-qa/report.mjs:1832": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (command === \"find\") {"
     },
-    "skills/manual-qa/report.mjs:1961": {
+    "skills/manual-qa/report.mjs:1841": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (command === \"stale\") {"
     },
-    "skills/manual-qa/report.mjs:1969": {
+    "skills/manual-qa/report.mjs:1849": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (![\"read\", \"merge\", \"comment\", \"summary\", \"tracker\", \"evidence\"].includes(command))"
     },
-    "skills/manual-qa/report.mjs:340-346": {
+    "skills/manual-qa/report.mjs:22": {
+      "file": "skills/manual-qa/report.mjs",
+      "start": "const HEAD_HEX = \"[0-9a-f]{40}(?:[0-9a-f]{24})?\";"
+    },
+    "skills/manual-qa/report.mjs:253-259": {
       "file": "skills/manual-qa/report.mjs",
       "start": "export const RESULTS = /** @type {const} */ ([",
       "end": "]);"
     },
-    "skills/manual-qa/report.mjs:351-355": {
+    "skills/manual-qa/report.mjs:264-268": {
       "file": "skills/manual-qa/report.mjs",
       "start": "export const HEADLINES = /** @type {const} */ ({",
       "end": "});"
     },
-    "skills/manual-qa/report.mjs:381-386": {
+    "skills/manual-qa/report.mjs:294-299": {
       "file": "skills/manual-qa/report.mjs",
       "start": "export function impliedHeadline(results, stopped) {",
       "end": "}"
     },
-    "skills/manual-qa/report.mjs:382": {
+    "skills/manual-qa/report.mjs:295": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (stopped || results.some((row) => row.result === \"FAIL: regression\")) return \"QA failed\";"
     },
-    "skills/manual-qa/report.mjs:383-384": {
+    "skills/manual-qa/report.mjs:296-297": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (!results.length || results.some((row) => row.result !== \"PASS\"))",
       "end": "return \"QA passed, with items listed\";"
     },
-    "skills/manual-qa/report.mjs:385": {
+    "skills/manual-qa/report.mjs:298": {
       "file": "skills/manual-qa/report.mjs",
       "start": "return \"QA passed\";"
     },
-    "skills/manual-qa/report.mjs:445": {
+    "skills/manual-qa/report.mjs:347": {
       "file": "skills/manual-qa/report.mjs",
       "start": "function signInWarning(mp4, scenarioPath, read) {"
     },
-    "skills/manual-qa/report.mjs:474": {
+    "skills/manual-qa/report.mjs:376": {
       "file": "skills/manual-qa/report.mjs",
       "start": "return `\\`${mp4}\\` plays the sign-in of ${who} on camera (ADR 0020): ${SIGN_IN_CAVEAT}`;"
     },
-    "skills/manual-qa/report.mjs:96": {
+    "skills/manual-qa/report.mjs:42-46": {
       "file": "skills/manual-qa/report.mjs",
-      "start": "export const REPORT_MARKER = \"<!-- qa-report -->\";"
+      "start": "const HEADER_RESULT = new RegExp(",
+      "end": "const HEADER_NONE = new RegExp(`^QA Report: no manual QA needed; commit=(${HEAD_HEX})$`);"
+    },
+    "skills/manual-qa/report.mjs:44": {
+      "file": "skills/manual-qa/report.mjs",
+      "start": "\"left-for-person=(0|[1-9]\\\\d{0,5}); deferred=(0|[1-9]\\\\d{0,5})$\","
     },
     "skills/manual-qa/SKILL.md:12": {
       "file": "skills/manual-qa/SKILL.md",
@@ -716,73 +723,73 @@
       "file": "skills/manual-qa/web.mjs",
       "start": "const no = (why) => ({ withheld: `${ON_SCREEN}, and it could not be redacted: ${why}` });"
     },
-    "skills/qa-plan/adapter.mjs:116": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "export const SURFACES = /** @type {const} */ ([\"web\", \"desktop\", \"mobile\", \"api\"]);"
-    },
-    "skills/qa-plan/adapter.mjs:1632-1640": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "export const OBSERVES = /** @type {const} */ ([",
-      "end": "]);"
-    },
-    "skills/qa-plan/adapter.mjs:1655": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
-    },
-    "skills/qa-plan/adapter.mjs:1695": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);"
-    },
-    "skills/qa-plan/adapter.mjs:1697": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "export const FORMAT = FORMATS.at(-1);"
-    },
-    "skills/qa-plan/adapter.mjs:1784": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "const MARKER = /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
-    },
-    "skills/qa-plan/adapter.mjs:1862": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
-    },
-    "skills/qa-plan/adapter.mjs:2491": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
-    },
-    "skills/qa-plan/adapter.mjs:523": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "if (report.places === \"none\") return null;"
-    },
-    "skills/qa-plan/adapter.mjs:617-618": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "* `run:` section it owns. Kept apart from `configProblems`, so a mistake in",
-      "end": "* `run:` never stops `qa-plan` and one in `plan:` never stops `manual-qa`."
-    },
-    "skills/qa-plan/adapter.mjs:639": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "if (typeof run.surface === \"string\") {"
-    },
-    "skills/qa-plan/adapter.mjs:642": {
-      "file": "skills/qa-plan/adapter.mjs",
-      "start": "} else if (Array.isArray(run.surface)) {"
-    },
-    "skills/qa-plan/adapter.mjs:67-74": {
+    "skills/qa-plan/adapter.mjs:13-20": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "/** Lookup order: the first file present is the config (ADAPTER.md). */",
       "end": "export const TOP_KEYS = /** @type {const} */ ([\"working_dir\", \"plan\", \"hazards\", \"run\", \"report\"]);"
     },
-    "skills/qa-plan/adapter.mjs:77": {
+    "skills/qa-plan/adapter.mjs:1540-1548": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "export const OBSERVES = /** @type {const} */ ([",
+      "end": "]);"
+    },
+    "skills/qa-plan/adapter.mjs:1562": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
+    },
+    "skills/qa-plan/adapter.mjs:1602": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);"
+    },
+    "skills/qa-plan/adapter.mjs:1604": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "export const FORMAT = FORMATS.at(-1);"
+    },
+    "skills/qa-plan/adapter.mjs:1685": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "const MARKER = /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
+    },
+    "skills/qa-plan/adapter.mjs:1763": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
+    },
+    "skills/qa-plan/adapter.mjs:22": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const DEFAULT_PLACES = Object.freeze([\"local\", \"staging\", \"production\"]);"
     },
-    "skills/qa-plan/adapter.mjs:78": {
+    "skills/qa-plan/adapter.mjs:23": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const DEFAULT_HOLDS = Object.freeze([\"local\"]);"
     },
-    "skills/qa-plan/adapter.mjs:92-94": {
+    "skills/qa-plan/adapter.mjs:2382": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
+    },
+    "skills/qa-plan/adapter.mjs:37-39": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "\"working-copy\",",
       "end": "\"pr-comment\","
+    },
+    "skills/qa-plan/adapter.mjs:458": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "if (report.places === \"none\") return null;"
+    },
+    "skills/qa-plan/adapter.mjs:552-553": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "* `run:` section it owns. Kept apart from `configProblems`, so a mistake in",
+      "end": "* `run:` never stops `qa-plan` and one in `plan:` never stops `manual-qa`."
+    },
+    "skills/qa-plan/adapter.mjs:574": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "if (typeof run.surface === \"string\") {"
+    },
+    "skills/qa-plan/adapter.mjs:577": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "} else if (Array.isArray(run.surface)) {"
+    },
+    "skills/qa-plan/adapter.mjs:61": {
+      "file": "skills/qa-plan/adapter.mjs",
+      "start": "export const SURFACES = /** @type {const} */ ([\"web\", \"desktop\", \"mobile\", \"api\"]);"
     },
     "skills/qa-plan/ANATOMY.md:11-19": {
       "file": "skills/qa-plan/ANATOMY.md",

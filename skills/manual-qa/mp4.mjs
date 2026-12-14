@@ -1,56 +1,3 @@
-// The annotated MP4: one video per PASS or FAIL `web` scenario with
-// `Capture: video` that stands alone, next to its Storyboard (SKILL.md step 6,
-// ADAPTER.md "The MP4", DESIGN.md "One file that stands alone").
-//
-// WHAT IT DOES
-//   Builds `s<n>.mp4` from what a run saved: the Storyboard's scenario file
-//   (`s<n>-storyboard.json`), the step files and the per-Session `webm`
-//   recordings `web.mjs --video` wrote. Nothing is run again, so the MP4 can be
-//   built again at any time from the same files.
-//
-//   - The steps play in order across Sessions, split into Scenes at each Cut,
-//     where the story moves to another Session; both sides cut to that
-//     Session there, full frame. A role's Session (or a signed-out one) first
-//     plays from its recording's start, so its sign-in is on camera (ADR
-//     0020); a Scenario account's, or one whose `kind` is not given, from its
-//     first step. A later Scene plays from the previous step's time.
-//     `proves` only sets the highlight.
-//   - Each Scene opens on its Title card, held for `TITLE_SECONDS`: one centred
-//     bold sentence, the scenario file's `story` sentence for that Scene, full
-//     frame across both sides under the band (with no Story, the card names
-//     the Scene and its Session).
-//   - Before beside After when Before has a recording of a Session shown, a
-//     Scene whose Session it lacks showing the no-recording frame on Before;
-//     After alone otherwise (a feature scenario, a Before not run or not
-//     observed, or no recording of any Session shown).
-//   - Each side holds on each step's frame for `HOLD_SECONDS`, and plays the
-//     stretch between two steps at `BETWEEN_SPEED`; the side whose stretch is
-//     shorter waits on its step's frame, so both sides reach each step together.
-//   - Overlaid: the Storyboard's band across the top, and under each side the
-//     step's caption with a timing line beneath it (the wall-clock time with its
-//     zone, in whole seconds, the time since the side started, and on After its
-//     difference from Before). The band and captions are images from the Storyboard's renderer;
-//     ffmpeg only scales, pads, stacks and joins them.
-//   - The caption privacy check runs first, over everything the Storyboard
-//     shows and every text the MP4 adds: on a refusal nothing is written, each
-//     field is named (never its value), and it is kept as `[withheld]` in the
-//     file it came from, as the Storyboard does.
-//
-//   ffmpeg and ffprobe are found on `PATH`, Playwright is the repository's own
-//   (from `run.playwright` or `--playwright-dir`, else the root);
-//   Agent-kit takes no dependency on either. The raw `webm` recordings stay in
-//   `working_dir`, and are never the row's evidence.
-//
-// CLI (run from the repository root)
-//   node mp4.mjs build <s<n>-storyboard.json> [--out <file.mp4>] [--playwright-dir <dir>]
-//
-//   Exit 0: the MP4 was written. Exit 1: refused (the privacy check, a problem
-//   in the files, a variable not given); no MP4 written.
-//   Exit 2: usage, no ffmpeg or ffprobe on `PATH`, no Playwright with Chromium,
-//   no recording of a Session on After, or ffmpeg did not build it: no MP4, the row
-//   keeps its Storyboard, and `reason` is what its note says. Stdout is a JSON
-//   summary.
-
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -103,8 +50,6 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const frames = (seconds) => Math.round(seconds * FPS) / FPS;
 const tenths = (ms) => (ms / 1000).toFixed(1);
 
-// ── The timing line ─────────────────────────────────────────────────────────
-
 /**
  * A wall-clock time in a start time's own zone, to the second: `10:04:15 UTC+11:00`.
  * Whole seconds only: `startedAt` is the runner's note of when it started
@@ -142,8 +87,6 @@ export function timingLine({ side, startedAt, atMs, beforeAtMs = null }) {
   }
   return parts.join(" · ");
 }
-
-// ── The timeline ────────────────────────────────────────────────────────────
 
 /** Whether a piece is a Scene's Title card, which spans both sides. */
 const isCard = (piece) => piece.kind === "title";
@@ -190,12 +133,6 @@ function beforePlays(meta, raw, sessions, recorded) {
 /** The Sessions After's steps show, in the order they first appear. */
 const sessionsOf = (records) => [...new Set(records.after.map((r) => r.session))];
 
-/**
- * Whether a Session's first Scene opens on its recording's start: a role's
- * or a signed-out Session's does, so its sign-in plays (ADR 0020). A
- * Scenario account's, or one the run context does not say, opens on its
- * first step: its values never go into the evidence.
- */
 function opensAtStart(meta, session) {
   const sessions = isObject(meta.context) ? meta.context.sessions : null;
   const entry = Array.isArray(sessions) ? sessions.find((s) => s?.session === session) : null;
@@ -460,8 +397,6 @@ function notesOf(laid) {
     : null;
 }
 
-// ── Overlay pages ───────────────────────────────────────────────────────────
-
 /**
  * The pages each overlay image is rendered from, in the Storyboard's style:
  * the band for each Scene, with its note on Before; each side's caption for
@@ -538,8 +473,6 @@ function pngSize(png) {
 }
 
 const even = (n) => Math.ceil(n / 2) * 2;
-
-// ── ffmpeg ──────────────────────────────────────────────────────────────────
 
 /**
  * The ffmpeg arguments that build the MP4: pure, from the timeline, each
@@ -716,8 +649,6 @@ const spawn = (command, args) => {
   };
 };
 
-// ── The scenario file's start times ─────────────────────────────────────────
-
 /** Problems with the start times the timing line reads, each naming its field. */
 function checkStartTimes(meta, two) {
   const problems = [];
@@ -732,8 +663,6 @@ function checkStartTimes(meta, two) {
   if (two) check(meta.before?.startedAt, "before.startedAt");
   return problems;
 }
-
-// ── CLI ─────────────────────────────────────────────────────────────────────
 
 const USAGE =
   "usage: node mp4.mjs build <s<n>-storyboard.json> [--out <file.mp4>] [--playwright-dir <dir>]\n";
@@ -770,8 +699,8 @@ export async function main(argv, io = {}) {
 
   const loaded = loadScenario(target);
   const { meta, records } = loaded;
-  // Known before any check, so every refusal removes an older MP4 at its path:
-  // one left from an earlier run would show what this run no longer says.
+  // Every refusal removes an older MP4 at this path first: a file left from an
+  // earlier run would be shown as this run's output.
   const named = typeof meta?.scenario === "string" && SCENARIO.test(meta.scenario);
   const mp4 =
     out !== undefined || named
