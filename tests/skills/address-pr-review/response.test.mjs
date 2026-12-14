@@ -7,7 +7,8 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -137,4 +138,23 @@ test("`response.mjs check` prints the summary, or each problem and exit 1", () =
   assert.equal(check().status, 2);
   assert.match(check().stderr, /usage: response\.mjs check <file>/);
   assert.equal(check("check", join(FIXTURES, "no-such-file.json")).status, 2);
+});
+
+test("response.mjs runs main when invoked through a symlinked skill directory", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "address-pr-review-response-link-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, "address-pr-review");
+  symlinkSync(SKILL, link, "junction");
+
+  const usage = spawnSync(process.execPath, [join(link, "response.mjs")], { encoding: "utf8" });
+  assert.equal(usage.status, 2);
+  assert.match(usage.stderr, /^usage: response\.mjs check <file>/);
+
+  const ok = spawnSync(
+    process.execPath,
+    [join(link, "response.mjs"), "check", join(FIXTURES, "good-all-verdicts.json")],
+    { encoding: "utf8" },
+  );
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /3 findings: 1 fixed, 1 addressed, 1 declined/);
 });

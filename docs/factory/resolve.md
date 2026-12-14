@@ -54,15 +54,15 @@ Every failure is **one failed [Attempt](attempts.md)**, counted with the task's 
 
 ## Settings
 
-| Setting       | Where                                                            | Default                                                            |
-| ------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Limits        | `limits.resolve` in the factory config on the default branch     | The `s` build's turns, minutes and token cap ([limits](limits.md)) |
-| Harness       | `AGENT_KIT_RESOLVE_HARNESS`, else `AGENT_KIT_HARNESS`            | `claude-code`. Also `codex`, `gemini` and `antigravity`.           |
-| Model         | `AGENT_KIT_RESOLVE_MODEL`, else `AGENT_KIT_MODEL`                | The harness's own                                                  |
-| Effort        | `AGENT_KIT_RESOLVE_EFFORT`, else `AGENT_KIT_EFFORT`              | The harness's own                                                  |
-| The skill     | the Caller's `skill_dir`                                         | `.agents/skills/resolve-merge-conflicts`                           |
-| The tests     | the Caller's `test_command`                                      | The resolver takes the repository's own                            |
-| The toolchain | the Caller's `setup_commands`, `setup_registries`, `setup_paths` | None                                                               |
+| Setting       | Where                                                                                                                                             | Default                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Limits        | `limits.resolve` in the factory config on the default branch                                                                                      | The `s` build's turns, minutes and token cap ([limits](limits.md)) |
+| Harness       | `AGENT_KIT_RESOLVE_HARNESS`, else `AGENT_KIT_HARNESS`                                                                                             | `claude-code`. Also `codex`, `gemini` and `antigravity`.           |
+| Model         | `AGENT_KIT_RESOLVE_MODEL`, else `AGENT_KIT_MODEL`                                                                                                 | The harness's own                                                  |
+| Effort        | `AGENT_KIT_RESOLVE_EFFORT`, else `AGENT_KIT_EFFORT`                                                                                               | The harness's own                                                  |
+| The skill     | the Caller's `skill_dir`                                                                                                                          | `.agents/skills/resolve-merge-conflicts`                           |
+| The tests     | the Caller's `test_command`; on the Orchestrate engine, `resolve.test_command` in the factory config                                              | The resolver takes the repository's own                            |
+| The toolchain | the Caller's `setup_commands`, `setup_registries`, `setup_paths`; on the Orchestrate engine, the same names under `resolve` in the factory config | None                                                               |
 
 `setup_commands` install for the pull request's head, so they run with dependency install scripts off.
 
@@ -70,7 +70,23 @@ Every failure is **one failed [Attempt](attempts.md)**, counted with the task's 
 
 On the Workflow engine the push uses the Factory's [GitHub App](setup.md), as the build's does. With `AGENT_KIT_APP_ID` empty, `target` refuses the run before any agent runs; a missing `AGENT_KIT_APP_PRIVATE_KEY`, or a token that could not be minted, stops `publish` before the push. Each is a failed Attempt whose note names the setup problem. The Caller is `.github/workflows/factory-resolve.yml`, which `init --factory` writes and [`doctor`](doctor.md) expects.
 
-**On the Orchestrate engine** `limits.resolve`, and the harness, model and effort variables read from the engine's environment, are the same. The skill is always the default branch's `.agents/skills/resolve-merge-conflicts`, and there is no `skill_dir`, `test_command` or setup setting: the resolver takes the repository's own test command.
+### Orchestrate engine setup and tests
+
+The Orchestrate engine uses the same limits and harness settings in the table above. It reads the skill from `.agents/skills/resolve-merge-conflicts` and the optional `resolve` settings from `.github/factory/config.json`, both at the same default-branch commit. For example:
+
+```json
+{
+  "resolve": {
+    "test_command": "npm test",
+    "setup_commands": "npm ci",
+    "setup_registries": "registry.npmjs.org"
+  }
+}
+```
+
+Each setting is an optional string. An empty `test_command` uses the repository's own tests. An empty `setup_commands` skips setup. With setup enabled, `setup_registries` lists the allowed network hosts, one per line, and defaults to no network access. `setup_paths` lists absolute paths outside the workspace to carry into the resolver's sandbox, one per line. When it is empty, only the workspace crosses from the setup container. The Launcher runs setup in a separate container with dependency install scripts off. See the [setup container contract](../adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md).
+
+The configured tests run against the resolved tree before the engine pushes the merge. Setup or test failure withholds the push and counts as a failed Attempt.
 
 ## Known limits
 
