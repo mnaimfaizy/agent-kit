@@ -345,13 +345,13 @@ function statusComment(ctx) {
     {
       name: "a finish edits that comment, with no text from the run",
       args: ["finish", "1"],
-      env: { PUBLISHED: "success", COUNT: MARKER, STAGE_CODE: "0" },
+      env: { PUBLISHED: "success", RESULT: MARKER, STAGE_CODE: "0" },
       expect: ({ r, calls }) => [
         [r.status === 0, "exit 0"],
         [calls.length === 1, "one gh call"],
         [calls[0]?.argv.includes("PATCH"), "an edit"],
-        [body(calls).includes("Status: completed."), "a kit-written outcome"],
-        [!body(calls).includes(MARKER), "a count that is no number left out"],
+        [body(calls).includes("Status: completed: held for a maintainer."), "the held phrase"],
+        [!body(calls).includes(MARKER), "a result that is no known word left out"],
       ],
     },
     {

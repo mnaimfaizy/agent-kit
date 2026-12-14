@@ -842,25 +842,54 @@ def test_with_factory_no_comment_carries_the_count() -> None:
 
 def test_with_factory_the_publisher_prints_nothing_to_the_log() -> None:
     publish = audit_step("Publish draft GHSA (required private delivery)")
-    assert publish["env"]["FACTORY"] == "${{ inputs.factory }}"
-    assert '"$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null' in publish["run"]
+    assert publish["run"].count("> /dev/null") == 1 and "QUIET_REPORT_METADATA" in publish["run"]
 
 
-def test_with_factory_collect_logs_no_report_metadata(tmp_path: Path) -> None:
+def test_a_quiet_collect_logs_no_report_metadata(tmp_path: Path) -> None:
     report = "- **Mode:** pr\n- **Max severity:** high\n- **Finding count:** 3\n\n### F1 — x\n"
-    result, outputs = run_collect(tmp_path, report, {"FACTORY": "true"})
+    result, outputs = run_collect(tmp_path, report, {"QUIET_REPORT_METADATA": "true"})
     assert result.returncode == 0, result.stdout + result.stderr
     log = result.stdout + result.stderr
     for leak in ("Max severity", "Finding count", "F-heading", "high"):
         assert leak not in log.replace("bytes", ""), leak
     # The empty-report flag still reaches the private delivery.
-    result, outputs = run_collect(tmp_path, None, {"FACTORY": "true"})
+    result, outputs = run_collect(tmp_path, None, {"QUIET_REPORT_METADATA": "true"})
     assert result.returncode != 0 and "empty_report=true" in outputs
 
 
 def test_without_factory_collect_logs_the_validated_metadata(tmp_path: Path) -> None:
-    result, _ = run_collect(tmp_path, REPORT)
+    # A `full` audit has no pull request and no status comment: it still logs.
+    result, _ = run_collect(tmp_path, REPORT, {"MODE": "full"})
     assert "Finding count: 0" in result.stdout
+
+
+def test_a_pr_audit_outside_the_factory_shows_no_count_or_severity(tmp_path: Path) -> None:
+    # A count or a severity on a public pull request says it carries a
+    # vulnerability before a fix or an advisory exists.
+    report = "- **Mode:** pr\n- **Max severity:** high\n- **Finding count:** 3\n\n### F1 — x\n"
+    result, _ = run_collect(tmp_path, report, {"MODE": "pr", "QUIET_REPORT_METADATA": "true"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    # The byte sizes are the only numbers the log may carry.
+    log = "\n".join(line for line in (result.stdout + result.stderr).splitlines() if "bytes" not in line)
+    for leak in ("Max severity", "Finding count", "F-heading", "high", "3"):
+        assert leak not in log, leak
+    # The empty-report flag still reaches the private delivery.
+    result, outputs = run_collect(tmp_path, None, {"MODE": "pr", "QUIET_REPORT_METADATA": "true"})
+    assert result.returncode != 0 and "empty_report=true" in outputs
+
+    quiet = yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]["env"]["QUIET_REPORT_METADATA"]
+    assert "inputs.factory" in quiet and "inputs.mode == 'pr'" in quiet
+    publish = audit_step("Publish draft GHSA (required private delivery)")
+    assert "QUIET_REPORT_METADATA" in publish["run"] and "FACTORY" not in publish["run"]
+    assert '"$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null' in publish["run"]
+    assert "QUIET_REPORT_METADATA" in audit_step("Collect transcript")["run"]
+
+    edit = audit_step("Edit the status comment to the outcome")
+    assert edit["env"]["RESULT"] == "${{ steps.factory_result.outputs.result }}"
+    assert "COUNT" not in edit["env"] and "FORMAT_MISMATCH" not in edit["env"]
+    assert "always()" in edit["if"] and "steps.status.outputs.comment_id != ''" in edit["if"]
+    names = [s.get("name") for s in yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]["steps"]]
+    assert names.index("Edit the status comment to the outcome") > names.index("Factory result (a bare verdict)")
 
 
 def run_factory_result(tmp_path: Path, **env: str) -> str:
