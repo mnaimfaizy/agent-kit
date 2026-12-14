@@ -1,47 +1,10 @@
 #!/usr/bin/env node
 /**
- * Trusted script of the review Stage (ADR 0011): every finding the kit's
- * reviewer makes is an inline review thread, and the Review report is only an
- * index of them.
- *
- *   open-threads   before the reviewer: its open threads on the pull request,
- *                  each with its latest Verdict, as a data block for its brief,
- *                  and with `--list`, the unresolved ones' urls as a file
- *
- * On the Launcher (ADR 0026), where the reviewer holds no GitHub credential and
- * hands back a Stage result:
- *
- *   publish        from the result: one pull request review with every new
- *                  finding, the Review report written from the threads posted,
- *                  and the replies. A summary or a note over its cap is
- *                  shortened, its whole text kept in a collapsed section of
- *                  the report where that fits. Over any other cap, or naming a
- *                  thread that is not one of the reviewer's open ones, nothing
- *                  is published.
- *                  The report opens with its strict header (ADR 0035, ADR
- *                  0054): the Review result, the head and the count of open
- *                  Blocking findings. `--factory` also reads the pull
- *                  request body and counts each Ruling there that does not
- *                  hold (ADR 0040), and says the merge gate decides
- *   status         the run's one status comment: `status start`, and
- *                  `status finish` with the outcome
- *
- * `checkReport` and `parseReplies` hold a Review report to its rules: every
- * entry links a review thread the reviewer started on this pull request, and
- * any replies sit in one `## Replies` block. No command runs them; the tests
- * hold the report `publish` writes to them.
- *
- * Whatever posts uses the job token, so its author is the Bot
- * `github-actions` (GraphQL) or `github-actions[bot]` (REST). The Review
- * responder posts its replies as the same account, each ending in a verdict
- * marker the responder's script writes and agent text cannot carry.
- *
- * The workflow runs this file from the trusted commit (the review job a
- * read-only copy under $RUNNER_TEMP), so it imports nothing from the
+ * Trusted script of the review Stage. The workflow runs this file from the
+ * trusted commit, as a read-only copy, so it imports nothing from the
  * repository.
  *
- * Environment (set by the workflow): GITHUB_REPOSITORY, GITHUB_SERVER_URL,
- * and for `publish` and `status start` GITHUB_OUTPUT.
+ * See ADR 0011.
  */
 
 import { execFileSync } from "node:child_process";
@@ -76,9 +39,9 @@ const IDENTITY = reviewerIdentity();
 const VERDICT_MARKER_LINE = /^<!-- address-pr-review verdict=(fixed|addressed|declined) -->$/;
 
 /**
- * A Finding's severity (ADR 0054), which the kit alone writes: the first line of
- * a thread's first comment, and the whole of a reply that changes it. Agent text
- * is neutralised, so it can carry neither.
+ * A Finding's severity, which the kit alone writes: the first line of a
+ * thread's first comment, and the whole of a reply that changes it. Agent
+ * text is neutralised, so it can carry neither.
  */
 export const SEVERITIES = Object.freeze(["blocking", "nit"]);
 const SEVERITY_MARK_LINE = /^<!-- agent-kit-severity=(blocking|nit) -->$/;
@@ -170,7 +133,6 @@ export function reviewerThreads(threads, who = IDENTITY) {
     );
     let verdict = null;
     let repliedAfter = false;
-    // The marked severity, else the rule before marks (ADR 0054): `nit:` first.
     let severity = rootSeverity(root.body) ?? (isNitBody(root.body) ? "nit" : "blocking");
     for (const reply of replies) {
       // A severity change is the reviewer's, but it is no disagreement with a Verdict.
@@ -469,10 +431,8 @@ function entryProblem(text, { byId, here, pr }) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// The Launcher path: the Stage result, as the reviewer's sandbox handed it
-// back. Everything in it is agent text.
-// ---------------------------------------------------------------------------
+// The Launcher path: the Stage result the reviewer's sandbox handed back.
+// Everything in it is agent text.
 
 /**
  * Over a summary's or a note's, the text is shortened and published, and the
@@ -501,7 +461,7 @@ const CUT_MARK = "… [cut by Agent-kit]";
 
 /**
  * `text` as the report's one line holds it, its whitespace collapsed (`line`),
- * or that line's start and the mark, no longer than `cap`; then `whole` is all
+ * or that line's start and the mark, at most `cap` long; then `whole` is all
  * of the line, else null.
  */
 function shortened(text, cap) {
@@ -829,7 +789,7 @@ function threadSummary(body) {
  * shape as `stillOpen`, each counted as a blocking finding), the Rulings
  * that do not hold (`rulings`: `{ id, problem }`, each counted like a Blocking
  * finding), and the result's notes. The
- * kit writes every line around the agent's summaries and notes (ADR 0054).
+ * kit writes every line around the agent's summaries and notes.
  *
  * With `fullText`, the report ends in a collapsed section holding, in the order
  * of the lines above, the whole text of each shortened one: an entry's `whole`,
@@ -905,7 +865,7 @@ export function renderReport({
     }
   }
   if (rulings.length) {
-    // The one part of the report that is not an index of threads (ADR 0054).
+    // The one part of the report that is not an index of threads.
     out.push("", "## Rulings not held", "");
     for (const r of rulings) out.push(`- \`${r.id}\` — ${oneLine(r.problem)}`);
   }
@@ -939,9 +899,8 @@ export function renderReport({
 }
 
 /**
- * Whether a thread's first comment is a nit by the rule before severity marks:
- * its first line, after the kit's own "moved here" note, starts `nit:` (ADR
- * 0054 keeps it for threads that carry no mark).
+ * Whether a thread's first comment is a nit when it carries no severity mark:
+ * its first line, after the kit's own "moved here" note, starts `nit:`.
  */
 export function isNitBody(body) {
   let text = String(body ?? "")
@@ -964,8 +923,7 @@ export function isNitBody(body) {
  * whose Verdict it accepts, is no entry (rules 2 and 3). So a listed thread no
  * entry names is settled, and counting it would hold "Changes requested" until
  * a person resolved it. Only a thread opened after the brief was built goes
- * unjudged, and it counts unless its Verdict was left silent (ADR 0035, ADR
- * 0054).
+ * unjudged, and it counts unless its Verdict was left silent.
  * @param {ReturnType<typeof reviewerThreads>} threads
  * @param {Set<string>} named  the urls the result's existing entries name
  * @param {readonly string[]} listed  the urls of the threads the brief listed
@@ -981,13 +939,9 @@ export function stillOpenThreads(threads, named, listed = []) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// The Rulings block (ADR 0040): in factory mode, a Ruling in the pull request
-// body that cites no evidence GitHub still shows is a Finding above nit. This
-// file imports nothing from the repository, so these are copies of
-// `evidenceForm` and `rulingFindings` in cli/src/factory/outbox/rulings.mjs;
+// This file imports nothing from the repository, so these are copies of
+// `evidenceForm` and `rulingFindings` in cli/src/factory/outbox/rulings.mjs.
 // scripts/factory-outbox-rulings.test.mjs runs both over the same fixtures.
-// ---------------------------------------------------------------------------
 
 const RULING_ID = /^R[1-9][0-9]{0,3}$/;
 const PATH_AT_SHA =
@@ -1344,8 +1298,8 @@ function outcome({ published, code, wrote }) {
 }
 
 /**
- * The run's one status comment (ADR 0026): the kit writes every word of it,
- * and nothing reads it. A comment that cannot be written fails nothing.
+ * The run's one status comment: the kit writes every word of it, and nothing
+ * reads it. A comment that cannot be written fails nothing.
  */
 function status([step, ...args]) {
   const { harness, runUrl } = runOf(args);
@@ -1399,10 +1353,6 @@ ${fencedJson(threads)}
 </untrusted_open_review_threads>
 `;
 }
-
-// ---------------------------------------------------------------------------
-// GitHub access. Everything below shells out to gh, with the job token.
-// ---------------------------------------------------------------------------
 
 function gh(args, input) {
   return execFileSync("gh", args, {

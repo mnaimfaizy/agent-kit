@@ -1,27 +1,8 @@
-// The trusted publish of the implement Stage on the Launcher (ADR 0026), run
-// from the trusted commit in jobs where no agent ran.
+// The trusted publish of the implement Stage, run from the trusted commit in
+// jobs where no agent ran. The result and the bundle are the agent's: both
+// are read as data, and none of their text reaches a shell or the log.
 //
-//   push     validates the Stage result and the git bundle, then pushes the
-//            bundle's tip to the branch a trusted step named. The bundle is
-//            held to ADR 0005's rules (review-response.mjs `receiveRound`:
-//            objects only, fsck'd, a straight line of at most twenty ordinary
-//            commits on the base, no symlink or submodule, no workflow file,
-//            no protected path, no path unsafe to check out), with local
-//            actions and every harness's instruction files and config added
-//            to the protected paths. Anything else pushes nothing.
-//   open-pr  opens the draft pull request through the Kit-owned runner
-//            (.github/agent-factory/sweep.mjs open-pr, ADR 0050): the kit
-//            writes the sections, with `Closes #<issue>` and the contract
-//            notes, and the agent's title and body are untrusted text, capped,
-//            with mentions and references broken, the body quoted under
-//            Changes. A pull request already open for the branch is left as it
-//            is. The checkout needs full history, for the merge base.
-//            APP_TOKEN, the Consumer's own GitHub App's, is the runner's token
-//            when set (it creates the pull request, after one read); this
-//            script's own calls stay on GH_TOKEN, the job token.
-//
-// The result and the bundle are the agent's: both are read as data, and none of
-// their text reaches a shell or the log.
+// See ADR 0026.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -46,12 +27,13 @@ export const MAX_TITLE_CHARS = 200;
 export const MAX_BODY_CHARS = 20_000;
 /** The Kit-owned runner, from the same trusted checkout as this script. */
 const RUNNER = fileURLToPath(new URL("../agent-factory/sweep.mjs", import.meta.url));
-/** Refused beside ADR 0005's protected and workflow paths. */
+/** Refused along with the protected paths and workflow files. */
 export const LOCAL_ACTIONS = ".github/actions";
 /**
  * What the other harnesses load from a checkout (each adapter's
- * `instructionFiles` and `checkoutConfig` beside ADR 0005's paths), refused at
- * any depth. A contract test holds this list to the adapters.
+ * instructionFiles and checkoutConfig), refused at any depth, on top of the
+ * protected paths and workflow files. A contract test holds this list to the
+ * adapters.
  */
 const HARNESS_NAMES = new Set(
   [
@@ -183,7 +165,7 @@ export function pullRequestText({ issue, verified, result }) {
     "",
     "## Merge risk",
     "",
-    // The runner's wording for a pull request nobody has judged (ADR 0050).
+    // The runner's wording for a pull request nobody has judged.
     "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.",
     "",
   ].join("\n");
