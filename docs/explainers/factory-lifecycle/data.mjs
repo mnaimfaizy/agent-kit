@@ -1269,7 +1269,7 @@ export const DATA = {
       title: "Daily cap notices",
       shape:
         "BUDGET_THRESHOLDS = [80, 100] percent\n<!-- factory:budget-notice v=1 day=<UTC day> threshold=<80|100> -->\none comment per threshold per UTC day\nagent-kit: budget.daily_tokens 8000000",
-      refs: [BU + ":22", BU + ":205-207", CFG + ":48"],
+      refs: [BU + ":22", BU + ":212-214", CFG + ":48"],
     },
     "person:move": {
       title: "Human move",

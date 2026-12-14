@@ -139,9 +139,17 @@ test("spent is the totals, plus the full cap of an unknown total and of a run wi
     ["plan:a", { stage: "plan", tokens: 300 }],
     ["build:b", { stage: "build", tokens: "unknown", issue: 3 }],
   ]);
-  assert.deepEqual(tokensSpent({ releases, missing: [{ stage: "plan" }], capFor }), {
-    spent: 300 + 8000 + 1000,
-  });
+  const got = tokensSpent({ releases, missing: [{ stage: "plan" }], capFor });
+  assert.equal(got.spent, 300 + 8000 + 1000);
+  assert.deepEqual(
+    got.finished.map((r) => [r.stage, r.tokens, r.charged, r.claim]),
+    [
+      ["plan", 300, 300, undefined],
+      ["build", "unknown", 8000, undefined],
+      ["plan", "unknown", 1000, null],
+    ],
+    "one row per run, the unreleased one last, each charged as spent counts it",
+  );
   assert.ok(tokensSpent({ releases, missing: [{ stage: "qa" }], capFor }).error);
 });
 
@@ -671,16 +679,14 @@ test("a refused run's release is an ordinary 0: it spends 0, an unknown one its 
   const capFor = (stage) => ({ plan: 1000, review: 600, build: 8000 })[stage] ?? null;
   const at = (...rows) => new Map(rows.map((r, i) => [`${r.stage}:${i}`, r]));
   const refused = { stage: "review", tokens: 0, issue: 3 };
-  assert.deepEqual(tokensSpent({ releases: at(refused), missing: [], capFor }), { spent: 0 });
-  assert.deepEqual(
-    tokensSpent({ releases: at({ ...refused, tokens: "unknown" }), missing: [], capFor }),
-    { spent: 600 },
+  assert.equal(tokensSpent({ releases: at(refused), missing: [], capFor }).spent, 0);
+  assert.equal(
+    tokensSpent({ releases: at({ ...refused, tokens: "unknown" }), missing: [], capFor }).spent,
+    600,
   );
-  assert.deepEqual(
-    tokensSpent({ releases: at(), missing: [{ stage: "review", issue: 3 }], capFor }),
-    {
-      spent: 600,
-    },
+  assert.equal(
+    tokensSpent({ releases: at(), missing: [{ stage: "review", issue: 3 }], capFor }).spent,
+    600,
   );
   // A refused release read through the spend read is 0 for the engine's comment only.
   const body = (claim) =>
@@ -930,5 +936,97 @@ test("the release a refused Stage leaves spends nothing, not the Stage's cap", (
     isEngine,
     nowMs: NOW,
   });
-  assert.deepEqual(tokensSpent({ releases, missing: [], capFor: () => 1_000_000 }), { spent: 0 });
+  assert.equal(tokensSpent({ releases, missing: [], capFor: () => 1_000_000 }).spent, 0);
+});
+
+// a Token split is evidence only from the engine's own unedited release.
+test("the usage line of a release is read from the engine's unedited comment alone", () => {
+  const usageBody = (tokens, line = "input=3 cache_write=7 cache_read=11 output=5") =>
+    `<!-- factory:release v=1 claim=a stage=build attempt=1 outcome=done tokens=${tokens} -->\n<!-- factory:usage v=1 ${line} model=m-1 credential=subscription -->\nFactory release: build stage, attempt 1, outcome done, ${tokens} tokens.`;
+  const read = (comment) =>
+    todaysReleases({ comments: [comment], isEngine, nowMs: NOW }).get("build:a");
+  const made = read(release("a", "build", 26, { body: usageBody(26) }));
+  assert.deepEqual(made.usage, {
+    split: { input: 3, cacheWrite: 7, cacheRead: 11, output: 5 },
+    model: "m-1",
+    credential: "subscription",
+    reliable: true,
+  });
+  assert.equal(made.tokens, 26);
+  assert.equal(
+    read(release("a", "build", 27, { body: usageBody(27) })).usage.reliable,
+    false,
+    "kinds that do not add up are unreliable, and the total stays",
+  );
+  assert.equal(read(release("a", "build", 27, { body: usageBody(27) })).tokens, 27);
+  for (const edit of [{ updatedAt: "2026-12-02T09:00:00Z" }, { editor: "mallory" }]) {
+    const edited = read(release("a", "build", 26, { body: usageBody(26), ...edit }));
+    assert.equal(edited.usage, null, "an edited release");
+    assert.equal(edited.tokens, "unknown");
+  }
+  assert.equal(
+    todaysReleases({
+      comments: [release("a", "build", 26, { body: usageBody(26), author: "mallory" })],
+      isEngine,
+      nowMs: NOW,
+    }).size,
+    0,
+    "written by anyone else",
+  );
+  assert.equal(read(release("a", "build", 26)).usage, null, "an older Caller's release has none");
+  const both = todaysReleases({
+    comments: [
+      release("a", "build", 26, { body: usageBody(26) }),
+      release("a", "build", 26, { body: usageBody(26), editor: "mallory" }),
+    ],
+    isEngine,
+    nowMs: NOW,
+  }).get("build:a");
+  assert.equal(both.tokens, "unknown");
+  assert.equal(both.usage, null, "a split never outlives its total");
+});
+
+test("a release keeps when it ended and what it ended as, from the comment whose total won", () => {
+  const first = release("a", "build", 10, { createdAt: "2026-12-02T06:00:00Z" });
+  const later = release("a", "build", 20, {
+    createdAt: "2026-12-02T08:00:00Z",
+    body: release("a", "build", 20).body.replace("outcome=done", "outcome=failed"),
+  });
+  const one = todaysReleases({ comments: [first], isEngine, nowMs: NOW }).get("build:a");
+  assert.deepEqual([one.endedAt, one.outcome], ["2026-12-02T06:00:00Z", "done"]);
+  const both = todaysReleases({ comments: [first, later], isEngine, nowMs: NOW }).get("build:a");
+  assert.deepEqual(
+    [both.tokens, both.endedAt, both.outcome],
+    [20, "2026-12-02T08:00:00Z", "failed"],
+  );
+});
+
+test("budgetOf() lists the day's finished runs, each charged as spent counts it", () => {
+  const read = {
+    issues: [],
+    spend: {
+      comments: [
+        { ...release("a", "plan", 100), issue: 1 },
+        { ...release("b", "build", "unknown"), issue: 2 },
+        { ...release("c", "qa", 0), issue: 3 },
+        { ...release("d", "review", 7, { editor: "mallory" }), issue: 4 },
+      ],
+    },
+  };
+  const budget = budgetOf({
+    read,
+    config: { budget: { notify: [], daily_tokens: 50_000_000 } },
+    engine: { name: "workflow", identity: BOT },
+    now: NOW,
+  });
+  const by = Object.fromEntries(budget.finished.map((r) => [r.issue, r]));
+  assert.deepEqual([by[1].charged, by[1].tokens], [100, 100]);
+  assert.deepEqual([by[2].charged, by[2].tokens], [8_000_000, "unknown"]);
+  assert.equal(by[3].charged, 0, "a QA run spends nothing");
+  assert.deepEqual([by[4].tokens, by[4].usage], ["unknown", null]);
+  assert.equal(
+    budget.finished.reduce((sum, r) => sum + r.charged, 0),
+    budget.spent,
+    "the runs add up to spent",
+  );
 });

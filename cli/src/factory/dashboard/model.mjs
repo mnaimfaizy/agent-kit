@@ -18,16 +18,19 @@ export const DASHBOARD_SCHEMA = "factory-dashboard/1";
 export const WORKFLOW = "workflow";
 export const ORCHESTRATE = "orchestrate";
 
+const withoutTypical = ({ typical, ...analytics }) => analytics;
+
 /**
  * @param {{
  *   issues: object[], statuses?: object, config?: object,
  *   killSwitch: string | null, control: { number: number, comments: object[] } | null,
  *   identities: { workflow: string, orchestrate: string | null },
  *   runs?: Record<string, object[] | { error: string }>,
- *   analytics?: object,
+ *   analytics?: object, // the Analytics reader's answer; its `typical` feeds the Daily cap section
  *   spend?: { comments: object[] } | { error: string },
  *   specs?: Record<number, { children: object[] } | { error: string }>,
  *   warnings?: string[],
+ *   priceList?: object,
  * }} read
  * @param {{ repo: string, now: number }} options
  */
@@ -75,6 +78,8 @@ export function dashboardOf(read, { repo, now }) {
               .filter(([, identity]) => identity)
               .map(([name, identity]) => ({ name, identity })),
             now,
+            priceList: read.priceList,
+            analytics: read.analytics,
           }),
           feed: {
             items: feedOf({
@@ -95,7 +100,8 @@ export function dashboardOf(read, { repo, now }) {
                 }),
               }
             : {}),
-          ...(read.analytics ? { analytics: read.analytics } : {}),
+          // `typical` is the Daily cap section's input, not the Analytics panel's: it stays out of the page's data.
+          ...(read.analytics ? { analytics: withoutTypical(read.analytics) } : {}),
           running: {
             claims: withRun,
             checks,

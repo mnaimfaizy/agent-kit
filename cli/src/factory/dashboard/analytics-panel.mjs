@@ -9,7 +9,7 @@
 
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "../report/build.mjs";
-import { bare, DAY } from "../report/facts.mjs";
+import { bare, DAY, stageRunsOf } from "../report/facts.mjs";
 import { readTracker } from "../report/reads.mjs";
 import { ORCHESTRATE, WORKFLOW } from "./model.mjs";
 
@@ -28,7 +28,7 @@ const SHOWN_SECTIONS = ["window", "overall", "tiers", "token_totals", "specs", "
  */
 export function createAnalyticsReader({ readReport = readTracker, every = ANALYTICS_EVERY } = {}) {
   let polls = 0;
-  let last = null; // { engines, readAt } of the last good read
+  let last = null; // { engines, runs, readAt } of the last good read
   let error = null;
 
   return {
@@ -62,7 +62,21 @@ export function createAnalyticsReader({ readReport = readTracker, every = ANALYT
               report: Object.fromEntries(SHOWN_SECTIONS.map((key) => [key, report[key]])),
             };
           });
-          last = { engines, readAt: new Date(now).toISOString() };
+          // The same read, for the Daily cap section's typical use: the finished runs of the
+          // tasks closed in the window, each engine's by its own login, as the report counts them.
+          const since = now - ANALYTICS_DAYS * DAY;
+          const closed = (read.issues ?? []).filter((i) => {
+            const at = Date.parse(i.closedAt);
+            return i.state === "CLOSED" && at >= since && at <= now;
+          });
+          const runs = logins.flatMap(([, identity]) => {
+            const ctx = { isEngine: (login) => bare(login) === bare(identity), cap: () => 0 };
+            return closed.flatMap((issue) => {
+              const found = stageRunsOf(issue, ctx);
+              return found.runs.map((r) => ({ ...r, size: found.size }));
+            });
+          });
+          last = { engines, runs, readAt: new Date(now).toISOString() };
           error = null;
         } catch (cause) {
           error = message(cause);
@@ -72,6 +86,8 @@ export function createAnalyticsReader({ readReport = readTracker, every = ANALYT
         days: ANALYTICS_DAYS,
         readAt: last?.readAt ?? null,
         engines: last?.engines ?? [],
+        // The finished runs of the window, for `typicalUseOf()`: null until a read has landed.
+        typical: last ? { days: ANALYTICS_DAYS, runs: last.runs } : null,
         stale: error !== null,
         error,
       };

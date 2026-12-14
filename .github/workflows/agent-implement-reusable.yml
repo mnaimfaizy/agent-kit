@@ -145,7 +145,7 @@ on:
         description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run."
         value: ${{ jobs.launch.outputs.stage_code }}
       stage_usage:
-        description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. Two numbers, never agent text. Empty when the Launcher wrote none.'
+        description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. With a Token split it adds the split, the model id and the credential kind, never agent text. Empty when the Launcher wrote none.'
         value: ${{ jobs.launch.outputs.stage_usage }}
       refused:
         description: "The reason only a maintainer can fix when the build Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `harness:<name>`. Empty for every other outcome, including every failure after the Launcher starts. Never text from the agent, the pull request or a log."
@@ -612,7 +612,7 @@ jobs:
       issues: read
       packages: read
     outputs:
-      # Factory runs only: the Launcher's exit code and usage (two numbers, no agent text).
+      # Factory runs only: the Launcher's exit code and usage (counts, a model id and a credential kind, no agent text).
       stage_code: ${{ steps.launch.outputs.code }}
       stage_usage: ${{ steps.launch.outputs.usage }}
     steps:

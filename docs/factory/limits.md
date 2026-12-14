@@ -34,6 +34,31 @@ How each Caller gets the flags:
 
 `minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires the Stage's `minutes` plus 15 minutes after it is written (for the build, the `minutes` of the row its [Task size](#task-size-and-the-builds-cap) names: `s`, `m` or `l`), so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
 
+### The commands' flags, outputs and exit codes
+
+`stage-limits --stage <s> --harness <h> [--issue <n>]` (QA takes no `--harness`; a build needs `--issue <n>`, to read its Task size) appends these to the step's output file, and prints a line with the limits (and one more when a Task size was raised):
+
+| Output    | Holds                                                          |
+| --------- | -------------------------------------------------------------- |
+| `flags`   | the Launcher's `--max-turns`, `--max-tokens`, `--scan-minutes` |
+| `turns`   | the Stage's turn limit                                         |
+| `minutes` | the Stage's minutes limit                                      |
+| `tokens`  | the Stage's token limit                                        |
+| `size`    | the build's Task size (a build only)                           |
+
+Its exit codes: **0** the limits are read; **1** refused (a harness the proxy cannot front, a config or limit that is not valid, a build's Task size that cannot be read, or a failed read); **2** usage (a missing `--stage`, `--harness` or `GITHUB_REPOSITORY`, or a build with no `--issue`).
+
+`stage-release --issue <n> --claim <nonce> --attempt <n> --stage <s>` posts the [release comment](#the-claims-release-comment), once per Claim, and takes:
+
+- `--exit-code <n>` (every Stage but QA): the Launcher step's code, a whole number.
+- `--launcher-code <n|none>`: the Launcher's own code, for the reason. Absent, the reason is not told; `none`, the Launcher gave no code.
+- `--usage <file>`: the [usage file](#the-claims-release-comment) the Launcher wrote. A missing or malformed file is `tokens=unknown`.
+- `--outcome <o>` (QA only, in place of `--exit-code`): the check's outcome. QA writes `tokens=0`.
+- `--refused <refusal>`: a refusal of the closed list, for a Stage refused before its Launcher started. It makes the outcome `failed` with `tokens=0`; any other value is dropped, and QA ignores it.
+- `--run-id orc-<nonce>`: the Orchestrate engine's run id, used for the run link only where the runner gives none.
+
+Its exit codes: **0** the comment is posted, or this Claim's release is already on the issue; **1** it could not be written; **2** usage (a missing or invalid flag, or a comment that cannot be rendered).
+
 ## `max_resolutions`
 
 A task in a busy repository can conflict again and again. `max_resolutions` in the factory config on the default branch caps the **successful** resolutions of one task (default 3). A value that is not a whole number of 1 or more keeps the default, and the sweep says why in its log. A failed resolution is an [Attempt](attempts.md), counted against `max_attempts` instead.
@@ -77,7 +102,7 @@ Its marker keeps `outcome=failed` for compatibility: a reader drops a release wh
 The marker line and the `Refused:` line are read back; nothing else is. Older and newer releases parse each other's comments, and the marker is byte for byte what it was.
 
 - `outcome` is `done` (the Launcher exited 0), `failed`, `error`, or `stopped:turns | stopped:minutes | stopped:tokens`.
-- `tokens` is the model proxy's count, from the Launcher's usage file. A missing or malformed file writes `tokens=unknown`, which a reader counts at the Stage's full cap, so tampering can only cost budget ([spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500), story 78). A Stage [refused before it starts](pause.md#a-stage-refused-before-it-starts) never ran the Launcher, so its release writes `tokens=0` and the marker's outcome `failed`, whatever the exit code and usage file say, and nothing is charged against the [Daily cap](budget.md), whatever the Stage; a value outside the closed list is dropped and the release keeps `unknown`.
+- `tokens` is the model proxy's total, from the Launcher's usage file. A run whose proxy counted an answer also carries its [Token split](budget.md#the-token-split) on a second marker line, `factory:usage v=1` ([markers](markers.md)); the total stays the figure every reader uses. A missing or malformed file writes `tokens=unknown`, which a reader counts at the Stage's full cap, so tampering can only cost budget ([spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500), story 78). A Stage [refused before it starts](pause.md#a-stage-refused-before-it-starts) never ran the Launcher, so its release writes `tokens=0` and the marker's outcome `failed`, whatever the exit code and usage file say, and nothing is charged against the [Daily cap](budget.md), whatever the Stage; a value outside the closed list is dropped and the release keeps `unknown`.
 - A refused Stage's release adds one more line, `Refused: <value>` (a value of the closed list in `cli/src/factory/checks/refusal.mjs`), after `Reason:` and `Run:`. The marker line is therefore no longer the only line read back: the sweep reads `Refused:` for a plan or build Stage (which has no Stage check) and pauses the task. Older readers read the marker line alone and ignore the extra line, and a newer reader of an older comment finds none, so the two parse each other's comments.
 
 **The reason** is one sentence from a closed list in `release.mjs`, chosen from trusted values only: a refusal of the closed list in `checks/refusal.mjs` (`--refused`), which comes first, else the Launcher's exit code (or its absence) and its usage file. No text from a run, a log, a pull request or an agent is ever written.
@@ -100,7 +125,7 @@ A release with no reason is a `done` run, a QA release (no agent runs), a run wh
 
 The format is a pure function, `cli/src/factory/claims/release.mjs`, with fixtures in `scripts/fixtures/factory/release/`. The comment is a separate comment beside the Claim, not an edit of the Claim marker, so the sweep's `released=<reason>` edit and this record never overwrite each other.
 
-The usage file is the Launcher's `agent-kit stage --usage <file>`: `{"tokens": <n>, "stopped": "turns" | "tokens" | "minutes" | null}`, mode 0600, from the proxy and the Launcher's clocks, written even under the public-log rule. It holds no text the agent shaped. A harness the proxy cannot front writes none.
+The usage file is the Launcher's `agent-kit stage --usage <file>`: `{"tokens": <n>, "stopped": "turns" | "tokens" | "minutes" | null}`, mode 0600, from the proxy and the Launcher's clocks, written even under the public-log rule. When the proxy counted an answer it adds the [Token split](budget.md#the-token-split): `"split"` (the kinds, which add up to `tokens`), `"model"` (the first model an answer named) and `"credential"` (`api-key` or `subscription`, never the credential). It holds no text the agent shaped. A harness the proxy cannot front writes none, and a run whose answers named no model, or whose kinds do not add up to the total (an answer that reported no usage is counted at its reservation, which is no kind), or whose provider counts a total alone (Gemini), writes the two numbers without a split.
 
 Where it is written: each Caller has a `release` job that runs no agent, holds `contents: read` and `issues: write`, and reads the reusable's `stage_code` and `stage_usage` outputs. The resolve Caller also reads the reusable's `ending`, and releases `failed` a run that ended well but neither pushed nor asked a person. The build Caller also reads `factory_ending`: a build whose diff left its Allowed paths ran to the end but did not pass, so it is released `failed` (with no reason: the Launcher's code is not passed). A Caller passes `--exit-code 1 --launcher-code none` when the reusable gave no `stage_code`, and `--launcher-code <code>` beside the code otherwise. A Caller copied before this change keeps today's two-line comment, with the run link added and no reason, until its release step is updated; an older `sweep.mjs` ignores the new flags, so a new Caller is safe with it.
 

@@ -600,85 +600,85 @@
       "file": "skills/manual-qa/storyboard.mjs",
       "start": "export const SESSION_KINDS = Object.freeze([\"role\", \"scenario account\", \"nobody\"]);"
     },
-    "skills/manual-qa/web.mjs:115": {
+    "skills/manual-qa/web.mjs:117": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const ENV_NAME = /^QA_[A-Z0-9_]+$/;"
     },
-    "skills/manual-qa/web.mjs:1171-1173": {
+    "skills/manual-qa/web.mjs:1194-1196": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (sessions.has(session)) return sessions.get(session);",
       "end": "const context = await browser.newContext({"
     },
-    "skills/manual-qa/web.mjs:1176": {
+    "skills/manual-qa/web.mjs:1199": {
       "file": "skills/manual-qa/web.mjs",
       "start": "...(video ? { recordVideo: { dir: join(out, `.video-${letter}`), size: VIEWPORT } } : {}),"
     },
-    "skills/manual-qa/web.mjs:1311-1317": {
+    "skills/manual-qa/web.mjs:1348-1354": {
       "file": "skills/manual-qa/web.mjs",
       "start": "// A field filled from a sign-in value shows dots, as a password field does,",
       "end": "await field.fill(fill(action.value));"
     },
-    "skills/manual-qa/web.mjs:1314-1317": {
+    "skills/manual-qa/web.mjs:1351-1354": {
       "file": "skills/manual-qa/web.mjs",
       "start": "await field.evaluate(maskField);",
       "end": "await field.fill(fill(action.value));"
     },
-    "skills/manual-qa/web.mjs:1362": {
+    "skills/manual-qa/web.mjs:1399": {
       "file": "skills/manual-qa/web.mjs",
       "start": ": \"the pointer could not be taken out of the page, so the still is withheld\";"
     },
-    "skills/manual-qa/web.mjs:1378-1382": {
+    "skills/manual-qa/web.mjs:1415-1419": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const redacted = await redactedStill({ page, cdp, values, shoot, paint, worlds });",
       "end": "masked = redacted.names;"
     },
-    "skills/manual-qa/web.mjs:1390": {
+    "skills/manual-qa/web.mjs:1427": {
       "file": "skills/manual-qa/web.mjs",
       "start": ": `step-${String(index).padStart(2, \"0\")}-${session.toLowerCase()}.png`;"
     },
-    "skills/manual-qa/web.mjs:1393-1404": {
+    "skills/manual-qa/web.mjs:1430-1441": {
       "file": "skills/manual-qa/web.mjs",
       "start": "steps.push({",
       "end": "writeSteps();"
     },
-    "skills/manual-qa/web.mjs:1440": {
+    "skills/manual-qa/web.mjs:1478": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const name = `video-${session.toLowerCase()}.webm`;"
     },
-    "skills/manual-qa/web.mjs:1475": {
+    "skills/manual-qa/web.mjs:1513": {
       "file": "skills/manual-qa/web.mjs",
       "start": "\"web.mjs needs Playwright with Chromium in this repository, and never installs it. \" +"
     },
-    "skills/manual-qa/web.mjs:1488": {
+    "skills/manual-qa/web.mjs:1526": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const usage = { code: 2, out: USAGE };"
     },
-    "skills/manual-qa/web.mjs:1538": {
+    "skills/manual-qa/web.mjs:1576": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (problems.length) return { code: 1, out: json({ completed: false, problems }) };"
     },
-    "skills/manual-qa/web.mjs:1541": {
+    "skills/manual-qa/web.mjs:1579": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (resolved.error) return { code: 2, out: `${resolved.error}\\n` };"
     },
-    "skills/manual-qa/web.mjs:1543": {
+    "skills/manual-qa/web.mjs:1581": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (!found.module) return { code: 2, out: INSTALL };"
     },
-    "skills/manual-qa/web.mjs:1543-1544": {
+    "skills/manual-qa/web.mjs:1581-1582": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (!found.module) return { code: 2, out: INSTALL };",
       "end": "if (!found.chromium)"
     },
-    "skills/manual-qa/web.mjs:1565": {
+    "skills/manual-qa/web.mjs:1603": {
       "file": "skills/manual-qa/web.mjs",
       "start": "return { code: 2, out: `Chromium did not start: ${why(error)}\\n${INSTALL}` };"
     },
-    "skills/manual-qa/web.mjs:1579": {
+    "skills/manual-qa/web.mjs:1617": {
       "file": "skills/manual-qa/web.mjs",
       "start": "return { code: result.completed ? 0 : 1, out: json(summary) };"
     },
-    "skills/manual-qa/web.mjs:283": {
+    "skills/manual-qa/web.mjs:285": {
       "file": "skills/manual-qa/web.mjs",
       "start": "problems.push(`${field}: a placeholder goes only in a fill's value`);"
     },
@@ -696,23 +696,23 @@
       "start": "export const STEP_KEYS = [",
       "end": "\"masked\","
     },
-    "skills/manual-qa/web.mjs:632": {
+    "skills/manual-qa/web.mjs:655": {
       "file": "skills/manual-qa/web.mjs",
       "start": "reason: \"a frame's fields could not be read, so the still is withheld\","
     },
-    "skills/manual-qa/web.mjs:637": {
+    "skills/manual-qa/web.mjs:660": {
       "file": "skills/manual-qa/web.mjs",
       "start": "return { reason: \"a password field holds a value\", onScreen };"
     },
-    "skills/manual-qa/web.mjs:639": {
+    "skills/manual-qa/web.mjs:662": {
       "file": "skills/manual-qa/web.mjs",
       "start": "return { reason: \"a field holds a sign-in value\", onScreen };"
     },
-    "skills/manual-qa/web.mjs:653": {
+    "skills/manual-qa/web.mjs:676": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const ON_SCREEN = \"a sign-in value is on the screen\";"
     },
-    "skills/manual-qa/web.mjs:902": {
+    "skills/manual-qa/web.mjs:925": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const no = (why) => ({ withheld: `${ON_SCREEN}, and it could not be redacted: ${why}` });"
     },

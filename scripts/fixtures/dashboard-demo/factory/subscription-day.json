@@ -1,0 +1,121 @@
+{
+  "scenario": "subscription-day",
+  "title": "Subscription day: nothing is billed per token",
+  "description": "Every run with a split was paid by a subscription, so no estimate is shown: each says not billed per token. One API key run names a model the Price list does not know, so it says no price for this model.",
+  "shows": [
+    "every finished run paid by a subscription: not billed per token in the ledger, the foot and the Budget tile",
+    "a run on a model that is not in the Price list, paid by an API key: no price for this model"
+  ],
+  "now": "2026-12-03T10:00:00Z",
+  "repo": "demo-org/demo-repo",
+  "env": {},
+  "tracker": {
+    "readState": {
+      "issues": [
+        {
+          "number": 140,
+          "title": "Tidy the logging configuration",
+          "labels": ["factory:reviewing"],
+          "comments": [
+            {
+              "id": 5019,
+              "author": "factory-operator",
+              "body": "<!-- factory:claim v=1 engine=orchestrate claim=o140 stage=review attempt=1 run=orc-140 expires=2026-12-03T10:50:00Z -->\nFactory claim: review stage, attempt 1, run orc-140. Expires 2026-12-03T10:50:00Z.",
+              "createdAt": "2026-12-03T09:20:00Z"
+            }
+          ]
+        }
+      ],
+      "truncated": []
+    },
+    "defaultBranch": "main",
+    "readFile": {
+      "json": {
+        "budget": {
+          "daily_tokens": 40000000
+        },
+        "limits": {
+          "review": {
+            "turns": 40,
+            "minutes": 45,
+            "tokens": "1M"
+          }
+        }
+      }
+    },
+    "readControl": {
+      "number": 1,
+      "comments": [
+        {
+          "id": 5020,
+          "author": "factory-operator",
+          "body": "<!-- factory:engine v=1 id=lease-2b91 host=laptop-ana expires=2026-12-03T09:30:00Z released=1 -->\nFactory engine lease: laptop-ana let go.",
+          "createdAt": "2026-12-02T08:00:00Z"
+        },
+        {
+          "id": 5021,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:budget-notice v=1 day=2026-12-03 threshold=80 -->\nFactory Daily cap: 80% reached on 2026-12-03 (UTC).",
+          "createdAt": "2026-12-03T06:40:00Z"
+        },
+        {
+          "id": 5022,
+          "author": "github-actions[bot]",
+          "body": "<!-- factory:budget-notice v=1 day=2026-12-03 threshold=100 -->\nFactory Daily cap: 100% reached on 2026-12-03 (UTC).",
+          "createdAt": "2026-12-03T08:05:00Z"
+        }
+      ]
+    },
+    "readReleases": [
+      {
+        "issue": 141,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x141 stage=build attempt=1 outcome=done tokens=7900000 -->\nFactory release: build stage, attempt 1, outcome done, 7900000 tokens.",
+        "createdAt": "2026-12-03T03:00:00Z"
+      },
+      {
+        "issue": 142,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x142 stage=plan attempt=1 outcome=done tokens=950000 -->\n<!-- factory:usage v=1 input=50000 cache_write=60000 cache_read=800000 output=40000 model=claude-opus-5-5 credential=subscription -->\nFactory release: plan stage, attempt 1, outcome done, 950000 tokens.",
+        "createdAt": "2026-12-03T05:30:00Z",
+        "updatedAt": "2026-12-03T05:45:00Z"
+      },
+      {
+        "issue": 143,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x143 stage=build attempt=1 outcome=done tokens=3650000 -->\n<!-- factory:usage v=1 input=400000 cache_write=400000 cache_read=2650000 output=200000 model=claude-sonnet-5-5 credential=subscription -->\nFactory release: build stage, attempt 1, outcome done, 3650000 tokens.",
+        "createdAt": "2026-12-03T07:55:00Z"
+      },
+      {
+        "issue": 144,
+        "author": "factory-operator",
+        "body": "<!-- factory:release v=1 claim=o144 stage=plan attempt=1 outcome=done tokens=700000 -->\nFactory release: plan stage, attempt 1, outcome done, 700000 tokens.",
+        "createdAt": "2026-12-03T04:10:00Z"
+      },
+      {
+        "issue": 145,
+        "author": "github-actions[bot]",
+        "body": "<!-- factory:release v=1 claim=x145 stage=review attempt=1 outcome=done tokens=300000 -->\n<!-- factory:usage v=1 input=20000 cache_write=10000 cache_read=250000 output=20000 model=acme-private-1 credential=api-key -->\nFactory release: review stage, attempt 1, outcome done, 300000 tokens.",
+        "createdAt": "2026-12-03T08:30:00Z"
+      }
+    ]
+  },
+  "gh": {
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_ENABLED --jq .value": {
+      "status": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    "api repos/demo-org/demo-repo/actions/variables/AGENT_KIT_FACTORY_DAILY_TOKENS": {
+      "status": 0,
+      "stdout": "{\"name\":\"AGENT_KIT_FACTORY_DAILY_TOKENS\",\"value\":\"12000000\"}",
+      "stderr": ""
+    },
+    "api user --jq .login": {
+      "status": 0,
+      "stdout": "factory-operator\n",
+      "stderr": ""
+    }
+  },
+  "pricesChecked": "2026-11-20"
+}

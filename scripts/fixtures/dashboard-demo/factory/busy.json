@@ -9,7 +9,7 @@
     "the Engine lease held by ci-runner-2",
     "the Kill switch on",
     "a Daily cap from budget.daily_tokens: the Workflow engine's plan, review and security fit and build waits; every Stage fits on the Orchestrate engine",
-    "reservations by task and Stage",
+    "the run ledger of each engine: finished runs with their Token split (an API key run, a subscription run, an OpenAI run with input and output only, a split that does not add up and shows unreliable, a release with no usage line, an unknown total charged at its cap, a QA run), then each running Stage with what it holds, and spent, no split, held and free at the foot",
     "a feed item of every kind: paused (with its refusal, and one with no label time), released-paused, refused, stopped, decision-request, budget-notice, gate-trip",
     "Analytics for both engines by Risk tier, with a report warning",
     "an issue title holding <b>markup</b>, drawn as text"
@@ -282,13 +282,13 @@
       {
         "issue": 90,
         "author": "github-actions[bot]",
-        "body": "<!-- factory:release v=1 claim=x90 stage=plan attempt=1 outcome=done tokens=850000 -->\nFactory release: plan stage, attempt 1, outcome done, 850000 tokens.",
+        "body": "<!-- factory:release v=1 claim=x90 stage=plan attempt=1 outcome=done tokens=850000 -->\n<!-- factory:usage v=1 input=100000 cache_write=100000 cache_read=600000 output=50000 model=claude-opus-5-5 credential=api-key -->\nFactory release: plan stage, attempt 1, outcome done, 850000 tokens.",
         "createdAt": "2026-12-03T01:10:00Z"
       },
       {
         "issue": 91,
         "author": "github-actions[bot]",
-        "body": "<!-- factory:release v=1 claim=x91 stage=build attempt=1 outcome=done tokens=6200000 -->\nFactory release: build stage, attempt 1, outcome done, 6200000 tokens.",
+        "body": "<!-- factory:release v=1 claim=x91 stage=build attempt=1 outcome=done tokens=6200000 -->\n<!-- factory:usage v=1 input=200000 cache_write=600000 cache_read=5000000 output=400000 model=claude-sonnet-5-5 credential=subscription -->\nFactory release: build stage, attempt 1, outcome done, 6200000 tokens.",
         "createdAt": "2026-12-03T03:20:00Z"
       },
       {
@@ -306,13 +306,13 @@
       {
         "issue": 94,
         "author": "github-actions[bot]",
-        "body": "<!-- factory:release v=1 claim=x94 stage=build attempt=1 outcome=done tokens=5000000 -->\nFactory release: build stage, attempt 1, outcome done, 5000000 tokens.",
+        "body": "<!-- factory:release v=1 claim=x94 stage=build attempt=1 outcome=done tokens=5000000 -->\n<!-- factory:usage v=1 input=150000 cache_write=500000 cache_read=3900000 output=350000 model=claude-sonnet-5-5 credential=api-key -->\nFactory release: build stage, attempt 1, outcome done, 5000000 tokens.",
         "createdAt": "2026-12-03T07:45:00Z"
       },
       {
         "issue": 95,
         "author": "factory-operator",
-        "body": "<!-- factory:release v=1 claim=o95 stage=build attempt=1 outcome=done tokens=3100000 -->\nFactory release: build stage, attempt 1, outcome done, 3100000 tokens.",
+        "body": "<!-- factory:release v=1 claim=o95 stage=build attempt=1 outcome=done tokens=3100000 -->\n<!-- factory:usage v=1 input=2800000 output=300000 model=gpt-5.5 credential=api-key -->\nFactory release: build stage, attempt 1, outcome done, 3100000 tokens.",
         "createdAt": "2026-12-03T02:30:00Z"
       }
     ]

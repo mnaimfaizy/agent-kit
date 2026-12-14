@@ -2816,6 +2816,34 @@ const RELEASE_MARKER = new RegExp(
   `^<!-- factory:release v=(\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+(?:-[a-z]+)*) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,
 );
 
+// The usage line is a second marker line so the release marker stays exactly as older
+// readers match it: a new field in it would make them charge the run its full cap.
+const USAGE_VERSION = 1;
+
+/** The credential kinds a usage line names (the kind, never the credential). */
+const USAGE_CREDENTIALS = Object.freeze(["api-key", "subscription"]);
+
+const USAGE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,127}$/;
+const USAGE_MARKER = new RegExp(
+  `^<!-- factory:usage v=(\\d+) input=([0-9]+)(?: cache_write=([0-9]+) cache_read=([0-9]+))? output=([0-9]+) model=(\\S+) credential=(api-key|subscription) -->$`,
+);
+
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+
+/**
+ * Whether `split` is a Token split a usage file or a line can carry: input and output,
+ * and either both cache kinds or neither, each a whole number.
+ */
+function validSplit(split) {
+  if (split === null || typeof split !== "object" || Array.isArray(split)) return false;
+  const keys = Object.keys(split).sort().join(",");
+  if (keys !== "input,output" && keys !== "cache_read,cache_write,input,output") return false;
+  return Object.values(split).every(isCount);
+}
+
+/** The kinds of a split, added up. */
+const splitTotal = (split) => Object.values(split).reduce((sum, n) => sum + n, 0);
+
 function checkRelease({
   claim,
   stage,
@@ -2826,7 +2854,17 @@ function checkRelease({
   runUrl,
   engineRun,
   refused,
+  usage,
 }) {
+  if (usage != null) {
+    if (!validSplit(usage.split)) throw new Error("release usage split is not a Token split");
+    if (!USAGE_MODEL.test(String(usage.model ?? "")))
+      throw new Error("release usage model is not a plain model id");
+    if (!USAGE_CREDENTIALS.includes(usage.credential))
+      throw new Error("release usage credential is not a kind");
+    if (tokens === "unknown" || refused != null)
+      throw new Error("a release with no total or a refusal has no usage line");
+  }
   if (!RELEASE_NONCE.test(String(claim ?? "")))
     throw new Error("release claim is not a plain nonce");
   if (!RELEASE_STAGES.includes(stage)) throw new Error(`release stage is not a Stage: ${stage}`);
@@ -2853,7 +2891,8 @@ function checkRelease({
  * The release comment for one Stage run. Throws on a value it cannot write plainly.
  * `reason` is a key of REASONS, `runUrl` an Actions run link, `engineRun` an Orchestrate run id,
  * `refused` a value of the refusal list (checks/refusal.mjs). With it, the comment reads as a
- * refusal and `reason` is not printed.
+ * refusal and `reason` is not printed. `usage` is `{ split, model, credential }`, the
+ * Launcher's usage file read by `parseUsage`: it adds the `factory:usage` line.
  */
 function renderReleaseComment({
   claim,
@@ -2865,17 +2904,69 @@ function renderReleaseComment({
   runUrl,
   engineRun,
   refused,
+  usage,
 }) {
-  checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun, refused });
+  checkRelease({
+    claim,
+    stage,
+    attempt,
+    outcome,
+    tokens,
+    reason,
+    runUrl,
+    engineRun,
+    refused,
+    usage,
+  });
   const ended = refused ? "refused before it started" : `outcome ${outcome}`;
   const why = refused ? "refused" : reason;
   return [
     `<!-- factory:release v=${RELEASE_VERSION} claim=${claim} stage=${stage} attempt=${attempt} outcome=${outcome} tokens=${tokens} -->`,
+    ...(usage ? [usageLine(usage)] : []),
     `Factory release: ${stage} stage, attempt ${attempt}, ${ended}, ${tokens === "unknown" ? "tokens unknown" : `${tokens} tokens`}.`,
     ...(why ? [`Reason: ${REASONS[why]}`] : []),
     ...(runUrl ? [`Run: ${runUrl}`] : engineRun ? [`Run: ${engineRun}`] : []),
     ...(refused ? [`Refused: ${refused}`] : []),
   ].join("\n");
+}
+
+// An OpenAI run has no cache kinds (its cached and reasoning tokens are parts of input
+// and output), so its line names input and output alone.
+function usageLine({ split, model, credential }) {
+  const kinds =
+    split.cache_write === undefined
+      ? `input=${split.input}`
+      : `input=${split.input} cache_write=${split.cache_write} cache_read=${split.cache_read}`;
+  return `<!-- factory:usage v=${USAGE_VERSION} ${kinds} output=${split.output} model=${model} credential=${credential} -->`;
+}
+
+/**
+ * The usage line of a release comment (line 2 only), or null when there is none, it is
+ * not plain, or its version is unknown. `tokens` is the release marker's total:
+ * `reliable` is false unless the four kinds add up to it exactly (the total is
+ * never corrected by a split). The kinds a line leaves out (an OpenAI run's cache
+ * kinds) read as 0. The caller decides whether the comment is the engine's and unedited.
+ * @returns {{ split: { input: number, cacheWrite: number, cacheRead: number, output: number }, model: string, credential: string, reliable: boolean } | null}
+ */
+function parseReleaseUsage(body, tokens) {
+  const line = String(body ?? "").split("\n", 3)[1];
+  const match = line === undefined ? null : USAGE_MARKER.exec(line);
+  if (!match || match[1] !== String(USAGE_VERSION)) return null;
+  const [, , input, cacheWrite, cacheRead, output, model, credential] = match;
+  if (!USAGE_MODEL.test(model)) return null;
+  const split = {
+    input: Number(input),
+    cacheWrite: Number(cacheWrite ?? 0),
+    cacheRead: Number(cacheRead ?? 0),
+    output: Number(output),
+  };
+  if (!Object.values(split).every(isCount)) return null;
+  return {
+    split,
+    model,
+    credential,
+    reliable: tokens !== "unknown" && splitTotal(split) === tokens,
+  };
 }
 
 /** The release in a comment body, or null (an unknown version is none). */
@@ -2898,10 +2989,13 @@ function parseReleaseComment(body) {
 const RELEASE_STOPPED_VALUES = Object.freeze(["turns", "tokens", "minutes"]);
 
 /**
- * The Launcher's usage file, read as data: exactly `{ tokens, stopped }`, with
- * a whole `tokens` and `stopped` one of turns, tokens, minutes or null. Anything
- * else is no usage.
- * @returns {{ tokens: number, stopped: string | null } | null}
+ * The Launcher's usage file, read as data: `{ tokens, stopped }`, with a whole `tokens`
+ * and `stopped` one of turns, tokens, minutes or null. A run with a Token split adds
+ * `split` (input and output, and both cache kinds for a provider that bills them),
+ * `model` (a plain id) and `credential` (`api-key` or `subscription`) together, and
+ * the kinds must add up to `tokens`. Any other key, or a split that does not add up, is
+ * no usage.
+ * @returns {{ tokens: number, stopped: string | null, split?: Record<string, number>, model?: string, credential?: string } | null}
  */
 function parseUsage(text) {
   let data;
@@ -2912,10 +3006,21 @@ function parseUsage(text) {
   }
   if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
   const keys = Object.keys(data).sort().join(",");
-  if (keys !== "stopped,tokens") return null;
+  const withSplit = keys === "credential,model,split,stopped,tokens";
+  if (keys !== "stopped,tokens" && !withSplit) return null;
   if (!Number.isSafeInteger(data.tokens) || data.tokens < 0) return null;
   if (data.stopped !== null && !RELEASE_STOPPED_VALUES.includes(data.stopped)) return null;
-  return { tokens: data.tokens, stopped: data.stopped };
+  if (!withSplit) return { tokens: data.tokens, stopped: data.stopped };
+  if (!validSplit(data.split) || splitTotal(data.split) !== data.tokens) return null;
+  if (!USAGE_MODEL.test(String(data.model ?? ""))) return null;
+  if (!USAGE_CREDENTIALS.includes(data.credential)) return null;
+  return {
+    tokens: data.tokens,
+    stopped: data.stopped,
+    split: data.split,
+    model: data.model,
+    credential: data.credential,
+  };
 }
 
 /**
@@ -2936,38 +3041,14 @@ function outcomeOf({ exitCode, usageText }) {
 }
 
 // ---- cli/src/factory/claims/command.mjs
-// The trusted steps that bound and measure a Stage run (#515), as commands of
-// the Kit-owned bundle (`node .github/agent-factory/sweep.mjs <command>`), run
-// by the four reusables when their `factory` input is on and by the QA Caller.
-//
-//   stage-limits   --stage <s> [--harness <h>] [--issue <n>]
-//                  reads `limits.<stage>` from the factory config on the default
-//                  branch (the Guarded copy, never the pull request's) and prints
-//                  `flags=` (the Launcher's `--max-turns --max-tokens
-//                  --scan-minutes`), `turns=`, `minutes=`, `tokens=` and, for a
-//                  build, `size=` to GITHUB_OUTPUT. A build's row is the one the
-//                  latest plan's Task size names, raised only by a write user's
-//                  `A<n>: size m|l` answer. A harness the model proxy cannot front
-//                  is refused first, with its reason (QA has no agent yet, so it takes no
-//                  harness). Exit 1 refused, 2 usage.
-//   stage-release  --issue <n> --claim <nonce> --attempt <n> --stage <s>
-//                  (--exit-code <n> [--usage <file>] | --outcome <o> for qa)
-//                  posts the Claim's release comment: stage, attempt, outcome and
-//                  the proxy's tokens, once per Claim (src/claims/release.mjs).
-//                  `--refused <value>` (a Stage refused before the
-//                  Launcher, #687; any Stage but qa) adds a `Refused:` line, reads as a
-//                  refusal (#731) and writes tokens=0; the sweep pauses on the line for plan
-//                  and build. The marker keeps outcome=failed for older readers.
-//                  `--launcher-code <n|none>` is the Launcher's real exit code, or
-//                  `none` when it gave none (never inferred from an empty value or
-//                  from `--exit-code 1`, which the outcome still reads), and gives
-//                  the reason line; without it, a run gets no reason unless refused. `--run-id orc-<nonce>`
-//                  names an Orchestrate run, used only where the runner's own
-//                  GITHUB_* gives no Actions run link.
-//                  QA has no agent yet, so its tokens are 0 and its outcome the
-//                  check's. A missing or malformed usage file is `tokens=unknown`.
-//                  Exit 0 posted or already there, 1 not written, 2 usage.
-// Nothing the agent wrote reaches a log: the usage file holds two numbers.
+// The trusted steps that bound and measure a Stage run, as commands of the Kit-owned bundle
+// (`node .github/agent-factory/sweep.mjs <command>`) the reusables and the QA Caller run when
+// `factory` is on: `stage-limits` reads `limits.<stage>` from the default branch's factory
+// config and prints the Launcher's flags (a harness the proxy cannot front is refused first),
+// and `stage-release` posts the Claim's release comment, once per Claim, from the usage file.
+// A missing or malformed usage file is `tokens=unknown`; QA has no agent, so it writes 0.
+// Nothing the agent wrote reaches a log: the usage file holds numbers, the model id and the
+// credential kind, never text. The flags and exit codes are in docs/factory/limits.md.
 
 const CLAIMS_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const CONFIG_PATH = ".github/factory/config.json";
@@ -3103,6 +3184,7 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
     const bytes = file ? readFile(file) : null;
     const text = bytes === null || bytes === undefined ? null : Buffer.from(bytes).toString("utf8");
     const ended = outcomeOf({ exitCode, usageText: text });
+    const parsed = text === null ? null : parseUsage(text);
     release = {
       claim,
       stage,
@@ -3111,8 +3193,12 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
       reason: reasonOf({
         outcome: ended.outcome,
         launcherCode,
-        usage: text === null ? null : parseUsage(text),
+        usage: parsed,
       }),
+      // The usage line needs the usage file's split; a refusal drops it below, QA never has one.
+      ...(parsed?.split
+        ? { usage: { split: parsed.split, model: parsed.model, credential: parsed.credential } }
+        : {}),
     };
   }
   // The run's link: the runner's own environment, else the engine's run id. Never an input.
@@ -3126,6 +3212,7 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
     // be charged at the Stage's full cap against the Daily cap.
     release.refused = refused;
     release.tokens = 0;
+    delete release.usage;
     // Whatever the exit code and usage file say, the marker's outcome is `failed`, never `done`
     // or `stopped`: older readers drop a release with an outcome they do not know (#731).
     release.outcome = "failed";
@@ -7435,11 +7522,13 @@ function budgetStageCap({ limits, stage, size }) {
 
 /**
  * The release comments posted today by the engine, one per Stage run (its
- * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, counted }>`.
- * `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
- * or edited after it was written (an edit is anything that moved the comment's
- * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for
- * the same run keeps the worse total.
+ * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage, endedAt, outcome }>`.
+ * `usage` is the comment's Token split from `parseReleaseUsage` (the split, model, credential kind
+ * and a `reliable` flag), null with no usage line or when edited; `endedAt` and `outcome` are the
+ * comment's `createdAt` and the release's. `tokens` is a whole number, or `"unknown"` when the total is
+ * missing, malformed or edited after it was written (an edit is anything that moved the comment's
+ * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for the same run keeps
+ * the worse total (and its split, end time and outcome).
  * @param {{ comments: Array<{ issue?: number, author: string, body: string, createdAt: string, updatedAt?: string, editor?: string | null }>, isEngine: (login: string) => boolean, nowMs: number }} input
  */
 function todaysReleases({ comments, isEngine, nowMs }) {
@@ -7455,6 +7544,8 @@ function todaysReleases({ comments, isEngine, nowMs }) {
       Boolean(comment.editor) ||
       (comment.updatedAt !== undefined && Date.parse(comment.updatedAt) !== at);
     const tokens = edited ? "unknown" : release.tokens;
+    // The Token split is evidence only from the engine's own unedited comment.
+    const usage = edited ? null : parseReleaseUsage(comment.body, release.tokens);
     const key = `${release.stage}:${release.claim}`;
     const before = out.get(key);
     const worse =
@@ -7463,11 +7554,16 @@ function todaysReleases({ comments, isEngine, nowMs }) {
         : before.tokens === "unknown" || tokens === "unknown"
           ? "unknown"
           : Math.max(before.tokens, tokens);
+    // The split goes with the comment whose total won: the later one only when it is the worse.
+    const ours = before === undefined || (worse === tokens && worse !== before.tokens);
     out.set(key, {
       stage: release.stage,
       claim: release.claim,
       issue: comment.issue ?? before?.issue,
       tokens: worse,
+      usage: worse === "unknown" ? null : ours ? usage : before.usage,
+      endedAt: ours ? comment.createdAt : before.endedAt,
+      outcome: ours ? release.outcome : before.outcome,
     });
   }
   return out;
@@ -7476,27 +7572,25 @@ function todaysReleases({ comments, isEngine, nowMs }) {
 /**
  * Tokens spent today: each release's total, or the Stage's full cap where the
  * total is unknown, plus the full cap of each Stage run that left no release.
- * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown" }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
- * @returns {{ spent: number } | { error: string }}
+ * `finished` is those same runs, one row each and in that order, with what each was charged
+ * (`charged`): a release's entry from `todaysReleases()`, or for a run that left no release
+ * `claim`, `endedAt` and `outcome` null and `tokens` "unknown". `spent` is the sum of `charged`, so
+ * a reader that lists the runs and one that reads `spent` cannot disagree. A run's Token split is
+ * only evidence beside its total and never changes what the run is charged: a split that does not
+ * add up to the total is marked unreliable by `parseReleaseUsage()`, and the total stands.
+ * The runs and `spent` are one count on purpose; nothing else may re-add them.
+ * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown", claim?: string, endedAt?: string, outcome?: string, usage?: object | null }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
+ * @returns {{ spent: number, finished: FinishedRun[] } | { error: string }}
  */
 function tokensSpent({ releases, missing, capFor }) {
-  let spent = 0;
-  const full = capFor;
-  for (const release of releases.values()) {
-    if (release.tokens === "unknown") {
-      const cap = full(release.stage, release.issue);
-      if (cap === null) return { error: `the ${release.stage} Stage's token cap is not readable` };
-      spent += cap;
-    } else {
-      spent += release.tokens;
-    }
+  const unreleased = { claim: null, endedAt: null, outcome: null, tokens: "unknown", usage: null };
+  const finished = [];
+  for (const run of [...releases.values(), ...missing.map((m) => ({ ...unreleased, ...m }))]) {
+    const charged = run.tokens === "unknown" ? capFor(run.stage, run.issue) : run.tokens;
+    if (charged === null) return { error: `the ${run.stage} Stage's token cap is not readable` };
+    finished.push({ ...run, charged });
   }
-  for (const run of missing) {
-    const cap = full(run.stage, run.issue);
-    if (cap === null) return { error: `the ${run.stage} Stage's token cap is not readable` };
-    spent += cap;
-  }
-  return { spent };
+  return { spent: finished.reduce((sum, run) => sum + run.charged, 0), finished };
 }
 
 /** A Stage may start only if what is spent, what is reserved and its own cap fit the cap. */
@@ -7561,6 +7655,19 @@ function renderBudgetNotice({ nowMs, threshold, cap, spent, source, notify }) {
     who,
   ].join("\n");
 }
+
+/**
+ * One run of `tokensSpent().finished`: `charged` is what it adds to `spent`.
+ * @typedef {object} FinishedRun
+ * @property {number} issue
+ * @property {string} stage
+ * @property {string | null} claim
+ * @property {string | null} endedAt
+ * @property {string | null} outcome
+ * @property {number | "unknown"} tokens the release's total
+ * @property {number} charged
+ * @property {{ split: { input: number, cacheWrite: number, cacheRead: number, output: number }, model: string, credential: string, reliable: boolean } | null} usage
+ */
 
 // ---- cli/src/factory/decision/plan.mjs
 // What a plan needs a person for (spec #500, Contracts and the state table):
@@ -8247,25 +8354,45 @@ function runsOf(issue, ctx, size) {
   let total = 0;
   let missing = 0;
   let edited = 0;
+  const list = [];
   for (const claim of claims) {
     const found = releases.get(claim.claim);
     if (found && !found.c.editedAt && found.release.stage === claim.stage) {
       if (found.release.tokens !== "unknown") {
         total += found.release.tokens;
+        list.push({ stage: claim.stage, tokens: found.release.tokens });
         continue;
       }
       missing += 1;
     } else if (found?.c.editedAt) edited += 1;
     else missing += 1;
     total += ctx.cap(claim.stage, size);
+    list.push({ stage: claim.stage, tokens: "unknown" });
   }
   return {
+    list,
     builds: claims.filter((c) => c.stage === "build").length,
     runs: claims.length,
     tokens: total,
     missing,
     edited,
   };
+}
+
+/**
+ * Each Stage run of a task with its total as the tokens figure counts it, except that a run
+ * charged at its cap for an unknown total (no release, an edited one or `tokens=unknown`) says
+ * `"unknown"` instead of the cap, and the task's planned size (null when no plan can be read).
+ * The dashboard's typical use reads this, so it trusts a release exactly as `taskFacts` does.
+ * @param {object} issue
+ * @param {{ isEngine: (login: string) => boolean, cap: (stage: string, size: string) => number }} ctx
+ * @returns {{ size: string | null, runs: { stage: string, tokens: number | "unknown" }[] }}
+ */
+function stageRunsOf(issue, ctx) {
+  const plan = latestPlan(issue.comments ?? [], ctx.isEngine);
+  const header = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+  const size = header?.ok ? header.header.size : null;
+  return { size, runs: runsOf(issue, ctx, size ?? "l").list };
 }
 
 /** How many heads of a task conflicted: the engine's unedited conflict notes, once per head. */
@@ -11228,7 +11355,7 @@ function budgetOf({ read, config, engine, now }) {
     state.blocked = tally.error;
     return state;
   }
-  state.spent = tally.spent;
+  Object.assign(state, tally);
   state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
   return state;
 }

@@ -38,6 +38,7 @@ const PAGE_STYLE = `
 
 // The client script. `STATE` is the first state; in live mode `/events` pushes each change.
 // Written without template literals, so nothing in it is read as this module's interpolation.
+// `renderPage` strips leading indentation and own-line `//` comments, so the script holds no multi-line string or template literal and no string line starting with `//`.
 const SCRIPT = `
 const store = (kind) => { try { return window[kind]; } catch { return null; } };
 const THEMES = ["system", "light", "dark"];
@@ -91,6 +92,8 @@ const tokens = (n) => {
   const f = (v, u) => (Math.round(v * 10) / 10).toLocaleString("en-US") + u;
   return n >= 1e6 ? f(n / 1e6, "M") : n >= 1e3 ? f(n / 1e3, "K") : n.toLocaleString("en-US");
 };
+const usd = (n) => (n > 0 && n < 0.01 ? "<$0.01" : "$" + n.toFixed(2));
+const STALE = "prices may be out of date";
 const percent = (part, whole) => Math.round((part / whole) * 100) + "%";
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many ?? one + "s");
 
@@ -112,6 +115,13 @@ const overdueFirst = (at) => (a, b) => (b.overdue === true) - (a.overdue === tru
 const tile = (label, value, sub, role) => h("div", { class: "ak-tile" + (role ? " is-role ak-role-" + role : "") },
   h("span", { class: "ak-tile__label" }, label), h("span", { class: "ak-tile__value" }, value), sub ? h("span", { class: "ak-tile__sub" }, sub) : null);
 const word = (text) => h("span", { class: "ak-tile__value--word" }, text);
+// The day's Estimated cost for the Budget tile: a figure, "not billed per token", or nothing.
+const estimateNote = (e) => {
+  const x = e.estimate;
+  if (!x) return "";
+  const part = x.priced ? " \\u00b7 est. " + usd(x.usd) : x.notBilled ? " \\u00b7 not billed per token" : x.unpriced ? " \\u00b7 no price for this model" : "";
+  return part + (part && x.stale ? " (" + STALE + ")" : "");
+};
 const summary = (repo) => {
   const run = repo.panels.running, budget = repo.panels.budget, ref = repo.readAt;
   const out = h("div", { class: "ak-tiles ak-summary" });
@@ -143,9 +153,15 @@ const summary = (repo) => {
       out.append(e.blocked || e.cap == null
         ? tile("Budget \\u00b7 " + e.engine, unknown(e.blocked ?? "the cap is unreadable"), e.cap == null ? "cap unreadable" : "cap " + tokens(e.cap))
         : tile("Budget \\u00b7 " + e.engine, [percent(e.spent, e.cap), " ", h("small", null, "+ " + percent(e.reserved, e.cap) + " held")],
-          tokens(e.spent) + " spent of " + tokens(e.cap), e.spent >= e.cap ? "severe" : null));
+          tokens(e.spent) + " spent of " + tokens(e.cap) + estimateNote(e), e.spent >= e.cap ? "severe" : null));
     }
   } else if (budget) out.append(tile("Daily cap", word("not configured"), "nothing limits a new Claim"));
+  const prices = budget?.priceList;
+  if (prices) {
+    out.append(tile("Price list", h("time", { datetime: prices.checked }, prices.checked),
+      prices.stale ? STALE + " \\u00b7 checked " + plural(prices.ageDays, "day") + " ago" : "checked " + plural(prices.ageDays, "day") + " ago",
+      prices.stale ? "attention" : null));
+  }
   return out;
 };
 
@@ -194,6 +210,60 @@ const answerText = (a) => {
   }
   return "No new Claim can start: " + a.reason;
 };
+const KINDS = [
+  { key: "input", label: "Input", color: "var(--chart-1)" },
+  { key: "cacheWrite", label: "Cache write", color: "var(--chart-7)" },
+  { key: "cacheRead", label: "Cache read", color: "var(--chart-6)" },
+  { key: "output", label: "Output", color: "var(--chart-5)" },
+];
+const costCell = (c) => c == null ? muted("\\u2014")
+  : c.kind === "estimate" ? usd(c.usd)
+    : c.kind === "not-billed" ? muted("not billed per token")
+      : muted("no price for this model");
+const NOTES = { "no-total": "no total: charged at its cap", "no-release": "no release: charged at its cap", "no-agent": "no agent ran", "no-split": "no split" };
+const ledger = (e) => {
+  const gap = (n) => Array(n).fill("");
+  const none = () => muted("\u2014");
+  const finished = e.runs.map((r) => ({ cells: [
+    r.note === "no-total" ? pill("attention", "no total") : r.note === "no-release" ? pill("attention", r.status) : pill(r.status === "done" ? "success" : "danger", r.status),
+    r.endedAt ? h("time", { datetime: r.endedAt, title: short(r.endedAt) + " UTC" }, clock(new Date(r.endedAt))) : none(),
+    task(r.issue, r.title), r.stage,
+    r.model ? [r.model, r.note === "unreliable" ? pill("attention", "unreliable", "the kinds do not add up to the total") : null] : (r.note ? (r.note === "no-agent" || r.note === "no-split" ? muted(NOTES[r.note]) : pill("attention", NOTES[r.note])) : none()),
+    r.credential ? r.credential.replace("-", " ") : none(),
+    ...KINDS.map((k) => (r.split ? tokens(r.split[k.key]) : "")),
+    h("b", null, tokens(r.total)),
+    costCell(r.cost),
+  ] }));
+  const running = e.running.map((r) => ({ cells: [pill("accent", "running"), muted("now"), task(r.issue, r.title), r.stage, muted("no split until it ends"), ...gap(5), h("span", { class: "ak-hatch" }, "held " + tokens(r.held)), muted("no estimate for held tokens")] }));
+  const foot = (label, kinds, n, extra, cost, title) => ({ severe: extra, cells: [h("b", { title }, label), ...gap(5), ...(kinds ?? gap(4)), h("b", null, n), cost ?? ""] });
+  const x = e.estimate;
+  const spentCost = x.priced
+    ? [h("b", null, usd(x.usd)), x.unpriced ? muted(" + " + plural(x.unpriced, "run") + " with no figure") : null, x.stale ? [" ", pill("attention", STALE)] : null]
+    : x.notBilled ? muted("not billed per token") : x.unpriced ? muted("no price for this model") : muted("\\u2014");
+  const rows = [
+    ...finished, ...running,
+    foot("Spent", KINDS.map((k) => h("b", null, tokens(e.kinds[k.key]))), tokens(e.spent), false, spentCost),
+    ...(e.noSplit ? [foot("No split", null, tokens(e.noSplit), false, null, "charged at its total, or at its cap where the total is unknown")] : []),
+    foot("Held", null, tokens(e.reserved)),
+    foot("Free", null, tokens(e.free) + " of " + tokens(e.cap), e.spent >= e.cap),
+  ];
+  return table(["Status", "Ended", { label: "Task", cls: "title" }, "Stage", "Model", "Paid by", ...KINDS.map((k) => ({ label: k.label, num: true })), { label: "Total", num: true }, { label: "Estimated cost", num: true }], rows, { min: 1240 });
+};
+const typicalPanel = (t) => {
+  const daily = t.dailyTokens;
+  const w = t.warning;
+  const warn = w ? h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, "One task fills most of the day. "),
+    "One size-m task's caps (plan, build m, review, security) hold " + tokens(w.tokens) + ", " + percent(w.tokens, daily) + " of the Daily cap" + (w.typical != null ? "; it typically uses " + tokens(w.typical) : "") + ". Raise ", h("code", null, "budget.daily_tokens"), ", or lower the per-run caps toward typical use.")) : null;
+  if (t.status !== "ok") return panel("budget-typical", 12, "Per-run caps against typical use", null, null, body(warn, empty("Typical use is not shown: " + t.reason + ".")));
+  const none = () => muted("\u2014");
+  const rows = t.rows.map((r) => ({ cells: [r.label, r.cap == null ? unknown("this Stage's cap is unreadable") : tokens(r.cap),
+    r.tooFew ? muted("too few runs", "fewer than " + t.minRuns + " finished runs in the window") : tokens(r.typical),
+    [r.runs, r.unknown ? muted(" + " + r.unknown + " at cap", "finished with no total: charged at the cap, left out of the median") : null],
+    r.typicalShare == null ? none() : percent(r.typical, r.cap), r.capShare == null ? none() : percent(r.cap, daily)] }));
+  return panel("budget-typical", 12, "Per-run caps against typical use", "median of finished runs of tasks closed in the last " + t.days + " days" + (t.stale ? " \u00b7 report read failed: figures may be old" : ""), null,
+    w || t.unsized ? body(warn, t.unsized ? h("div", { class: "ak-note" }, plural(t.unsized, "build run") + " with no readable plan are in no size.") : null) : null,
+    table(["Stage", { label: "Cap", num: true }, { label: "Typical use", num: true }, { label: "Runs", num: true }, { label: "Typical of cap", num: true }, { label: "Cap of Daily cap", num: true }], rows, { min: 640 }));
+};
 const budget = (data, repo) => {
   const title = h("h2", { class: "ak-section-title" }, "Today against the Daily cap ", h("small", null, "since 00:00 UTC"));
   if (data.status === "none") {
@@ -207,20 +277,20 @@ const budget = (data, repo) => {
       return panel("budget-" + e.engine, wide, e.engine + " engine", meta, pill("danger", "none start"),
         body(h("div", { class: "ak-note ak-role-danger" }, mark("danger"), h("span", null, h("b", null, "No new Claim. "), e.answer.reason + "."))));
     }
-    const free = Math.max(e.cap - e.spent - e.reserved, 0);
-    const width = (n) => Math.min(Math.max(n / e.cap, 0), 1) * 100 + "%";
-    const swatch = (style, cls) => h("i", { class: "ak-swatch" + (cls ? " " + cls : ""), style });
+    const scale = e.spent > e.cap ? e.cap / e.spent : 1;
+    const width = (n) => Math.max(n / e.cap, 0) * 100 * scale + "%";
+    const swatch = (fill, cls) => h("i", { class: "ak-swatch" + (cls ? " " + cls : ""), style: "--fill:" + fill });
+    const parts = [...KINDS.map((k) => ({ label: k.label, color: k.color, n: e.kinds[k.key] })), { label: "No split", color: "var(--cause-quiet)", n: e.noSplit }];
+    const heldWidth = width(Math.min(e.reserved, Math.max(e.cap - e.spent, 0) / scale));
     const meter = h("div", { class: "ak-meter" },
       h("div", { class: "ak-meter__top" },
-        h("span", { class: "ak-num" }, h("b", null, tokens(e.spent)), " spent \\u00b7 ", h("b", null, tokens(e.reserved)), " reserved \\u00b7 " + tokens(free) + " free"),
+        h("span", { class: "ak-num" }, h("b", null, tokens(e.spent)), " spent \\u00b7 ", h("b", null, tokens(e.reserved)), " held \\u00b7 " + tokens(e.free) + " free"),
         h("span", { class: "ak-num ak-muted" }, "cap " + tokens(e.cap))),
-      h("div", { class: "ak-meter__track", role: "img", "aria-label": tokens(e.spent) + " spent and " + tokens(e.reserved) + " reserved of " + tokens(e.cap) },
-        h("span", { class: "ak-meter__fill", style: "width:" + width(e.spent) + (e.spent >= e.cap ? ";--fill:var(--color-severe-fg)" : "") }),
-        h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + width(e.reserved) })),
+      h("div", { class: "ak-meter__track", role: "img", "aria-label": tokens(e.spent) + " spent and " + tokens(e.reserved) + " held of " + tokens(e.cap) },
+        parts.map((p) => h("span", { class: "ak-meter__fill", style: "width:" + width(p.n) + ";--fill:" + p.color })), h("span", { class: "ak-meter__fill ak-meter__fill--reserved", style: "width:" + heldWidth })),
       h("div", { class: "ak-meter__legend" },
-        h("span", null, swatch("--fill:var(--color-accent-fg)"), " spent"),
-        h("span", null, swatch("--fill:var(--color-accent-fg)", "ak-hatch"), " reserved"),
-        h("span", null, swatch("--fill:var(--color-bg-subtle);box-shadow:inset 0 0 0 1px var(--color-border-strong)"), " free")));
+        parts.filter((p, i) => i < KINDS.length || p.n).map((p) => h("span", null, swatch(p.color), " " + p.label + " ", h("b", { class: "ak-num" }, tokens(p.n)))),
+        h("span", null, swatch("var(--color-accent-fg)", "ak-hatch"), " held ", h("b", { class: "ak-num" }, tokens(e.reserved)))));
     const stages = e.answer.stages;
     const fits = h("div", { class: "ak-fits", "aria-label": answerText(e.answer) }, stages.map((s) => h("span", null, muted(s.stage),
       s.own == null ? unknown("this Stage's cap is unreadable") : s.fits ? pill("success", "fits", tokens(s.own) + " needed") : pill("attention", "does not fit", s.reason))));
@@ -228,13 +298,10 @@ const budget = (data, repo) => {
     return panel("budget-" + e.engine, wide, e.engine + " engine", meta,
       e.answer.canStart ? pill(waits.length ? "attention" : "success", waits.length ? "some wait" : "can start") : pill("danger", "none start"),
       body(meter, fits,
-        waits.length ? h("div", { class: "ak-waits" }, waits.map((s) => h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, s.stage + " waits. "), s.reason)))) : null,
-        h("div", { class: "ak-panel__sub" }, "Reservations ", h("span", { class: "ak-badge" }, e.reservations.length)),
-        e.reservations.length
-          ? h("div", { class: "ak-flush" }, table([{ label: "Task", cls: "title" }, "Stage", { label: "Held", num: true }],
-            e.reservations.map((r) => ({ cells: [task(r.issue, r.title), r.stage, tokens(r.tokens)] }))))
-          : empty("No Stage is running, so nothing is reserved.")));
-  })];
+        waits.length ? h("div", { class: "ak-waits" }, waits.map((s) => h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, s.stage + " waits. "), s.reason)))) : null),
+      h("div", { class: "ak-panel__sub" }, "Today's runs ", h("span", { class: "ak-badge" }, e.runs.length + e.running.length)),
+      h("div", { class: "ak-panel__body ak-panel__body--flush" }, ledger(e)));
+  }), typicalPanel(data.typical)];
 };
 
 // A count that could not be read shows as a message, never as a zero.
@@ -408,7 +475,7 @@ ${PAGE_STYLE}</style>
 <header class="ak-header" id="header"></header>
 <main class="ak-container" id="root"></main>
 <script type="application/json" id="state">${embedJson(state)}</script>
-<script>${SCRIPT}</script>
+<script>${SCRIPT.replace(/^[ \t]+/gm, "").replace(/^\/\/.*\n/gm, "")}</script>
 </body>
 </html>
 `;

@@ -89,6 +89,8 @@ const popupWhy = (n) =>
   "without following; drive that step with a browser tool";
 /** How long the driver waits after the last action for a late tab or window. */
 export const SETTLE_MS = 500;
+/** The most the driver waits, after a click or a key, for the page to run what that input queued. */
+export const OPENER_SETTLE_MS = 1_000;
 /** With `--video`, the pause after each key of a literal value typed key by key. */
 export const KEY_DELAY_MS = 60;
 /** With `--video`, a literal value's key pauses add up to at most this: a long one types faster. */
@@ -379,6 +381,27 @@ async function mask(page, values) {
         [values, "-webkit-text-security"],
       )
       .catch(() => {});
+}
+
+/**
+ * After a click or a key: lets the page run the tasks the input queued (a form
+ * submitted to a new tab is navigated in a later task, not in the click), then
+ * makes a round trip on the browser's own channel, so a `Page.windowOpen` sent
+ * before the reply has been delivered. A page that navigates meanwhile, or that
+ * does not answer within `OPENER_SETTLE_MS`, counts as settled.
+ * @param {any} page @param {any} cdp
+ */
+async function settleOpener(page, cdp) {
+  let timer;
+  const bound = new Promise((resolve) => {
+    timer = setTimeout(resolve, OPENER_SETTLE_MS);
+  });
+  const round = (async () => {
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await cdp.send("Runtime.evaluate", { expression: "0" });
+  })().catch(() => {});
+  await Promise.race([round, bound]);
+  clearTimeout(timer);
 }
 
 // ── With --video: a person at work ─────────────────────────────────────────
@@ -1205,6 +1228,11 @@ export async function runSequence(
       else subframes.delete(frame.id);
     });
     await cdp.send("Page.enable");
+    // The browser tells of a new window before the opener's page can answer its
+    // next command, which the route and `page` events below cannot promise.
+    cdp.on("Page.windowOpen", () => {
+      state.popup = true;
+    });
     cdp.on("Fetch.requestPaused", (paused) => {
       const leaves = !subframes.has(paused.frameId) && !onAddress(paused.request.url, origin);
       if (leaves) state.left = true;
@@ -1279,6 +1307,15 @@ export async function runSequence(
     for (const [i, action] of sequence.actions.entries()) {
       const { session } = action;
       const [verb] = Object.keys(ACTIONS).filter((v) => v in action);
+      // A tab or window that came after the last action returned is named by that
+      // action, before this one starts, so no step is taken after it.
+      if (i > 0 && opened()) {
+        const previous = sequence.actions[i - 1];
+        const [previousVerb] = Object.keys(ACTIONS).filter((v) => v in previous);
+        error = { action: i, session: previous.session, verb: previousVerb, why: popupWhy(i) };
+        done -= 1;
+        break;
+      }
       try {
         const { page, state, pointer, cdp, worlds } = await open(session);
         state.action = i + 1;
@@ -1403,6 +1440,7 @@ export async function runSequence(
           });
           writeSteps();
         }
+        if (verb === "click" || verb === "press") await settleOpener(page, cdp);
         if (state.left || !onAddress(page.url(), origin)) throw new Error(LEFT);
         // A popup may come from a callback after its action returned: any Session's
         // counts, and is named by the last action that ran, not blamed on it.

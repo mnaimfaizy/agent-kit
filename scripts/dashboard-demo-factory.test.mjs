@@ -247,13 +247,90 @@ test("coverage: the Daily cap none, normal and blocked, from either source, and 
   );
   covers(["all", "some", "cannot start"], answers, "a new-Claim answer");
   assert.ok(
-    engines.some((e) => !e.blocked && e.reservations.length > 0),
-    "reservations",
+    engines.some((e) => !e.blocked && e.running.length > 0),
+    "a running Stage",
   );
   assert.ok(
-    engines.some((e) => !e.blocked && e.reservations.length === 0),
-    "no reservation",
+    engines.some((e) => !e.blocked && e.running.length === 0),
+    "no running Stage",
   );
+});
+
+const ledgerOf = (scenario) =>
+  repoOf(scenarios.find((f) => f.scenario === scenario)).panels.budget.engines;
+
+test("the busy and cap-reached days show each engine's run ledger, and its foot adds up", () => {
+  for (const scenario of ["busy", "cap-reached"]) {
+    for (const e of ledgerOf(scenario).filter((x) => !x.blocked)) {
+      assert.ok(e.runs.length > 0, `${scenario} ${e.engine}: finished runs`);
+      assert.equal(
+        e.runs.reduce((sum, r) => sum + r.total, 0),
+        e.spent,
+        `${scenario} ${e.engine}: the runs add up to spent`,
+      );
+      assert.equal(
+        Object.values(e.kinds).reduce((sum, n) => sum + n, 0) + e.noSplit,
+        e.spent,
+        `${scenario} ${e.engine}: the kinds and no split add up to spent`,
+      );
+    }
+  }
+  const busy = ledgerOf("busy").flatMap((e) => e.runs);
+  assert.ok(
+    busy.some((r) => r.note === "no-total"),
+    "an unknown total",
+  );
+  assert.ok(
+    busy.some((r) => r.note === "no-agent"),
+    "a QA run",
+  );
+  assert.ok(
+    ledgerOf("busy").some((e) => e.running.length > 0),
+    "running Stages with what they hold",
+  );
+});
+
+test("the real demo days show each kind of split: API key, subscription, OpenAI, unreliable, none, edited", () => {
+  const run = (scenario, engine, issue) =>
+    ledgerOf(scenario)
+      .find((e) => e.engine === engine)
+      .runs.find((r) => r.issue === issue);
+  assert.deepEqual(run("busy", "workflow", 90).split, {
+    input: 100_000,
+    cacheWrite: 100_000,
+    cacheRead: 600_000,
+    output: 50_000,
+  });
+  assert.deepEqual(
+    [run("busy", "workflow", 90).credential, run("busy", "workflow", 91).credential],
+    ["api-key", "subscription"],
+  );
+  assert.deepEqual(run("busy", "orchestrate", 95).split, {
+    input: 2_800_000,
+    cacheWrite: 0,
+    cacheRead: 0,
+    output: 300_000,
+  });
+  const unreliable = run("busy", "workflow", 94);
+  assert.deepEqual(
+    [unreliable.note, unreliable.split, unreliable.total],
+    ["unreliable", null, 5_000_000],
+  );
+  const older = run("cap-reached", "workflow", 141);
+  assert.deepEqual([older.note, older.split, older.total], ["no-split", null, 7_900_000]);
+  const edited = run("cap-reached", "workflow", 142);
+  assert.deepEqual(
+    [edited.note, edited.split, edited.model, edited.total],
+    ["no-total", null, null, 1_000_000],
+  );
+  for (const scenario of ["busy", "cap-reached"]) {
+    for (const e of ledgerOf(scenario).filter((x) => !x.blocked)) {
+      assert.ok(
+        e.runs.some((r) => r.split),
+        `${scenario} ${e.engine}: a split shows`,
+      );
+    }
+  }
 });
 
 test("coverage: Analytics read, not read, and errored with and without an earlier read", () => {
@@ -375,4 +452,78 @@ test("a --once page makes one read, so a fixture cannot give it a second Analyti
   assert.notEqual(twoPolls.page?.mode ?? "once", "once", `${twoPolls.scenario} is a live page`);
   const once = { ...twoPolls, page: { ...twoPolls.page, mode: "once" } };
   assert.throws(() => readFactoryScenario(once), /--once page makes one read/);
+});
+
+// Typical use beside each per-run cap, through the demo's real read path, under this
+// repository's own config (8M Daily cap) and, for the warning, a 40M one.
+const OWN_CONFIG = JSON.parse(
+  readFileSync(new URL("../.github/factory/config.json", import.meta.url), "utf8"),
+);
+const typicalOf = (fixture) => {
+  const budget = readFactoryScenario(fixture).state.model.repos[fixture.repo].panels.budget;
+  return { budget, typical: budget.typical };
+};
+const typicalFixture = scenarios.find((f) => f.scenario === "typical-use");
+const withConfig = (fixture, json) => ({
+  ...fixture,
+  tracker: { ...fixture.tracker, readFile: { json } },
+});
+
+test("typical use: the fixture's day runs under this repository's own caps", () => {
+  assert.deepEqual(typicalFixture.tracker.readFile.json.limits, OWN_CONFIG.limits);
+  assert.equal(typicalFixture.tracker.readFile.json.budget.daily_tokens, 8_000_000);
+});
+
+test("typical use: each Stage and each build size shows cap, median, runs and both shares", () => {
+  const { typical } = typicalOf(typicalFixture);
+  const row = (label) => typical.rows.find((r) => r.label === label);
+  assert.deepEqual(
+    typical.rows.map((r) => r.label),
+    ["plan", "build s", "build m", "build l", "review", "review-respond", "security", "resolve"],
+  );
+  // The median of the 8 plan runs, one of a build m's four counted apart.
+  assert.deepEqual(
+    [row("plan").cap, row("plan").runs, row("plan").typical, row("plan").typicalShare],
+    [1_000_000, 8, 730_000, 0.73],
+  );
+  assert.equal(row("plan").capShare, 0.125);
+  assert.equal(row("build s").typical, 1_150_000);
+  assert.equal(row("build m").typical, 2_050_000);
+  assert.equal(row("build m").capShare, 0.5);
+  assert.equal(row("review").typical, 360_000);
+  assert.equal(row("security").typical, 1_500_000);
+});
+
+test("typical use: fewer than 3 runs is too few runs, and an unknown total is counted apart", () => {
+  const { typical } = typicalOf(typicalFixture);
+  const row = (label) => typical.rows.find((r) => r.label === label);
+  for (const label of ["build l", "review-respond", "resolve"]) {
+    assert.equal(row(label).tooFew, true, label);
+    assert.equal(row(label).typical, null, label);
+  }
+  assert.equal(row("build l").runs, 1);
+  // Build m has 4 runs; the one with no total is not in its 3, nor in its median.
+  assert.deepEqual(
+    [row("build m").runs, row("build m").unknown, row("build m").tooFew],
+    [3, 1, false],
+  );
+});
+
+test("typical use: one warning for the section under an 8M cap, none under 40M, from taskCapShare", () => {
+  const { budget, typical } = typicalOf(typicalFixture);
+  assert.equal(budget.engines.length, 2);
+  assert.deepEqual(typical.warning, { tokens: 8_000_000, share: 1, typical: 4_640_000 });
+  // Once for the section: the model gives the warning to no engine.
+  assert.ok(budget.engines.every((e) => !("typical" in e) && !("warning" in e)));
+  const big = structuredClone(OWN_CONFIG);
+  big.budget.daily_tokens = 40_000_000;
+  assert.equal(typicalOf(withConfig(typicalFixture, big)).typical.warning, null);
+});
+
+test("typical use: a read with no Analytics reader says it is not read, and never a zero", () => {
+  const { typical } = typicalOf({ ...typicalFixture, analytics: undefined });
+  assert.equal(typical.status, "unread");
+  assert.equal("rows" in typical, false);
+  // The warning needs only the caps, so it still shows.
+  assert.equal(typical.warning.share, 1);
 });

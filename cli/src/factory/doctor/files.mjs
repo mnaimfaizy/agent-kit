@@ -1,16 +1,9 @@
-// `doctor`'s Factory file checks (spec #500, #520): what the Consumer's checkout
-// says about the Factory, read from files alone, so they run in CI mode too and
-// `upgrade` runs them after it has written. Each is a function over injected
-// reads (`read(path)` is a file's text or null; `list(dir)` its file names), never
-// the disk or GitHub, so a contract case drives it with a fixture tree. The
-// rules are the ones the sweep itself applies, read through the same modules.
-//
-// The checks and their ids:
-//   factory-config      the factory config's schema: strict keys and values
-//   factory-caps        every per-Stage token cap is at most the Daily cap
-//   factory-auto-tiers  `high` is not in `merge.auto_tiers`
-//   factory-risk-rules  the risk rules parse and make every Guarded path `high`
-//   factory-callers     the blueprint Callers are present and pinned to the tag
+// `doctor`'s Factory file checks: what the Consumer's checkout says about the Factory,
+// read from files alone, so they run in CI mode too and `upgrade` runs them after it has
+// written. Each is a function over injected reads (`read(path)` is a file's text or null;
+// `list(dir)` its file names), never the disk or GitHub, so a contract case drives it with
+// a fixture tree. The rules are the ones the sweep itself applies, read through the same
+// modules. The ids are listed in FACTORY_FILE_CHECKS below.
 
 import { result } from "../../checks/result.mjs";
 import { versionForTag } from "../../tags.mjs";
@@ -21,13 +14,16 @@ import { GUARDED_PATHS } from "../gate/guarded.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { CONFIG_PATH, RISK_RULES_PATH } from "../init/blueprint.mjs";
 import { LIMIT_STAGES, stageLimits, TASK_SIZES } from "../limits/limits.mjs";
+import { taskCapShare } from "./task-caps.mjs";
 import { qaAppPathsFromConfig } from "../qa/decide.mjs";
 import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
+import { priceOverrideProblems } from "../prices/prices.mjs";
 import { parseRiskRules, riskTier } from "../plan/risk.mjs";
 
 export const FACTORY_FILE_CHECKS = Object.freeze([
   ["factory-config", "Factory config is valid"],
   ["factory-caps", "Per-Stage token caps fit the Daily cap"],
+  ["factory-task-caps", "One task's caps leave room for more than one a day"],
   ["factory-auto-tiers", "Auto-merge tiers exclude high"],
   ["factory-risk-rules", "Risk rules make every Guarded path high"],
   ["factory-callers", "Factory Callers are present and pinned"],
@@ -58,6 +54,7 @@ const TOP_KEYS = [
   "plan_approval",
   "limits",
   "budget",
+  "prices",
   "merge",
   "qa",
   "resolve",
@@ -153,6 +150,7 @@ export function configProblems(text) {
       if (budget.problem) problems.push(`${budget.problem}.`);
     }
   }
+  if ("prices" in data) problems.push(...priceOverrideProblems(data.prices));
   if ("merge" in data) {
     if (!isObject(data.merge)) problems.push("merge is not an object.");
     else {
@@ -230,6 +228,38 @@ function checkCaps(configText) {
     "pass",
     `Every per-Stage token cap is at most the Daily cap (${cap}).`,
   );
+}
+
+const percent = (share) => Math.round(share * 100);
+
+function checkTaskCaps(configText) {
+  if (configText === null || configProblems(configText).length) {
+    return make(
+      "factory-task-caps",
+      "skip",
+      "Needs a valid factory config: fix factory-config first.",
+    );
+  }
+  const data = JSON.parse(configText);
+  const cap = data.budget?.daily_tokens;
+  const { tokens, share, warn } = taskCapShare({ limits: data.limits, dailyTokens: cap });
+  if (share === null) {
+    return make(
+      "factory-task-caps",
+      "pass",
+      "budget.daily_tokens is not set: there is no Daily cap for a task to fill.",
+    );
+  }
+  const sentence = `One size-m task's per-run caps (plan, build m, review, security) are ${tokens} tokens, ${percent(share)}% of budget.daily_tokens ${cap}.`;
+  if (warn) {
+    return make("factory-task-caps", "warn", sentence, {
+      details: [
+        "Each running Stage holds its full cap against the Daily cap, so the Daily cap has room for about one task a day.",
+        "Consider raising budget.daily_tokens or lowering the per-run caps toward typical use.",
+      ],
+    });
+  }
+  return make("factory-task-caps", "pass", sentence);
 }
 
 function checkAutoTiers(configText) {
@@ -362,6 +392,7 @@ export function factoryFileChecks({ read, exists, list, tag = null }) {
   return [
     checkConfig(configText),
     checkCaps(configText),
+    checkTaskCaps(configText),
     checkAutoTiers(configText),
     checkRiskRules(read(RISK_RULES_PATH)),
     checkCallers({ engine, list, read, tag }),

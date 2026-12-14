@@ -1,35 +1,11 @@
-// The trusted steps that bound and measure a Stage run (#515), as commands of
-// the Kit-owned bundle (`node .github/agent-factory/sweep.mjs <command>`), run
-// by the four reusables when their `factory` input is on and by the QA Caller.
-//
-//   stage-limits   --stage <s> [--harness <h>] [--issue <n>]
-//                  reads `limits.<stage>` from the factory config on the default
-//                  branch (the Guarded copy, never the pull request's) and prints
-//                  `flags=` (the Launcher's `--max-turns --max-tokens
-//                  --scan-minutes`), `turns=`, `minutes=`, `tokens=` and, for a
-//                  build, `size=` to GITHUB_OUTPUT. A build's row is the one the
-//                  latest plan's Task size names, raised only by a write user's
-//                  `A<n>: size m|l` answer. A harness the model proxy cannot front
-//                  is refused first, with its reason (QA has no agent yet, so it takes no
-//                  harness). Exit 1 refused, 2 usage.
-//   stage-release  --issue <n> --claim <nonce> --attempt <n> --stage <s>
-//                  (--exit-code <n> [--usage <file>] | --outcome <o> for qa)
-//                  posts the Claim's release comment: stage, attempt, outcome and
-//                  the proxy's tokens, once per Claim (src/claims/release.mjs).
-//                  `--refused <value>` (a Stage refused before the
-//                  Launcher, #687; any Stage but qa) adds a `Refused:` line, reads as a
-//                  refusal (#731) and writes tokens=0; the sweep pauses on the line for plan
-//                  and build. The marker keeps outcome=failed for older readers.
-//                  `--launcher-code <n|none>` is the Launcher's real exit code, or
-//                  `none` when it gave none (never inferred from an empty value or
-//                  from `--exit-code 1`, which the outcome still reads), and gives
-//                  the reason line; without it, a run gets no reason unless refused. `--run-id orc-<nonce>`
-//                  names an Orchestrate run, used only where the runner's own
-//                  GITHUB_* gives no Actions run link.
-//                  QA has no agent yet, so its tokens are 0 and its outcome the
-//                  check's. A missing or malformed usage file is `tokens=unknown`.
-//                  Exit 0 posted or already there, 1 not written, 2 usage.
-// Nothing the agent wrote reaches a log: the usage file holds two numbers.
+// The trusted steps that bound and measure a Stage run, as commands of the Kit-owned bundle
+// (`node .github/agent-factory/sweep.mjs <command>`) the reusables and the QA Caller run when
+// `factory` is on: `stage-limits` reads `limits.<stage>` from the default branch's factory
+// config and prints the Launcher's flags (a harness the proxy cannot front is refused first),
+// and `stage-release` posts the Claim's release comment, once per Claim, from the usage file.
+// A missing or malformed usage file is `tokens=unknown`; QA has no agent, so it writes 0.
+// Nothing the agent wrote reaches a log: the usage file holds numbers, the model id and the
+// credential kind, never text. The flags and exit codes are in docs/factory/limits.md.
 
 import { readAnswers } from "../decision/answers.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
@@ -184,6 +160,7 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
     const bytes = file ? readFile(file) : null;
     const text = bytes === null || bytes === undefined ? null : Buffer.from(bytes).toString("utf8");
     const ended = outcomeOf({ exitCode, usageText: text });
+    const parsed = text === null ? null : parseUsage(text);
     release = {
       claim,
       stage,
@@ -192,8 +169,12 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
       reason: reasonOf({
         outcome: ended.outcome,
         launcherCode,
-        usage: text === null ? null : parseUsage(text),
+        usage: parsed,
       }),
+      // The usage line needs the usage file's split; a refusal drops it below, QA never has one.
+      ...(parsed?.split
+        ? { usage: { split: parsed.split, model: parsed.model, credential: parsed.credential } }
+        : {}),
     };
   }
   // The run's link: the runner's own environment, else the engine's run id. Never an input.
@@ -207,6 +188,7 @@ export function runStageRelease({ gh, env, args, readFile, out, err, tracker }) 
     // be charged at the Stage's full cap against the Daily cap.
     release.refused = refused;
     release.tokens = 0;
+    delete release.usage;
     // Whatever the exit code and usage file say, the marker's outcome is `failed`, never `done`
     // or `stopped`: older readers drop a release with an outcome they do not know (#731).
     release.outcome = "failed";

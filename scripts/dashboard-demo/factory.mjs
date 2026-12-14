@@ -46,11 +46,18 @@ import { createAnalyticsReader } from "../../cli/src/factory/dashboard/analytics
 import { DEFAULT_INTERVAL_MS } from "../../cli/src/factory/dashboard/command.mjs";
 import { renderPage } from "../../cli/src/factory/dashboard/page.mjs";
 import { readModel } from "../../cli/src/factory/dashboard/read.mjs";
+import { SHIPPED_PRICE_LIST, withChecked } from "../../cli/src/factory/prices/prices.mjs";
 import { SWEEP_CONFIG_PATH } from "../../cli/src/factory/sweep/run.mjs";
 
 export const FACTORY_FIXTURES = fileURLToPath(
   new URL("../fixtures/dashboard-demo/factory/", import.meta.url),
 );
+
+/**
+ * What a fixture's `pricesChecked` defaults to: before every fixture's `now`, so the Price list is
+ * fresh unless a fixture says otherwise, and a read does not change when the Kit updates the list.
+ */
+export const DEFAULT_PRICES_CHECKED = "2026-11-20";
 
 const ABOUT = ["scenario", "title", "description", "shows"];
 const MODES = ["once", "live"];
@@ -72,7 +79,14 @@ export function factoryScenarios() {
     const own = raw.get(name);
     if (!own) throw new Error(`no fixture named ${JSON.stringify(name)}`);
     const { extends: base, ...rest } = own;
-    return base === undefined ? rest : { ...resolve(base, [...seen, name]), ...rest };
+    if (base === undefined) return rest;
+    const parent = resolve(base, [...seen, name]);
+    // `tracker` is laid over key by key, so a fixture changes one answer (the config) and keeps the rest.
+    return {
+      ...parent,
+      ...rest,
+      ...(rest.tracker ? { tracker: { ...parent.tracker, ...rest.tracker } } : {}),
+    };
   };
   return [...raw.keys()].map((name) => {
     const fixture = resolve(name);
@@ -201,6 +215,7 @@ export function readFactoryScenario(fixture) {
         clock: () => at,
         tracker: over,
         analytics,
+        priceList: withChecked(SHIPPED_PRICE_LIST, fixture.pricesChecked ?? DEFAULT_PRICES_CHECKED),
       });
     } catch (error) {
       throw misses[0] ?? error;

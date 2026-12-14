@@ -12,7 +12,7 @@ A Consumer walks the Factory in steps, each entered only once a measured bar is 
 | 3 Auto-merge low     | on          | `high`          | `on`         | `[low]`         |
 | 4 Auto-merge medium  | on          | `high`          | `on`         | `[low, medium]` |
 
-Phase 4 is optional. The Kill switch is `AGENT_KIT_FACTORY_ENABLED` (see [the Kill switch](setup.md#the-kill-switch)); `plan_approval`, `merge.mode` and `merge.auto_tiers` are keys of the factory config, `.github/factory/config.json`, a Guarded path. The Daily cap (`budget.daily_tokens`) is small in Phases 0 and 1 (`init` writes 8,000,000 tokens, the cap of one `l` build; raise it to cover that build's review, QA and security caps) and the Consumer's choice after; it is not part of a phase and the report does not compare it.
+Phase 4 is optional. The Kill switch is `AGENT_KIT_FACTORY_ENABLED` (see [the Kill switch](setup.md#the-kill-switch)); `plan_approval`, `merge.mode` and `merge.auto_tiers` are keys of the factory config, `.github/factory/config.json`, a Guarded path. The Daily cap (`budget.daily_tokens`) is small in Phases 0 and 1 (`init` writes 40,000,000 tokens, five times the cap of one `l` build, so one task's caps stay under half of it) and the Consumer's choice after; it is not part of a phase and the report does not compare it.
 
 `init --factory` writes the config with Phase 1's values and leaves the Kill switch off, which is Phase 0. Both Phase 0 and Phase 1 are the same config; only the Kill switch differs, so a report that cannot read the variable cannot tell them apart and names no phase.
 
