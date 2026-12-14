@@ -1,5 +1,5 @@
 {
-  "note": "Expected content at each cited line; verified against the tree at main 5693d654 on 2026-12-09.",
+  "note": "Expected content at each cited line. The implement-publish.mjs:1-5 anchor was checked against f3717eae on 2026-12-14.",
   "anchors": {
     ".github/agent-runtime/implement-publish.mjs:1-5": {
       "file": ".github/agent-runtime/implement-publish.mjs",

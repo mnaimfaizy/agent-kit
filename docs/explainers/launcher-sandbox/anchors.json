@@ -5,10 +5,20 @@
       "file": ".github/agent-review-response/review-response.mjs",
       "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
     },
+    ".github/agent-review-response/review-response.mjs:793-887": {
+      "file": ".github/agent-review-response/review-response.mjs",
+      "start": "* Take in the commits a round hands over as a git bundle, and return the tip",
+      "end": "return { tip, commits };"
+    },
     ".github/agent-runtime/implement-publish.mjs:1-5": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
       "end": "// See ADR 0026."
+    },
+    ".github/agent-runtime/implement-publish.mjs:213-248": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "function push({ bundle, result, baseSha, branch, baseBranch }) {",
+      "end": "output({ branch, sha: round.tip });"
     },
     ".github/agent-runtime/implement-publish.mjs:25": {
       "file": ".github/agent-runtime/implement-publish.mjs",
