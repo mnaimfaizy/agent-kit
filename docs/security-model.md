@@ -8,6 +8,8 @@ Security finding bodies must never appear in:
 - uploaded artifacts
 - public issue or PR text
 
+A finding count and a maximum severity are held to the same rule on a `pr` audit, inside the Factory or out: they appear in neither its status comment nor its job logs, because they disclose that the pull request carries a vulnerability before a fix or an advisory exists. They go to the private draft advisory only. See [the Public-log rule](security-audit.md#private-delivery-and-public-log-rule) and [ADR 0059](adr/0059-a-pr-audits-public-output-carries-no-count-or-severity.md).
+
 ## Private delivery
 
 The required sink for successful security-audit runs is a draft GitHub Security Advisory (GHSA). Optional email notifications are additive. A local Deep scan (`agent-kit deep-scan`) files nothing: its only sink is a report file in a new private folder on your machine ([security-audit.md](security-audit.md#what-goes-into-and-out-of-the-sandbox)).

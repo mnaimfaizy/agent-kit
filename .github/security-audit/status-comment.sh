@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# The one status comment of a security audit that runs through the Launcher
-# (ADR 0026): posted when the run starts, with the Stage, the harness and the
-# run link, and edited to the outcome at the end. The kit writes every word of
-# it: it carries no agent text, only a finding count the publisher bounded, and
-# nothing reads it. A comment that cannot be posted never fails the audit.
+# The one status comment of a security audit: posted when the run starts (Stage,
+# harness, run link), edited to the outcome at the end. The kit writes every
+# word: no agent text, no number, one of four fixed phrases for the bare result,
+# since a count or severity beside a public pull request names a vulnerability.
 #
 # Usage: status-comment.sh start | finish <comment-id>
-# Environment: GH_TOKEN, GITHUB_REPOSITORY, PR, HARNESS, RUN_URL, and on
-# finish STAGE_CODE (the Launcher's exit code, empty if it never ran),
-# PUBLISHED (the publish step's outcome), COUNT and FORMAT_MISMATCH (its
-# outputs).
+# Environment: GH_TOKEN, GITHUB_REPOSITORY, PR, HARNESS, RUN_URL; on finish
+# STAGE_CODE, PUBLISHED, RESULT (clean, fixed, suggest; anything else is held).
 set -euo pipefail
 
 MODE="${1:?start or finish}"
@@ -31,13 +28,12 @@ body() {
 outcome() {
   case "${PUBLISHED:-}" in
     success)
-      if [ "${FORMAT_MISMATCH:-}" = true ]; then
-        echo "completed, but the report's findings could not be counted. See the private draft advisory."
-      elif [[ "${COUNT:-}" =~ ^[0-9]{1,6}$ ]]; then
-        echo "completed with ${COUNT} Medium+ finding(s). Full details are in the private draft advisory."
-      else
-        echo "completed. Full details are in the private draft advisory."
-      fi
+      case "${RESULT:-}" in
+        clean) echo "completed: passed. Any findings are in the private draft advisory." ;;
+        fixed) echo "completed: a fix was written; it is pushed to this pull request or posted as review suggestions next." ;;
+        suggest) echo "completed: a fix was written for a person to apply; it is posted as review suggestions next." ;;
+        *) echo "completed: held for a maintainer. Details are in the private draft advisory." ;;
+      esac
       ;;
     failure) echo "failed: the report could not be filed. See the run." ;;
     *)
