@@ -453,3 +453,75 @@ test("a --once page makes one read, so a fixture cannot give it a second Analyti
   const once = { ...twoPolls, page: { ...twoPolls.page, mode: "once" } };
   assert.throws(() => readFactoryScenario(once), /--once page makes one read/);
 });
+
+// Typical use beside each per-run cap, through the demo's real read path, under this
+// repository's own config (8M Daily cap) and, for the warning, a 40M one.
+const OWN_CONFIG = JSON.parse(
+  readFileSync(new URL("../.github/factory/config.json", import.meta.url), "utf8"),
+);
+const typicalOf = (fixture) => {
+  const budget = readFactoryScenario(fixture).state.model.repos[fixture.repo].panels.budget;
+  return { budget, typical: budget.typical };
+};
+const typicalFixture = scenarios.find((f) => f.scenario === "typical-use");
+const withConfig = (fixture, json) => ({
+  ...fixture,
+  tracker: { ...fixture.tracker, readFile: { json } },
+});
+
+test("typical use: the fixture's day runs under this repository's own caps", () => {
+  assert.deepEqual(typicalFixture.tracker.readFile.json.limits, OWN_CONFIG.limits);
+  assert.equal(typicalFixture.tracker.readFile.json.budget.daily_tokens, 8_000_000);
+});
+
+test("typical use: each Stage and each build size shows cap, median, runs and both shares", () => {
+  const { typical } = typicalOf(typicalFixture);
+  const row = (label) => typical.rows.find((r) => r.label === label);
+  assert.deepEqual(
+    typical.rows.map((r) => r.label),
+    ["plan", "build s", "build m", "build l", "review", "review-respond", "security", "resolve"],
+  );
+  // The median of the 8 plan runs, one of a build m's four counted apart.
+  assert.deepEqual(
+    [row("plan").cap, row("plan").runs, row("plan").typical, row("plan").typicalShare],
+    [1_000_000, 8, 730_000, 0.73],
+  );
+  assert.equal(row("plan").capShare, 0.125);
+  assert.equal(row("build s").typical, 1_150_000);
+  assert.equal(row("build m").typical, 2_050_000);
+  assert.equal(row("build m").capShare, 0.5);
+  assert.equal(row("review").typical, 360_000);
+  assert.equal(row("security").typical, 1_500_000);
+});
+
+test("typical use: fewer than 3 runs is too few runs, and an unknown total is counted apart", () => {
+  const { typical } = typicalOf(typicalFixture);
+  const row = (label) => typical.rows.find((r) => r.label === label);
+  for (const label of ["build l", "review-respond", "resolve"]) {
+    assert.equal(row(label).tooFew, true, label);
+    assert.equal(row(label).typical, null, label);
+  }
+  assert.equal(row("build l").runs, 1);
+  // Build m has 4 runs; the one with no total is not in its 3, nor in its median.
+  assert.deepEqual(
+    [row("build m").runs, row("build m").unknown, row("build m").tooFew],
+    [3, 1, false],
+  );
+});
+
+test("typical use: one warning for the section under an 8M cap, none under 40M, from taskCapShare", () => {
+  const { budget, typical } = typicalOf(typicalFixture);
+  assert.equal(budget.engines.length, 2);
+  assert.deepEqual(typical.warning, { tokens: 8_000_000, share: 1, typical: 4_640_000 });
+  // Once for the section: the model gives the warning to no engine.
+  assert.ok(budget.engines.every((e) => !("typical" in e) && !("warning" in e)));
+  const big = structuredClone(OWN_CONFIG);
+  big.budget.daily_tokens = 40_000_000;
+  assert.equal(typicalOf(withConfig(typicalFixture, big)).typical.warning, null);
+});
+
+test("typical use: a read with no Analytics reader says it is not read, and never a zero", () => {
+  const { typical } = typicalOf({ ...typicalFixture, analytics: undefined });
+  assert.equal(typical.status, "unread");
+  assert.equal("rows" in typical, false);
+});

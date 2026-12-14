@@ -79,7 +79,14 @@ export function factoryScenarios() {
     const own = raw.get(name);
     if (!own) throw new Error(`no fixture named ${JSON.stringify(name)}`);
     const { extends: base, ...rest } = own;
-    return base === undefined ? rest : { ...resolve(base, [...seen, name]), ...rest };
+    if (base === undefined) return rest;
+    const parent = resolve(base, [...seen, name]);
+    // `tracker` is laid over key by key, so a fixture changes one answer (the config) and keeps the rest.
+    return {
+      ...parent,
+      ...rest,
+      ...(rest.tracker ? { tracker: { ...parent.tracker, ...rest.tracker } } : {}),
+    };
   };
   return [...raw.keys()].map((name) => {
     const fixture = resolve(name);

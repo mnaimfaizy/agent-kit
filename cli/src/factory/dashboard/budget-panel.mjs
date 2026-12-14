@@ -10,6 +10,7 @@
 import { stageSpendsTokens, TOKEN_STAGES } from "../limits/limits.mjs";
 import { priceListAge, priceOf, SHIPPED_PRICE_LIST, withOverrides } from "../prices/prices.mjs";
 import { admissionOf, budgetOf } from "../sweep/sweep-core.mjs";
+import { typicalUseOf } from "./typical-use.mjs";
 
 /**
  * What the sweep would answer for a new Claim of each Stage: it starts, or why it waits. The
@@ -83,10 +84,39 @@ function runRowOf(run, titles, list) {
 }
 
 /**
+ * The section's per-run caps beside typical use, once for both engines: the caps are the factory
+ * config's and the runs are the Analytics reader's 30 days. `unread` says why there are no runs.
+ */
+function typicalOf({ analytics, config, dailyTokens }) {
+  const found = analytics?.typical;
+  if (!found) {
+    return {
+      status: "unread",
+      reason: !analytics
+        ? "the report has not been read"
+        : (analytics.error ?? "the report has not been read yet"),
+    };
+  }
+  return {
+    status: "ok",
+    days: found.days,
+    stale: Boolean(analytics.error),
+    ...typicalUseOf({ runs: found.runs, limits: config?.budget?.limits, dailyTokens }),
+  };
+}
+
+/**
  * @param {{ read: object, config?: object, engines: { name: string, identity: string }[], now: number }} input
  * @returns {{ status: "none", priceList: object } | { status: "ok", engines: object[], priceList: object }}
  */
-export function budgetPanelOf({ read, config, engines, now, priceList = SHIPPED_PRICE_LIST }) {
+export function budgetPanelOf({
+  read,
+  config,
+  engines,
+  now,
+  priceList = SHIPPED_PRICE_LIST,
+  analytics,
+}) {
   const list = withOverrides(priceList, config?.prices);
   const age = priceListAge({ list: priceList, now });
   const titles = new Map((read.issues ?? []).map((i) => [i.number, i.title ?? null]));
@@ -137,7 +167,13 @@ export function budgetPanelOf({ read, config, engines, now, priceList = SHIPPED_
       answer: answerOf(budget),
     });
   }
+  const dailyTokens = out.find((e) => e.cap !== null)?.cap ?? null;
   return out.length
-    ? { status: "ok", engines: out, priceList: age }
+    ? {
+        status: "ok",
+        engines: out,
+        priceList: age,
+        typical: typicalOf({ analytics, config, dailyTokens }),
+      }
     : { status: "none", priceList: age };
 }

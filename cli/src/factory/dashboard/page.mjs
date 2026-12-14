@@ -249,6 +249,20 @@ const ledger = (e) => {
   ];
   return table(["Status", "Ended", { label: "Task", cls: "title" }, "Stage", "Model", "Paid by", ...KINDS.map((k) => ({ label: k.label, num: true })), { label: "Total", num: true }, { label: "Estimated cost", num: true }], rows, { min: 1240 });
 };
+const typicalPanel = (t, daily) => {
+  if (t.status !== "ok") return panel("budget-typical", 12, "Per-run caps against typical use", null, null, body(empty("Typical use is not shown: " + t.reason + ".")));
+  const w = t.warning;
+  const warn = w ? h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, "One task fills most of the day. "),
+    "One size-m task's caps (plan, build m, review, security) hold " + tokens(w.tokens) + ", " + percent(w.tokens, daily) + " of the Daily cap" + (w.typical != null ? "; it typically uses " + tokens(w.typical) : "") + ". Raise ", h("code", null, "budget.daily_tokens"), ", or lower the per-run caps toward typical use.")) : null;
+  const none = () => muted("\u2014");
+  const rows = t.rows.map((r) => ({ cells: [r.label, r.cap == null ? unknown("this Stage's cap is unreadable") : tokens(r.cap),
+    r.tooFew ? muted("too few runs", "fewer than 3 finished runs in the window") : tokens(r.typical),
+    [r.runs, r.unknown ? muted(" + " + r.unknown + " at cap", "finished with no total: charged at the cap, left out of the median") : null],
+    r.typicalShare == null ? none() : percent(r.typical, r.cap), r.capShare == null ? none() : percent(r.cap, daily)] }));
+  return panel("budget-typical", 12, "Per-run caps against typical use", "median of finished runs, last " + t.days + " days" + (t.stale ? " \u00b7 report read failed: figures may be old" : ""), null,
+    w || t.unsized ? body(warn, t.unsized ? h("div", { class: "ak-note" }, plural(t.unsized, "build run") + " with no readable plan are in no size.") : null) : null,
+    table(["Stage", { label: "Cap", num: true }, { label: "Typical use", num: true }, { label: "Runs", num: true }, { label: "Typical of cap", num: true }, { label: "Cap of Daily cap", num: true }], rows, { min: 640 }));
+};
 const budget = (data, repo) => {
   const title = h("h2", { class: "ak-section-title" }, "Today against the Daily cap ", h("small", null, "since 00:00 UTC"));
   if (data.status === "none") {
@@ -286,7 +300,7 @@ const budget = (data, repo) => {
         waits.length ? h("div", { class: "ak-waits" }, waits.map((s) => h("div", { class: "ak-note ak-role-attention" }, mark("attention"), h("span", null, h("b", null, s.stage + " waits. "), s.reason)))) : null),
       h("div", { class: "ak-panel__sub" }, "Today's runs ", h("span", { class: "ak-badge" }, e.runs.length + e.running.length)),
       h("div", { class: "ak-panel__body ak-panel__body--flush" }, ledger(e)));
-  })];
+  }), typicalPanel(data.typical, data.engines.find((e) => e.cap != null)?.cap)];
 };
 
 // A count that could not be read shows as a message, never as a zero.

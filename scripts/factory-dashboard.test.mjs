@@ -20,6 +20,7 @@ import { renderPage } from "../cli/src/factory/dashboard/page.mjs";
 import { readModel } from "../cli/src/factory/dashboard/read.mjs";
 import { runOfClaim, runsPath } from "../cli/src/factory/dashboard/actions-run.mjs";
 import { startDashboardServer } from "../cli/src/factory/dashboard/server.mjs";
+import { typicalUseOf } from "../cli/src/factory/dashboard/typical-use.mjs";
 import { createWorkflowEngine, isClaimRun } from "../cli/src/factory/engine/workflow-engine.mjs";
 import { DEFAULT_STAGE_LIMITS } from "../cli/src/factory/limits/limits.mjs";
 import { admissionOf, budgetOf } from "../cli/src/factory/sweep/sweep-core.mjs";
@@ -1556,4 +1557,63 @@ test("the analytics panel carries the report's spec counts as the report built t
   });
   const html = renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
   assert.match(html, /"spec_plans":3/);
+});
+
+// Typical use: the median of finished runs per Stage and, for builds, per Task size.
+
+const run = (stage, tokens, size = null) => ({ stage, tokens, size });
+
+test("typical use is the report's median of finished runs, with unknown totals counted apart", () => {
+  const { rows } = typicalUseOf({
+    runs: [
+      run("plan", 100),
+      run("plan", 300),
+      run("plan", 200),
+      run("plan", 400),
+      run("plan", "unknown"),
+    ],
+    limits: undefined,
+    dailyTokens: 10_000_000,
+  });
+  const plan = rows.find((r) => r.label === "plan");
+  // The even median rounds, as the report's does; the unknown run is not in it.
+  assert.deepEqual([plan.runs, plan.unknown, plan.typical, plan.tooFew], [4, 1, 250, false]);
+  assert.equal(plan.typicalShare, 250 / 1_000_000);
+  assert.equal(plan.capShare, 0.1);
+});
+
+test("a Stage with 2 known runs answers too few runs, even with unknown ones beside them", () => {
+  const { rows } = typicalUseOf({
+    runs: [run("review", 5), run("review", 7), run("review", "unknown"), run("review", "unknown")],
+    dailyTokens: 10_000_000,
+  });
+  const review = rows.find((r) => r.label === "review");
+  assert.deepEqual(
+    [review.tooFew, review.typical, review.typicalShare, review.unknown],
+    [true, null, null, 2],
+  );
+});
+
+test("builds are judged per Task size, and a build with no readable plan is in no size", () => {
+  const { rows, unsized } = typicalUseOf({
+    runs: [
+      ...[1, 2, 3].map((n) => run("build", n * 100, "s")),
+      ...[9, 8, 7].map((n) => run("build", n * 1000, "m")),
+      run("build", 5, null),
+    ],
+    dailyTokens: null,
+  });
+  assert.equal(rows.find((r) => r.label === "build s").typical, 200);
+  assert.equal(rows.find((r) => r.label === "build m").typical, 8000);
+  assert.equal(rows.find((r) => r.label === "build l").tooFew, true);
+  assert.equal(unsized, 1);
+  // No Daily cap: no share of it, never a zero.
+  assert.equal(rows[0].capShare, null);
+});
+
+test("the warning is taskCapShare's: at half the Daily cap and not below it", () => {
+  const caps = { limits: undefined };
+  assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: 16_000_000 }).warning?.share, 0.5);
+  assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: 16_000_001 }).warning, null);
+  assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: null }).warning, null);
 });
