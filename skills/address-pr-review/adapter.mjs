@@ -23,8 +23,8 @@
 //   Prints `{path, config}` as JSON and exits 0, or prints each problem and
 //   exits 1. Exit 2 is a usage error.
 
-import { readFileSync } from "node:fs";
-import { isAbsolute, join, normalize, resolve } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Lookup order: the first file present is the config (ADAPTER.md). */
@@ -400,5 +400,14 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]))
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+// Compare real paths so running through a symlinked skill directory still starts main.
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1]))
   process.exitCode = main(process.argv.slice(2));

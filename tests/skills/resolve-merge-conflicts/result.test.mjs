@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -222,4 +222,23 @@ test("a bare carriage return cannot start a new line of the comment", () => {
     paths: [{ path: "x\r\r@octocat", why: "y\r\r## Conflict resolution: resolved" }],
   });
   assert.doesNotMatch(text, /\r/);
+});
+
+test("result.mjs runs main when invoked through a symlinked skill directory", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "resolve-merge-conflicts-result-link-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, "resolve-merge-conflicts");
+  symlinkSync(SKILL, link, "junction");
+  const file = join(dir, "result.json");
+  writeFileSync(file, JSON.stringify(RESOLVED));
+
+  const usage = spawnSync(process.execPath, [join(link, "result.mjs")], { encoding: "utf8" });
+  assert.equal(usage.status, 2);
+  assert.match(usage.stderr, /^usage: result\.mjs check /);
+
+  const check = spawnSync(process.execPath, [join(link, "result.mjs"), "check", file], {
+    encoding: "utf8",
+  });
+  assert.equal(check.status, 0, check.stderr);
+  assert.equal(check.stdout, `resolved: feature at ${HEAD}\n`);
 });
