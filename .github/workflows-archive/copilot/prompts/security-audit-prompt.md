@@ -6,6 +6,6 @@ Rules:
 
 - Keep severity floor at Medium.
 - Deliver full findings privately through draft GHSA.
-- Keep public comments counts-only.
+- Put no finding bodies in public comments (at most the finding count).
 - Never print finding bodies to public logs.
 - No auto-fix loop from audit output.
