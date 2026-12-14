@@ -487,7 +487,7 @@ def test_the_comment_steps_run_the_staged_script_with_the_job_token_alone() -> N
         assert "REPORT" not in yaml.safe_dump(s) and "SESSION" not in yaml.safe_dump(s), name
     assert step(OUTCOME)["if"] == "${{ always() && steps.status.outputs.comment_id != '' }}"
     assert names().index(COMMENT) < names().index(LAUNCH) < names().index(OUTCOME)
-    # The audit comments once: the status comment carries the count.
+    # The audit comments once: the status comment carries a bare result, no count.
     assert "PR comment (counts only)" not in names()
 
 
