@@ -88,7 +88,7 @@ on:
         description: "The Launcher's exit code, empty when it did not run."
         value: ${{ jobs.resolve.outputs.stage_code }}
       stage_usage:
-        description: "The Launcher's usage: two numbers, no agent text."
+        description: "The Launcher's usage: counts, a model id and a credential kind, no agent text."
         value: ${{ jobs.resolve.outputs.stage_usage }}
       refused:
         description: "Why the Stage was refused before the Launcher started: `credential:<secret input name>` or `harness:<name>`, else empty."

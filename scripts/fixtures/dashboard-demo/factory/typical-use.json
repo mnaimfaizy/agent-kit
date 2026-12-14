@@ -1,0 +1,612 @@
+{
+  "scenario": "typical-use",
+  "extends": "busy",
+  "title": "Typical use under this repository's own config",
+  "description": "The busy day read under this repository's own factory config (an 8M Daily cap and its per-run caps), with the Analytics read's closed tasks giving each Stage's typical use: plan, review, build s and m have 3 or more finished runs, build m counts one run charged at its cap apart, and build l, review-respond and resolve show too few runs. One size-m task's caps take the whole Daily cap, so the section warns once.",
+  "shows": [
+    "each Stage's per-run cap beside the median total of its finished runs of the last 30 days, with run count, typical as a share of cap and cap as a share of the Daily cap",
+    "build per Task size: s and m with a median, l with one run: too few runs",
+    "a run charged at its cap for an unknown total counted apart from the median (build m)",
+    "review-respond and resolve with no finished run: too few runs",
+    "one warning for the section, not one per engine: one size-m task's caps take the whole 8M Daily cap"
+  ],
+  "tracker": {
+    "readFile": {
+      "json": {
+        "max_running": 3,
+        "max_attempts": 3,
+        "plan_approval": "low",
+        "limits": {
+          "plan": {
+            "turns": 40,
+            "minutes": 30,
+            "tokens": 1000000
+          },
+          "build": {
+            "s": {
+              "turns": 80,
+              "minutes": 60,
+              "tokens": 2000000
+            },
+            "m": {
+              "turns": 120,
+              "minutes": 90,
+              "tokens": 4000000
+            },
+            "l": {
+              "turns": 160,
+              "minutes": 120,
+              "tokens": 8000000
+            }
+          },
+          "review": {
+            "turns": 40,
+            "minutes": 45,
+            "tokens": 1000000
+          },
+          "qa": {
+            "turns": 60,
+            "minutes": 45,
+            "tokens": 2000000
+          },
+          "security": {
+            "turns": 60,
+            "minutes": 45,
+            "tokens": 2000000
+          }
+        },
+        "qa": {
+          "app_paths": ["docs/orchestrate.md", "docs/factory/orchestrate.md"]
+        },
+        "budget": {
+          "daily_tokens": 8000000,
+          "notify": []
+        },
+        "merge": {
+          "mode": "shadow",
+          "auto_tiers": ["low"],
+          "method": "squash"
+        }
+      }
+    }
+  },
+  "analytics": {
+    "polls": [
+      {
+        "read": {
+          "writers": ["maintainer"],
+          "configText": null,
+          "configProblem": null,
+          "killSwitch": "true",
+          "warnings": ["#2: only the first 100 comments were read"],
+          "issues": [
+            {
+              "number": 20,
+              "state": "CLOSED",
+              "closedAt": "2026-11-21T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9000,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=20 claim=p20 -->**Plan 20**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9001,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p20x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9002,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p20x0 stage=plan attempt=1 outcome=done tokens=640000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9003,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b20x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9004,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b20x1 stage=build attempt=1 outcome=done tokens=1150000 -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9005,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r20x2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9006,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r20x2 stage=review attempt=1 outcome=done tokens=330000 -->\nFactory release: review stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 21,
+              "state": "CLOSED",
+              "closedAt": "2026-11-22T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9007,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=21 claim=p21 -->**Plan 21**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9008,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p21x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9009,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p21x0 stage=plan attempt=1 outcome=done tokens=720000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9010,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b21x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9011,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b21x1 stage=build attempt=1 outcome=done tokens=1020000 -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9012,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r21x2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9013,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r21x2 stage=review attempt=1 outcome=done tokens=410000 -->\nFactory release: review stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 22,
+              "state": "CLOSED",
+              "closedAt": "2026-11-23T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9014,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=22 claim=p22 -->**Plan 22**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9015,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p22x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9016,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p22x0 stage=plan attempt=1 outcome=done tokens=810000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9017,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b22x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9018,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b22x1 stage=build attempt=1 outcome=done tokens=1390000 -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9019,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r22x2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9020,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r22x2 stage=review attempt=1 outcome=done tokens=350000 -->\nFactory release: review stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9021,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=s22x3 stage=security attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9022,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=s22x3 stage=security attempt=1 outcome=done tokens=1500000 -->\nFactory release: security stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 23,
+              "state": "CLOSED",
+              "closedAt": "2026-11-24T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9023,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=23 claim=p23 -->**Plan 23**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"m\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9024,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p23x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9025,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p23x0 stage=plan attempt=1 outcome=done tokens=700000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9026,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b23x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9027,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b23x1 stage=build attempt=1 outcome=done tokens=2050000 -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9028,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r23x2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9029,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r23x2 stage=review attempt=1 outcome=done tokens=380000 -->\nFactory release: review stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 24,
+              "state": "CLOSED",
+              "closedAt": "2026-11-25T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9030,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=24 claim=p24 -->**Plan 24**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"m\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9031,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p24x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9032,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p24x0 stage=plan attempt=1 outcome=done tokens=760000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9033,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b24x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9034,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b24x1 stage=build attempt=1 outcome=done tokens=2300000 -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9035,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r24x2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9036,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r24x2 stage=review attempt=1 outcome=done tokens=420000 -->\nFactory release: review stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9037,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=s24x3 stage=security attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9038,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=s24x3 stage=security attempt=1 outcome=done tokens=1400000 -->\nFactory release: security stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 25,
+              "state": "CLOSED",
+              "closedAt": "2026-11-26T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9039,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=25 claim=p25 -->**Plan 25**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"m\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9040,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p25x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9041,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p25x0 stage=plan attempt=1 outcome=done tokens=690000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9042,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b25x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9043,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b25x1 stage=build attempt=1 outcome=done tokens=1900000 -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9044,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r25x2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9045,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r25x2 stage=review attempt=1 outcome=done tokens=300000 -->\nFactory release: review stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9046,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=s25x3 stage=security attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9047,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=s25x3 stage=security attempt=1 outcome=done tokens=1600000 -->\nFactory release: security stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 26,
+              "state": "CLOSED",
+              "closedAt": "2026-11-27T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9048,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=26 claim=p26 -->**Plan 26**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"m\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9049,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p26x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9050,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p26x0 stage=plan attempt=1 outcome=done tokens=740000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9051,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b26x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9052,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b26x1 stage=build attempt=1 outcome=done tokens=unknown -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9053,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=r26x2 stage=review attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9054,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=r26x2 stage=review attempt=1 outcome=done tokens=360000 -->\nFactory release: review stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            },
+            {
+              "number": 27,
+              "state": "CLOSED",
+              "closedAt": "2026-11-28T10:00:00Z",
+              "createdAt": "2026-11-01T00:00:00Z",
+              "labels": ["factory:merged"],
+              "commentsTruncated": false,
+              "comments": [
+                {
+                  "id": 9055,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- agent-kit-plan plan=27 claim=p27 -->**Plan 27**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Because.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"l\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"It works\",\n      \"check\": \"manual\",\n      \"how\": \"Look.\"\n    }\n  ]\n}\n```\n\nDo it.",
+                  "createdAt": "2026-11-20T01:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9056,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=p27x0 stage=plan attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9057,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=p27x0 stage=plan attempt=1 outcome=done tokens=900000 -->\nFactory release: plan stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9058,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:claim v=1 engine=workflow claim=b27x1 stage=build attempt=1 run=9 expires=2030-01-01T00:00:00Z released=done -->",
+                  "createdAt": "2026-11-20T02:00:00Z",
+                  "editedAt": null
+                },
+                {
+                  "id": 9059,
+                  "author": "github-actions[bot]",
+                  "body": "<!-- factory:release v=1 claim=b27x1 stage=build attempt=1 outcome=done tokens=4900000 -->\nFactory release: build stage, attempt 1, outcome done.",
+                  "createdAt": "2026-11-20T03:00:00Z",
+                  "editedAt": null
+                }
+              ],
+              "events": [],
+              "refs": [],
+              "pulls": []
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

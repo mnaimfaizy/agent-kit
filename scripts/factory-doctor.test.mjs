@@ -1,9 +1,9 @@
 // Contract for `agent-kit doctor`'s Factory checks (spec #500, #520). Each check has
 // a passing and a failing case, driven through the CLI's `main` (or, where a test sets the
-// clock, `runDoctor` directly) over a real git checkout and a fake `gh`: five file checks
-// (which run in CI mode too) and nine local ones (two of which only report). A checkout
-// with no Factory is checked as it was before. git runs for real against local repositories;
-// gh is always a fake.
+// clock, `runDoctor` directly) over a real git checkout and a fake `gh`: six file checks
+// (which run in CI mode too, one of them only a warning) and nine local ones (two of which
+// only report). A checkout with no Factory is checked as it was before. git runs for real
+// against local repositories; gh is always a fake.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -171,10 +171,71 @@ describe("file checks (run in CI mode too)", () => {
   }
 
   it("a good Factory checkout in CI mode passes every file check and exits 0", async () => {
-    const dir = makeConsumer(tmp);
+    const dir = makeConsumer(tmp, {
+      files: { ".github/factory/config.json": config((c) => (c.budget.daily_tokens = 40_000_000)) },
+    });
     const { text, code } = await doctor(dir, { ci: true });
     for (const [id] of FACTORY_FILE_CHECKS) assert.equal(statusOf(text, titleOf(id)), "PASS", id);
     assert.equal(code, 0, text);
+  });
+
+  describe("factory-task-caps: one size-m task's caps against the Daily cap", () => {
+    const withDaily = (daily) => ({
+      ".github/factory/config.json": config((c) => {
+        if (daily === undefined) delete c.budget.daily_tokens;
+        else c.budget.daily_tokens = daily;
+      }),
+    });
+
+    it("warns, and still passes, when plan + build m + review + security take the whole 8M Daily cap", async () => {
+      const dir = makeConsumer(tmp, { files: withDaily(8_000_000) });
+      const { text, code } = await doctor(dir, { ci: true });
+      assert.equal(statusOf(text, titleOf("factory-task-caps")), "WARN", text);
+      assert.match(text, /8000000 tokens, 100% of budget\.daily_tokens 8000000/);
+      assert.match(text, /raising budget\.daily_tokens or lowering the per-run caps/);
+      assert.equal(code, 0, text);
+    });
+
+    it("warns at exactly half the Daily cap", async () => {
+      const dir = makeConsumer(tmp, { files: withDaily(16_000_000) });
+      const r = await check("factory-task-caps", { ci: true }, dir);
+      assert.equal(r.status, "WARN", r.text);
+      assert.match(r.text, /50% of budget\.daily_tokens 16000000/);
+    });
+
+    it("passes under a 40M Daily cap, naming the share", async () => {
+      const dir = makeConsumer(tmp, { files: withDaily(40_000_000) });
+      const r = await check("factory-task-caps", { ci: true }, dir);
+      assert.equal(r.status, "PASS", r.text);
+      assert.match(r.text, /20%/);
+    });
+
+    it("passes under --strict for the shipped example config, so a copy of it is not refused", async () => {
+      const dir = makeConsumer(tmp, {
+        files: { ".github/factory/config.json": example("factory-config.json") },
+      });
+      const r = await check("factory-task-caps", { ci: true, strict: true }, dir);
+      assert.equal(r.status, "PASS", r.text);
+    });
+
+    it("passes with no Daily cap configured", async () => {
+      const dir = makeConsumer(tmp, { files: withDaily(undefined) });
+      const r = await check("factory-task-caps", { ci: true }, dir);
+      assert.equal(r.status, "PASS", r.text);
+    });
+
+    it("is skipped while the factory config is not valid", async () => {
+      const dir = makeConsumer(tmp, { files: { ".github/factory/config.json": null } });
+      const r = await check("factory-task-caps", { ci: true }, dir);
+      assert.equal(r.status, "SKIP", r.text);
+    });
+
+    it("--strict fails the warning like any other", async () => {
+      const dir = makeConsumer(tmp, { files: withDaily(8_000_000) });
+      const { text, code } = await doctor(dir, { ci: true, strict: true });
+      assert.match(text, /FAIL {2}One task's caps leave room for more than one a day/);
+      assert.equal(code, 1);
+    });
   });
 
   it("the config schema refuses an unknown key, a bad limit and a bad merge value", async () => {

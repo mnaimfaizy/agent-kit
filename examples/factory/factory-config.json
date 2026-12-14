@@ -17,7 +17,7 @@
     "resolve": { "turns": 80, "minutes": 60, "tokens": 2000000 }
   },
   "qa": { "app_paths": ["**"] },
-  "budget": { "daily_tokens": 8000000, "notify": [] },
+  "budget": { "daily_tokens": 40000000, "notify": [] },
   "merge": { "mode": "shadow", "auto_tiers": ["low"], "method": "squash" },
   "review_respond": { "findings": "blocking" }
 }

@@ -1,6 +1,6 @@
 # The Daily cap
 
-The Factory bounds spend per repository per UTC day in **tokens**, never money, with no ledger beyond the tracker ([ADR 0042](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md), [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500)). Each sweep, on either engine, adds up what was spent today and what the running Stages may still spend, and starts a Stage only if its own cap fits in what is left. It is a throttle, not the Kill switch ([pausing](pause.md)).
+The Factory bounds spend per repository per UTC day in **tokens**, never money, with no ledger beyond the tracker ([ADR 0042](../adr/0042-the-daily-token-cap-is-a-reservation-summed-from-the-tracker.md), [spec #500](https://github.com/mnaimfaizy/agent-kit/issues/500)). Each sweep, on either engine, adds up what was spent today and what the running Stages may still spend, and starts a Stage only if its own cap fits in what is left. It is a throttle, not the Kill switch ([pausing](pause.md)). The dashboard also shows an [Estimated cost](prices.md) per run; it is display only and the cap never reads it.
 
 ## The rule
 
@@ -19,6 +19,15 @@ spent today + reserved by running Stages + this Stage's cap  <=  the effective c
 **One accepted case:** admitting one of a `factory:checking` task's two Stages (`admitCheckStage`) tests that Stage's cap against the other tasks' reservations with this task's whole holding removed, then puts back what the other Stage held (its live Claim's cap, or its check's while it has not answered: one cap, never two). So when both start in one sweep the test can be lax by up to one Stage cap. With QA at 0 that can only be security's own cap against QA's nothing, so the laxity is theoretical today. This is kept on purpose; the cap's other rules are unchanged.
 
 The reservation is pessimistic: a busy day stops starting work before the tokens are spent, and a Stage that ended a moment ago counts at its full cap until its release comment is read.
+
+## The Token split
+
+The Daily cap counts one raw total per run, and nothing here changes that. Beside it, every Stage run that ran an agent records its **Token split** (ADR 0058): the tokens by kind (input, cache write, cache read, output), the model that answered and the credential kind (`api-key` or `subscription`, never the credential). The Launcher's usage file carries it (see [limits](limits.md#the-claims-release-comment)), and the trusted release step writes it on a second marker line of the release comment, `factory:usage v=1` ([markers](markers.md)), under the unchanged `factory:release v=1` line, so a maintainer reading the comment sees where the tokens went.
+
+- **The kinds add up to the total.** The total is the figure the Daily cap counts. A split whose kinds do not add up to a release's `tokens` is read as unreliable and never replaces it.
+- **An OpenAI run has input and output only.** Its cached and reasoning tokens are parts of those.
+- **Where there is no split, there is no line.** A run refused before the Launcher, a missing or malformed usage file, a run whose answers named no model, and QA write no usage line, and neither does a Caller copied before this change. Their `tokens` is as before. A new Launcher (which writes a split) read by an older release step gives an unknown total, charged at its cap, so keep the Caller and Launcher pins on one tag (`doctor`'s pin check covers it).
+- **It is evidence only from the engine's own, unedited release comment** (`todaysReleases` returns it as `usage`). An edited release counts at the Stage's full cap as above, and its usage line is ignored.
 
 ## Waiting, skipping ahead and the midnight reset
 

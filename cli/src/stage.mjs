@@ -1023,16 +1023,16 @@ async function launch({
   // stops the patch alone, never the report.
   const stopped = fixed?.ran ? null : clocks.stopped();
   if (fixPass) out("Fix pass: finished. Nothing was pushed.");
-  // The run's usage, for the Factory's trusted step: two numbers from the kit's
-  // own proxy and clocks, written before anything that can fail below. A
-  // harness the proxy cannot front has no count, so it writes none.
+  // The run's usage, for the Factory's trusted step: numbers from the kit's own
+  // proxy and clocks, written before anything that can fail below. A harness the
+  // proxy cannot front has no count, so it writes none. Beside the total it carries
+  // the Token split, the model and the credential kind (`usageText`), so a reader
+  // can tell where the tokens went; the total stays the figure everything reads.
+  // The credential itself is never written, only its kind.
   if (files["--usage"] !== undefined && hosts === null && proxy) {
     const named = { [TURNS]: "turns", [TOKENS]: "tokens", [WALL_CLOCK]: "minutes" };
-    writeFileSync(
-      files["--usage"],
-      `${JSON.stringify({ tokens: proxy.tokens(), stopped: stopped ? (named[stopped.limit] ?? null) : null })}\n`,
-      { mode: 0o600, flag: "wx" },
-    );
+    const limit = stopped ? (named[stopped.limit] ?? null) : null;
+    writeFileSync(files["--usage"], usageText(proxy, limit, kind), { mode: 0o600, flag: "wx" });
   }
   const failed = agent !== null && agent.status !== 0;
   if (stopped) {
@@ -1344,6 +1344,43 @@ function readBrief(file) {
   } catch {
     return null;
   }
+}
+
+const SPLIT_KEYS = Object.freeze({
+  input: "input",
+  "cache write": "cache_write",
+  "cache read": "cache_read",
+  output: "output",
+});
+
+/**
+ * The Token split the usage file carries beside the total: the kinds the
+ * proxy counted, the first model an answer named and the credential kind (`api-key` or
+ * `subscription`, never the credential). It is `{}`, leaving the file as it was, when the
+ * proxy counted no answer's model, when a kind is not one a split names (Gemini counts a
+ * total alone) or when the kinds do not add up to the total (an answer that reported no
+ * usage was counted at its reservation, which is no kind).
+ * @param {{ tokens: () => number, usage: () => { total: number, kinds: Record<string, number> }, models: () => string[] }} proxy
+ * @param {string} credential
+ */
+function tokenSplit(proxy, credential) {
+  const [model] = proxy.models();
+  if (model === undefined) return {};
+  const { total, kinds } = proxy.usage();
+  const split = {};
+  for (const [label, n] of Object.entries(kinds)) {
+    if (label === "reserved" && n === 0) continue;
+    if (!Object.hasOwn(SPLIT_KEYS, label)) return {};
+    split[SPLIT_KEYS[label]] = n;
+  }
+  if (Object.values(split).reduce((sum, n) => sum + n, 0) !== total) return {};
+  return { split, model, credential };
+}
+
+/** The usage file's text: the total, the limit that stopped the run, and the Token split when it has one. */
+function usageText(proxy, stopped, credential) {
+  const split = tokenSplit(proxy, credential);
+  return `${JSON.stringify({ tokens: proxy.tokens(), stopped, ...split })}\n`;
 }
 
 /**

@@ -116,6 +116,34 @@ const RELEASE_MARKER = new RegExp(
   `^<!-- factory:release v=(\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+(?:-[a-z]+)*) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,
 );
 
+// The usage line is a second marker line so the release marker stays exactly as older
+// readers match it: a new field in it would make them charge the run its full cap.
+export const USAGE_VERSION = 1;
+
+/** The credential kinds a usage line names (the kind, never the credential). */
+export const USAGE_CREDENTIALS = Object.freeze(["api-key", "subscription"]);
+
+const USAGE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,127}$/;
+const USAGE_MARKER = new RegExp(
+  `^<!-- factory:usage v=(\\d+) input=([0-9]+)(?: cache_write=([0-9]+) cache_read=([0-9]+))? output=([0-9]+) model=(\\S+) credential=(api-key|subscription) -->$`,
+);
+
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+
+/**
+ * Whether `split` is a Token split a usage file or a line can carry: input and output,
+ * and either both cache kinds or neither, each a whole number.
+ */
+function validSplit(split) {
+  if (split === null || typeof split !== "object" || Array.isArray(split)) return false;
+  const keys = Object.keys(split).sort().join(",");
+  if (keys !== "input,output" && keys !== "cache_read,cache_write,input,output") return false;
+  return Object.values(split).every(isCount);
+}
+
+/** The kinds of a split, added up. */
+export const splitTotal = (split) => Object.values(split).reduce((sum, n) => sum + n, 0);
+
 function checkRelease({
   claim,
   stage,
@@ -126,7 +154,17 @@ function checkRelease({
   runUrl,
   engineRun,
   refused,
+  usage,
 }) {
+  if (usage != null) {
+    if (!validSplit(usage.split)) throw new Error("release usage split is not a Token split");
+    if (!USAGE_MODEL.test(String(usage.model ?? "")))
+      throw new Error("release usage model is not a plain model id");
+    if (!USAGE_CREDENTIALS.includes(usage.credential))
+      throw new Error("release usage credential is not a kind");
+    if (tokens === "unknown" || refused != null)
+      throw new Error("a release with no total or a refusal has no usage line");
+  }
   if (!RELEASE_NONCE.test(String(claim ?? "")))
     throw new Error("release claim is not a plain nonce");
   if (!RELEASE_STAGES.includes(stage)) throw new Error(`release stage is not a Stage: ${stage}`);
@@ -153,7 +191,8 @@ function checkRelease({
  * The release comment for one Stage run. Throws on a value it cannot write plainly.
  * `reason` is a key of REASONS, `runUrl` an Actions run link, `engineRun` an Orchestrate run id,
  * `refused` a value of the refusal list (checks/refusal.mjs). With it, the comment reads as a
- * refusal and `reason` is not printed.
+ * refusal and `reason` is not printed. `usage` is `{ split, model, credential }`, the
+ * Launcher's usage file read by `parseUsage`: it adds the `factory:usage` line.
  */
 export function renderReleaseComment({
   claim,
@@ -165,17 +204,69 @@ export function renderReleaseComment({
   runUrl,
   engineRun,
   refused,
+  usage,
 }) {
-  checkRelease({ claim, stage, attempt, outcome, tokens, reason, runUrl, engineRun, refused });
+  checkRelease({
+    claim,
+    stage,
+    attempt,
+    outcome,
+    tokens,
+    reason,
+    runUrl,
+    engineRun,
+    refused,
+    usage,
+  });
   const ended = refused ? "refused before it started" : `outcome ${outcome}`;
   const why = refused ? "refused" : reason;
   return [
     `<!-- factory:release v=${RELEASE_VERSION} claim=${claim} stage=${stage} attempt=${attempt} outcome=${outcome} tokens=${tokens} -->`,
+    ...(usage ? [usageLine(usage)] : []),
     `Factory release: ${stage} stage, attempt ${attempt}, ${ended}, ${tokens === "unknown" ? "tokens unknown" : `${tokens} tokens`}.`,
     ...(why ? [`Reason: ${REASONS[why]}`] : []),
     ...(runUrl ? [`Run: ${runUrl}`] : engineRun ? [`Run: ${engineRun}`] : []),
     ...(refused ? [`Refused: ${refused}`] : []),
   ].join("\n");
+}
+
+// An OpenAI run has no cache kinds (its cached and reasoning tokens are parts of input
+// and output), so its line names input and output alone.
+function usageLine({ split, model, credential }) {
+  const kinds =
+    split.cache_write === undefined
+      ? `input=${split.input}`
+      : `input=${split.input} cache_write=${split.cache_write} cache_read=${split.cache_read}`;
+  return `<!-- factory:usage v=${USAGE_VERSION} ${kinds} output=${split.output} model=${model} credential=${credential} -->`;
+}
+
+/**
+ * The usage line of a release comment (line 2 only), or null when there is none, it is
+ * not plain, or its version is unknown. `tokens` is the release marker's total:
+ * `reliable` is false unless the four kinds add up to it exactly (the total is
+ * never corrected by a split). The kinds a line leaves out (an OpenAI run's cache
+ * kinds) read as 0. The caller decides whether the comment is the engine's and unedited.
+ * @returns {{ split: { input: number, cacheWrite: number, cacheRead: number, output: number }, model: string, credential: string, reliable: boolean } | null}
+ */
+export function parseReleaseUsage(body, tokens) {
+  const line = String(body ?? "").split("\n", 3)[1];
+  const match = line === undefined ? null : USAGE_MARKER.exec(line);
+  if (!match || match[1] !== String(USAGE_VERSION)) return null;
+  const [, , input, cacheWrite, cacheRead, output, model, credential] = match;
+  if (!USAGE_MODEL.test(model)) return null;
+  const split = {
+    input: Number(input),
+    cacheWrite: Number(cacheWrite ?? 0),
+    cacheRead: Number(cacheRead ?? 0),
+    output: Number(output),
+  };
+  if (!Object.values(split).every(isCount)) return null;
+  return {
+    split,
+    model,
+    credential,
+    reliable: tokens !== "unknown" && splitTotal(split) === tokens,
+  };
 }
 
 /** The release in a comment body, or null (an unknown version is none). */
@@ -198,10 +289,13 @@ export function parseReleaseComment(body) {
 const RELEASE_STOPPED_VALUES = Object.freeze(["turns", "tokens", "minutes"]);
 
 /**
- * The Launcher's usage file, read as data: exactly `{ tokens, stopped }`, with
- * a whole `tokens` and `stopped` one of turns, tokens, minutes or null. Anything
- * else is no usage.
- * @returns {{ tokens: number, stopped: string | null } | null}
+ * The Launcher's usage file, read as data: `{ tokens, stopped }`, with a whole `tokens`
+ * and `stopped` one of turns, tokens, minutes or null. A run with a Token split adds
+ * `split` (input and output, and both cache kinds for a provider that bills them),
+ * `model` (a plain id) and `credential` (`api-key` or `subscription`) together, and
+ * the kinds must add up to `tokens`. Any other key, or a split that does not add up, is
+ * no usage.
+ * @returns {{ tokens: number, stopped: string | null, split?: Record<string, number>, model?: string, credential?: string } | null}
  */
 export function parseUsage(text) {
   let data;
@@ -212,10 +306,21 @@ export function parseUsage(text) {
   }
   if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
   const keys = Object.keys(data).sort().join(",");
-  if (keys !== "stopped,tokens") return null;
+  const withSplit = keys === "credential,model,split,stopped,tokens";
+  if (keys !== "stopped,tokens" && !withSplit) return null;
   if (!Number.isSafeInteger(data.tokens) || data.tokens < 0) return null;
   if (data.stopped !== null && !RELEASE_STOPPED_VALUES.includes(data.stopped)) return null;
-  return { tokens: data.tokens, stopped: data.stopped };
+  if (!withSplit) return { tokens: data.tokens, stopped: data.stopped };
+  if (!validSplit(data.split) || splitTotal(data.split) !== data.tokens) return null;
+  if (!USAGE_MODEL.test(String(data.model ?? ""))) return null;
+  if (!USAGE_CREDENTIALS.includes(data.credential)) return null;
+  return {
+    tokens: data.tokens,
+    stopped: data.stopped,
+    split: data.split,
+    model: data.model,
+    credential: data.credential,
+  };
 }
 
 /**

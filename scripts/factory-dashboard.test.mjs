@@ -20,7 +20,9 @@ import { renderPage } from "../cli/src/factory/dashboard/page.mjs";
 import { readModel } from "../cli/src/factory/dashboard/read.mjs";
 import { runOfClaim, runsPath } from "../cli/src/factory/dashboard/actions-run.mjs";
 import { startDashboardServer } from "../cli/src/factory/dashboard/server.mjs";
+import { typicalUseOf } from "../cli/src/factory/dashboard/typical-use.mjs";
 import { createWorkflowEngine, isClaimRun } from "../cli/src/factory/engine/workflow-engine.mjs";
+import { DEFAULT_STAGE_LIMITS } from "../cli/src/factory/limits/limits.mjs";
 import { admissionOf, budgetOf } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
@@ -784,12 +786,17 @@ test("the panel's spent, reserved and cap are budgetOf()'s for the same input", 
     "300 released, plus a Claim with no release at its full cap",
   );
   assert.equal(engineOf(m, "workflow").reserved, 18_000_000);
+  assert.equal(
+    engineOf(m, "workflow").free,
+    30_000_000 - 8_000_300 - 18_000_000,
+    "free: what is left",
+  );
 });
 
-test("each reservation lists the task and Stage that holds it, and its tokens", () => {
+test("each running Stage lists the task and Stage that holds it, and what it holds", () => {
   const w = engineOf(model(budgetTracker()), "workflow");
   assert.deepEqual(
-    w.reservations.map((r) => [r.issue, r.title, r.stage, r.tokens]),
+    w.running.map((r) => [r.issue, r.title, r.stage, r.held]),
     [
       [5, "Checking", "security", 2_000_000],
       [7, "Fresh build", "build", 8_000_000],
@@ -798,8 +805,257 @@ test("each reservation lists the task and Stage that holds it, and its tokens", 
   );
   assert.equal(
     w.reserved,
-    w.reservations.reduce((a, r) => a + r.tokens, 0),
+    w.running.reduce((a, r) => a + r.held, 0),
   );
+  assert.equal("reservations" in w, false, "the ledger replaces the reservations list");
+});
+
+// The run ledger: the day's finished runs, laid out from budgetOf()'s own `finished`.
+const usageComment = (issue, claim, stage, tokens, split, extra = {}) => ({
+  ...releaseComment(issue, claim, stage, tokens),
+  body: [
+    `<!-- factory:release v=1 claim=${claim} stage=${stage} attempt=1 outcome=done tokens=${tokens} -->`,
+    `<!-- factory:usage v=1 input=${split[0]} cache_write=${split[1]} cache_read=${split[2]} output=${split[3]} model=claude-sonnet-5-5 credential=api-key -->`,
+    `Factory release: ${stage} stage, attempt 1, outcome done, ${tokens} tokens.`,
+  ].join("\n"),
+  ...extra,
+});
+const ledgerSpend = () => [
+  usageComment(1, "c1", "plan", 100, [10, 20, 60, 10], { createdAt: "2026-12-02T06:00:00Z" }),
+  releaseComment(2, "c2", "build", 300),
+  usageComment(3, "c3", "review", 50, [10, 10, 20, 10], { createdAt: "2026-12-02T07:00:00Z" }),
+  usageComment(4, "c4", "plan", 200, [1, 2, 3, 4], { updatedAt: "2026-12-02T09:00:00Z" }),
+  releaseComment(6, "c6", "security", "unknown"),
+  releaseComment(9, "c9", "qa", 0),
+];
+
+test("the ledger lists each finished run with its split, and the kinds and no-split add up to spent", () => {
+  const w = engineOf(model(budgetTracker({ spend: ledgerSpend() })), "workflow");
+  const by = Object.fromEntries(w.runs.filter((r) => r.issue !== 5).map((r) => [r.issue, r]));
+  assert.deepEqual(by[1].split, { input: 10, cacheWrite: 20, cacheRead: 60, output: 10 });
+  assert.deepEqual(
+    [by[1].model, by[1].credential, by[1].total, by[1].note],
+    ["claude-sonnet-5-5", "api-key", 100, null],
+  );
+  assert.equal(by[1].endedAt, "2026-12-02T06:00:00Z");
+  assert.equal(by[1].status, "done");
+  assert.deepEqual(w.kinds, { input: 20, cacheWrite: 30, cacheRead: 80, output: 20 });
+  assert.equal(
+    w.spent,
+    100 +
+      300 +
+      50 +
+      DEFAULT_STAGE_LIMITS.plan.tokens +
+      DEFAULT_STAGE_LIMITS.security.tokens +
+      8_000_000,
+    "the edited plan and the unknown security run at their caps, the unreleased build at its cap",
+  );
+  assert.equal(
+    Object.values(w.kinds).reduce((a, n) => a + n, 0) + w.noSplit,
+    w.spent,
+    "the kinds and the no-split part add up to spent",
+  );
+  assert.equal(by[1].title, null, "an issue the read does not hold has no title");
+  assert.deepEqual(
+    w.runs.map((r) => r.issue),
+    [2, 4, 6, 9, 3, 1, 5],
+    "newest first, a run with no release comment last",
+  );
+});
+
+test("an older Caller's release shows its total with no split, and the total is unchanged", () => {
+  const w = engineOf(model(budgetTracker({ spend: ledgerSpend() })), "workflow");
+  const old = w.runs.find((r) => r.issue === 2);
+  assert.deepEqual([old.total, old.split, old.model, old.note], [300, null, null, "no-split"]);
+});
+
+test("an edited release counts at its full cap and its usage line is ignored", () => {
+  const w = engineOf(model(budgetTracker({ spend: ledgerSpend() })), "workflow");
+  const edited = w.runs.find((r) => r.issue === 4);
+  assert.deepEqual(
+    [edited.total, edited.split, edited.model, edited.note],
+    [1_000_000, null, null, "no-total"],
+  );
+  const byEditor = engineOf(
+    model(
+      budgetTracker({
+        spend: [usageComment(4, "c4", "plan", 200, [1, 2, 3, 4], { editor: "mallory" })],
+      }),
+    ),
+    "workflow",
+  );
+  assert.equal(byEditor.runs.find((r) => r.issue === 4).total, 1_000_000);
+  assert.equal(byEditor.kinds.input, 0);
+});
+
+test("a split that does not add up is unreliable and never changes the total", () => {
+  const w = engineOf(
+    model(budgetTracker({ spend: [usageComment(3, "c3", "review", 50, [5, 5, 5, 6])] })),
+    "workflow",
+  );
+  const run = w.runs.find((r) => r.issue === 3);
+  assert.deepEqual([run.total, run.split, run.note], [50, null, "unreliable"]);
+  assert.equal(run.model, "claude-sonnet-5-5", "the line is shown as read, but not counted");
+  assert.deepEqual(w.kinds, { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 });
+  assert.equal(w.spent, 50 + 8_000_000);
+});
+
+test("an unknown total is charged at its cap and a QA run says no agent ran", () => {
+  const w = engineOf(model(budgetTracker({ spend: ledgerSpend() })), "workflow");
+  const unknown = w.runs.find((r) => r.issue === 6);
+  assert.deepEqual(
+    [unknown.total, unknown.note],
+    [DEFAULT_STAGE_LIMITS.security.tokens, "no-total"],
+  );
+  const qa = w.runs.find((r) => r.issue === 9);
+  assert.deepEqual([qa.total, qa.note, qa.stage], [0, "no-agent", "qa"]);
+});
+
+test("a QA run with an unknown total says no agent ran, not no total", () => {
+  const w = engineOf(
+    model(budgetTracker({ spend: [releaseComment(9, "c9", "qa", "unknown")] })),
+    "workflow",
+  );
+  const qa = w.runs.find((r) => r.issue === 9);
+  assert.deepEqual([qa.total, qa.note, qa.stage], [0, "no-agent", "qa"]);
+});
+
+// A bare DOM, enough to run the page's script: elements keep their children, so the drawn
+// ledger can be read back without a browser.
+const fakeDom = () => {
+  const text = (data) => ({ nodeType: 3, data, textContent: data });
+  const element = (tag) => {
+    const el = {
+      nodeType: 1,
+      tag,
+      children: [],
+      attrs: {},
+      dataset: {},
+      style: {},
+      classList: { add() {}, contains: () => false },
+      setAttribute(k, v) {
+        el.attrs[k] = v;
+      },
+      getAttribute: (k) => el.attrs[k] ?? null,
+      addEventListener() {},
+      append(...kids) {
+        for (const kid of kids) {
+          if (kid.parent) kid.parent.children.splice(kid.parent.children.indexOf(kid), 1);
+          kid.parent = el;
+          el.children.push(kid);
+        }
+      },
+      replaceChildren(...kids) {
+        el.children = [];
+        el.append(...kids);
+      },
+      get textContent() {
+        return el.children.map((c) => c.textContent).join("");
+      },
+    };
+    return el;
+  };
+  const byId = { header: element("header"), root: element("main") };
+  const document = {
+    documentElement: element("html"),
+    body: Object.assign(element("body"), { dataset: { mode: "once" } }),
+    createElement: element,
+    createTextNode: text,
+    getElementById: (id) => byId[id],
+  };
+  return { document, byId };
+};
+const walk = (el, visit) => {
+  visit(el);
+  for (const kid of el.children ?? []) walk(kid, visit);
+};
+
+test("the ledger shows the dash in every cell that has no value, not only the last row's", () => {
+  const html = renderPage({
+    state: { model: model(budgetTracker({ spend: ledgerSpend() })), stale: false, error: null },
+    mode: "once",
+  });
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+  const state = /<script type="application\/json" id="state">([\s\S]*?)<\/script>/.exec(html)[1];
+  const { document, byId } = fakeDom();
+  byId.state = { textContent: state, children: [] };
+  new Function("document", "window", script)(document, {});
+  const credentialCells = [];
+  walk(byId.root, (el) => {
+    if (el.tag !== "tr") return;
+    const cells = el.children.filter((c) => c.tag === "td");
+    // Paid by is the sixth column of a finished run's row, whose first cell is its status.
+    if (cells.length === 12 && /^(done|no total)/.test(cells[0].textContent)) {
+      credentialCells.push(cells[5].textContent);
+    }
+  });
+  assert.ok(credentialCells.filter((t) => t === "\u2014").length >= 2, "two runs take the dash");
+  assert.equal(
+    credentialCells.filter((t) => t === "").length,
+    0,
+    "no cell is left empty where a dash belongs",
+  );
+});
+
+test("a run that left no release comment is charged at its cap, and says so", () => {
+  const w = engineOf(model(budgetTracker({ spend: ledgerSpend() })), "workflow");
+  // Task 5's build Claim was released today with no release comment.
+  const none = w.runs.find((r) => r.issue === 5);
+  assert.deepEqual(
+    [none.status, none.stage, none.total, none.note, none.endedAt, none.title],
+    ["no release", "build", 8_000_000, "no-release", null, "Checking"],
+  );
+});
+
+test("the ledger adds nothing to the Daily cap's numbers or to the fits and waits answers", () => {
+  const tracker = budgetTracker({ spend: ledgerSpend() });
+  const m = model(tracker);
+  const want = budgetOf({
+    read: { issues: issues(), statuses: {}, spend: { comments: tracker.readReleases("x", {}) } },
+    config: { budget: { notify: [], daily_tokens: CAP } },
+    engine: { name: "workflow", identity: BOT },
+    now: NOW,
+  });
+  const w = engineOf(m, "workflow");
+  assert.equal(
+    w.runs.reduce((a, r) => a + r.total, 0),
+    want.spent,
+  );
+  assert.equal(
+    want.finished.reduce((a, r) => a + r.charged, 0),
+    want.spent,
+  );
+});
+
+test("the ledger reads the release comments the Daily cap already reads: no extra tracker read", () => {
+  const calls = [];
+  model(budgetTracker({ spend: ledgerSpend(), calls }));
+  assert.equal(calls.length, 1);
+});
+
+test("a blocked engine has no ledger and no kinds, never zeros", () => {
+  const w = engineOf(model(budgetTracker({ spend: new Error("HTTP 502") })), "workflow");
+  assert.deepEqual([w.runs, w.running, w.kinds, w.noSplit], [[], [], null, null]);
+});
+
+test("the page draws the ledger in place of the reservations table", () => {
+  const html = renderPage({
+    state: { model: model(budgetTracker({ spend: ledgerSpend() })), stale: false, error: null },
+    mode: "once",
+  });
+  assert.doesNotMatch(html, /Reservations|No Stage is running, so nothing is reserved/);
+  for (const text of [
+    "Cache write",
+    "Cache read",
+    "Paid by",
+    "no total: charged at its cap",
+    "no agent ran",
+    "unreliable",
+    "No split",
+    "no split until it ends",
+  ]) {
+    assert.ok(html.includes(text), text);
+  }
 });
 
 test("the panel gives the answer the sweep would: fits, does not fit, spent, and blocked", () => {
@@ -848,7 +1104,7 @@ test("a blocked budget's line on the page is admissionOf()'s own reason, not a c
 });
 
 test("no cap, an unreadable cap and an unreadable spend each say so, never zeros", () => {
-  assert.deepEqual(panelOf(model()), { status: "none" });
+  assert.equal(panelOf(model()).status, "none");
   const html = (m) => renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
   assert.match(html(model()), /No Daily cap is configured/);
 
@@ -1387,4 +1643,79 @@ test("the analytics panel carries the report's spec counts as the report built t
   });
   const html = renderPage({ state: { model: m, stale: false, error: null }, mode: "once" });
   assert.match(html, /"spec_plans":3/);
+});
+
+// Typical use: the median of finished runs per Stage and, for builds, per Task size.
+
+const run = (stage, tokens, size = null) => ({ stage, tokens, size });
+
+test("typical use is the report's median of finished runs, with unknown totals counted apart", () => {
+  const { rows } = typicalUseOf({
+    runs: [
+      run("plan", 100),
+      run("plan", 300),
+      run("plan", 200),
+      run("plan", 400),
+      run("plan", "unknown"),
+    ],
+    limits: undefined,
+    dailyTokens: 10_000_000,
+  });
+  const plan = rows.find((r) => r.label === "plan");
+  // The even median rounds, as the report's does; the unknown run is not in it.
+  assert.deepEqual([plan.runs, plan.unknown, plan.typical, plan.tooFew], [4, 1, 250, false]);
+  assert.equal(plan.typicalShare, 250 / 1_000_000);
+  assert.equal(plan.capShare, 0.1);
+});
+
+test("a Stage with 2 known runs answers too few runs, even with unknown ones beside them", () => {
+  const { rows } = typicalUseOf({
+    runs: [run("review", 5), run("review", 7), run("review", "unknown"), run("review", "unknown")],
+    dailyTokens: 10_000_000,
+  });
+  const review = rows.find((r) => r.label === "review");
+  assert.deepEqual(
+    [review.tooFew, review.typical, review.typicalShare, review.unknown],
+    [true, null, null, 2],
+  );
+});
+
+test("builds are judged per Task size, and a build with no readable plan is in no size", () => {
+  const { rows, unsized } = typicalUseOf({
+    runs: [
+      ...[1, 2, 3].map((n) => run("build", n * 100, "s")),
+      ...[9, 8, 7].map((n) => run("build", n * 1000, "m")),
+      run("build", 5, null),
+    ],
+    dailyTokens: null,
+  });
+  assert.equal(rows.find((r) => r.label === "build s").typical, 200);
+  assert.equal(rows.find((r) => r.label === "build m").typical, 8000);
+  assert.equal(rows.find((r) => r.label === "build l").tooFew, true);
+  assert.equal(unsized, 1);
+  // No Daily cap: no share of it, never a zero.
+  assert.equal(rows[0].capShare, null);
+});
+
+test("the warning is taskCapShare's: at half the Daily cap and not below it", () => {
+  const caps = { limits: undefined };
+  assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: 16_000_000 }).warning?.share, 0.5);
+  assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: 16_000_001 }).warning, null);
+  assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: null }).warning, null);
+});
+
+test("typical use judges against the effective cap: the owner's variable wins over the config, for both engines", () => {
+  const config = budgetTracker({ cap: 40_000_000 });
+  const withVariable = model(config, fakeGh({ override: "8000000" }));
+  const typical = panelOf(withVariable).typical;
+  assert.equal(typical.dailyTokens, 8_000_000);
+  assert.deepEqual(
+    panelOf(withVariable).engines.map((e) => e.cap),
+    [8_000_000, 8_000_000],
+  );
+  const share = (cap) => cap && typicalUseOf({ runs: [], limits: undefined, dailyTokens: cap });
+  assert.equal(typical.warning?.share, share(8_000_000).warning.share);
+  const withoutVariable = panelOf(model(config)).typical;
+  assert.equal(withoutVariable.dailyTokens, 40_000_000);
+  assert.equal(withoutVariable.warning, null);
 });

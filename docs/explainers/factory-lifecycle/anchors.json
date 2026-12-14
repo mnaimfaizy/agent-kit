@@ -40,7 +40,7 @@
       "start": "settle:",
       "end": "environment: factory-publish"
     },
-    "cli/src/factory/budget/budget.mjs:205-207": {
+    "cli/src/factory/budget/budget.mjs:212-214": {
       "file": "cli/src/factory/budget/budget.mjs",
       "start": "/** The notice marker, and its reader. One comment per threshold per UTC day. */",
       "end": "`<!-- factory:budget-notice v=1 day=${day} threshold=${threshold} -->`;"
@@ -106,7 +106,7 @@
       "start": "export const STAGE_CHECK_CONTEXTS = Object.freeze({",
       "end": "export const STAGE_CHECK_STATES = Object.freeze([\"pending\", \"success\", \"failure\", \"error\"]);"
     },
-    "cli/src/factory/claims/command.mjs:202-214": {
+    "cli/src/factory/claims/command.mjs:183-196": {
       "file": "cli/src/factory/claims/command.mjs",
       "start": "// A Stage (any but qa) refused before its Launcher started (#687): a value of the closed",
       "end": "}"
@@ -115,12 +115,12 @@
       "file": "cli/src/factory/claims/release.mjs",
       "start": "`^<!-- factory:release v=(\\\\d+) claim=(${RELEASE_NONCE.source.slice(1, -1)}) stage=([a-z]+(?:-[a-z]+)*) attempt=([1-9][0-9]*) outcome=([a-z:]+) tokens=([0-9]+|unknown) -->`,"
     },
-    "cli/src/factory/claims/release.mjs:172-177": {
+    "cli/src/factory/claims/release.mjs:223-229": {
       "file": "cli/src/factory/claims/release.mjs",
       "start": "return [",
       "end": "...(refused ? [`Refused: ${refused}`] : []),"
     },
-    "cli/src/factory/claims/release.mjs:177": {
+    "cli/src/factory/claims/release.mjs:229": {
       "file": "cli/src/factory/claims/release.mjs",
       "start": "...(refused ? [`Refused: ${refused}`] : []),"
     },
@@ -1161,7 +1161,7 @@
     },
     "examples/factory/factory-config.json:20": {
       "file": "examples/factory/factory-config.json",
-      "start": "\"budget\": { \"daily_tokens\": 8000000, \"notify\": [] },"
+      "start": "\"budget\": { \"daily_tokens\": 40000000, \"notify\": [] },"
     },
     "examples/factory/factory-config.json:21": {
       "file": "examples/factory/factory-config.json",

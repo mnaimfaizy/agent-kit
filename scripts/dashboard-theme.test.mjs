@@ -126,8 +126,10 @@ test("every var(--x) the Factory page uses is a theme token, or set on the eleme
   }
 });
 
-// Decision 07 set 45 KB before the page existed; the theme alone is 22 KB of it. The page with
-// its script and without its data measures about 49.6 KB.
+// Decision 07 set 45 KB before the page existed; the theme alone is 22 KB of it. The ceiling was
+// raised to 56 KB on purpose, for the run ledger, the Price list and typical use. The
+// page with its script and without its data is about 54.5 KB, so 56 KB leaves about 2.8 KB over
+// the largest fixture.
 test("the Factory page stays within its size budget, without its data", () => {
   for (const f of factoryScenarios()) {
     const { html } = renderFactoryScenario(f);
@@ -135,7 +137,7 @@ test("the Factory page stays within its size budget, without its data", () => {
       /<script type="application\/json" id="state">[\s\S]*?<\/script>/,
       "",
     );
-    assert.ok(Buffer.byteLength(shell) <= 52 * 1024, `${f.scenario}: ${Buffer.byteLength(shell)}`);
+    assert.ok(Buffer.byteLength(shell) <= 56 * 1024, `${f.scenario}: ${Buffer.byteLength(shell)}`);
   }
 });
 

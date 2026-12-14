@@ -130,25 +130,45 @@ function runsOf(issue, ctx, size) {
   let total = 0;
   let missing = 0;
   let edited = 0;
+  const list = [];
   for (const claim of claims) {
     const found = releases.get(claim.claim);
     if (found && !found.c.editedAt && found.release.stage === claim.stage) {
       if (found.release.tokens !== "unknown") {
         total += found.release.tokens;
+        list.push({ stage: claim.stage, tokens: found.release.tokens });
         continue;
       }
       missing += 1;
     } else if (found?.c.editedAt) edited += 1;
     else missing += 1;
     total += ctx.cap(claim.stage, size);
+    list.push({ stage: claim.stage, tokens: "unknown" });
   }
   return {
+    list,
     builds: claims.filter((c) => c.stage === "build").length,
     runs: claims.length,
     tokens: total,
     missing,
     edited,
   };
+}
+
+/**
+ * Each Stage run of a task with its total as the tokens figure counts it, except that a run
+ * charged at its cap for an unknown total (no release, an edited one or `tokens=unknown`) says
+ * `"unknown"` instead of the cap, and the task's planned size (null when no plan can be read).
+ * The dashboard's typical use reads this, so it trusts a release exactly as `taskFacts` does.
+ * @param {object} issue
+ * @param {{ isEngine: (login: string) => boolean, cap: (stage: string, size: string) => number }} ctx
+ * @returns {{ size: string | null, runs: { stage: string, tokens: number | "unknown" }[] }}
+ */
+export function stageRunsOf(issue, ctx) {
+  const plan = latestPlan(issue.comments ?? [], ctx.isEngine);
+  const header = plan ? checkPlanHeader(plan.data, { trusted: true }) : null;
+  const size = header?.ok ? header.header.size : null;
+  return { size, runs: runsOf(issue, ctx, size ?? "l").list };
 }
 
 /** How many heads of a task conflicted: the engine's unedited conflict notes, once per head. */

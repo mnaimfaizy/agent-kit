@@ -16,7 +16,7 @@
 // invalid `budget` or `limits` value and an unreadable spend all stop new Claims.
 
 import { mergedLimits, TASK_SIZES } from "../limits/limits.mjs";
-import { parseReleaseComment } from "../claims/release.mjs";
+import { parseReleaseComment, parseReleaseUsage } from "../claims/release.mjs";
 
 /** The two thresholds that post a notice on the Factory control issue, in percent. */
 export const BUDGET_THRESHOLDS = Object.freeze([80, 100]);
@@ -132,11 +132,13 @@ export function budgetStageCap({ limits, stage, size }) {
 
 /**
  * The release comments posted today by the engine, one per Stage run (its
- * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, counted }>`.
- * `tokens` is a whole number, or `"unknown"` when the total is missing, malformed
- * or edited after it was written (an edit is anything that moved the comment's
- * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for
- * the same run keeps the worse total.
+ * Claim nonce): `Map<"stage:claim", { stage, claim, issue, tokens, usage, endedAt, outcome }>`.
+ * `usage` is the comment's Token split from `parseReleaseUsage` (the split, model, credential kind
+ * and a `reliable` flag), null with no usage line or when edited; `endedAt` and `outcome` are the
+ * comment's `createdAt` and the release's. `tokens` is a whole number, or `"unknown"` when the total is
+ * missing, malformed or edited after it was written (an edit is anything that moved the comment's
+ * `updatedAt` past its `createdAt`, or names an `editor`). A second comment for the same run keeps
+ * the worse total (and its split, end time and outcome).
  * @param {{ comments: Array<{ issue?: number, author: string, body: string, createdAt: string, updatedAt?: string, editor?: string | null }>, isEngine: (login: string) => boolean, nowMs: number }} input
  */
 export function todaysReleases({ comments, isEngine, nowMs }) {
@@ -152,6 +154,8 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
       Boolean(comment.editor) ||
       (comment.updatedAt !== undefined && Date.parse(comment.updatedAt) !== at);
     const tokens = edited ? "unknown" : release.tokens;
+    // The Token split is evidence only from the engine's own unedited comment.
+    const usage = edited ? null : parseReleaseUsage(comment.body, release.tokens);
     const key = `${release.stage}:${release.claim}`;
     const before = out.get(key);
     const worse =
@@ -160,11 +164,16 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
         : before.tokens === "unknown" || tokens === "unknown"
           ? "unknown"
           : Math.max(before.tokens, tokens);
+    // The split goes with the comment whose total won: the later one only when it is the worse.
+    const ours = before === undefined || (worse === tokens && worse !== before.tokens);
     out.set(key, {
       stage: release.stage,
       claim: release.claim,
       issue: comment.issue ?? before?.issue,
       tokens: worse,
+      usage: worse === "unknown" ? null : ours ? usage : before.usage,
+      endedAt: ours ? comment.createdAt : before.endedAt,
+      outcome: ours ? release.outcome : before.outcome,
     });
   }
   return out;
@@ -173,27 +182,25 @@ export function todaysReleases({ comments, isEngine, nowMs }) {
 /**
  * Tokens spent today: each release's total, or the Stage's full cap where the
  * total is unknown, plus the full cap of each Stage run that left no release.
- * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown" }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
- * @returns {{ spent: number } | { error: string }}
+ * `finished` is those same runs, one row each and in that order, with what each was charged
+ * (`charged`): a release's entry from `todaysReleases()`, or for a run that left no release
+ * `claim`, `endedAt` and `outcome` null and `tokens` "unknown". `spent` is the sum of `charged`, so
+ * a reader that lists the runs and one that reads `spent` cannot disagree. A run's Token split is
+ * only evidence beside its total and never changes what the run is charged: a split that does not
+ * add up to the total is marked unreliable by `parseReleaseUsage()`, and the total stands.
+ * The runs and `spent` are one count on purpose; nothing else may re-add them.
+ * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown", claim?: string, endedAt?: string, outcome?: string, usage?: object | null }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
+ * @returns {{ spent: number, finished: FinishedRun[] } | { error: string }}
  */
 export function tokensSpent({ releases, missing, capFor }) {
-  let spent = 0;
-  const full = capFor;
-  for (const release of releases.values()) {
-    if (release.tokens === "unknown") {
-      const cap = full(release.stage, release.issue);
-      if (cap === null) return { error: `the ${release.stage} Stage's token cap is not readable` };
-      spent += cap;
-    } else {
-      spent += release.tokens;
-    }
+  const unreleased = { claim: null, endedAt: null, outcome: null, tokens: "unknown", usage: null };
+  const finished = [];
+  for (const run of [...releases.values(), ...missing.map((m) => ({ ...unreleased, ...m }))]) {
+    const charged = run.tokens === "unknown" ? capFor(run.stage, run.issue) : run.tokens;
+    if (charged === null) return { error: `the ${run.stage} Stage's token cap is not readable` };
+    finished.push({ ...run, charged });
   }
-  for (const run of missing) {
-    const cap = full(run.stage, run.issue);
-    if (cap === null) return { error: `the ${run.stage} Stage's token cap is not readable` };
-    spent += cap;
-  }
-  return { spent };
+  return { spent: finished.reduce((sum, run) => sum + run.charged, 0), finished };
 }
 
 /** A Stage may start only if what is spent, what is reserved and its own cap fit the cap. */
@@ -258,3 +265,16 @@ export function renderBudgetNotice({ nowMs, threshold, cap, spent, source, notif
     who,
   ].join("\n");
 }
+
+/**
+ * One run of `tokensSpent().finished`: `charged` is what it adds to `spent`.
+ * @typedef {object} FinishedRun
+ * @property {number} issue
+ * @property {string} stage
+ * @property {string | null} claim
+ * @property {string | null} endedAt
+ * @property {string | null} outcome
+ * @property {number | "unknown"} tokens the release's total
+ * @property {number} charged
+ * @property {{ split: { input: number, cacheWrite: number, cacheRead: number, output: number }, model: string, credential: string, reliable: boolean } | null} usage
+ */

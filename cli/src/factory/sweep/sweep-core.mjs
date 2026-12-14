@@ -679,7 +679,7 @@ export function budgetOf({ read, config, engine, now }) {
     state.blocked = tally.error;
     return state;
   }
-  state.spent = tally.spent;
+  Object.assign(state, tally);
   state.reservedTotal = [...state.reservedBy.values()].reduce((a, b) => a + b, 0);
   return state;
 }
