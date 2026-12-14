@@ -143,7 +143,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment, no report metadata in the job log). Every `pr` audit, with or without `factory`, now also logs no report metadata and drops the publisher's stdout (ADR 0059) and keeps a status comment with a bare result and no count; `factory` additionally turns the status comment off. The `result` output says only `clean`, `held`, `fixed` or `suggest`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it behaves as before."
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment, no report metadata in the job log). Every `pr` audit, with or without `factory`, also logs no report metadata and drops the publisher's stdout, and keeps a status comment with a bare result and no count; `factory` additionally turns the status comment off. The `result` output says only `clean`, `held`, `fixed` or `suggest`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a run without it keeps its status comment (a `pr` audit) and, on a `full` audit, its report metadata in the log."
         required: false
         type: boolean
         default: false
@@ -231,7 +231,7 @@ jobs:
     env:
       MODE: ${{ inputs.mode }}
       # True where a count or a severity must not reach a public log: the
-      # Factory's Stage, and every pr audit (ADR 0059).
+      # Factory's Stage, and every pr audit.
       QUIET_REPORT_METADATA: ${{ inputs.factory || inputs.mode == 'pr' }}
       THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
       FINDINGS_LEDGER_PATH: ${{ inputs.findings_ledger_path }}
@@ -1186,7 +1186,7 @@ jobs:
           echo "Session transcript bytes: $(wc -c < "$SESSION" | tr -d '[:space:]')"
           # A pr audit, in the Factory or out, stops here: the metadata below
           # names the count and the severity, and this log is world-readable
-          # next to a public pull request (ADR 0059).
+          # next to a public pull request.
           if [ "${QUIET_REPORT_METADATA:-}" = true ]; then exit 0; fi
           # The report is written by the agent step and this log is world-readable,
           # so no line of the report may reach stdout. Read one key at a time and
@@ -1438,7 +1438,7 @@ jobs:
           fi
           echo "result=$result" >> "$GITHUB_OUTPUT"
 
-      # The outcome is the bare verdict, never a count or a severity (ADR 0059).
+      # The outcome is the bare verdict, never a count or a severity.
       - name: Edit the status comment to the outcome
         if: ${{ always() && steps.status.outputs.comment_id != '' }}
         env:
