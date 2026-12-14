@@ -1,35 +1,10 @@
-// The trusted push of the Review response Stage on the Launcher (ADR 0026), run
-// from the trusted commit in a job where no agent ran. It is implement's push
-// (implement-publish.mjs) for a round of fixes on an existing pull request
-// branch, and it checks the Stage result as well, because the replies and
-// Verdicts are the result.
+// The trusted push of a Review response round, run from the trusted commit in
+// a job where no agent ran. It is implement's push for fixes on an existing
+// branch, and it also checks the Stage result, because the replies and
+// Verdicts are that result. The result and the bundle are the agent's: both
+// are read as data, and none of their text reaches a shell or the log.
 //
-//   push  1. reads the Stage result, with its size cap and schema
-//            (review-response.mjs `parseResponse`), and fails the run unless
-//            every thread it names is a thread of the Work list publish
-//            rebuilt from GitHub. An entry for a thread the reviewer started
-//            that is resolved or answered by now is dropped (the summary
-//            counts it); one for any other thread fails the run. A failure
-//            pushes and posts nothing, and the workflow leaves one comment
-//            saying the round was not published.
-//         2. validates the bundle under ADR 0005's rules (`receiveRound`:
-//            objects only, fsck'd, a straight line of at most twenty ordinary
-//            commits on the pull request's head, no symlink or submodule, no
-//            workflow file, no protected path, no path unsafe to check out)
-//            with local actions and every harness's files and config added to
-//            the protected paths. A bundle failing them fails the run.
-//         3. pushes the tip to the pull request's branch with the token in
-//            GH_TOKEN (the job token, or the Consumer's GitHub App's), unless
-//            the branch moved while the round ran. A moved branch, or a push
-//            GitHub rejects, leaves a note for the summary and pushes nothing;
-//            the replies are still posted, and no Verdict claims a commit.
-//
-// A round with no bundle is a round of replies alone. The posting itself
-// (`review-response.mjs publish`) is the step after this one, and runs only
-// when this one passed.
-//
-// The result and the bundle are the agent's: both are read as data, and none of
-// their text reaches a shell or the log.
+// See ADR 0026.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -277,8 +252,6 @@ async function push({
     if (!/^[1-9][0-9]*$/.test(issue ?? "")) throw new Error("--issue must be an issue number");
     if (!appToken) throw new Error(NO_APP_MESSAGE);
   }
-  // The branch as it is now. If anyone pushed since the round began, its
-  // commits no longer sit on the tip and are left unpushed.
   const round = takeRound({ bundle, start, headRef, factory: inFactory, allowedPaths });
   if (!round) {
     note("The round's commits were not pushed: the branch moved while the round ran.");
