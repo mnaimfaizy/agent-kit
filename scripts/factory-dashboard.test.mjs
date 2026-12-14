@@ -1703,3 +1703,19 @@ test("the warning is taskCapShare's: at half the Daily cap and not below it", ()
   assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: 16_000_001 }).warning, null);
   assert.equal(typicalUseOf({ runs: [], ...caps, dailyTokens: null }).warning, null);
 });
+
+test("typical use judges against the effective cap: the owner's variable wins over the config, for both engines", () => {
+  const config = budgetTracker({ cap: 40_000_000 });
+  const withVariable = model(config, fakeGh({ override: "8000000" }));
+  const typical = panelOf(withVariable).typical;
+  assert.equal(typical.dailyTokens, 8_000_000);
+  assert.deepEqual(
+    panelOf(withVariable).engines.map((e) => e.cap),
+    [8_000_000, 8_000_000],
+  );
+  const share = (cap) => cap && typicalUseOf({ runs: [], limits: undefined, dailyTokens: cap });
+  assert.equal(typical.warning?.share, share(8_000_000).warning.share);
+  const withoutVariable = panelOf(model(config)).typical;
+  assert.equal(withoutVariable.dailyTokens, 40_000_000);
+  assert.equal(withoutVariable.warning, null);
+});

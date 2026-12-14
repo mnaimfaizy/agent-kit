@@ -1,6 +1,7 @@
 // The share of the Daily cap that one size-m task's per-run caps take. Each running Stage
 // holds its full cap, so a task at half the Daily cap leaves room for about one a day. The
-// doctor warning reads this function, and the dashboard can import it so the two never disagree.
+// doctor warning reads this function with `budget.daily_tokens`; the dashboard calls it with the
+// effective cap, so the two differ when the owner's AGENT_KIT_FACTORY_DAILY_TOKENS is set.
 
 import { budgetStageCap } from "../budget/budget.mjs";
 

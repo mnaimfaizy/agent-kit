@@ -7580,7 +7580,7 @@ function todaysReleases({ comments, isEngine, nowMs }) {
  * add up to the total is marked unreliable by `parseReleaseUsage()`, and the total stands.
  * The runs and `spent` are one count on purpose; nothing else may re-add them.
  * @param {{ releases: Map<string, { stage: string, issue?: number, tokens: number | "unknown", claim?: string, endedAt?: string, outcome?: string, usage?: object | null }>, missing: Array<{ stage: string, issue?: number }>, capFor: (stage: string, issue?: number) => number | null }} input
- * @returns {{ spent: number } | { error: string }}
+ * @returns {{ spent: number, finished: FinishedRun[] } | { error: string }}
  */
 function tokensSpent({ releases, missing, capFor }) {
   const unreleased = { claim: null, endedAt: null, outcome: null, tokens: "unknown", usage: null };

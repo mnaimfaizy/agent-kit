@@ -38,7 +38,6 @@ const PAGE_STYLE = `
 
 // The client script. `STATE` is the first state; in live mode `/events` pushes each change.
 // Written without template literals, so nothing in it is read as this module's interpolation.
-// The script's lines are indented to read; the page drops the indent and the comment lines, which no line depends on.
 // `renderPage` strips leading indentation and own-line `//` comments, so the script holds no multi-line string or template literal and no string line starting with `//`.
 const SCRIPT = `
 const store = (kind) => { try { return window[kind]; } catch { return null; } };

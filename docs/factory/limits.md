@@ -34,6 +34,31 @@ How each Caller gets the flags:
 
 `minutes` bounds the agent step. The sandbox's setup runs on its own clock before it (10 minutes for a plan, 20 for a build), and the Claim expires the Stage's `minutes` plus 15 minutes after it is written (for the build, the `minutes` of the row its [Task size](#task-size-and-the-builds-cap) names: `s`, `m` or `l`), so a Stage that uses its whole `minutes` and a long setup can outlast its Claim. The sweep then cancels the run and counts an expired Attempt. A build's job timeout is 150 minutes in a Factory run, so the largest `limits.build.minutes` (120, size `l`) is the Launcher's to end.
 
+### The commands' flags, outputs and exit codes
+
+`stage-limits --stage <s> --harness <h> [--issue <n>]` (QA takes no `--harness`; a build needs `--issue <n>`, to read its Task size) appends these to the step's output file, and prints one line:
+
+| Output    | Holds                                                          |
+| --------- | -------------------------------------------------------------- |
+| `flags`   | the Launcher's `--max-turns`, `--max-tokens`, `--scan-minutes` |
+| `turns`   | the Stage's turn limit                                         |
+| `minutes` | the Stage's minutes limit                                      |
+| `tokens`  | the Stage's token limit                                        |
+| `size`    | the build's Task size (a build only)                           |
+
+Its exit codes: **0** the limits are read; **1** refused (a harness the proxy cannot front, a config or limit that is not valid, a build's Task size that cannot be read, or a failed read); **2** usage (a missing `--stage`, `--harness` or `GITHUB_REPOSITORY`, or a build with no `--issue`).
+
+`stage-release --issue <n> --claim <nonce> --attempt <n> --stage <s>` posts the [release comment](#the-claims-release-comment), once per Claim, and takes:
+
+- `--exit-code <n>` (every Stage but QA): the Launcher step's code, a whole number.
+- `--launcher-code <n|none>`: the Launcher's own code, for the reason. Absent, the reason is not told; `none`, the Launcher gave no code.
+- `--usage <file>`: the usage file below. A missing or malformed file is `tokens=unknown`.
+- `--outcome <o>` (QA only, in place of `--exit-code`): the check's outcome. QA writes `tokens=0`.
+- `--refused <refusal>`: a refusal of the closed list, for a Stage refused before its Launcher started. It makes the outcome `failed` with `tokens=0`; any other value is dropped.
+- `--run-id orc-<nonce>`: the Orchestrate engine's run id, used for the run link only where the runner gives none.
+
+Its exit codes: **0** the comment is posted, or this Claim's release is already on the issue; **1** it could not be written; **2** usage (a missing or invalid flag, or a comment that cannot be rendered).
+
 ## `max_resolutions`
 
 A task in a busy repository can conflict again and again. `max_resolutions` in the factory config on the default branch caps the **successful** resolutions of one task (default 3). A value that is not a whole number of 1 or more keeps the default, and the sweep says why in its log. A failed resolution is an [Attempt](attempts.md), counted against `max_attempts` instead.

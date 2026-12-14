@@ -175,6 +175,7 @@ export function budgetPanelOf({
       answer: answerOf(budget),
     });
   }
+  // Both engines read one config and one variable, so their caps are the same: the first stands.
   const dailyTokens = out.find((e) => e.cap !== null)?.cap ?? null;
   return out.length
     ? {
