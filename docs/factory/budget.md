@@ -26,7 +26,7 @@ The Daily cap counts one raw total per run. When the model proxy can attribute t
 
 - **The kinds add up to the total.** The total is the figure the Daily cap counts. A split whose kinds do not add up to a release's `tokens` is read as unreliable and never replaces it.
 - **An OpenAI run has input and output only.** Its cached and reasoning tokens are parts of those.
-- **Where there is no split, there is no line.** A run refused before the Launcher, a missing or malformed usage file, a run whose answers named no model, and QA write no usage line, and neither does a Caller copied before this change. Their `tokens` is as before. A new Launcher (which writes a split) read by an older release step gives an unknown total, charged at its cap, so keep the Caller and Launcher pins on one tag (`doctor`'s pin check covers it).
+- **Where there is no split, there is no line.** A run refused before the Launcher, a missing or malformed usage file, a run with any reported tokens that the proxy cannot attribute to a single answering model, and QA write no usage line, and neither does a Caller copied before this change. Their `tokens` is as before. A new Launcher (which writes a split) read by an older release step gives an unknown total, charged at its cap, so keep the Caller and Launcher pins on one tag (`doctor`'s pin check covers it).
 - **It is evidence only from the engine's own, unedited release comment** (`todaysReleases` returns it as `usage`). An edited release counts at the Stage's full cap as above, and its usage line is ignored.
 
 ## Waiting, skipping ahead and the midnight reset
