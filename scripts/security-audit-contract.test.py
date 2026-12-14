@@ -840,7 +840,7 @@ def test_with_factory_no_comment_carries_the_count() -> None:
     assert "steps.status.outputs.comment_id != ''" in audit_step("Edit the status comment to the outcome")["if"]
 
 
-def test_with_factory_the_publisher_prints_nothing_to_the_log() -> None:
+def test_no_audit_prints_publisher_stdout() -> None:
     job = yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]
     assert "QUIET_REPORT_METADATA" not in job["env"]
     publish = audit_step("Publish draft GHSA (required private delivery)")
@@ -850,27 +850,15 @@ def test_with_factory_the_publisher_prints_nothing_to_the_log() -> None:
     assert len(invocations) == 1 and invocations[0].endswith("> /dev/null"), invocations
 
 
-def test_a_quiet_collect_logs_no_report_metadata(tmp_path: Path) -> None:
-    report = "- **Mode:** pr\n- **Max severity:** high\n- **Finding count:** 3\n\n### F1 — x\n"
-    result, outputs = run_collect(tmp_path, report, {"FACTORY": "true"})
-    assert result.returncode == 0, result.stdout + result.stderr
-    log = result.stdout + result.stderr
-    for leak in ("Max severity", "Finding count", "F-heading", "high"):
-        assert leak not in log.replace("bytes", ""), leak
-    # The empty-report flag still reaches the private delivery.
-    result, outputs = run_collect(tmp_path, None, {"FACTORY": "true"})
-    assert result.returncode != 0 and "empty_report=true" in outputs
-
-
 def test_no_audit_collect_logs_report_metadata(tmp_path: Path) -> None:
-    # Neither `full` nor `pr` audits log finding counts, severity or F-headings, inside the Factory or out.
+    # Neither `full` nor `pr` audits log finding counts, severity or F-headings; Collect reads only MODE/STAGE_CODE.
+    collect = audit_step("Collect transcript")
+    assert "FACTORY" not in (collect.get("env") or {})
     for idx, (mode, extra_env) in enumerate(
         [
             ("full", {}),
-            ("full", {"MODE": "full", "FACTORY": "false"}),
-            ("full", {"MODE": "full", "FACTORY": "true"}),
-            ("pr", {"MODE": "pr", "FACTORY": "false"}),
-            ("pr", {"MODE": "pr", "FACTORY": "true"}),
+            ("full", {"MODE": "full"}),
+            ("pr", {"MODE": "pr"}),
         ]
     ):
         case_dir = tmp_path / f"case-{idx}"
@@ -900,14 +888,14 @@ def test_a_pr_audit_outside_the_factory_shows_no_count_or_severity(tmp_path: Pat
     # A count or a severity on a public pull request says it carries a
     # vulnerability before a fix or an advisory exists.
     report = "- **Mode:** pr\n- **Max severity:** high\n- **Finding count:** 3\n\n### F1 — x\n"
-    result, _ = run_collect(tmp_path, report, {"MODE": "pr", "FACTORY": "false"})
+    result, _ = run_collect(tmp_path, report, {"MODE": "pr"})
     assert result.returncode == 0, result.stdout + result.stderr
     # The byte sizes are the only numbers the log may carry.
     log = "\n".join(line for line in (result.stdout + result.stderr).splitlines() if "bytes" not in line)
     for leak in ("Max severity", "Finding count", "F-heading", "high", "3"):
         assert leak not in log, leak
     # The empty-report flag still reaches the private delivery.
-    result, outputs = run_collect(tmp_path, None, {"MODE": "pr", "FACTORY": "false"})
+    result, outputs = run_collect(tmp_path, None, {"MODE": "pr"})
     assert result.returncode != 0 and "empty_report=true" in outputs
 
     job = yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]
