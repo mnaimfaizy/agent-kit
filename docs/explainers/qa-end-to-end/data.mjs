@@ -517,7 +517,7 @@ export const DATA = {
           actor: "drivers",
           caption: "web.mjs exit 2 falls back to a harness browser.",
           delta: [],
-          refs: [MQ + ":128", WEB + ":1543", WEB + ":1565"],
+          refs: [MQ + ":128", WEB + ":1581", WEB + ":1603"],
           detail: {
             shape:
               "exit 2 when: usage; no Playwright; Playwright without its Chromium;\n             a --playwright-dir that cannot be used; Chromium did not start",
@@ -530,7 +530,7 @@ export const DATA = {
           actor: "drivers",
           caption: "Two Sessions need two isolated contexts; tabs never count.",
           delta: [{ zone: "drivers", key: "web", value: "S2 · contexts A, B" }],
-          refs: [MQ + ":156-162", WEB + ":1171-1173"],
+          refs: [MQ + ":156-162", WEB + ":1194-1196"],
           detail: {
             shape:
               "one isolated browser context per Session (web.mjs opens one each)\nor a different browser per Session\nor, on api, http.mjs with a cookie jar per Session",
@@ -616,7 +616,7 @@ export const DATA = {
           msg: "fill {{env:QA_A_PASSWORD}}",
           caption: "Sign-in fills {{env:QA_…}} in one go, field masked first.",
           delta: [{ zone: "app", key: "sessions", value: "A signed in" }],
-          refs: [WEB + ":115", WEB + ":1314-1317"],
+          refs: [WEB + ":117", WEB + ":1351-1354"],
           detail: {
             shape:
               "ENV_NAME = /^QA_[A-Z0-9_]+$/\nawait field.evaluate(maskField)   // the field shows dots\nawait field.fill(fill(action.value))   // in one go, never key by key",
@@ -630,7 +630,7 @@ export const DATA = {
           msg: "steps.json · stills",
           caption: "Each step saves a still and a record; no assertions.",
           delta: [{ zone: "evidence", key: "steps", value: "s2-web/steps.json · stills" }],
-          refs: [WEB + ":62-71", WEB + ":1393-1404", A8 + ":7"],
+          refs: [WEB + ":62-71", WEB + ":1430-1441", A8 + ":7"],
           detail: {
             shape: RECORD,
             note: "Its exit says whether every action completed, not whether the scenario passed: the runner judges the stills and text against Expected result.",
@@ -644,7 +644,7 @@ export const DATA = {
           delta: [
             { zone: "evidence", key: "steps", value: "s2-web/steps.json · stills · 1 withheld" },
           ],
-          refs: [WEB + ":637", WEB + ":639"],
+          refs: [WEB + ":660", WEB + ":662"],
           detail: {
             shape:
               'still: null, withheld: "a password field holds a value"\nstill: null, withheld: "a field holds a sign-in value"',
@@ -662,7 +662,7 @@ export const DATA = {
               value: "s2-web/steps.json · stills · 1 withheld · 1 masked",
             },
           ],
-          refs: [WEB + ":1378-1382", A8 + ":23"],
+          refs: [WEB + ":1415-1419", A8 + ":23"],
           detail: {
             shape: 'still: "step-04-b.png", masked: ["QA_B_EMAIL"]',
             note: "Opaque boxes are painted on a copy of the still in a browser context of the driver's own; the Storyboard labels such a still Masked.",
@@ -674,7 +674,7 @@ export const DATA = {
           actor: "drivers",
           caption: "--video records one video-<session>.webm per Session.",
           delta: [{ zone: "evidence", key: "video", value: "video-a.webm, video-b.webm" }],
-          refs: [WEB + ":1176", WEB + ":1440"],
+          refs: [WEB + ":1199", WEB + ":1478"],
           detail: {
             shape:
               "s2-web/video-a.webm, s2-web/video-b.webm\nraw recordings: they stay in working_dir and are never a row's evidence",
@@ -1039,12 +1039,12 @@ export const DATA = {
         "node web.mjs run <sequence.json> --base <address> --out <dir> [--video] [--playwright-dir <dir>]\nexit 0 every action completed · 1 refused, or an action did not complete\nexit 2 usage, no Playwright with Chromium, a bad Playwright dir, Chromium did not start",
       refs: [
         WEB + ":38",
-        WEB + ":1488",
-        WEB + ":1538",
-        WEB + ":1541",
-        WEB + ":1543-1544",
-        WEB + ":1565",
+        WEB + ":1526",
+        WEB + ":1576",
         WEB + ":1579",
+        WEB + ":1581-1582",
+        WEB + ":1603",
+        WEB + ":1617",
       ],
     },
     "drivers:fallback": {
@@ -1074,19 +1074,19 @@ export const DATA = {
       refs: [
         MQ + ":266",
         WEB + ":62-71",
-        WEB + ":1390",
-        WEB + ":632",
-        WEB + ":637",
-        WEB + ":639",
-        WEB + ":653",
-        WEB + ":1362",
-        WEB + ":902",
+        WEB + ":1427",
+        WEB + ":655",
+        WEB + ":660",
+        WEB + ":662",
+        WEB + ":676",
+        WEB + ":1399",
+        WEB + ":925",
       ],
     },
     "evidence:video": {
       title: "Raw recordings",
       shape: "s2-web/video-a.webm, s2-web/video-b.webm   (with --video; never a row's evidence)",
-      refs: [WEB + ":1440", MQ + ":268"],
+      refs: [WEB + ":1478", MQ + ":268"],
     },
     "evidence:built": {
       title: "Storyboard and MP4",
