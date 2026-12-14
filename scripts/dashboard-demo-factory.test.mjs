@@ -524,4 +524,6 @@ test("typical use: a read with no Analytics reader says it is not read, and neve
   const { typical } = typicalOf({ ...typicalFixture, analytics: undefined });
   assert.equal(typical.status, "unread");
   assert.equal("rows" in typical, false);
+  // The warning needs only the caps, so it still shows.
+  assert.equal(typical.warning.share, 1);
 });

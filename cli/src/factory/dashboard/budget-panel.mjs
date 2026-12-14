@@ -87,11 +87,19 @@ function runRowOf(run, titles, list) {
  * The section's per-run caps beside typical use, once for both engines: the caps are the factory
  * config's and the runs are the Analytics reader's 30 days. `unread` says why there are no runs.
  */
-function typicalOf({ analytics, config, dailyTokens }) {
+function typicalOf({ analytics, config, dailyTokens: cap }) {
   const found = analytics?.typical;
   if (!found) {
+    // The warning needs the caps and the Daily cap only, so it shows without the runs.
+    const { warning, dailyTokens } = typicalUseOf({
+      runs: [],
+      limits: config?.budget?.limits,
+      dailyTokens: cap,
+    });
     return {
       status: "unread",
+      warning,
+      dailyTokens,
       reason: !analytics
         ? "the report has not been read"
         : (analytics.error ?? "the report has not been read yet"),
@@ -101,7 +109,7 @@ function typicalOf({ analytics, config, dailyTokens }) {
     status: "ok",
     days: found.days,
     stale: Boolean(analytics.error),
-    ...typicalUseOf({ runs: found.runs, limits: config?.budget?.limits, dailyTokens }),
+    ...typicalUseOf({ runs: found.runs, limits: config?.budget?.limits, dailyTokens: cap }),
   };
 }
 

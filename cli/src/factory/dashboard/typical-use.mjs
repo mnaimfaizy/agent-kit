@@ -18,7 +18,7 @@ const share = (part, whole) => (whole > 0 ? part / whole : null);
 /**
  * @param {{ runs: { stage: string, size?: string | null, tokens: number | "unknown" }[], limits?: object, dailyTokens?: number | null }} input
  *   `runs` are the finished runs of the window; a build's `size` is its plan's Task size (null: unreadable)
- * @returns {{ rows: object[], unsized: number, oneTask: { tokens: number, typical: number | null }, warning: object | null }}
+ * @returns {{ rows: object[], unsized: number, minRuns: number, dailyTokens: number | null, warning: object | null }}
  */
 export function typicalUseOf({ runs, limits, dailyTokens }) {
   const rows = [];
@@ -60,7 +60,8 @@ export function typicalUseOf({ runs, limits, dailyTokens }) {
   return {
     rows,
     unsized,
-    oneTask,
+    minRuns: TYPICAL_MIN_RUNS,
+    dailyTokens: dailyTokens ?? null,
     warning: taskCaps.warn
       ? { tokens: taskCaps.tokens, share: taskCaps.share, typical: oneTask.typical }
       : null,

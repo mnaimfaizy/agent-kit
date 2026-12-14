@@ -127,9 +127,8 @@ test("every var(--x) the Factory page uses is a theme token, or set on the eleme
 });
 
 // Decision 07 set 45 KB before the page existed; the theme alone is 22 KB of it. The page with
-// its script and without its data measured about 49.6 KB, then 52.6 KB with the run ledger and the
-// Price list, and 54.5 KB with the per-run caps beside typical use. 56 KB leaves about 2.8 KB over
-// the largest fixture.
+// its script and without its data is about 54.5 KB with the run ledger, the Price list and the
+// per-run caps beside typical use. 56 KB leaves about 2.8 KB over the largest fixture.
 test("the Factory page stays within its size budget, without its data", () => {
   for (const f of factoryScenarios()) {
     const { html } = renderFactoryScenario(f);
