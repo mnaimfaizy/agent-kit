@@ -15,7 +15,7 @@ A check updates the file only: new models are added, retired ones marked, and th
 
 ## What an estimate says
 
-A run is priced from its [Token split](../../GLOSSARY.md#token-split), the model that answered and how it was paid:
+A run is priced from its [Token split](../../GLOSSARY.md), the model that answered and how it was paid:
 
 | The run                                                     | The ledger says                                          |
 | ----------------------------------------------------------- | -------------------------------------------------------- |
