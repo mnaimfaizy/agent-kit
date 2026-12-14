@@ -210,6 +210,14 @@ describe("file checks (run in CI mode too)", () => {
       assert.match(r.text, /20%/);
     });
 
+    it("passes under --strict for the shipped example config, so a copy of it is not refused", async () => {
+      const dir = makeConsumer(tmp, {
+        files: { ".github/factory/config.json": example("factory-config.json") },
+      });
+      const r = await check("factory-task-caps", { ci: true, strict: true }, dir);
+      assert.equal(r.status, "PASS", r.text);
+    });
+
     it("passes with no Daily cap configured", async () => {
       const dir = makeConsumer(tmp, { files: withDaily(undefined) });
       const r = await check("factory-task-caps", { ci: true }, dir);

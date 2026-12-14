@@ -39,6 +39,7 @@ const PAGE_STYLE = `
 // The client script. `STATE` is the first state; in live mode `/events` pushes each change.
 // Written without template literals, so nothing in it is read as this module's interpolation.
 // The script's lines are indented to read; the page drops the indent and the comment lines, which no line depends on.
+// `renderPage` strips leading indentation and own-line `//` comments, so the script holds no multi-line string or template literal and no string line starting with `//`.
 const SCRIPT = `
 const store = (kind) => { try { return window[kind]; } catch { return null; } };
 const THEMES = ["system", "light", "dark"];
@@ -223,19 +224,19 @@ const costCell = (c) => c == null ? muted("\\u2014")
 const NOTES = { "no-total": "no total: charged at its cap", "no-release": "no release: charged at its cap", "no-agent": "no agent ran", "no-split": "no split" };
 const ledger = (e) => {
   const gap = (n) => Array(n).fill("");
-  const none = muted("\u2014");
+  const none = () => muted("\u2014");
   const finished = e.runs.map((r) => ({ cells: [
     r.note === "no-total" ? pill("attention", "no total") : r.note === "no-release" ? pill("attention", r.status) : pill(r.status === "done" ? "success" : "danger", r.status),
-    r.endedAt ? h("time", { datetime: r.endedAt, title: short(r.endedAt) + " UTC" }, clock(new Date(r.endedAt))) : none,
+    r.endedAt ? h("time", { datetime: r.endedAt, title: short(r.endedAt) + " UTC" }, clock(new Date(r.endedAt))) : none(),
     task(r.issue, r.title), r.stage,
-    r.model ? [r.model, r.note === "unreliable" ? pill("attention", "unreliable", "the kinds do not add up to the total") : null] : (r.note ? (r.note === "no-agent" || r.note === "no-split" ? muted(NOTES[r.note]) : pill("attention", NOTES[r.note])) : none),
-    r.credential ? r.credential.replace("-", " ") : none,
+    r.model ? [r.model, r.note === "unreliable" ? pill("attention", "unreliable", "the kinds do not add up to the total") : null] : (r.note ? (r.note === "no-agent" || r.note === "no-split" ? muted(NOTES[r.note]) : pill("attention", NOTES[r.note])) : none()),
+    r.credential ? r.credential.replace("-", " ") : none(),
     ...KINDS.map((k) => (r.split ? tokens(r.split[k.key]) : "")),
     h("b", null, tokens(r.total)),
     costCell(r.cost),
   ] }));
   const running = e.running.map((r) => ({ cells: [pill("accent", "running"), muted("now"), task(r.issue, r.title), r.stage, muted("no split until it ends"), ...gap(5), h("span", { class: "ak-hatch" }, "held " + tokens(r.held)), muted("no estimate for held tokens")] }));
-  const foot = (label, kinds, n, extra, cost) => ({ severe: extra, cells: [h("b", null, label), ...gap(5), ...(kinds ?? gap(4)), h("b", null, n), cost ?? ""] });
+  const foot = (label, kinds, n, extra, cost, title) => ({ severe: extra, cells: [h("b", { title }, label), ...gap(5), ...(kinds ?? gap(4)), h("b", null, n), cost ?? ""] });
   const x = e.estimate;
   const spentCost = x.priced
     ? [h("b", null, usd(x.usd)), x.unpriced ? muted(" + " + plural(x.unpriced, "run") + " with no figure") : null, x.stale ? [" ", pill("attention", STALE)] : null]
@@ -243,7 +244,7 @@ const ledger = (e) => {
   const rows = [
     ...finished, ...running,
     foot("Spent", KINDS.map((k) => h("b", null, tokens(e.kinds[k.key]))), tokens(e.spent), false, spentCost),
-    ...(e.noSplit ? [foot("No split: charged at cap", null, tokens(e.noSplit))] : []),
+    ...(e.noSplit ? [foot("No split", null, tokens(e.noSplit), false, null, "charged at its total, or at its cap where the total is unknown")] : []),
     foot("Held", null, tokens(e.reserved)),
     foot("Free", null, tokens(e.free) + " of " + tokens(e.cap), e.spent >= e.cap),
   ];
@@ -260,7 +261,7 @@ const typicalPanel = (t) => {
     r.tooFew ? muted("too few runs", "fewer than " + t.minRuns + " finished runs in the window") : tokens(r.typical),
     [r.runs, r.unknown ? muted(" + " + r.unknown + " at cap", "finished with no total: charged at the cap, left out of the median") : null],
     r.typicalShare == null ? none() : percent(r.typical, r.cap), r.capShare == null ? none() : percent(r.cap, daily)] }));
-  return panel("budget-typical", 12, "Per-run caps against typical use", "median of finished runs, last " + t.days + " days" + (t.stale ? " \u00b7 report read failed: figures may be old" : ""), null,
+  return panel("budget-typical", 12, "Per-run caps against typical use", "median of finished runs of tasks closed in the last " + t.days + " days" + (t.stale ? " \u00b7 report read failed: figures may be old" : ""), null,
     w || t.unsized ? body(warn, t.unsized ? h("div", { class: "ak-note" }, plural(t.unsized, "build run") + " with no readable plan are in no size.") : null) : null,
     table(["Stage", { label: "Cap", num: true }, { label: "Typical use", num: true }, { label: "Runs", num: true }, { label: "Typical of cap", num: true }, { label: "Cap of Daily cap", num: true }], rows, { min: 640 }));
 };

@@ -300,10 +300,12 @@ min, scan 30 min, 100 turns, 5000000 tokens):
   --transcript <file>     Write the harness's raw event stream here
                           (default: a new private folder). Never read.
   --error-log <file>      Write the harness's error output here.
-  --usage <file>          Write the run's usage here, as JSON with two keys:
-                          tokens (the model proxy's count) and stopped
-                          (turns, tokens, minutes or null). Nothing the
-                          agent wrote. Absent on a harness the proxy cannot
+  --usage <file>          Write the run's usage here, as JSON: tokens (the model
+                          proxy's count) and stopped (turns, tokens,
+                          minutes or null); with a Token split, also split
+                          (input, cache write, cache read and output
+                          tokens), model and credential (api-key or
+                          subscription). Nothing the agent wrote. Absent on a harness the proxy cannot
                           front.
   --trusted-ref <ref>     The commit the harness's instruction files come
                           from (default: the checked-out one). A Custom

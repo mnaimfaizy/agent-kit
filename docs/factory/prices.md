@@ -25,7 +25,7 @@ A run is priced from its [Token split](../../GLOSSARY.md#token-split), the model
 | No usable split (an older release, an edited one, a QA run) | No figure                                                |
 | A Stage still running                                       | No figure: its held tokens are a worst case, not a price |
 
-The Spent foot row and each Budget tile add up the runs that have a figure. The cache write price is the provider's 5-minute cache write price. Where a model's price depends on the prompt length (Claude Haiku 5.5, OpenAI's long-context rates), the list holds the lower rate, so a long prompt costs more than the estimate says.
+The Spent foot row and each Budget tile add up the runs that have a figure. The cache write price is the provider's 5-minute cache write price. A run's usage line names one model, and the whole split is priced at that model's rates: a run that used more than one model is priced at its first model's rates, and the figure may be off. An OpenAI run's split carries input and output only, so its cached input is priced as input and the estimate runs high. Where a model's price depends on the prompt length (Claude Haiku 5.5, OpenAI's long-context rates), the list holds the lower rate, so a long prompt costs more than the estimate says.
 
 ## Override one entry
 
@@ -39,8 +39,8 @@ That entry's estimate changes and no other does. A model the list does not know 
 
 ## What "prices may be out of date" means
 
-The Price list tile names the date the prices were last checked: the oldest `checked` date of the providers. More than 45 days after it, the tile, the Spent foot row and each Budget tile say "prices may be out of date". It means a monthly check was missed; the figures are still shown, from the prices as last checked. A check dated later than the read counts as fresh.
+The Price list tile names the date the prices were last checked: the oldest `checked` date of the providers. More than 45 days after it, the tile, the Spent foot row and each Budget tile say "prices may be out of date". It means the monthly check was missed (or, until it exists, not yet done by hand); the figures are still shown, from the prices as last checked. A check dated later than the read counts as fresh.
 
 ## Keeping it current
 
-A scheduled agent checks the providers' official pricing and models pages on the 1st of each month and opens a pull request that edits only this file, through `agent-kit pr open`, even when only the dates change. It never merges its own pull request.
+A scheduled agent, planned in [#901](https://github.com/mnaimfaizy/agent-kit/issues/901) and not yet running, will check the providers' official pricing and models pages on the 1st of each month and open a pull request that edits only this file, through `agent-kit pr open`, even when only the dates change. It will never merge its own pull request. Until it exists, the maintainer makes the check by hand.

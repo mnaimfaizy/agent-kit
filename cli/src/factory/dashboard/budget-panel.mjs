@@ -51,10 +51,10 @@ function runRowOf(run, titles, list) {
   const note =
     run.claim === null
       ? "no-release"
-      : run.tokens === "unknown"
-        ? "no-total"
-        : noAgent
-          ? "no-agent"
+      : noAgent
+        ? "no-agent"
+        : run.tokens === "unknown"
+          ? "no-total"
           : run.usage === null
             ? "no-split"
             : run.usage.reliable

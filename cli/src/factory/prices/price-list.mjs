@@ -17,7 +17,7 @@ export const PRICE_LIST = {
       source: "https://developers.openai.com/api/docs/pricing",
       modelsSource: "https://developers.openai.com/api/docs/deprecations",
       kinds: ["input", "cacheRead", "output"],
-      note: "Standard tier, prompts up to 272K input tokens. cacheRead is the cached-input price.",
+      note: "Standard tier, prompts up to 272K input tokens. cacheRead is the cached-input price, but a run's split carries input and output only, so its cached input is priced as input.",
     },
   },
   models: {

@@ -598,7 +598,7 @@ What one Factory Stage run spent, broken down by kind of token (input, cache wri
 _Avoid_: usage breakdown, token mix
 
 **Estimated cost**:
-A money figure worked out from a run's **Token split** and a price list the maintainer keeps; shown for runs paid per token only, and never used to start or stop work, which only the **Daily cap** does.
+A money figure worked out from a run's **Token split** and the **Price list**; shown for runs paid per token only, and never used to start or stop work, which only the **Daily cap** does.
 _Avoid_: cost, spend, bill
 
 **Price list**:

@@ -48,7 +48,7 @@ The design pack's screenshots show all of this. The HTML files can be opened and
    - **Today against the Daily cap,** for each engine:
      - tokens spent, reserved and the cap, and the cap's source;
      - whether a new Claim can start, as an answer for each Stage;
-     - the reservations held.
+     - the reservations held. _(2026-12-14: the run ledger replaced this list, [#898](https://github.com/mnaimfaizy/agent-kit/issues/898).)_
    - **Recent pauses, refusals and escalations:** a feed with when, task, kind, reason and link.
    - **Analytics,** for each engine and over all tasks and each risk tier: merge rate, first pass, lead time (median and p90), escalations, reverts and tokens.
 

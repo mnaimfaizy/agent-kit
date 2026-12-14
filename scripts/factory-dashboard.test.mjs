@@ -911,6 +911,92 @@ test("an unknown total is charged at its cap and a QA run says no agent ran", ()
   assert.deepEqual([qa.total, qa.note, qa.stage], [0, "no-agent", "qa"]);
 });
 
+test("a QA run with an unknown total says no agent ran, not no total", () => {
+  const w = engineOf(
+    model(budgetTracker({ spend: [releaseComment(9, "c9", "qa", "unknown")] })),
+    "workflow",
+  );
+  const qa = w.runs.find((r) => r.issue === 9);
+  assert.deepEqual([qa.total, qa.note, qa.stage], [0, "no-agent", "qa"]);
+});
+
+// A bare DOM, enough to run the page's script: elements keep their children, so the drawn
+// ledger can be read back without a browser.
+const fakeDom = () => {
+  const text = (data) => ({ nodeType: 3, data, textContent: data });
+  const element = (tag) => {
+    const el = {
+      nodeType: 1,
+      tag,
+      children: [],
+      attrs: {},
+      dataset: {},
+      style: {},
+      classList: { add() {}, contains: () => false },
+      setAttribute(k, v) {
+        el.attrs[k] = v;
+      },
+      getAttribute: (k) => el.attrs[k] ?? null,
+      addEventListener() {},
+      append(...kids) {
+        for (const kid of kids) {
+          if (kid.parent) kid.parent.children.splice(kid.parent.children.indexOf(kid), 1);
+          kid.parent = el;
+          el.children.push(kid);
+        }
+      },
+      replaceChildren(...kids) {
+        el.children = [];
+        el.append(...kids);
+      },
+      get textContent() {
+        return el.children.map((c) => c.textContent).join("");
+      },
+    };
+    return el;
+  };
+  const byId = { header: element("header"), root: element("main") };
+  const document = {
+    documentElement: element("html"),
+    body: Object.assign(element("body"), { dataset: { mode: "once" } }),
+    createElement: element,
+    createTextNode: text,
+    getElementById: (id) => byId[id],
+  };
+  return { document, byId };
+};
+const walk = (el, visit) => {
+  visit(el);
+  for (const kid of el.children ?? []) walk(kid, visit);
+};
+
+test("the ledger shows the dash in every cell that has no value, not only the last row's", () => {
+  const html = renderPage({
+    state: { model: model(budgetTracker({ spend: ledgerSpend() })), stale: false, error: null },
+    mode: "once",
+  });
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+  const state = /<script type="application\/json" id="state">([\s\S]*?)<\/script>/.exec(html)[1];
+  const { document, byId } = fakeDom();
+  byId.state = { textContent: state, children: [] };
+  new Function("document", "window", script)(document, {});
+  const credentialCells = [];
+  walk(byId.root, (el) => {
+    if (el.tag !== "tr") return;
+    const cells = el.children.filter((c) => c.tag === "td");
+    // Paid by is the sixth column of a finished run's row, whose first cell is its status.
+    if (cells.length === 12 && /^(done|no total)/.test(cells[0].textContent)) {
+      credentialCells.push(cells[5].textContent);
+    }
+  });
+  assert.ok(credentialCells.filter((t) => t === "\u2014").length >= 2, "two runs take the dash");
+  assert.equal(
+    credentialCells.filter((t) => t === "").length,
+    0,
+    "no cell is left empty where a dash belongs",
+  );
+});
+
 test("a run that left no release comment is charged at its cap, and says so", () => {
   const w = engineOf(model(budgetTracker({ spend: ledgerSpend() })), "workflow");
   // Task 5's build Claim was released today with no release comment.
@@ -965,7 +1051,7 @@ test("the page draws the ledger in place of the reservations table", () => {
     "no total: charged at its cap",
     "no agent ran",
     "unreliable",
-    "No split: charged at cap",
+    "No split",
     "no split until it ends",
   ]) {
     assert.ok(html.includes(text), text);
