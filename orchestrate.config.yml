@@ -80,7 +80,30 @@ models:
 
 harness: claude-code-desktop
 
-# executors is left out: every Delegation runs on the pinned harness.
+# Both verified harnesses: Claude Code Desktop first, Antigravity (flash) as fallback.
+# `review` is left unset so code review stays in-brief on the builder's harness.
+executors:
+  analysis:
+    spread: first
+    entries:
+      - harness: claude-code-desktop
+        model: claude-sonnet-5-5
+      - harness: antigravity
+        model: flash
+  build:
+    spread: first
+    entries:
+      - harness: claude-code-desktop
+        model: claude-sonnet-5-5
+      - harness: antigravity
+        model: flash
+  qa:
+    spread: first
+    entries:
+      - harness: claude-code-desktop
+        model: claude-sonnet-5-5
+      - harness: antigravity
+        model: flash
 
 limits:
   building: 3
