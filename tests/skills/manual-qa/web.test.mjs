@@ -1450,10 +1450,9 @@ test(
 // A popup stops the run at the action that opened it, not the next one.
 
 /**
- * A fake Playwright whose click returns at once, as the real one does, and whose
- * popup is only seen later: `windowOpen` and `page` are delivered after a macrotask,
- * the way Chromium reports a window a form submission opens in a later task.
- * @param {"windowOpen" | "page"} signal how the popup is announced
+ * Deliver the popup during the opener's round trip or, to exercise the backstop,
+ * during masking after the post-action popup check.
+ * @param {"windowOpen" | "page" | "mask"} signal when and how the popup is announced
  */
 function popupAfterClickModule(signal) {
   const log = { clicks: 0, stills: 0 };
@@ -1463,6 +1462,13 @@ function popupAfterClickModule(signal) {
         newContext: async () => {
           const pageListeners = [];
           const cdpListeners = {};
+          const announce = () => {
+            if (signal === "page") {
+              for (const handler of pageListeners) handler({ close: async () => {} });
+            } else {
+              for (const handler of cdpListeners["Page.windowOpen"] ?? []) handler({});
+            }
+          };
           const page = {
             url: () => "http://127.0.0.1:3000/",
             on: () => {},
@@ -1470,16 +1476,25 @@ function popupAfterClickModule(signal) {
             getByRole: () => ({
               click: async () => {
                 log.clicks += 1;
-                if (log.clicks === 1)
-                  setTimeout(() => {
-                    if (signal === "page")
-                      for (const h of pageListeners) h({ close: async () => {} });
-                    else for (const h of cdpListeners["Page.windowOpen"] ?? []) h({});
-                  }, 0);
+                if (log.clicks === 1 && signal !== "mask") setTimeout(announce, 0);
               },
             }),
-            evaluate: async () => new Promise((resolve) => setTimeout(resolve, 5)),
-            frames: () => [],
+            evaluate: async () => {
+              if (signal !== "mask") await new Promise((resolve) => setTimeout(resolve, 5));
+            },
+            frames: () =>
+              signal === "mask"
+                ? [
+                    {
+                      $$eval: async (selector) => {
+                        if (log.clicks === 1 && selector === "input:not([type=password]), textarea")
+                          announce();
+                        return [];
+                      },
+                      evaluate: async () => "",
+                    },
+                  ]
+                : [],
             screenshot: async () => {
               log.stills += 1;
               return Buffer.from("png");
@@ -1509,8 +1524,12 @@ function popupAfterClickModule(signal) {
   return { module, log };
 }
 
-for (const signal of ["windowOpen", "page"]) {
-  test(`a popup that is announced after click() returns is named by the click, with no later step (${signal}) (#940)`, async () => {
+for (const [signal, timing] of [
+  ["windowOpen", "during the opener round trip (windowOpen)"],
+  ["page", "during the opener round trip (page)"],
+  ["mask", "after the post-action check"],
+]) {
+  test(`a popup announced ${timing} is named by the click, with no later step (#940)`, async () => {
     const out = mkdtempSync(join(tmpdir(), "web-popup-order-"));
     try {
       const fake = popupAfterClickModule(signal);
@@ -1519,14 +1538,21 @@ for (const signal of ["windowOpen", "page"]) {
           actions: [
             { session: "A", goto: "/form" },
             { session: "A", click: { role: "button", name: "Open" } },
-            { session: "A", step: "Never reached" },
-            { session: "A", click: { role: "button", name: "Again" } },
+            { session: "B", step: "Never reached" },
+            { session: "B", click: { role: "button", name: "Again" } },
+            // A sign-in value in the sequence makes masking run after the popup check.
+            {
+              session: "B",
+              fill: { label: "Email" },
+              value: "{{env:QA_A_EMAIL}}",
+            },
           ],
         },
         { base: "http://127.0.0.1:3000", env: ENV, out, video: false, playwright: fake.module },
       );
       assert.equal(result.completed, false);
       assert.equal(result.error.action, 2);
+      assert.equal(result.error.session, "A");
       assert.equal(result.error.verb, "click");
       assert.match(result.error.why, /during or after action 2\b/);
       assert.equal(result.actions, 1, "the click did not complete");
