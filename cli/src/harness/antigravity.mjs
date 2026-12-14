@@ -1,38 +1,10 @@
-// The Antigravity CLI Harness adapter (ADR 0027): one function that takes a
-// Stage request and returns a launch plan, as plain data. The Launcher does
-// everything with the plan; this module starts nothing and imports nothing.
-//
-// The CLI (`agy`): one pinned version, in `/opt/agent-kit` of the kit's Harness
-// image (ADR 0029, docker/harness-images/), which is pinned by digest. The
-// updater is off in the image and in the run's environment. Nothing is
-// installed at run time.
-//
-// The launch: headless, the brief on stdin (with no `-p`, which takes the
-// prompt on the command line), every tool call approved, since the Launcher's
-// sandbox reaches the Guards. Everything the CLI reads and writes of its own is
-// under `--gemini_dir`, in a folder of the Launcher's that it empties first, so
-// nothing in the sandbox's home is read. There the Launcher writes the
-// settings (`modelProvider: "gemini"`, which makes the CLI use the key in
-// `GEMINI_API_KEY` with no sign-in) and one agent of its own, which the run is
-// made as. No setting of the pinned version turns its web search off, and a
-// permission rule naming it is dropped, so that agent lists the local tools it
-// has and no other: no web search and no subagent, which could have its own.
-//
-// `agy` loads `.agents/`, `.agent/`, `_agents/` and `_agent/` (hooks, MCP
-// servers, plugins, skills, agents) from the working directory with no trust
-// asked, so the Launcher removes each from the copy, and `.gemini/` with them.
-// `AGENTS.md` and `GEMINI.md` are instruction files it loads by itself.
-//
-// The model API's base URL is the model proxy, over plain HTTP, which the
-// pinned version accepts; the live suite names that cause if a bump does not.
-//
-// The agent holds only the run's caller key as its `GEMINI_API_KEY`. It has no
-// turn limit: the wall clock and the proxy's token cap bound the run. A CLI
-// that asks for a sign-in was not given a credential it reads.
-//
-// The only credential is a Gemini API key. A Google sign-in is not accepted:
-// the CLI's signed-in calls include one to a fixed Google host that no setting
-// points at the model proxy (#578).
+// Antigravity CLI (`agy`): one pinned version in the kit image; nothing is
+// installed at run time. Headless, brief on stdin (no `-p`). `--gemini_dir` is
+// emptied first so the sandbox home is unread, and `modelProvider: "gemini"`
+// uses `GEMINI_API_KEY` with no sign-in. No setting turns web search off, so
+// the agent lists local tools only. `agy` loads `.agents/`, `.agent/`,
+// `_agents/` and `_agent/` with no trust prompt, so the Launcher removes them.
+// A Google sign-in is refused: those calls hit a fixed host the proxy cannot front.
 
 /** The Antigravity CLI version every sandbox runs, pinned. */
 const VERSION = "1.5.20";
@@ -47,11 +19,8 @@ const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-antigravity";
 const IMAGE_DIGEST = "sha256:db9e91a505fb28977a0d1a13af747060eba9facdf16385c0461a5a08726c06be"; // inputs-7f6aaef296738b4eb2ed3d0e2588a7b3
 
 /**
- * What a Consumer needs to know about Antigravity CLI, which
- * `cli/harnesses.json` publishes per tag (ADR 0030): the kit secret it accepts,
- * with where to get it; the values its `--effort` takes (each model offers some
- * of them, and the CLI refuses one its model does not); and the model a Stage
- * gets when none is named, which is the pinned version's own default.
+ * Effort values are what `--effort` takes on the pinned CLI (a model may
+ * refuse one). `defaultModel` is that pin's own default.
  */
 export const FACTS = Object.freeze({
   displayName: "Antigravity CLI",

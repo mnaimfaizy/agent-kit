@@ -1,36 +1,7 @@
-// The opencode Harness adapter (ADR 0027): one function that takes a Stage
-// request and returns a launch plan, as plain data. The Launcher does
-// everything with the plan; this module starts nothing and imports nothing.
-//
-// The CLI: opencode 2.x (`@opencode/cli`), one pinned version, in
-// `/opt/agent-kit` of the kit's Harness image (ADR 0029,
-// docker/harness-images/), which is pinned by digest. The updater is off in
-// the system config the image holds, in the run's own and by
-// `OPENCODE_DISABLE_AUTOUPDATE`. Nothing is installed at run time. opencode
-// 1.x (`opencode-ai`) is another harness, which the kit does not run.
-//
-// The provider is the Stage's model's: opencode names a model
-// `provider/model`, and each provider here has a model proxy profile
-// (ADR 0023). The accepted credential is that provider's API key.
-//
-// The launch: `opencode run`, the brief on stdin, always `--standalone`
-// (without it, 2.x attaches to a shared per-user server that read its
-// environment when it started), with every permission approved (`--auto`),
-// since the Launcher's sandbox reaches the Guards. opencode reads the
-// Launcher's config (`OPENCODE_CONFIG`) and a global config folder of the
-// Launcher's own; project config is off, and the Launcher removes it from the
-// copy too. The config names the model, one provider whose base URL is the
-// model proxy over HTTP (`transport: "http"`, since opencode would otherwise
-// open a WebSocket to OpenAI), and denies every other provider. Web search,
-// web fetch and the image and video tools, sharing, the update check, the
-// model catalogue's fetch, automations, snapshots, formatters, language
-// servers and the title agent (a model call of its own) are off. The pins are
-// written twice: as the image's system config, which opencode loads last, so
-// nothing outranks it, and in the run's config.
-//
-// The agent holds only the run's caller key as its provider's key. opencode's
-// step limit ends a run as if it had finished, so it is left unset: the wall
-// clock and the proxy's token cap bound the run.
+// `--standalone`: without it, 2.x attaches to a shared per-user server that
+// read its environment when it started. System config loads last, so nothing
+// outranks the image pins. `transport: "http"` keeps the OpenAI provider off
+// a WebSocket. The step limit ends a run as if it had finished, so it is unset.
 
 /** The opencode version every sandbox runs, pinned. */
 const VERSION = "2.4.3";
@@ -87,11 +58,8 @@ export const PROVIDERS = Object.freeze({
 export const DEFAULT_MODEL = "anthropic/claude-opus-5-5";
 
 /**
- * What a Consumer needs to know about opencode, which `cli/harnesses.json`
- * publishes per tag (ADR 0030): the kit secrets it accepts, one per provider,
- * with where to get each; no effort values, since opencode has no effort
- * setting (a model's variant, `provider/model#variant`, is part of the model);
- * and the model a Stage gets when none is named.
+ * opencode has no effort setting (a model's variant, `provider/model#variant`,
+ * is part of the model). `defaultModel` is the model when none is named.
  */
 export const FACTS = Object.freeze({
   displayName: "opencode",

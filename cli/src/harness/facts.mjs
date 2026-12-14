@@ -98,10 +98,6 @@ const either = (words) =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words.join("");
 
 /**
- * The effort a Stage runs with on `harness` (ADR 0027). Its own setting must
- * be one the harness accepts; one `inherited` from `AGENT_KIT_EFFORT` that is
- * not is dropped, so one global does not break a mixed setup. The refused
- * value is never repeated.
  * @param {Pick<Harness, "displayName" | "effortValues" | "noEffort">} harness
  * @param {{ effort?: string, inherited?: boolean }} setting
  * @returns {{ effort: string, log?: string } | { refused: string }}
@@ -118,10 +114,6 @@ export function effortFor(harness, { effort = "", inherited = false }) {
 }
 
 /**
- * Whether `stage` may run on `harness` at its pair's Support Level (ADR 0028),
- * and what the run summary says about it. A security Stage below `tried` runs
- * only as a Proving run; any other Stage runs at `documented` with a warning;
- * a pair with no level is refused.
  * @param {Pick<Harness, "displayName" | "supportLevels"> & { custom?: boolean }} harness
  *   `custom` marks a Custom harness, whose levels are its file's attestation.
  * @param {{ stage: string, provingRun?: boolean }} run

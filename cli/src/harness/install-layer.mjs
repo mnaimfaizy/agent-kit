@@ -1,13 +1,9 @@
-// The Launcher's side of a launch plan's install layer (ADR 0027, ADR 0029):
-// the Harness image, by digest only, and the Dockerfile that puts the
-// harness on another image, by copying `/opt/agent-kit` from it. Both Deep
-// scan drivers build that with Docker: the Docker driver as its runtime's
-// image, the Docker Sandboxes driver as the template it loads into sbx
-// (#375). Nothing is installed from a registry at run time, except a Custom
-// harness (ADR 0029), which has no Harness image: its npm package is installed
-// at its exact version, by the Docker driver as the image is built, and on
-// Docker Sandboxes inside the empty sandbox, where the host's Docker neither
-// installs nor runs it.
+// The Harness image is by digest only. The Dockerfile copies `/opt/agent-kit`
+// onto another image. Deep scan's Docker driver builds that as its runtime
+// image; Docker Sandboxes loads it as a template. Nothing is installed from a
+// registry at run time, except a Custom harness, which has no Harness image:
+// its npm package is installed at its exact version as the image is built, or
+// inside the empty sandbox, where the host's Docker neither installs nor runs it.
 
 /** An image reference that ends in a sha256 digest, with nothing else on the line. */
 const BY_DIGEST = /^[^\s@]+@sha256:[0-9a-f]{64}$/;
@@ -82,8 +78,8 @@ const NPM_CHECK =
   "RUN command -v npm >/dev/null 2>&1 || { echo 'agent-kit: a Custom harness is installed with npm, which this image lacks: name an image with Node and npm, or none.' >&2; exit 1; }";
 
 /**
- * The Dockerfile for a Custom harness (ADR 0029: it has no Harness image): its
- * npm package at the exact version, on `base`, or on the kit's own base.
+ * A Custom harness has no Harness image: its npm package at the exact version,
+ * on `base`, or on the kit's own base.
  */
 function npmDockerfile(base, { npm }) {
   return [

@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "path": "cli/src/harness/claude-code.mjs",
+      "fingerprint": "78d5aef7fc5f6532",
+      "reason": "Explainer pages pin lines 5, 9, 11, 13, 14 and 17 of this header, so it cannot shrink to 8 lines without moving those citations. The text is the settings-precedence and subscription-path constraint.",
+      "by": "naimfaizy-bot",
+      "at": "2026-12-14"
+    }
+  ]
+}

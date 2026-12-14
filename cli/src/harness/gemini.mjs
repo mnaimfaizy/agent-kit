@@ -1,32 +1,11 @@
-// The Gemini CLI Harness adapter (ADR 0027): one function that takes a Stage
-// request and returns a launch plan, as plain data. The Launcher does
-// everything with the plan; this module starts nothing and imports nothing.
-//
-// The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image
-// (ADR 0029, docker/harness-images/), which is pinned by digest, beside the
-// Node it runs on. The updater is off in the system settings the image holds
-// and in the run's own. Nothing is installed at run time.
-//
-// The launch: headless, the brief on stdin, every tool approved (`yolo`),
-// since the Launcher's sandbox reaches the Guards. Gemini CLI approves tools
-// only in a trusted folder, and a trusted folder loads the checkout's
-// `.gemini/` (settings, `.env`, MCP servers, hooks, commands, skills), so the
-// Launcher removes it from the copy, with `.agents/skills` and `.env`. The
-// pins (the web tools excluded, hooks, subagents, usage statistics and the
-// update check off, API-key sign-in) are written twice: as the image's system
-// settings, which Gemini CLI reads only when root owns the file and which
-// outrank a project's, so a checkout cannot disable a hook or turn a web tool
-// back on; and as the run's user settings, under a `GEMINI_CLI_HOME` of the
-// Launcher's own. MCP servers are limited to a name no server has, and no
-// extension is loaded. `GEMINI.md` files are instruction files Gemini CLI
-// loads by itself, which no setting turns off in a trusted folder.
-//
-// The model API's base URL is the model proxy, over plain HTTP: Gemini CLI
-// documents HTTPS for any host but loopback and does not enforce it at the
-// pinned version (ADR 0023). The live suite names that cause if a bump does.
-//
-// The agent holds only the run's caller key as its `GEMINI_API_KEY`. Its turn
-// limit is `model.maxSessionTurns`, and a hit one is said on its error output.
+// Gemini CLI approves tools only in a trusted folder, which would load the
+// checkout's `.gemini/`, so the Launcher removes it. Pins are written twice:
+// as system settings, read only when root owns the file, which outrank a
+// project's, and as the run's settings under the Launcher's `GEMINI_CLI_HOME`.
+// The model proxy is plain HTTP: the CLI documents HTTPS except for loopback
+// and does not enforce that at this pin. The live suite names that cause if a
+// bump enforces HTTPS. `GEMINI.md` loads in a trusted folder and no setting
+// turns that off.
 
 /** The Gemini CLI version every sandbox runs, pinned. */
 const VERSION = "0.71.1";
@@ -41,11 +20,8 @@ const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-gemini";
 const IMAGE_DIGEST = "sha256:7fb81b5c43de8b620508936a2e77de209aa590c888a5bd0fd4c4a7133e674945"; // inputs-d7c637b35a9dafe844c8fb3316b5589d
 
 /**
- * What a Consumer needs to know about Gemini CLI, which `cli/harnesses.json`
- * publishes per tag (ADR 0030): the kit secret it accepts, with where to get
- * it; no effort values, since the pinned version has no effort setting; and
- * the model a Stage gets when none is named, which is the pinned version's own
- * default (`auto` picks a model for each task).
+ * The pinned CLI has no effort setting. `defaultModel` is that pin's own
+ * `auto`, which picks a model per task.
  */
 export const FACTS = Object.freeze({
   displayName: "Gemini CLI",
