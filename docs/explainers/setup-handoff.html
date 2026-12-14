@@ -1712,7 +1712,7 @@ verify    setup_commands then verify_commands on the branch, no write credential
 draft-pr  open the draft pull request (Closes #123)</pre>
 <p>Their rules are in the plan-implement-review runbook, not on this page.</p>
 <p class="note">State: <code>GitHub &amp; the trusted jobs publish · verify · draft PR: done: draft PR open</code></p>
-<p class="refs">Refs: <code>.github/workflows/agent-implement-reusable.yml:3-9</code>, <code>.github/workflows/agent-implement-reusable.yml:927-952</code>, <code>.github/workflows/agent-implement-reusable.yml:1063-1072</code>, <code>.github/workflows/agent-implement-reusable.yml:1208-1217</code>, <code>.github/agent-runtime/implement-publish.mjs:1-24</code></p></div>
+<p class="refs">Refs: <code>.github/workflows/agent-implement-reusable.yml:3-9</code>, <code>.github/workflows/agent-implement-reusable.yml:927-952</code>, <code>.github/workflows/agent-implement-reusable.yml:1063-1072</code>, <code>.github/workflows/agent-implement-reusable.yml:1208-1217</code>, <code>.github/agent-runtime/implement-publish.mjs:1-5</code></p></div>
 </li>
 </ol>
 <p class="log-end"><strong>End state:</strong> Only a checked result and a bundle left the sandbox; jobs where no agent ran pushed, verified and opened the draft pull request. Launcher outputs <code>implement.json + branch.bundle</code>; GitHub &amp; the trusted jobs publish · verify · draft PR <code>done: draft PR open</code>.</p>
@@ -2324,7 +2324,7 @@ builds the brief, runs the Launcher, uploads an artifact</pre>Refs: <code>.githu
 <dd><strong>Publish, verify, draft PR</strong> <span class="muted">(publish · verify · draft PR)</span><pre>publish   validates the result and the bundle as data, then pushes the branch
 verify    runs setup_commands and verify_commands on the branch, no write credential
 draft-pr  opens the draft pull request
-no agent runs in any of these jobs</pre>Refs: <code>.github/workflows/agent-implement-reusable.yml:3-9</code>, <code>.github/workflows/agent-implement-reusable.yml:927-952</code>, <code>.github/workflows/agent-implement-reusable.yml:1063-1072</code>, <code>.github/workflows/agent-implement-reusable.yml:1208-1217</code>, <code>.github/agent-runtime/implement-publish.mjs:1-24</code></dd>
+no agent runs in any of these jobs</pre>Refs: <code>.github/workflows/agent-implement-reusable.yml:3-9</code>, <code>.github/workflows/agent-implement-reusable.yml:927-952</code>, <code>.github/workflows/agent-implement-reusable.yml:1063-1072</code>, <code>.github/workflows/agent-implement-reusable.yml:1208-1217</code>, <code>.github/agent-runtime/implement-publish.mjs:1-5</code></dd>
 <dt>Launcher <span class="muted">(on the launch job's runner)</span></dt>
 <dd>Refs: <code>cli/src/stage.mjs:723-731</code>, <code>cli/src/stage/implement/sandbox.mjs:188-214</code>, <code>.github/workflows/agent-implement-reusable.yml:832-913</code></dd>
 <dd><strong>What the launch job hands the Launcher</strong> <span class="muted">(inputs)</span><pre>--brief implement-brief.md        the issue text inside &lt;untrusted_issue_context&gt;
@@ -3547,7 +3547,7 @@ The setup container is removed with every process in it; environment variables s
       ".github/workflows/agent-implement-reusable.yml:927-952",
       ".github/workflows/agent-implement-reusable.yml:1063-1072",
       ".github/workflows/agent-implement-reusable.yml:1208-1217",
-      ".github/agent-runtime/implement-publish.mjs:1-24"
+      ".github/agent-runtime/implement-publish.mjs:1-5"
      ],
      "detail": {
       "shape": "publish   trusted script, no agent: validate the result and the bundle as data, push\nverify    setup_commands then verify_commands on the branch, no write credential\ndraft-pr  open the draft pull request (Closes #123)",
@@ -3630,7 +3630,7 @@ The setup container is removed with every process in it; environment variables s
     ".github/workflows/agent-implement-reusable.yml:927-952",
     ".github/workflows/agent-implement-reusable.yml:1063-1072",
     ".github/workflows/agent-implement-reusable.yml:1208-1217",
-    ".github/agent-runtime/implement-publish.mjs:1-24"
+    ".github/agent-runtime/implement-publish.mjs:1-5"
    ]
   },
   "launcher:inputs": {
@@ -4059,10 +4059,10 @@ The setup container is removed with every process in it; environment variables s
       {
  "note": "Expected content at each cited line; verified against the tree at main 5693d654 on 2026-12-09.",
  "anchors": {
-  ".github/agent-runtime/implement-publish.mjs:1-24": {
+  ".github/agent-runtime/implement-publish.mjs:1-5": {
    "file": ".github/agent-runtime/implement-publish.mjs",
-   "start": "// The trusted publish of the implement Stage on the Launcher (ADR 0026), run",
-   "end": "// their text reaches a shell or the log."
+   "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
+   "end": "// See ADR 0026."
   },
   ".github/workflows/agent-implement-reusable.yml:1063-1072": {
    "file": ".github/workflows/agent-implement-reusable.yml",

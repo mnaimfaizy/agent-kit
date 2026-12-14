@@ -5,23 +5,18 @@
       "file": ".github/agent-review-response/review-response.mjs",
       "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
     },
-    ".github/agent-runtime/implement-publish.mjs:1-24": {
+    ".github/agent-runtime/implement-publish.mjs:1-5": {
       "file": ".github/agent-runtime/implement-publish.mjs",
-      "start": "// The trusted publish of the implement Stage on the Launcher (ADR 0026), run",
-      "end": "// their text reaches a shell or the log."
+      "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
+      "end": "// See ADR 0026."
     },
-    ".github/agent-runtime/implement-publish.mjs:4-11": {
-      "file": ".github/agent-runtime/implement-publish.mjs",
-      "start": "// push validates the Stage result and the git bundle, then pushes the",
-      "end": "// to the protected paths. Anything else pushes nothing."
-    },
-    ".github/agent-runtime/implement-publish.mjs:44": {
+    ".github/agent-runtime/implement-publish.mjs:25": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;"
     },
-    ".github/agent-runtime/implement-publish.mjs:49-56": {
+    ".github/agent-runtime/implement-publish.mjs:30-38": {
       "file": ".github/agent-runtime/implement-publish.mjs",
-      "start": "/** Refused beside ADR 0005's protected and workflow paths. */",
+      "start": "/** Refused along with the protected paths and workflow files. */",
       "end": "const HARNESS_NAMES = new Set("
     },
     ".github/workflows/agent-implement-reusable.yml:1024-1045": {
