@@ -17,6 +17,7 @@ and a step's own script run under bash.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -133,7 +134,7 @@ def test_the_target_job_holds_reads_only_and_hands_over_the_plans_paths() -> Non
         assert checkout["with"]["persist-credentials"] is False
         script = " ".join(s.get("run", "") for s in target["steps"])
         assert "sweep.mjs review-target" in script and "sweep.mjs build-plan" in script
-        assert "agent-kit stage" not in script and "claude" not in script
+        assert re.search(r"(?<![-\w])stage review", script) is None and "claude" not in script
 
 
 def test_a_pull_request_on_a_protected_path_is_refused_before_the_reusable_and_said_for_the_claim() -> None:

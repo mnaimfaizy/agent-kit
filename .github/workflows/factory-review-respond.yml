@@ -192,7 +192,7 @@ jobs:
     with:
       kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
       factory: true
-      # The round's turn and token limits, from the trusted `target` job; the Launcher enforces them. `minutes` is the Claim's expiry only.
+      # The round's turn and token limits, from the trusted `target` job; the Launcher enforces them.
       factory_flags: ${{ needs.target.outputs.limit_flags }}
       factory_findings: ${{ needs.target.outputs.findings }}
       allowed_paths: ${{ needs.target.outputs.allowed_paths }}
