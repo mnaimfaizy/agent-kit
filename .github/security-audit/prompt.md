@@ -14,7 +14,7 @@ Constraints:
   - `unsure`: you cannot tell. Never guess `yes` or `no`: `unsure` holds the pull request for a maintainer.
 - Do not print finding bodies to logs.
 - Write the full report to the provided report path only.
-- For `pr` mode, public output (the status comment and the job log) carries no finding text, count or severity; only a bare result.
+- Public output (job logs in either mode, and the status comment in `pr` mode) carries no finding text, count or severity; in `pr` mode only a bare result.
 - This run is headless: ending your turn ends the run, and anything unfinished is lost. Finish the whole audit in this one turn, with no background agents, and write the report before you stop.
 
 Inputs provided by the caller:
