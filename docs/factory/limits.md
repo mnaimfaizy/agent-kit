@@ -36,7 +36,7 @@ How each Caller gets the flags:
 
 ### The commands' flags, outputs and exit codes
 
-`stage-limits --stage <s> --harness <h> [--issue <n>]` (QA takes no `--harness`; a build needs `--issue <n>`, to read its Task size) appends these to the step's output file, and prints one line:
+`stage-limits --stage <s> --harness <h> [--issue <n>]` (QA takes no `--harness`; a build needs `--issue <n>`, to read its Task size) appends these to the step's output file, and prints a line with the limits (and one more when a Task size was raised):
 
 | Output    | Holds                                                          |
 | --------- | -------------------------------------------------------------- |
@@ -52,9 +52,9 @@ Its exit codes: **0** the limits are read; **1** refused (a harness the proxy ca
 
 - `--exit-code <n>` (every Stage but QA): the Launcher step's code, a whole number.
 - `--launcher-code <n|none>`: the Launcher's own code, for the reason. Absent, the reason is not told; `none`, the Launcher gave no code.
-- `--usage <file>`: the usage file below. A missing or malformed file is `tokens=unknown`.
+- `--usage <file>`: the [usage file](#the-claims-release-comment) the Launcher wrote. A missing or malformed file is `tokens=unknown`.
 - `--outcome <o>` (QA only, in place of `--exit-code`): the check's outcome. QA writes `tokens=0`.
-- `--refused <refusal>`: a refusal of the closed list, for a Stage refused before its Launcher started. It makes the outcome `failed` with `tokens=0`; any other value is dropped.
+- `--refused <refusal>`: a refusal of the closed list, for a Stage refused before its Launcher started. It makes the outcome `failed` with `tokens=0`; any other value is dropped, and QA ignores it.
 - `--run-id orc-<nonce>`: the Orchestrate engine's run id, used for the run link only where the runner gives none.
 
 Its exit codes: **0** the comment is posted, or this Claim's release is already on the issue; **1** it could not be written; **2** usage (a missing or invalid flag, or a comment that cannot be rendered).
