@@ -11,8 +11,8 @@
 //   place in the file (`$.findings[2].commit`) and exits 1. Exit 2 is a usage
 //   error or an unreadable file.
 
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -180,5 +180,14 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]))
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+// Compare real paths so running through a symlinked skill directory still starts main.
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1]))
   process.exitCode = main(process.argv.slice(2));

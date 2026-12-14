@@ -7,11 +7,9 @@
 //   (`$.questions[0].options`) and exit 1. Exit 2 is a usage error or an
 //   unreadable file.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { isEntryPoint } from "./entry-point.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -243,4 +241,14 @@ function main(argv) {
   return 0;
 }
 
-if (isEntryPoint(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+// Compare real paths so running through a symlinked skill directory still starts main.
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1]))
+  process.exitCode = main(process.argv.slice(2));

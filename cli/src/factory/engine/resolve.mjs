@@ -7,13 +7,15 @@
 import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { IN_DIR, SKILL_FILES, TASK_FILE } from "../../stage/resolve-conflicts.mjs";
+import { IN_DIR, SKILL_FILES, TASK_FILE, VERIFY_FILE } from "../../stage/resolve-conflicts.mjs";
 import { limitFlagsOf } from "../build/factory.mjs";
 import { credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
+import { CONFIG_PATH } from "../init/blueprint.mjs";
 import { checkResolveEntry } from "../outbox/check.mjs";
 import { STAGE_WIRED_HARNESSES, stageHarness } from "../run/secrets.mjs";
 import { SNAPSHOT_FILE, buildResolveSnapshot } from "../snapshot/write.mjs";
 import { renderResolveFailure } from "../sweep/resolve-notes.mjs";
+import { resolveConfig } from "./resolve-config.mjs";
 
 /** The skill on the default branch: a Kit-owned path, where `init --factory` puts it. */
 const SKILL_DIR = ".agents/skills/resolve-merge-conflicts";
@@ -185,6 +187,24 @@ export function createResolveStage({ commands, step, release, onHead }) {
       }
       const trustedRef = ctx.trustedCommit();
       if (!trustedRef) throw new Error("the default branch's commit is not known");
+      const configText = ctx.tracker.readFile(CONFIG_PATH, trustedRef);
+      let config;
+      try {
+        config = configText === null ? {} : JSON.parse(configText);
+      } catch {
+        throw new Error(`${CONFIG_PATH} is not JSON`);
+      }
+      const { settings: checks, error } = resolveConfig(config);
+      if (error) throw new Error(`${CONFIG_PATH}: ${error}`);
+      const testCommand = checks.test_command?.trim();
+      const setupCommands = checks.setup_commands?.replaceAll("\r\n", "\n");
+      const setupPath = setupCommands?.trim() ? path("setup-commands.sh") : undefined;
+      if (setupPath) {
+        ctx.writeFile(
+          setupPath,
+          `export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false\n${setupCommands}\n`,
+        );
+      }
       const inDir = path("in");
       const prepared = step(
         commands.resolvePrepare,
@@ -193,6 +213,7 @@ export function createResolveStage({ commands, step, release, onHead }) {
           ...issueArgs,
           ...["--pr", pr, "--base", base, "--base-ref", baseRef, "--branch", branch],
           ...["--paths", pathsFile, "--skill-dir", skillDir, "--out", inDir],
+          ...(testCommand ? ["--test-command", testCommand] : []),
         ],
         {},
         {
@@ -234,9 +255,17 @@ export function createResolveStage({ commands, step, release, onHead }) {
           model: settings.model,
           effort: settings.effort,
           briefPath,
-          inputPaths: [...SKILL_FILES, TASK_FILE, SNAPSHOT_FILE].map((name) =>
-            join(inDir, "inputs", name),
-          ),
+          inputPaths: [
+            ...SKILL_FILES,
+            TASK_FILE,
+            SNAPSHOT_FILE,
+            ...(testCommand ? [VERIFY_FILE] : []),
+          ].map((name) => join(inDir, "inputs", name)),
+          ...(setupPath && {
+            setupPath,
+            setupRegistries: checks.setup_registries,
+            setupPaths: checks.setup_paths,
+          }),
           resultPath,
           bundlePath,
           transcriptPath: path("resolve-session.log"),

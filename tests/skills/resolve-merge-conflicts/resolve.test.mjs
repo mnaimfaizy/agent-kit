@@ -7,11 +7,21 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { makeRepo } from "./repo.mjs";
+import { makeRepo, SKILL } from "./repo.mjs";
 
 /** Write a JSON input file beside the repository and return its path. */
 const input = (repo, name, value) => {
@@ -516,4 +526,16 @@ test("a start that fails part-way leaves no worktree behind", (t) => {
   assert.match(run.stderr, /submodule/);
   assert.equal(existsSync(join(repo.work, "worktree")), false);
   assert.equal(repo.git("rev-parse", "HEAD"), before);
+});
+
+test("resolve.mjs runs main when invoked through a symlinked skill directory", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "resolve-merge-conflicts-link-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, "resolve-merge-conflicts");
+  symlinkSync(SKILL, link, "junction");
+
+  const run = spawnSync(process.execPath, [join(link, "resolve.mjs")], { encoding: "utf8" });
+
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /^usage: resolve\.mjs start /);
 });

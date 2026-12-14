@@ -20,8 +20,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { isEntryPoint } from "./entry-point.mjs";
 import { problemsIn } from "./result.mjs";
 
 class Refusal extends Error {}
@@ -447,4 +447,14 @@ function main(argv) {
   }
 }
 
-if (isEntryPoint(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+// Compare real paths so running through a symlinked skill directory still starts main.
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1]))
+  process.exitCode = main(process.argv.slice(2));
