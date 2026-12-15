@@ -680,3 +680,13 @@ _Avoid_: good comment, useful comment
 **Avoidable comment**:
 A code comment that says what the code already says, records history (an issue number, what the code used to do), or repeats a doc page; the opposite of a **Reason comment**.
 _Avoid_: bad comment, noise comment, over-comment
+
+### Testing
+
+**Contract test**:
+A test that pins a behaviour a **Consumer** depends on (an input, a Gate, the **Public-log rule**, a documented promise) as structure or as an outcome, never as wording; the only wording it may pin is a word-for-word copy of a definition kept elsewhere, or a **Generated block**.
+_Avoid_: string check, snapshot test, doc test
+
+**Test layer**:
+Which of four groups a test belongs to, by what it touches: unit (nothing outside its own process), static (reads repository files, starts nothing), integration (touches the file system outside the repository, or starts another process) or live (real **Harness images** against the **Stub model**). Independent of whether the test is a **Contract test**: that is what a test pins, this is what it touches.
+_Avoid_: tier, test tier, test level, test type, contract layer
