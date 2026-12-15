@@ -1,8 +1,7 @@
-// Codex reads one config, the Launcher's, from a `CODEX_HOME` outside the
-// workspace. WebSockets are off so every model request is one the `openai`
-// profile judges. `project_doc_max_bytes = 0` loads no `AGENTS.md`: the brief
-// hands the agent everything. `--strict-config` fails a pin that does not
-// know one of these settings. The agent holds only the run's caller key.
+// WebSockets are off so every model request is one the `openai` profile
+// judges. `project_doc_max_bytes = 0` loads no `AGENTS.md`: the brief hands
+// the agent everything. `--strict-config` fails a pin that does not know one
+// of these settings.
 
 /** The Codex CLI version every sandbox runs, pinned. */
 const VERSION = "0.172.0";

@@ -1,5 +1,5 @@
-// A permission rule naming web search is ignored at this pin
-// (`--dangerously-skip-permissions`), so the agent's tool list is the only control.
+// No setting of the pinned version turns web search off, and its permission
+// rules have no action for it, so the agent's tool list is the only control.
 
 /** The Antigravity CLI version every sandbox runs, pinned. */
 const VERSION = "1.5.20";
