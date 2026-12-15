@@ -1,7 +1,8 @@
 """Contract for the two Harness image workflows (ADR 0029).
 
-harness-images.yml builds and pushes a Harness image in the pull request that
-changes its pin, and fails until the adapter records the digest it pushed.
+harness-images.yml builds a Harness image in the pull request that changes its
+pin, with no package write, and pushes it only in a run a maintainer starts by
+hand; it fails until the adapter records the digest it pushed.
 harness-images-refresh.yml opens the monthly pull request that moves the bases
 and rebuilds every image. The script both run is held by
 harness-images-script.test.mjs.
@@ -77,6 +78,7 @@ def test_the_image_workflow_runs_on_the_pull_request_that_changes_a_pin():
 def test_the_image_workflow_publishes_then_checks_every_harness():
     _, flow = load("harness-images.yml")
     job = flow["jobs"]["image"]
+    assert job["if"] == "github.event_name == 'workflow_dispatch'"
     assert job["permissions"] == {"contents": "read", "packages": "write"}
     assert sorted(job["strategy"]["matrix"]["harness"]) == HARNESSES
     assert job["strategy"]["fail-fast"] is False
@@ -84,24 +86,37 @@ def test_the_image_workflow_publishes_then_checks_every_harness():
     assert_pinned(job)
     run = script_of(job)
     assert "--install arm64" in run
+    login = run.index("docker login ghcr.io")
     publish = run.index('image.mjs publish "$HARNESS"')
-    assert run.index('image.mjs check "$HARNESS"') > publish
+    assert login < publish < run.index('image.mjs check "$HARNESS"')
+    assert "--password-stdin" in run
     checkout = job["steps"][0]
     assert checkout["with"]["persist-credentials"] is False
 
 
-def test_a_fork_pull_request_builds_without_logging_in_or_pushing():
+def test_a_pull_request_builds_without_package_write_from_any_branch():
+    """A pull request's own image.mjs runs in the job, so it gets no package
+    write, whether it comes from a fork or from a branch of this repository
+    that an agent pushed. Only a run started by hand pushes."""
     _, flow = load("harness-images.yml")
-    steps = flow["jobs"]["image"]["steps"]
-    ours = "env.OWN_BRANCH == 'true'"
-    login = next(s for s in steps if "docker login ghcr.io" in s.get("run", ""))
-    publish = next(s for s in steps if "image.mjs publish" in s.get("run", ""))
-    build = next(s for s in steps if 'image.mjs build "$HARNESS"' in s.get("run", ""))
-    assert login["if"] == publish["if"] == ours
-    assert build["if"] == "env.OWN_BRANCH != 'true'"
-    assert "--password-stdin" in login["run"]
-    own = flow["jobs"]["image"]["env"]["OWN_BRANCH"]
-    assert "github.event.pull_request.head.repo.full_name == github.repository" in own
+    jobs = flow["jobs"]
+    assert set(jobs) == {"build", "image"}
+    job = jobs["build"]
+    assert job["if"] == "github.event_name == 'pull_request'"
+    assert job["permissions"] == {"contents": "read"}
+    assert sorted(job["strategy"]["matrix"]["harness"]) == HARNESSES
+    assert_pinned(job)
+    run = script_of(job)
+    assert run.index('image.mjs build "$HARNESS"') < run.index('image.mjs check "$HARNESS"')
+    assert "image.mjs publish" not in run
+    assert "docker login" not in run
+    assert "github.token" not in str(job)
+    assert "secrets." not in str(job)
+    assert job["steps"][0]["with"]["persist-credentials"] is False
+    # No step may decide on its own whether it pushes.
+    for name, j in jobs.items():
+        for step in j["steps"]:
+            assert "if" not in step, (name, step)
 
 
 def test_the_refresh_runs_monthly_and_by_hand_on_main_only():
@@ -186,7 +201,7 @@ def test_the_refresh_opens_its_pull_request_through_the_runner():
 if __name__ == "__main__":
     test_the_image_workflow_runs_on_the_pull_request_that_changes_a_pin()
     test_the_image_workflow_publishes_then_checks_every_harness()
-    test_a_fork_pull_request_builds_without_logging_in_or_pushing()
+    test_a_pull_request_builds_without_package_write_from_any_branch()
     test_the_refresh_runs_monthly_and_by_hand_on_main_only()
     test_the_refresh_rebuilds_every_image_then_opens_a_pull_request()
     test_the_refresh_opens_its_pull_request_through_the_runner()

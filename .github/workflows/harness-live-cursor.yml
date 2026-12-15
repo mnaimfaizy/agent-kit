@@ -12,11 +12,14 @@ name: Harness live (Cursor CLI)
 # (cli/src/harness-live/cursor-version.mjs) and fails unless it prints the
 # dated pin of the legacy Cursor CLI, never a `grok` 2.x version.
 #
-# It runs weekly, by hand, and on a pull request from this repository that
-# changes Cursor's pin or image, never on one from a fork. The key comes from
-# the protected environment `cursor-live`, which the maintainer creates with a
-# CURSOR_API_KEY secret (docs/harnesses.md#cursor-cli); a run needs that
-# environment's approval where it has required reviewers.
+# The live run is weekly or by hand, with the key from the protected
+# environment `cursor-live`, which the maintainer creates with a CURSOR_API_KEY
+# secret (docs/harnesses.md#cursor-cli); a run needs that environment's
+# approval where it has required reviewers. A pull request that changes
+# Cursor's pin or image runs only the version check, with no environment and
+# no key: its branch's own scripts run in the job, and a branch an agent
+# pushed has had no review. A maintainer proves such a branch live by running
+# this workflow on it by hand, after reading it.
 
 on:
   pull_request:
@@ -38,10 +41,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  pin:
+    name: Cursor CLI image runs the legacy CLI at its pin
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: The image runs the legacy Cursor CLI at its pin
+        run: node cli/src/harness-live/cursor-version.mjs
+
   cursor:
     name: Cursor CLI on its real backend
-    # Never a fork's pull request: the key sits in the sandbox for the run.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Never a pull request's run: the key sits in the sandbox for the run, and
+    # the branch's own scripts would run beside it before any review.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: cursor-live
@@ -95,12 +115,6 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${CURSOR_API_KEY:-}" ]; then
-            # Until the maintainer creates the environment's secret, a pull
-            # request cannot be proven; a weekly or manual run must fail.
-            if [ "${GITHUB_EVENT_NAME}" = pull_request ]; then
-              echo "::notice title=No Cursor key::The cursor-live environment has no CURSOR_API_KEY secret yet, so this pull request's run proves nothing (docs/harnesses.md#cursor-cli)."
-              exit 0
-            fi
             echo "::error title=No Cursor key::The cursor-live environment has no CURSOR_API_KEY secret: the maintainer creates it (docs/harnesses.md#cursor-cli)."
             exit 1
           fi
