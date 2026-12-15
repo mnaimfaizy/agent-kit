@@ -117,13 +117,17 @@ export function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
 /**
  * The paths a bundle changes on top of `baseSha`, read as git objects alone:
  * every commit's paths, renames off, so a rename lists both ends. It throws
- * unless the bundle passes the same checks as the Workflow engine's publish
- * step: a straight line of single-parent commits on `baseSha` (a merge
- * commit's own changes would list no path), no symlink or submodule, and no
- * path checks/bundle-paths.mjs refuses.
+ * unless the bundle is a straight line of single-parent commits on `baseSha`:
+ * a merge commit's own changes would list no path. A `build` bundle must also
+ * pass the rest of the Workflow engine's publish checks: no symlink or
+ * submodule, and no path checks/bundle-paths.mjs refuses. A security Fix pass
+ * patch (`fix`) is not held to those here: a patch on a protected path is
+ * posted as review suggestions for a person, never pushed (security/publish.mjs).
+ * @param {{ git: Function, bundle: string, baseSha: string, kind: "build" | "fix" }} input
  * @returns {{ paths: string[], commits: number, tip: string }}
  */
-export function bundleChangedPaths({ git, bundle, baseSha }) {
+export function bundleChangedPaths({ git, bundle, baseSha, kind }) {
+  if (kind !== "build" && kind !== "fix") throw new Error("the bundle's kind is not named");
   const run = (args) => {
     const result = git(args);
     if (result.status !== 0) throw new Error("git refused the bundle");
@@ -178,11 +182,13 @@ export function bundleChangedPaths({ git, bundle, baseSha }) {
     for (let at = 0; at + 1 < fields.length; at += 2) {
       const mode = fields[at].split(" ")[1];
       const path = fields[at + 1];
-      if (mode === "120000" || mode === "160000") {
-        throw new Error("the bundle adds a symlink or a submodule");
+      if (kind === "build") {
+        if (mode === "120000" || mode === "160000") {
+          throw new Error("the bundle adds a symlink or a submodule");
+        }
+        const refused = refusedBundlePath(path);
+        if (refused) throw new Error(refused);
       }
-      const refused = refusedBundlePath(path);
-      if (refused) throw new Error(refused);
       seen.add(path);
     }
     previous = sha;
@@ -257,7 +263,7 @@ export function runBuildCheck({ git, env, args, readFile, appendOutput, out, err
     if (!readFile(option("bundle"))) return fail(["the implementer left no bundle"]);
     let changed;
     try {
-      changed = bundleChangedPaths({ git, bundle: option("bundle"), baseSha });
+      changed = bundleChangedPaths({ git, bundle: option("bundle"), baseSha, kind: "build" });
     } catch (error) {
       // git's own errors can quote the bundle; the kit's reasons do not.
       const own = /^the bundle /.test(error.message);

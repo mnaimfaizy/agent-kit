@@ -622,7 +622,7 @@ function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
       say("the note on the issue could not be written: the fix is not pushed");
       return false;
     }
-    if (!makeHost(ctx).push({ bundle: patch, base: sha, head: next, branch })) {
+    if (!makeHost(ctx).push({ bundle: patch, base: sha, head: next, branch, allowedPaths: null })) {
       say("GitHub refused the push of the fix: held");
       return false;
     }

@@ -164,22 +164,28 @@ export function createBuildHost(ctx) {
     /** The paths a bundle's commits change, read as git objects alone; null when git refuses it. */
     bundlePaths(bundle, baseSha) {
       try {
-        return bundleChangedPaths({ git, bundle, baseSha }).paths;
+        return bundleChangedPaths({ git, bundle, baseSha, kind: "build" }).paths;
       } catch {
         return null;
       }
     },
 
     /**
-     * Pushes a bundle to the Attempt's branch, if its tip is the head the entry names and every
-     * path it changes is inside `allowedPaths`. The bundle is fetched and checked again here as
-     * git objects, and this read alone decides, so a push never trusts an earlier read.
+     * Pushes a bundle to the Attempt's branch, if its tip is the head the entry names. The bundle
+     * is fetched and checked again here as git objects, and this read alone decides, so a push
+     * never trusts an earlier read. A build bundle names the plan's `allowedPaths`, and every
+     * path it changes must be inside them. The security Fix pass names `null`: it has no plan,
+     * and its verdict step decided this patch may be pushed rather than suggested.
      */
     push({ bundle, base, head, branch, allowedPaths }) {
       try {
-        const read = bundleChangedPaths({ git, bundle, baseSha: base });
+        if (allowedPaths !== null && !Array.isArray(allowedPaths)) return false;
+        const kind = allowedPaths === null ? "fix" : "build";
+        const read = bundleChangedPaths({ git, bundle, baseSha: base, kind });
         if (read.tip !== head || read.paths.length === 0) return false;
-        if (!checkAllowedPaths({ allowedPaths, changedPaths: read.paths }).ok) return false;
+        if (kind === "build" && !checkAllowedPaths({ allowedPaths, changedPaths: read.paths }).ok) {
+          return false;
+        }
         const pushed = ctx.git(
           ["push", `https://github.com/${repo}.git`, `${head}:refs/heads/${branch}`],
           { push: true },
