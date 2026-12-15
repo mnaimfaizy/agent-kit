@@ -11,9 +11,13 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   agentCall,
+  CUT_PASS,
   dockerCalls,
   lifecycle,
   makeRepo,
+  MODEL_PASS,
+  PROBE_PASS,
+  probeOut,
   recipe,
   recipeRepo,
   run,
@@ -23,7 +27,7 @@ import {
   tmp,
   VALID,
 } from "./cli-deep-scan-fixtures.mjs";
-import { auditRepo, OPENAI_KEY, runStage, workspaceOf } from "./cli-stage-fixtures.mjs";
+import { auditRepo, OPENAI_KEY, runStage, stageHost, workspaceOf } from "./cli-stage-fixtures.mjs";
 
 const FILE = readFileSync(
   fileURLToPath(new URL("./fixtures/custom-harness/valid.json", import.meta.url)),
@@ -42,6 +46,18 @@ const summaryFile = () => {
   writeFileSync(file, "");
   return file;
 };
+/**
+ * A Stage's host for a Custom harness: the Stage names no registries, but the
+ * setup network has the relay to the npm registry for the harness's install.
+ */
+const npmStageHost = () =>
+  stageHost({
+    extra: {
+      "~-probe-setup --label": { status: 0, stdout: probeOut(PROBE_PASS) },
+      "~-probe-cut --label": { status: 0, stdout: probeOut(CUT_PASS) },
+      "~-probe-model --label": { status: 0, stdout: probeOut(MODEL_PASS) },
+    },
+  });
 /** The Dockerfile `docker build` was handed. */
 const dockerfile = (res) =>
   stdinOf(res, (a) => a[0] === "build" && a.at(-1) === "-").toString("utf8");
@@ -53,6 +69,7 @@ describe("agent-kit stage audit on a Custom harness", () => {
     const res = await runStage(dir, HARNESS, {
       env: { ...ENV, GITHUB_STEP_SUMMARY: summary },
       provingRun: false,
+      host: npmStageHost(),
     });
     assert.equal(res.code, 0, res.text);
     assert.match(
@@ -60,7 +77,21 @@ describe("agent-kit stage audit on a Custom harness", () => {
       /^Harness: custom:mine \(custom, attested\); Support Level: tried; Proving run: no$/m,
     );
     assert.match(readFileSync(summary, "utf8"), /`custom:mine` \(custom, attested\)/);
-    assert.match(dockerfile(res), /npm install --global .* '@openai\/codex@0\.172\.0'/);
+    assert.doesNotMatch(dockerfile(res), /npm install/);
+    const calls = lifecycle(res);
+    const installs = calls.findIndex(
+      (a) => a[0] === "exec" && /npm install --global/.test(a.at(-1)),
+    );
+    const relayGone = calls.findIndex(
+      (a) => a[0] === "rm" && String(a.at(-1)).endsWith("-relay-setup"),
+    );
+    const copiedIn = calls.findIndex((a) => a[0] === "exec" && a.includes("-i"));
+    assert.ok(
+      installs >= 0 && installs < relayGone && relayGone < copiedIn,
+      String([installs, relayGone, copiedIn]),
+    );
+    assert.match(calls[installs].at(-1), /'@openai\/codex@0\.172\.0'/);
+    assert.ok(calls[installs].some((a) => /^HTTPS_PROXY=http:\/\//.test(a)));
     assert.match(agentCall(lifecycle(res)).at(-1), /codex exec --skip-git-repo-check/);
     assert.ok(!Object.keys(workspaceOf(res)).some((p) => p.startsWith(".codex/")));
     assert.ok(!res.text.includes(OPENAI_KEY));
@@ -81,6 +112,7 @@ describe("agent-kit stage audit on a Custom harness", () => {
   it("runs it unattested as a Proving run", async () => {
     const res = await runStage(auditRepo({ [PATH]: attesting("deep-scan") }), HARNESS, {
       env: ENV,
+      host: npmStageHost(),
     });
     assert.equal(res.code, 0, res.text);
     assert.match(

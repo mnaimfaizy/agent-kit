@@ -138,7 +138,7 @@ const WRITES = [
     agent: "✕ did not cross",
     crosses: "no",
     why: "The setup container is removed with every process in it; environment variables setup exported never cross.",
-    refs: [`${DD}:286-292`, `${A47} (Consequences)`],
+    refs: [`${DD}:318-324`, `${A47} (Consequences)`],
   },
 ];
 export { WRITES };
@@ -162,7 +162,7 @@ const CHECKS = [
   ["The archive holds a workspace.", `${CA}:302`],
   [
     "The whole archive is at most 2 GiB, enforced as the output is read.",
-    `${DD}:275-277`,
+    `${DD}:307-309`,
     `${SX}:412-413`,
   ],
 ];
@@ -274,7 +274,7 @@ export const DATA = {
       role: "▣ same image, same name",
       kind: "container",
       tallyHead: "Of what setup wrote:",
-      refs: [`${S}:807-818`, `${DD}:286-295`, "GLOSSARY.md (Sandbox image)"],
+      refs: [`${S}:807-818`, `${DD}:318-327`, "GLOSSARY.md (Sandbox image)"],
     },
   ],
   edges: [
@@ -467,7 +467,7 @@ export const DATA = {
           in: "setup",
           caption: "Open egress to setup_registries alone.",
           delta: [{ zone: "setup", key: "egress", value: "registries only" }],
-          refs: [`${S}:796-797`, `${DD}:298-305`, `${SX}:436-444`],
+          refs: [`${S}:796-797`, `${DD}:330-337`, `${SX}:436-444`],
           detail: {
             shape:
               "Docker:          a relay to the host-side egress proxy, setup_registries only\nDocker Sandboxes: a per-sandbox sbx policy on a deny-all global policy\nno registries:   nothing on the network to reach",
@@ -516,7 +516,7 @@ export const DATA = {
           msg: "tar -c (root, docker exec)",
           caption: "Archive the workspace without .git/, plus each declared path setup made.",
           delta: [],
-          refs: [`${CA}:137-150`, `${DD}:267-284`, `${SX}:405-420`],
+          refs: [`${CA}:137-150`, `${DD}:299-316`, `${SX}:405-420`],
           detail: {
             shape:
               'docker exec --user 0:0 --workdir / <name> sh -c \'\ncd / || exit 1\nset -- workspace\nfor p in \'\\\'\'root/.cache/ms-playwright\'\\\'\'; do\n  if [ -e "$p" ] || [ -L "$p" ]; then set -- "$@" "$p"; fi\ndone\nexec tar -c -f - --exclude=workspace/.git "$@"\'',
@@ -591,7 +591,7 @@ export const DATA = {
             { zone: "setup", key: "status", value: "removed" },
             { edge: "launcher-setup", value: "gone" },
           ],
-          refs: [`${S}:807`, `${DD}:286-292`, `${SX}:422-429`],
+          refs: [`${S}:807`, `${DD}:318-324`, `${SX}:422-429`],
           detail: {
             shape:
               "Docker:           docker rm --force <name>\nDocker Sandboxes: sbx rm --force <name>",
@@ -607,7 +607,7 @@ export const DATA = {
             { zone: "agent", key: "workspace", value: "empty" },
             { edge: "launcher-agent", value: "idle" },
           ],
-          refs: [`${DD}:286-295`, `${SX}:422-434`, `${S}:808-810`],
+          refs: [`${DD}:318-327`, `${SX}:422-434`, `${S}:808-810`],
           detail: {
             shape:
               "Docker:           start again from the same image, on the same network;\n                  check it is alone on its network\nDocker Sandboxes: create from the same template, by the same name;\n                  fail if any network rule is left",
@@ -731,7 +731,7 @@ ${IMPL.promptPath}         one line: Read the implement brief at /agent-kit/in/b
             { zone: "agent", key: "claude", value: "running" },
             { zone: "agent", key: "status", value: "running" },
           ],
-          refs: [`${S}:927-966`, `${CC}:179-212`, `${CC}:1-2`, `${DD}:264-265`],
+          refs: [`${S}:927-966`, `${CC}:179-212`, `${CC}:1-2`, `${DD}:296-297`],
           detail: {
             shape: `claude --bare --print
   --settings '{"env":{"ANTHROPIC_BASE_URL":"<the model proxy>",…},
@@ -795,7 +795,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
           in: "launcher",
           caption: "Close every route out before anything is copied.",
           delta: [{ zone: "launcher", key: "proxy", value: "closed" }],
-          refs: [`${S}:993-999`, `${DD}:419-426`],
+          refs: [`${S}:993-999`, `${DD}:435-442`],
         },
         {
           id: "out-2",
@@ -958,7 +958,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Claude Code",
       shape:
         "the one pinned version in the image; nothing installed at run time\nclaude --bare --print, prompt on stdin, settings pinned by the Launcher\nweb tools off; a placeholder caller key",
-      refs: [`${CC}:1-2`, `${CC}:179-212`, `${DD}:264-265`],
+      refs: [`${CC}:1-2`, `${CC}:179-212`, `${DD}:296-297`],
     },
     "agent:out": {
       title: "/agent-kit/out",
@@ -987,13 +987,13 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Setup container",
       shape:
         "a container from the Sandbox image; the first of the run\nremoved with every process in it before the agent's starts",
-      refs: [`${S}:783-807`, `${DD}:286-292`],
+      refs: [`${S}:783-807`, `${DD}:318-324`],
     },
     "setup:egress": {
       title: "Setup egress",
       shape:
         "off → setup_registries only → cut, checked from the host\nDocker: relay to the host-side egress proxy\nDocker Sandboxes: a per-sandbox sbx policy",
-      refs: [`${DD}:298-305`, `${SX}:436-444`, `${SR}:146-153`],
+      refs: [`${DD}:330-337`, `${SX}:436-444`, `${SR}:146-153`],
     },
     "setup:workspace": {
       title: "Setup's /workspace",
@@ -1011,7 +1011,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Agent's container",
       shape:
         "absent until the setup container is removed\nthen started fresh from the same image, by the same name, on the cut network",
-      refs: [`${DD}:286-295`, `${SX}:422-434`],
+      refs: [`${DD}:318-327`, `${SX}:422-434`],
     },
     "agent:workspace": {
       title: "The agent's /workspace",

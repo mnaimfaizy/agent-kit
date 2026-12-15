@@ -345,7 +345,10 @@ RECIPE_FIELD_ROWS = {
         "no; never with `dockerfile`",
         "A glibc Linux base image, pinned by digest (`@sha256:`). Agent-kit copies the pinned harness onto it.",
     ),
-    "dockerfile": ("no; never with `image`", "A Dockerfile's path in the repository. Not a compose file."),
+    "dockerfile": (
+        "no; never with `image`",
+        "A Dockerfile's path in the repository. Not a compose file. Built with no network: install in `setup`.",
+    ),
     "setup": (
         "yes (`[]` for none)",
         "Commands run before the agent enters, without the agent or the model credential.",

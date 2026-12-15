@@ -73,10 +73,10 @@ function forwardedHeaders(headers, url) {
  * Start the proxy on `bind` (an address the relay reaches, never all
  * interfaces). `refused` collects every host it turned away.
  * @param {{ registries: string[], bind: string }} opts
- * @returns {Promise<{ port: number, refused: string[], close: () => Promise<void> }>}
+ * @returns {Promise<{ port: number, refused: string[], narrow: (registries: string[]) => void, close: () => Promise<void> }>}
  */
 export async function startEgressProxy({ registries, bind }) {
-  const allowed = allowlistOf(registries);
+  let allowed = allowlistOf(registries);
   const permits = (host, port) =>
     allowed.get(host.toLowerCase().replace(/^\[|\]$/g, ""))?.has(port) ?? false;
   const refused = [];
@@ -141,6 +141,14 @@ export async function startEgressProxy({ registries, bind }) {
   return {
     port: typeof address === "object" && address ? address.port : 0,
     refused,
+    /**
+     * Allow only `next`, and end every connection open now: a tunnel opened
+     * under the wider list ends with it.
+     */
+    narrow: (next) => {
+      allowed = allowlistOf(next);
+      for (const s of sockets) s.destroy();
+    },
     close: () =>
       new Promise((resolve) => {
         for (const s of sockets) s.destroy();
