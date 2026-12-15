@@ -1,6 +1,6 @@
 // A value outside a closed vocabulary moves its entry to Unverified rather
-// than passing through as prose: the renderer groups on these lists, and a
-// stray value would render as a heading nobody declared.
+// than passing through as prose. The renderer groups and labels only members
+// of these lists, and a stray value is not a member.
 
 export const UPSTREAM_REPORT_SCHEMA_VERSION = 1;
 
@@ -54,10 +54,6 @@ export const BROKEN_NOW_DOWNGRADE_URGENCY = "advisory";
  */
 export const DEFAULT_INCIDENTAL_OWNERS = /** @type {const} */ (["ad-hoc-issue"]);
 
-/**
- * Why a local citation did not hold. Same four names a review pipeline
- * uses, by the rule above — one vocabulary, two implementations.
- */
 export const CITATION_FAILURE_REASONS = /** @type {const} */ ([
   "file-not-found",
   "line-out-of-range",
