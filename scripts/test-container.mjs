@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// CI's Tests job runs this script too, so a local run and CI run the same
+// commands on the same tools. The checkout is mounted read-only and copied in,
+// so the host's node_modules, .venv and file ownership are never touched.
+//
+// Behind a proxy, set TEST_CONTAINER_BUILD_FLAGS and TEST_CONTAINER_RUN_FLAGS
+// to extra `docker build` and `docker run` flags, split on whitespace.
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const DOCKERFILE = "docker/test.Dockerfile";
+
+/** ci.yml's Tests job, in order. */
+export const COMMANDS = [
+  "uv sync --locked",
+  "npm ci --no-audit --no-fund",
+  "uv run pytest",
+  "node --test scripts/*.test.mjs",
+  "AGENT_KIT_REQUIRE_CHROMIUM=1 node --test tests/skills/*/*.test.mjs",
+  "node --test examples/patterns/*/*.test.mjs",
+  "uv run python scripts/verify_release_snapshot.py",
+];
+
+/** The image's tag: the Dockerfile's hash, so an edit builds a new image. */
+export function imageTag(dockerfile) {
+  return `agent-kit-test:${createHash("sha256").update(dockerfile).digest("hex").slice(0, 16)}`;
+}
+
+/**
+ * The script the container runs. A linked worktree's `.git` is a file naming
+ * a directory on the host, so the copy gets a real `.git` built from the
+ * common directory and the worktree's own HEAD and index.
+ */
+export function containerScript(worktree) {
+  const lines = [
+    "set -euo pipefail",
+    "mkdir -p ~/work",
+    "tar -C /repo --exclude=./node_modules --exclude=./.venv -cf - . | tar -C ~/work -xf -",
+  ];
+  if (worktree) {
+    const own = `/repo-git/worktrees/${worktree}`;
+    lines.push(
+      "rm ~/work/.git",
+      "cp -R /repo-git ~/work/.git",
+      `cp ${own}/HEAD ~/work/.git/HEAD`,
+      `if [ -f ${own}/index ]; then cp ${own}/index ~/work/.git/index; fi`,
+      "rm -rf ~/work/.git/worktrees",
+    );
+  }
+  lines.push("cd ~/work");
+  for (const command of COMMANDS)
+    lines.push(`echo "::group::${command}"`, command, 'echo "::endgroup::"');
+  return lines.join("\n");
+}
+
+function flags(name) {
+  return (process.env[name] ?? "").split(/\s+/).filter(Boolean);
+}
+
+function docker(args, options = {}) {
+  const result = spawnSync("docker", args, { stdio: "inherit", ...options });
+  if (result.error) {
+    console.error(`test:container: docker: ${result.error.message}`);
+    process.exit(1);
+  }
+  return result.status ?? 1;
+}
+
+function git(args) {
+  const result = spawnSync("git", ["-C", ROOT, ...args], { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function main() {
+  const dockerfile = readFileSync(join(ROOT, DOCKERFILE));
+  const tag = imageTag(dockerfile);
+  const present = spawnSync("docker", ["image", "inspect", tag], { stdio: "ignore" }).status === 0;
+  if (!present) {
+    // The Dockerfile copies nothing from a context, so it is sent on stdin with none.
+    const status = docker(["build", ...flags("TEST_CONTAINER_BUILD_FLAGS"), "-t", tag, "-"], {
+      input: dockerfile,
+      stdio: ["pipe", "inherit", "inherit"],
+    });
+    if (status !== 0) process.exit(status);
+  }
+
+  const mounts = ["-v", `${ROOT}:/repo:ro`];
+  let worktree = null;
+  if (existsSync(join(ROOT, ".git")) && statSync(join(ROOT, ".git")).isFile()) {
+    const gitDir = git(["rev-parse", "--path-format=absolute", "--git-dir"]);
+    const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    if (!gitDir || !common) {
+      console.error("test:container: cannot read this worktree's git directories");
+      process.exit(1);
+    }
+    worktree = basename(gitDir);
+    mounts.push("-v", `${common}:/repo-git:ro`);
+  }
+
+  const run = [
+    "run",
+    "--rm",
+    ...mounts,
+    // Some suites fail rather than skip when CI is set, as they did on the runner.
+    ...(process.env.CI ? ["-e", "CI"] : []),
+    ...flags("TEST_CONTAINER_RUN_FLAGS"),
+    tag,
+    "bash",
+    "-c",
+    containerScript(worktree),
+  ];
+  process.exit(docker(run));
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

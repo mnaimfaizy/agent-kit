@@ -20,38 +20,19 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Building the test image adds a few minutes to the suites.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      # npm ci too: the release-notes prettier test runs node_modules/.bin/prettier, and fails in CI without it.
-      - name: Install dev deps
-        run: |
-          uv sync --locked
-          npm ci
-      - name: Python contract tests
-        run: uv run pytest
-      - name: Node contract tests
-        run: node --test scripts/*.test.mjs
-      # Repository CI requires Chromium as recorded in the amendment to ADR 0008.
-      - name: Install Chromium for Manual QA
-        run: npx --no-install playwright install --with-deps chromium
-      - name: Portable skill suites
-        env:
-          AGENT_KIT_REQUIRE_CHROMIUM: "1"
-        run: node --test tests/skills/*/*.test.mjs
-      - name: Pattern guide skeleton suites
-        run: node --test examples/patterns/*/*.test.mjs
-      - name: Release snapshot paths present
-        run: uv run python scripts/verify_release_snapshot.py
+      # The suites run in the test image (ADR 0060), as `npm run test:container`
+      # runs them locally; scripts/test-container.mjs lists them.
+      - name: Suites in the test image
+        run: npm run test:container
 
   lint:
     name: Lint and format
