@@ -1,7 +1,7 @@
-// Carry-forward and a decline both use the validator's whitespace collapse,
-// version compare, and local-evidence check. "Unchanged" here is what
-// `text-differs` means there: a claim must not be carried forward on a quote
-// the contract would refuse.
+// Carry-forward uses the validator's whitespace collapse, version compare
+// and local-evidence check, so "unchanged" here is what `text-differs` means
+// there: a claim must not be carried forward on a quote the contract would
+// refuse.
 import { parseAdapterYaml } from "./adapter.mjs";
 import {
   VERSION_NUMBER,
