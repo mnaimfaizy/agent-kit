@@ -6,7 +6,8 @@
 // that leaves is the code inside a review suggestion. Nothing here prints a
 // finding, a path of the patch or a line of an advisory.
 
-import { bundleChangedPaths } from "../build/command.mjs";
+import { readBundle } from "../build/command.mjs";
+import { refusedBundlePath } from "../checks/bundle-paths.mjs";
 import { securityFixMarker, securitySuggestMarker } from "../checks/security.mjs";
 
 const SECURITY_PATCH_REF = "refs/agent-factory/build";
@@ -41,11 +42,30 @@ export const suggestNote = ({ pr, head }) =>
 
 /** The patch's one commit on `head`, fetched as git objects. Throws when it is anything else. */
 export function patchTip({ git, bundle, head }) {
-  const { commits } = bundleChangedPaths({ git, bundle, baseSha: head });
+  return readPatch({ git, bundle, head }).tip;
+}
+
+/**
+ * The patch's one commit on `head` and the paths it changes. A patch to be pushed is held to
+ * the paths a build bundle may change; one posted as suggestions is not, since a change to a
+ * file only a person may change is what suggestions are for.
+ * @returns {{ tip: string, paths: string[] }}
+ */
+export function readPatch({ git, bundle, head }) {
+  const { commits, paths } = readBundle({ git, bundle, baseSha: head });
   const parents = git(["rev-list", "--parents", "-n", "1", SECURITY_PATCH_REF]);
   const [tip, ...above] = String(parents.stdout).trim().split(" ");
   if (parents.status !== 0 || commits !== 1 || above.length !== 1 || above[0] !== head) {
     throw new Error("the patch is not one commit on the audited head");
+  }
+  return { tip, paths };
+}
+
+/** The tip of a patch that may be pushed: as `readPatch`, and no path a build bundle may not change. */
+export function pushableTip({ git, bundle, head }) {
+  const { tip, paths } = readPatch({ git, bundle, head });
+  if (paths.some((path) => refusedBundlePath(path))) {
+    throw new Error("the patch changes a path only a person may change");
   }
   return tip;
 }
@@ -56,7 +76,7 @@ export function patchTip({ git, bundle, head }) {
  * @returns {string} the new head
  */
 export function pushFix({ git, repo, branch, head, bundle, announce }) {
-  const tip = patchTip({ git, bundle, head });
+  const tip = pushableTip({ git, bundle, head });
   // The note before the push: the sweep knows a fix head from it alone, so a head
   // pushed without one would get no review and cost no Attempt. A note whose push
   // then fails names a commit no pull request has, and counts for nothing.

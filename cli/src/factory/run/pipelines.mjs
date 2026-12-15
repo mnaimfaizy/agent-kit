@@ -59,7 +59,7 @@ import { loadFixVerdict } from "../security/fix-verdict.mjs";
 import {
   fixNote,
   markAdvisoriesFixed,
-  patchTip,
+  pushableTip,
   postNote,
   postSuggestions,
   suggestNote,
@@ -590,7 +590,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
  * as an Outbox push is (with AGENT_KIT_GITHUB_TOKEN), and the advisory marked.
  * `suggest`: noted and posted as review suggestions. Returns whether the patch was pushed.
  */
-function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
+function publishFix(ctx, { result, patch, sha, base, pr, branch }) {
   const say = (line) => ctx.log?.(`#${ctx.issue} security: ${line}`);
   const note = (body) => postNote({ gh: ctx.gh, repo: ctx.repo, issue: ctx.issue, body });
   try {
@@ -616,13 +616,19 @@ function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
       say("the pull request's branch is not a build Attempt's: the fix is not pushed");
       return false;
     }
-    const next = patchTip({ git: ctx.git, bundle: patch, head: sha });
+    const next = pushableTip({ git: ctx.git, bundle: patch, head: sha });
     // The note before the push, as the Workflow engine does: without it no sweep reviews the head.
     if (!note(fixNote({ pr, head: sha, next }))) {
       say("the note on the issue could not be written: the fix is not pushed");
       return false;
     }
-    if (!makeHost(ctx).push({ bundle: patch, base: sha, head: next, branch })) {
+    // Not the build host's push: that one holds a bundle to a plan's Allowed paths, and a Fix
+    // pass has no plan. `pushableTip` holds the patch to the paths a build bundle may change.
+    const pushed = ctx.git(
+      ["push", `https://github.com/${ctx.repo}.git`, `${next}:refs/heads/${branch}`],
+      { push: true },
+    );
+    if (pushed.status !== 0) {
       say("GitHub refused the push of the fix: held");
       return false;
     }
@@ -661,7 +667,7 @@ async function security(ctx, commands) {
   const pushed =
     done.jobResult === "success" &&
     ["fixed", "suggest"].includes(done.result) &&
-    publishFix(ctx, commands.makeHost, {
+    publishFix(ctx, {
       result: done.result,
       patch: done.patch,
       sha,

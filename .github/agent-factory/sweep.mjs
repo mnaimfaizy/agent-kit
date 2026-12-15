@@ -5016,12 +5016,27 @@ function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
  * The paths a bundle changes on top of `baseSha`, read as git objects alone:
  * every commit's paths, renames off, so a rename lists both ends. It throws
  * unless the bundle passes the same checks as the Workflow engine's publish
- * step: a straight line of single-parent commits on `baseSha` (a merge
- * commit's own changes would list no path), no symlink or submodule, and no
- * path checks/bundle-paths.mjs refuses.
+ * step: the shape `readBundle` checks, and no path checks/bundle-paths.mjs
+ * refuses.
  * @returns {{ paths: string[], commits: number, tip: string }}
  */
 function bundleChangedPaths({ git, bundle, baseSha }) {
+  const read = readBundle({ git, bundle, baseSha });
+  for (const path of read.paths) {
+    const refused = refusedBundlePath(path);
+    if (refused) throw new Error(refused);
+  }
+  return read;
+}
+
+/**
+ * A bundle on top of `baseSha`, read as git objects alone, with no rule on which paths it may
+ * change: a Fix pass patch for a protected file is still read, to become review suggestions.
+ * It throws unless the bundle is a straight line of single-parent commits on `baseSha` (a
+ * merge commit's own changes would list no path) with no symlink or submodule.
+ * @returns {{ paths: string[], commits: number, tip: string }}
+ */
+function readBundle({ git, bundle, baseSha }) {
   const run = (args) => {
     const result = git(args);
     if (result.status !== 0) throw new Error("git refused the bundle");
@@ -5079,8 +5094,6 @@ function bundleChangedPaths({ git, bundle, baseSha }) {
       if (mode === "120000" || mode === "160000") {
         throw new Error("the bundle adds a symlink or a submodule");
       }
-      const refused = refusedBundlePath(path);
-      if (refused) throw new Error(refused);
       seen.add(path);
     }
     previous = sha;
@@ -5810,11 +5823,30 @@ const suggestNote = ({ pr, head }) =>
 
 /** The patch's one commit on `head`, fetched as git objects. Throws when it is anything else. */
 function patchTip({ git, bundle, head }) {
-  const { commits } = bundleChangedPaths({ git, bundle, baseSha: head });
+  return readPatch({ git, bundle, head }).tip;
+}
+
+/**
+ * The patch's one commit on `head` and the paths it changes. A patch to be pushed is held to
+ * the paths a build bundle may change; one posted as suggestions is not, since a change to a
+ * file only a person may change is what suggestions are for.
+ * @returns {{ tip: string, paths: string[] }}
+ */
+function readPatch({ git, bundle, head }) {
+  const { commits, paths } = readBundle({ git, bundle, baseSha: head });
   const parents = git(["rev-list", "--parents", "-n", "1", SECURITY_PATCH_REF]);
   const [tip, ...above] = String(parents.stdout).trim().split(" ");
   if (parents.status !== 0 || commits !== 1 || above.length !== 1 || above[0] !== head) {
     throw new Error("the patch is not one commit on the audited head");
+  }
+  return { tip, paths };
+}
+
+/** The tip of a patch that may be pushed: as `readPatch`, and no path a build bundle may not change. */
+function pushableTip({ git, bundle, head }) {
+  const { tip, paths } = readPatch({ git, bundle, head });
+  if (paths.some((path) => refusedBundlePath(path))) {
+    throw new Error("the patch changes a path only a person may change");
   }
   return tip;
 }
@@ -5825,7 +5857,7 @@ function patchTip({ git, bundle, head }) {
  * @returns {string} the new head
  */
 function pushFix({ git, repo, branch, head, bundle, announce }) {
-  const tip = patchTip({ git, bundle, head });
+  const tip = pushableTip({ git, bundle, head });
   // The note before the push: the sweep knows a fix head from it alone, so a head
   // pushed without one would get no review and cost no Attempt. A note whose push
   // then fails names a commit no pull request has, and counts for nothing.

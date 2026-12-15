@@ -1,7 +1,7 @@
 {
   "note": "The text each cited line must have. Checked by scripts/explainer-snapshot-outbox.test.mjs; see README.md.",
   "anchors": {
-    "cli/src/factory/build/command.mjs:126-192": {
+    "cli/src/factory/build/command.mjs:125-205": {
       "file": "cli/src/factory/build/command.mjs",
       "start": "export function bundleChangedPaths({ git, bundle, baseSha }) {",
       "end": "}"
@@ -494,7 +494,7 @@
       "start": "export const DEFAULT_POLL_MS = 60_000;",
       "end": "export const MIN_POLL_MS = 30_000;"
     },
-    "cli/src/factory/run/pipelines.mjs:1010-1015": {
+    "cli/src/factory/run/pipelines.mjs:1016-1021": {
       "file": "cli/src/factory/run/pipelines.mjs",
       "start": "build: createFactoryBuild({",
       "end": "}),"

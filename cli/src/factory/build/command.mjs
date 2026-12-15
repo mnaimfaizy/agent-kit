@@ -118,12 +118,27 @@ export function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
  * The paths a bundle changes on top of `baseSha`, read as git objects alone:
  * every commit's paths, renames off, so a rename lists both ends. It throws
  * unless the bundle passes the same checks as the Workflow engine's publish
- * step: a straight line of single-parent commits on `baseSha` (a merge
- * commit's own changes would list no path), no symlink or submodule, and no
- * path checks/bundle-paths.mjs refuses.
+ * step: the shape `readBundle` checks, and no path checks/bundle-paths.mjs
+ * refuses.
  * @returns {{ paths: string[], commits: number, tip: string }}
  */
 export function bundleChangedPaths({ git, bundle, baseSha }) {
+  const read = readBundle({ git, bundle, baseSha });
+  for (const path of read.paths) {
+    const refused = refusedBundlePath(path);
+    if (refused) throw new Error(refused);
+  }
+  return read;
+}
+
+/**
+ * A bundle on top of `baseSha`, read as git objects alone, with no rule on which paths it may
+ * change: a Fix pass patch for a protected file is still read, to become review suggestions.
+ * It throws unless the bundle is a straight line of single-parent commits on `baseSha` (a
+ * merge commit's own changes would list no path) with no symlink or submodule.
+ * @returns {{ paths: string[], commits: number, tip: string }}
+ */
+export function readBundle({ git, bundle, baseSha }) {
   const run = (args) => {
     const result = git(args);
     if (result.status !== 0) throw new Error("git refused the bundle");
@@ -181,8 +196,6 @@ export function bundleChangedPaths({ git, bundle, baseSha }) {
       if (mode === "120000" || mode === "160000") {
         throw new Error("the bundle adds a symlink or a submodule");
       }
-      const refused = refusedBundlePath(path);
-      if (refused) throw new Error(refused);
       seen.add(path);
     }
     previous = sha;
