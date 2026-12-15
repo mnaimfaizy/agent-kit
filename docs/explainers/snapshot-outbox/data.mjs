@@ -47,7 +47,7 @@ export const DATA = {
       id: "github",
       label: "GitHub",
       role: "the tracker",
-      refs: [HO + ":83-162", FB + ":46"],
+      refs: [HO + ":84-163", FB + ":46"],
     },
     {
       id: "engine",
@@ -159,7 +159,7 @@ export const DATA = {
           msg: "plan · issue · base",
           caption: "Engine reads the latest plan, the issue, the base commit, earlier findings.",
           delta: [{ zone: "engine", key: "task", value: "plan 1 · base 4f1c0e2" }],
-          refs: [FB + ":130-137", HO + ":83-107"],
+          refs: [FB + ":130-137", HO + ":84-108"],
           detail: {
             shape:
               "readPlan()   the engine's own latest plan comment, its Plan header checked\nreadIssue()  title and body\nbase()       the default branch and its head sha\nfindings()   earlier Attempts' notes, from the engine's own comments",
@@ -700,7 +700,7 @@ export const DATA = {
             { zone: "github", key: "branch", value: "c0ffee1 (pushed)" },
             { zone: "engine", key: "pushed", value: "c0ffee1" },
           ],
-          refs: [HO + ":180-197", FB + ":363-373"],
+          refs: [HO + ":181-201", FB + ":363-373"],
           detail: {
             shape:
               "git push <the repository's https URL on github.com> <head>:refs/heads/factory/<issue>/attempt-<n>\nthe token is in git's environment for this push only",
@@ -915,7 +915,7 @@ export const DATA = {
           msg: "CI: SUCCESS",
           caption: "CI on the pushed head reports SUCCESS.",
           delta: [{ zone: "github", key: "ci", value: "SUCCESS" }],
-          refs: [HO + ":118-126"],
+          refs: [HO + ":119-127"],
           detail: {
             shape:
               'tracker.readChecks(head) → { success: "SUCCESS", failure: "FAILURE", pending: "PENDING" }\nno checks recorded yet → null ("not reported yet"), which is not a pass',
@@ -1058,7 +1058,7 @@ export const DATA = {
       title: "The issue and its plan",
       shape:
         "readPlan: the engine's own latest plan comment, Plan header checked (trusted)\nreadIssue: title and body → untrusted/issue.md\nplan prose → untrusted/plan.md; header → snapshot.json plan",
-      refs: [HO + ":83-107"],
+      refs: [HO + ":84-108"],
     },
     "github:branch": {
       title: "The Attempt's branch",
@@ -1069,18 +1069,18 @@ export const DATA = {
       title: "The task's pull request",
       shape:
         "the open pull request on the Attempt's branch: number, url, head, body, CI rollup, checks\ncloses: the body has Closes #<issue> on a line of its own",
-      refs: [HO + ":83-162", FB + ":161"],
+      refs: [HO + ":84-163", FB + ":161"],
     },
     "github:ci": {
       title: "CI on the head",
       shape: "SUCCESS · FAILURE · PENDING, or null when no check is recorded yet",
-      refs: [HO + ":118-126"],
+      refs: [HO + ":119-127"],
     },
     "github:threads": {
       title: "Review threads",
       shape:
         "[{ id, path, line, author, resolved, body }]\nids and places → snapshot.json; bodies → untrusted/threads.md (40 at most, 3,000 characters each)",
-      refs: [HO + ":83-162", WR + ":124"],
+      refs: [HO + ":84-163", WR + ":124"],
     },
     "engine:task": {
       title: "What the engine read at the start",

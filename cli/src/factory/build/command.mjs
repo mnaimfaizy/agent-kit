@@ -117,12 +117,12 @@ export function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
 /**
  * The paths a bundle changes on top of `baseSha`, read as git objects alone:
  * every commit's paths, renames off, so a rename lists both ends. It throws
- * unless the bundle is a straight line of single-parent commits on `baseSha`:
- * a merge commit's own changes would list no path. A `build` bundle must also
- * pass the rest of the Workflow engine's publish checks: no symlink or
- * submodule, and no path checks/bundle-paths.mjs refuses. A security Fix pass
- * patch (`fix`) is not held to those here: a patch on a protected path is
- * posted as review suggestions for a person, never pushed (security/publish.mjs).
+ * unless the bundle is a straight line of single-parent commits on `baseSha`
+ * (a merge commit's own changes would list no path) with no symlink or
+ * submodule. A `build` bundle must also have no path checks/bundle-paths.mjs
+ * refuses. A security Fix pass patch (`fix`) is not held to that here: a patch
+ * on a protected path is posted as review suggestions for a person, and is
+ * refused where it would be pushed (security/publish.mjs, build/host.mjs).
  * @param {{ git: Function, bundle: string, baseSha: string, kind: "build" | "fix" }} input
  * @returns {{ paths: string[], commits: number, tip: string }}
  */
@@ -182,10 +182,10 @@ export function bundleChangedPaths({ git, bundle, baseSha, kind }) {
     for (let at = 0; at + 1 < fields.length; at += 2) {
       const mode = fields[at].split(" ")[1];
       const path = fields[at + 1];
+      if (mode === "120000" || mode === "160000") {
+        throw new Error("the bundle adds a symlink or a submodule");
+      }
       if (kind === "build") {
-        if (mode === "120000" || mode === "160000") {
-          throw new Error("the bundle adds a symlink or a submodule");
-        }
         const refused = refusedBundlePath(path);
         if (refused) throw new Error(refused);
       }

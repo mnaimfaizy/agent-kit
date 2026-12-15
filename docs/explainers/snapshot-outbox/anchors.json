@@ -236,22 +236,22 @@
       "start": "const dir = ctx.runDir(ctx.claim);",
       "end": "for (const d of [snapshotDir, outboxDir, delegationsDir]) host.fs.mkdir(d);"
     },
-    "cli/src/factory/build/host.mjs:118-126": {
+    "cli/src/factory/build/host.mjs:119-127": {
       "file": "cli/src/factory/build/host.mjs",
       "start": "let ci = null;",
       "end": "}"
     },
-    "cli/src/factory/build/host.mjs:180-197": {
+    "cli/src/factory/build/host.mjs:181-201": {
       "file": "cli/src/factory/build/host.mjs",
       "start": "push({ bundle, base, head, branch, allowedPaths }) {",
       "end": "},"
     },
-    "cli/src/factory/build/host.mjs:83-107": {
+    "cli/src/factory/build/host.mjs:84-108": {
       "file": "cli/src/factory/build/host.mjs",
       "start": "readPlan() {",
       "end": "},"
     },
-    "cli/src/factory/build/host.mjs:83-162": {
+    "cli/src/factory/build/host.mjs:84-163": {
       "file": "cli/src/factory/build/host.mjs",
       "start": "readPlan() {",
       "end": "},"

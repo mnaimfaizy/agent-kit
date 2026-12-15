@@ -1053,7 +1053,7 @@ readIssue()  title and body
 base()       the default branch and its head sha
 findings()   earlier Attempts' notes, from the engine's own comments</pre>
                 <p>These four are read once, when the Stage starts. The plan's Allowed paths and the base sha are what every push is checked against.</p>
-                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:130-137</code>, <code>cli/src/factory/build/host.mjs:83-107</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:130-137</code>, <code>cli/src/factory/build/host.mjs:84-108</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="setup-3">
@@ -1450,7 +1450,7 @@ after the check: the bundle's tip is not the named head, or git refuses the push
                 <pre>git push &lt;the repository's https URL on github.com&gt; &lt;head&gt;:refs/heads/factory/&lt;issue&gt;/attempt-&lt;n&gt;
 the token is in git's environment for this push only</pre>
                 <p>Refused after the check, and recorded as a refusal, when the bundle's tip is not the named head or git refuses the push.</p>
-                <p class="refs">Refs: <code>cli/src/factory/build/host.mjs:180-197</code>, <code>cli/src/factory/build/factory.mjs:363-373</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/build/host.mjs:181-201</code>, <code>cli/src/factory/build/factory.mjs:363-373</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="push-10">
@@ -1619,7 +1619,7 @@ refused when: the thread is not a review thread of this pull request
                 <pre>tracker.readChecks(head) → { success: &quot;SUCCESS&quot;, failure: &quot;FAILURE&quot;, pending: &quot;PENDING&quot; }
 no checks recorded yet → null (&quot;not reported yet&quot;), which is not a pass</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/build/host.mjs:118-126</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/build/host.mjs:119-127</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="end-2">
@@ -1810,7 +1810,7 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
               <tr><td>delegate</td><td><code>id</code> (<code>d&lt;n&gt;</code>), <code>brief</code> <span class="muted">cli/src/factory/outbox/check.mjs:44</span></td><td><ul class="reasons"><li>“a delegation id is d&lt;n&gt;”</li><li>“&lt;id&gt; already exists”</li><li>“the brief is empty or too long”</li><li>“at most 8 delegations run at once”</li></ul><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:108-118</code></p></td><td>starts a sibling sandbox on the brief. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:346-347</code>, <code>cli/src/factory/build/factory.mjs:197-241</code></p></td></tr>
               <tr><td>message</td><td><code>to</code>, <code>text</code> <span class="muted">cli/src/factory/outbox/check.mjs:45</span></td><td><ul class="reasons"><li>“&quot;&lt;to&gt;&quot; is not a running delegation”</li><li>“the message is empty or too long”</li></ul><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:119-127</code></p></td><td>puts the text in that Delegation's inbox. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:349-356</code></p></td></tr>
               <tr><td>cancel</td><td><code>id</code> <span class="muted">cli/src/factory/outbox/check.mjs:46</span></td><td><ul class="reasons"><li>“&quot;&lt;id&gt;&quot; is not a running delegation”</li></ul><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:128-136</code></p></td><td>marks it <code>cancelled</code> and stops its sandbox. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:357-362</code></p></td></tr>
-              <tr><td>push</td><td><code>bundle</code>, <code>base</code>, <code>head</code>, <code>branch</code> (optional) <span class="muted">cli/src/factory/outbox/check.mjs:47</span></td><td><ul class="reasons"><li>“the bundle is a relative path inside the outbox”</li><li>“base is a full commit sha”</li><li>“base is not the commit this Attempt starts from”</li><li>“a push reaches &lt;branch&gt; only”</li><li>“the bundle could not be read as git objects”</li><li>“the bundle changes no file”</li><li>“the push changes &lt;n&gt; path(s) outside the plan's Allowed paths: &lt;paths&gt;”</li></ul><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:137-159</code>, <code>cli/src/factory/checks/allowed-paths.mjs:38-50</code></p><p>After the check, the engine also refuses: “the bundle failed its checks at push time, or git refused it”. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:363-379</code></p></p></td><td>fetches and checks the bundle again as git objects and pushes its tip to the Attempt's branch, only if the tip is the named head and every path it changes is inside Allowed paths. <p class="refs">Refs: <code>cli/src/factory/build/host.mjs:180-197</code></p></td></tr>
+              <tr><td>push</td><td><code>bundle</code>, <code>base</code>, <code>head</code>, <code>branch</code> (optional) <span class="muted">cli/src/factory/outbox/check.mjs:47</span></td><td><ul class="reasons"><li>“the bundle is a relative path inside the outbox”</li><li>“base is a full commit sha”</li><li>“base is not the commit this Attempt starts from”</li><li>“a push reaches &lt;branch&gt; only”</li><li>“the bundle could not be read as git objects”</li><li>“the bundle changes no file”</li><li>“the push changes &lt;n&gt; path(s) outside the plan's Allowed paths: &lt;paths&gt;”</li></ul><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:137-159</code>, <code>cli/src/factory/checks/allowed-paths.mjs:38-50</code></p><p>After the check, the engine also refuses: “the bundle failed its checks at push time, or git refused it”. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:363-379</code></p></p></td><td>fetches and checks the bundle again as git objects and pushes its tip to the Attempt's branch, only if the tip is the named head and every path it changes is inside Allowed paths. <p class="refs">Refs: <code>cli/src/factory/build/host.mjs:181-201</code></p></td></tr>
               <tr><td>pr</td><td><code>title</code>, <code>body</code>, <code>number</code> (optional) <span class="muted">cli/src/factory/outbox/check.mjs:48</span></td><td><ul class="reasons"><li>“a pull request follows a push”</li><li>“a pull request entry reaches this task's own pull request only”</li><li>“the title is empty or too long”</li><li>“the body is not text or is too long”</li></ul><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:160-170</code></p></td><td>opens the task's pull request, or rewrites its title and body, through the Kit-owned runner. A write the runner refuses is listed under <code>refusals</code>: a failed <code>gh</code> call is retried every pump, anything else after a new push or <code>pr</code> entry. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:382-387</code>, <code>cli/src/factory/build/factory.mjs:409-413</code>, <code>cli/src/factory/build/factory.mjs:243-289</code></p></td></tr>
               <tr><td>reply</td><td><code>thread</code>, <code>text</code> <span class="muted">cli/src/factory/outbox/check.mjs:49</span></td><td><ul class="reasons"><li>“a reply goes to a review thread of this pull request”</li><li>“the reply is empty or too long”</li></ul><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:171-177</code></p></td><td>replies on that review thread. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:388-392</code></p></td></tr>
               <tr><td>ruling</td><td><code>id</code>, <code>question</code>, <code>options</code>, <code>choice</code>, <code>reason</code>, <code>evidence</code> <span class="muted">cli/src/factory/outbox/check.mjs:50</span></td><td><ul class="reasons"><li>“the ruling id is R&lt;n&gt;”</li><li>“&lt;id&gt; was already made”</li><li>“&lt;question|choice|reason&gt; is empty”</li><li>“&lt;question|choice|reason&gt; is too long”</li><li>“options are two to 6 non-empty strings”</li><li>“the choice is not one of the options”</li><li>“a ruling cites one to 8 pieces of evidence”</li><li>“evidence &quot;&lt;…&gt;&quot; is not path:line@SHA, a tracker permalink, a check or run link, or an earlier ruling”</li></ul><p class="muted">The first problem found is the reason.</p><p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:178-183</code>, <code>cli/src/factory/outbox/rulings.mjs:74-110</code></p></td><td>records the Ruling, and rewrites the pull request's title and body with the Rulings block; a refused write is retried as for <code>pr</code>. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:393-403</code>, <code>cli/src/factory/build/factory.mjs:412</code>, <code>cli/src/factory/build/factory.mjs:282-289</code></p></td></tr>
@@ -1879,16 +1879,16 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
           <p class="settles">Settles: what does each zone hold?</p>
           <dl class="records">
             <dt>GitHub <span class="muted">(the tracker)</span></dt>
-            <dd><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:83-162</code>, <code>cli/src/factory/build/factory.mjs:46</code></p></dd>
+            <dd><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:84-163</code>, <code>cli/src/factory/build/factory.mjs:46</code></p></dd>
             <dd><strong>The issue and its plan</strong> <span class="muted">(issue)</span><pre class="shape">readPlan: the engine's own latest plan comment, Plan header checked (trusted)
 readIssue: title and body → untrusted/issue.md
-plan prose → untrusted/plan.md; header → snapshot.json plan</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:83-107</code></p></dd>
+plan prose → untrusted/plan.md; header → snapshot.json plan</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:84-108</code></p></dd>
             <dd><strong>The Attempt's branch</strong> <span class="muted">(attempt branch)</span><pre class="shape">factory/&lt;issue&gt;/attempt-&lt;n&gt;: the only branch a push reaches</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:46</code>, <code>cli/src/factory/outbox/check.mjs:144-146</code></p></dd>
             <dd><strong>The task's pull request</strong> <span class="muted">(pull request)</span><pre class="shape">the open pull request on the Attempt's branch: number, url, head, body, CI rollup, checks
-closes: the body has Closes #&lt;issue&gt; on a line of its own</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:83-162</code>, <code>cli/src/factory/build/factory.mjs:161</code></p></dd>
-            <dd><strong>CI on the head</strong> <span class="muted">(CI on head)</span><pre class="shape">SUCCESS · FAILURE · PENDING, or null when no check is recorded yet</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:118-126</code></p></dd>
+closes: the body has Closes #&lt;issue&gt; on a line of its own</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:84-163</code>, <code>cli/src/factory/build/factory.mjs:161</code></p></dd>
+            <dd><strong>CI on the head</strong> <span class="muted">(CI on head)</span><pre class="shape">SUCCESS · FAILURE · PENDING, or null when no check is recorded yet</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:119-127</code></p></dd>
             <dd><strong>Review threads</strong> <span class="muted">(review threads)</span><pre class="shape">[{ id, path, line, author, resolved, body }]
-ids and places → snapshot.json; bodies → untrusted/threads.md (40 at most, 3,000 characters each)</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:83-162</code>, <code>cli/src/factory/snapshot/write.mjs:124</code></p></dd>
+ids and places → snapshot.json; bodies → untrusted/threads.md (40 at most, 3,000 characters each)</pre><p class="refs">Refs: <code>cli/src/factory/build/host.mjs:84-163</code>, <code>cli/src/factory/snapshot/write.mjs:124</code></p></dd>
             <dt>Engine <span class="muted">(trusted host · holds the token)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:85-89</code>, <code>cli/src/factory/build/factory.mjs:139-151</code></p></dd>
             <dd><strong>What the engine read at the start</strong> <span class="muted">(task)</span><pre class="shape">plan (with its Allowed paths), base { branch, sha }, issue, findings: read once</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:130-137</code></p></dd>
@@ -1944,7 +1944,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "label": "GitHub",
    "role": "the tracker",
    "refs": [
-    "cli/src/factory/build/host.mjs:83-162",
+    "cli/src/factory/build/host.mjs:84-163",
     "cli/src/factory/build/factory.mjs:46"
    ]
   },
@@ -2196,7 +2196,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      ],
      "refs": [
       "cli/src/factory/build/factory.mjs:130-137",
-      "cli/src/factory/build/host.mjs:83-107"
+      "cli/src/factory/build/host.mjs:84-108"
      ],
      "detail": {
       "shape": "readPlan()   the engine's own latest plan comment, its Plan header checked\nreadIssue()  title and body\nbase()       the default branch and its head sha\nfindings()   earlier Attempts' notes, from the engine's own comments",
@@ -3010,7 +3010,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       }
      ],
      "refs": [
-      "cli/src/factory/build/host.mjs:180-197",
+      "cli/src/factory/build/host.mjs:181-201",
       "cli/src/factory/build/factory.mjs:363-373"
      ],
      "detail": {
@@ -3357,7 +3357,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       }
      ],
      "refs": [
-      "cli/src/factory/build/host.mjs:118-126"
+      "cli/src/factory/build/host.mjs:119-127"
      ],
      "detail": {
       "shape": "tracker.readChecks(head) → { success: \"SUCCESS\", failure: \"FAILURE\", pending: \"PENDING\" }\nno checks recorded yet → null (\"not reported yet\"), which is not a pass"
@@ -3556,7 +3556,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "title": "The issue and its plan",
    "shape": "readPlan: the engine's own latest plan comment, Plan header checked (trusted)\nreadIssue: title and body → untrusted/issue.md\nplan prose → untrusted/plan.md; header → snapshot.json plan",
    "refs": [
-    "cli/src/factory/build/host.mjs:83-107"
+    "cli/src/factory/build/host.mjs:84-108"
    ]
   },
   "github:branch": {
@@ -3571,7 +3571,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "title": "The task's pull request",
    "shape": "the open pull request on the Attempt's branch: number, url, head, body, CI rollup, checks\ncloses: the body has Closes #\u003cissue> on a line of its own",
    "refs": [
-    "cli/src/factory/build/host.mjs:83-162",
+    "cli/src/factory/build/host.mjs:84-163",
     "cli/src/factory/build/factory.mjs:161"
    ]
   },
@@ -3579,14 +3579,14 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "title": "CI on the head",
    "shape": "SUCCESS · FAILURE · PENDING, or null when no check is recorded yet",
    "refs": [
-    "cli/src/factory/build/host.mjs:118-126"
+    "cli/src/factory/build/host.mjs:119-127"
    ]
   },
   "github:threads": {
    "title": "Review threads",
    "shape": "[{ id, path, line, author, resolved, body }]\nids and places → snapshot.json; bodies → untrusted/threads.md (40 at most, 3,000 characters each)",
    "refs": [
-    "cli/src/factory/build/host.mjs:83-162",
+    "cli/src/factory/build/host.mjs:84-163",
     "cli/src/factory/snapshot/write.mjs:124"
    ]
   },
@@ -4013,22 +4013,22 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "start": "const dir = ctx.runDir(ctx.claim);",
    "end": "for (const d of [snapshotDir, outboxDir, delegationsDir]) host.fs.mkdir(d);"
   },
-  "cli/src/factory/build/host.mjs:118-126": {
+  "cli/src/factory/build/host.mjs:119-127": {
    "file": "cli/src/factory/build/host.mjs",
    "start": "let ci = null;",
    "end": "}"
   },
-  "cli/src/factory/build/host.mjs:180-197": {
+  "cli/src/factory/build/host.mjs:181-201": {
    "file": "cli/src/factory/build/host.mjs",
    "start": "push({ bundle, base, head, branch, allowedPaths }) {",
    "end": "},"
   },
-  "cli/src/factory/build/host.mjs:83-107": {
+  "cli/src/factory/build/host.mjs:84-108": {
    "file": "cli/src/factory/build/host.mjs",
    "start": "readPlan() {",
    "end": "},"
   },
-  "cli/src/factory/build/host.mjs:83-162": {
+  "cli/src/factory/build/host.mjs:84-163": {
    "file": "cli/src/factory/build/host.mjs",
    "start": "readPlan() {",
    "end": "},"

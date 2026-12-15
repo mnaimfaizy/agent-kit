@@ -153,6 +153,8 @@ test("the security Fix pass pushes with no plan (null), and a push naming neithe
     return { ok, pushed: gitCalls.some((c) => c.opts?.push) };
   };
   assert.deepEqual(push(null, "src/a.mjs"), { ok: true, pushed: true });
+  // Read for its suggestions, a Fix pass patch on a protected path is still never pushed.
+  assert.deepEqual(push(null, ".github/workflows/ci.yml"), { ok: false, pushed: false });
   assert.deepEqual(push(undefined, "docs/a.md"), { ok: false, pushed: false });
   assert.deepEqual(push("docs/**", "docs/a.md"), { ok: false, pushed: false });
 });
