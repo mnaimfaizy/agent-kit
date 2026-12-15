@@ -1,9 +1,9 @@
 {
   "note": "The text each cited line must have. Checked by scripts/explainer-snapshot-outbox.test.mjs; see README.md.",
   "anchors": {
-    "cli/src/factory/build/command.mjs:126-192": {
+    "cli/src/factory/build/command.mjs:129-198": {
       "file": "cli/src/factory/build/command.mjs",
-      "start": "export function bundleChangedPaths({ git, bundle, baseSha }) {",
+      "start": "export function bundleChangedPaths({ git, bundle, baseSha, kind }) {",
       "end": "}"
     },
     "cli/src/factory/build/factory.mjs:119-128": {
@@ -241,7 +241,7 @@
       "start": "let ci = null;",
       "end": "}"
     },
-    "cli/src/factory/build/host.mjs:178-191": {
+    "cli/src/factory/build/host.mjs:180-197": {
       "file": "cli/src/factory/build/host.mjs",
       "start": "push({ bundle, base, head, branch, allowedPaths }) {",
       "end": "},"

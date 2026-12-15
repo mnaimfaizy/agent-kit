@@ -214,7 +214,12 @@ test("the note's text from the agent is defused", () => {
 
 test("the paths of a bundle are the paths every commit of it changes", () => {
   const repo = repoWith({ "a.md": "a\n" });
-  const found = bundleChangedPaths({ git: sh(repo.work), bundle: repo.bundle, baseSha: repo.base });
+  const found = bundleChangedPaths({
+    git: sh(repo.work),
+    bundle: repo.bundle,
+    baseSha: repo.base,
+    kind: "build",
+  });
   assert.deepEqual({ paths: found.paths, commits: found.commits }, { paths: ["a.md"], commits: 1 });
 });
 
@@ -294,7 +299,12 @@ const commitFiles =
   };
 
 const read = (repo) =>
-  bundleChangedPaths({ git: sh(repo.work), bundle: repo.bundle, baseSha: repo.base });
+  bundleChangedPaths({
+    git: sh(repo.work),
+    bundle: repo.bundle,
+    baseSha: repo.base,
+    kind: "build",
+  });
 
 test("a bundle with a merge commit is refused, so its own changes cannot go unlisted", () => {
   assert.throws(() => read(repoBuilt(evilMerge)), /not a straight line/);
@@ -322,6 +332,39 @@ test("a bundle that touches a protected, workflow, local-action or harness path 
 test("a bundle that touches a path unsafe to check out is refused", () => {
   // Written to the index alone: no filesystem this runs on need be able to create it.
   assert.throws(() => read(repoBuilt(commitBlob("docs/nul.txt", "100644"))), /unsafe to check out/);
+});
+
+test("a security Fix pass patch on a protected path still reads, for the suggestions", () => {
+  const repo = repoBuilt(commitFiles(".github/workflows/ci.yml"));
+  const found = bundleChangedPaths({
+    git: sh(repo.work),
+    bundle: repo.bundle,
+    baseSha: repo.base,
+    kind: "fix",
+  });
+  assert.deepEqual(found.paths, [".github/workflows/ci.yml"]);
+});
+
+test("a Fix pass patch with a merge commit is refused too", () => {
+  const repo = repoBuilt(evilMerge);
+  assert.throws(
+    () =>
+      bundleChangedPaths({
+        git: sh(repo.work),
+        bundle: repo.bundle,
+        baseSha: repo.base,
+        kind: "fix",
+      }),
+    /not a straight line/,
+  );
+});
+
+test("a read that names no kind is refused", () => {
+  const repo = repoBuilt(commitFiles("docs/a.md"));
+  assert.throws(
+    () => bundleChangedPaths({ git: sh(repo.work), bundle: repo.bundle, baseSha: repo.base }),
+    /kind is not named/,
+  );
 });
 
 test("a straight line of plain files still reads, with its tip", () => {

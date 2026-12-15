@@ -140,6 +140,23 @@ test("a push needs the bundle's tip to be the head the entry names, and carries 
   assert.equal(gitCalls.filter((c) => c.opts?.push).length, 1);
 });
 
+test("the security Fix pass pushes with no plan (null), and a push naming neither is refused", () => {
+  const push = (allowedPaths, bundleFile) => {
+    const { host, gitCalls } = setup({ bundleFile });
+    const ok = host.push({
+      bundle: "/o/b.bundle",
+      base: "1".repeat(40),
+      head: "2".repeat(40),
+      branch: "factory/7/attempt-1",
+      allowedPaths,
+    });
+    return { ok, pushed: gitCalls.some((c) => c.opts?.push) };
+  };
+  assert.deepEqual(push(null, "src/a.mjs"), { ok: true, pushed: true });
+  assert.deepEqual(push(undefined, "docs/a.md"), { ok: false, pushed: false });
+  assert.deepEqual(push("docs/**", "docs/a.md"), { ok: false, pushed: false });
+});
+
 test("a push reads the bundle again and refuses paths outside the plan's Allowed paths", () => {
   const { host, gitCalls } = setup({ bundleFile: "secret.txt" });
   assert.equal(
