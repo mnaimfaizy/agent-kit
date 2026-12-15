@@ -1,57 +1,7 @@
-/**
- * The ledger: what one Upstream Brief run remembers from the last one
- * (DESIGN.md §11 and §12).
- *
- * Two kinds of memory live here, and they are the same kind of decision twice:
- *
- *   CARRY-FORWARD (item 11). The latest committed report for an Ecosystem is
- *   its ledger. A checked-and-clear Instruction Claim whose recorded range
- *   still covers the new Baseline, and whose quoted instruction text is
- *   unchanged at the current commit, is carried forward without new research.
- *   Everything else goes back on the research list. The brief then opens with
- *   a delta: findings that are new, findings the last run reported that are
- *   gone, and findings still present.
- *
- *   DECLINED OPPORTUNITIES (item 12). An Upstream Opportunity a human said no
- *   to is recorded in the adapter, and is suppressed while the Baseline stays
- *   in the range it was declined at and the upstream quote is unchanged. It
- *   resurfaces otherwise, because "no, not at 22" is not "no, forever".
- *
- * WHICH WAY EACH ONE FAILS, AND WHY THEY DIFFER
- *   A range this module cannot read fails **closed** for a carry-forward (the
- *   claim is researched again) and **open** for a decline (the Opportunity
- *   resurfaces). Those look opposite and are the same rule: when the ledger
- *   cannot say, the run does the work and the human sees the result. The
- *   expensive direction is the other one — a claim carried forward on a range
- *   nobody parsed, or an Opportunity silenced by an entry nobody could read.
- *
- * WHY THE RANGE GRAMMAR IS SMALL AND CLOSED
- *   `holdsFor` and a decline's Baseline range are compared against a version,
- *   so this module parses three forms and refuses everything else: an exact
- *   version (`16.2.6`), a wildcard tail (`22.x`, `0.80.x`), and a conjunction
- *   of comparators (`>=15.0.0 <17.0.0`). Caret and tilde are deliberately NOT
- *   accepted: `^0.2.3` means `>=0.2.3 <0.3.0` and `^1.2.3` means
- *   `>=1.2.3 <2.0.0`, and an Ecosystem on a 0.x line (React Native, for
- *   one) is exactly where that subtlety decides the answer. A range misread in that
- *   direction carries a claim forward that should have been re-researched,
- *   which is the one outcome the ledger exists to prevent — so an unrecognised
- *   spelling is refused by name rather than approximated.
- *
- * WHY THIS FILE IMPORTS ONLY ITS SIBLINGS
- *   The skill is portable (DESIGN.md, Boundary). Every reader is
- *   injected, exactly as in `report.mjs` and `baseline.mjs`, so this module
- *   touches no filesystem and a caller may drive it from a worktree, a git
- *   object, or a fixture map. `report.test.mjs` asserts that import-freedom
- *   over every module in this directory, this one included.
- *
- *   The three things it does import from `report.mjs` — whitespace collapsing,
- *   version comparison, and local-evidence verification — are imported rather
- *   than re-implemented because the ledger's answer must agree with the
- *   contract's. "The quoted instruction text is unchanged" has to mean the
- *   same thing here as `text-differs` means there, or a claim could be carried
- *   forward on a quote the validator would refuse.
- */
-
+// Carry-forward and a decline both use the validator's whitespace collapse,
+// version compare, and local-evidence check. "Unchanged" here is what
+// `text-differs` means there: a claim must not be carried forward on a quote
+// the contract would refuse.
 import { parseAdapterYaml } from "./adapter.mjs";
 import {
   VERSION_NUMBER,
@@ -59,8 +9,6 @@ import {
   compareVersions,
   verifyLocalEvidence,
 } from "./report.mjs";
-
-// ── Version ranges ──────────────────────────────────────────────────────────
 
 /** The comparators a conjunction may be built from, longest spelling first. */
 const COMPARATORS = /** @type {const} */ ([">=", "<=", ">", "<", "="]);
@@ -194,8 +142,6 @@ export function rangeCovers(range, version) {
   const parsed = parseVersionRange(range);
   return parsed.ok && parsed.covers(version);
 }
-
-// ── Carry-forward ───────────────────────────────────────────────────────────
 
 /**
  * Why a checked-and-clear claim is researched again rather than carried
@@ -347,8 +293,6 @@ function findEcosystem(report, lead) {
   return ecosystems.find((eco) => eco?.lead === lead) ?? null;
 }
 
-// ── Finding classification ──────────────────────────────────────────────────
-
 /**
  * What makes two Upstream Findings the same finding across two runs: its
  * type, the upstream page it cites, and its claim with whitespace collapsed
@@ -479,8 +423,6 @@ export function selectLatestLedgerReport(reports, lead) {
     : null;
 }
 
-// ── Declined Upstream Opportunities ─────────────────────────────────────────
-
 /**
  * The adapter keys one declined entry carries (DESIGN.md §12), and the
  * field each becomes. Identity is the first three: the Ecosystem, the upstream
@@ -563,16 +505,6 @@ export function parseDeclinedOpportunitiesFromConfig(configText) {
 }
 
 /**
- * Check every declined entry against the repository it is recorded in
- * (DESIGN.md §12: "The validator fails an entry whose Ecosystem or path no
- * longer exists").
- *
- * A decline is a standing instruction to stay quiet about one place. When that
- * place is gone — the Ecosystem is no longer declared, the file was deleted or
- * moved — the entry silences nothing and records a decision about something
- * that is not there. That is not a finding about the code; it is a fact about
- * the adapter, which is what makes it gateable.
- *
  * @param {object[]} entries normalized declined entries
  * @param {object} io
  * @param {string[]} io.knownEcosystems the leads the adapter declares
@@ -637,26 +569,12 @@ const declines = (entry, opportunity, lead) =>
   );
 
 /**
- * Apply the adapter's declined entries to the Opportunities one Ecosystem's
- * run produced (DESIGN.md §12).
- *
- * Suppressed while **both** hold: the Baseline is still inside the range the
- * decline was made at, and the upstream quote still says what it said. Either
- * one moving brings the Opportunity back, because the human declined a
- * specific suggestion at a specific version, not the Ecosystem forever.
- *
- * An entry whose range this module cannot read suppresses nothing — see the
- * header: an unreadable decline must not be able to silence an Opportunity,
- * and the same string is a hard failure in `validateDeclinedOpportunities`, so
- * it cannot sit in an adapter unnoticed either.
- *
  * @param {object[]} opportunities this run's Opportunities for one Ecosystem
  * @param {object[]} entries the adapter's declined entries (all Ecosystems)
  * @param {{lead: string, baseline: string}} ecosystem
  * @returns {{kept: object[], suppressed: object[], resurfaced: object[]}}
- *   `kept` is what the run may still propose — every Opportunity that is not
- *   suppressed, resurfaced ones included. `resurfaced` is the subset of `kept`
- *   that a decline used to cover, each with the reason it came back.
+ *   `kept` is every Opportunity the run may still propose. `resurfaced` is the
+ *   subset of `kept` whose decline does not hold, each with the reason it came back.
  */
 export function applyDeclinedOpportunities(opportunities, entries, { lead, baseline }) {
   const kept = [];
