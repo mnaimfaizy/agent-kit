@@ -8,6 +8,7 @@ Skeleton to copy: [`examples/patterns/tiered-quality-gates/`](../../examples/pat
 - [`SKILL.md`](../../examples/patterns/tiered-quality-gates/SKILL.md): the skill that picks the tier and routes between the specialists, with the retry cap.
 - [`builder.agent.md`](../../examples/patterns/tiered-quality-gates/builder.agent.md) and [`reviewer.agent.md`](../../examples/patterns/tiered-quality-gates/reviewer.agent.md): one example builder and reviewer pair, for one file type.
 - [`gate-runner.sh`](../../examples/patterns/tiered-quality-gates/gate-runner.sh): the runner stub, the deterministic checks every tier ends with.
+- [`gate-runner.int.test.mjs`](../../examples/patterns/tiered-quality-gates/gate-runner.int.test.mjs): the integration suite, which runs the runner with fake checks through each verdict and each refusal.
 
 ## The problem
 
