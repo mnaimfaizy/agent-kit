@@ -1,36 +1,11 @@
-// The Claude Code Harness adapter: one function that takes a Stage request
-// and returns a launch plan, as plain data. The Launcher does everything
-// with the plan; this module starts nothing and imports nothing.
-//
-// The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image
-//, which is pinned by digest, with the auto-updater off
-// both by environment and by managed settings in /etc/claude-code,
-// which the repository's own project settings cannot
-// override. Nothing is installed at run time.
-//
-// The launch: print mode, the brief on stdin. `--bare` skips skill and
-// CLAUDE.md discovery, so the Launcher hands the agent everything
-// explicitly, in its brief. The agent holds only the run's caller key as its
-// API key. Its model API base URL is pinned by the Launcher's own `--settings`, which
-// outrank project settings, and project and local settings are not even
-// loaded (`--setting-sources user`), so the scanned repository's
-// `.claude/settings.json` cannot point it elsewhere. Web tools are not in
-// its tool set, and are denied as well. Its turn limit is `--max-turns` on
-// the command line.
-//
-// It may start sub-agents: at most three at once, one level deep, in
-// the foreground, with the web tools refused to them as to itself. `--bare`
-// leaves a session its shell, file read and file edit tools alone, whatever
-// `--tools` names, so a run on an API key has no sub-agent; its brief says
-// what to do without one.
-//
-// On the subscription path it holds the caller key as its
-// CLAUDE_CODE_OAUTH_TOKEN instead, and runs without `--bare`, which never
-// reads one. So it can discover the scanned repository's CLAUDE.md and
-// skills: the brief says they are that repository's content, and that its
-// own procedure decides. The settings stay pinned the same way, hooks are
-// off in them, and `--strict-mcp-config` keeps any MCP server the
-// repository names from starting.
+// The Launcher's `--settings` outrank a project's, and project and local
+// settings are not loaded (`--setting-sources user`), so the repository's
+// `.claude/settings.json` cannot point the model API elsewhere. Managed
+// settings in `/etc/claude-code` cannot be overridden by that file either.
+// On the subscription path the caller key is `CLAUDE_CODE_OAUTH_TOKEN`, and
+// the run omits `--bare` because `--bare` never reads a token. Hooks stay
+// off, and `--strict-mcp-config` keeps any MCP server the repository names
+// from starting.
 
 /** The Claude Code version every sandbox runs, pinned. */
 const VERSION = "2.1.328";

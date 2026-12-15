@@ -1,11 +1,3 @@
 {
-  "entries": [
-    {
-      "path": "cli/src/harness/claude-code.mjs",
-      "fingerprint": "d9b45163531c116f",
-      "reason": "Lines 5, 9, 11, 13, 14 and 17 are cited comment text, and deleting any earlier line shifts the code citations at 77, 87 and 215-265. Cutting this header means editing those explainer anchors. The text that must stay is settings precedence and the subscription path.",
-      "by": "naimfaizy-bot",
-      "at": "2026-12-15"
-    }
-  ]
+  "entries": []
 }
