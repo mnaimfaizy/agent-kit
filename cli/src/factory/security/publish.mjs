@@ -41,7 +41,7 @@ export const suggestNote = ({ pr, head }) =>
 
 /** The patch's one commit on `head`, fetched as git objects. Throws when it is anything else. */
 export function patchTip({ git, bundle, head }) {
-  const { commits } = bundleChangedPaths({ git, bundle, baseSha: head });
+  const { commits } = bundleChangedPaths({ git, bundle, baseSha: head, kind: "fix" });
   const parents = git(["rev-list", "--parents", "-n", "1", SECURITY_PATCH_REF]);
   const [tip, ...above] = String(parents.stdout).trim().split(" ");
   if (parents.status !== 0 || commits !== 1 || above.length !== 1 || above[0] !== head) {

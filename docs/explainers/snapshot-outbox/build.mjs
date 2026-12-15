@@ -424,7 +424,7 @@ const kinds = table(
       ]) +
         refs([CK + ":137-159", AP + ":38-50"]) +
         `<p>After the check, the engine also refuses: ${q("the bundle failed its checks at push time, or git refused it")}. ${refs([FB + ":363-379"])}</p>`,
-      `fetches and checks the bundle again as git objects and pushes its tip to the Attempt's branch, only if the tip is the named head and every path it changes is inside Allowed paths. ${refs([HO + ":178-191"])}`,
+      `fetches and checks the bundle again as git objects and pushes its tip to the Attempt's branch, only if the tip is the named head and every path it changes is inside Allowed paths. ${refs([HO + ":180-197"])}`,
     ],
     [
       "pr",

@@ -673,7 +673,7 @@ export const DATA = {
           actor: "engine",
           caption: "Bundle read as git objects: fsck strict, straight line, no refused path.",
           delta: [{ zone: "engine", key: "seen", value: "001 … 003" }],
-          refs: [FB + ":318-323", BC + ":126-192"],
+          refs: [FB + ":318-323", BC + ":129-198"],
           detail: {
             shape:
               "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  <bundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\nrev-list --parents: one parent each, on the base → else refused (no merge)\ngit diff-tree per commit, raw, renames off → the changed paths\nsymlink, submodule, protected or unportable path → refused",
@@ -700,7 +700,7 @@ export const DATA = {
             { zone: "github", key: "branch", value: "c0ffee1 (pushed)" },
             { zone: "engine", key: "pushed", value: "c0ffee1" },
           ],
-          refs: [HO + ":178-191", FB + ":363-373"],
+          refs: [HO + ":180-197", FB + ":363-373"],
           detail: {
             shape:
               "git push <the repository's https URL on github.com> <head>:refs/heads/factory/<issue>/attempt-<n>\nthe token is in git's environment for this push only",
