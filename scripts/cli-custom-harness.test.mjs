@@ -17,7 +17,11 @@ import { codex } from "../cli/src/harness/codex.mjs";
 import fixtureHarness from "../cli/src/harness-live/fixture-harness.mjs";
 import { parseCustomHarness } from "../cli/src/harness/custom.mjs";
 import { harnessFacts } from "../cli/src/harness/facts.mjs";
-import { layerDockerfile } from "../cli/src/harness/install-layer.mjs";
+import {
+  layerDockerfile,
+  layerNeedsNetwork,
+  sandboxNpmInstall,
+} from "../cli/src/harness/install-layer.mjs";
 import { loadHarness, resolveHarness } from "../cli/src/harness/resolve.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -302,15 +306,20 @@ describe("the live suite's fixture Custom harness", () => {
 describe("a Custom harness's install layer", () => {
   const npm = { npm: "@openai/codex@0.172.0", env: [], run: [] };
 
-  it("installs the exact version from npm on the kit's base, pinned by digest", () => {
+  it("prepares the kit's base, pinned by digest, and installs nothing from npm in the build", () => {
     const text = layerDockerfile(undefined, npm);
     assert.match(text, /^FROM node:24-trixie-slim@sha256:[0-9a-f]{64}\n/);
     assert.match(text, /apt-get install .*git/);
-    assert.match(
-      text,
-      /npm install --global --prefix \/opt\/agent-kit\/custom --no-audit --no-fund '@openai\/codex@0\.172\.0'/,
-    );
+    assert.doesNotMatch(text, /npm install/);
     assert.match(text, /ENV PATH="\/opt\/agent-kit\/custom\/bin:\$\{PATH\}"/);
+    assert.equal(layerNeedsNetwork(undefined, npm), true);
+  });
+
+  it("installs the exact version inside the sandbox, from the npm registry alone", () => {
+    assert.match(
+      sandboxNpmInstall(npm),
+      /npm install --global --prefix \/opt\/agent-kit\/custom --no-audit --no-fund --registry=https:\/\/registry\.npmjs\.org\/ '@openai\/codex@0\.172\.0'/,
+    );
   });
 
   it("installs it on a recipe's image, which must have npm", () => {
@@ -318,5 +327,7 @@ describe("a Custom harness's install layer", () => {
     assert.match(text, /^FROM python:3\n/);
     assert.match(text, /command -v npm/);
     assert.doesNotMatch(text, /apt-get/);
+    assert.doesNotMatch(text, /npm install/);
+    assert.equal(layerNeedsNetwork("python:3", npm), false);
   });
 });

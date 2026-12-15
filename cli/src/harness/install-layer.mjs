@@ -53,7 +53,7 @@ export function sandboxNpmInstall({ npm }) {
 const NPM_CHECK =
   "RUN command -v npm >/dev/null 2>&1 || { echo 'agent-kit: a Custom harness is installed with npm, which this image lacks: name an image with Node and npm, or none.' >&2; exit 1; }";
 
-function npmDockerfile(base, { npm }) {
+function npmDockerfile(base) {
   return [
     `FROM ${base ?? CUSTOM_BASE}`,
     ...(base === undefined
@@ -62,7 +62,6 @@ function npmDockerfile(base, { npm }) {
           "ENV PIP_BREAK_SYSTEM_PACKAGES=1",
         ]
       : [NPM_CHECK]),
-    `RUN ${npmInstall(npm)}`,
     CUSTOM_PATH,
     "WORKDIR /workspace",
     "",
@@ -83,13 +82,25 @@ export function pinnedHarnessImage({ image }) {
 }
 
 /**
+ * Whether the layer's build needs a network: only a Custom harness's layer on
+ * the kit's base, whose packages come from Debian's mirrors. Every other
+ * layer fetches nothing, and a Custom harness's npm package is installed in
+ * the sandbox, never in this build, so no dependency's code runs on the host.
+ * @param {string | undefined} base
+ * @param {import("./claude-code.mjs").LaunchPlan["installLayer"] | { npm: string }} installLayer
+ */
+export function layerNeedsNetwork(base, installLayer) {
+  return "npm" in installLayer && base === undefined;
+}
+
+/**
  * The harness CLI's own `bin` goes first on the path, never the image's Node,
  * so a CLI of the same name in the image never runs in the pinned one's place.
  * @param {string | undefined} base
  * @param {import("./claude-code.mjs").LaunchPlan["installLayer"] | { npm: string }} installLayer
  */
 export function layerDockerfile(base, installLayer) {
-  if ("npm" in installLayer) return npmDockerfile(base, installLayer);
+  if ("npm" in installLayer) return npmDockerfile(base);
   const { env, run } = installLayer;
   return [
     `FROM ${base}`,
