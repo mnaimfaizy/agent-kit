@@ -17,6 +17,7 @@ import {
 import { dirname, join } from "node:path";
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
+import { refusedBundlePath } from "../checks/bundle-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { openPullRequest } from "../../pull-request/runner.mjs";
@@ -186,6 +187,9 @@ export function createBuildHost(ctx) {
         if (kind === "build" && !checkAllowedPaths({ allowedPaths, changedPaths: read.paths }).ok) {
           return false;
         }
+        // A Fix pass patch read with no path rule, for its suggestions, is pushed only within
+        // the paths a build bundle may change.
+        if (kind === "fix" && read.paths.some((path) => refusedBundlePath(path))) return false;
         const pushed = ctx.git(
           ["push", `https://github.com/${repo}.git`, `${head}:refs/heads/${branch}`],
           { push: true },

@@ -315,6 +315,21 @@ test("a bundle that adds a symlink or a submodule is refused", () => {
   assert.throws(() => read(repoBuilt(commitGitlink("docs/sub"))), /symlink or a submodule/);
 });
 
+test("a Fix pass patch that adds a symlink or a submodule is refused too", () => {
+  const readFix = (repo) =>
+    bundleChangedPaths({
+      git: sh(repo.work),
+      bundle: repo.bundle,
+      baseSha: repo.base,
+      kind: "fix",
+    });
+  assert.throws(
+    () => readFix(repoBuilt(commitBlob("docs/link", "120000"))),
+    /symlink or a submodule/,
+  );
+  assert.throws(() => readFix(repoBuilt(commitGitlink("docs/sub"))), /symlink or a submodule/);
+});
+
 test("a bundle that touches a protected, workflow, local-action or harness path is refused", () => {
   for (const path of [
     "docs/CLAUDE.md",

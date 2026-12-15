@@ -5015,12 +5015,12 @@ function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
 /**
  * The paths a bundle changes on top of `baseSha`, read as git objects alone:
  * every commit's paths, renames off, so a rename lists both ends. It throws
- * unless the bundle is a straight line of single-parent commits on `baseSha`:
- * a merge commit's own changes would list no path. A `build` bundle must also
- * pass the rest of the Workflow engine's publish checks: no symlink or
- * submodule, and no path checks/bundle-paths.mjs refuses. A security Fix pass
- * patch (`fix`) is not held to those here: a patch on a protected path is
- * posted as review suggestions for a person, never pushed (security/publish.mjs).
+ * unless the bundle is a straight line of single-parent commits on `baseSha`
+ * (a merge commit's own changes would list no path) with no symlink or
+ * submodule. A `build` bundle must also have no path checks/bundle-paths.mjs
+ * refuses. A security Fix pass patch (`fix`) is not held to that here: a patch
+ * on a protected path is posted as review suggestions for a person, and is
+ * refused where it would be pushed (security/publish.mjs, build/host.mjs).
  * @param {{ git: Function, bundle: string, baseSha: string, kind: "build" | "fix" }} input
  * @returns {{ paths: string[], commits: number, tip: string }}
  */
@@ -5080,10 +5080,10 @@ function bundleChangedPaths({ git, bundle, baseSha, kind }) {
     for (let at = 0; at + 1 < fields.length; at += 2) {
       const mode = fields[at].split(" ")[1];
       const path = fields[at + 1];
+      if (mode === "120000" || mode === "160000") {
+        throw new Error("the bundle adds a symlink or a submodule");
+      }
       if (kind === "build") {
-        if (mode === "120000" || mode === "160000") {
-          throw new Error("the bundle adds a symlink or a submodule");
-        }
         const refused = refusedBundlePath(path);
         if (refused) throw new Error(refused);
       }
@@ -5816,13 +5816,30 @@ const suggestNote = ({ pr, head }) =>
 
 /** The patch's one commit on `head`, fetched as git objects. Throws when it is anything else. */
 function patchTip({ git, bundle, head }) {
-  const { commits } = bundleChangedPaths({ git, bundle, baseSha: head, kind: "fix" });
+  return readPatch({ git, bundle, head }).tip;
+}
+
+/**
+ * The tip of a patch that may be pushed: as `patchTip`, and no path a build bundle may not
+ * change. A patch on such a path is for review suggestions only.
+ */
+function pushableTip({ git, bundle, head }) {
+  const { tip, paths } = readPatch({ git, bundle, head });
+  if (paths.some((path) => refusedBundlePath(path))) {
+    throw new Error("the patch changes a path only a person may change");
+  }
+  return tip;
+}
+
+/** The patch's one commit on `head` and the paths it changes. */
+function readPatch({ git, bundle, head }) {
+  const { commits, paths } = bundleChangedPaths({ git, bundle, baseSha: head, kind: "fix" });
   const parents = git(["rev-list", "--parents", "-n", "1", SECURITY_PATCH_REF]);
   const [tip, ...above] = String(parents.stdout).trim().split(" ");
   if (parents.status !== 0 || commits !== 1 || above.length !== 1 || above[0] !== head) {
     throw new Error("the patch is not one commit on the audited head");
   }
-  return tip;
+  return { tip, paths };
 }
 
 /**
@@ -5831,7 +5848,7 @@ function patchTip({ git, bundle, head }) {
  * @returns {string} the new head
  */
 function pushFix({ git, repo, branch, head, bundle, announce }) {
-  const tip = patchTip({ git, bundle, head });
+  const tip = pushableTip({ git, bundle, head });
   // The note before the push: the sweep knows a fix head from it alone, so a head
   // pushed without one would get no review and cost no Attempt. A note whose push
   // then fails names a commit no pull request has, and counts for nothing.
