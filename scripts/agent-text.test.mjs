@@ -14,7 +14,9 @@ import { renderReply } from "../.github/agent-review-response/review-response.mj
 import { neutralise } from "../.github/agent-runtime/implement-publish.mjs";
 import { planComment } from "../.github/agent-runtime/plan-comment.mjs";
 import { planReplies } from "../.github/agent-runtime/review-threads.mjs";
+import { factoryPullRequestText } from "../cli/src/factory/build/pull-request.mjs";
 import { criterionKey, untrustedText } from "../cli/src/factory/checks/plan-header.mjs";
+import { advisoryPayload } from "../cli/src/factory/security/audit.mjs";
 import { comment } from "../skills/resolve-merge-conflicts/result.mjs";
 
 /** The rules every publisher keeps: mention, HTML comment, image, tag. */
@@ -90,6 +92,15 @@ describe("every publisher of agent text", () => {
         "",
       ),
     "Factory text": (t) => untrustedText(t, 10_000),
+    "Factory build pull request title": (t) =>
+      factoryPullRequestText({ issue: 7, result: { title: t, body: "Body." } }).title,
+    "Factory build pull request body": (t) => {
+      const { body } = factoryPullRequestText({ issue: 7, result: { title: "T", body: t } });
+      const start = body.indexOf("not checked by agent-kit._");
+      return body.slice(start, body.indexOf("\n## ", start));
+    },
+    "Factory security draft advisory": (t) =>
+      advisoryPayload({ repo: "o/r", report: t, now: new Date(0) }).payload.description,
     "conflict resolver comment": (t) =>
       comment({
         version: 1,
@@ -116,6 +127,40 @@ describe("every publisher of agent text", () => {
     it(`${name}: keeps the same rules as every other copy`, () => {
       for (const input of [...HOSTILE, "@someone", "a<b"]) {
         assert.ok(publishers[name](input).includes(inertText(input)), `${name}: ${input}`);
+      }
+    });
+  }
+});
+
+describe("the Factory security Stage's draft advisory transcript", () => {
+  /** The transcript section of `description`: its fence, and the lines up to the fence that closes it. */
+  function fenced(description) {
+    const lines = description.split("\n");
+    const at = lines.indexOf("## Agent session transcript") + 2;
+    const fence = lines[at];
+    assert.match(fence, /^`{3,}$/, description);
+    const close = lines.indexOf(fence, at + 1);
+    assert.ok(close > at, "the fence is closed");
+    const inside = lines.slice(at + 1, close);
+    for (const line of inside) assert.ok(!line.startsWith(fence), `closes the fence: ${line}`);
+    return inside.join("\n");
+  }
+  const transcripts = [
+    ...HOSTILE,
+    "```\n![](https://e.example/a.png)\n```",
+    "```````\n<img src=x>",
+  ];
+  for (const emptyReport of [false, true]) {
+    it(`keeps the transcript as written, in a fence no line of it closes${emptyReport ? " (failed run)" : ""}`, () => {
+      for (const transcript of transcripts) {
+        const { description } = advisoryPayload({
+          repo: "o/r",
+          report: emptyReport ? "" : "- **Finding count:** 0\n",
+          transcript,
+          emptyReport,
+          now: new Date(0),
+        }).payload;
+        assert.ok(fenced(description).includes(transcript), transcript);
       }
     });
   }
