@@ -108,8 +108,47 @@ def test_plan_and_build_read_their_limits_before_the_agent_starts() -> None:
 
 
 def test_the_pinned_cli_is_unchanged() -> None:
-    for name in REUSABLES.values():
+    for name in (*REUSABLES.values(), "agent-review-response-reusable.yml"):
         assert PIN in (WORKFLOWS / name).read_text(encoding="utf-8"), name
+
+
+def test_review_response_limits_reach_the_launcher_only_in_a_factory_run() -> None:
+    doc = load(WORKFLOWS / "agent-review-response-reusable.yml")
+    inputs = triggers(doc)["workflow_call"]["inputs"]
+    assert inputs["factory_flags"]["type"] == "string" and inputs["factory_flags"]["default"] == ""
+    step = next(
+        s
+        for s in doc["jobs"]["launch"]["steps"]
+        if s.get("name") == "Run the responder (agent-kit stage review-response)"
+    )
+    assert step["env"]["FACTORY"] == "${{ inputs.factory }}"
+    assert step["env"]["FACTORY_FLAGS"] == "${{ inputs.factory_flags }}"
+    run = step["run"]
+    assert "^--max-turns [0-9]+ --max-tokens [0-9]+$" in run
+    assert "--scan-minutes" not in run
+    outside = re.sub(r"(?ms)^([ ]*)if \[ \"\$\{FACTORY:-false\}\" = true \]; then\n.*?^\1fi\n", "", run)
+    for flag in ("--max-turns", "--max-tokens", "--scan-minutes", "limit_flags"):
+        assert flag not in outside, flag
+
+
+def test_callers_of_review_respond_read_limits_before_gate_on_the_harness_they_run() -> None:
+    for base in (WORKFLOWS, EXAMPLES):
+        doc = load(base / "factory-review-respond.yml")
+        target = doc["jobs"]["target"]
+        steps = target["steps"]
+        ids = [s.get("id") for s in steps]
+        assert ids.index("limits") < ids.index("gate"), base.name
+        step = steps[ids.index("limits")]
+        assert "stage-limits --stage review_respond --harness" in step["run"]
+        assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
+        used = doc["jobs"]["respond"]["with"]
+        assert step["env"]["HARNESS"] == used["harness"], base.name
+        assert used["factory_flags"] == "${{ needs.target.outputs.limit_flags }}"
+        assert (
+            target["outputs"]["limit_flags"]
+            == "--max-turns ${{ steps.limits.outputs.turns }} --max-tokens ${{ steps.limits.outputs.tokens }}"
+        )
+        assert "--scan-minutes" not in target["outputs"]["limit_flags"]
 
 
 def test_callers_of_review_and_security_read_limits_on_the_harness_they_run() -> None:

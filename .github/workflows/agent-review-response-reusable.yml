@@ -45,7 +45,8 @@ name: agent-review-response-reusable
 # Factory task's pull request, started by the Factory's `factory-review-respond`
 # Caller (docs/review-response.md). The Work list holds the Blocking threads (or
 # every thread with `factory_findings: all`), Maintainer guidance comes from
-# people with write access, and the round's bundle must also stay inside the
+# people with write access, the round is bounded by the Caller's turn and token
+# limits (`factory_flags`), and the round's bundle must also stay inside the
 # plan's Allowed paths: publish checks that before anything else. The reusable
 # does not push or reply in Factory mode: it hands the validated bundle and the
 # Stage result (the `agent-kit-review-response-stage` artifact, and the
@@ -162,6 +163,11 @@ on:
         required: false
         type: boolean
         default: false
+      factory_flags:
+        description: "With `factory`: the Launcher's limit flags for the round (`--max-turns <n> --max-tokens <n>`), from the Caller's own `stage-limits` step on `limits.review_respond` of the factory config. The Launcher enforces them from outside the sandbox, and a fired limit stops the run. Anything else fails the run before the agent starts. Ignored without `factory`. The round's wall clock is the Launcher's scan default; `limits.review_respond.minutes` sets the Claim's expiry only."
+        required: false
+        type: string
+        default: ""
       factory_findings:
         description: "With `factory`: `all` puts every thread, Nits too, in the Work list. Anything else, or empty, is the Blocking threads alone. The Caller reads it from `review_respond.findings` of the factory config."
         required: false
@@ -844,6 +850,8 @@ jobs:
           SANDBOX_IMAGE: ${{ needs.gate.outputs.sandbox_image }}
           # Agent-kit's own repository alone makes a Proving run (ADR 0028).
           KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          FACTORY: ${{ inputs.factory }}
+          FACTORY_FLAGS: ${{ inputs.factory_flags }}
         shell: bash
         run: |
           set -euo pipefail
@@ -886,6 +894,17 @@ jobs:
           # An empty effort leaves --effort off, so the harness's default applies.
           if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
           if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
+          # The Factory's limits, from the Caller's trusted step, only as the two
+          # flags with whole numbers: nothing else reaches the Launcher.
+          if [ "${FACTORY:-false}" = true ]; then
+            flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+$'
+            if [[ ! "$FACTORY_FLAGS" =~ $flags_re ]]; then
+              echo "::error title=Factory limits missing::factory_flags must be --max-turns <n> --max-tokens <n>."
+              exit 1
+            fi
+            read -r -a limit_flags <<< "$FACTORY_FLAGS"
+            args+=("${limit_flags[@]}")
+          fi
           "$AGENT_KIT" stage review-response "${args[@]}"
 
       - name: Hand over the Stage result and the bundle

@@ -5,9 +5,10 @@ name: factory-review-respond
 # nonce, and the nonce is in the run's name. It wraps the Review response reusable with `factory: true`, in four jobs:
 #
 #   target   finds the open pull request of the task's newest build Attempt, the
-#            plan's Allowed paths, and how many threads the round takes (the
-#            Blocking ones, or every one with `review_respond.findings: "all"`
-#            in the factory config), refuses the round without the App, and refuses a
+#            Stage's turn and token limits (`limits.review_respond`), the plan's
+#            Allowed paths, and how many threads the round takes (the Blocking
+#            ones, or every one with `review_respond.findings: "all"` in the
+#            factory config), refuses the round without the App, and refuses a
 #            pull request that changes a protected path (the reusable's own check, run
 #            first, so the sweep can rebuild instead of waiting out the Claim);
 #   refuse   leaves that refusal on the task's issue for the round's Claim (it holds
@@ -64,6 +65,7 @@ jobs:
       extra_protected_paths: ${{ steps.extra.outputs.paths }}
       findings: ${{ steps.findings.outputs.findings }}
       allowed_paths: ${{ steps.plan.outputs.allowed_paths }}
+      limit_flags: --max-turns ${{ steps.limits.outputs.turns }} --max-tokens ${{ steps.limits.outputs.tokens }}
     steps:
       # The bundle always comes from the default branch's tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,6 +87,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ inputs.issue }}
         run: node .github/agent-factory/sweep.mjs review-target --issue "$ISSUE"
+      # The Stage's turn and token limits (`limits.review_respond` of the factory config on
+      # the default branch), and a harness the model proxy cannot front is refused before the agent starts.
+      - name: Read the Factory's limits
+        id: limits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HARNESS: ${{ vars.AGENT_KIT_HARNESS || 'claude-code' }}
+        run: node .github/agent-factory/sweep.mjs stage-limits --stage review_respond --harness "$HARNESS"
       # The paths the Caller adds to the protected list, on one line, comma-separated. They are
       # named here once: the gate check below, the reusable's `extra_protected_paths` and the
       # settle job all read this output, because a list that differed would let the check pass a
@@ -180,6 +190,8 @@ jobs:
     with:
       kill_switch: ${{ vars.AGENT_KIT_FACTORY_ENABLED != 'true' }}
       factory: true
+      # The round's turn and token limits, from the trusted `target` job; the Launcher enforces them.
+      factory_flags: ${{ needs.target.outputs.limit_flags }}
       factory_findings: ${{ needs.target.outputs.findings }}
       allowed_paths: ${{ needs.target.outputs.allowed_paths }}
       extra_protected_paths: ${{ needs.target.outputs.extra_protected_paths }}
