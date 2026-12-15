@@ -147,6 +147,25 @@ export function resolveAuditSettings(env) {
 const clip = (text, bytes) => Buffer.from(String(text)).subarray(0, bytes).toString("utf8");
 
 /**
+ * The report as GitHub will show it: no image or HTML tag renders, and no HTML comment can pass
+ * for the kit's marker. GitHub fetches an image's URL for whoever views the draft, so an image
+ * could carry an unreleased finding to a host the agent chose. The same rules as
+ * publish-draft-advisory.sh's `inert`.
+ */
+const inert = (text) =>
+  String(text)
+    .replace(/<!--/g, "&lt;!--")
+    .replace(/!(?=\[)/g, "!\u200b")
+    .replace(/<(?=[A-Za-z/!?])/g, "<\u200b");
+
+/** `text` as written, inside a code fence longer than any run of backticks in it. */
+function fenced(text) {
+  const longest = Math.max(2, ...(String(text).match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/**
  * The audit brief of a pull-request audit, as the reusable builds it for the Launcher path:
  * the run's facts, the pull request's diff fenced as untrusted, then the skill, the audit
  * prompt, the findings ledger, the threat model and the report format, which are Kit-owned or
@@ -293,7 +312,7 @@ export function advisoryPayload({
       "",
       "## Agent session transcript",
       "",
-      transcript ? headTail(transcript, 60_000, 8000) : "(no transcript was captured)",
+      transcript ? fenced(headTail(transcript, 60_000, 8000)) : "(no transcript was captured)",
       "",
     ].join("\n");
   } else {
@@ -306,7 +325,7 @@ export function advisoryPayload({
     }
     body = [
       ...(fixHead ? [fixPassMarker(fixHead)] : []),
-      report.trimEnd(),
+      inert(report.trimEnd()),
       "",
       "---",
       "",
@@ -320,7 +339,7 @@ export function advisoryPayload({
           ]
         : []),
       ...(transcript
-        ? ["", "---", "", "## Agent session transcript", "", clip(transcript, 40_000), ""]
+        ? ["", "---", "", "## Agent session transcript", "", fenced(clip(transcript, 40_000)), ""]
         : []),
     ].join("\n");
   }
