@@ -30,10 +30,10 @@ routes:
 regate:
   commands:
     - uv run pytest
-    - 'node --test --test-skip-pattern="denies an out-of-tree read with the staged hook|exits non-zero from the command line on an unexpected key" scripts/*.test.mjs tests/skills/*/*.test.mjs'
     - uv run ruff check .
     - uv run ruff format --check .
     - npm ci
+    - 'node --test --test-skip-pattern="denies an out-of-tree read with the staged hook|exits non-zero from the command line on an unexpected key" scripts/*.test.mjs tests/skills/*/*.test.mjs'
     - uv run pre-commit run --all-files
     - npx prettier --check .
   allowed_failures:
