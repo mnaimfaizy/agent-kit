@@ -9,6 +9,7 @@ function setup({
   pulls = [],
   checks = { state: "success", contexts: [{ name: "ci", state: "success" }] },
   mergeBase = "1".repeat(40),
+  bundleFile = "docs/a.md",
 } = {}) {
   const calls = [];
   const gh = (args, input) => {
@@ -28,8 +29,14 @@ function setup({
     if (args.includes("rev-parse")) return { status: 0, stdout: `${"2".repeat(40)}\n`, stderr: "" };
     if (args[0] === "merge-base") return { status: 0, stdout: `${mergeBase}\n`, stderr: "" };
     if (args.includes("cat-file")) return { status: 0, stdout: "", stderr: "" };
-    if (args.includes("rev-list")) return { status: 0, stdout: `${"2".repeat(40)}\n`, stderr: "" };
-    if (args.includes("diff-tree")) return { status: 0, stdout: "docs/a.md\0", stderr: "" };
+    if (args.includes("rev-list"))
+      return { status: 0, stdout: `${"2".repeat(40)} ${"1".repeat(40)}\n`, stderr: "" };
+    if (args.includes("diff-tree"))
+      return {
+        status: 0,
+        stdout: `:000000 100644 ${"0".repeat(40)} ${"3".repeat(40)} A\0${bundleFile}\0`,
+        stderr: "",
+      };
     return { status: 0, stdout: "", stderr: "" };
   };
   const tracker = {
@@ -109,6 +116,7 @@ test("a push needs the bundle's tip to be the head the entry names, and carries 
       base: "1".repeat(40),
       head: "3".repeat(40),
       branch: "factory/7/attempt-1",
+      allowedPaths: ["docs/**"],
     }),
     false,
   );
@@ -119,6 +127,7 @@ test("a push needs the bundle's tip to be the head the entry names, and carries 
       base: "1".repeat(40),
       head: "2".repeat(40),
       branch: "factory/7/attempt-1",
+      allowedPaths: ["docs/**"],
     }),
     true,
   );
@@ -129,6 +138,21 @@ test("a push needs the bundle's tip to be the head the entry names, and carries 
     `${"2".repeat(40)}:refs/heads/factory/7/attempt-1`,
   ]);
   assert.equal(gitCalls.filter((c) => c.opts?.push).length, 1);
+});
+
+test("a push reads the bundle again and refuses paths outside the plan's Allowed paths", () => {
+  const { host, gitCalls } = setup({ bundleFile: "secret.txt" });
+  assert.equal(
+    host.push({
+      bundle: "/o/b.bundle",
+      base: "1".repeat(40),
+      head: "2".repeat(40),
+      branch: "factory/7/attempt-1",
+      allowedPaths: ["docs/**"],
+    }),
+    false,
+  );
+  assert.ok(!gitCalls.some((c) => c.opts?.push), "nothing was pushed");
 });
 
 const BODY = [

@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { openPullRequest } from "../../pull-request/runner.mjs";
@@ -170,14 +171,15 @@ export function createBuildHost(ctx) {
     },
 
     /**
-     * Pushes a bundle to the Attempt's branch, if its tip is the head the entry names.
-     * The bundle is fetched again here as git objects, so a push never trusts an earlier read.
+     * Pushes a bundle to the Attempt's branch, if its tip is the head the entry names and every
+     * path it changes is inside `allowedPaths`. The bundle is fetched and checked again here as
+     * git objects, and this read alone decides, so a push never trusts an earlier read.
      */
-    push({ bundle, base, head, branch }) {
+    push({ bundle, base, head, branch, allowedPaths }) {
       try {
-        bundleChangedPaths({ git, bundle, baseSha: base });
-        const tip = git(["rev-parse", "--verify", "refs/agent-factory/build^{commit}"]);
-        if (tip.status !== 0 || tip.stdout.trim() !== head) return false;
+        const read = bundleChangedPaths({ git, bundle, baseSha: base });
+        if (read.tip !== head || read.paths.length === 0) return false;
+        if (!checkAllowedPaths({ allowedPaths, changedPaths: read.paths }).ok) return false;
         const pushed = ctx.git(
           ["push", `https://github.com/${repo}.git`, `${head}:refs/heads/${branch}`],
           { push: true },

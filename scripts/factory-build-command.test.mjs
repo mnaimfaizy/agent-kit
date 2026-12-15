@@ -215,7 +215,147 @@ test("the note's text from the agent is defused", () => {
 test("the paths of a bundle are the paths every commit of it changes", () => {
   const repo = repoWith({ "a.md": "a\n" });
   const found = bundleChangedPaths({ git: sh(repo.work), bundle: repo.bundle, baseSha: repo.base });
-  assert.deepEqual(found, { paths: ["a.md"], commits: 1 });
+  assert.deepEqual({ paths: found.paths, commits: found.commits }, { paths: ["a.md"], commits: 1 });
+});
+
+/**
+ * A repository with a base commit, and a bundle of what `build` commits on top of it.
+ * `build(run, dir)` runs git in the repository and writes files in it.
+ */
+function repoBuilt(build) {
+  const dir = mkdtempSync(join(tmpdir(), "factory-build-"));
+  const git = sh(dir);
+  const run = (...args) => {
+    const r = git(args);
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  run("init", "-q", "-b", "main");
+  run("config", "user.email", "t@example.test");
+  run("config", "user.name", "t");
+  run("config", "commit.gpgsign", "false");
+  run("config", "core.symlinks", "false");
+  // As on Linux, where a builder can record a name Windows reserves.
+  run("config", "core.protectNTFS", "false");
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  run("add", ".");
+  run("commit", "-q", "-m", "base");
+  const base = run("rev-parse", "HEAD");
+  build(run, dir);
+  const bundle = join(dir, "branch.bundle");
+  run("bundle", "create", "-q", bundle, `^${base}`, "HEAD");
+  const work = mkdtempSync(join(tmpdir(), "factory-build-work-"));
+  spawnSync("git", ["clone", "-q", dir, work]);
+  spawnSync("git", ["-C", work, "reset", "-q", "--hard", base]);
+  return { dir, work, base, bundle };
+}
+
+const write = (dir, path, text = "x\n") => {
+  mkdirSync(join(dir, path, ".."), { recursive: true });
+  writeFileSync(join(dir, path), text);
+};
+
+/** A merge whose own commit adds `secret.txt`, a path neither parent has. */
+const evilMerge = (run, dir) => {
+  run("checkout", "-q", "-b", "side");
+  write(dir, "docs/b.md");
+  run("add", "-A");
+  run("commit", "-q", "-m", "side");
+  run("checkout", "-q", "main");
+  write(dir, "docs/a.md");
+  run("add", "-A");
+  run("commit", "-q", "-m", "main");
+  run("merge", "-q", "--no-ff", "--no-commit", "side");
+  write(dir, "secret.txt");
+  run("add", "-A");
+  run("commit", "-q", "-m", "merge");
+};
+
+const commitBlob = (path, mode) => (run) => {
+  const blob = run("hash-object", "-w", "--stdin");
+  run("update-index", "--add", "--cacheinfo", `${mode},${blob},${path}`);
+  run("commit", "-q", "-m", "build");
+};
+
+/** A commit that records `path` as a submodule (a gitlink) at an arbitrary commit. */
+const commitGitlink = (path) => (run) => {
+  const head = run("rev-parse", "HEAD");
+  run("update-index", "--add", "--cacheinfo", `160000,${head},${path}`);
+  run("commit", "-q", "-m", "build");
+};
+
+/** A commit that adds each of `paths`. */
+const commitFiles =
+  (...paths) =>
+  (run, dir) => {
+    for (const path of paths) write(dir, path);
+    run("add", "-A");
+    run("commit", "-q", "-m", "build");
+  };
+
+const read = (repo) =>
+  bundleChangedPaths({ git: sh(repo.work), bundle: repo.bundle, baseSha: repo.base });
+
+test("a bundle with a merge commit is refused, so its own changes cannot go unlisted", () => {
+  assert.throws(() => read(repoBuilt(evilMerge)), /not a straight line/);
+});
+
+test("a bundle that adds a symlink or a submodule is refused", () => {
+  assert.throws(() => read(repoBuilt(commitBlob("docs/link", "120000"))), /symlink or a submodule/);
+  assert.throws(() => read(repoBuilt(commitGitlink("docs/sub"))), /symlink or a submodule/);
+});
+
+test("a bundle that touches a protected, workflow, local-action or harness path is refused", () => {
+  for (const path of [
+    "docs/CLAUDE.md",
+    ".claude/settings.json",
+    ".github/workflows/ci.yml",
+    ".github/actions/a/action.yml",
+    ".github/agent-factory/sweep.mjs",
+    "docs/.cursor/rules.md",
+    "docs/AGENTS.override.md",
+  ]) {
+    assert.throws(() => read(repoBuilt(commitFiles(path))), /protected path/, path);
+  }
+});
+
+test("a bundle that touches a path unsafe to check out is refused", () => {
+  // Written to the index alone: no filesystem this runs on need be able to create it.
+  assert.throws(() => read(repoBuilt(commitBlob("docs/nul.txt", "100644"))), /unsafe to check out/);
+});
+
+test("a straight line of plain files still reads, with its tip", () => {
+  const repo = repoBuilt((run, dir) => {
+    commitFiles("docs/a.md")(run, dir);
+    commitFiles("docs/b.md")(run, dir);
+  });
+  const found = read(repo);
+  assert.deepEqual(found.paths.sort(), ["docs/a.md", "docs/b.md"]);
+  assert.equal(found.commits, 2);
+  assert.equal(found.tip, sh(repo.dir)(["rev-parse", "HEAD"]).stdout.trim());
+});
+
+test("build-check refuses a merge commit, naming the kit's reason", () => {
+  const repo = repoBuilt(evilMerge);
+  const resultFile = join(repo.dir, "implement.json");
+  writeFileSync(resultFile, JSON.stringify({ title: "Add the page", body: "Done." }));
+  const pathsFile = join(repo.dir, "allowed-paths.txt");
+  writeFileSync(pathsFile, "docs/**\n");
+  const outputs = [];
+  const code = runBuildCheck({
+    git: sh(repo.work),
+    env: {},
+    args: [
+      ...["--issue", "7", "--claim", "b7", "--attempt", "1", "--allowed-paths", pathsFile],
+      ...["--bundle", repo.bundle, "--result", resultFile, "--base-sha", repo.base],
+    ],
+    readFile: (f) => readFileSync(f),
+    appendOutput: (line) => outputs.push(line),
+    out: () => {},
+    err: () => {},
+  });
+  assert.equal(code, 1);
+  assert.match(noteOf(outputs), /not a straight line/);
 });
 
 test("build-check is a usage error without its options", () => {
