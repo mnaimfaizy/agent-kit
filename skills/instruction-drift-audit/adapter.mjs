@@ -1,7 +1,5 @@
-// Node ships no YAML parser, and this skill imports only Node built-ins, so
-// this reader takes JSON whole and YAML only in the subset ADAPTER.md
-// documents. Anything outside that subset is a problem, with its line number,
-// never a silent default.
+// Node ships no YAML parser, so this skill cannot import one. The subset it
+// accepts, and the problem it reports for anything else, are ADAPTER.md's.
 
 /** Lookup order: the first file present is the adapter (ADAPTER.md). */
 export const ADAPTER_FILES = /** @type {const} */ ([
