@@ -1090,7 +1090,7 @@ const claim = newClaim(&quot;plan&quot;, issue.number, attempt);
 if (checked?.ok) {
   const want = decisionForPlan({ header, planNumber, planApproval: cfg.plan_approval, … });</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1730</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1730-1738</code>, <code>cli/src/factory/checks/plan-header.mjs:167</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1730</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1730-1738</code>, <code>cli/src/factory/checks/plan-header.mjs:176</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="plan-3">
@@ -2359,7 +2359,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      "refs": [
       "cli/src/factory/sweep/sweep-core.mjs:1730",
       "cli/src/factory/sweep/sweep-core.mjs:1730-1738",
-      "cli/src/factory/checks/plan-header.mjs:167"
+      "cli/src/factory/checks/plan-header.mjs:176"
      ],
      "detail": {
       "shape": "const checked = answered ? checkPlanHeader(plan.data, { trusted: true }) : null;\nif (checked?.ok) {\n  const want = decisionForPlan({ header, planNumber, planApproval: cfg.plan_approval, … });"
@@ -4069,7 +4069,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "cli/src/factory/budget/budget.mjs",
    "start": "export const BUDGET_THRESHOLDS = Object.freeze([80, 100]);"
   },
-  "cli/src/factory/checks/plan-header.mjs:167": {
+  "cli/src/factory/checks/plan-header.mjs:176": {
    "file": "cli/src/factory/checks/plan-header.mjs",
    "start": "export function checkPlanHeader(value, { criteria = [], trusted = false, specPlan = false } = {}) {"
   },

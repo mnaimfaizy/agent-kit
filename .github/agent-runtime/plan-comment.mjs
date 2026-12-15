@@ -67,8 +67,19 @@ export function parsePlan(data) {
   return plan;
 }
 
-/** Agent text that cannot ping anyone or hide in an HTML comment. */
-const neutralised = (text) => text.replace(/@(?=[A-Za-z0-9])/g, "@​").replace(/<!--/g, "&lt;!--");
+/**
+ * Agent text that GitHub shows as text: no mention notifies anyone, no HTML
+ * comment can pass for one of the kit's markers, and no image or HTML tag
+ * renders. GitHub fetches an image's URL for whoever views the page, outside
+ * any sandbox. Some workflows stage a publisher's file alone, so each keeps
+ * these rules itself; scripts/agent-text.test.mjs holds every copy equal.
+ */
+const neutralised = (text) =>
+  String(text)
+    .replace(/@(?=[A-Za-z0-9])/g, "@\u200b")
+    .replace(/<!--/g, "&lt;!--")
+    .replace(/!(?=\[)/g, "!\u200b")
+    .replace(/<(?=[A-Za-z/!?])/g, "<\u200b");
 
 /** The plan comment: the marker the kit writes, then the plan. */
 export function planComment(plan, marker) {

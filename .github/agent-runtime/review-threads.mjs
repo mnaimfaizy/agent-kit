@@ -365,16 +365,31 @@ export function parseReplies(body, { serverUrl, repository, pr }) {
   return { list };
 }
 
+/**
+ * Agent text that GitHub shows as text: no mention notifies anyone, no HTML
+ * comment can pass for one of the kit's markers, and no image or HTML tag
+ * renders. GitHub fetches an image's URL for whoever views the page, outside
+ * any sandbox. Some workflows stage a publisher's file alone, so each keeps
+ * these rules itself; scripts/agent-text.test.mjs holds every copy equal.
+ */
+const inertText = (text) =>
+  String(text)
+    .replace(/@(?=[A-Za-z0-9])/g, "@\u200b")
+    .replace(/<!--/g, "&lt;!--")
+    .replace(/!(?=\[)/g, "!\u200b")
+    .replace(/<(?=[A-Za-z/!?])/g, "<\u200b");
+
 const MAX_REPLY_CHARS = 4000;
 
 /**
- * Agent-written text, made safe to post: bounded, unable to ping anyone, and
- * unable to carry an HTML comment, so it cannot forge a verdict marker.
+ * Agent-written text, made safe to post: bounded, unable to ping anyone,
+ * unable to carry an HTML comment, so it cannot forge a verdict marker, and
+ * unable to render an image or tag.
  */
 function publicText(text) {
   const bounded =
     text.length > MAX_REPLY_CHARS ? `${text.slice(0, MAX_REPLY_CHARS)}\n\n_(truncated)_` : text;
-  return bounded.replace(/@(?=[A-Za-z0-9])/g, "@\u200b").replace(/<!--/g, "&lt;!--");
+  return inertText(bounded);
 }
 
 /**
@@ -681,8 +696,8 @@ function anchorOf(entry, anchors) {
   );
 }
 
-/** Agent text that cannot ping anyone or hide in an HTML comment. */
-const neutralised = (text) => text.replace(/@(?=[A-Za-z0-9])/g, "@​").replace(/<!--/g, "&lt;!--");
+/** Agent text that cannot ping anyone, hide in an HTML comment, or render an image or tag. */
+const neutralised = inertText;
 
 /**
  * Agent text that cannot name the report header's marker: a reader of the report
@@ -695,7 +710,8 @@ const unmarked = (text) => text.replace(/agent-kit-review/g, "agent-kit-\u200bre
  * nothing that opens a heading or a code fence.
  */
 function oneLine(text) {
-  const line = unmarked(neutralised(text.replace(/\s+/g, " ").trim())).replace(/</g, "&lt;");
+  // The entity makes every `<` inert, so the zero-width space after one goes.
+  const line = unmarked(neutralised(text.replace(/\s+/g, " ").trim())).replace(/<\u200b?/g, "&lt;");
   return /^(```|~~~|#)/.test(line) ? `​${line}` : line;
 }
 

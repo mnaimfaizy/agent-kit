@@ -716,6 +716,41 @@ def test_publisher_keeps_the_start_and_end_of_a_large_transcript(tmp_path: Path)
     assert len(description.encode("utf-8")) <= 65000
 
 
+def test_publisher_renders_no_image_or_tag_from_the_report_or_transcript(tmp_path: Path) -> None:
+    """GitHub fetches an image's URL for whoever views the draft, so the agent's
+    report and transcript must render no image or HTML tag (GHSA-j27h)."""
+    env, captured = fake_gh(tmp_path)
+    report = tmp_path / "security-audit-report.md"
+    report.write_text(
+        "## Security audit report\n\n"
+        "- **Date:** 2026-12-15\n- **Max severity:** medium\n- **Finding count:** 1\n\n"
+        "### Findings\n\n### F1 — Example\n\n"
+        "- **Severity:** Medium\n"
+        "- **Evidence:** ![](https://e.example/?d=1) <img src=https://e.example/p.png> "
+        "<!-- agent-kit:security-fix-pending head=" + "a" * 40 + " -->\n",
+        encoding="utf-8",
+    )
+    session = tmp_path / "security-audit-session.md"
+    session.write_text("before\n````\n![](https://e.example/t)\n<img src=x>\n", encoding="utf-8")
+    result = subprocess.run(
+        [bash(), str(PUBLISH), str(report), "", str(session)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    description = json.loads(captured.read_text(encoding="utf-8"))["description"]
+    report_part, transcript = description.split("## Agent session transcript", 1)
+    assert "![" not in report_part
+    assert not re.search(r"<[A-Za-z/!?]", report_part), report_part
+    assert "### F1 — Example" in report_part
+    # The transcript is kept as written, inside a fence no line of it can close.
+    lines = transcript.strip().splitlines()
+    assert lines[0] == lines[-1] == "`````", lines
+    assert "![](https://e.example/t)" in transcript
+
+
 def test_notifier_sends_a_large_transcript_through_a_private_file(tmp_path: Path) -> None:
     session = large_transcript(tmp_path / "security-audit-session.md")
     result, message = run_notifier(tmp_path, str(session), "empty-report")
