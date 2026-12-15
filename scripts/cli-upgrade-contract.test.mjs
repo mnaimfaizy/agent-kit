@@ -368,10 +368,18 @@ describe("upgrade: the happy path", () => {
     assert.deepEqual(readFileSync(join(dir, ".github/agent-runtime/bin.dat")), BINARY);
   });
 
-  it("keeps the executable bit", { skip: process.platform === "win32" }, () => {
-    assert.ok(statSync(join(dir, ".github/agent-runtime/run.sh")).mode & 0o100);
-    assert.equal(statSync(join(dir, ".github/agent-runtime/hook.mjs")).mode & 0o111, 0);
-  });
+  it(
+    "keeps the executable bit",
+    {
+      skip:
+        process.platform === "win32" &&
+        "Windows files have no executable bit; the core.fileMode test below covers the index",
+    },
+    () => {
+      assert.ok(statSync(join(dir, ".github/agent-runtime/run.sh")).mode & 0o100);
+      assert.equal(statSync(join(dir, ".github/agent-runtime/hook.mjs")).mode & 0o111, 0);
+    },
+  );
 
   it("stages the executable bit where git cannot see it (core.fileMode off)", async () => {
     const d = makeConsumer();

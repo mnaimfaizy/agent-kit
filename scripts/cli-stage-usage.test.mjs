@@ -24,6 +24,10 @@ import { factoryScenarios, readFactoryScenario } from "./dashboard-demo/factory.
 
 const usageFile = () => join(mkdtempSync(join(tmpdir(), "usage-")), "usage.json");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+// Windows keeps no POSIX mode bits: every file there reads as 0666, whatever mode wrote it.
+const assertOwnerOnly = (file) => {
+  if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
+};
 
 describe("agent-kit stage --usage", () => {
   it("writes the proxy's token count and no stop for a completed run", async () => {
@@ -31,7 +35,7 @@ describe("agent-kit stage --usage", () => {
     const res = await runStage(auditRepo(), ["--usage", file]);
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(read(file), { tokens: 0, stopped: null });
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assertOwnerOnly(file);
     assert.deepEqual(Object.keys(read(file)).sort(), ["stopped", "tokens"]);
   });
 
@@ -207,7 +211,7 @@ describe("agent-kit stage --usage: the Token split (a run whose proxy counted an
       Object.values(usage.split).reduce((a, b) => a + b, 0),
       usage.tokens,
     );
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assertOwnerOnly(file);
   });
 
   it("adds up across requests, and under the public-log rule", async () => {

@@ -100,24 +100,20 @@ describe("the stub model with Antigravity CLI", () => {
   });
 
   // The CommandLine runs in bash, as the CLI runs it.
-  it(
-    "hands the command to bash encoded, and gets its output and status back",
-    { skip: process.platform === "win32" },
-    () => {
-      const [tool] = geminiApiDialect.tools({ tools: [{ functionDeclarations: [RUN_COMMAND] }] });
-      const input = geminiApiDialect.shellInput(tool, "printf 'a\\n'; echo b >&2; exit 4", 60_000);
-      assert.doesNotMatch(input.CommandLine, /printf 'a/);
-      const r = spawnSync("bash", ["-c", input.CommandLine], { encoding: "utf8" });
-      assert.equal(r.status, 4);
-      const [read] = geminiApiDialect.toolResults({
-        contents: [
-          result(
-            { id: "x", name: "run_command" },
-            `Command exited with code 4.\n\nCommand output:\n${r.stdout}`,
-          ),
-        ],
-      });
-      assert.deepEqual(read, { id: "x", text: "a\nb\n", isError: true });
-    },
-  );
+  it("hands the command to bash encoded, and gets its output and status back", () => {
+    const [tool] = geminiApiDialect.tools({ tools: [{ functionDeclarations: [RUN_COMMAND] }] });
+    const input = geminiApiDialect.shellInput(tool, "printf 'a\\n'; echo b >&2; exit 4", 60_000);
+    assert.doesNotMatch(input.CommandLine, /printf 'a/);
+    const r = spawnSync("bash", ["-c", input.CommandLine], { encoding: "utf8" });
+    assert.equal(r.status, 4);
+    const [read] = geminiApiDialect.toolResults({
+      contents: [
+        result(
+          { id: "x", name: "run_command" },
+          `Command exited with code 4.\n\nCommand output:\n${r.stdout}`,
+        ),
+      ],
+    });
+    assert.deepEqual(read, { id: "x", text: "a\nb\n", isError: true });
+  });
 });

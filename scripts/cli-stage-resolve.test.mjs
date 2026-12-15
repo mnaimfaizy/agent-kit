@@ -15,7 +15,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +23,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runnerFor } from "../cli/src/exec.mjs";
 import * as stage from "../cli/src/stage/resolve-conflicts.mjs";
-import { briefOf, copiedIn, isAgentStep, lifecycle } from "./cli-deep-scan-fixtures.mjs";
+import { briefOf, copiedIn, isAgentStep, lifecycle, shellDir } from "./cli-deep-scan-fixtures.mjs";
 import { auditRepo, OPENAI_KEY, runStage, stageHost } from "./cli-stage-fixtures.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -91,7 +90,7 @@ const SHAPE = {
 async function sandbox(repo) {
   const task = TASK(repo.base);
   // The real path: the skill's script only runs when it is invoked by it.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "resolve-sandbox-")));
+  const root = shellDir("resolve-sandbox-");
   const here = (text) =>
     text
       .replaceAll("/agent-kit", `${root}/agent-kit`)
