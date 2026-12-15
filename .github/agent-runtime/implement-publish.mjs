@@ -93,8 +93,8 @@ function readResult(file) {
 
 /**
  * The agent's text made inert on GitHub: no mention notifies, no issue
- * reference or closing keyword links or closes anything, no HTML tag renders,
- * and no HTML comment can pass for one of the kit's markers.
+ * reference or closing keyword links or closes anything, no image or HTML tag
+ * renders, and no HTML comment can pass for one of the kit's markers.
  */
 export function neutralise(text) {
   const gap = "​";
@@ -109,6 +109,8 @@ export function neutralise(text) {
       .replace(/\b(GH-)(?=[0-9])/gi, `$1${gap}`)
       .replace(/\/(issues|pull|discussions)\/(?=[0-9])/gi, `/$1/${gap}`)
       .replace(/<!--/g, "&lt;!--")
+      // GitHub fetches an image's URL for whoever views the page.
+      .replace(/!(?=\[)/g, `!${gap}`)
       // A tag would close the quote the body sits in, or fold away what follows.
       .replace(/<(?=[A-Za-z/!?])/g, `<${gap}`)
   );

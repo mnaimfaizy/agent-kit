@@ -48,6 +48,24 @@ head_tail() {
   tail -c "$tail" "$file"
 }
 
+# The report as GitHub will show it: no image or HTML tag renders, and no HTML
+# comment can pass for the kit's marker. GitHub fetches an image's URL for
+# whoever views the draft, so an image could carry an unreleased finding to a
+# host the agent chose. A zero-width space breaks `![` and each tag.
+GAP="$(printf '\342\200\213')"
+inert() {
+  sed -e 's|<!--|\&lt;!--|g' -e "s|!\[|!${GAP}[|g" -e "s|<\([A-Za-z/!?]\)|<${GAP}\1|g" "$1"
+}
+
+# A code fence longer than any run of backticks in <file>, so nothing in it can
+# close the fence and render as Markdown.
+fence_for() {
+  local longest
+  longest="$({ grep -oE '`+' "$1" || true; } | awk '{ if (length($0) > n) n = length($0) } END { print n + 0 }')"
+  [ "$longest" -ge 3 ] || longest=2
+  printf '%*s' "$((longest + 1))" '' | tr ' ' '`'
+}
+
 # Create the draft from SUMMARY, MAX, COUNT, FORMAT_MISMATCH and BODY_FILE.
 create_draft() {
   # Read the description from a file, not an argument: a 65 KB argument is
@@ -144,7 +162,11 @@ if [ "$RUN_STATUS" = "empty-report" ]; then
       # Leave room under the 65535 advisory description cap. The clue to an
       # empty report (the report Write, a refusal, the final result) is at
       # the end of the transcript, so keep its start and its end.
+      fence="$(fence_for "$SESSION")"
+      echo "$fence"
       head_tail "$SESSION" 60000 8000
+      echo
+      echo "$fence"
     else
       echo "(no transcript was captured)"
     fi
@@ -251,7 +273,7 @@ fix_marker() {
 
 {
   fix_marker
-  cat "$REPORT"
+  inert "$REPORT"
   echo
   echo "---"
   echo
@@ -273,18 +295,22 @@ fix_marker() {
     echo "## Agent session transcript"
     echo
     # Leave room under the 65535 advisory description cap.
+    fence="$(fence_for "$SESSION")"
+    echo "$fence"
     head -c 40000 "$SESSION"
     echo
+    echo "$fence"
   elif [ -n "$CLI_LOG" ] && [ -f "$CLI_LOG" ] && [ -s "$CLI_LOG" ]; then
     echo
     echo "---"
     echo
     echo "## Agent CLI log (truncated)"
     echo
-    echo '```'
+    fence="$(fence_for "$CLI_LOG")"
+    echo "$fence"
     head -c 35000 "$CLI_LOG"
     echo
-    echo '```'
+    echo "$fence"
   fi
 } > "$BODY_FILE"
 
