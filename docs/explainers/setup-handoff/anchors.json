@@ -261,41 +261,40 @@
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "if (plan.installLayer.npm !== undefined) await installPackage(plan.installLayer);"
     },
-    "cli/src/harness/claude-code.mjs:1-4": {
-      "file": "cli/src/harness/claude-code.mjs",
-      "start": "// The Launcher's `--settings` outrank a project's, and project and local",
-      "end": "// settings in `/etc/claude-code` cannot be overridden by that file either."
-    },
-    "cli/src/harness/claude-code.mjs:10-20": {
+    "cli/src/harness/claude-code.mjs:1-11": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "/** The Claude Code version every sandbox runs, pinned. */",
       "end": "const IMAGE_DIGEST = \"sha256:076c453ea2c86191e20e0c66d717c886dffda18549f1df2e6fdc0630d48e9a5f\"; // inputs-bbd92fca1095d0aa25d8c7b8d963b90d"
     },
-    "cli/src/harness/claude-code.mjs:190-223": {
+    "cli/src/harness/claude-code.mjs:158": {
+      "file": "cli/src/harness/claude-code.mjs",
+      "start": "ANTHROPIC_BASE_URL: proxyUrl,"
+    },
+    "cli/src/harness/claude-code.mjs:181-214": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "launch: {",
       "end": "},"
     },
-    "cli/src/harness/claude-code.mjs:218-219": {
+    "cli/src/harness/claude-code.mjs:209-210": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "env: [",
       "end": "`${credential.env}=${credential.placeholder}`,"
     },
-    "cli/src/harness/claude-code.mjs:227-232": {
+    "cli/src/harness/claude-code.mjs:218-223": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "checkoutConfig: [",
       "end": "],"
     },
-    "cli/src/harness/claude-code.mjs:233-240": {
+    "cli/src/harness/claude-code.mjs:224-231": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "instructionFiles: [",
       "end": "],"
     },
-    "cli/src/harness/claude-code.mjs:52": {
+    "cli/src/harness/claude-code.mjs:43": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "export const TOOLS = Object.freeze(["
     },
-    "cli/src/harness/claude-code.mjs:62": {
+    "cli/src/harness/claude-code.mjs:53": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "export const WEB_TOOLS = Object.freeze([\"WebFetch\", \"WebSearch\"]);"
     },

@@ -1,12 +1,3 @@
-// The Launcher's `--settings` outrank a project's, and project and local
-// settings are not loaded (`--setting-sources user`), so the repository's
-// `.claude/settings.json` cannot point the model API elsewhere. Managed
-// settings in `/etc/claude-code` cannot be overridden by that file either.
-// On the subscription path the caller key is `CLAUDE_CODE_OAUTH_TOKEN`, and
-// the run omits `--bare` because `--bare` never reads a token. Hooks stay
-// off, and `--strict-mcp-config` keeps any MCP server the repository names
-// from starting.
-
 /** The Claude Code version every sandbox runs, pinned. */
 const VERSION = "2.1.328";
 
