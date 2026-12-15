@@ -14,7 +14,6 @@ export const MUSL_MARKER = MARKER.join("-");
  */
 const MUSL_CHECK = `RUN if ! getconf GNU_LIBC_VERSION >/dev/null 2>&1 && ls /lib/ld-musl-* >/dev/null 2>&1; then printf '%s-%s\\n' ${MARKER.join(" ")} >&2; exit 1; fi`;
 
-/** The packages add the tools a Stage and its sandbox need, as the kit's Harness images hold them. */
 export const CUSTOM_BASE =
   "node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4";
 const CUSTOM_BASE_PACKAGES = "bash ca-certificates curl git python3 python3-pip python3-venv";
