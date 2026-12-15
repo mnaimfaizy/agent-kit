@@ -1,12 +1,3 @@
-// What the kit knows about each built-in harness (ADRs 0028 and 0030), and the
-// two preflight rules read from it.
-//
-// `cli/harnesses.json` is built here from the adapters and the Support Level
-// table, written by `node scripts/gen_harnesses.mjs` and held equal to them by
-// a contract test. It ships with every kit tag and npm package. Its shape can
-// only grow: a field may be added, and is never renamed or removed, because an
-// older CLI reads a newer tag's file and a newer CLI an older one.
-
 import { readFileSync } from "node:fs";
 import { FACTS as antigravityFacts } from "./antigravity.mjs";
 import { FACTS as claudeCodeFacts } from "./claude-code.mjs";

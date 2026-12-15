@@ -16,10 +16,8 @@ const AUTO_UPDATER_OFF = "DISABLE_AUTOUPDATER=1";
 const MANAGED_SETTINGS = JSON.stringify({ env: { DISABLE_AUTOUPDATER: "1" } });
 
 /**
- * Effort values are the levels `--effort` takes at the pinned
- * version (its --help). `defaultModel` is the model a Stage gets
- * when none is named. The list is that pinned catalogue,
- * not one kept beside the pin.
+ * Effort values are the levels `--effort` takes at the pinned version (its
+ * --help). `defaultModel` is the model a Stage gets when none is named.
  */
 export const FACTS = Object.freeze({
   displayName: "Claude Code",

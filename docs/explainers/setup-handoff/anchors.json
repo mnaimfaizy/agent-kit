@@ -266,35 +266,35 @@
       "start": "/** The Claude Code version every sandbox runs, pinned. */",
       "end": "const IMAGE_DIGEST = \"sha256:076c453ea2c86191e20e0c66d717c886dffda18549f1df2e6fdc0630d48e9a5f\"; // inputs-bbd92fca1095d0aa25d8c7b8d963b90d"
     },
-    "cli/src/harness/claude-code.mjs:158": {
+    "cli/src/harness/claude-code.mjs:156": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "ANTHROPIC_BASE_URL: proxyUrl,"
     },
-    "cli/src/harness/claude-code.mjs:181-214": {
+    "cli/src/harness/claude-code.mjs:179-212": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "launch: {",
       "end": "},"
     },
-    "cli/src/harness/claude-code.mjs:209-210": {
+    "cli/src/harness/claude-code.mjs:207-208": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "env: [",
       "end": "`${credential.env}=${credential.placeholder}`,"
     },
-    "cli/src/harness/claude-code.mjs:218-223": {
+    "cli/src/harness/claude-code.mjs:216-221": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "checkoutConfig: [",
       "end": "],"
     },
-    "cli/src/harness/claude-code.mjs:224-231": {
+    "cli/src/harness/claude-code.mjs:222-229": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "instructionFiles: [",
       "end": "],"
     },
-    "cli/src/harness/claude-code.mjs:43": {
+    "cli/src/harness/claude-code.mjs:41": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "export const TOOLS = Object.freeze(["
     },
-    "cli/src/harness/claude-code.mjs:53": {
+    "cli/src/harness/claude-code.mjs:51": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "export const WEB_TOOLS = Object.freeze([\"WebFetch\", \"WebSearch\"]);"
     },

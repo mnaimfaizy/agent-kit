@@ -1,7 +1,6 @@
-// Slots `{model}`, `{effort}`, `{brief}` and `{proxy_url}` are each replaced
-// once, in the file's own text. A value is never searched for slots. In
-// `argv`, a word or word list holding a slot with no value is left out whole,
-// and so is an `env` entry; in a config file's text the slot becomes empty.
+// Each slot is replaced once, in the file's own text, and a value is never
+// searched for slots, so a model name or brief path containing `{proxy_url}`
+// is not expanded.
 
 import { readFileSync } from "node:fs";
 import { registerCustom } from "./custom/registry.mjs";
