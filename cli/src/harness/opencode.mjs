@@ -1,7 +1,4 @@
-// `--standalone`: without it, 2.x attaches to a shared per-user server that
-// read its environment when it started. System config loads last, so nothing
-// outranks the image pins. `transport: "http"` keeps the OpenAI provider off
-// a WebSocket. The step limit ends a run as if it had finished, so it is unset.
+// System config loads last, so nothing outranks the image pins.
 
 /** The opencode version every sandbox runs, pinned. */
 const VERSION = "2.4.3";

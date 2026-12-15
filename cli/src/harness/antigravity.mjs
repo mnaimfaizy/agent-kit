@@ -1,10 +1,5 @@
-// Antigravity CLI (`agy`): one pinned version in the kit image; nothing is
-// installed at run time. Headless, brief on stdin (no `-p`). `--gemini_dir` is
-// emptied first so the sandbox home is unread, and `modelProvider: "gemini"`
-// uses `GEMINI_API_KEY` with no sign-in. No setting turns web search off, so
-// the agent lists local tools only. `agy` loads `.agents/`, `.agent/`,
-// `_agents/` and `_agent/` with no trust prompt, so the Launcher removes them.
-// A Google sign-in is refused: those calls hit a fixed host the proxy cannot front.
+// A permission rule naming web search is ignored at this pin
+// (`--dangerously-skip-permissions`), so the agent's tool list is the only control.
 
 /** The Antigravity CLI version every sandbox runs, pinned. */
 const VERSION = "1.5.20";

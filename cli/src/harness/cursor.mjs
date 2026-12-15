@@ -1,6 +1,6 @@
-// The transcript and error output stay private on the runner and are not
-// checked. The key reaches the sandbox through the runtime CLI's environment,
-// never its command line.
+// Unlike the result and commits, the transcript and error output are not
+// scanned for the held key: they stay private on the runner. The key reaches
+// the sandbox through the runtime CLI's environment, never its command line.
 
 /** The Cursor CLI version every sandbox runs, pinned (a `lab/<version>` package). */
 const VERSION = "2026.12.02-8b70b6c";

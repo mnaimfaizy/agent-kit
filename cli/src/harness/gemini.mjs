@@ -1,11 +1,7 @@
 // Gemini CLI approves tools only in a trusted folder, which would load the
 // checkout's `.gemini/`, so the Launcher removes it. Pins are written twice:
-// as system settings, read only when root owns the file, which outrank a
-// project's, and as the run's settings under the Launcher's `GEMINI_CLI_HOME`.
-// The model proxy is plain HTTP: the CLI documents HTTPS except for loopback
-// and does not enforce that at this pin. The live suite names that cause if a
-// bump enforces HTTPS. `GEMINI.md` loads in a trusted folder and no setting
-// turns that off.
+// system settings count only when root owns the file and outrank a project's,
+// and the run's settings sit under `GEMINI_CLI_HOME`.
 
 /** The Gemini CLI version every sandbox runs, pinned. */
 const VERSION = "0.71.1";

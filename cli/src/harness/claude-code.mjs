@@ -1,11 +1,11 @@
-// The Claude Code Harness adapter: one function that takes a
-// Stage request and returns a launch plan, as plain data. The Launcher does
-// everything with the plan; this module starts nothing and imports nothing.
+// The Claude Code Harness adapter: one function that takes a Stage request
+// and returns a launch plan, as plain data. The Launcher does everything
+// with the plan; this module starts nothing and imports nothing.
 //
 // The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image
-// which is pinned by digest, with the
-// auto-updater off both by environment and by managed settings in
-// /etc/claude-code, which the repository's own project settings cannot
+//, which is pinned by digest, with the auto-updater off
+// both by environment and by managed settings in /etc/claude-code,
+// which the repository's own project settings cannot
 // override. Nothing is installed at run time.
 //
 // The launch: print mode, the brief on stdin. `--bare` skips skill and

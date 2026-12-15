@@ -98,6 +98,8 @@ const either = (words) =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words.join("");
 
 /**
+ * An inherited effort is dropped rather than refused, so one global does not
+ * break a mixed setup. The refused value is never repeated.
  * @param {Pick<Harness, "displayName" | "effortValues" | "noEffort">} harness
  * @param {{ effort?: string, inherited?: boolean }} setting
  * @returns {{ effort: string, log?: string } | { refused: string }}
