@@ -122,12 +122,12 @@ const CREDENTIALS = {
  *   instructionFiles: string[],
  *   stops: { turnCap: { stderrPattern: string } | null },
  *   transcript: { path: string },
- * }} LaunchPlan  `installLayer.image` is the
- *   Harness image, by digest: the sandbox runs from it, or its
- *   `/opt/agent-kit` is copied onto another glibc image, where `env` is set
- *   and `run`, the lines of one shell command, puts the CLI on the path.
- *   `credentials.scrub` names every variable a model credential of this
- *   harness can sit in, removed from the Launcher's own commands.
+ * }} LaunchPlan  `installLayer.image` is the Harness image, by digest: the
+ *   sandbox runs from it, or its `/opt/agent-kit` is copied onto another glibc
+ *   image, where `env` is set and `run`, the lines of one shell command, puts
+ *   the CLI on the path. `credentials.scrub` names every variable a model
+ *   credential of this harness can sit in, removed from the Launcher's own
+ *   commands.
  */
 
 /**
