@@ -731,7 +731,7 @@ ${IMPL.promptPath}         one line: Read the implement brief at /agent-kit/in/b
             { zone: "agent", key: "claude", value: "running" },
             { zone: "agent", key: "status", value: "running" },
           ],
-          refs: [`${S}:927-966`, `${CC}:179-212`, `${CC}:1-11`, `${DD}:264-265`],
+          refs: [`${S}:927-966`, `${CC}:179-212`, `${CC}:1-2`, `${DD}:264-265`],
           detail: {
             shape: `claude --bare --print
   --settings '{"env":{"ANTHROPIC_BASE_URL":"<the model proxy>",…},
@@ -958,7 +958,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Claude Code",
       shape:
         "the one pinned version in the image; nothing installed at run time\nclaude --bare --print, prompt on stdin, settings pinned by the Launcher\nweb tools off; a placeholder caller key",
-      refs: [`${CC}:1-11`, `${CC}:179-212`, `${DD}:264-265`],
+      refs: [`${CC}:1-2`, `${CC}:179-212`, `${DD}:264-265`],
     },
     "agent:out": {
       title: "/agent-kit/out",

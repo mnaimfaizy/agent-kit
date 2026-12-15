@@ -1644,7 +1644,7 @@ stdin: /agent-kit/in/prompt.md
 env:   ANTHROPIC_API_KEY=&lt;the caller key&gt;</pre>
 <p>--bare skips CLAUDE.md and skill discovery, so the agent gets everything through its brief. On the subscription path it runs without --bare, holds the caller key as CLAUDE_CODE_OAUTH_TOKEN, may read the repository's CLAUDE.md and skills, and hooks are off. The CLI is the one pinned version in the image; nothing is installed at run time.</p>
 <p class="note">State: <code>Agent's container claude: running</code>; <code>Agent's container status: running</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:927-966</code>, <code>cli/src/harness/claude-code.mjs:179-212</code>, <code>cli/src/harness/claude-code.mjs:1-11</code>, <code>cli/src/deep-scan/docker-driver.mjs:264-265</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:927-966</code>, <code>cli/src/harness/claude-code.mjs:179-212</code>, <code>cli/src/harness/claude-code.mjs:1-2</code>, <code>cli/src/deep-scan/docker-driver.mjs:264-265</code></p></div>
 </li>
 <li class="log-beat" data-beat="agent-4">
 <a class="log-go" href="#story" data-go-beat="agent-4"><span class="n">7.4</span> <span class="route">Agent's container → Launcher</span> <code>model request</code> <span class="cap">Each model call goes through the proxy, which adds the real key.</span> <span class="muted">(derived)</span></a>
@@ -2379,7 +2379,7 @@ prompt.md         one line, the harness's stdin
 verified-plan.md  the --input file</pre>Refs: <code>cli/src/stage.mjs:909-921</code>, <code>cli/src/stage/implement.mjs:21-25</code></dd>
 <dd><strong>Claude Code</strong> <span class="muted">(claude)</span><pre>the one pinned version in the image; nothing installed at run time
 claude --bare --print, prompt on stdin, settings pinned by the Launcher
-web tools off; a placeholder caller key</pre>Refs: <code>cli/src/harness/claude-code.mjs:1-11</code>, <code>cli/src/harness/claude-code.mjs:179-212</code>, <code>cli/src/deep-scan/docker-driver.mjs:264-265</code></dd>
+web tools off; a placeholder caller key</pre>Refs: <code>cli/src/harness/claude-code.mjs:1-2</code>, <code>cli/src/harness/claude-code.mjs:179-212</code>, <code>cli/src/deep-scan/docker-driver.mjs:264-265</code></dd>
 <dd><strong>/agent-kit/out</strong> <span class="muted">(/agent-kit/out)</span><pre>/agent-kit/out/implement.json  written by the agent
 /agent-kit/out/branch.bundle  made by the Launcher's script after the agent</pre>Refs: <code>cli/src/stage/implement.mjs:27</code>, <code>cli/src/stage/implement.mjs:29</code>, <code>cli/src/stage/implement.mjs:127-135</code></dd>
 <dt>Both containers: what setup wrote (an example)</dt>
@@ -3376,7 +3376,7 @@ The setup container is removed with every process in it; environment variables s
      "refs": [
       "cli/src/stage.mjs:927-966",
       "cli/src/harness/claude-code.mjs:179-212",
-      "cli/src/harness/claude-code.mjs:1-11",
+      "cli/src/harness/claude-code.mjs:1-2",
       "cli/src/deep-scan/docker-driver.mjs:264-265"
      ],
      "detail": {
@@ -3688,7 +3688,7 @@ The setup container is removed with every process in it; environment variables s
    "title": "Claude Code",
    "shape": "the one pinned version in the image; nothing installed at run time\nclaude --bare --print, prompt on stdin, settings pinned by the Launcher\nweb tools off; a placeholder caller key",
    "refs": [
-    "cli/src/harness/claude-code.mjs:1-11",
+    "cli/src/harness/claude-code.mjs:1-2",
     "cli/src/harness/claude-code.mjs:179-212",
     "cli/src/deep-scan/docker-driver.mjs:264-265"
    ]
@@ -4319,10 +4319,10 @@ The setup container is removed with every process in it; environment variables s
    "file": "cli/src/deep-scan/sbx-driver.mjs",
    "start": "if (plan.installLayer.npm !== undefined) await installPackage(plan.installLayer);"
   },
-  "cli/src/harness/claude-code.mjs:1-11": {
+  "cli/src/harness/claude-code.mjs:1-2": {
    "file": "cli/src/harness/claude-code.mjs",
    "start": "/** The Claude Code version every sandbox runs, pinned. */",
-   "end": "const IMAGE_DIGEST = \"sha256:076c453ea2c86191e20e0c66d717c886dffda18549f1df2e6fdc0630d48e9a5f\"; // inputs-bbd92fca1095d0aa25d8c7b8d963b90d"
+   "end": "const VERSION = \"2.1.328\";"
   },
   "cli/src/harness/claude-code.mjs:156": {
    "file": "cli/src/harness/claude-code.mjs",

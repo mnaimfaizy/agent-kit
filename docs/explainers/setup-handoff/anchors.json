@@ -261,10 +261,10 @@
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "if (plan.installLayer.npm !== undefined) await installPackage(plan.installLayer);"
     },
-    "cli/src/harness/claude-code.mjs:1-11": {
+    "cli/src/harness/claude-code.mjs:1-2": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "/** The Claude Code version every sandbox runs, pinned. */",
-      "end": "const IMAGE_DIGEST = \"sha256:076c453ea2c86191e20e0c66d717c886dffda18549f1df2e6fdc0630d48e9a5f\"; // inputs-bbd92fca1095d0aa25d8c7b8d963b90d"
+      "end": "const VERSION = \"2.1.328\";"
     },
     "cli/src/harness/claude-code.mjs:156": {
       "file": "cli/src/harness/claude-code.mjs",
