@@ -112,6 +112,7 @@ def test_the_caller_contract() -> None:
         "app_id",
         # The Factory's round (factory-review-respond-workflow-contract.test.py).
         "factory",
+        "factory_flags",
         "factory_findings",
         "allowed_paths",
     }

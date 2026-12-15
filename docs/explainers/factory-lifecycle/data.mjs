@@ -650,7 +650,7 @@ export const DATA = {
           msg: "push the response head",
           caption: "The settle job notes the head, then pushes to the pull request's branch.",
           delta: [{ zone: "pr", key: "checks", value: "new head, no checks yet" }],
-          refs: [RW + ":237-242", RN + ":15-17"],
+          refs: [RW + ":249-254", RN + ":15-17"],
           detail: {
             shape:
               "<!-- factory:review-response v=1 head=<failed head> next=<new head> -->\npush to the pull request's branch (never forced), then replies and Verdicts",
