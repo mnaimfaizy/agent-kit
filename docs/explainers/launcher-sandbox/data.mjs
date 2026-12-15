@@ -44,7 +44,7 @@ export const DATA = {
       role: "the boundary",
       kind: "sandbox",
       rows: 6,
-      refs: [`${DD}:454-477`, `${S}:912-920`],
+      refs: [`${DD}:570-594`, `${S}:912-920`],
     },
     {
       id: "relay",
@@ -52,7 +52,7 @@ export const DATA = {
       role: "",
       kind: "relay",
       rows: 2,
-      refs: [`${DD}:7-17`, `${DD}:372`],
+      refs: [`${DD}:7-17`, `${DD}:439`],
     },
     {
       id: "proxy",
@@ -258,15 +258,15 @@ export const DATA = {
           id: "copy-in-2",
           in: "sandbox",
           caption:
-            "Start the container on an --internal, isolated-gateway network, no-new-privileges.",
+            "Start the container on an --internal, isolated-gateway network, no-new-privileges, under memory, process and CPU caps with most capabilities dropped.",
           delta: [
             { zone: "sandbox", key: "status", value: "running, idle" },
             { zone: "sandbox", key: "network", value: "isolated" },
           ],
-          refs: [`${DD}:93-97`, `${DD}:454-477`, `${DD}:586-598`],
+          refs: [`${DD}:150-154`, `${DD}:570-594`, `${DD}:703-715`],
           detail: {
             shape:
-              "docker network create --internal \\\n  --opt com.docker.network.bridge.gateway_mode_ipv4=isolated \\\n  --opt com.docker.network.bridge.gateway_mode_ipv6=isolated \\\n  --subnet <per-run> …\n\ndocker run --detach --init --name agent-kit-deep-<id> \\\n  --label agent-kit.deep-scan=<id> --runtime <chosen> \\\n  --network <isolated> --security-opt no-new-privileges \\\n  --workdir /workspace --entrypoint tail <image> -f /dev/null",
+              "docker network create --internal \\\n  --opt com.docker.network.bridge.gateway_mode_ipv4=isolated \\\n  --opt com.docker.network.bridge.gateway_mode_ipv6=isolated \\\n  --subnet <per-run> …\n\ndocker run --detach --init --name agent-kit-deep-<id> \\\n  --label agent-kit.deep-scan=<id> --runtime <chosen> \\\n  --network <isolated> --security-opt no-new-privileges \\\n  --memory <host memory - 2 GiB> --memory-swap <same> --pids-limit 4096 \\\n  --cpus <host CPUs - 1> --cap-drop ALL --cap-add <8 kept> \\\n  --workdir /workspace --entrypoint tail <image> -f /dev/null",
             note: "No --env and no -v: the environment goes in per docker exec, files go in by tar. The network is attached at docker run and never connected or disconnected after: a running gVisor sandbox would not see the change. This is the Docker-runtime driver; Docker Sandboxes (sbx) has its own.",
           },
         },
@@ -275,11 +275,11 @@ export const DATA = {
           in: "launcher",
           caption: "Probe from the host: network isolated, container on it alone.",
           delta: [{ zone: "launcher", key: "probe", value: "isolated ✓" }],
-          refs: [`${DD}:19-24`, `${DD}:223-240`],
+          refs: [`${DD}:19-24`, `${DD}:302-323`],
           detail: {
             shape:
               "docker network inspect   → isolated, no gateway address\nprobe (Launcher-owned, the sandbox's own runtime)\n                         → reaches the setup relay if there is one, nothing else\ndocker inspect           → the container is alone on the network\nany failure: FAILED  the setup network is not isolated",
-            note: "In source the probe runs before the container starts and the 'alone' check right after it (cli/src/deep-scan/docker-driver.mjs:223-240). Any failure ends the run before the agent step.",
+            note: "In source the probe runs before the container starts and the 'alone' check right after it (cli/src/deep-scan/docker-driver.mjs:302-323). Any failure ends the run before the agent step.",
           },
         },
         {
@@ -289,7 +289,7 @@ export const DATA = {
           msg: "workspace.tar",
           caption: "Copy the workspace tar in through docker exec, never a mount.",
           delta: [{ zone: "sandbox", key: "workspace", value: "commit files, scrubbed" }],
-          refs: [`${S}:786`, `${DD}:250-260`],
+          refs: [`${S}:786`, `${DD}:333-343`],
           detail: {
             shape:
               "docker exec -i --user 0:0 agent-kit-deep-<id> tar -x -f - -C /\n  stdin: the workspace tar (under workspace/)",
@@ -328,11 +328,11 @@ export const DATA = {
             { zone: "relay", key: "status", value: "setup: up" },
             { edge: "setup-relay", value: "open" },
           ],
-          refs: [`${S}:796-804`, `${DD}:26-28`, `${DD}:298-304`],
+          refs: [`${S}:796-804`, `${DD}:26-28`, `${DD}:381-387`],
           detail: {
             shape:
               "setup_commands, env: the egress proxy's variables + CI=true\negress: setup relay → host-side egress proxy → setup_registries only\nno registries: nothing on the network to reach",
-            note: "With setup_commands, the container started in chapter 2 is this setup container: setup runs in it, and the agent gets a fresh one (cli/src/stage.mjs:796-811). The setup relay is opened with the network, before that container starts (cli/src/deep-scan/docker-driver.mjs:226).",
+            note: "With setup_commands, the container started in chapter 2 is this setup container: setup runs in it, and the agent gets a fresh one (cli/src/stage.mjs:796-811). The setup relay is opened with the network, before that container starts (cli/src/deep-scan/docker-driver.mjs:308).",
           },
         },
         {
@@ -371,7 +371,7 @@ export const DATA = {
           in: "setup",
           caption: "Remove the setup container with every process setup left.",
           delta: [{ zone: "setup", key: "status", value: "removed" }],
-          refs: [`${S}:807-810`, `${DD}:291-295`],
+          refs: [`${S}:807-810`, `${DD}:374-378`],
           detail: {
             shape: "docker rm --force agent-kit-deep-<id>",
             note: "A file setup wrote anywhere else, a system-wide install, a change to the harness's files and an environment variable all stay in the setup container and go with it.",
@@ -430,7 +430,7 @@ export const DATA = {
             { zone: "sandbox", key: "network", value: "cut" },
             { zone: "launcher", key: "probe", value: "cut ✓" },
           ],
-          refs: [`${SR}:146-153`, `${DD}:332-366`, `${S}:791-794`],
+          refs: [`${SR}:146-153`, `${DD}:399-433`, `${S}:791-794`],
           detail: {
             shape:
               "cutNetwork(driver):\n  driver.cutEgress()\n  driver.egressLeft() → null, else FAILED  the network is not cut\n'Network: cut (checked from the host); the agent step has no network.'",
@@ -466,7 +466,7 @@ export const DATA = {
             { edge: "proxy-model", value: "open" },
             { edge: "sandbox-relay", value: "open" },
           ],
-          refs: [`${DD}:372-390`, `${SR}:185-197`],
+          refs: [`${DD}:439-457`, `${SR}:185-197`],
           detail: {
             shape:
               'startModelProxy({ profile, credential, bind, callerKey, maxTokens, onCap })   // on the host\nstartRelay("model", proxy.port)   // on the isolated network and a host bridge',
@@ -526,7 +526,7 @@ export const DATA = {
             { zone: "sandbox", key: "env", value: CK },
             { zone: "sandbox", key: "out", value: "agent writes result" },
           ],
-          refs: [`${S}:963-966`, `${DD}:107-119`, `${A25}`],
+          refs: [`${S}:963-966`, `${DD}:164-176`, `${A25}`],
           same: CK,
           detail: {
             shape:
@@ -641,7 +641,7 @@ export const DATA = {
           msg: "result file",
           caption: "Copy out the one result file, capped per Stage.",
           delta: [{ zone: "launcher", key: "out", value: "result" }],
-          refs: [`${S}:1064-1068`, `${DD}:399-405`],
+          refs: [`${S}:1064-1068`, `${DD}:466-472`],
           detail: {
             shape:
               "docker exec --user 0:0 … sh -c <copy-out script>\n  in the sandbox: a regular file, not a link, at most the Stage's cap\n  on the host: exactly one regular file, at most the cap",
@@ -721,7 +721,7 @@ export const DATA = {
           caption:
             "Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.",
           delta: [{ zone: "publish", key: "bundle", value: "checked" }],
-          refs: [`${IP}:213-248`, `${RR}:793-887`],
+          refs: [`${IP}:215-250`, `${RR}:807-901`],
           detail: {
             shape:
               "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
@@ -734,7 +734,7 @@ export const DATA = {
           outcome: "ok",
           caption: "Push only if every check passes; else nothing is pushed.",
           delta: [{ zone: "publish", key: "push", value: "pushed, or nothing" }],
-          refs: [`${IP}:213-248`, `${WF}:1024-1045`],
+          refs: [`${IP}:215-250`, `${WF}:1024-1045`],
           detail: {
             shape:
               "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha <base> --branch <branch> --base-branch <base branch>",
@@ -806,7 +806,7 @@ export const DATA = {
       title: "Host probes",
       shape:
         "before the target starts: the setup relay (if any), nothing else\nafter the cut:            nothing\nbefore the agent step:    the model relay only\nthe host gateway: unreachable every time\nany failure ends the run before the agent step",
-      refs: [`${DD}:19-24`, `${DD}:340-366`],
+      refs: [`${DD}:19-24`, `${DD}:407-433`],
     },
     "launcher:caller": {
       title: "Caller key",
@@ -836,19 +836,19 @@ export const DATA = {
       title: "Setup egress",
       shape:
         "setup relay → host-side egress proxy → setup_registries only\nno registries: nothing reachable\nthe cut stops the proxy and removes the setup relay",
-      refs: [`${DD}:26-28`, `${DD}:298-304`, `${DD}:332-337`],
+      refs: [`${DD}:26-28`, `${DD}:381-387`, `${DD}:399-404`],
     },
     "sandbox:status": {
       title: "The agent's container (docker run)",
       shape:
-        "docker run --detach --init --name agent-kit-deep-<id>\n  --label agent-kit.deep-scan=<id> --runtime <chosen>\n  --network <isolated> --security-opt no-new-privileges\n  --workdir /workspace --entrypoint tail <image> -f /dev/null\nno --env, no -v",
-      refs: [`${DD}:454-477`],
+        "docker run --detach --init --name agent-kit-deep-<id>\n  --label agent-kit.deep-scan=<id> --runtime <chosen>\n  --network <isolated> --security-opt no-new-privileges\n  --memory <host memory - 2 GiB> --memory-swap <same> --pids-limit 4096\n  --cpus <host CPUs - 1> --cap-drop ALL --cap-add <8 kept>\n  --workdir /workspace --entrypoint tail <image> -f /dev/null\nno --env, no -v",
+      refs: [`${DD}:570-594`],
     },
     "sandbox:network": {
       title: "Isolated network",
       shape:
         "docker network create --internal\n  --opt com.docker.network.bridge.gateway_mode_ipv4=isolated\n  --opt com.docker.network.bridge.gateway_mode_ipv6=isolated\nattached at docker run; never connected or disconnected after\nreachable: setup relay (setup only) → nothing → the model relay only",
-      refs: [`${DD}:93-97`, `${DD}:598`, `${DD}:340-366`],
+      refs: [`${DD}:150-154`, `${DD}:715`, `${DD}:407-433`],
     },
     "sandbox:workspace": {
       title: "/workspace",
@@ -865,7 +865,7 @@ export const DATA = {
       title: "The agent's environment",
       shape:
         "per docker exec, from an allowlist:\nthe caller key ‹placeholder›-‹hex›, the proxy URL, what the adapter names\nno GitHub token, no real model key, nothing from the runner",
-      refs: [`${S}:963-966`, `${DD}:107-119`, `${A25}`],
+      refs: [`${S}:963-966`, `${DD}:164-176`, `${A25}`],
     },
     "sandbox:out": {
       title: "/agent-kit/out",
@@ -877,7 +877,7 @@ export const DATA = {
       title: "Relay",
       shape:
         "a container on the isolated network and an ordinary bridge network\nforwards one TCP port to the proxy on that bridge's gateway\n\nsetup: the setup relay, to the host-side egress proxy; removed at the cut\nmodel: the model relay, to the model proxy; removed at teardown",
-      refs: [`${DD}:7-17`, `${DD}:26-28`, `${DD}:332-337`, `${DD}:372-390`],
+      refs: [`${DD}:7-17`, `${DD}:26-28`, `${DD}:399-404`, `${DD}:439-457`],
     },
     "relay:holds": {
       title: "What the relay holds",
@@ -916,13 +916,13 @@ export const DATA = {
       title: "Bundle checks",
       shape:
         "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; local actions and every harness's\ninstruction files and config added to the protected paths;\nat most 100 MiB",
-      refs: [`${IP}:213-248`, `${IP}:25`, `${IP}:30-38`, `${RR}:793-887`],
+      refs: [`${IP}:215-250`, `${IP}:25`, `${IP}:30-38`, `${RR}:807-901`],
     },
     "publish:push": {
       title: "Push",
       shape:
         "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
-      refs: [`${IP}:213-248`, `${WF}:1024-1045`],
+      refs: [`${IP}:215-250`, `${WF}:1024-1045`],
     },
   },
   sandbox: {
@@ -999,15 +999,15 @@ export const MANIFEST = {
   publishBundleMaxCommits: 20,
   sources: {
     githubTokenVarsRefused: "cli/src/deep-scan/preflight.mjs:89 GITHUB_TOKEN_VARS",
-    isolatedNetworkOptions: "cli/src/deep-scan/docker-driver.mjs:94-97 ISOLATED_OPTIONS",
+    isolatedNetworkOptions: "cli/src/deep-scan/docker-driver.mjs:151-154 ISOLATED_OPTIONS",
     minSbxVersion: "cli/src/deep-scan/runtime.mjs:32 MIN_SBX",
     minDockerEngineForVmRuntimes: "cli/src/deep-scan/runtime.mjs:131 MIN_DOCKER_ENGINE",
     workspaceCopyMaxBytes: "cli/src/stage/workspace.mjs:16 MAX_WORKSPACE_BYTES",
     untrackedCopyMaxBytes: "cli/src/stage/workspace.mjs:18 MAX_UNTRACKED_BYTES",
     setupCarryMaxBytes: "cli/src/stage/implement/carry.mjs:7 MAX_CARRY_BYTES",
     modelProxyMaxInFlight: "cli/src/model-proxy/core.mjs:39 MAX_IN_FLIGHT",
-    resourceLabel: "cli/src/deep-scan/docker-driver.mjs:85 LABEL",
-    sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:130",
+    resourceLabel: "cli/src/deep-scan/docker-driver.mjs:142 LABEL",
+    sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:187",
     publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:25 MAX_BUNDLE_BYTES",
     publishBundleMaxCommits:
       ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS",

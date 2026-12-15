@@ -130,7 +130,7 @@ export function problemsIn(result) {
 }
 
 // Everything the resolver wrote is escaped, so it can neither add a second
-// marker nor mention anyone.
+// marker, mention anyone, nor render an image whose URL GitHub fetches.
 
 const noMarker = (value) => value.replaceAll("<!--", "<!\u200b--");
 
@@ -139,6 +139,7 @@ const prose = (value) =>
   value
     .replace(/\s*[\r\n]\s*/g, " ")
     .replaceAll("<", "&lt;")
+    .replace(/!(?=\[)/g, "!\u200b")
     .replace(/@(?=[A-Za-z0-9])/g, "@\u200b");
 
 const code = (value) => `\`${noMarker(value.replace(/[`\r\n]/g, " "))}\``;

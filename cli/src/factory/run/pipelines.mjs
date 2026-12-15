@@ -59,7 +59,7 @@ import { loadFixVerdict } from "../security/fix-verdict.mjs";
 import {
   fixNote,
   markAdvisoriesFixed,
-  patchTip,
+  pushableTip,
   postNote,
   postSuggestions,
   suggestNote,
@@ -616,13 +616,13 @@ function publishFix(ctx, makeHost, { result, patch, sha, base, pr, branch }) {
       say("the pull request's branch is not a build Attempt's: the fix is not pushed");
       return false;
     }
-    const next = patchTip({ git: ctx.git, bundle: patch, head: sha });
+    const next = pushableTip({ git: ctx.git, bundle: patch, head: sha });
     // The note before the push, as the Workflow engine does: without it no sweep reviews the head.
     if (!note(fixNote({ pr, head: sha, next }))) {
       say("the note on the issue could not be written: the fix is not pushed");
       return false;
     }
-    if (!makeHost(ctx).push({ bundle: patch, base: sha, head: next, branch })) {
+    if (!makeHost(ctx).push({ bundle: patch, base: sha, head: next, branch, allowedPaths: null })) {
       say("GitHub refused the push of the fix: held");
       return false;
     }

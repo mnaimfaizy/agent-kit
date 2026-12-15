@@ -512,18 +512,32 @@ export function planPublication(workList, response, roundCommits, { extraProtect
   return { rows, dropped };
 }
 
+/**
+ * Agent text that GitHub shows as text: no mention notifies anyone, no HTML
+ * comment can pass for one of the kit's markers, and no image or HTML tag
+ * renders. GitHub fetches an image's URL for whoever views the page, outside
+ * any sandbox. Some workflows stage a publisher's file alone, so each keeps
+ * these rules itself; scripts/agent-text.test.mjs holds every copy equal.
+ */
+const inertText = (text) =>
+  String(text)
+    .replace(/@(?=[A-Za-z0-9])/g, "@\u200b")
+    .replace(/<!--/g, "&lt;!--")
+    .replace(/!(?=\[)/g, "!\u200b")
+    .replace(/<(?=[A-Za-z/!?])/g, "<\u200b");
+
 /** Outcomes that get a reply on the thread. Only `fixed` is also resolved. */
 const REPLIED = new Set(["fixed", "fixed-elsewhere", "addressed", "declined"]);
 
 /**
- * Agent-written text, made safe to post: bounded, unable to ping anyone, and
+ * Agent-written text, made safe to post: bounded, unable to ping anyone,
  * unable to carry an HTML comment, so it can forge neither a verdict marker
- * nor the summary marker.
+ * nor the summary marker, and unable to render an image or tag.
  */
 function publicText(text) {
   const bounded =
     text.length > MAX_REPLY_CHARS ? `${text.slice(0, MAX_REPLY_CHARS)}\n\n_(truncated)_` : text;
-  return bounded.replace(/@(?=[A-Za-z0-9])/g, "@​").replace(/<!--/g, "&lt;!--");
+  return inertText(bounded);
 }
 
 /**

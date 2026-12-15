@@ -209,6 +209,8 @@ test("a build ends on a verified head: Delegations as sibling sandboxes, Rulings
   assert.equal(w.launches.find((l) => l.stage === "build").factory, true);
   // Only the good push went out; the wide one never reached git.
   assert.equal(w.pushes.length, 1);
+  // The push reads the bundle again, and checks it against the plan's Allowed paths itself.
+  assert.deepEqual(w.pushes[0].allowedPaths, ["docs/**"]);
   assert.equal(w.pulls[0].branch, "factory/7/attempt-1");
   assert.match(
     w.pulls[0].body,

@@ -32,8 +32,15 @@
 // scan's only route to the internet.
 
 import { isIPv4 } from "node:net";
+import { availableParallelism, totalmem } from "node:os";
 import { firstLine } from "../exec.mjs";
-import { layerDockerfile, pinnedHarnessImage } from "../harness/install-layer.mjs";
+import {
+  layerDockerfile,
+  layerNeedsNetwork,
+  NPM_REGISTRY,
+  pinnedHarnessImage,
+  sandboxNpmInstall,
+} from "../harness/install-layer.mjs";
 import { startEgressProxy } from "./egress.mjs";
 import { refuseMusl } from "./preflight.mjs";
 import { imageDigestNote } from "./recipe.mjs";
@@ -80,6 +87,56 @@ const MAKE_AGENT_HOME = [
  */
 const LOOSEN =
   "chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \\( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \\) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true";
+
+/** What the host keeps for itself, the Launcher among it, outside the sandbox's memory cap. */
+const HOST_RESERVE_BYTES = 2 * 1024 ** 3;
+
+/** The smallest memory cap: a host with less than the reserve still gets a sandbox that runs. */
+const MIN_MEMORY_BYTES = 1024 ** 3;
+
+/** The most processes the sandbox may hold: room for a build, not for a fork bomb. */
+export const SANDBOX_PIDS = 4096;
+
+/**
+ * Capabilities the sandbox keeps, from Docker's default set: what a package manager or `useradd`
+ * run as root needs. The rest are dropped.
+ */
+export const SANDBOX_CAPABILITIES = Object.freeze([
+  "CHOWN",
+  "DAC_OVERRIDE",
+  "FOWNER",
+  "FSETID",
+  "KILL",
+  "SETGID",
+  "SETUID",
+  "NET_BIND_SERVICE",
+]);
+
+/**
+ * The `docker run` options that bound what the sandbox can take from the host, set by the
+ * Launcher alone (a recipe names no limit): memory, with no swap past it, leaving the host its
+ * reserve, so the Launcher, which holds the wall clocks and the teardown, outlives anything the
+ * sandbox runs; a process count; every CPU but one; and no capability beyond
+ * SANDBOX_CAPABILITIES.
+ * @param {{ memoryBytes: number, cpus: number }} host
+ */
+export function sandboxLimits({ memoryBytes, cpus }) {
+  const memory = Math.max(MIN_MEMORY_BYTES, memoryBytes - HOST_RESERVE_BYTES);
+  const mib = `${Math.floor(memory / 1024 ** 2)}m`;
+  return [
+    "--memory",
+    mib,
+    "--memory-swap",
+    mib,
+    "--pids-limit",
+    String(SANDBOX_PIDS),
+    "--cpus",
+    String(Math.max(1, cpus - 1)),
+    "--cap-drop",
+    "ALL",
+    ...SANDBOX_CAPABILITIES.flatMap((c) => ["--cap-add", c]),
+  ];
+}
 
 /** The label every sandbox resource carries, so a stray one can be found. */
 export const LABEL = "agent-kit.deep-scan";
@@ -147,6 +204,8 @@ export function dockerDriver({ runtime, id, call, plan }) {
   let prefix = null;
   /** The relays on the sandbox's network: { address, port }, once started. */
   let setupRelay = null;
+  /** True once the setup relay is gone: a Custom harness's install removed it, with no registries. */
+  let setupRelayGone = false;
   let modelRelay = null;
   /** The ordinary bridge network the relays reach the host on, and its gateway. */
   let hostNetwork = null;
@@ -159,6 +218,12 @@ export function dockerDriver({ runtime, id, call, plan }) {
   return {
     container: name,
 
+    /**
+     * The image, built on the host's engine under its default runtime, outside the sandbox
+     * runtime: so every build has no network, and a Custom harness's package is installed in
+     * the sandbox (`start`). The one exception is a Custom harness's layer on the kit's base,
+     * which installs Debian's packages and runs nothing of the recipe's or the package's.
+     */
     async prepare(steps, { archive, out, branch, short, why = "the recipe names no image" }) {
       // A Custom harness has no Harness image: its npm package is layered on
       // the recipe's image, or on the kit's base.
@@ -179,13 +244,26 @@ export function dockerDriver({ runtime, id, call, plan }) {
       }
       let base;
       if (steps.dockerfile !== undefined) {
-        out(`Image: building ${steps.dockerfile} from ${branch} (${short}).`);
+        out(
+          `Image: building ${steps.dockerfile} from ${branch} (${short}), with no network: its steps run on this machine's Docker, outside the sandbox, so install dependencies in setup.`,
+        );
         const context = archive({}, `export ${branch} as the build context`);
         base = `${name}-base`;
         resources.push(["image", base]);
         must(
           await docker(
-            ["build", "--file", steps.dockerfile, "--label", label, "--tag", base, "-"],
+            [
+              "build",
+              "--file",
+              steps.dockerfile,
+              "--network",
+              "none",
+              "--label",
+              label,
+              "--tag",
+              base,
+              "-",
+            ],
             { stdin: context },
           ),
           `building ${steps.dockerfile}`,
@@ -201,10 +279,11 @@ export function dockerDriver({ runtime, id, call, plan }) {
       out(
         npm === undefined
           ? `Image: layering the pinned ${displayName}, auto-updater off, from the Harness image ${harness}.`
-          : `Image: installing ${npm} from npm for ${displayName}, on ${named ? "that image" : `the kit's base image; ${why}`}.`,
+          : `Image: preparing ${named ? "that image" : `the kit's base image; ${why}`} for ${displayName}; ${npm} is installed from npm inside the sandbox, with only ${NPM_REGISTRY} reachable, before anything is copied in.`,
       );
       resources.push(["image", name]);
-      const layered = await docker(["build", "--label", label, "--tag", name, "-"], {
+      const offline = layerNeedsNetwork(base, plan.installLayer) ? [] : ["--network", "none"];
+      const layered = await docker(["build", "--label", label, "--tag", name, ...offline, "-"], {
         stdin: layerDockerfile(base, plan.installLayer),
       });
       refuseMusl(layered, steps);
@@ -221,9 +300,12 @@ export function dockerDriver({ runtime, id, call, plan }) {
      * the target starts, check the network from the host.
      */
     async start(steps) {
+      const { npm } = plan.installLayer;
       await ensureHostNetwork();
       await isolatedNetwork(network, "the setup network");
-      if (steps.registries.length) await setupEgress(steps.registries);
+      const registries =
+        npm === undefined ? steps.registries : [...steps.registries, `${NPM_REGISTRY}:443`];
+      if (registries.length) await setupEgress(registries);
       const why = await probe("setup", [
         ...(setupRelay ? [relayTarget(setupRelay, "connected", "the relay")] : []),
         ...gatewayTargets(setupRelay?.port),
@@ -234,6 +316,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
       resources.push(["container", name]);
       await runSandbox("starting the sandbox");
       await onAlone(network, "the setup network");
+      if (npm !== undefined) await installPackage(steps.registries);
       return {
         isolation: setupRelay
           ? "Isolation: checked from the host before the target starts; the sandbox reaches only the setup relay's port."
@@ -306,23 +389,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
 
     refused: () => proxy?.refused ?? [],
 
-    exec: (script, { env = [], workdir = "/workspace", user } = {}) => {
-      const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "--env");
-      const runAs = user ?? (asAgent ? AGENT_USER : null);
-      return docker(
-        [
-          "exec",
-          ...(runAs ? ["--user", runAs] : []),
-          ...args,
-          ...(workdir ? ["--workdir", workdir] : []),
-          name,
-          "sh",
-          "-c",
-          script,
-        ],
-        { env: childEnv },
-      );
-    },
+    exec,
 
     /**
      * The cut: stop the egress proxy and remove the setup relay. Nothing is
@@ -331,7 +398,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
      */
     async cutEgress() {
       await closeProxy();
-      if (setupRelay) {
+      if (setupRelay && !setupRelayGone) {
         must(await docker(["rm", "--force", `${name}-relay-setup`]), "removing the setup relay");
       }
     },
@@ -451,6 +518,55 @@ export function dockerDriver({ runtime, id, call, plan }) {
     },
   };
 
+  function exec(script, { env = [], workdir = "/workspace", user } = {}) {
+    const { args, childEnv } = envArgs(env, plan.launch?.secretEnv ?? [], "--env");
+    const runAs = user ?? (asAgent ? AGENT_USER : null);
+    return docker(
+      [
+        "exec",
+        ...(runAs ? ["--user", runAs] : []),
+        ...args,
+        ...(workdir ? ["--workdir", workdir] : []),
+        name,
+        "sh",
+        "-c",
+        script,
+      ],
+      { env: childEnv },
+    );
+  }
+
+  /**
+   * A Custom harness's package, installed while the sandbox holds nothing of
+   * the target's, through the setup proxy: its install scripts reach the npm
+   * registry and the recipe's registries alone. Then the proxy allows the
+   * recipe's registries alone, and every connection open is ended, or, with
+   * none, the proxy and its relay are gone, all before anything is copied in.
+   * @param {string[]} registries the recipe's own
+   */
+  async function installPackage(registries) {
+    must(
+      await exec(sandboxNpmInstall(plan.installLayer), {
+        env: proxyEnv,
+        workdir: "/",
+        user: "0:0",
+      }),
+      `installing ${plan.installLayer.npm} in the sandbox`,
+      { showOutput: true },
+    );
+    if (registries.length) {
+      proxy.narrow(registries);
+      return;
+    }
+    await closeProxy();
+    must(
+      await docker(["rm", "--force", `${name}-relay-setup`]),
+      `removing the ${NPM_REGISTRY} relay`,
+    );
+    setupRelayGone = true;
+    proxyEnv = [];
+  }
+
   /** `docker run` of the sandbox, on its one network, idle until a step execs. */
   async function runSandbox(what) {
     must(
@@ -467,6 +583,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         network,
         "--security-opt",
         "no-new-privileges",
+        ...sandboxLimits({ memoryBytes: totalmem(), cpus: availableParallelism() }),
         "--workdir",
         "/workspace",
         "--entrypoint",
@@ -646,7 +763,9 @@ export function dockerDriver({ runtime, id, call, plan }) {
     relayImage = `${name}-relay`;
     resources.push(["image", relayImage]);
     must(
-      await docker(["build", "--label", label, "--tag", relayImage, "-"], { stdin: context }),
+      await docker(["build", "--label", label, "--tag", relayImage, "--network", "none", "-"], {
+        stdin: context,
+      }),
       "building the relay image",
       { showOutput: true },
     );

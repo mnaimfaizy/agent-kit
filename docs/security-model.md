@@ -10,6 +10,10 @@ Security finding bodies must never appear in:
 
 A finding count, a maximum severity and an F-heading count are held to the same rule on every audit (`pr` or `full`, inside the Factory or out): they appear in neither the job logs (Collect logs only byte sizes, and the publisher's standard output is dropped) nor a `pr` audit's status comment, because they disclose that the pull request or shipped default branch carries a vulnerability before a fix or an advisory exists. They go to the private draft advisory only. See [the Public-log rule](security-audit.md#private-delivery-and-public-log-rule) and [ADR 0059](adr/0059-a-pr-audits-public-output-carries-no-count-or-severity.md).
 
+## Agent text on GitHub
+
+Every publisher of agent-written text (the plan comment, review threads and replies, the Review responder's replies, the implementer's draft pull request, the conflict resolver's comment, the Factory's comments and its build pull request, and the report in the draft advisory that the security audit or the Factory's security Stage files) makes it inert before posting: no `@` mention notifies anyone, no HTML comment can pass for one of the kit's markers, and no Markdown image or HTML tag renders. GitHub fetches an image's URL for whoever views the page, outside any sandbox, so an image the agent wrote could carry private code or an unreleased finding to a host the agent chose. Some workflows stage a publisher's script alone, so each keeps the rules in its own file, and `scripts/agent-text.test.mjs` runs every publisher over the same hostile inputs and holds each copy equal. The draft advisory's session transcript and CLI log are kept as written, inside a code fence no line of them can close.
+
 ## Private delivery
 
 The required sink for successful security-audit runs is a draft GitHub Security Advisory (GHSA). Optional email notifications are additive. A local Deep scan (`agent-kit deep-scan`) files nothing: its only sink is a report file in a new private folder on your machine ([security-audit.md](security-audit.md#what-goes-into-and-out-of-the-sandbox)).

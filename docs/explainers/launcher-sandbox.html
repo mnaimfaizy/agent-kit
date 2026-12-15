@@ -1151,7 +1151,7 @@ anything else: refused. There is no override.</pre>
 <p class="refs">Refs: <code>cli/src/stage/workspace.mjs:1-8</code>, <code>cli/src/stage.mjs:511</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-in-2">
-<a class="log-go" href="#story" data-go-beat="copy-in-2"><span class="n">2.2</span> <span class="route">in Agent's container</span> <span class="cap">Start the container on an --internal, isolated-gateway network, no-new-privileges.</span></a>
+<a class="log-go" href="#story" data-go-beat="copy-in-2"><span class="n">2.2</span> <span class="route">in Agent's container</span> <span class="cap">Start the container on an --internal, isolated-gateway network, no-new-privileges, under memory, process and CPU caps with most capabilities dropped.</span></a>
 <div class="detail">
 <pre>docker network create --internal \
   --opt com.docker.network.bridge.gateway_mode_ipv4=isolated \
@@ -1161,10 +1161,12 @@ anything else: refused. There is no override.</pre>
 docker run --detach --init --name agent-kit-deep-&lt;id&gt; \
   --label agent-kit.deep-scan=&lt;id&gt; --runtime &lt;chosen&gt; \
   --network &lt;isolated&gt; --security-opt no-new-privileges \
+  --memory &lt;host memory - 2 GiB&gt; --memory-swap &lt;same&gt; --pids-limit 4096 \
+  --cpus &lt;host CPUs - 1&gt; --cap-drop ALL --cap-add &lt;8 kept&gt; \
   --workdir /workspace --entrypoint tail &lt;image&gt; -f /dev/null</pre>
 <p>No --env and no -v: the environment goes in per docker exec, files go in by tar. The network is attached at docker run and never connected or disconnected after: a running gVisor sandbox would not see the change. This is the Docker-runtime driver; Docker Sandboxes (sbx) has its own.</p>
 <p class="note">State: <code>Agent's container status: running, idle</code>; <code>Agent's container network: isolated</code></p>
-<p class="refs">Refs: <code>cli/src/deep-scan/docker-driver.mjs:93-97</code>, <code>cli/src/deep-scan/docker-driver.mjs:454-477</code>, <code>cli/src/deep-scan/docker-driver.mjs:586-598</code></p></div>
+<p class="refs">Refs: <code>cli/src/deep-scan/docker-driver.mjs:150-154</code>, <code>cli/src/deep-scan/docker-driver.mjs:570-594</code>, <code>cli/src/deep-scan/docker-driver.mjs:703-715</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-in-3">
 <a class="log-go" href="#story" data-go-beat="copy-in-3"><span class="n">2.3</span> <span class="route">in Launcher</span> <span class="cap">Probe from the host: network isolated, container on it alone.</span></a>
@@ -1174,9 +1176,9 @@ probe (Launcher-owned, the sandbox's own runtime)
                          → reaches the setup relay if there is one, nothing else
 docker inspect           → the container is alone on the network
 any failure: FAILED  the setup network is not isolated</pre>
-<p>In source the probe runs before the container starts and the 'alone' check right after it (cli/src/deep-scan/docker-driver.mjs:223-240). Any failure ends the run before the agent step.</p>
+<p>In source the probe runs before the container starts and the 'alone' check right after it (cli/src/deep-scan/docker-driver.mjs:302-323). Any failure ends the run before the agent step.</p>
 <p class="note">State: <code>Launcher host probe: isolated ✓</code></p>
-<p class="refs">Refs: <code>cli/src/deep-scan/docker-driver.mjs:19-24</code>, <code>cli/src/deep-scan/docker-driver.mjs:223-240</code></p></div>
+<p class="refs">Refs: <code>cli/src/deep-scan/docker-driver.mjs:19-24</code>, <code>cli/src/deep-scan/docker-driver.mjs:302-323</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-in-4">
 <a class="log-go" href="#story" data-go-beat="copy-in-4"><span class="n">2.4</span> <span class="route">Launcher → Agent's container</span> <code>workspace.tar</code> <span class="cap">Copy the workspace tar in through docker exec, never a mount.</span></a>
@@ -1185,7 +1187,7 @@ any failure: FAILED  the setup network is not isolated</pre>
   stdin: the workspace tar (under workspace/)</pre>
 <p>Never docker cp: under gVisor what it writes into a running container is hidden from the sandbox. Never a bind mount: the agent could change the runner's checkout, including the .git/config later trusted steps read.</p>
 <p class="note">State: <code>Agent's container /workspace: commit files, scrubbed</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:786</code>, <code>cli/src/deep-scan/docker-driver.mjs:250-260</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:786</code>, <code>cli/src/deep-scan/docker-driver.mjs:333-343</code></p></div>
 </li>
 </ol>
 <p class="log-end"><strong>End state:</strong> The container holds /workspace (scrubbed); no key, no token. Agent's container /workspace <code>commit files, scrubbed</code>; Agent's container env key <code>none</code>; Agent's container network <code>isolated</code>; Launcher host probe <code>isolated ✓</code>.</p>
@@ -1201,9 +1203,9 @@ any failure: FAILED  the setup network is not isolated</pre>
 <pre>setup_commands, env: the egress proxy's variables + CI=true
 egress: setup relay → host-side egress proxy → setup_registries only
 no registries: nothing on the network to reach</pre>
-<p>With setup_commands, the container started in chapter 2 is this setup container: setup runs in it, and the agent gets a fresh one (cli/src/stage.mjs:796-811). The setup relay is opened with the network, before that container starts (cli/src/deep-scan/docker-driver.mjs:226).</p>
+<p>With setup_commands, the container started in chapter 2 is this setup container: setup runs in it, and the agent gets a fresh one (cli/src/stage.mjs:796-811). The setup relay is opened with the network, before that container starts (cli/src/deep-scan/docker-driver.mjs:308).</p>
 <p class="note">State: <code>Setup container status: running</code>; <code>Setup container /workspace: commit files + deps</code>; <code>Setup container egress: registries only</code>; <code>Agent's container status: became setup's</code>; <code>Agent's container network: —</code>; <code>Agent's container /workspace: —</code>; <code>Relay status: setup: up</code>; <code>edge setup-relay: open</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:796-804</code>, <code>cli/src/deep-scan/docker-driver.mjs:26-28</code>, <code>cli/src/deep-scan/docker-driver.mjs:298-304</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:796-804</code>, <code>cli/src/deep-scan/docker-driver.mjs:26-28</code>, <code>cli/src/deep-scan/docker-driver.mjs:381-387</code></p></div>
 </li>
 <li class="log-beat" data-beat="setup-2">
 <a class="log-go" href="#story" data-go-beat="setup-2"><span class="n">3.2</span> <span class="route">Setup container → Launcher</span> <code>setup.tar</code> <span class="cap">Carry out the workspace and setup_paths as one archive; check it on the host.</span></a>
@@ -1239,7 +1241,7 @@ else: FAILED  the network is not cut</pre>
 <pre>docker rm --force agent-kit-deep-&lt;id&gt;</pre>
 <p>A file setup wrote anywhere else, a system-wide install, a change to the harness's files and an environment variable all stay in the setup container and go with it.</p>
 <p class="note">State: <code>Setup container status: removed</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:807-810</code>, <code>cli/src/deep-scan/docker-driver.mjs:291-295</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:807-810</code>, <code>cli/src/deep-scan/docker-driver.mjs:374-378</code></p></div>
 </li>
 <li class="log-beat" data-beat="setup-5">
 <a class="log-go" href="#story" data-go-beat="setup-5"><span class="n">3.5</span> <span class="route">Launcher → Agent's container</span> <code>carried.tar</code> <span class="cap">Fresh container from the same image takes the carried files.</span></a>
@@ -1276,7 +1278,7 @@ docker exec -i --user 0:0 … tar -x -f - -C /   stdin: the checked archive</pre
 'Network: cut (checked from the host); the agent step has no network.'</pre>
 <p>Without setup_commands, this is the cut (cli/src/stage.mjs:793). With them it already happened in chapter 3, before the setup container was removed (cli/src/stage.mjs:806).</p>
 <p class="note">State: <code>Agent's container network: cut</code>; <code>Launcher host probe: cut ✓</code></p>
-<p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:146-153</code>, <code>cli/src/deep-scan/docker-driver.mjs:332-366</code>, <code>cli/src/stage.mjs:791-794</code></p></div>
+<p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:146-153</code>, <code>cli/src/deep-scan/docker-driver.mjs:399-433</code>, <code>cli/src/stage.mjs:791-794</code></p></div>
 </li>
 <li class="log-beat" data-beat="cut-2">
 <a class="log-go" href="#story" data-go-beat="cut-2"><span class="n">4.2</span> <span class="route">in Launcher</span> <span class="cap">Make a per-run caller key: placeholder plus random hex.</span></a>
@@ -1295,7 +1297,7 @@ docker exec -i --user 0:0 … tar -x -f - -C /   stdin: the checked archive</pre
 startRelay(&quot;model&quot;, proxy.port)   // on the isolated network and a host bridge</pre>
 <p>The real credential lives only in the proxy's memory: never an argument, an environment variable or a file of any command the Launcher runs.</p>
 <p class="note">State: <code>Model proxy status: up, on the host</code>; <code>Model proxy real key: real, memory only</code>; <code>Model proxy caller key: ‹placeholder›-‹hex›</code>; <code>Model proxy tokens: 0 of the cap</code>; <code>Launcher model key: given to the proxy</code>; <code>Relay status: model: up</code>; <code>edge relay-proxy: open</code>; <code>edge proxy-model: open</code>; <code>edge sandbox-relay: open</code></p>
-<p class="refs">Refs: <code>cli/src/deep-scan/docker-driver.mjs:372-390</code>, <code>cli/src/deep-scan/sandbox-run.mjs:185-197</code></p></div>
+<p class="refs">Refs: <code>cli/src/deep-scan/docker-driver.mjs:439-457</code>, <code>cli/src/deep-scan/sandbox-run.mjs:185-197</code></p></div>
 </li>
 <li class="log-beat" data-beat="cut-4">
 <a class="log-go" href="#story" data-go-beat="cut-4"><span class="n">4.4</span> <span class="route">in Launcher</span> <span class="cap">Probe again: only the model relay's port is reachable, else fail.</span></a>
@@ -1334,7 +1336,7 @@ env: the caller key, the proxy URL, what the adapter names
 nothing inherited from the runner</pre>
 <p>Built from a fixed allowlist (ADR 0025, Environment), so the job token and the OIDC request variables never enter. The value shown is the caller key the Launcher made in chapter 4.</p>
 <p class="note">State: <code>Agent's container status: agent running</code>; <code>Agent's container env key: ‹placeholder›-‹hex›</code>; <code>Agent's container /agent-kit/out: agent writes result</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:963-966</code>, <code>cli/src/deep-scan/docker-driver.mjs:107-119</code>, <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:963-966</code>, <code>cli/src/deep-scan/docker-driver.mjs:164-176</code>, <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code></p></div>
 </li>
 <li class="log-cp"><strong>Predict.</strong> Prompt-injected, the agent runs curl api.github.com from its shell. What happens? Choices: It succeeds but has no token · The connection fails: the container has no route out · The relay forwards it to the proxy, which forwards it.
 <div class="detail"><p>Answer: The connection fails: the container has no route out. After the cut, the only reachable address on the network is the model relay's port, and the proxy forwards only methods and paths its profile lists to the model API.</p></div></li>
@@ -1409,7 +1411,7 @@ await driver.close();   // closes the model proxy</pre>
   on the host: exactly one regular file, at most the cap</pre>
 <p>The cap is each Stage's MAX_RESULT_BYTES. The transcript and error output come out the same way to private files that are never read.</p>
 <p class="note">State: <code>Launcher out files: result</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:1064-1068</code>, <code>cli/src/deep-scan/docker-driver.mjs:399-405</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:1064-1068</code>, <code>cli/src/deep-scan/docker-driver.mjs:466-472</code></p></div>
 </li>
 <li class="log-beat" data-beat="copy-out-3">
 <a class="log-go" href="#story" data-go-beat="copy-out-3"><span class="n">6.3</span> <span class="route">Agent's container → Launcher</span> <code>branch.bundle</code> <span class="cap">Writing Stages: copy out a git bundle of the agent's commits.</span></a>
@@ -1468,7 +1470,7 @@ publish job (needs: launch) downloads them</pre>
     added to the protected paths</pre>
 <p>The bundle is at most 100 MiB.</p>
 <p class="note">State: <code>Trusted publish job bundle: checked</code></p>
-<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:213-248</code>, <code>.github/agent-review-response/review-response.mjs:793-887</code></p></div>
+<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:215-250</code>, <code>.github/agent-review-response/review-response.mjs:807-901</code></p></div>
 </li>
 <li class="log-beat" data-beat="publish-3">
 <a class="log-go" href="#story" data-go-beat="publish-3"><span class="n">7.3</span> <span class="route">in Trusted publish job</span> <span class="cap">Push only if every check passes; else nothing is pushed.</span></a>
@@ -1478,7 +1480,7 @@ publish job (needs: launch) downloads them</pre>
   --base-sha &lt;base&gt; --branch &lt;branch&gt; --base-branch &lt;base branch&gt;</pre>
 <p>It pushes with the job token, or the Consumer's App token: in a job where no agent ran.</p>
 <p class="note">State: <code>Trusted publish job push: pushed, or nothing</code></p>
-<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:213-248</code>, <code>.github/workflows/agent-implement-reusable.yml:1024-1045</code></p></div>
+<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:215-250</code>, <code>.github/workflows/agent-implement-reusable.yml:1024-1045</code></p></div>
 </li>
 </ol>
 <p class="log-end"><strong>End state:</strong> The branch is pushed by trusted code, or nothing is pushed. Trusted publish job bundle <code>checked</code>; Trusted publish job push <code>pushed, or nothing</code>.</p>
@@ -1790,7 +1792,7 @@ publish job (needs: launch) downloads them</pre>
                 </li>
               </ul>
               <p class="refs">
-                Refs: <code>cli/src/deep-scan/docker-driver.mjs:51-57</code>,
+                Refs: <code>cli/src/deep-scan/docker-driver.mjs:58-64</code>,
                 <code>cli/src/stage.mjs:550-552</code>, <code>cli/src/stage.mjs:826-836</code>
               </p>
             </div>
@@ -1906,7 +1908,7 @@ publish job (needs: launch) downloads them</pre>
               </ul>
               <p class="refs">
                 Refs: <code>cli/src/deep-scan/sandbox-run.mjs:1-4</code>,
-                <code>cli/src/deep-scan/docker-driver.mjs:332-337</code>,
+                <code>cli/src/deep-scan/docker-driver.mjs:399-404</code>,
                 <code>cli/src/stage.mjs:796-811</code>
               </p>
             </div>
@@ -1951,7 +1953,7 @@ checked on the host (ADR 0047), ≤ 2 GiB</pre>Refs: <code>cli/src/stage/workspa
 after the cut:            nothing
 before the agent step:    the model relay only
 the host gateway: unreachable every time
-any failure ends the run before the agent step</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:19-24</code>, <code>cli/src/deep-scan/docker-driver.mjs:340-366</code></dd>
+any failure ends the run before the agent step</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:19-24</code>, <code>cli/src/deep-scan/docker-driver.mjs:407-433</code></dd>
 <dd><strong>Caller key</strong> <span class="muted">(caller key)</span><pre>‹placeholder›-‹48 hex chars›  (24 random bytes)
 made once per run; worth nothing outside this run's proxy</pre>Refs: <code>cli/src/deep-scan/credential.mjs:54-56</code>, <code>cli/src/deep-scan/sandbox-run.mjs:183</code></dd>
 <dd><strong>What comes out</strong> <span class="muted">(out files)</span><pre>one result file (capped per Stage)
@@ -1968,35 +1970,37 @@ with every process setup left</pre>Refs: <code>cli/src/stage.mjs:791-810</code>,
 crosses without .git/, as an archive the host checks</pre>Refs: <code>cli/src/stage.mjs:805</code>, <code>docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code></dd>
 <dd><strong>Setup egress</strong> <span class="muted">(egress)</span><pre>setup relay → host-side egress proxy → setup_registries only
 no registries: nothing reachable
-the cut stops the proxy and removes the setup relay</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:26-28</code>, <code>cli/src/deep-scan/docker-driver.mjs:298-304</code>, <code>cli/src/deep-scan/docker-driver.mjs:332-337</code></dd>
+the cut stops the proxy and removes the setup relay</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:26-28</code>, <code>cli/src/deep-scan/docker-driver.mjs:381-387</code>, <code>cli/src/deep-scan/docker-driver.mjs:399-404</code></dd>
 <dt>Agent's container <span class="muted">(the boundary)</span></dt>
-<dd>Refs: <code>cli/src/deep-scan/docker-driver.mjs:454-477</code>, <code>cli/src/stage.mjs:912-920</code></dd>
+<dd>Refs: <code>cli/src/deep-scan/docker-driver.mjs:570-594</code>, <code>cli/src/stage.mjs:912-920</code></dd>
 <dd><strong>The agent's container (docker run)</strong> <span class="muted">(status)</span><pre>docker run --detach --init --name agent-kit-deep-&lt;id&gt;
   --label agent-kit.deep-scan=&lt;id&gt; --runtime &lt;chosen&gt;
   --network &lt;isolated&gt; --security-opt no-new-privileges
+  --memory &lt;host memory - 2 GiB&gt; --memory-swap &lt;same&gt; --pids-limit 4096
+  --cpus &lt;host CPUs - 1&gt; --cap-drop ALL --cap-add &lt;8 kept&gt;
   --workdir /workspace --entrypoint tail &lt;image&gt; -f /dev/null
-no --env, no -v</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:454-477</code></dd>
+no --env, no -v</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:570-594</code></dd>
 <dd><strong>Isolated network</strong> <span class="muted">(network)</span><pre>docker network create --internal
   --opt com.docker.network.bridge.gateway_mode_ipv4=isolated
   --opt com.docker.network.bridge.gateway_mode_ipv6=isolated
 attached at docker run; never connected or disconnected after
-reachable: setup relay (setup only) → nothing → the model relay only</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:93-97</code>, <code>cli/src/deep-scan/docker-driver.mjs:598</code>, <code>cli/src/deep-scan/docker-driver.mjs:340-366</code></dd>
+reachable: setup relay (setup only) → nothing → the model relay only</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:150-154</code>, <code>cli/src/deep-scan/docker-driver.mjs:715</code>, <code>cli/src/deep-scan/docker-driver.mjs:407-433</code></dd>
 <dd><strong>/workspace</strong> <span class="muted">(/workspace)</span><pre>the scrubbed copy of the trusted commit
 with setup: the carried workspace, its checkout restored,
 .git/ made again from the trusted commit</pre>Refs: <code>cli/src/stage/workspace.mjs:1-8</code>, <code>cli/src/stage.mjs:812-816</code></dd>
 <dd><strong>/agent-kit/in</strong> <span class="muted">(/agent-kit/in)</span><pre>brief.md, prompt.md, and a Stage's --input files</pre>Refs: <code>cli/src/stage.mjs:912-920</code></dd>
 <dd><strong>The agent's environment</strong> <span class="muted">(env key)</span><pre>per docker exec, from an allowlist:
 the caller key ‹placeholder›-‹hex›, the proxy URL, what the adapter names
-no GitHub token, no real model key, nothing from the runner</pre>Refs: <code>cli/src/stage.mjs:963-966</code>, <code>cli/src/deep-scan/docker-driver.mjs:107-119</code>, <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code></dd>
+no GitHub token, no real model key, nothing from the runner</pre>Refs: <code>cli/src/stage.mjs:963-966</code>, <code>cli/src/deep-scan/docker-driver.mjs:164-176</code>, <code>docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md</code></dd>
 <dd><strong>/agent-kit/out</strong> <span class="muted">(/agent-kit/out)</span><pre>the Stage's result file (for example /agent-kit/out/implement.json)
 copied out as data after the proxy closes</pre>Refs: <code>cli/src/stage.mjs:1064-1068</code></dd>
 <dt>Relay</dt>
-<dd>Refs: <code>cli/src/deep-scan/docker-driver.mjs:7-17</code>, <code>cli/src/deep-scan/docker-driver.mjs:372</code></dd>
+<dd>Refs: <code>cli/src/deep-scan/docker-driver.mjs:7-17</code>, <code>cli/src/deep-scan/docker-driver.mjs:439</code></dd>
 <dd><strong>Relay</strong> <span class="muted">(status)</span><pre>a container on the isolated network and an ordinary bridge network
 forwards one TCP port to the proxy on that bridge's gateway
 
 setup: the setup relay, to the host-side egress proxy; removed at the cut
-model: the model relay, to the model proxy; removed at teardown</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:7-17</code>, <code>cli/src/deep-scan/docker-driver.mjs:26-28</code>, <code>cli/src/deep-scan/docker-driver.mjs:332-337</code>, <code>cli/src/deep-scan/docker-driver.mjs:372-390</code></dd>
+model: the model relay, to the model proxy; removed at teardown</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:7-17</code>, <code>cli/src/deep-scan/docker-driver.mjs:26-28</code>, <code>cli/src/deep-scan/docker-driver.mjs:399-404</code>, <code>cli/src/deep-scan/docker-driver.mjs:439-457</code></dd>
 <dd><strong>What the relay holds</strong> <span class="muted">(holds)</span><pre>bytes only: the model credential stays in the host-side proxy</pre>Refs: <code>cli/src/deep-scan/docker-driver.mjs:11-15</code></dd>
 <dt>Model proxy <span class="muted">(host)</span></dt>
 <dd>Refs: <code>cli/src/model-proxy/core.mjs:1-30</code>, <code>cli/src/deep-scan/sandbox-run.mjs:173-204</code></dd>
@@ -2018,9 +2022,9 @@ at most MAX_IN_FLIGHT (4) requests in flight</pre>Refs: <code>cli/src/model-prox
 no symlink or submodule; no workflow file; no protected path;
 no path unsafe to check out; local actions and every harness's
 instruction files and config added to the protected paths;
-at most 100 MiB</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:213-248</code>, <code>.github/agent-runtime/implement-publish.mjs:25</code>, <code>.github/agent-runtime/implement-publish.mjs:30-38</code>, <code>.github/agent-review-response/review-response.mjs:793-887</code></dd>
+at most 100 MiB</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:215-250</code>, <code>.github/agent-runtime/implement-publish.mjs:25</code>, <code>.github/agent-runtime/implement-publish.mjs:30-38</code>, <code>.github/agent-review-response/review-response.mjs:807-901</code></dd>
 <dd><strong>Push</strong> <span class="muted">(push)</span><pre>only when every check passes, from the trusted commit's script,
-in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:213-248</code>, <code>.github/workflows/agent-implement-reusable.yml:1024-1045</code></dd>
+in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:215-250</code>, <code>.github/workflows/agent-implement-reusable.yml:1024-1045</code></dd>
 </dl>
               <!-- records:end -->
             </div>
@@ -2078,7 +2082,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "kind": "sandbox",
    "rows": 6,
    "refs": [
-    "cli/src/deep-scan/docker-driver.mjs:454-477",
+    "cli/src/deep-scan/docker-driver.mjs:570-594",
     "cli/src/stage.mjs:912-920"
    ]
   },
@@ -2090,7 +2094,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "rows": 2,
    "refs": [
     "cli/src/deep-scan/docker-driver.mjs:7-17",
-    "cli/src/deep-scan/docker-driver.mjs:372"
+    "cli/src/deep-scan/docker-driver.mjs:439"
    ]
   },
   {
@@ -2451,7 +2455,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
     {
      "id": "copy-in-2",
      "in": "sandbox",
-     "caption": "Start the container on an --internal, isolated-gateway network, no-new-privileges.",
+     "caption": "Start the container on an --internal, isolated-gateway network, no-new-privileges, under memory, process and CPU caps with most capabilities dropped.",
      "delta": [
       {
        "zone": "sandbox",
@@ -2465,12 +2469,12 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      "cli/src/deep-scan/docker-driver.mjs:93-97",
-      "cli/src/deep-scan/docker-driver.mjs:454-477",
-      "cli/src/deep-scan/docker-driver.mjs:586-598"
+      "cli/src/deep-scan/docker-driver.mjs:150-154",
+      "cli/src/deep-scan/docker-driver.mjs:570-594",
+      "cli/src/deep-scan/docker-driver.mjs:703-715"
      ],
      "detail": {
-      "shape": "docker network create --internal \\\n  --opt com.docker.network.bridge.gateway_mode_ipv4=isolated \\\n  --opt com.docker.network.bridge.gateway_mode_ipv6=isolated \\\n  --subnet \u003cper-run> …\n\ndocker run --detach --init --name agent-kit-deep-\u003cid> \\\n  --label agent-kit.deep-scan=\u003cid> --runtime \u003cchosen> \\\n  --network \u003cisolated> --security-opt no-new-privileges \\\n  --workdir /workspace --entrypoint tail \u003cimage> -f /dev/null",
+      "shape": "docker network create --internal \\\n  --opt com.docker.network.bridge.gateway_mode_ipv4=isolated \\\n  --opt com.docker.network.bridge.gateway_mode_ipv6=isolated \\\n  --subnet \u003cper-run> …\n\ndocker run --detach --init --name agent-kit-deep-\u003cid> \\\n  --label agent-kit.deep-scan=\u003cid> --runtime \u003cchosen> \\\n  --network \u003cisolated> --security-opt no-new-privileges \\\n  --memory \u003chost memory - 2 GiB> --memory-swap \u003csame> --pids-limit 4096 \\\n  --cpus \u003chost CPUs - 1> --cap-drop ALL --cap-add \u003c8 kept> \\\n  --workdir /workspace --entrypoint tail \u003cimage> -f /dev/null",
       "note": "No --env and no -v: the environment goes in per docker exec, files go in by tar. The network is attached at docker run and never connected or disconnected after: a running gVisor sandbox would not see the change. This is the Docker-runtime driver; Docker Sandboxes (sbx) has its own."
      }
     },
@@ -2487,11 +2491,11 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/deep-scan/docker-driver.mjs:19-24",
-      "cli/src/deep-scan/docker-driver.mjs:223-240"
+      "cli/src/deep-scan/docker-driver.mjs:302-323"
      ],
      "detail": {
       "shape": "docker network inspect   → isolated, no gateway address\nprobe (Launcher-owned, the sandbox's own runtime)\n                         → reaches the setup relay if there is one, nothing else\ndocker inspect           → the container is alone on the network\nany failure: FAILED  the setup network is not isolated",
-      "note": "In source the probe runs before the container starts and the 'alone' check right after it (cli/src/deep-scan/docker-driver.mjs:223-240). Any failure ends the run before the agent step."
+      "note": "In source the probe runs before the container starts and the 'alone' check right after it (cli/src/deep-scan/docker-driver.mjs:302-323). Any failure ends the run before the agent step."
      }
     },
     {
@@ -2509,7 +2513,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/stage.mjs:786",
-      "cli/src/deep-scan/docker-driver.mjs:250-260"
+      "cli/src/deep-scan/docker-driver.mjs:333-343"
      ],
      "detail": {
       "shape": "docker exec -i --user 0:0 agent-kit-deep-\u003cid> tar -x -f - -C /\n  stdin: the workspace tar (under workspace/)",
@@ -2582,11 +2586,11 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      "refs": [
       "cli/src/stage.mjs:796-804",
       "cli/src/deep-scan/docker-driver.mjs:26-28",
-      "cli/src/deep-scan/docker-driver.mjs:298-304"
+      "cli/src/deep-scan/docker-driver.mjs:381-387"
      ],
      "detail": {
       "shape": "setup_commands, env: the egress proxy's variables + CI=true\negress: setup relay → host-side egress proxy → setup_registries only\nno registries: nothing on the network to reach",
-      "note": "With setup_commands, the container started in chapter 2 is this setup container: setup runs in it, and the agent gets a fresh one (cli/src/stage.mjs:796-811). The setup relay is opened with the network, before that container starts (cli/src/deep-scan/docker-driver.mjs:226)."
+      "note": "With setup_commands, the container started in chapter 2 is this setup container: setup runs in it, and the agent gets a fresh one (cli/src/stage.mjs:796-811). The setup relay is opened with the network, before that container starts (cli/src/deep-scan/docker-driver.mjs:308)."
      }
     },
     {
@@ -2658,7 +2662,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/stage.mjs:807-810",
-      "cli/src/deep-scan/docker-driver.mjs:291-295"
+      "cli/src/deep-scan/docker-driver.mjs:374-378"
      ],
      "detail": {
       "shape": "docker rm --force agent-kit-deep-\u003cid>",
@@ -2747,7 +2751,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/deep-scan/sandbox-run.mjs:146-153",
-      "cli/src/deep-scan/docker-driver.mjs:332-366",
+      "cli/src/deep-scan/docker-driver.mjs:399-433",
       "cli/src/stage.mjs:791-794"
      ],
      "detail": {
@@ -2826,7 +2830,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      "cli/src/deep-scan/docker-driver.mjs:372-390",
+      "cli/src/deep-scan/docker-driver.mjs:439-457",
       "cli/src/deep-scan/sandbox-run.mjs:185-197"
      ],
      "detail": {
@@ -2916,7 +2920,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/stage.mjs:963-966",
-      "cli/src/deep-scan/docker-driver.mjs:107-119",
+      "cli/src/deep-scan/docker-driver.mjs:164-176",
       "docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md"
      ],
      "same": "‹placeholder›-‹hex›",
@@ -3076,7 +3080,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/stage.mjs:1064-1068",
-      "cli/src/deep-scan/docker-driver.mjs:399-405"
+      "cli/src/deep-scan/docker-driver.mjs:466-472"
      ],
      "detail": {
       "shape": "docker exec --user 0:0 … sh -c \u003ccopy-out script>\n  in the sandbox: a regular file, not a link, at most the Stage's cap\n  on the host: exactly one regular file, at most the cap",
@@ -3199,8 +3203,8 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      ".github/agent-runtime/implement-publish.mjs:213-248",
-      ".github/agent-review-response/review-response.mjs:793-887"
+      ".github/agent-runtime/implement-publish.mjs:215-250",
+      ".github/agent-review-response/review-response.mjs:807-901"
      ],
      "detail": {
       "shape": "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
@@ -3220,7 +3224,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
       }
      ],
      "refs": [
-      ".github/agent-runtime/implement-publish.mjs:213-248",
+      ".github/agent-runtime/implement-publish.mjs:215-250",
       ".github/workflows/agent-implement-reusable.yml:1024-1045"
      ],
      "detail": {
@@ -3307,7 +3311,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "shape": "before the target starts: the setup relay (if any), nothing else\nafter the cut:            nothing\nbefore the agent step:    the model relay only\nthe host gateway: unreachable every time\nany failure ends the run before the agent step",
    "refs": [
     "cli/src/deep-scan/docker-driver.mjs:19-24",
-    "cli/src/deep-scan/docker-driver.mjs:340-366"
+    "cli/src/deep-scan/docker-driver.mjs:407-433"
    ]
   },
   "launcher:caller": {
@@ -3348,24 +3352,24 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "shape": "setup relay → host-side egress proxy → setup_registries only\nno registries: nothing reachable\nthe cut stops the proxy and removes the setup relay",
    "refs": [
     "cli/src/deep-scan/docker-driver.mjs:26-28",
-    "cli/src/deep-scan/docker-driver.mjs:298-304",
-    "cli/src/deep-scan/docker-driver.mjs:332-337"
+    "cli/src/deep-scan/docker-driver.mjs:381-387",
+    "cli/src/deep-scan/docker-driver.mjs:399-404"
    ]
   },
   "sandbox:status": {
    "title": "The agent's container (docker run)",
-   "shape": "docker run --detach --init --name agent-kit-deep-\u003cid>\n  --label agent-kit.deep-scan=\u003cid> --runtime \u003cchosen>\n  --network \u003cisolated> --security-opt no-new-privileges\n  --workdir /workspace --entrypoint tail \u003cimage> -f /dev/null\nno --env, no -v",
+   "shape": "docker run --detach --init --name agent-kit-deep-\u003cid>\n  --label agent-kit.deep-scan=\u003cid> --runtime \u003cchosen>\n  --network \u003cisolated> --security-opt no-new-privileges\n  --memory \u003chost memory - 2 GiB> --memory-swap \u003csame> --pids-limit 4096\n  --cpus \u003chost CPUs - 1> --cap-drop ALL --cap-add \u003c8 kept>\n  --workdir /workspace --entrypoint tail \u003cimage> -f /dev/null\nno --env, no -v",
    "refs": [
-    "cli/src/deep-scan/docker-driver.mjs:454-477"
+    "cli/src/deep-scan/docker-driver.mjs:570-594"
    ]
   },
   "sandbox:network": {
    "title": "Isolated network",
    "shape": "docker network create --internal\n  --opt com.docker.network.bridge.gateway_mode_ipv4=isolated\n  --opt com.docker.network.bridge.gateway_mode_ipv6=isolated\nattached at docker run; never connected or disconnected after\nreachable: setup relay (setup only) → nothing → the model relay only",
    "refs": [
-    "cli/src/deep-scan/docker-driver.mjs:93-97",
-    "cli/src/deep-scan/docker-driver.mjs:598",
-    "cli/src/deep-scan/docker-driver.mjs:340-366"
+    "cli/src/deep-scan/docker-driver.mjs:150-154",
+    "cli/src/deep-scan/docker-driver.mjs:715",
+    "cli/src/deep-scan/docker-driver.mjs:407-433"
    ]
   },
   "sandbox:workspace": {
@@ -3388,7 +3392,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "shape": "per docker exec, from an allowlist:\nthe caller key ‹placeholder›-‹hex›, the proxy URL, what the adapter names\nno GitHub token, no real model key, nothing from the runner",
    "refs": [
     "cli/src/stage.mjs:963-966",
-    "cli/src/deep-scan/docker-driver.mjs:107-119",
+    "cli/src/deep-scan/docker-driver.mjs:164-176",
     "docs/adr/0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md"
    ]
   },
@@ -3405,8 +3409,8 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "refs": [
     "cli/src/deep-scan/docker-driver.mjs:7-17",
     "cli/src/deep-scan/docker-driver.mjs:26-28",
-    "cli/src/deep-scan/docker-driver.mjs:332-337",
-    "cli/src/deep-scan/docker-driver.mjs:372-390"
+    "cli/src/deep-scan/docker-driver.mjs:399-404",
+    "cli/src/deep-scan/docker-driver.mjs:439-457"
    ]
   },
   "relay:holds": {
@@ -3459,17 +3463,17 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "title": "Bundle checks",
    "shape": "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; local actions and every harness's\ninstruction files and config added to the protected paths;\nat most 100 MiB",
    "refs": [
-    ".github/agent-runtime/implement-publish.mjs:213-248",
+    ".github/agent-runtime/implement-publish.mjs:215-250",
     ".github/agent-runtime/implement-publish.mjs:25",
     ".github/agent-runtime/implement-publish.mjs:30-38",
-    ".github/agent-review-response/review-response.mjs:793-887"
+    ".github/agent-review-response/review-response.mjs:807-901"
    ]
   },
   "publish:push": {
    "title": "Push",
    "shape": "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
    "refs": [
-    ".github/agent-runtime/implement-publish.mjs:213-248",
+    ".github/agent-runtime/implement-publish.mjs:215-250",
     ".github/workflows/agent-implement-reusable.yml:1024-1045"
    ]
   }
@@ -3551,15 +3555,15 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
   "publishBundleMaxCommits": 20,
   "sources": {
     "githubTokenVarsRefused": "cli/src/deep-scan/preflight.mjs:89 GITHUB_TOKEN_VARS",
-    "isolatedNetworkOptions": "cli/src/deep-scan/docker-driver.mjs:94-97 ISOLATED_OPTIONS",
+    "isolatedNetworkOptions": "cli/src/deep-scan/docker-driver.mjs:151-154 ISOLATED_OPTIONS",
     "minSbxVersion": "cli/src/deep-scan/runtime.mjs:32 MIN_SBX",
     "minDockerEngineForVmRuntimes": "cli/src/deep-scan/runtime.mjs:131 MIN_DOCKER_ENGINE",
     "workspaceCopyMaxBytes": "cli/src/stage/workspace.mjs:16 MAX_WORKSPACE_BYTES",
     "untrackedCopyMaxBytes": "cli/src/stage/workspace.mjs:18 MAX_UNTRACKED_BYTES",
     "setupCarryMaxBytes": "cli/src/stage/implement/carry.mjs:7 MAX_CARRY_BYTES",
     "modelProxyMaxInFlight": "cli/src/model-proxy/core.mjs:39 MAX_IN_FLIGHT",
-    "resourceLabel": "cli/src/deep-scan/docker-driver.mjs:85 LABEL",
-    "sandboxNamePrefix": "cli/src/deep-scan/docker-driver.mjs:130",
+    "resourceLabel": "cli/src/deep-scan/docker-driver.mjs:142 LABEL",
+    "sandboxNamePrefix": "cli/src/deep-scan/docker-driver.mjs:187",
     "publishBundleMaxBytes": ".github/agent-runtime/implement-publish.mjs:25 MAX_BUNDLE_BYTES",
     "publishBundleMaxCommits": ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS"
   }
@@ -3573,7 +3577,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "file": ".github/agent-review-response/review-response.mjs",
    "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
   },
-  ".github/agent-review-response/review-response.mjs:793-887": {
+  ".github/agent-review-response/review-response.mjs:807-901": {
    "file": ".github/agent-review-response/review-response.mjs",
    "start": "* Take in the commits a round hands over as a git bundle, and return the tip",
    "end": "return { tip, commits };"
@@ -3583,7 +3587,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
    "end": "// See ADR 0026."
   },
-  ".github/agent-runtime/implement-publish.mjs:213-248": {
+  ".github/agent-runtime/implement-publish.mjs:215-250": {
    "file": ".github/agent-runtime/implement-publish.mjs",
    "start": "function push({ bundle, result, baseSha, branch, baseBranch }) {",
    "end": "output({ branch, sha: round.tip });"
@@ -3617,130 +3621,130 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "start": "/**",
    "end": "]);"
   },
-  "cli/src/deep-scan/docker-driver.mjs:107-119": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "export function envArgs(env, secret, flag) {",
-   "end": "}"
-  },
   "cli/src/deep-scan/docker-driver.mjs:11-15": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "// address on it. The sandbox's one way to a host-side proxy is a relay",
    "end": "// stays in the host-side proxy. Each copy in or out goes through `docker"
-  },
-  "cli/src/deep-scan/docker-driver.mjs:130": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "const name = `agent-kit-deep-${id}`;"
   },
   "cli/src/deep-scan/docker-driver.mjs:14-17": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "// gateway (relay.mjs). The relay only forwards bytes: the model credential",
    "end": "// sandbox."
   },
+  "cli/src/deep-scan/docker-driver.mjs:142": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "export const LABEL = \"agent-kit.deep-scan\";"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:150-154": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "/** The `docker network create` options that leave the host no address on a sandbox network. */",
+   "end": "]);"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:151-154": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "export const ISOLATED_OPTIONS = Object.freeze([",
+   "end": "]);"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:164-176": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "export function envArgs(env, secret, flag) {",
+   "end": "}"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:187": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "const name = `agent-kit-deep-${id}`;"
+  },
   "cli/src/deep-scan/docker-driver.mjs:19-24": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "// The checks from the host: `docker network inspect` shows the network",
    "end": "// relay). Any failure ends the run before the agent step."
-  },
-  "cli/src/deep-scan/docker-driver.mjs:223-240": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "async start(steps) {",
-   "end": ": \"Isolation: checked from the host before the target starts; the sandbox reaches nothing.\","
-  },
-  "cli/src/deep-scan/docker-driver.mjs:226": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "if (steps.registries.length) await setupEgress(steps.registries);"
-  },
-  "cli/src/deep-scan/docker-driver.mjs:250-260": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "async copyIn(tar, what, { loosen = true } = {}) {",
-   "end": "await docker([\"exec\", \"--user\", \"0:0\", \"--workdir\", \"/\", name, \"sh\", \"-c\", LOOSEN]);"
   },
   "cli/src/deep-scan/docker-driver.mjs:26-28": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "// Setup egress: the setup relay forwards to the egress proxy the launcher",
    "end": "// destinations. The cut stops the proxy and removes the setup relay."
   },
-  "cli/src/deep-scan/docker-driver.mjs:291-295": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "async renew() {",
-   "end": "},"
-  },
-  "cli/src/deep-scan/docker-driver.mjs:298-304": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "async openSetupEgress(registries) {",
-   "end": ": { env: [], note: \"no registries, so nothing on its network to reach\" };"
-  },
   "cli/src/deep-scan/docker-driver.mjs:30-31": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "// The model route (#370): for the agent step, the model relay, on the same",
    "end": "// network, forwards to the key-injecting model proxy, so the proxy is the"
   },
-  "cli/src/deep-scan/docker-driver.mjs:332-337": {
+  "cli/src/deep-scan/docker-driver.mjs:302-323": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "async start(steps) {",
+   "end": ": \"Isolation: checked from the host before the target starts; the sandbox reaches nothing.\","
+  },
+  "cli/src/deep-scan/docker-driver.mjs:308": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "if (registries.length) await setupEgress(registries);"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:333-343": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "async copyIn(tar, what, { loosen = true } = {}) {",
+   "end": "await docker([\"exec\", \"--user\", \"0:0\", \"--workdir\", \"/\", name, \"sh\", \"-c\", LOOSEN]);"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:374-378": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "async renew() {",
+   "end": "},"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:381-387": {
+   "file": "cli/src/deep-scan/docker-driver.mjs",
+   "start": "async openSetupEgress(registries) {",
+   "end": ": { env: [], note: \"no registries, so nothing on its network to reach\" };"
+  },
+  "cli/src/deep-scan/docker-driver.mjs:399-404": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "async cutEgress() {",
    "end": "},"
   },
-  "cli/src/deep-scan/docker-driver.mjs:332-366": {
+  "cli/src/deep-scan/docker-driver.mjs:399-433": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "async cutEgress() {",
    "end": "},"
   },
-  "cli/src/deep-scan/docker-driver.mjs:340-366": {
+  "cli/src/deep-scan/docker-driver.mjs:407-433": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "* Null when a probe on the sandbox's network, under the sandbox's own",
    "end": "},"
   },
-  "cli/src/deep-scan/docker-driver.mjs:372": {
+  "cli/src/deep-scan/docker-driver.mjs:439": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "async openModelRoute(startProxy) {"
   },
-  "cli/src/deep-scan/docker-driver.mjs:372-390": {
+  "cli/src/deep-scan/docker-driver.mjs:439-457": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "async openModelRoute(startProxy) {",
    "end": "},"
   },
-  "cli/src/deep-scan/docker-driver.mjs:399-405": {
+  "cli/src/deep-scan/docker-driver.mjs:466-472": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "async copyOut(path, { maxBytes }) {",
    "end": ");"
   },
-  "cli/src/deep-scan/docker-driver.mjs:454-477": {
+  "cli/src/deep-scan/docker-driver.mjs:570-594": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "/** `docker run` of the sandbox, on its one network, idle until a step execs. */",
    "end": "]),"
   },
-  "cli/src/deep-scan/docker-driver.mjs:51-57": {
+  "cli/src/deep-scan/docker-driver.mjs:58-64": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "* The user every step runs as in a sandbox that asks for it (`runtime.agentUser`, set for the",
    "end": "const AGENT_HOME = \"/home/agent\";"
-  },
-  "cli/src/deep-scan/docker-driver.mjs:586-598": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "* Create an `--internal` network in the `isolated` gateway mode, on a",
-   "end": "\"--internal\","
-  },
-  "cli/src/deep-scan/docker-driver.mjs:598": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "\"--internal\","
   },
   "cli/src/deep-scan/docker-driver.mjs:7-17": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
    "start": "// The route to the host (#404): the sandbox has one network, attached at",
    "end": "// sandbox."
   },
-  "cli/src/deep-scan/docker-driver.mjs:85": {
+  "cli/src/deep-scan/docker-driver.mjs:703-715": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "export const LABEL = \"agent-kit.deep-scan\";"
+   "start": "* Create an `--internal` network in the `isolated` gateway mode, on a",
+   "end": "\"--internal\","
   },
-  "cli/src/deep-scan/docker-driver.mjs:93-97": {
+  "cli/src/deep-scan/docker-driver.mjs:715": {
    "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "/** The `docker network create` options that leave the host no address on a sandbox network. */",
-   "end": "]);"
-  },
-  "cli/src/deep-scan/docker-driver.mjs:94-97": {
-   "file": "cli/src/deep-scan/docker-driver.mjs",
-   "start": "export const ISOLATED_OPTIONS = Object.freeze([",
-   "end": "]);"
+   "start": "\"--internal\","
   },
   "cli/src/deep-scan/limits.mjs:1-8": {
    "file": "cli/src/deep-scan/limits.mjs",

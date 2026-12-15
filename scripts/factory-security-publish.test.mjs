@@ -192,6 +192,18 @@ test("a push GitHub refuses reports no push; another task's branch or another he
   assert.deepEqual(calls, []);
 });
 
+test("a patch on a path a build bundle may not change is never pushed, and nothing is noted", () => {
+  for (const path of [".github/workflows/ci.yml", ".github/agent-factory/sweep.mjs"]) {
+    const repo = repository({ fix: { [path]: "changed\n" } });
+    const { gh, calls } = fakeGh();
+    const run = io();
+    assert.equal(runSecurityFixPush({ ...run, gh, git: repo.git, args: pushArgs(repo) }), 1, path);
+    assert.deepEqual(repo.pushes, [], path);
+    assert.deepEqual(calls, [], path);
+    assert.deepEqual(run.outputs, [], path);
+  }
+});
+
 test("a fix whose note cannot be written is not pushed: no sweep would review that head", () => {
   const repo = repository();
   const { gh, calls } = fakeGh(() => ({ status: 1 }));

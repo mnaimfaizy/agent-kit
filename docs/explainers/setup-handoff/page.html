@@ -417,7 +417,7 @@
                       <td>Setup egress</td>
                       <td>
                         A relay to the host-side egress proxy, <code>setup_registries</code> only
-                        (<code>cli/src/deep-scan/docker-driver.mjs:298-305</code>)
+                        (<code>cli/src/deep-scan/docker-driver.mjs:381-388</code>)
                       </td>
                       <td>
                         A per-sandbox sbx policy on a deny-all global policy
@@ -431,7 +431,7 @@
                           >docker exec --user 0:0 --workdir / &lt;name&gt; sh -c
                           &lt;script&gt;</code
                         >, read from its output
-                        (<code>cli/src/deep-scan/docker-driver.mjs:272-276</code>)
+                        (<code>cli/src/deep-scan/docker-driver.mjs:355-359</code>)
                       </td>
                       <td>
                         <code>sbx exec</code> as root, streamed on stdout
@@ -442,7 +442,7 @@
                       <td>Size cap</td>
                       <td>
                         2 GiB, enforced as the output is read
-                        (<code>cli/src/deep-scan/docker-driver.mjs:275-277</code>)
+                        (<code>cli/src/deep-scan/docker-driver.mjs:358-360</code>)
                       </td>
                       <td>The same (<code>cli/src/deep-scan/sbx-driver.mjs:412-413</code>)</td>
                     </tr>
@@ -450,7 +450,7 @@
                       <td>Removal</td>
                       <td>
                         <code>docker rm --force &lt;name&gt;</code>
-                        (<code>cli/src/deep-scan/docker-driver.mjs:292</code>)
+                        (<code>cli/src/deep-scan/docker-driver.mjs:375</code>)
                       </td>
                       <td>
                         <code>sbx rm --force &lt;name&gt;</code>
@@ -461,7 +461,7 @@
                       <td>Fresh start</td>
                       <td>
                         Started again from the same image, on the same network, by the same name
-                        (<code>cli/src/deep-scan/docker-driver.mjs:286-293</code>)
+                        (<code>cli/src/deep-scan/docker-driver.mjs:369-376</code>)
                       </td>
                       <td>
                         Created from the same template, by the same name
@@ -472,7 +472,7 @@
                       <td>Network check</td>
                       <td>
                         The fresh container must be alone on its network
-                        (<code>cli/src/deep-scan/docker-driver.mjs:294</code>)
+                        (<code>cli/src/deep-scan/docker-driver.mjs:377</code>)
                       </td>
                       <td>
                         The run fails if any network rule is left
@@ -483,7 +483,7 @@
                       <td>Harness</td>
                       <td>
                         A layer of the image; nothing is installed
-                        (<code>cli/src/deep-scan/docker-driver.mjs:264-265</code>)
+                        (<code>cli/src/deep-scan/docker-driver.mjs:347-348</code>)
                       </td>
                       <td>
                         In the sandbox already
