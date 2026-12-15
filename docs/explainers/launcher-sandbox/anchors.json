@@ -49,130 +49,130 @@
       "start": "/**",
       "end": "]);"
     },
-    "cli/src/deep-scan/docker-driver.mjs:100-103": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "export const ISOLATED_OPTIONS = Object.freeze([",
-      "end": "]);"
-    },
     "cli/src/deep-scan/docker-driver.mjs:11-15": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "// address on it. The sandbox's one way to a host-side proxy is a relay",
       "end": "// stays in the host-side proxy. Each copy in or out goes through `docker"
-    },
-    "cli/src/deep-scan/docker-driver.mjs:113-125": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "export function envArgs(env, secret, flag) {",
-      "end": "}"
-    },
-    "cli/src/deep-scan/docker-driver.mjs:136": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "const name = `agent-kit-deep-${id}`;"
     },
     "cli/src/deep-scan/docker-driver.mjs:14-17": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "// gateway (relay.mjs). The relay only forwards bytes: the model credential",
       "end": "// sandbox."
     },
+    "cli/src/deep-scan/docker-driver.mjs:142": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "export const LABEL = \"agent-kit.deep-scan\";"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:150-154": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "/** The `docker network create` options that leave the host no address on a sandbox network. */",
+      "end": "]);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:151-154": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "export const ISOLATED_OPTIONS = Object.freeze([",
+      "end": "]);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:164-176": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "export function envArgs(env, secret, flag) {",
+      "end": "}"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:187": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "const name = `agent-kit-deep-${id}`;"
+    },
     "cli/src/deep-scan/docker-driver.mjs:19-24": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "// The checks from the host: `docker network inspect` shows the network",
       "end": "// relay). Any failure ends the run before the agent step."
-    },
-    "cli/src/deep-scan/docker-driver.mjs:251-272": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "async start(steps) {",
-      "end": ": \"Isolation: checked from the host before the target starts; the sandbox reaches nothing.\","
-    },
-    "cli/src/deep-scan/docker-driver.mjs:257": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "if (registries.length) await setupEgress(registries);"
     },
     "cli/src/deep-scan/docker-driver.mjs:26-28": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "// Setup egress: the setup relay forwards to the egress proxy the launcher",
       "end": "// destinations. The cut stops the proxy and removes the setup relay."
     },
-    "cli/src/deep-scan/docker-driver.mjs:282-292": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "async copyIn(tar, what, { loosen = true } = {}) {",
-      "end": "await docker([\"exec\", \"--user\", \"0:0\", \"--workdir\", \"/\", name, \"sh\", \"-c\", LOOSEN]);"
-    },
     "cli/src/deep-scan/docker-driver.mjs:30-31": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "// The model route (#370): for the agent step, the model relay, on the same",
       "end": "// network, forwards to the key-injecting model proxy, so the proxy is the"
     },
-    "cli/src/deep-scan/docker-driver.mjs:323-327": {
+    "cli/src/deep-scan/docker-driver.mjs:302-323": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async start(steps) {",
+      "end": ": \"Isolation: checked from the host before the target starts; the sandbox reaches nothing.\","
+    },
+    "cli/src/deep-scan/docker-driver.mjs:308": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "if (registries.length) await setupEgress(registries);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:333-343": {
+      "file": "cli/src/deep-scan/docker-driver.mjs",
+      "start": "async copyIn(tar, what, { loosen = true } = {}) {",
+      "end": "await docker([\"exec\", \"--user\", \"0:0\", \"--workdir\", \"/\", name, \"sh\", \"-c\", LOOSEN]);"
+    },
+    "cli/src/deep-scan/docker-driver.mjs:374-378": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async renew() {",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:330-336": {
+    "cli/src/deep-scan/docker-driver.mjs:381-387": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async openSetupEgress(registries) {",
       "end": ": { env: [], note: \"no registries, so nothing on its network to reach\" };"
     },
-    "cli/src/deep-scan/docker-driver.mjs:348-353": {
+    "cli/src/deep-scan/docker-driver.mjs:399-404": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async cutEgress() {",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:348-382": {
+    "cli/src/deep-scan/docker-driver.mjs:399-433": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async cutEgress() {",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:356-382": {
+    "cli/src/deep-scan/docker-driver.mjs:407-433": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "* Null when a probe on the sandbox's network, under the sandbox's own",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:388": {
+    "cli/src/deep-scan/docker-driver.mjs:439": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async openModelRoute(startProxy) {"
     },
-    "cli/src/deep-scan/docker-driver.mjs:388-406": {
+    "cli/src/deep-scan/docker-driver.mjs:439-457": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async openModelRoute(startProxy) {",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:415-421": {
+    "cli/src/deep-scan/docker-driver.mjs:466-472": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async copyOut(path, { maxBytes }) {",
       "end": ");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:519-542": {
+    "cli/src/deep-scan/docker-driver.mjs:570-594": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/** `docker run` of the sandbox, on its one network, idle until a step execs. */",
       "end": "]),"
     },
-    "cli/src/deep-scan/docker-driver.mjs:57-63": {
+    "cli/src/deep-scan/docker-driver.mjs:58-64": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "* The user every step runs as in a sandbox that asks for it (`runtime.agentUser`, set for the",
       "end": "const AGENT_HOME = \"/home/agent\";"
-    },
-    "cli/src/deep-scan/docker-driver.mjs:651-663": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "* Create an `--internal` network in the `isolated` gateway mode, on a",
-      "end": "\"--internal\","
-    },
-    "cli/src/deep-scan/docker-driver.mjs:663": {
-      "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "\"--internal\","
     },
     "cli/src/deep-scan/docker-driver.mjs:7-17": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "// The route to the host (#404): the sandbox has one network, attached at",
       "end": "// sandbox."
     },
-    "cli/src/deep-scan/docker-driver.mjs:91": {
+    "cli/src/deep-scan/docker-driver.mjs:703-715": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "export const LABEL = \"agent-kit.deep-scan\";"
+      "start": "* Create an `--internal` network in the `isolated` gateway mode, on a",
+      "end": "\"--internal\","
     },
-    "cli/src/deep-scan/docker-driver.mjs:99-103": {
+    "cli/src/deep-scan/docker-driver.mjs:715": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
-      "start": "/** The `docker network create` options that leave the host no address on a sandbox network. */",
-      "end": "]);"
+      "start": "\"--internal\","
     },
     "cli/src/deep-scan/limits.mjs:1-8": {
       "file": "cli/src/deep-scan/limits.mjs",
