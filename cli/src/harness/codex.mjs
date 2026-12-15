@@ -1,28 +1,7 @@
-// The Codex CLI Harness adapter (ADR 0027): one function that takes a Stage
-// request and returns a launch plan, as plain data. The Launcher does
-// everything with the plan; this module starts nothing and imports nothing.
-//
-// The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image
-// (ADR 0029, docker/harness-images/), which is pinned by digest, with the
-// update check off both in the Launcher's own config and in /etc/codex.
-// Nothing is installed at run time.
-//
-// The launch: `codex exec`, the brief on stdin, with approvals and Codex's
-// own sandbox off, since the Launcher's sandbox reaches the Guards. Codex
-// reads one config file, the Launcher's, from a `CODEX_HOME` of the
-// Launcher's own outside the workspace. It names a model provider of the
-// kit's whose base URL is the model proxy, with WebSockets off, so every
-// model request is one the `openai` provider profile judges. Web search and
-// every feature that reaches outside the sandbox (apps, plugins, image
-// generation, browsers), hooks, analytics, feedback and the update check are
-// off. The checkout's own Codex config is removed from the copy and its
-// project is marked untrusted, and no `AGENTS.md` is loaded
-// (`project_doc_max_bytes = 0`): as on the Claude Code path, the brief hands
-// the agent everything. `--strict-config` fails a pin that no longer knows
-// one of these settings.
-//
-// The agent holds only the run's caller key as its `OPENAI_API_KEY`. Codex
-// CLI has no turn limit, so the wall clock and the proxy's token cap bound it.
+// WebSockets are off so every model request is one the `openai` profile
+// judges. `project_doc_max_bytes = 0` loads no `AGENTS.md`: the brief hands
+// the agent everything. `--strict-config` fails a pin that does not know one
+// of these settings.
 
 /** The Codex CLI version every sandbox runs, pinned. */
 const VERSION = "0.172.0";
@@ -40,11 +19,8 @@ const IMAGE_DIGEST = "sha256:987c3c106226b35afdce2c9ce983253718623c56843c7b36219
 const UPDATE_CHECK_OFF = "check_for_update_on_startup = false";
 
 /**
- * What a Consumer needs to know about Codex CLI, which `cli/harnesses.json`
- * publishes per tag (ADR 0030): the kit secret it accepts, with where to get
- * it; the reasoning efforts its default model takes at the pinned version
- * (`codex debug models --bundled`); and the model a Stage gets when none is
- * named, which is the pinned version's own default.
+ * Effort values are the reasoning efforts the pinned default model takes
+ * (`codex debug models --bundled`). `defaultModel` is that pin's own default.
  */
 export const FACTS = Object.freeze({
   displayName: "Codex CLI",

@@ -1,37 +1,3 @@
-// The Claude Code Harness adapter (ADR 0027): one function that takes a
-// Stage request and returns a launch plan, as plain data. The Launcher does
-// everything with the plan; this module starts nothing and imports nothing.
-//
-// The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image
-// (ADR 0029, docker/harness-images/), which is pinned by digest, with the
-// auto-updater off both by environment and by managed settings in
-// /etc/claude-code, which the repository's own project settings cannot
-// override. Nothing is installed at run time.
-//
-// The launch: print mode, the brief on stdin. `--bare` skips skill and
-// CLAUDE.md discovery, so the Launcher hands the agent everything
-// explicitly, in its brief. The agent holds only the run's caller key as its
-// API key. Its model API base URL is pinned by the Launcher's own `--settings`, which
-// outrank project settings, and project and local settings are not even
-// loaded (`--setting-sources user`), so the scanned repository's
-// `.claude/settings.json` cannot point it elsewhere. Web tools are not in
-// its tool set, and are denied as well. Its turn limit is `--max-turns` on
-// the command line (#371).
-//
-// It may start sub-agents (#785): at most three at once, one level deep, in
-// the foreground, with the web tools refused to them as to itself. `--bare`
-// leaves a session its shell, file read and file edit tools alone, whatever
-// `--tools` names, so a run on an API key has no sub-agent; its brief says
-// what to do without one.
-//
-// On the subscription path (#375) it holds the caller key as its
-// CLAUDE_CODE_OAUTH_TOKEN instead, and runs without `--bare`, which never
-// reads one. So it can discover the scanned repository's CLAUDE.md and
-// skills: the brief says they are that repository's content, and that its
-// own procedure decides. The settings stay pinned the same way, hooks are
-// off in them, and `--strict-mcp-config` keeps any MCP server the
-// repository names from starting.
-
 /** The Claude Code version every sandbox runs, pinned. */
 const VERSION = "2.1.328";
 
@@ -50,10 +16,8 @@ const AUTO_UPDATER_OFF = "DISABLE_AUTOUPDATER=1";
 const MANAGED_SETTINGS = JSON.stringify({ env: { DISABLE_AUTOUPDATER: "1" } });
 
 /**
- * What a Consumer needs to know about Claude Code, which `cli/harnesses.json`
- * publishes per tag (ADR 0030): the kit secrets it accepts, the preferred one
- * first, each with where to get it; the effort levels `--effort` takes at the
- * pinned version (its --help); and the model a Stage gets when none is named.
+ * Effort values are the levels `--effort` takes at the pinned version (its
+ * --help). `defaultModel` is the model a Stage gets when none is named.
  */
 export const FACTS = Object.freeze({
   displayName: "Claude Code",
@@ -158,12 +122,12 @@ const CREDENTIALS = {
  *   instructionFiles: string[],
  *   stops: { turnCap: { stderrPattern: string } | null },
  *   transcript: { path: string },
- * }} LaunchPlan  The nine parts of ADR 0027. `installLayer.image` is the
- *   Harness image, by digest: the sandbox runs from it, or its
- *   `/opt/agent-kit` is copied onto another glibc image, where `env` is set
- *   and `run`, the lines of one shell command, puts the CLI on the path.
- *   `credentials.scrub` names every variable a model credential of this
- *   harness can sit in, removed from the Launcher's own commands.
+ * }} LaunchPlan  `installLayer.image` is the Harness image, by digest: the
+ *   sandbox runs from it, or its `/opt/agent-kit` is copied onto another glibc
+ *   image, where `env` is set and `run`, the lines of one shell command, puts
+ *   the CLI on the path. `credentials.scrub` names every variable a model
+ *   credential of this harness can sit in, removed from the Launcher's own
+ *   commands.
  */
 
 /**
@@ -186,7 +150,7 @@ export function claudeCode({
   const credential = accepted[credentialKind];
   if (callerKey !== undefined) credential.placeholder = callerKey;
   // The Launcher's own settings. Hooks are off where no `--bare` skips
-  // them, so no hook in user settings runs; setup cannot write them here (ADR 0047).
+  // them, so no hook in user settings runs; setup cannot write them here.
   const settings = {
     env: {
       ANTHROPIC_BASE_URL: proxyUrl,

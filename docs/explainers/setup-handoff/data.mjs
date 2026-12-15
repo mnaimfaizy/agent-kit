@@ -129,7 +129,7 @@ const WRITES = [
     agent: "✕ removed: the trusted commit has none",
     crosses: "no (removed)",
     why: "CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's. A trusted copy returns only where the trusted commit has one, and Agent-kit's own repository tracks no CLAUDE.md, so in this run the agent finds none.",
-    refs: [`${CC}:258-265`, `${SB}:228-270`, `${WS}:177-187`],
+    refs: [`${CC}:222-229`, `${SB}:228-270`, `${WS}:177-187`],
   },
   {
     key: "w7",
@@ -226,7 +226,7 @@ const MATRIX = {
           [`${S}:473-477`, `${S}:888-907`],
         ],
         ["✕", "its environment: the egress proxy's variables and CI=true", [`${S}:802`]],
-        ["✕", "a placeholder caller key", [`${CR}:54-56`, `${CC}:243-244`]],
+        ["✕", "a placeholder caller key", [`${CR}:54-56`, `${CC}:207-208`]],
       ],
     },
     {
@@ -695,7 +695,7 @@ export const DATA = {
             { zone: "launcher", key: "proxy", value: "on: to the model API alone" },
             { zone: "launcher", key: "credential", value: "in the model proxy only" },
           ],
-          refs: [`${S}:888-907`, `${SR}:173-203`, `${CR}:54-56`, `${MP}:32-34`, `${CC}:11-14`],
+          refs: [`${S}:888-907`, `${SR}:173-203`, `${CR}:54-56`, `${MP}:32-34`, `${CC}:207-208`],
           detail: {
             shape:
               "caller key:  <the harness's placeholder>-<48 random hex>, made for this run\nmodel proxy: accepts that caller key alone, sends the real key upstream,\n             forwards to the model API alone",
@@ -731,7 +731,7 @@ ${IMPL.promptPath}         one line: Read the implement brief at /agent-kit/in/b
             { zone: "agent", key: "claude", value: "running" },
             { zone: "agent", key: "status", value: "running" },
           ],
-          refs: [`${S}:927-966`, `${CC}:215-248`, `${CC}:5-9`, `${DD}:264-265`],
+          refs: [`${S}:927-966`, `${CC}:179-212`, `${CC}:1-2`, `${DD}:264-265`],
           detail: {
             shape: `claude --bare --print
   --settings '{"env":{"ANTHROPIC_BASE_URL":"<the model proxy>",…},
@@ -754,7 +754,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
           derived: true,
           caption: "Each model call goes through the proxy, which adds the real key.",
           delta: [],
-          refs: [`${S}:888-907`, `${MP}:32-34`, `${CC}:13-17`],
+          refs: [`${S}:888-907`, `${MP}:32-34`, `${CC}:156`],
           detail: {
             note: "Drawn once, standing for every call of the run. Nothing else leaves the container: the proxy is its only route out.",
           },
@@ -958,7 +958,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Claude Code",
       shape:
         "the one pinned version in the image; nothing installed at run time\nclaude --bare --print, prompt on stdin, settings pinned by the Launcher\nweb tools off; a placeholder caller key",
-      refs: [`${CC}:5-9`, `${CC}:215-248`, `${DD}:264-265`],
+      refs: [`${CC}:1-2`, `${CC}:179-212`, `${DD}:264-265`],
     },
     "agent:out": {
       title: "/agent-kit/out",
@@ -1072,7 +1072,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: `A workspace path that is, ends with, or lies under one of Claude Code's instruction files (${IMPL.instructionFiles.join(", ")}) crosses, then is removed at any depth; the trusted commit's copy is put back only where that commit has one.`,
         outcome: "crosses, then removed (the trusted commit's copy put back where it has one)",
-        refs: [`${CC}:258-265`, `${SB}:228-241`, `${SB}:270`, `${WS}:177-187`],
+        refs: [`${CC}:222-229`, `${SB}:228-241`, `${SB}:270`, `${WS}:177-187`],
       },
       {
         rule: "A written path under a declared path crosses; anything else does not.",
@@ -1087,7 +1087,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: `A workspace path that is, ends with, or lies under one of Claude Code's checkout config paths (${IMPL.checkoutConfig.join(", ")}) crosses, then is removed at any depth; the copy of the checkout never holds it.`,
         outcome: "crosses, then removed (nothing put back)",
-        refs: [`${CC}:252-257`, `${SB}:228-241`, `${WS}:177-187`],
+        refs: [`${CC}:216-221`, `${SB}:228-241`, `${WS}:177-187`],
       },
     ],
   },
@@ -1185,9 +1185,9 @@ export const MANIFEST = {
     implementBundleMaxBytes: "cli/src/stage/implement.mjs:42 MAX_BUNDLE_BYTES",
     implementResultPath: "cli/src/stage/implement.mjs:27 RESULT_PATH",
     implementPromptPath: "cli/src/stage/implement.mjs:25 PROMPT_PATH",
-    claudeCodeWebTools: "cli/src/harness/claude-code.mjs:87 WEB_TOOLS",
-    claudeCodeTools: "cli/src/harness/claude-code.mjs:77 TOOLS",
-    claudeCodeInstructionFiles: "cli/src/harness/claude-code.mjs:258-265 instructionFiles",
-    claudeCodeCheckoutConfig: "cli/src/harness/claude-code.mjs:252-257 checkoutConfig",
+    claudeCodeWebTools: "cli/src/harness/claude-code.mjs:51 WEB_TOOLS",
+    claudeCodeTools: "cli/src/harness/claude-code.mjs:41 TOOLS",
+    claudeCodeInstructionFiles: "cli/src/harness/claude-code.mjs:222-229 instructionFiles",
+    claudeCodeCheckoutConfig: "cli/src/harness/claude-code.mjs:216-221 checkoutConfig",
   },
 };

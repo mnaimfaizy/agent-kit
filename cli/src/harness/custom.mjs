@@ -1,16 +1,6 @@
-// A Custom harness (ADR 0027): a Consumer's data-only file,
-// `.agent-kit/harnesses/<name>.json`, selected as `custom:<name>`. Here are its
-// check against the schema, its read from the trusted commit (never the
-// checkout under review), and the adapter, facts and text built from it. It
-// holds no command and names no host: it installs one npm package at an exact
-// version, and its sandbox reaches the model proxy alone, through one of the
-// three provider profiles.
-//
-// The file is the launch plan with four slots: `{model}`, `{effort}`,
-// `{brief}` (the brief's path) and `{proxy_url}`. Each is replaced once, in the
-// file's own text; a value is never searched for slots. In `argv`, a word (or a
-// list of words) holding a slot with no value is left out whole, and so is an
-// `env` entry; in a config file's text the slot becomes empty.
+// Each slot is replaced once, in the file's own text, and a value is never
+// searched for slots, so a model name or brief path containing `{proxy_url}`
+// is not expanded.
 
 import { readFileSync } from "node:fs";
 import { registerCustom } from "./custom/registry.mjs";

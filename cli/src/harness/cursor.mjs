@@ -1,44 +1,6 @@
-// The Cursor CLI Harness adapter (ADR 0027): one function that takes a Stage
-// request and returns a launch plan, as plain data. The Launcher does
-// everything with the plan; this module starts nothing and imports nothing.
-//
-// Cursor CLI is the one harness the model proxy cannot front: every model
-// request goes through Cursor's own backend. Its key and network Guards take
-// the fixed weaker form of ADR 0025, on plan, implement and review only:
-//
-//   - egress: the sandbox reaches Cursor's hosts (HOSTS, below) and nothing
-//     else, through the Launcher's allowlist proxy (`modelRoute.egress`);
-//   - key: `CURSOR_API_KEY` itself sits in the sandbox, the one secret passed
-//     in; there is no placeholder;
-//   - result: the Launcher refuses a Stage result, or an agent's commit
-//     (binary files included), that holds the key (`refuseHeldKey`, in
-//     cli/src/stage/egress-route.mjs). The commits are scanned on the host,
-//     from the bundle that came out, never by the sandbox's git. The transcript and error output stay
-//     private on the runner and are not checked. The key reaches the sandbox
-//     through the runtime CLI's environment, never its command line.
-//
-// It is refused for Review response, the static security audit and the Deep
-// scan (harness/resolve.mjs and the reusable workflows), and capped at `tried`
-// (ADR 0028): Cursor's backend changes behind the pinned binary.
-//
-// The CLI: one pinned version, in `/opt/agent-kit` of the kit's Harness image
-// (ADR 0029), pinned by digest. Cursor became Grok Build on 2026-11-30; this
-// is the legacy Cursor CLI (`cursor-agent`, dated versions like
-// `2026.12.02-8b70b6c`), not xAI's `grok` 2.x CLI (versions `2.…`), which
-// takes other flags, another key and other hosts
-// (docs/research/cursor-grok-build.md). `cursor-agent update --channel grok`
-// would replace it with `grok`, recorded in `grok-switch.json` in
-// `CURSOR_CONFIG_DIR`. None of that can happen here: the image is
-// root-owned, no update host (`downloads.cursor.com`, `x.ai`,
-// `storage.googleapis.com`) is allowed, `CURSOR_CONFIG_DIR` is the run's own
-// fresh directory with no switch record, and the image build and the live
-// workflow fail unless `--version` prints this dated pin (VERSION_FORM). The launch: headless
-// (`-p`), every tool approved (`--force`) since the Launcher's sandbox reaches
-// the Guards, the prompt as the one argument (the brief is a file it names).
-// The checkout's Cursor config (`.cursor/`, `.cursorrules`, `.agents/skills`,
-// `.env`) is removed from the copy; the run's own `cli-config.json`, under a
-// `CURSOR_CONFIG_DIR` of the Launcher's, denies Cursor's web tools where its
-// permission rules allow it.
+// Unlike the result and commits, the transcript and error output are not
+// scanned for the held key: they stay private on the runner. The key reaches
+// the sandbox through the runtime CLI's environment, never its command line.
 
 /** The Cursor CLI version every sandbox runs, pinned (a `lab/<version>` package). */
 const VERSION = "2026.12.02-8b70b6c";
@@ -62,10 +24,8 @@ const IMAGE = "ghcr.io/mnaimfaizy/agent-kit-sandbox-cursor";
 const IMAGE_DIGEST = "sha256:557d45d4952ad836b3df9005a2f7768ca16861f2d9a104c54da17bcbab206aa8"; // inputs-e5fe4cda6fcdda6920a56a7acdb51e73
 
 /**
- * What a Consumer needs to know about Cursor CLI, which `cli/harnesses.json`
- * publishes per tag (ADR 0030): the kit secret it accepts, with where to get
- * it; no effort values (the pinned version has no effort setting); and the
- * model a Stage gets when none is named, Cursor's own `auto`.
+ * The pinned CLI has no effort setting, so `effortValues` is empty.
+ * `defaultModel` is Cursor's own `auto`.
  */
 export const FACTS = Object.freeze({
   displayName: "Cursor CLI",
