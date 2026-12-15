@@ -1,15 +1,18 @@
 name: Harness images
 
-# Builds and pushes the Harness images (ADR 0029) in the pull request that
-# changes a pin: the image's Dockerfile, or the CLI version its adapter pins.
-# So a release carries only digests that already exist. An image is tagged by a
-# hash of those inputs and never rebuilt once pushed; the check then fails
-# until the adapter records that digest. The refresh workflow also dispatches
-# this on the branch it opens, since a pull request opened with the job token
-# starts no workflow.
+# Builds and pushes the Harness images (ADR 0029). The pull request that
+# changes a pin, the image's Dockerfile or the CLI version its adapter pins,
+# builds the image and checks the adapter records its digest; a maintainer
+# then pushes it by running this workflow on the branch by hand. So a release
+# carries only digests that already exist. An image is tagged by a hash of
+# those inputs and never rebuilt once pushed; the check fails until the
+# adapter records that digest. The refresh workflow also dispatches this on
+# the branch it opens, since a pull request opened with the job token starts
+# no workflow.
 #
-# A pull request from a fork has no package write: its images are built and not
-# pushed, and the check passes only when the pin's image is already there.
+# A pull request's run has no package write, whoever opened it: its branch's
+# own image.mjs runs in the job, and a branch an agent pushed has had no
+# review. Only a run started by hand, after the branch is read, can push.
 
 on:
   pull_request:
@@ -29,8 +32,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    name: ${{ matrix.harness }} image
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [claude-code, codex, gemini, antigravity, opencode, cursor]
+    env:
+      HARNESS: ${{ matrix.harness }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Set up a builder for amd64 and arm64
+        run: |
+          # QEMU (binfmt, latest) and BuildKit (buildx-stable-1), pinned in 2026-11.
+          docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
+          docker buildx create --use --driver docker-container \
+            --driver-opt image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - name: Build the image, without pushing
+        run: node docker/harness-images/image.mjs build "$HARNESS"
+      - name: Check the adapter records this image's digest
+        run: node docker/harness-images/image.mjs check "$HARNESS"
+
   image:
     name: ${{ matrix.harness }} image
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -42,7 +77,6 @@ jobs:
         harness: [claude-code, codex, gemini, antigravity, opencode, cursor]
     env:
       HARNESS: ${{ matrix.harness }}
-      OWN_BRANCH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,15 +91,10 @@ jobs:
           docker buildx create --use --driver docker-container \
             --driver-opt image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - name: Log in to GHCR
-        if: env.OWN_BRANCH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       - name: Build and push the image of this pin
-        if: env.OWN_BRANCH == 'true'
         run: node docker/harness-images/image.mjs publish "$HARNESS"
-      - name: Build the image, without pushing (fork)
-        if: env.OWN_BRANCH != 'true'
-        run: node docker/harness-images/image.mjs build "$HARNESS"
       - name: Check the adapter records this image's digest
         run: node docker/harness-images/image.mjs check "$HARNESS"
