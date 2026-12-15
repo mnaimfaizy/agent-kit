@@ -367,13 +367,14 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
                 base: base.sha,
                 head: entry.head,
                 branch,
+                allowedPaths,
               })
             ) {
               state.pushedHead = entry.head;
             } else {
               refuse(
                 { index, kind: "push", file: origin[index] },
-                "the bundle's tip is not the head the push names, or git refused it",
+                "the bundle failed its checks at push time, or git refused it",
               );
             }
             break;

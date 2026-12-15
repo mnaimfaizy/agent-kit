@@ -33,6 +33,7 @@ import { earlierFindings } from "./findings.mjs";
 import { createHash } from "node:crypto";
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
+import { refusedBundlePath } from "../checks/bundle-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { latestPlan } from "../plan/comment.mjs";
@@ -115,8 +116,12 @@ export function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
 
 /**
  * The paths a bundle changes on top of `baseSha`, read as git objects alone:
- * every commit's paths, renames off, so a rename lists both ends.
- * @returns {{ paths: string[], commits: number }}
+ * every commit's paths, renames off, so a rename lists both ends. It throws
+ * unless the bundle passes the same checks as the Workflow engine's publish
+ * step: a straight line of single-parent commits on `baseSha` (a merge
+ * commit's own changes would list no path), no symlink or submodule, and no
+ * path checks/bundle-paths.mjs refuses.
+ * @returns {{ paths: string[], commits: number, tip: string }}
  */
 export function bundleChangedPaths({ git, bundle, baseSha }) {
   const run = (args) => {
@@ -147,27 +152,43 @@ export function bundleChangedPaths({ git, bundle, baseSha }) {
   ]);
   const tip = run(["rev-parse", "--verify", "refs/agent-factory/build^{commit}"]).trim();
   if (tip === baseSha) throw new Error("the bundle holds no new commit");
-  const commits = run(["rev-list", "--reverse", `${baseSha}..${tip}`])
+  const lines = run(["rev-list", "--reverse", "--parents", `${baseSha}..${tip}`])
     .split("\n")
     .filter(Boolean);
-  if (commits.length === 0 || commits.length > MAX_COMMITS) {
-    throw new Error(`the bundle holds ${commits.length} commits`);
+  if (lines.length === 0 || lines.length > MAX_COMMITS) {
+    throw new Error(`the bundle holds ${lines.length} commits`);
   }
   const seen = new Set();
-  for (const sha of commits) {
-    const names = run([
+  let previous = baseSha;
+  for (const line of lines) {
+    const [sha, ...parents] = line.split(" ");
+    if (parents.length !== 1 || parents[0] !== previous) {
+      throw new Error("the bundle is not a straight line on top of its base");
+    }
+    // Raw, so each path comes with the mode it ends up with.
+    const fields = run([
       "diff-tree",
       "-r",
       "-z",
       "--no-renames",
       "--no-commit-id",
       "--root",
-      "--name-only",
       sha,
-    ]);
-    for (const path of names.split("\0")) if (path !== "") seen.add(path);
+    ]).split("\0");
+    for (let at = 0; at + 1 < fields.length; at += 2) {
+      const mode = fields[at].split(" ")[1];
+      const path = fields[at + 1];
+      if (mode === "120000" || mode === "160000") {
+        throw new Error("the bundle adds a symlink or a submodule");
+      }
+      const refused = refusedBundlePath(path);
+      if (refused) throw new Error(refused);
+      seen.add(path);
+    }
+    previous = sha;
   }
-  return { paths: [...seen], commits: commits.length };
+  if (previous !== tip) throw new Error("the bundle's tip is not its last checked commit");
+  return { paths: [...seen], commits: lines.length, tip };
 }
 
 export function runBuildCheck({ git, env, args, readFile, appendOutput, out, err }) {
@@ -239,7 +260,7 @@ export function runBuildCheck({ git, env, args, readFile, appendOutput, out, err
       changed = bundleChangedPaths({ git, bundle: option("bundle"), baseSha });
     } catch (error) {
       // git's own errors can quote the bundle; the kit's reasons do not.
-      const own = /^the bundle holds|no new commit/.test(error.message);
+      const own = /^the bundle /.test(error.message);
       return fail([own ? error.message : "the bundle could not be read as git objects"]);
     }
     if (changed.paths.length === 0) {
