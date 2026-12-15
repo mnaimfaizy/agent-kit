@@ -32,6 +32,7 @@
 // scan's only route to the internet.
 
 import { isIPv4 } from "node:net";
+import { availableParallelism, totalmem } from "node:os";
 import { firstLine } from "../exec.mjs";
 import {
   layerDockerfile,
@@ -86,6 +87,56 @@ const MAKE_AGENT_HOME = [
  */
 const LOOSEN =
   "chmod -R a+rwX /workspace 2>/dev/null; find /agent-kit -mindepth 1 \\( -path /agent-kit/snapshots -o -path /agent-kit/snapshot -o -path /agent-kit/outbox \\) -prune -o ! -type l -exec chmod a+rwX {} + 2>/dev/null; true";
+
+/** What the host keeps for itself, the Launcher among it, outside the sandbox's memory cap. */
+const HOST_RESERVE_BYTES = 2 * 1024 ** 3;
+
+/** The smallest memory cap: a host with less than the reserve still gets a sandbox that runs. */
+const MIN_MEMORY_BYTES = 1024 ** 3;
+
+/** The most processes the sandbox may hold: room for a build, not for a fork bomb. */
+export const SANDBOX_PIDS = 4096;
+
+/**
+ * Capabilities the sandbox keeps, from Docker's default set: what a package manager or `useradd`
+ * run as root needs. The rest are dropped.
+ */
+export const SANDBOX_CAPABILITIES = Object.freeze([
+  "CHOWN",
+  "DAC_OVERRIDE",
+  "FOWNER",
+  "FSETID",
+  "KILL",
+  "SETGID",
+  "SETUID",
+  "NET_BIND_SERVICE",
+]);
+
+/**
+ * The `docker run` options that bound what the sandbox can take from the host, set by the
+ * Launcher alone (a recipe names no limit): memory, with no swap past it, leaving the host its
+ * reserve, so the Launcher, which holds the wall clocks and the teardown, outlives anything the
+ * sandbox runs; a process count; every CPU but one; and no capability beyond
+ * SANDBOX_CAPABILITIES.
+ * @param {{ memoryBytes: number, cpus: number }} host
+ */
+export function sandboxLimits({ memoryBytes, cpus }) {
+  const memory = Math.max(MIN_MEMORY_BYTES, memoryBytes - HOST_RESERVE_BYTES);
+  const mib = `${Math.floor(memory / 1024 ** 2)}m`;
+  return [
+    "--memory",
+    mib,
+    "--memory-swap",
+    mib,
+    "--pids-limit",
+    String(SANDBOX_PIDS),
+    "--cpus",
+    String(Math.max(1, cpus - 1)),
+    "--cap-drop",
+    "ALL",
+    ...SANDBOX_CAPABILITIES.flatMap((c) => ["--cap-add", c]),
+  ];
+}
 
 /** The label every sandbox resource carries, so a stray one can be found. */
 export const LABEL = "agent-kit.deep-scan";
@@ -532,6 +583,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         network,
         "--security-opt",
         "no-new-privileges",
+        ...sandboxLimits({ memoryBytes: totalmem(), cpus: availableParallelism() }),
         "--workdir",
         "/workspace",
         "--entrypoint",
