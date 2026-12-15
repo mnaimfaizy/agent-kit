@@ -1,26 +1,7 @@
 #!/usr/bin/env node
-// Prints what an Upstream Brief run would remember (DESIGN.md §11 and §12),
-// so a human can see the carry-forward before any research hop spends a token.
-//
-//   node "<skill>/resolve-ledger.mjs" [--repo <dir>]
-//
-// For every Ecosystem the adapter declares, it resolves the new Baseline the
-// same way `resolve-baseline.mjs` does, finds that Ecosystem's ledger — the
-// latest committed structured report in the brief directory that carries it —
-// and reports which checked-and-clear claims survive into this run, which go
-// back on the research list and why, and which declined Upstream
-// Opportunities are still suppressed at the new Baseline.
-//
-// WHICH TREE THE INSTRUCTION TEXT IS READ FROM
-//   The working tree, which is the tree a run about to be made is about. A
-//   frozen report is a different question — its citations are compared to the
-//   commit it records, and `check-reports.mjs` is what does that.
-//
-// NOT A GATE. It asserts nothing about the ledger and exits 0, like
-// `resolve-baseline.mjs`: a declined entry pointing at a deleted file is a
-// failure, and the command that fails on it is `check-reports.mjs`. This one
-// reports the same condition so a developer meets it before CI does. It exits
-// 1 only when the adapter itself cannot be read.
+// Preflight reads instruction text from the working tree: the run about to
+// be made is about that tree. A frozen report's citations are compared to
+// the commit it records, and `check-reports.mjs` is what does that.
 import { isEntryPoint } from "./entry-point.mjs";
 import { DEFAULT_BRIEF_DIR, readAdapter } from "./adapter.mjs";
 import {

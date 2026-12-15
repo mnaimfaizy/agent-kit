@@ -1,88 +1,6 @@
-/**
- * The structured Upstream Brief report contract (DESIGN.md §3 and item 10).
- *
- * A research worker writes a report matching `INPUT SHAPE` below. This module
- * turns it into a **normalized report**: the same envelope, with every entry
- * the contract could not accept moved into an `unverified` list carrying a
- * named reason, plus the counts a reader needs. That asymmetry is the whole
- * decision — a code review computes a verdict that one bad finding corrupts,
- * so it rejects the report whole; a brief has no verdict, and losing an
- * Ecosystem's good findings to one bad citation costs more than listing the
- * bad one (DESIGN.md §3).
- *
- * `unverified` and `counts` are computed, never written. A report arriving
- * with either is rejected, for the same reason the code-review contract
- * rejects a hand-written verdict: a derived field the author can forge is not
- * derived.
- *
- * WHY THIS FILE IS IN THE SKILL, AND NOT IN A HOST'S SCRIPT TREE
- *   The skill is portable (DESIGN.md, Boundary). A validator living in one
- *   host's script tree would make a brief checkable only in that host.
- *   So this module imports **nothing at all** — not a dependency, not even a
- *   Node built-in — and `validate-report.mjs` beside it is the only part that
- *   touches a filesystem or a git binary. `report.test.mjs`
- *   asserts that import-freedom, because "dependency-free" is the kind of
- *   claim that rots the first time somebody reaches for a helper.
- *
- * WHY LOCAL EVIDENCE IS CHECKED AT ALL
- *   The first three briefs cited `file:line` with no commit,
- *   inside a document frozen at its date, and carried two Correction blocks
- *   for three wrong claims. A quotation nothing compares to anything is a
- *   claim, not evidence (DESIGN.md, Principles). Every local citation here carries the
- *   file, the line, and the literal text at that line, and every one of them
- *   is read back out of the tree at the commit the report records — which is
- *   also what lets a frozen brief stay valid after the tree moves on.
- *
- *   The four failure reasons are the vocabulary a code-review pipeline uses
- *   for a quoted line that does not hold, and a host may already run one. If
- *   it does, this copy shares the **rule, not the code**: an import would tie
- *   the skill to that host and end its portability. The duplication is the
- *   price, written down so the next person does not "fix" it with an import.
- *
- * INPUT SHAPE
- *   report              schemaVersion, date, commit, ecosystems[], scanned[],
- *                       failedHops[], delta?
- *   ecosystem           lead, members[], baseline, horizon?, driftNotes[],
- *                       findings[], checkedAndClear[], opportunities[],
- *                       incidental[]
- *   upstreamFinding     type, urgency, claim, evidence, source{url, quote,
- *                       pageVersion}, local[{file,line,text}], executed?{command,
- *                       exitCode}, disposition
- *   checkedAndClear     claim, source{url, quote, pageVersion},
- *                       local[{file,line,text}], holdsFor
- *   upstreamOpportunity technique, source{url, pageVersion}, benefitQuote,
- *                       minVersion?, local[{file,line,text}]
- *   incidentalObservation summary, local[{file,line,text}], owner
- *
- *   An Opportunity spells its verbatim quote `benefitQuote` rather than
- *   `source.quote` because DESIGN.md §8 makes that quote the benefit
- *   itself — "its benefit is the upstream's quoted statement, never an
- *   estimate". It is checked exactly like any other source quote.
- *
- * WHAT THIS MODULE DOES NOT DO
- *   The ledger carry-forward (DESIGN.md §11 — a checked-and-clear claim
- *   whose recorded range still covers a new Baseline is carried forward
- *   without new research) lives in `ledger.mjs`: it reads the *previous*
- *   committed report against a *new* Baseline, and this module validates
- *   exactly one report in isolation. The `delta` this contract validates is
- *   the ledger's output, not its own work.
- *
- *   Everything else DESIGN.md states about one report's own entries is
- *   enforced here, in `validateEntry` and the per-Ecosystem pass in
- *   `normalizeUpstreamReport`: `absent` Evidence alone cannot support a
- *   `mismatch` (item 3), a `broken-now` claim without `executed` Evidence is
- *   downgraded rather than trusted at face value (item 5), an Ecosystem
- *   carries at most three Opportunities (item 8), an Opportunity whose
- *   `minVersion` sits above the Baseline is valid only when a Horizon covers
- *   it (item 8), and an Incidental Observation — never an Upstream Finding,
- *   never counted as one — cannot carry a plan disposition (item 7).
- */
-
-// ── Vocabularies ────────────────────────────────────────────────────────────
-// Every one of these is closed. A value outside its list moves the entry that
-// carried it to Unverified rather than being passed through as prose, because
-// the renderer groups on them and a stray value would render as a heading
-// nobody declared.
+// A value outside a closed vocabulary moves its entry to Unverified rather
+// than passing through as prose: the renderer groups on these lists, and a
+// stray value would render as a heading nobody declared.
 
 export const UPSTREAM_REPORT_SCHEMA_VERSION = 1;
 
@@ -224,8 +142,6 @@ export class UpstreamReportRejected extends Error {
   }
 }
 
-// ── Small predicates ────────────────────────────────────────────────────────
-
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isTextArray = (v) => Array.isArray(v) && v.every(isText);
@@ -302,8 +218,6 @@ const citableLines = (content) => {
   return lines;
 };
 
-// ── Local evidence ──────────────────────────────────────────────────────────
-
 /**
  * Compare one local citation against the tree at the report's recorded commit.
  *
@@ -338,8 +252,6 @@ export function verifyLocalEvidence(citation, readSource) {
 
 /** How much of a mismatching line is quoted back in the failure message. */
 export const MAX_QUOTED_SOURCE = 200;
-
-// ── Entry validation ────────────────────────────────────────────────────────
 
 /**
  * One rejection. `where` is the JSON path into the input, so a reader can find
@@ -605,8 +517,6 @@ function entryLabel(kind, raw) {
   return isText(candidate) ? String(candidate).trim() : "(no claim recorded)";
 }
 
-// ── Envelope ────────────────────────────────────────────────────────────────
-
 /**
  * Envelope problems reject the whole report. The line between these and an
  * entry demotion is "could a reader still get value out of what is left": a
@@ -689,8 +599,6 @@ function envelopeProblems(raw) {
 
   return problems;
 }
-
-// ── The two entry points ────────────────────────────────────────────────────
 
 /**
  * Validate a report as a worker wrote it and return the normalized report.
