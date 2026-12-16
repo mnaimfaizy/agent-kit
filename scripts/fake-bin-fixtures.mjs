@@ -6,11 +6,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { after } from "node:test";
 
 /** The absolute path of `name` on `path` (the current PATH by default), or null. */
 export function which(name, path = process.env.PATH ?? "") {
@@ -43,6 +45,12 @@ if (rule.stderr) process.stderr.write(rule.stderr);
 process.exit(rule.status ?? 0);
 `;
 
+// Removed once the suite's file finishes, so a run leaves nothing under the temp directory.
+const roots = [];
+after(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
 /**
  * A scratch directory with a `bin` that holds fakes and links to real tools.
  * `bin.fake(name, rules, { passthrough })`: rules are `{ args, stdout, stderr, status }`,
@@ -52,6 +60,7 @@ process.exit(rule.status ?? 0);
  */
 export function fakeBinDir(prefix = "fake-bin-") {
   const root = mkdtempSync(join(tmpdir(), prefix));
+  roots.push(root);
   const dir = join(root, "bin");
   mkdirSync(dir);
   const log = join(root, "calls.jsonl");
