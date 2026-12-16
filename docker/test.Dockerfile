@@ -45,8 +45,8 @@ RUN python3 -m venv /opt/uv \
     && /opt/uv/bin/pip install --no-cache-dir "uv==${UV_VERSION}" \
     && ln -s /opt/uv/bin/uv /opt/uv/bin/uvx /usr/local/bin/
 
-# The browser and its system libraries, which the Manual QA suites require
-# (ADR 0008). npm ci later installs the same Playwright, which finds it here.
+# The browser and its system libraries, which the Manual QA suites require.
+# npm ci later installs the same Playwright, which finds it here.
 RUN test -n "${PLAYWRIGHT_VERSION}" \
     && npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
