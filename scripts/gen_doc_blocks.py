@@ -353,7 +353,10 @@ RECIPE_FIELD_ROWS = {
         "yes (`[]` for none)",
         "Commands run before the agent enters, without the agent or the model credential.",
     ),
-    "registries": ("yes (`[]` for none)", "Hosts the setup phase may reach. The network is cut after setup."),
+    "registries": (
+        "yes (`[]` for none)",
+        "Hosts the setup phase may reach, download hosts only (see step 4 of the run). The network is cut after setup.",
+    ),
     "start": (
         "with `ready`; optional when every entry point is a command",
         "Commands that start the services as processes inside the one sandbox.",

@@ -119,7 +119,7 @@ on:
         type: string
         default: ""
       setup_registries:
-        description: "Host names, one per line, that setup_commands may reach on the Launcher's path, such as `registry.npmjs.org`. Empty means setup has no network."
+        description: "Host names, one per line, that setup_commands may reach on the Launcher's path, such as `registry.npmjs.org`. Empty means setup has no network. The proxy sees only the host, not what is sent: a listed host that also takes uploads, as `registry.npmjs.org` takes `npm publish`, lets setup's code send the copy of your code to it under an account of its own. List download hosts only, never an upload host such as `upload.pypi.org`."
         required: false
         type: string
         default: ""
