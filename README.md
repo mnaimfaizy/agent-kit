@@ -148,6 +148,7 @@ For procedure skills such as `implement`, `tdd`, and `wayfinder`, adopt **[Matt 
 | [Harnesses and Support Levels](docs/harnesses.md)          | Which harness runs a Stage, its Support Level, Proving runs, effort, `harnesses.json`    |
 | [Plan → implement → review](docs/plan-implement-review.md) | Labels, Verified plan, implementer and reviewer contracts                                |
 | [Review response](docs/review-response.md)                 | `address-pr-review` run by you or in CI; manual and auto mode, refusals, resolution rule |
+| [CI recovery design](docs/design/ci-recovery.md)           | Proposed monitoring, repair approvals and Factory rollout                                |
 | [Resolve merge conflicts](docs/resolve-merge-conflicts.md) | `resolve-merge-conflicts`: merge the base into a branch, or ask when it can't choose     |
 | [Resolve conflicts on a PR](docs/resolve-conflicts.md)     | `agent:resolve-conflicts`: a pull request's conflicts resolved in CI, or a question      |
 | [Weekly comment audit](docs/comment-audit.md)              | Issues for the comments your rules flag, one per folder, with no agent                   |
