@@ -633,6 +633,52 @@ _Avoid_: pricing table, rate card
 One step on a Consumer's supervised path from an installed Factory to one that auto-merges a Risk tier, each step entered by a person only once the measured bar of the step before it is met.
 _Avoid_: stage (a Stage is one agent run), level, autonomy level
 
+### CI recovery
+
+These terms describe the [proposed CI recovery design](docs/design/ci-recovery.md). The current Factory still counts red build CI as one failed **Attempt** under the [existing build rules](docs/factory/build.md#the-note-red-ci-leaves).
+
+**CI monitoring**:
+Tracking which checks have failed and when they pass again so that people can follow a failure through to recovery.
+
+**CI recovery**:
+Investigating a failed source check, build or test and, where authorised, proposing or applying a correction. It covers verification before a pull request opens, checks on a pull request and checks on the default branch.
+
+**CI incident**:
+An unresolved failure on a monitored long-lived branch. It can span several commits and workflow runs. Independent failures on the same branch are separate incidents.
+
+**CI incident severity**:
+The urgency of a **CI incident**, judged by its impact on delivery and validation. It is independent of the risk of changing code to resolve it.
+
+**CI incident acknowledgement**:
+A maintainer's acceptance of responsibility for investigating a **CI incident**. It leaves the failure open and grants no permission to publish a correction.
+
+**Corrective pull request**:
+A new pull request that proposes a fix for a **CI incident** on the affected branch.
+
+**Failure category**:
+The kind of problem a failed check reveals. A run can reveal several problems, each with its own **Failure origin**.
+
+**Failure origin**:
+The relationship between a failure and the change under review. The change may have introduced the failure, inherited it from its base or encountered an external problem. The origin remains unknown when the evidence is inconclusive.
+
+**Failure signature**:
+The distinguishing features of a failure used to recognise it across runs. A match alone does not establish a common cause.
+
+**CI watch**:
+An authorised, time-limited request to respond to CI failures across successive commits on one pull request. A passing run leaves the watch available for later pushes until it ends.
+
+**CI repair round**:
+One effort to correct related failures on a single commit. Retrying a job on the unchanged commit is a separate recovery action.
+
+**Inherited CI hold**:
+A temporary wait for a **CI incident** confirmed to affect a Factory task through its base branch. The task keeps its work and the inherited failure costs no **Attempt**.
+
+**CI repair proposal**:
+A specific correction offered for review, together with the failure it addresses and the outcome of any verification.
+
+**CI repair approval**:
+A person's permission to publish one proposed correction on a particular pull request at a particular commit, within the agreed scope. A request to investigate a failure grants no such permission by itself.
+
 ### Review response
 
 The `address-pr-review` Portable skill, which answers the code review on a pull request. Its [`DESIGN.md`](skills/address-pr-review/DESIGN.md#glossary) carries the same definitions, so the skill keeps them when it is installed alone. **Handoff** names the Auto mode that the Review response First-class flow adds; the skill alone has none.
