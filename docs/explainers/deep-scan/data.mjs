@@ -93,7 +93,7 @@ export const DATA = {
       id: "proxy",
       label: "Model proxy",
       role: "your machine",
-      refs: [SR + ":155-204", MP + ":1-7"],
+      refs: [SR + ":155-205", MP + ":1-7"],
     },
     {
       id: "model",
@@ -359,7 +359,7 @@ export const DATA = {
             { zone: "sandbox", key: "network", value: "model route only" },
             { zone: "proxy", key: "key", value: "per-run caller key" },
           ],
-          refs: [SR + ":155-204", LC + ":337-352"],
+          refs: [SR + ":155-205", LC + ":337-352"],
           detail: {
             note: "The host checks again that nothing but the model route is open; if more is, the run fails.",
           },
@@ -479,7 +479,7 @@ export const DATA = {
           msg: "model call",
           caption: "Each model call goes out through the proxy, which counts tokens.",
           delta: [{ zone: "proxy", key: "tokens", value: `counting, under ${n(L.tokens)}` }],
-          refs: [SR + ":185-193", LI + ":1-5"],
+          refs: [SR + ":185-194", LI + ":1-5"],
           detail: {
             shape: "see the Model call record: Model proxy › caller key",
           },
@@ -492,7 +492,7 @@ export const DATA = {
           msg: "forwarded call",
           caption: "Forwarded only with the run's caller key; the real key swapped in.",
           delta: [],
-          refs: [SR + ":155-159", MP + ":26-34"],
+          refs: [SR + ":155-159", MP + ":27-37"],
         },
       ],
     },
@@ -685,7 +685,7 @@ export const DATA = {
             { zone: "sandbox", key: "status", value: "removed" },
             { zone: "launcher", key: "phase", value: "teardown done" },
           ],
-          refs: [LC + ":12-13", SR + ":206-232"],
+          refs: [LC + ":12-13", SR + ":207-233"],
         },
         {
           id: "out-5",
@@ -875,7 +875,7 @@ export const DATA = {
       title: "Model call",
       shape:
         "what the proxy checks:\n  the request carries the run's caller key, the only caller key it accepts\n  the real credential is swapped in here, on the host, never in the sandbox\nper-provider routes: see docs/security-audit.md (Credentials)",
-      refs: [SR + ":155-159", MP + ":26-34"],
+      refs: [SR + ":155-159", MP + ":27-37"],
       link: {
         href: "../security-audit.md#credentials",
         text: "docs/security-audit.md (Credentials)",
@@ -884,13 +884,13 @@ export const DATA = {
     "proxy:tokens": {
       title: "Token cap",
       shape: `the proxy counts the model API's returned usage\npast ${n(L.tokens)} tokens it refuses, and the run stops: Stopped: tokens`,
-      refs: [LI + ":1-5", SR + ":185-193"],
+      refs: [LI + ":1-5", SR + ":185-194"],
     },
     "proxy:refused": {
       title: "Refused requests",
       shape:
         "requests the proxy does not forward are counted in its summary\na public log gets none of it",
-      refs: [SR + ":155-204", LC + ":432-438"],
+      refs: [SR + ":155-205", LC + ":432-438"],
     },
     "response:board": {
       title: "Security Response Run board",
@@ -920,13 +920,13 @@ export const DATA = {
       title: "Sandbox status",
       shape:
         "started with no mount, no host environment, no Docker socket\ntorn down on every exit path, an interrupt included",
-      refs: [LC + ":243-246", LC + ":12-13", SR + ":206-232"],
+      refs: [LC + ":243-246", LC + ":12-13", SR + ":207-233"],
     },
     "sandbox:network": {
       title: "Sandbox network",
       shape:
         "⇡ setup egress: registries only   setup steps only\n✕ cut                             checked from the host\n⇄ model route only                the proxy on your machine\n■ closed                          before the report comes out",
-      refs: [LC + ":295-297", SR + ":145-152", SR + ":155-204", LC + ":430-431"],
+      refs: [LC + ":295-297", SR + ":145-152", SR + ":155-205", LC + ":430-431"],
     },
     "sandbox:workspace": {
       title: "Workspace",

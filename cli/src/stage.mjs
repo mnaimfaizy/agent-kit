@@ -893,6 +893,7 @@ async function launch({
           driver,
           clocks,
           harness,
+          model,
           credential,
           credentialKind: kind,
           maxTokens: limits.tokens,

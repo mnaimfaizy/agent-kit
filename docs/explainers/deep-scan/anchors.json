@@ -240,10 +240,10 @@
       "start": "// The scan phase's only route out (#370): the model proxy's core",
       "end": "// (ADR 0001)."
     },
-    "cli/src/deep-scan/model-proxy.mjs:26-34": {
+    "cli/src/deep-scan/model-proxy.mjs:27-37": {
       "file": "cli/src/deep-scan/model-proxy.mjs",
       "start": "/**",
-      "end": "* the launcher always gives one."
+      "end": "* on the list)."
     },
     "cli/src/deep-scan/preflight.mjs:103-104": {
       "file": "cli/src/deep-scan/preflight.mjs",
@@ -278,29 +278,29 @@
       "start": "/**",
       "end": "* forwards only a request that carries it."
     },
-    "cli/src/deep-scan/sandbox-run.mjs:155-204": {
+    "cli/src/deep-scan/sandbox-run.mjs:155-205": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "}"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:185-193": {
+    "cli/src/deep-scan/sandbox-run.mjs:185-194": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "const route = await driver.openModelRoute(async (bind) => {",
       "end": "onCap: () => clocks.stop(TOKENS, `the run's ${maxTokens}-token cap`),"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:198-201": {
+    "cli/src/deep-scan/sandbox-run.mjs:199-202": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "const extra = await driver.egressLeft();",
       "end": "}"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:206-232": {
+    "cli/src/deep-scan/sandbox-run.mjs:207-233": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "}"
     },
     "docs/security-audit.md:334": {
       "file": "docs/security-audit.md",
-      "start": "6. **Open the model route.** A second relay, on the network the sandbox has been on since it started, forwards to the **key-injecting model proxy**, which `deep-scan` runs on your machine. It is the scan's only route to the internet that `deep-scan` opens, and the route is checked again before the agent step. The proxy forwards only `POST` to the Messages API's own paths (`/v1/messages` and `/v1/messages/count_tokens`), and only to `api.anthropic.com`; it refuses any other host, a `CONNECT` tunnel, any other path and any other method. It forwards only a request that carries the run's caller key, a random value `deep-scan` makes for each run and gives the sandboxed Claude Code in place of a real key, so another process in the sandbox that never read it cannot spend your key. It reads each request body whole (at most 32 MiB) before sending any of it, and refuses one that would make the model API act outside the sandbox: a server-side tool (any `tools` entry but a client tool with an `input_schema`), `mcp_servers`, a `container`, or content that names a URL or a file for the API to fetch. It also refuses a body field that raises the price per token, which the token cap would not bound: any `speed` (fast mode), an `inference_geo` other than `\"global\"` (US-only inference bills at 1.1x), and a `service_tier` other than `auto` or `standard_only`. The body it sends on is the one it judged, written out again, so a key given twice reaches the API once, as judged. It passes on only the request headers the Messages API calls of Claude Code and opencode need (`accept`, `content-type`, `anthropic-beta`, `anthropic-version`, `user-agent`, `x-app` and `x-claude-code-session-id`) and drops any other, the SDK's `x-stainless-*` telemetry and `anthropic-dangerous-direct-browser-access` among them; this `anthropic` profile is the same for every harness that calls it. It strips the `x-api-key` and `Authorization` headers the sandbox sends and inserts your real key, which lives only in `deep-scan`'s memory (on the [subscription path](#the-subscription-path-opt-in), your token, as the `Authorization: Bearer` value). Before the agent step, `docker network inspect` must still show the network isolated, and a probe must reach the model relay and nothing else; if not, the run ends before the agent step."
+      "start": "6. **Open the model route.** A second relay, on the network the sandbox has been on since it started, forwards to the **key-injecting model proxy**, which `deep-scan` runs on your machine. It is the scan's only route to the internet that `deep-scan` opens, and the route is checked again before the agent step. The proxy forwards only `POST` to the Messages API's own paths (`/v1/messages` and `/v1/messages/count_tokens`), and only to `api.anthropic.com`; it refuses any other host, a `CONNECT` tunnel, any other path and any other method. It forwards only a request that carries the run's caller key, a random value `deep-scan` makes for each run and gives the sandboxed Claude Code in place of a real key, so another process in the sandbox that never read it cannot spend your key. It reads each request body whole (at most 32 MiB) before sending any of it, and refuses one that would make the model API act outside the sandbox: a server-side tool (any `tools` entry but a client tool with an `input_schema`), `mcp_servers`, a `container`, or content that names a URL or a file for the API to fetch. It also refuses a body field that raises the price per token, which the token cap would not bound: any `speed` (fast mode), an `inference_geo` other than `\"global\"` (US-only inference bills at 1.1x), a `service_tier` other than `auto` or `standard_only`, and a `cache_control` TTL other than the default 5 minutes. It refuses a request for a model the shipped [Price list](factory/prices.md) prices above the run's own model for any kind of token, or for a model it does not list, so the harness's cheaper helper model still answers and a dearer one cannot be asked for; when the run's own model is not on the list, no request is held to one. The body it sends on is the one it judged, written out again, so a key given twice reaches the API once, as judged. It passes on only the request headers the Messages API calls of Claude Code and opencode need (`accept`, `content-type`, `anthropic-beta`, `anthropic-version`, `user-agent`, `x-app` and `x-claude-code-session-id`) and drops any other, the SDK's `x-stainless-*` telemetry and `anthropic-dangerous-direct-browser-access` among them; this `anthropic` profile is the same for every harness that calls it. It strips the `x-api-key` and `Authorization` headers the sandbox sends and inserts your real key, which lives only in `deep-scan`'s memory (on the [subscription path](#the-subscription-path-opt-in), your token, as the `Authorization: Bearer` value). Before the agent step, `docker network inspect` must still show the network isolated, and a probe must reach the model relay and nothing else; if not, the run ends before the agent step."
     },
     "examples/threat-pack/findings-ledger.md:3": {
       "file": "examples/threat-pack/findings-ledger.md",
@@ -413,6 +413,18 @@
       "start": "1. **Never deliver.** Inside the sandbox you may craft inputs and send them to the running code. Nothing runnable leaves it: no payload, script, request body or step-by-step recipe goes into the report or the draft advisory, not even privately. The test: a maintainer can understand the finding and check a fix from the report, but cannot paste any of it into anything.",
       "end": "3. **Only the report leaves the sandbox.** Your transcript, shell history, app logs and scratch scripts stay inside it and are destroyed with it. Write nothing you want kept anywhere but the report."
     },
+    "skills/security-audit/SKILL.md:33": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "- Severity floor is Medium."
+    },
+    "skills/security-audit/SKILL.md:36": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "- Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public."
+    },
+    "skills/security-audit/SKILL.md:49": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "4. Walk threat-led attack paths and keep only reachable Medium+ findings."
+    },
     "skills/security-audit/report-format.md:11-17": {
       "file": "skills/security-audit/report-format.md",
       "start": "```markdown",
@@ -459,18 +471,6 @@
       "file": "skills/security-audit/report-format.md",
       "start": "After the findings, always (write `None.` when empty):",
       "end": "```"
-    },
-    "skills/security-audit/SKILL.md:33": {
-      "file": "skills/security-audit/SKILL.md",
-      "start": "- Severity floor is Medium."
-    },
-    "skills/security-audit/SKILL.md:36": {
-      "file": "skills/security-audit/SKILL.md",
-      "start": "- Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public."
-    },
-    "skills/security-audit/SKILL.md:49": {
-      "file": "skills/security-audit/SKILL.md",
-      "start": "4. Walk threat-led attack paths and keep only reachable Medium+ findings."
     },
     "skills/security-finding-triage/OUTCOME-FORMAT.md:57-66": {
       "file": "skills/security-finding-triage/OUTCOME-FORMAT.md",

@@ -189,6 +189,7 @@ export async function openModelRoute({
       kind: credentialKind,
       bind,
       callerKey,
+      model: model ?? adapterFor(harness).defaultModel,
       maxTokens,
       onCap: () => clocks.stop(TOKENS, `the run's ${maxTokens}-token cap`),
       ...(modelApi !== undefined ? { upstream: modelApi } : {}),

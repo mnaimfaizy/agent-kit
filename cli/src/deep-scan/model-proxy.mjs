@@ -7,6 +7,7 @@
 // (ADR 0001).
 
 import { startProxy } from "../model-proxy/core.mjs";
+import { modelCeiling } from "../model-proxy/model-ceiling.mjs";
 import { anthropic } from "../model-proxy/profiles/anthropic.mjs";
 import { geminiApi } from "../model-proxy/profiles/gemini-api.mjs";
 import { openai } from "../model-proxy/profiles/openai.mjs";
@@ -26,12 +27,14 @@ export {
 /**
  * Start the Deep scan's model proxy on `bind`. See startProxy in the core for
  * every option and for what it returns.
- * @param {{ profile?: string, credential: string, kind?: "api-key" | "subscription", bind: string, upstream?: string, maxTokens?: number, onCap?: () => void, callerKey?: string }} opts
+ * @param {{ profile?: string, credential: string, kind?: "api-key" | "subscription", bind: string, upstream?: string, maxTokens?: number, onCap?: () => void, callerKey?: string, model?: string }} opts
  *   `profile` names one of PROFILES (default `anthropic`). `kind` is the
  *   credential's (default an API key). `upstream` is the model API; only
  *   tests pass another. `callerKey`, when given, is the only value accepted
  *   as the caller's key, in the profile's key headers or as a bearer value;
- *   the launcher always gives one.
+ *   the launcher always gives one. `model` is the run's: a request for a
+ *   model the Price list prices above it is refused (none, when it is not
+ *   on the list).
  */
 export async function startModelProxy({
   profile = "anthropic",
@@ -42,6 +45,7 @@ export async function startModelProxy({
   maxTokens,
   onCap,
   callerKey,
+  model,
 }) {
   if (!Object.hasOwn(PROFILES, profile)) {
     throw new Error(`the model proxy has no provider profile ${JSON.stringify(profile)}`);
@@ -54,6 +58,7 @@ export async function startModelProxy({
     maxTokens,
     onCap,
     callerKey,
+    allowModel: modelCeiling(model) ?? undefined,
     name: "deep-scan model proxy",
   });
 }

@@ -111,6 +111,9 @@ const ACTING_BLOCK = new Set(["container_upload", "mcp_tool_use", "server_tool_u
 /** The `inference_geo` values billed at the ordinary price: `"us"` bills at 1.1x. */
 const INFERENCE_GEOS = Object.freeze(["global"]);
 
+/** The prompt cache lifetime written at the ordinary cache-write price: the 1-hour one costs more. */
+const CACHE_TTLS = Object.freeze(["5m"]);
+
 /** The service tiers that bill a token at its ordinary price, as the `openai` profile's check. */
 const SERVICE_TIERS = Object.freeze(["auto", "standard_only"]);
 
@@ -121,7 +124,8 @@ const SERVICE_TIERS = Object.freeze(["auto", "standard_only"]);
  * `"global"` and no `service_tier` but `auto` or `standard_only`; every `tools` entry a
  * client tool (no `type`, or `custom`, and an `input_schema` object), so no
  * server-side tool; and nothing in `messages` or `system` that names a URL
- * or a file for the API to fetch, or an upload or server-side call.
+ * or a file for the API to fetch, or an upload or server-side call; and no
+ * `cache_control` TTL but the default 5 minutes, anywhere in the body.
  * @param {unknown} body
  * @returns {string | null}  a short, fixed reason, never the sandbox's text
  */
@@ -157,7 +161,24 @@ export function requestRefusal(body) {
     const why = contentRefusal(body[key], 0);
     if (why) return why;
   }
+  // After the content walk, which refuses content nested past MAX_DEPTH.
+  if (premiumCache(body, 0)) return "a premium cache TTL";
   return null;
+}
+
+/**
+ * Whether any `cache_control` in the body asks for a TTL other than the
+ * default: it may sit at the top level, on a tool, or on any content block.
+ * @param {unknown} value @param {number} depth @returns {boolean}
+ */
+function premiumCache(value, depth) {
+  if (value === null || typeof value !== "object") return false;
+  if (depth > MAX_DEPTH) return true;
+  if (!Array.isArray(value) && Object.hasOwn(value, "cache_control")) {
+    const ttl = value.cache_control?.ttl;
+    if (ttl !== undefined && !CACHE_TTLS.includes(ttl)) return true;
+  }
+  return Object.values(value).some((child) => premiumCache(child, depth + 1));
 }
 
 /** @param {unknown} value @param {number} depth @returns {string | null} */
@@ -237,6 +258,7 @@ export const anthropic = Object.freeze({
   }),
   maxRequestBytes: MAX_REQUEST,
   requestRefusal,
+  requestModel: (body) => body.model,
   // The body sent on is the one judged, written out again, so a key given twice
   // cannot be judged by one reading and acted on by another.
   rewrite: (body) => body,

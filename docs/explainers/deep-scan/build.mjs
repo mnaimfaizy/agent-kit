@@ -298,7 +298,7 @@ const boundaryTable = table(
   [
     [
       `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":249-290"])}`,
-      `Model calls, through the model proxy on your machine. ${refs([SR + ":155-204"])}`,
+      `Model calls, through the model proxy on your machine. ${refs([SR + ":155-205"])}`,
     ],
     [
       `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":249-290"])}`,
@@ -367,7 +367,7 @@ const reference = [
     `${boundaryTable}
           <ul>
             <li>Everything else stays and is destroyed with the sandbox: the transcript, shell history, app logs and scratch scripts. ${refs([DEEP + ":11"])}</li>
-            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. ${refs([SR + ":145-152", SR + ":198-201"])}</li>
+            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. ${refs([SR + ":145-152", SR + ":199-202"])}</li>
             <li>A Reproduction is recorded as an Observation in prose, never as a runnable recipe. ${refs(["GLOSSARY.md (Reproduction)", DEEP + ":10"])}</li>
           </ul>`,
   ),

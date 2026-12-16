@@ -44,7 +44,7 @@ export const DATA = {
       role: "the boundary",
       kind: "sandbox",
       rows: 6,
-      refs: [`${DD}:570-594`, `${S}:912-920`],
+      refs: [`${DD}:570-594`, `${S}:913-921`],
     },
     {
       id: "relay",
@@ -60,7 +60,7 @@ export const DATA = {
       role: "host",
       kind: "host",
       rows: 4,
-      refs: [`${CO}:1-30`, `${SR}:173-204`],
+      refs: [`${CO}:1-30`, `${SR}:173-202`],
     },
     {
       id: "model",
@@ -466,7 +466,7 @@ export const DATA = {
             { edge: "proxy-model", value: "open" },
             { edge: "sandbox-relay", value: "open" },
           ],
-          refs: [`${DD}:439-457`, `${SR}:185-197`],
+          refs: [`${DD}:439-457`, `${SR}:185-196`],
           detail: {
             shape:
               'startModelProxy({ profile, credential, bind, callerKey, maxTokens, onCap })   // on the host\nstartRelay("model", proxy.port)   // on the isolated network and a host bridge',
@@ -481,7 +481,7 @@ export const DATA = {
             { zone: "sandbox", key: "network", value: "model relay only" },
             { zone: "launcher", key: "probe", value: "relay only ✓" },
           ],
-          refs: [`${SR}:198-201`],
+          refs: [`${SR}:199-202`],
           detail: {
             shape:
               "docker network inspect → still isolated\nprobe → the model relay: reachable\n        the removed setup relay, the host gateway: unreachable\nelse: FAILED  more than the model route is open",
@@ -509,7 +509,7 @@ export const DATA = {
           msg: "brief.md + inputs",
           caption: "Copy in the brief and inputs under /agent-kit/in.",
           delta: [{ zone: "sandbox", key: "in", value: "brief + inputs" }],
-          refs: [`${S}:912-920`],
+          refs: [`${S}:913-921`],
           detail: {
             shape:
               "tar → /agent-kit/in/brief.md\n      /agent-kit/in/prompt.md\n      /agent-kit/in/<input>…   (a Stage that takes --input)\ndocker exec -i --user 0:0 … tar -x -f - -C /",
@@ -526,7 +526,7 @@ export const DATA = {
             { zone: "sandbox", key: "env", value: CK },
             { zone: "sandbox", key: "out", value: "agent writes result" },
           ],
-          refs: [`${S}:963-966`, `${DD}:164-176`, `${A25}`],
+          refs: [`${S}:964-967`, `${DD}:164-176`, `${A25}`],
           same: CK,
           detail: {
             shape:
@@ -569,7 +569,7 @@ export const DATA = {
           same: CK,
           caption: "Check caller key, method, path, body filter; swap in the real key.",
           delta: [{ zone: "proxy", key: "tokens", value: "usage counted" }],
-          refs: [`${CO}:1-30`, `${CO}:636`],
+          refs: [`${CO}:1-30`, `${CO}:643`],
           detail: {
             shape:
               "judged on every request, in order:\n  1. a method and path the profile lists, a path that decodes plainly, the allowed query\n  2. carries the run's caller key (compared in constant time)\n  3. a JSON object the profile's filter passes, within its size bound\n  4. at most MAX_IN_FLIGHT (4) in flight, each reserving the tokens it may spend\nthen: drop every header that could carry the placeholder;\n      insert the real credential in the one header the profile writes",
@@ -596,7 +596,7 @@ export const DATA = {
           outcome: "refused",
           caption: "At the token cap, refuse further requests and stop the agent step.",
           delta: [],
-          refs: [`${CO}:11-15`, `${SR}:193`],
+          refs: [`${CO}:11-15`, `${SR}:194`],
           detail: {
             shape:
               "each answer's reported usage is counted\nat the cap: every further request refused;\n  onCap → clocks.stop(TOKENS, \"the run's <n>-token cap\")",
@@ -627,7 +627,7 @@ export const DATA = {
             { edge: "relay-proxy", value: "off" },
             { edge: "proxy-model", value: "off" },
           ],
-          refs: [`${S}:993-994`],
+          refs: [`${S}:994-995`],
           detail: {
             shape:
               "// The Stage is over: no route out is left open while anything comes out.\nawait driver.close();   // closes the model proxy",
@@ -641,7 +641,7 @@ export const DATA = {
           msg: "result file",
           caption: "Copy out the one result file, capped per Stage.",
           delta: [{ zone: "launcher", key: "out", value: "result" }],
-          refs: [`${S}:1064-1068`, `${DD}:466-472`],
+          refs: [`${S}:1065-1069`, `${DD}:466-472`],
           detail: {
             shape:
               "docker exec --user 0:0 … sh -c <copy-out script>\n  in the sandbox: a regular file, not a link, at most the Stage's cap\n  on the host: exactly one regular file, at most the cap",
@@ -655,7 +655,7 @@ export const DATA = {
           msg: "branch.bundle",
           caption: "Writing Stages: copy out a git bundle of the agent's commits.",
           delta: [{ zone: "launcher", key: "out", value: "result + bundle" }],
-          refs: [`${S}:1089-1091`, `${S}:1245-1267`],
+          refs: [`${S}:1090-1092`, `${S}:1246-1268`],
           detail: {
             shape:
               "git bundle of the agent's commits, made in the sandbox,\ncopied out the same way, at most the Stage's bundle cap",
@@ -667,11 +667,11 @@ export const DATA = {
           in: "launcher",
           caption: "Write result and bundle to files; nothing filed, posted or pushed.",
           delta: [{ zone: "launcher", key: "out", value: "files on the host" }],
-          refs: [`${S}:1104-1114`],
+          refs: [`${S}:1105-1115`],
           detail: {
             shape:
               "Stage result: <file>. Nothing was filed or posted.\nGit bundle: <file>. Nothing was pushed.",
-            note: "A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1077-1081).",
+            note: "A stopped writing Stage yields nothing: nothing is taken from it (cli/src/stage.mjs:1078-1082).",
           },
         },
         {
@@ -683,7 +683,7 @@ export const DATA = {
             { zone: "relay", key: "status", value: "removed" },
             { edge: "sandbox-relay", value: "off" },
           ],
-          refs: [`${SR}:136-143`, `${SR}:211-231`],
+          refs: [`${SR}:136-143`, `${SR}:212-232`],
           detail: {
             shape:
               "the sandbox first, then the relays and probes, then the rest, newest first\nevery Docker resource: label agent-kit.deep-scan\nevery sandbox name: agent-kit-deep-…",
@@ -818,7 +818,7 @@ export const DATA = {
       title: "What comes out",
       shape:
         "one result file (capped per Stage)\nwriting Stages: one git bundle\ntranscript and error output: private files, never read\nnothing filed, posted or pushed",
-      refs: [`${S}:1064-1068`, `${S}:1089-1091`, `${S}:1104-1114`],
+      refs: [`${S}:1065-1069`, `${S}:1090-1092`, `${S}:1105-1115`],
     },
     "setup:status": {
       title: "Setup container",
@@ -859,19 +859,19 @@ export const DATA = {
     "sandbox:in": {
       title: "/agent-kit/in",
       shape: "brief.md, prompt.md, and a Stage's --input files",
-      refs: [`${S}:912-920`],
+      refs: [`${S}:913-921`],
     },
     "sandbox:env": {
       title: "The agent's environment",
       shape:
         "per docker exec, from an allowlist:\nthe caller key ‹placeholder›-‹hex›, the proxy URL, what the adapter names\nno GitHub token, no real model key, nothing from the runner",
-      refs: [`${S}:963-966`, `${DD}:164-176`, `${A25}`],
+      refs: [`${S}:964-967`, `${DD}:164-176`, `${A25}`],
     },
     "sandbox:out": {
       title: "/agent-kit/out",
       shape:
         "the Stage's result file (for example /agent-kit/out/implement.json)\ncopied out as data after the proxy closes",
-      refs: [`${S}:1064-1068`],
+      refs: [`${S}:1065-1069`],
     },
     "relay:status": {
       title: "Relay",
@@ -888,7 +888,7 @@ export const DATA = {
       title: "Model proxy",
       shape:
         "a key-injecting reverse proxy in the Launcher, on the host,\noutside the sandbox; closed before anything is copied out",
-      refs: [`${CO}:1-10`, `${S}:993-994`],
+      refs: [`${CO}:1-10`, `${S}:994-995`],
     },
     "proxy:key": {
       title: "The real credential",
@@ -899,13 +899,13 @@ export const DATA = {
       title: "The caller key it expects",
       shape:
         "‹placeholder›-‹hex›, compared in constant time\na process in the sandbox that never read it cannot spend the real key",
-      refs: [`${CO}:20-23`, `${CO}:636`],
+      refs: [`${CO}:20-23`, `${CO}:643`],
     },
     "proxy:tokens": {
       title: "Token count and cap",
       shape:
         "counts each answer's reported usage\nat the cap: refuses every further request and stops the agent step\nat most MAX_IN_FLIGHT (4) requests in flight",
-      refs: [`${CO}:11-15`, `${CO}:39`, `${SR}:193`],
+      refs: [`${CO}:11-15`, `${CO}:39`, `${SR}:194`],
     },
     "model:requests": {
       title: "Model API",
