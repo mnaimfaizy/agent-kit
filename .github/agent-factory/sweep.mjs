@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 // The Plan header check (spec #500, Contracts; ADR 0034): a pure function from
 // what the planner wrote to either a clean header or a list of refusals. It
 // does no IO, so the trusted step and the tests call the same code. The
-// contract suite is scripts/factory-check-plan-header.static.test.mjs over the
+// contract suite is scripts/factory-check-plan-header.test.mjs over the
 // fixtures in scripts/fixtures/factory/plan-header/.
 //
 // The planner writes the header as JSON in one fenced `agent-kit-plan` block
@@ -2531,7 +2531,7 @@ function taskSizeOf({ header, answers = [] }) {
 //
 // A value outside the list is no refusal: the Stage check keeps its generic
 // description and the sweep retries as before. Contract suite:
-// scripts/factory-refusal.static.test.mjs.
+// scripts/factory-refusal.test.mjs.
 
 /** The secret inputs a harness's credential can be named by. */
 const REFUSAL_SECRETS = Object.freeze([
@@ -3530,7 +3530,7 @@ function riskTier({ planner, parsed, allowedPaths, size, labels = [] }) {
 // build Stage's trusted step hands it the latest plan's Allowed paths and every
 // path the build changed, and it says which changed paths fall outside. One
 // outside path is a failed Attempt. Contract suite:
-// scripts/factory-check-allowed-paths.static.test.mjs over
+// scripts/factory-check-allowed-paths.test.mjs over
 // scripts/fixtures/factory/allowed-paths/.
 //
 // An Allowed path is a glob, as the Plan header check and the risk rules read
@@ -3692,7 +3692,7 @@ function refusedBundlePath(path) {
 // The Chief of Staff's Rulings in factory mode (spec #500, ADR 0040): what counts as
 // evidence, the trusted block the engine renders into the pull request body, and the
 // reader the review Stage uses to hold each Ruling against its evidence. Pure: no IO.
-// Contract suite: scripts/factory-outbox-rulings.static.test.mjs over
+// Contract suite: scripts/factory-outbox-rulings.test.mjs over
 // scripts/fixtures/factory/outbox/rulings/.
 //
 // A factory Ruling cites only what GitHub still shows: `path:line@SHA`, a tracker
@@ -4915,7 +4915,7 @@ function widerPathsWords(stage) {
 // agent-implement-reusable.yml when its `factory` input is on. Each is the
 // argument parsing and the tracker around pure code, with the process boundary
 // (`gh`, `git`, files) handed in, so a test drives them over fakes
-// (scripts/factory-build-command.int.test.mjs).
+// (scripts/factory-build-command.test.mjs).
 //
 //   build-plan   --issue <n> --plan-out <file> --paths-out <file>
 //                writes the latest plan comment and its Allowed paths for the
@@ -5411,7 +5411,7 @@ const guardedTouched = (changedPaths) =>
 // `pending` at the start, `success` or `failure` only from a valid header for
 // this head, and `error` with none. It fails while any open Finding above nit
 // remains, whatever `result` says. Fixtures: scripts/fixtures/factory/review/;
-// contract suite: scripts/factory-check-review.static.test.mjs.
+// contract suite: scripts/factory-check-review.test.mjs.
 
 const REVIEW_CONTEXT = STAGE_CHECK_CONTEXTS.review;
 
@@ -5683,7 +5683,7 @@ function runReviewCheck({ gh, env, args, out, err, appendOutput, tracker }) {
 // token`, `needs threat pack`), which names no finding because none was looked
 // for; the sweep pauses the task and counts no Attempt. Fixtures:
 // scripts/fixtures/factory/security/; contract suite:
-// scripts/factory-check-security.static.test.mjs.
+// scripts/factory-check-security.test.mjs.
 //
 // The two notes the publish step leaves on the task's issue are here too, since
 // the sweep reads them: which head a fix replaced, and which head has review
@@ -7314,7 +7314,7 @@ function moverLogins(issue) {
 //   anything else -> a failure note for the Claim, which the Dispatcher counts as
 //                    one failed Attempt, and the plan is run again
 //
-// IO is the `gh` function it is given, so scripts/factory-plan-publish.int.test.mjs
+// IO is the `gh` function it is given, so scripts/factory-plan-publish.test.mjs
 // runs it over a fake. Nothing the agent wrote reaches a log.
 
 /** Where the Consumer's risk rules live, read from the base branch. */
@@ -7548,7 +7548,7 @@ function runPlanPublish({ gh, env, args, readResult, out, err }) {
 // marked stale after a plan revision is no result for the head, so it is an
 // `error` here (the safe side). A test holds the two readers to each other, so the
 // bundle needs no skill. Fixtures: scripts/fixtures/factory/qa/; contract
-// suite: scripts/factory-check-qa.static.test.mjs.
+// suite: scripts/factory-check-qa.test.mjs.
 
 const QA_CONTEXT = STAGE_CHECK_CONTEXTS.qa;
 /** The first line of the one PR comment that carries a QA Report. */
@@ -15333,7 +15333,7 @@ function dailyOverrideOf({ gh, env, slug }) {
 // This is the seam a later headless `qa-plan` or `manual-qa` on a QA Stack
 // replaces: it hands the renderer (report.mjs) and the post (command.mjs) a
 // verdict, and nothing after the verdict changes. Fixtures:
-// scripts/fixtures/factory/qa/decide/; suite: scripts/factory-qa-declare.static.test.mjs.
+// scripts/fixtures/factory/qa/decide/; suite: scripts/factory-qa-declare.test.mjs.
 
 /** The Place a held item is tagged with: a default Place that holds a merge (`DEFAULT_HOLDS`, held to it by a test). */
 const QA_PLACE = "local";
