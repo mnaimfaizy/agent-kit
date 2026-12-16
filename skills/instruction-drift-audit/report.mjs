@@ -1,6 +1,7 @@
-// A value outside a closed vocabulary moves its entry to Unverified rather
-// than passing through as prose. The renderer groups and labels only members
-// of these lists, and a stray value is not a member.
+// A value outside a closed vocabulary moves its entry to Unverified. The
+// renderer groups findings by urgency and disposition from these lists, so a
+// finding with a stray value would drop out of the brief silently. Unverified
+// names it instead.
 
 export const UPSTREAM_REPORT_SCHEMA_VERSION = 1;
 
