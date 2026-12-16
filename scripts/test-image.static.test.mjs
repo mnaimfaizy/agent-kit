@@ -11,7 +11,13 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
-import { COMMANDS, containerScript, DOCKERFILE, imageTag } from "./test-container.mjs";
+import {
+  COMMANDS,
+  containerScript,
+  DOCKERFILE,
+  imageTag,
+  playwrightVersion,
+} from "./test-container.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
@@ -42,9 +48,9 @@ describe("docker/test.Dockerfile", () => {
     assert.match(IMAGE, /UV_PYTHON_DOWNLOADS=never/);
   });
 
-  it("installs the Playwright package.json pins, so npm ci finds its browser", () => {
-    const pinned = JSON.parse(read("package.json")).devDependencies.playwright;
-    assert.equal(arg("PLAYWRIGHT_VERSION"), pinned);
+  it("takes Playwright's version as a build argument, so it holds no copy of the lockfile's", () => {
+    assert.match(IMAGE, /^ARG PLAYWRIGHT_VERSION$/m);
+    assert.match(IMAGE, /test -n "\$\{PLAYWRIGHT_VERSION\}"/);
     assert.match(arg("UV_VERSION") ?? "", /^\d+\.\d+\.\d+$/);
   });
 
@@ -86,9 +92,19 @@ describe("scripts/test-container.mjs", () => {
     }
   });
 
-  it("tags the image by the Dockerfile's hash, so an edit builds a new one", () => {
-    assert.match(imageTag(IMAGE), /^agent-kit-test:[0-9a-f]{16}$/);
-    assert.notEqual(imageTag(IMAGE), imageTag(`${IMAGE}\n`));
+  it("reads Playwright's version from package-lock.json, the version npm ci installs", () => {
+    const lock = read("package-lock.json");
+    assert.equal(
+      playwrightVersion(lock),
+      JSON.parse(lock).packages["node_modules/playwright"].version,
+    );
+    assert.throws(() => playwrightVersion('{"packages":{}}'), /no Playwright version/);
+  });
+
+  it("tags the image by the Dockerfile and Playwright's version, so a change to either builds a new one", () => {
+    assert.match(imageTag(IMAGE, "1.0.0"), /^agent-kit-test:[0-9a-f]{16}$/);
+    assert.notEqual(imageTag(IMAGE, "1.0.0"), imageTag(`${IMAGE}\n`, "1.0.0"));
+    assert.notEqual(imageTag(IMAGE, "1.0.0"), imageTag(IMAGE, "1.0.1"));
   });
 
   it("stops at the first failing command, and runs each one", () => {

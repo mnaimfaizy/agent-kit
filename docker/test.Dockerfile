@@ -1,7 +1,8 @@
 # Every suite runs on this image, locally and in CI's Tests job, so both see
-# the same tools; its pins are in this file alone, and
-# scripts/test-image.static.test.mjs keeps them in step with .nvmrc,
-# .python-version and package.json.
+# the same tools. Its pins are in this file, kept in step with .nvmrc and
+# .python-version by scripts/test-image.static.test.mjs, apart from
+# Playwright's: scripts/test-container.mjs passes package-lock.json's, the one
+# Dependabot moves.
 #
 # Ubuntu 24.04 is ubuntu-latest's release, and its python3 is 3.12, the
 # .python-version line, so uv runs on it and downloads no Python.
@@ -13,7 +14,7 @@ ARG UV_VERSION=0.11.32
 # apt installs from this snapshot of the Ubuntu archive, so a rebuild gets the
 # same bash, git, jq, python3 and Chromium libraries as the image it replaces.
 ARG UBUNTU_SNAPSHOT=20261215T000000Z
-ARG PLAYWRIGHT_VERSION=1.65.2
+ARG PLAYWRIGHT_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
@@ -46,7 +47,8 @@ RUN python3 -m venv /opt/uv \
 
 # The browser and its system libraries, which the Manual QA suites require
 # (ADR 0008). npm ci later installs the same Playwright, which finds it here.
-RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium \
+RUN test -n "${PLAYWRIGHT_VERSION}" \
+    && npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     && chmod -R a+rX /ms-playwright
 

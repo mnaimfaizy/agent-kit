@@ -26,9 +26,22 @@ export const COMMANDS = [
   "uv run python scripts/verify_release_snapshot.py",
 ];
 
-/** The image's tag: the Dockerfile's hash, so an edit builds a new image. */
-export function imageTag(dockerfile) {
-  return `agent-kit-test:${createHash("sha256").update(dockerfile).digest("hex").slice(0, 16)}`;
+/**
+ * The Playwright npm ci installs. The image's browser must be that version's,
+ * and the lockfile is what Dependabot moves.
+ */
+export function playwrightVersion(lockfile) {
+  const version = JSON.parse(lockfile).packages?.["node_modules/playwright"]?.version;
+  if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error("package-lock.json names no Playwright version");
+  }
+  return version;
+}
+
+/** The image's tag: the hash of what builds it, so a change builds a new image. */
+export function imageTag(dockerfile, playwright) {
+  const hash = createHash("sha256").update(dockerfile).update(`\0${playwright}`);
+  return `agent-kit-test:${hash.digest("hex").slice(0, 16)}`;
 }
 
 /**
@@ -78,11 +91,21 @@ function git(args) {
 
 function main() {
   const dockerfile = readFileSync(join(ROOT, DOCKERFILE));
-  const tag = imageTag(dockerfile);
+  const playwright = playwrightVersion(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
+  const tag = imageTag(dockerfile, playwright);
   const present = spawnSync("docker", ["image", "inspect", tag], { stdio: "ignore" }).status === 0;
   if (!present) {
     // The Dockerfile copies nothing from a context, so it is sent on stdin with none.
-    const status = docker(["build", ...flags("TEST_CONTAINER_BUILD_FLAGS"), "-t", tag, "-"], {
+    const build = [
+      "build",
+      ...flags("TEST_CONTAINER_BUILD_FLAGS"),
+      "--build-arg",
+      `PLAYWRIGHT_VERSION=${playwright}`,
+      "-t",
+      tag,
+      "-",
+    ];
+    const status = docker(build, {
       input: dockerfile,
       stdio: ["pipe", "inherit", "inherit"],
     });
