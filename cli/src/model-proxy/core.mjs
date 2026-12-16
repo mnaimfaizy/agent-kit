@@ -39,6 +39,12 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 export const MAX_IN_FLIGHT = 4;
 
 /**
+ * How long one request may take to arrive, headers and body. Node's default
+ * is five minutes, long enough to hold several requests past the token cap.
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+/**
  * How much of an answer the meter reads: a line of a stream (unless the profile
  * names a longer one), or a whole JSON body.
  */
@@ -256,6 +262,15 @@ export async function startProxy(
       .writeHead(status, { "content-type": "application/json", ...headers })
       .end(JSON.stringify(profile.errorBody(errorKind, `${name}: ${message}`)));
 
+  /** Refuse `res` once the counted tokens reach the cap, telling the caller once. */
+  const capReached = (res) => {
+    if (maxTokens === undefined || tokens < maxTokens) return false;
+    pastCap += 1;
+    if (pastCap === 1) onCap();
+    answerError(res, 403, "cap_reached", `this run's token cap (${maxTokens}) is reached`);
+    return true;
+  };
+
   const server = createServer((req, res) => {
     const raw = req.url ?? "";
     if (!raw.startsWith("/")) {
@@ -288,12 +303,7 @@ export async function startProxy(
       answerError(res, 401, "unauthenticated", "this caller does not hold the run's key");
       return;
     }
-    if (maxTokens !== undefined && tokens >= maxTokens) {
-      pastCap += 1;
-      if (pastCap === 1) onCap();
-      answerError(res, 403, "cap_reached", `this run's token cap (${maxTokens}) is reached`);
-      return;
-    }
+    if (capReached(res)) return;
     const encoding = String(req.headers["content-encoding"] ?? "identity")
       .trim()
       .toLowerCase();
@@ -345,6 +355,9 @@ export async function startProxy(
         answerError(res, 400, "invalid_request", `refused ${why}`);
         return;
       }
+      // Checked again once the body is in: a request whose headers came before
+      // the cap was reached is not sent after it.
+      if (capReached(res)) return;
       if (profile.rewrite !== undefined) {
         parsed = profile.rewrite(parsed, { path: decoded, route });
         body = Buffer.from(JSON.stringify(parsed), "utf8");
@@ -475,6 +488,9 @@ export async function startProxy(
       upstreamReq.end(body);
     });
   });
+
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.headersTimeout = REQUEST_TIMEOUT_MS;
 
   // A CONNECT tunnel would reach any host: refused.
   server.on("connect", (req, socket) => {

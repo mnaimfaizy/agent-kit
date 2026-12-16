@@ -1,22 +1,3 @@
-/**
- * Renders a normalized Upstream Brief report as the Markdown brief.
- *
- * One direction only: normalized report in, Markdown out. Nothing here
- * validates, and nothing here decides — `report.mjs` already dropped every
- * entry the contract refused, so a section that renders empty renders
- * `_None._` rather than disappearing. A section that vanishes when it has
- * nothing in it reads as a section nobody ran; `_None._` is DESIGN.md §8's
- * "zero is allowed and says what was considered", applied to every section.
- *
- * Imports nothing, for the reason written at the top of `report.mjs` beyond
- * the vocabularies it must share with the contract.
- *
- * SECTION ORDER IS THE CONTRACT. `BRIEF_SECTIONS` is the order, in one place,
- * and `render.test.mjs` asserts the rendered headings against it in sequence.
- * Early free-Markdown briefs invented a "checked and clear" section the
- * template lacked (DESIGN.md, Lessons), which is what a fixed order is for.
- */
-
 import { ENTRY_LIST_FIELDS, UPSTREAM_URGENCIES, URGENCY_TITLES } from "./report.mjs";
 
 /**
@@ -101,8 +82,6 @@ function byEcosystem(ecosystems, pick) {
 const groupedLines = (groups, renderEntry) =>
   groups.flatMap(({ lead, entries }) => [`### ${lead}`, "", ...entries.flatMap(renderEntry), ""]);
 
-// ── Entry renderers ─────────────────────────────────────────────────────────
-
 const findingLines = (finding, lead) => [
   `- **${finding.type}** — ${finding.claim}`,
   `  - **Ecosystem:** ${code(lead)}`,
@@ -166,8 +145,6 @@ const findingsByUrgency = (report, disposition) =>
       "",
     ];
   });
-
-// ── The brief ───────────────────────────────────────────────────────────────
 
 /**
  * @param {object} report a normalized report from `normalizeUpstreamReport`

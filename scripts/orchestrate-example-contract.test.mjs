@@ -364,37 +364,24 @@ describe("`verification.route`: the hand-written copies of its values and defaul
   });
 });
 
-describe("orchestrate.config.yml: this repository's allowed failures", () => {
+describe("orchestrate.config.yml: this repository's re-gate", () => {
   const own = config.parseConfig(FILE, read(FILE));
 
   it("reads with no problems", () => {
     assert.deepEqual(own.problems, []);
   });
 
-  it("names the ten tests that fail on the default branch under macOS, each with a reason", () => {
-    const allowed = config.effectiveConfig(own.config).regate_allowed_failures;
-    assert.deepEqual(allowed.map((a) => a.test).sort(), [
-      "checks the report in the sandbox with a real sh, then tars that one file",
-      "test_the_check_refuses_a_bad_model_or_limit_and_a_sum_past_the_timeout",
-      "test_the_checked_harness_decides_the_run_whatever_the_runner_has_set",
-      "test_the_launcher_keeps_the_api_key_path_from_the_key",
-      "test_the_launcher_names_antigravity_and_keeps_the_gemini_key_alone",
-      "test_the_launcher_names_codex_and_keeps_its_key_alone",
-      "test_the_launcher_names_gemini_and_keeps_its_key_alone",
-      "test_the_launcher_names_opencode_and_keeps_its_providers_key_alone",
-      "test_the_launcher_passes_the_effort_as_a_flag_only_when_it_is_set",
-      "test_the_launcher_selects_the_subscription_path_from_the_token",
-    ]);
-    for (const { reason } of allowed) assert.match(reason, /\S/);
+  it("allows no failures: the suites run in the test image, where the macOS ones pass", () => {
+    assert.deepEqual(config.effectiveConfig(own.config).regate_allowed_failures, []);
   });
 
   it("lets CI on a pull request's head stand in for the Chief of Staff's re-gate", () => {
     assert.equal(config.effectiveConfig(own.config).verification.route, "delegation-and-ci");
   });
 
-  it("keeps the commands it re-gated with, and adds the pre-commit run the PR template asks for", () => {
+  it("runs the suites in the test image, and the pre-commit run the PR template asks for", () => {
     const { regate } = config.effectiveConfig(own.config);
-    assert.ok(regate.includes("uv run pytest"));
+    assert.ok(regate.includes("npm run test:container"));
     assert.ok(regate.includes("uv run pre-commit run --all-files"));
     // Its local prettier hook needs the node_modules `npm ci` installs.
     assert.ok(

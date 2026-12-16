@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { CONFIG_FILES, readConfig, readLedger } from "../../../skills/comment-audit/config.mjs";
+import {
+  CONFIG_FILES,
+  excluder,
+  readConfig,
+  readLedger,
+} from "../../../skills/comment-audit/config.mjs";
 
 const repo = (files) => (path) => files[path] ?? null;
 const yaml = (...lines) => readConfig(repo({ "comment-audit.config.yml": lines.join("\n") }));
@@ -180,7 +185,14 @@ describe("the ledger file", () => {
   });
 
   it("names a broken ledger", () => {
-    for (const text of ["{", "[]", '{"entries":[{"path":"a.mjs"}]}']) {
+    const broken = [
+      "{",
+      "[]",
+      '{"entries":[{"path":"a.mjs"}]}',
+      '{"entries":[{"fingerprint":"0123456789abcdef"}]}',
+      JSON.stringify({ entries: [entry, { path: "b.mjs" }] }),
+    ];
+    for (const text of broken) {
       const { problems } = readLedger("kept.json", repo({ "kept.json": text }));
       assert.match(problems[0], /^kept\.json: /);
     }
@@ -213,6 +225,161 @@ describe("a value that could silently match nothing", () => {
 
   it("reads past a byte order mark", () => {
     assert.deepEqual(yaml("\uFEFFledger: a.json").problems, []);
+  });
+});
+
+describe("the YAML it reads", () => {
+  const rule = (...lines) => [
+    "custom_rules:",
+    "  - name: x",
+    ...lines.map((line) => `    ${line}`),
+  ];
+
+  it("gives a key with nothing below it no value", () => {
+    const { config, problems } = yaml("exclude:", "rules:", "  divider:", "ledger: kept.json");
+    assert.deepEqual(problems, []);
+    assert.deepEqual(config.exclude, []);
+    assert.equal(config.rules.builtin.divider.severity, "off");
+    assert.equal(config.ledger, "kept.json");
+  });
+
+  it("reads a key after a list at its own indent", () => {
+    const { config, problems } = yaml("exclude:", "- a/**", "ledger: kept.json");
+    assert.deepEqual(problems, []);
+    assert.deepEqual(config.exclude, ["a/**"]);
+    assert.equal(config.ledger, "kept.json");
+  });
+
+  it("reads the block under a key that has only a comment", () => {
+    const { config, problems } = yaml("rules: # the rules", "  divider:", "    severity: warn");
+    assert.deepEqual(problems, []);
+    assert.equal(config.rules.builtin.divider.severity, "warn");
+  });
+
+  it("allows a comment after a closing quote", () => {
+    const { config, problems } = yaml("ledger: 'kept.json'   # where");
+    assert.deepEqual(problems, []);
+    assert.equal(config.ledger, "kept.json");
+  });
+
+  it("keeps a backslash in single quotes", () => {
+    const { config, problems } = yaml(...rule("pattern: '/\\bTODO\\b/'"));
+    assert.deepEqual(problems, []);
+    assert.ok("a TODO here".match(config.rules.custom[0].regex));
+    assert.equal("TODOS".match(config.rules.custom[0].regex), null);
+  });
+
+  it("reads a double-quoted list item of several characters", () => {
+    const { config, problems } = yaml(...rule('pattern: ["two words"]'));
+    assert.deepEqual(problems, []);
+    assert.ok("say two words".match(config.rules.custom[0].regex));
+  });
+
+  it("keeps a dash or a tab inside a value", () => {
+    const { config, problems } = yaml(...rule("pattern: x", "message: use a - b\tor c"));
+    assert.deepEqual(problems, []);
+    assert.equal(config.rules.custom[0].message, "use a - b\tor c");
+  });
+
+  it("reads a file of only comments as an empty config", () => {
+    assert.deepEqual(yaml("# nothing yet").problems, []);
+  });
+
+  const cases = [
+    ["an unterminated quote", ["ledger: 'kept.json"], 1],
+    ["text after a closing quote", ["ledger: 'a' b"], 1],
+    ["a list in brackets left open", ["exclude: [a, b"], 1],
+    ["an unreadable list item", ["exclude: ['a' b]"], 1],
+    ["a backslash in a double-quoted list item", ['exclude: ["a\\b"]'], 1],
+    ["a literal block", ["exclude: []", "ledger: |"], 2],
+    ["a folded block", ["exclude: []", "ledger: >-"], 2],
+    ["a key of two words", ["exclude: []", "my ledger: kept.json"], 2],
+    ["a key with no space before its value", ["exclude: []", "ledger:kept.json"], 2],
+    ["a key indented under a scalar", ["ledger: a", "  exclude: []"], 2],
+    ["a list item indented under another", ["exclude:", "  - a", "    - b"], 3],
+  ];
+  for (const [what, lines, line] of cases) {
+    it(`names ${what} by its line`, () => {
+      assert.match(yaml(...lines).problems.join("\n"), new RegExp(`^line ${line}: `, "m"));
+    });
+  }
+});
+
+describe("a value it checks", () => {
+  const pattern = (value) => yaml("custom_rules:", "  - name: x", `    pattern: ${value}`);
+
+  it("matches the words of a list literally", () => {
+    const { config, problems } = pattern("[C++]");
+    assert.deepEqual(problems, []);
+    assert.ok("in C++ here".match(config.rules.custom[0].regex));
+    assert.equal("in C here".match(config.rules.custom[0].regex), null);
+  });
+
+  it("reads a ledger in a subdirectory", () => {
+    const { config, problems } = yaml("ledger: docs/kept.json");
+    assert.deepEqual(problems, []);
+    assert.equal(config.ledger, "docs/kept.json");
+  });
+
+  const cases = [
+    ["an empty list of words", pattern("[]"), 3],
+    ["a blank word in a list", pattern("[a, ' ']"), 3],
+    ["an empty pattern", pattern("'  '"), 3],
+    ["an empty ledger", yaml("exclude: []", "ledger: ''"), 2],
+    ["a ledger on a drive", yaml("ledger: C:/kept.json"), 1],
+    ["a ledger above the repository, written with backslashes", yaml("ledger: '..\\kept.json'"), 1],
+    ["a ledger that is the parent directory", yaml("ledger: .."), 1],
+    ["a cap on a rule that has none", yaml("rules:", "  divider:", "    max_lines: 3"), 3],
+    ["a negative ticket cap", yaml("max_tickets_per_run: -3"), 1],
+    ["a ticket cap with text after it", yaml("max_tickets_per_run: 3x"), 1],
+  ];
+  for (const [what, { problems }, line] of cases) {
+    it(`names ${what} by its line`, () => {
+      assert.match(problems.join("\n"), new RegExp(`^line ${line}: `, "m"));
+    });
+  }
+});
+
+describe("the exclude globs", () => {
+  const excluded = (glob, path) => excluder({ exclude: [glob] })(path);
+
+  it("keeps * and ? within one directory, and ** across them", () => {
+    assert.ok(excluded("src/*.mjs", "src/a.mjs"));
+    assert.ok(!excluded("src/*.mjs", "src/deep/a.mjs"));
+    assert.ok(excluded("src/**", "src/deep/a.mjs"));
+    assert.ok(excluded("src/?.mjs", "src/a.mjs"));
+    assert.ok(!excluded("src/?.mjs", "src/ab.mjs"));
+    assert.ok(!excluded("src/?.mjs", "src//.mjs"));
+  });
+
+  it("matches every other character literally", () => {
+    assert.ok(excluded("a.min.js", "a.min.js"));
+    assert.ok(!excluded("a.min.js", "a-min.js"));
+  });
+});
+
+describe("the JSON it reads", () => {
+  const json = (text) => readConfig(repo({ "comment-audit.config.json": text }));
+
+  it("reads lists, several keys and numbers", () => {
+    const text = JSON.stringify({
+      exclude: ["a/**", "b/**"],
+      ledger: "kept.json",
+      max_tickets_per_run: 12,
+      rules: { references: { severity: "fail" }, "header-length": { max_lines: 10 } },
+    });
+    const { config, problems } = json(text);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(config.exclude, ["a/**", "b/**"]);
+    assert.equal(config.ledger, "kept.json");
+    assert.equal(config.max_tickets_per_run, 12);
+    assert.equal(config.rules.builtin.references.severity, "fail");
+    assert.equal(config.rules.builtin["header-length"].max_lines, 10);
+  });
+
+  it("names a duplicate key by its line", () => {
+    const { problems } = json('{\n  "ledger": "a",\n  "ledger": "b"\n}');
+    assert.match(problems.join("\n"), /^line 3: /m);
   });
 });
 
