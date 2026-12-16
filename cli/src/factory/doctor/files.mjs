@@ -310,8 +310,6 @@ function checkRiskRules(rulesText) {
       },
     );
   }
-  // A warning, not a failure: the gate holds a trust anchor as `high` whatever
-  // the rules say; a rule only makes its plan `high` too.
   const anchors = TRUST_ANCHOR_PATHS.filter(below);
   if (anchors.length) {
     return make(
