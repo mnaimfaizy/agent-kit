@@ -1454,7 +1454,7 @@ SHADOW_BAR = { decisions: 20, days: 14, revert_days: 7 }</pre>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> The report shows the next bar met. What happens to the config? Choices: The report raises the phase · Nothing, until a person opens a PR to the config, which the gate never auto-merges · The gate switches to on at its next sweep.
-              <div class="detail"><p>Answer: Nothing, until a person opens a PR to the config, which the gate never auto-merges. The report only reads, and the config is a Guarded path.</p><p class="refs">Refs: <code>cli/src/factory/report/command.mjs:1-3</code>, <code>cli/src/factory/gate/guarded.mjs:9-13</code></p></div>
+              <div class="detail"><p>Answer: Nothing, until a person opens a PR to the config, which the gate never auto-merges. The report only reads, and the config is a Guarded path.</p><p class="refs">Refs: <code>cli/src/factory/report/command.mjs:1-3</code>, <code>cli/src/factory/gate/guarded.mjs:11-26</code></p></div>
             </li>
             <li class="log-beat" data-beat="tune-4">
               <a class="log-go" href="#story" data-go-beat="tune-4"><span class="n">8.4</span> <span class="actor" title="factory report (reads only)"><span aria-hidden="true">⬢</span><span class="sr-only">factory report (reads only):</span></span> <span class="route">factory report → Person</span> <code>next bar met</code> <span class="cap">Report says the next bar is met; it changes nothing itself.</span></a>
@@ -1465,14 +1465,14 @@ SHADOW_BAR = { decisions: 20, days: 14, revert_days: 7 }</pre>
                 <p class="refs">Refs: <code>cli/src/factory/report/rollout.mjs:135-153</code>, <code>cli/src/factory/report/command.mjs:1-3</code></p>
               </div>
             </li>
-            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> A person decides whether to promote the Factory to Phase 3. Gate action: “Open the config PR (Phase 3)”. <p class="refs">Refs: <code>cli/src/factory/report/command.mjs:1-3</code>, <code>cli/src/factory/gate/guarded.mjs:9-13</code></p></li>
+            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> A person decides whether to promote the Factory to Phase 3. Gate action: “Open the config PR (Phase 3)”. <p class="refs">Refs: <code>cli/src/factory/report/command.mjs:1-3</code>, <code>cli/src/factory/gate/guarded.mjs:11-26</code></p></li>
             <li class="log-beat" data-beat="tune-5">
               <a class="log-go" href="#story" data-go-beat="tune-5"><span class="n">8.5</span> <span class="actor" title="Person (Human move)"><span aria-hidden="true">●</span><span class="sr-only">Person (Human move):</span></span> <span class="route">Person → Pull request</span> <code>PR: merge.mode on</code> <span class="cap">Person's PR sets merge.mode on: a Guarded path, so a person merges it.</span></a>
               <div class="detail">
                 <pre>.github/factory/config.json
   &quot;merge&quot;: { &quot;mode&quot;: &quot;on&quot;, &quot;auto_tiers&quot;: [&quot;low&quot;] }</pre>
                 <p>The config is a Guarded path: touching it raises the tier to high and is a hold reason, and high is never an auto tier, so the gate never merges it.</p>
-                <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:9-13</code>, <code>cli/src/factory/gate/gate-core.mjs:110</code>, <code>cli/src/factory/gate/gate-core.mjs:228</code>, <code>cli/src/factory/gate/gate-core.mjs:64-68</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:11-26</code>, <code>cli/src/factory/gate/gate-core.mjs:110</code>, <code>cli/src/factory/gate/gate-core.mjs:228</code>, <code>cli/src/factory/gate/gate-core.mjs:64-68</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="tune-6">
@@ -1621,7 +1621,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             <li>The decisions are <code>merge</code>, <code>update</code>, <code>resolve</code>, <code>hold</code>, <code>back-to-checking</code> and <code>merged</code>. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:116-124</code></p></li>
             <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a <code>risk:&lt;tier&gt;</code> label. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:83-113</code></p></li>
             <li><code>high</code> is never an auto tier, whatever the config says. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:64-68</code>, <code>cli/src/factory/gate/config.mjs:49-50</code></p></li>
-            <li>The Guarded paths are <code>.github/factory/**</code>, <code>.github/workflows/**</code> and <code>.github/agent-factory/**</code>; touching one raises the tier to <code>high</code> and is itself a hold reason. <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:9-13</code>, <code>cli/src/factory/gate/gate-core.mjs:110</code>, <code>cli/src/factory/gate/gate-core.mjs:228</code></p></li>
+            <li>The Guarded paths are <code>.github/factory/**</code>, <code>.github/workflows/**</code> and <code>.github/agent-factory/**</code>, and the trust anchors the security Stages read from the default branch: <code>.security/**</code>, <code>.agent-kit/harnesses/**</code>, <code>security/threat-model.md</code> and <code>security/findings-ledger.md</code>. Touching one raises the tier to <code>high</code> and is itself a hold reason. <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:11-26</code>, <code>cli/src/factory/gate/gate-core.mjs:110</code>, <code>cli/src/factory/gate/gate-core.mjs:228</code></p></li>
           </ul>
           <h4>Every hold reason</h4>
           <p>The gate holds when any of these stands. The strings are verbatim; <code>&lt;…&gt;</code> is filled in.</p>
@@ -1761,7 +1761,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             <li>The shadow bar: at least 20 decisions on the tier over at least 14 days, each merged by a person unchanged, none reverted within 7 days; it is kept for <code>low</code> and <code>medium</code>. <p class="refs">Refs: <code>cli/src/factory/report/gate-section.mjs:19-20</code>, <code>cli/src/factory/report/gate-section.mjs:73-86</code></p></li>
             <li>A shadow decision is confirmed when a person merged the pull request at the head the gate judged; any divergence fails the bar. <p class="refs">Refs: <code>cli/src/factory/report/gate-section.mjs:10-12</code>, <code>cli/src/factory/report/gate-section.mjs:80</code></p></li>
             <li><code>factory report</code> reads the tracker only, with a default window of <code>30d</code>; it reports metrics overall, by Risk tier and by merge path, and its output is <code>factory-report/1</code> with a <code>rollout</code> section. <p class="refs">Refs: <code>cli/src/factory/report/command.mjs:1-3</code>, <code>cli/src/factory/report/command.mjs:17-24</code>, <code>cli/src/factory/report/metrics.mjs:87-123</code>, <code>cli/src/factory/report/build.mjs:14</code></p></li>
-            <li>The report never moves a phase. A person reads it and opens a pull request changing <code>.github/factory/config.json</code>, a Guarded path, so the gate never auto-merges it. <p class="refs">Refs: <code>cli/src/factory/report/rollout.mjs:135-153</code>, <code>cli/src/factory/gate/guarded.mjs:9-13</code></p></li>
+            <li>The report never moves a phase. A person reads it and opens a pull request changing <code>.github/factory/config.json</code>, a Guarded path, so the gate never auto-merges it. <p class="refs">Refs: <code>cli/src/factory/report/rollout.mjs:135-153</code>, <code>cli/src/factory/gate/guarded.mjs:11-26</code></p></li>
             <li>agent-kit's own config is Phase 0 or 1 (the Kill switch decides); a config on the code defaults matches no phase. <p class="refs">Refs: <code>.github/factory/config.json:4</code>, <code>.github/factory/config.json:52</code>, <code>cli/src/factory/report/rollout.mjs:16-36</code></p></li>
           </ul>
         </div>
@@ -3431,7 +3431,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/guarded.mjs:9-13",
+      "cli/src/factory/gate/guarded.mjs:11-26",
       "cli/src/factory/gate/gate-core.mjs:110",
       "cli/src/factory/gate/gate-core.mjs:228",
       "cli/src/factory/gate/gate-core.mjs:64-68"
@@ -3585,7 +3585,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "why": "The report only reads, and the config is a Guarded path.",
    "refs": [
     "cli/src/factory/report/command.mjs:1-3",
-    "cli/src/factory/gate/guarded.mjs:9-13"
+    "cli/src/factory/gate/guarded.mjs:11-26"
    ]
   }
  ],
@@ -3615,7 +3615,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "gate": "Open the config PR (Phase 3)",
    "refs": [
     "cli/src/factory/report/command.mjs:1-3",
-    "cli/src/factory/gate/guarded.mjs:9-13"
+    "cli/src/factory/gate/guarded.mjs:11-26"
    ]
   }
  ],
@@ -3867,7 +3867,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
   "guardedPaths": [
     ".github/factory/**",
     ".github/workflows/**",
-    ".github/agent-factory/**"
+    ".github/agent-factory/**",
+    ".security/**",
+    ".agent-kit/harnesses/**",
+    "security/threat-model.md",
+    "security/findings-ledger.md"
   ],
   "mergeModes": [
     "off",
@@ -4377,10 +4381,10 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "/**",
    "end": "}"
   },
-  "cli/src/factory/gate/guarded.mjs:9-13": {
+  "cli/src/factory/gate/guarded.mjs:11-26": {
    "file": "cli/src/factory/gate/guarded.mjs",
-   "start": "export const GUARDED_PATHS = Object.freeze([",
-   "end": "]);"
+   "start": "export const CONTROL_PATHS = Object.freeze([",
+   "end": "export const GUARDED_PATHS = Object.freeze([...CONTROL_PATHS, ...TRUST_ANCHOR_PATHS]);"
   },
   "cli/src/factory/gate/task.mjs:182-189": {
    "file": "cli/src/factory/gate/task.mjs",

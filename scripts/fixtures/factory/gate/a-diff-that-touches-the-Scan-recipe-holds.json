@@ -1,0 +1,15 @@
+{
+  "note": "a diff that touches the Scan recipe holds",
+  "facts": {
+    "plan": {
+      "risk": "low",
+      "allowed_paths": ["**"],
+      "size": "s"
+    },
+    "files": [".security/scan-recipe.yml"]
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

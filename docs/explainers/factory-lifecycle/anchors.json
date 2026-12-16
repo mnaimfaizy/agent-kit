@@ -357,10 +357,10 @@
       "start": "/**",
       "end": "}"
     },
-    "cli/src/factory/gate/guarded.mjs:9-13": {
+    "cli/src/factory/gate/guarded.mjs:11-26": {
       "file": "cli/src/factory/gate/guarded.mjs",
-      "start": "export const GUARDED_PATHS = Object.freeze([",
-      "end": "]);"
+      "start": "export const CONTROL_PATHS = Object.freeze([",
+      "end": "export const GUARDED_PATHS = Object.freeze([...CONTROL_PATHS, ...TRUST_ANCHOR_PATHS]);"
     },
     "cli/src/factory/gate/task.mjs:182-189": {
       "file": "cli/src/factory/gate/task.mjs",

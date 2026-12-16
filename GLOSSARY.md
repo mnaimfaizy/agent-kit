@@ -474,7 +474,7 @@ The part of the Factory that decides, for a task's exact pull request head, whet
 _Avoid_: auto-merger, merge bot, merge queue (a queue is GitHub's own feature)
 
 **Guarded path**:
-A path whose change no Factory task may auto-merge, judged against the base branch's copy: the gate's own mode, the risk rules, the factory config and the workflows. `init --factory` writes a `CODEOWNERS` line for each, naming who approves a change to them.
+A path whose change no Factory task may auto-merge, judged against the base branch's copy: the gate's own mode, the risk rules, the factory config and the workflows, and the trust anchors the security Stages read from the default branch (the Scan recipe, Custom harnesses and the Factory's Threat pack). `init --factory` writes a `CODEOWNERS` line for each, naming who approves a change to them.
 _Avoid_: protected path, locked file
 
 **Allowed paths**:

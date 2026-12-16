@@ -81,7 +81,7 @@ async function factsFromSource() {
     stageCheckContexts: [
       ...src("cli/src/factory/checks/stage-check.mjs").matchAll(/: "(factory\/[a-z]+)"/g),
     ].map((m) => m[1]),
-    guardedPaths: arr(src("cli/src/factory/gate/guarded.mjs"), "GUARDED_PATHS"),
+    guardedPaths: [...(await imp("cli/src/factory/gate/guarded.mjs")).GUARDED_PATHS],
     mergeModes: arr(gateCore, "MERGE_MODES"),
     gateDecisions: [...gateCore.matchAll(/^\/\/ {3}\{ decision: "([a-z-]+)"/gm)].map((m) => m[1]),
     codeDefaultPlanApproval: st.match(/plan_approval: "([a-z]+)"/)[1],
