@@ -1052,7 +1052,7 @@ export const DATA = {
             { zone: "pr", key: "state", value: "MERGED by a person" },
             { zone: "person", key: "move", value: "merge config PR" },
           ],
-          refs: [GU + ":9-13", GC + ":110", GC + ":228", GC + ":64-68"],
+          refs: [GU + ":11-26", GC + ":110", GC + ":228", GC + ":64-68"],
           detail: {
             shape:
               '.github/factory/config.json\n  "merge": { "mode": "on", "auto_tiers": ["low"] }',
@@ -1172,7 +1172,7 @@ export const DATA = {
       ],
       correct: 1,
       why: "The report only reads, and the config is a Guarded path.",
-      refs: [RC + ":1-3", GU + ":9-13"],
+      refs: [RC + ":1-3", GU + ":11-26"],
     },
   ],
   halts: [
@@ -1195,7 +1195,7 @@ export const DATA = {
       before: "tune-5",
       waitsOn: "A person decides whether to promote the Factory to Phase 3.",
       gate: "Open the config PR (Phase 3)",
-      refs: [RC + ":1-3", GU + ":9-13"],
+      refs: [RC + ":1-3", GU + ":11-26"],
     },
   ],
   inspect: {
@@ -1375,7 +1375,15 @@ export const MANIFEST = {
   pausedLabel: "factory:paused",
   readyLabel: "ready-for-agent",
   stageCheckContexts: ["factory/review", "factory/qa", "factory/security"],
-  guardedPaths: [".github/factory/**", ".github/workflows/**", ".github/agent-factory/**"],
+  guardedPaths: [
+    ".github/factory/**",
+    ".github/workflows/**",
+    ".github/agent-factory/**",
+    ".security/**",
+    ".agent-kit/harnesses/**",
+    "security/threat-model.md",
+    "security/findings-ledger.md",
+  ],
   mergeModes: ["off", "shadow", "on"],
   gateDecisions: ["merge", "update", "resolve", "hold", "back-to-checking", "merged"],
   codeDefaultPlanApproval: "high",

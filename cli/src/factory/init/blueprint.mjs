@@ -116,6 +116,10 @@ export const GUARDED_PATTERNS = [
   "/.github/workflows/",
   "/.github/factory/",
   "/.github/agent-factory/",
+  "/.security/",
+  "/.agent-kit/harnesses/",
+  "/security/threat-model.md",
+  "/security/findings-ledger.md",
 ];
 
 /**

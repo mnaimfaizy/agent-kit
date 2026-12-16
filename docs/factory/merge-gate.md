@@ -29,10 +29,23 @@ The facts, each read for the exact head:
 - the three Stage checks, by creator (the engine's identity): QA and security must be `success` or the task goes back to checking; QA must read exactly `passed` (`passed; held <n>` holds), security exactly `passed`, review `success`. A trailing ` (carried from <sha7>)` is removed first, and only when `<sha7>` is the head the gate itself updated from.
 - required CI from the ruleset: every required status context (a `factory/*` one is never counted) is `success` on the head. A ruleset that requires none holds, since there is then no CI fact to rest on.
 - base green: the base branch tip's checks all succeed.
-- the diff inside the plan's Allowed paths, and touching no **Guarded path** (`.github/factory/**`, `.github/workflows/**`, `.github/agent-factory/**`), judged on the base copy of the rules and config.
+- the diff inside the plan's Allowed paths, and touching no **Guarded path** ([below](#guarded-paths)), judged on the base copy of the rules and config.
 - not paused, the Kill switch on, and the head up to date with the base.
 
 A fact the shell cannot read (a failed read, a diff GitHub cut short, a mergeability GitHub is still computing) arrives as unknown and **holds**: the gate fails closed. A paused task is frozen by the sweep before the gate is reached, as every Stage is. A drained Factory (a Kill switch that is not exactly `true`) holds every decision: no gate comment, no update, no merge ([pausing](pause.md)).
+
+### Guarded paths
+
+A pull request that touches one is always `high`, is a hold reason itself, and is never auto-merged; the resolve Stage leaves a conflict in one to a person. The list is the Kit's, fixed in `cli/src/factory/gate/guarded.mjs`, so a pull request cannot shorten it:
+
+<!-- generated:factory-guarded-paths -->
+
+- The Factory's own control files: `.github/factory/**`, `.github/workflows/**` and `.github/agent-factory/**`.
+- The trust anchors the security Stages read from the default branch: `.security/**`, `.agent-kit/harnesses/**`, `security/threat-model.md` and `security/findings-ledger.md`.
+
+<!-- /generated:factory-guarded-paths -->
+
+A Consumer whose security Caller reads its Threat pack from other paths adds a `high` risk rule for them.
 
 ## Merging in `on`
 

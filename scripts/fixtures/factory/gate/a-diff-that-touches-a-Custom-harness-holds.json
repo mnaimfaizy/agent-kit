@@ -1,0 +1,15 @@
+{
+  "note": "a diff that touches a Custom harness holds",
+  "facts": {
+    "plan": {
+      "risk": "low",
+      "allowed_paths": ["**"],
+      "size": "s"
+    },
+    "files": [".agent-kit/harnesses/mine.json"]
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

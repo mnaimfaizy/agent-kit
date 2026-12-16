@@ -46,6 +46,8 @@ RECIPE_FIELDS_BLOCK = "deep-scan-recipe-fields"
 PAT_BLOCK = "factory-pat-permissions"
 VERDICT_BLOCK = "fix-verdict-files"
 VERDICT_SCRIPT = Path("cli/src/factory/security/fix-verdict.mjs")
+GUARDED_BLOCK = "factory-guarded-paths"
+GUARDED_SCRIPT = Path("cli/src/factory/gate/guarded.mjs")
 PAT_SCRIPT = Path("cli/src/factory/setup/command.mjs")
 DASHBOARD_COMMAND = Path("cli/src/factory/dashboard/command.mjs")
 DASHBOARD_ANALYTICS = Path("cli/src/factory/dashboard/analytics-panel.mjs")
@@ -555,6 +557,23 @@ def test_a_new_verdict_file_without_regenerating_fails() -> None:
 
     assert result.returncode == 1, f"--check passed after a verdict file was added:\n{result.stdout}"
     assert f"docs/security-audit.md: generated:{VERDICT_BLOCK} is stale" in result.stderr, result.stderr
+
+
+def test_the_guarded_block_holds_each_guarded_path() -> None:
+    paths = block(GUARDED_BLOCK, "docs/factory/merge-gate.md")
+    for path in (".github/workflows/**", ".github/agent-factory/**", ".security/**", ".agent-kit/harnesses/**"):
+        assert f"`{path}`" in paths, paths
+
+
+def test_a_new_guarded_path_without_regenerating_fails() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copy_repo(Path(tmp))
+        edit(root / GUARDED_SCRIPT, '  ".agent-kit/harnesses/**",\n', '  ".agent-kit/harnesses/**",\n  "extra/**",\n')
+
+        result = check(root)
+
+    assert result.returncode == 1, f"--check passed after a Guarded path was added:\n{result.stdout}"
+    assert f"docs/factory/merge-gate.md: generated:{GUARDED_BLOCK} is stale" in result.stderr, result.stderr
 
 
 def test_the_pat_block_holds_each_permission_with_its_access() -> None:

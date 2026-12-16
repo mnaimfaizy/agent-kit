@@ -209,55 +209,55 @@
       "start": "/**",
       "end": "};"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:400-401": {
+    "cli/src/deep-scan/sbx-driver.mjs:401-402": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/** The harness is in the sandbox already: nothing to install. */",
       "end": "async installAgent() {},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:403-418": {
+    "cli/src/deep-scan/sbx-driver.mjs:404-419": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:409-417": {
+    "cli/src/deep-scan/sbx-driver.mjs:410-418": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "async carryOut(script, { maxBytes }) {",
       "end": "return { data: r.stdout };"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:410-411": {
+    "cli/src/deep-scan/sbx-driver.mjs:411-412": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "const r = await exec(script, { user: \"root\", workdir: null, maxOutput: maxBytes });",
       "end": "if (r.truncated) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:420-427": {
+    "cli/src/deep-scan/sbx-driver.mjs:421-428": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/**",
       "end": "await create(\"creating the agent's sandbox\");"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:420-432": {
+    "cli/src/deep-scan/sbx-driver.mjs:421-433": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:426": {
+    "cli/src/deep-scan/sbx-driver.mjs:427": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "must(await sbx([\"rm\", \"--force\", name]), \"removing the setup sandbox\");"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:427": {
+    "cli/src/deep-scan/sbx-driver.mjs:428": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "await create(\"creating the agent's sandbox\");"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:428-431": {
+    "cli/src/deep-scan/sbx-driver.mjs:429-432": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "const left = await this.egressLeft();",
       "end": "}"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:434-442": {
+    "cli/src/deep-scan/sbx-driver.mjs:435-443": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "async openSetupEgress(registries) {",
       "end": "},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:596": {
+    "cli/src/deep-scan/sbx-driver.mjs:597": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "if (plan.installLayer.npm !== undefined) await installPackage(plan.installLayer);"
     },

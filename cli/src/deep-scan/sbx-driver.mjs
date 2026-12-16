@@ -342,9 +342,10 @@ export function sbxDriver({ id, call, plan }) {
           : own
             ? layerDockerfile(base, plan.installLayer)
             : `FROM ${base}\n`;
-      const built = await docker(["build", "--label", `${LABEL}=${id}`, "--tag", template, "-"], {
-        stdin: `${layer}${TEMPLATE_LAYER}`,
-      });
+      const built = await docker(
+        ["build", "--label", `${LABEL}=${id}`, "--tag", template, "--network", "none", "-"],
+        { stdin: `${layer}${TEMPLATE_LAYER}` },
+      );
       if (own) refuseMusl(built, steps);
       must(built, `layering ${displayName} on ${base}`, { showOutput: true });
       // A private host file, by a name relative to its folder, so a Windows

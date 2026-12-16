@@ -1,0 +1,15 @@
+{
+  "note": "a diff that touches the findings ledger holds",
+  "facts": {
+    "plan": {
+      "risk": "low",
+      "allowed_paths": ["**"],
+      "size": "s"
+    },
+    "files": ["security/findings-ledger.md"]
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

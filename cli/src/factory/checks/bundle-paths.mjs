@@ -103,6 +103,12 @@ function isUnportable(path) {
   });
 }
 
+/** A closing keyword before an issue reference, as receiveRound's `closesAnIssue` reads it. */
+export const closesAnIssue = (message) =>
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[\s:]*(?:(?:[\w.-]+\/[\w.-]+)?#\d|gh-\d|https?:\/\/[^\s/]+\/[\w.-]+\/[\w.-]+\/issues\/\d)/i.test(
+    String(message),
+  );
+
 /** Why a bundle's commit may not touch `path`, or null when it may. */
 export function refusedBundlePath(path) {
   if (isProtected(path)) return "the bundle touches a protected path";

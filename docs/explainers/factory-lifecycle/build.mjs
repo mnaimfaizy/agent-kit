@@ -674,7 +674,7 @@ ${back}`,
             <li>The decisions are ${c("merge")}, ${c("update")}, ${c("resolve")}, ${c("hold")}, ${c("back-to-checking")} and ${c("merged")}. ${refs([GC + ":116-124"])}</li>
             <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a ${c("risk:<tier>")} label. ${refs([GC + ":83-113"])}</li>
             <li>${c("high")} is never an auto tier, whatever the config says. ${refs([GC + ":64-68", "cli/src/factory/gate/config.mjs:49-50"])}</li>
-            <li>The Guarded paths are ${c(".github/factory/**")}, ${c(".github/workflows/**")} and ${c(".github/agent-factory/**")}; touching one raises the tier to ${c("high")} and is itself a hold reason. ${refs([GU + ":9-13", GC + ":110", GC + ":228"])}</li>
+            <li>The Guarded paths are ${c(".github/factory/**")}, ${c(".github/workflows/**")} and ${c(".github/agent-factory/**")}, and the trust anchors the security Stages read from the default branch: ${c(".security/**")}, ${c(".agent-kit/harnesses/**")}, ${c("security/threat-model.md")} and ${c("security/findings-ledger.md")}. Touching one raises the tier to ${c("high")} and is itself a hold reason. ${refs([GU + ":11-26", GC + ":110", GC + ":228"])}</li>
           </ul>
           <h4>Every hold reason</h4>
           <p>The gate holds when any of these stands. The strings are verbatim; ${c("<…>")} is filled in.</p>
@@ -753,7 +753,7 @@ ${refusalTable}
             <li>The shadow bar: at least 20 decisions on the tier over at least 14 days, each merged by a person unchanged, none reverted within 7 days; it is kept for ${c("low")} and ${c("medium")}. ${refs([GS + ":19-20", GS + ":73-86"])}</li>
             <li>A shadow decision is confirmed when a person merged the pull request at the head the gate judged; any divergence fails the bar. ${refs([GS + ":10-12", GS + ":80"])}</li>
             <li>${c("factory report")} reads the tracker only, with a default window of ${c("30d")}; it reports metrics overall, by Risk tier and by merge path, and its output is ${c("factory-report/1")} with a ${c("rollout")} section. ${refs([RC + ":1-3", RC + ":17-24", RM + ":87-123", "cli/src/factory/report/build.mjs:14"])}</li>
-            <li>The report never moves a phase. A person reads it and opens a pull request changing ${c(".github/factory/config.json")}, a Guarded path, so the gate never auto-merges it. ${refs([RO + ":135-153", GU + ":9-13"])}</li>
+            <li>The report never moves a phase. A person reads it and opens a pull request changing ${c(".github/factory/config.json")}, a Guarded path, so the gate never auto-merges it. ${refs([RO + ":135-153", GU + ":11-26"])}</li>
             <li>agent-kit's own config is Phase 0 or 1 (the Kill switch decides); a config on the code defaults matches no phase. ${refs([CFG + ":4", CFG + ":52", RO + ":16-36"])}</li>
           </ul>`,
   ),

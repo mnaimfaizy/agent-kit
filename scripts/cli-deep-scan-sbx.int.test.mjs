@@ -108,6 +108,8 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       `agent-kit.deep-scan=${name.slice("agent-kit-deep-".length)}`,
       "--tag",
       tag,
+      "--network",
+      "none",
       "-",
     ]);
     // The layer: the Docker driver's, then what Docker's docs require of a
