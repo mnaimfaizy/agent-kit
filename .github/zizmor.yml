@@ -1,5 +1,3 @@
-# zizmor's findings this repository allows, each with its reason. The kit's
-# own rules for every workflow are in scripts/workflow-rules.static.test.mjs.
 rules:
   unpinned-uses:
     config:
