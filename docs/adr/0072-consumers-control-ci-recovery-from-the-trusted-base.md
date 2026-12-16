@@ -6,6 +6,8 @@ status: accepted
 
 The change being checked could also change its own repair permissions. The standalone skill, reusable workflows, Orchestrate and Factory therefore read the Consumer's recovery policy from the trusted base revision of the repository-root `ci-recovery.config.yml`. Missing, invalid or incompatible policy blocks automated changes. Report the problem and continue independently authorised monitoring where safe.
 
+Add the repository-root `ci-recovery.config.yml` to the Factory's [Guarded paths](../factory/merge-gate.md#guarded-paths) as a trust anchor before enabling recovery. The gate must classify any change to this file as high risk and require a person to merge it, even for an otherwise low-risk task. Reading the trusted base protects the current run. Guarding the file prevents an automatic merge from granting wider authority to the next run.
+
 ## Separate policy from operational controls
 
 The file selects eligible workflows, branch behaviour, notification routes and recovery limits. GitHub Actions variables select [enablement and execution settings](0065-ci-monitoring-runs-independently-of-ci-recovery.md). Factory configuration governs scheduling, Factory budgets and concurrency. Credentials and webhook secrets belong in the secret store.

@@ -155,7 +155,7 @@ Use one parent GitHub spec and native sub-issues. Each row is a planning track w
 
 | Track             | Ticket A                                           | Ticket B                                           | Dependencies and proof                                                               |
 | ----------------- | -------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 1. Contracts      | Define provider-neutral findings and decisions     | Validate trusted policy and presets                | Invalid policy blocks automated changes                                              |
+| 1. Contracts      | Define provider-neutral findings and decisions     | Validate policy, presets and Guarded paths         | Even a low-risk task touching `ci-recovery.config.yml` needs a human merge           |
 | 2. Evidence       | Read and correlate GitHub Actions runs             | Bound and sanitise evidence                        | 1. Replay reordered events and exclude unsafe excerpts                               |
 | 3. Classification | Classify category and origin                       | Correlate outages and recurring signatures         | 2. Separate two causes in one job                                                    |
 | 4. Skill          | Discover a local target and diagnose               | Offer scoped local corrections                     | 3. Exercise a repository without Factory                                             |
