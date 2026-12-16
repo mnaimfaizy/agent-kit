@@ -57,7 +57,7 @@ on:
         type: string
         default: ""
       setup_registries:
-        description: "The registries the setup commands may reach, one per line."
+        description: "The registries the setup commands may reach, one per line. The proxy sees only the host, not what is sent, so a listed host that also takes uploads lets setup's code send the copy of your code to it under an account of its own. `registry.npmjs.org` serves packages and takes `npm publish` on one host: listing it accepts that risk, and a read-only mirror avoids it. Never list a host that only takes uploads, such as `upload.pypi.org`."
         required: false
         type: string
         default: ""

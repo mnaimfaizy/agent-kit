@@ -59,7 +59,7 @@ export const DATA = {
       id: "link",
       label: "Live link",
       role: "Launcher",
-      refs: [LV + ":144-156"],
+      refs: [LV + ":150-162"],
     },
     {
       id: "chief",
@@ -217,7 +217,7 @@ export const DATA = {
             { zone: "chief", key: "facts", value: "sweep 1" },
             { zone: "chief", key: "text", value: "issue, plan (fenced)" },
           ],
-          refs: [LV + ":177-194", LV + ":252-271"],
+          refs: [LV + ":183-200", LV + ":259-278"],
           detail: {
             shape:
               "copyIn(tar of /agent-kit/snapshots/1)\nchown -R root:root /agent-kit/snapshots && chmod -R a-w,a+rX /agent-kit/snapshots/1\nln -sfn /agent-kit/snapshots/1 /agent-kit/snapshot\nolder generations removed",
@@ -319,7 +319,7 @@ export const DATA = {
             { zone: "chief", key: "snapshot", value: "gen 2 · read-only" },
             { zone: "chief", key: "facts", value: "sweep 2" },
           ],
-          refs: [SB + ":46", LV + ":175-176", LV + ":183-186"],
+          refs: [SB + ":46", LV + ":181-182", LV + ":189-192"],
           detail: {
             shape:
               "digest of every file\nsame digest → nothing copied\nnew digest  → generation + 1, copied in read-only, link swapped",
@@ -360,10 +360,10 @@ export const DATA = {
           msg: "001-delegate.json",
           caption: "Link copies the file out once it is unchanged across two pumps.",
           delta: [],
-          refs: [LV + ":219-233"],
+          refs: [LV + ":226-240"],
           detail: {
             shape:
-              "tar of /agent-kit/outbox, checked on the host:\n  flat regular files with a plain name, within the caps\n  ready when its digest is the same as at the last pump (or the run is over)",
+              "tar of /agent-kit/outbox, checked on the host:\n  a size in every header within the read, or none of it is taken\n  flat regular files with a plain name, within the caps\n  ready when its digest is the same as at the last pump (or the run is over)",
           },
         },
         {
@@ -374,7 +374,7 @@ export const DATA = {
           msg: "rename → outbox/",
           caption: "Renamed into the host outbox folder whole; never half-written.",
           delta: [{ zone: "link", key: "delivered", value: "001-delegate.json" }],
-          refs: [LV + ":228-232"],
+          refs: [LV + ":235-239"],
           detail: {
             shape:
               "writeFileSync(<outbox dir>/.001-delegate.json.tmp)\nrenameSync(→ <outbox dir>/001-delegate.json)",
@@ -479,7 +479,7 @@ export const DATA = {
           msg: "002-delegate.json",
           caption: "Copied out and read like any entry.",
           delta: [],
-          refs: [LV + ":219-233"],
+          refs: [LV + ":226-240"],
           detail: { shape: COPY_OUT },
         },
         {
@@ -490,7 +490,7 @@ export const DATA = {
           msg: "rename → outbox/",
           caption: "Copied out and read like any entry.",
           delta: [{ zone: "link", key: "delivered", value: "002-delegate.json" }],
-          refs: [LV + ":219-233", FB + ":299-316"],
+          refs: [LV + ":226-240", FB + ":299-316"],
           detail: { shape: COPY_OUT },
         },
         {
@@ -561,7 +561,7 @@ export const DATA = {
           caption: "A file over 100 MiB never leaves; only the engine's log says so.",
           derived: true,
           delta: [],
-          refs: [SB + ":39", LV + ":119-121", LV + ":157-161", LV + ":206-217"],
+          refs: [SB + ":39", LV + ":125-127", LV + ":163-167", LV + ":212-224"],
           detail: {
             shape:
               "Live link: Outbox entries refused, over the Outbox cap (104857600 bytes a file, 268435456 in all): <names>; the engine reads what has come out.",
@@ -650,7 +650,7 @@ export const DATA = {
           msg: "work.bundle, 003",
           caption: "Bundles are delivered before the .json entry that names them.",
           delta: [],
-          refs: [LV + ":226-227"],
+          refs: [LV + ":233-234"],
           detail: {
             shape:
               'ready.sort((a, b) => Number(a.name.endsWith(".json")) - Number(b.name.endsWith(".json")))',
@@ -664,7 +664,7 @@ export const DATA = {
           msg: "rename → outbox/",
           caption: "Bundles are delivered before the .json entry that names them.",
           delta: [{ zone: "link", key: "delivered", value: "work.bundle, 003-push.json" }],
-          refs: [LV + ":226-227"],
+          refs: [LV + ":233-234"],
           detail: { shape: "1. work.bundle\n2. 003-push.json" },
         },
         {
@@ -799,7 +799,7 @@ export const DATA = {
           msg: "005-ruling.json",
           caption: "Copied out and read like any entry.",
           delta: [],
-          refs: [LV + ":219-233"],
+          refs: [LV + ":226-240"],
           detail: { shape: COPY_OUT },
         },
         {
@@ -813,7 +813,7 @@ export const DATA = {
             { zone: "link", key: "delivered", value: "005-ruling.json" },
             { zone: "engine", key: "seen", value: "001 … 005" },
           ],
-          refs: [LV + ":219-233", FB + ":299-316"],
+          refs: [LV + ":226-240", FB + ":299-316"],
           detail: { shape: COPY_OUT },
         },
         {
@@ -991,7 +991,7 @@ export const DATA = {
           actor: "engine",
           caption: "One last Outbox read; every running Delegation is torn down.",
           delta: [],
-          refs: [FB + ":483-486", LV + ":275-284"],
+          refs: [FB + ":483-486", LV + ":282-291"],
           detail: {
             shape:
               "live link: finish() reads the Outbox once more, stable or not\nengine: pump() once more; every running Delegation's controller aborted",
@@ -1129,13 +1129,13 @@ export const DATA = {
       title: "Snapshot generation",
       shape:
         "/agent-kit/snapshots/<n>, root's, chmod -R a-w; /agent-kit/snapshot → the newest\na new one only when the Snapshot's digest changed",
-      refs: [LV + ":175-176", LV + ":177-194"],
+      refs: [LV + ":181-182", LV + ":183-200"],
     },
     "link:delivered": {
       title: "Delivered Outbox files",
       shape:
         "written once into the engine's outbox/ folder by rename, never replaced\nleft out of every later read, so the caps count only what is still to come",
-      refs: [LV + ":219-233"],
+      refs: [LV + ":226-240"],
     },
     "chief:status": {
       title: "The Chief of Staff",

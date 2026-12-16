@@ -616,97 +616,106 @@
       "file": "cli/src/stage/build.mjs",
       "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
     },
-    "cli/src/stage/factory-live.mjs:111-114": {
+    "cli/src/stage/factory-live.mjs:110-112": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "if (!Number.isSafeInteger(size) || size < 0 || o + size > archive.length) {",
+      "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:117-120": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "if (type !== \"0\" || !PLAIN_NAME.test(name)) {",
       "end": "}"
     },
-    "cli/src/stage/factory-live.mjs:117-126": {
+    "cli/src/stage/factory-live.mjs:123-132": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "// Over the per-file cap: refused for good (`forever`), and it counts toward nothing, so it",
       "end": "}"
     },
-    "cli/src/stage/factory-live.mjs:119-121": {
+    "cli/src/stage/factory-live.mjs:125-127": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "if (size > MAX_OUTBOX_FILE_BYTES) {",
       "end": "continue;"
     },
-    "cli/src/stage/factory-live.mjs:144-156": {
+    "cli/src/stage/factory-live.mjs:150-162": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs = PUMP_MS, out }) {",
       "end": "const refusedWhy = new Set();"
     },
-    "cli/src/stage/factory-live.mjs:157-161": {
+    "cli/src/stage/factory-live.mjs:163-167": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "const warn = (what) => {",
       "end": "};"
     },
-    "cli/src/stage/factory-live.mjs:169-173": {
+    "cli/src/stage/factory-live.mjs:175-179": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "if (files === null) {",
       "end": "return lastDigest !== null;"
     },
-    "cli/src/stage/factory-live.mjs:175-176": {
+    "cli/src/stage/factory-live.mjs:181-182": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "const digest = digestOf(files);",
       "end": "if (digest === lastDigest) return true;"
     },
-    "cli/src/stage/factory-live.mjs:177-188": {
+    "cli/src/stage/factory-live.mjs:183-194": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "generation += 1;",
       "end": ");"
     },
-    "cli/src/stage/factory-live.mjs:177-194": {
+    "cli/src/stage/factory-live.mjs:183-200": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "generation += 1;",
       "end": "return true;"
     },
-    "cli/src/stage/factory-live.mjs:183-186": {
+    "cli/src/stage/factory-live.mjs:189-192": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "const made = await driver.exec(",
       "end": "` && for old in ${SNAPSHOTS_DIR}/*; do [ \"$old\" = ${dir} ] || { chmod -R u+w \"$old\"; rm -rf \"$old\"; }; done`,"
     },
-    "cli/src/stage/factory-live.mjs:206-217": {
+    "cli/src/stage/factory-live.mjs:212-224": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "for (const r of refused) if (r.forever) tooBig.add(r.name);",
       "end": "}"
     },
-    "cli/src/stage/factory-live.mjs:211-217": {
+    "cli/src/stage/factory-live.mjs:216": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "malformed: \"the read is not a well-formed tar archive, so none of it is taken\","
+    },
+    "cli/src/stage/factory-live.mjs:218-224": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "for (const why of Object.keys(reasons)) {",
       "end": "}"
     },
-    "cli/src/stage/factory-live.mjs:219-233": {
+    "cli/src/stage/factory-live.mjs:226-240": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "const ready = files.filter(({ name, data }) => {",
       "end": "}"
     },
-    "cli/src/stage/factory-live.mjs:226-227": {
+    "cli/src/stage/factory-live.mjs:233-234": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "// A bundle (anything that is not an entry) before the entry that names it.",
       "end": "ready.sort((a, b) => Number(a.name.endsWith(\".json\")) - Number(b.name.endsWith(\".json\")));"
     },
-    "cli/src/stage/factory-live.mjs:228-232": {
+    "cli/src/stage/factory-live.mjs:235-239": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "for (const { name, data } of ready) {",
       "end": "written.add(name);"
     },
-    "cli/src/stage/factory-live.mjs:236-249": {
+    "cli/src/stage/factory-live.mjs:243-256": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "const pump = async () => {",
       "end": "};"
     },
-    "cli/src/stage/factory-live.mjs:252-271": {
+    "cli/src/stage/factory-live.mjs:259-278": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "/** The Outbox folder and the first Snapshot, before the agent starts. */",
       "end": "}"
     },
-    "cli/src/stage/factory-live.mjs:267-271": {
+    "cli/src/stage/factory-live.mjs:274-278": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "if (!(await syncSnapshot())) {",
       "end": "}"
     },
-    "cli/src/stage/factory-live.mjs:275-284": {
+    "cli/src/stage/factory-live.mjs:282-291": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "async finish() {",
       "end": "},"
