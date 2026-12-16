@@ -23,3 +23,15 @@ updates:
     groups:
       dev:
         patterns: ["*"]
+
+  # The test image's base digests. .nvmrc and .python-version choose Node's
+  # and Ubuntu's majors, so a major is moved by hand with them.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      - dependency-name: ubuntu
+        update-types: ["version-update:semver-major"]
