@@ -1,7 +1,7 @@
 name: CLI on Windows and macOS
 
 # The CLI runs on Consumers' own machines, so its suites also run on Windows
-# and macOS. The Tests job in ci.yml covers Ubuntu. Not a required check.
+# and macOS.
 
 # The suites also load skills, runtime scripts, demo data and the reusable
 # workflows, so a change to any of them can break a suite on one OS.
