@@ -6,6 +6,12 @@ status: accepted
 
 Rebuilding after every failed check can discard useful work. An independent repair agent could also race a retry or overwrite a human push. Give the Dispatcher exclusive authority over a dedicated `ci-repair` Stage in `factory:repairing-ci`. The general monitor can report and classify failures. Only the Dispatcher authorises the Stage and changes Factory state.
 
+This amends [ADR 0038](0038-label-ownership-is-enforced-by-reconciling-against-evidence.md) for the new state and the [Claim counting rule](../factory/attempts.md#the-claim-carries-the-count) for [failed builds](../factory/build.md#the-note-red-ci-leaves). Today red build CI costs one failed Attempt and sends the task back to `planned`. That rule still applies when no repair is attempted and no inherited failure is confirmed.
+
+For an eligible handoff, the Dispatcher releases the originating Claim with `released=deferred` and records the failed head and the repair Claim's identifier. The repair Claim links back to that originating Claim on the same task and identifies the same head. Only a matching live, trusted repair Claim supports `factory:repairing-ci`. It holds one Slot and the task's path locks. A deferred release alone neither supports the label nor authorises a second writer. Reconcile an interrupted handoff by its recorded identifier before starting work.
+
+A deferred release contributes zero failed Attempts. The sweep settles the original failure from the linked repair Claim's release. Verified success (`done`) costs zero. Terminal failure (`failed`) costs one against the originating Attempt, with no separate charge for the repair. Count each originating Claim only once across repeated sweeps. Preserve the existing pause, expiry and infrastructure error rules when no terminal repair result is available. Both engines must read the new release outcome and reconcile the state before either writes it.
+
 ## Preserve one active pull request
 
 Follow [spec #988](https://github.com/mnaimfaizy/agent-kit/issues/988) and its [active pull request contract](https://github.com/mnaimfaizy/agent-kit/issues/996). Verify the issue, repository, branch ownership and exact head before reuse. Preserve human commits and reconcile conflicts with a person. Keep Attempt history separately from branch identity. A repair never opens another pull request. A rebuild delegates branch selection to the implementation workflow, including its handling of legacy Attempt branches.
