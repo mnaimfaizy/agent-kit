@@ -1,27 +1,5 @@
-// The adapter reader: one place that turns the host's config file into an
-// object, for every command in this skill (ADAPTER.md).
-//
-// WHY A PARSER, AND WHY THIS SMALL
-//   The skill imports only Node built-ins (DESIGN.md, Boundary), and Node ships
-//   no YAML parser. Three hand-written line matchers used to read the adapter,
-//   one per key, and each silently ignored any line it did not expect: a valid
-//   YAML spelling such as `declined_opportunities: []` followed by entries was
-//   read by nobody, and nothing said so. This reader takes JSON whole, and
-//   takes YAML only in the subset ADAPTER.md documents. Anything outside that
-//   subset is a **problem**, reported with its line number, never a silent
-//   default.
-//
-// THE YAML SUBSET
-//   - block mappings and block sequences, indented with spaces;
-//   - a sequence may sit at its key's own indent (`key:` then `- item`);
-//   - scalars, single- or double-quoted scalars, and flow lists of scalars
-//     (`[a, 'b']`, `[]`);
-//   - full-line `#` comments anywhere, and a trailing ` # comment` after a
-//     value — except inside `declined_opportunities`, where a value runs to
-//     the end of its line so a URL fragment or a `#` in prose survives.
-//   Every value is a string. Anchors, aliases, multi-line scalars, tabs, and
-//   flow mappings are outside the subset; JSON is the dialect for anything
-//   the subset cannot say.
+// Node ships no YAML parser, so this skill cannot import one. The subset it
+// accepts, and the problem it reports for anything else, are ADAPTER.md's.
 
 /** Lookup order: the first file present is the adapter (ADAPTER.md). */
 export const ADAPTER_FILES = /** @type {const} */ ([

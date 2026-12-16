@@ -110,13 +110,13 @@ Always excluded, even when a glob matches: `node_modules/**`, `.yarn/**`, `vendo
 
 Every command takes `--repo <dir>` (default: the working directory) and needs Node 22 or later. Paths below are relative to this folder.
 
-| Command                | What it does                                                        | Where a host runs it                                             |
-| ---------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `check-reports.mjs`    | The gate: adapter, committed reports, declined entries. Exit 0/1/2. | CI, with full history (`fetch-depth: 0`); optionally pre-commit. |
-| `suggest-run.mjs`      | One line per Ecosystem whose Baseline has moved. Always exit 0.     | A hook after any dependency install, upgrade, or removal.        |
-| `resolve-baseline.mjs` | What a run would anchor to.                                         | By hand, before a run.                                           |
-| `resolve-ledger.mjs`   | What a run would carry forward and re-research.                     | By hand, before a run.                                           |
-| `validate-report.mjs`  | Validates and renders one report during a run (SKILL.md step 8).    | The run itself.                                                  |
+| Command                | What it does                                                                                                          | Where a host runs it                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `check-reports.mjs`    | The gate: adapter, committed reports, declined entries. Exit 0/1/2. `--print` prints the brief directory it resolved. | CI, with full history (`fetch-depth: 0`); optionally pre-commit. |
+| `suggest-run.mjs`      | One line per Ecosystem whose Baseline has moved. Always exit 0.                                                       | A hook after any dependency install, upgrade, or removal.        |
+| `resolve-baseline.mjs` | What a run would anchor to.                                                                                           | By hand, before a run.                                           |
+| `resolve-ledger.mjs`   | What a run would carry forward and re-research.                                                                       | By hand, before a run.                                           |
+| `validate-report.mjs`  | Validates and renders one report during a run (SKILL.md step 8).                                                      | The run itself.                                                  |
 
 **The gate and the hook need the skill installed in the repository.** This is a User-scope skill: a copy in your own skills directory (for example `~/.claude/skills/instruction-drift-audit/`) is enough to run the audit by hand from any repository. CI and a repository's hooks, though, can only run files committed in that repository. To wire `check-reports.mjs` or `suggest-run.mjs`, install the skill into the repository (for example `.claude/skills/instruction-drift-audit/`) and commit it.
 

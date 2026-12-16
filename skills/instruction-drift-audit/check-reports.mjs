@@ -1,57 +1,11 @@
 #!/usr/bin/env node
-// The gate: re-validates every committed structured report, and the adapter
-// it is read with (DESIGN.md §10 and §12).
-//
-//   node "<skill>/check-reports.mjs" [--repo <dir>] [--print]
-//
-// A host wires this into whatever runs its checks: a CI step, a pre-commit
-// hook, or a thin wrapper its own gate runner can discover. The logic lives
-// here so every host checks the same thing.
-//
-// WHAT IT ASSERTS, AND IN WHICH DIRECTION
-//   Three assertions about three artifacts, each one direction.
-//
-//   1. THE ADAPTER READS CLEANLY. Every problem `adapter.mjs` reports — an
-//   unknown key, a line outside the documented YAML subset, a value of the
-//   wrong shape — fails the check. A misread adapter checks the wrong brief
-//   directory or silences nothing, and passes while doing it.
-//
-//   2. THE COMMITTED REPORTS, AT THE COMMIT THEY RECORD. For every structured
-//   report in the brief directory, every entry that survived validation still
-//   holds at the commit that report records: a local citation is `file` +
-//   `line` + the literal text, read back with `git show <commit>:<file>`.
-//   Because the commit is fixed, a frozen brief stays valid however far the
-//   tree moves — and a citation that stops matching means the report and the
-//   history disagree, which a frozen document cannot self-report.
-//
-//   Not asserted: that every Markdown brief has a report beside it. Briefs
-//   written before the report contract are not migrated, so a brief directory
-//   holding no structured report passes, and says so.
-//
-//   Not re-checked: a report's own `unverified` list. Those entries were
-//   refused at write time and carry no surviving claim; re-checking them would
-//   fail by construction and no brief could pass its own gate.
-//
-//   3. THE DECLINED OPPORTUNITIES, AT THE CURRENT TREE. An entry whose
-//   Ecosystem is no longer declared, or whose site file is gone, silences
-//   nothing and records a decision about something that is not there.
-//
-//   Not asserted: that a declined entry names an Opportunity some run actually
-//   produced. Suppression is decided at run time (`ledger.mjs`), and a gate
-//   demanding a live match would fail on exactly the entry doing its job.
-//
-// WHICH FILES ARE REPORTS
-//   Every `*.json` directly in the brief directory, not a filename pattern: a
-//   report that escapes the gate through a typo'd name is the failure the gate
-//   exists to prevent. Non-recursive, so a JSON file in the brief directory
-//   that is not a report belongs in a subdirectory of it.
-//
-// Exit 0 = the adapter reads cleanly, every committed report still holds (or
-//          there are none), and every declined entry points at something real.
-// Exit 1 = any of those three fails.
-// Exit 2 = the check could not run: an unreadable report, or a recorded commit
-//          this clone does not have (DESIGN.md, Principles: a shallow clone
-//          must not read as fabricated citations).
+// Every `*.json` directly in the brief directory is a report. A filename
+// pattern would let a typo'd name skip the gate, and a JSON file that is not
+// a report belongs in a subdirectory. The gate does not match a declined
+// entry to an Opportunity a run produced: suppression is decided at run time,
+// and that match would fail the entry that is doing its job. A report's
+// `unverified` list is not re-checked: those entries carry no surviving
+// claim, so re-checking them fails by construction.
 import { readAdapter, readIncidentalOwners } from "./adapter.mjs";
 import { isEntryPoint } from "./entry-point.mjs";
 import { validateDeclinedOpportunities } from "./ledger.mjs";

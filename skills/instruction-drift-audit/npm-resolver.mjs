@@ -1,20 +1,3 @@
-// The npm Package Resolver: how this skill learns what is installed.
-//
-// A Baseline is the version actually installed (DESIGN.md §1), and an
-// Ecosystem's members are discovered by its lead's scope (DESIGN.md §2). Both
-// questions are about one package manager's install tree, so both answers live
-// behind this one interface:
-//
-//   installedVersion(name)      -> the installed version string, or null
-//   discoverScopeMembers(prefix) -> every installed package under `@scope/`
-//
-// This is the only resolver the skill ships. It reads each package's own
-// manifest under `node_modules`, which covers npm, Yarn with the node-modules
-// linker, and pnpm. It does not cover Yarn Plug'n'Play, and it does not cover
-// another ecosystem's install tree (pip, uv, Cargo, Go modules). An Ecosystem
-// whose lead it cannot find is a failed hop with a reason, never a guessed
-// Baseline. A resolver for another package manager implements the same two
-// functions and is chosen by `resolverFor` below.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 

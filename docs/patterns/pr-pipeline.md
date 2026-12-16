@@ -7,6 +7,7 @@ Skeleton to copy: [`examples/patterns/pr-pipeline/`](../../examples/patterns/pr-
 - [`pr-drafter.agent.md`](../../examples/patterns/pr-pipeline/pr-drafter.agent.md): the read-only drafting agent.
 - [`SKILL.md`](../../examples/patterns/pr-pipeline/SKILL.md): the skill that calls the drafter, checks its output, and runs the runner.
 - [`pr-runner.sh`](../../examples/patterns/pr-pipeline/pr-runner.sh): the runner stub, the only place the branch is pushed and the pull request is created.
+- [`pr-runner.int.test.mjs`](../../examples/patterns/pr-pipeline/pr-runner.int.test.mjs): the integration suite, which runs the runner against a temporary repository, a local remote and a fake `gh`, through every refusal, each push case and both the create and the update path. It tests Agent-kit's own copy of the skeleton, with Agent-kit's test helpers and its own placeholder values, so it is not part of what you copy.
 
 ## The problem
 
@@ -82,7 +83,7 @@ The three header lines sit above the first `##` heading, so the main agent strip
 - **The risk block is written but wrong.** The runner checks that the line is readable, not that it is true. A reviewer still judges it, and the drafter is told to call a merge irreversible only on what the diff shows.
 - **The allowlist drifts from the repository's labels.** The runner checks names against the allowlist and the forge rejects names that do not exist. Keep one source for the allowlist, and have the drafter read the same one.
 - **Patch-equivalent commits after a rebase.** A rebase that resolved a conflict changes a commit's patch, so a simple "every remote commit has an equivalent here" check reports the author's own superseded commit as foreign. The skeleton refuses every diverged push and leaves the lease to an explicit flag; if you automate more than that, compare authors and subjects too.
-- **The forge CLI is not authenticated.** The runner fails at its first `gh` call. Fix the login before saying the pull request exists.
+- **The forge CLI is missing or not authenticated.** The runner checks both before it pushes anything, and refuses with a message for each: install the CLI when it is missing, or log in when it is not authenticated. Fix the cause before saying the pull request exists.
 
 ## Adopting it
 
