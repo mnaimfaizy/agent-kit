@@ -12,9 +12,10 @@ to the builder. The keys are the ones the skill's `SKILL.md` lists under _Consum
   `<title>`), is self-contained, and has JSON blocks that parse. Self-contained means it names no
   remote URL outside the citation-anchors block, which quotes cited lines as data and is never
   loaded. If the page is grounded, it also checks that the page carries a manifest and a checker
-  for it, and that every citation anchor still holds. Then it runs the page's checker. With no path, it checks every page. The script's
-  header lists the same rules. `npm test` runs the same checks on every page
-  (`scripts/check-explainer.int.test.mjs`).
+  for it (`scripts/explainer-<slug>.static.test.mjs`), and that every citation anchor still holds.
+  A page that cites nothing is ungrounded and needs neither. Then it runs the page's checker;
+  `--static` skips that. With no path, it checks every page. `npm test` runs the same checks on
+  every page (`scripts/check-explainer.int.test.mjs`).
 - **Font source:** unset. Pages use system font stacks.
 - **Drift-proofing:** `manifest+anchors`.
 - **Builder agent:** unset.
