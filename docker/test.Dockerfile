@@ -10,6 +10,9 @@ FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4f
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ARG UV_VERSION=0.11.32
+# apt installs from this snapshot of the Ubuntu archive, so a rebuild gets the
+# same bash, git, jq, python3 and Chromium libraries as the image it replaces.
+ARG UBUNTU_SNAPSHOT=20261215T000000Z
 ARG PLAYWRIGHT_VERSION=1.65.2
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -17,8 +20,18 @@ ENV DEBIAN_FRONTEND=noninteractive \
     UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy
 
+# The snapshot is served over HTTPS, and the base image has no CA bundle, so
+# the live archive's ca-certificates fetches it. The pin above 1000 then moves
+# every package, those included, to the snapshot's version.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && sed -Ei "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" \
+        /etc/apt/sources.list.d/ubuntu.sources \
+    && printf 'Package: *\nPin: origin "snapshot.ubuntu.com"\nPin-Priority: 1001\n' \
+        > /etc/apt/preferences.d/snapshot \
+    && apt-get update \
+    && apt-get dist-upgrade -y --allow-downgrades \
+    && apt-get install -y --no-install-recommends --allow-downgrades \
         bash ca-certificates git jq python3 python3-venv tar xz-utils \
     && rm -rf /var/lib/apt/lists/*
 

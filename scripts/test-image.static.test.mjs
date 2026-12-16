@@ -48,6 +48,12 @@ describe("docker/test.Dockerfile", () => {
     assert.match(arg("UV_VERSION") ?? "", /^\d+\.\d+\.\d+$/);
   });
 
+  it("installs apt packages from a pinned snapshot of the Ubuntu archive", () => {
+    assert.match(arg("UBUNTU_SNAPSHOT") ?? "", /^\d{8}T\d{6}Z$/);
+    assert.match(IMAGE, /https:\/\/snapshot\.ubuntu\.com\/ubuntu\/\$\{UBUNTU_SNAPSHOT\}\//);
+    assert.match(IMAGE, /Pin: origin "snapshot\.ubuntu\.com"/);
+  });
+
   it("installs bash, git and jq, and runs the suites as a user that is not root", () => {
     for (const tool of ["bash", "git", "jq"]) assert.match(IMAGE, new RegExp(`\\s${tool}\\s`));
     assert.match(IMAGE, /^USER ubuntu$/m);
