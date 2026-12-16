@@ -115,10 +115,10 @@ const DROPPED = [
  * @property {number} [maxStreamLine]  the longest line of a stream the meter reads,
  *   where the API's events can pass the core's default of 1 MiB
  * @property {(body: object, on: { path: string, route: Route, kind: string }) => string | null} requestRefusal
- * @property {(body: object) => unknown} [requestModel]  the model a request body names
  *   why the parsed body, a JSON object, is refused, as a short fixed reason, or null.
  *   `on` is the decoded path and the route it matched, for an API whose path says
  *   what the body is judged for (a model, a method); `rewrite` is given the same
+ * @property {(body: object) => unknown} [requestModel]  the model a request body names
  * @property {(status: number, answer: any) => boolean} [refusesCredential]  for an
  *   API that answers a credential it does not accept with something besides 401
  *   or 403: whether this answer, its status and its body or one of a stream's

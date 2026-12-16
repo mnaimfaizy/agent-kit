@@ -585,7 +585,6 @@ describe("on Docker Sandboxes, setup's sandbox is replaced before any service st
     for (const text of ["npm run start", "curl --fail", "npm run seed"]) {
       assert.ok(at(STEP(text)) > created, text);
     }
-    // No rule is allowed again until the model route's.
     const rules = calls.filter((a) => a[0] === "policy" && a[1] === "allow").map((a) => a.at(-1));
     assert.equal(rules.length, 2);
     assert.match(rules[1], /^localhost:\d+$/);

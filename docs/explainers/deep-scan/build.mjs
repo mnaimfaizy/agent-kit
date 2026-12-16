@@ -297,16 +297,16 @@ const boundaryTable = table(
   ["In, through the copy-in door", "Out"],
   [
     [
-      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":251-299"])}`,
+      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":251-297"])}`,
       `Model calls, through the model proxy on your machine. ${refs([SR + ":167-217"])}`,
     ],
     [
-      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":251-299"])}`,
-      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":493-494"])}`,
+      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":251-297"])}`,
+      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":491-492"])}`,
     ],
-    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":368-409"])}`, ""],
+    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":366-407"])}`, ""],
     [
-      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":368-370"])}`,
+      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":366-368"])}`,
       "",
     ],
   ],
@@ -499,7 +499,7 @@ ${css}</style>
 
     <p class="reading-test"><strong>Reading test.</strong> If your change lets anything but the report file leave the sandbox, lets a setup step see the brief or the finding file, or puts a finding's body in a log, an artifact or the ledger, it breaks the Deep scan's contract. <span class="refs">Refs: ${[
       DEEP + ":9-11",
-      LC + ":368-370",
+      LC + ":366-368",
       WF + ":602",
       FL + ":5",
     ]

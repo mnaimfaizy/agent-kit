@@ -100,7 +100,7 @@ export const DATA = {
       id: "model",
       label: "Model API",
       role: "outside",
-      refs: [SA + ":335"],
+      refs: [SA + ":337"],
     },
     {
       id: "response",
@@ -118,7 +118,7 @@ export const DATA = {
       id: "sandbox",
       label: "Sandbox",
       role: "sealed",
-      refs: [LC + ":53-56", LC + ":242-366"],
+      refs: [LC + ":53-56", LC + ":242-364"],
     },
   ],
   edges: [
@@ -310,7 +310,7 @@ export const DATA = {
             { zone: "sandbox", key: "workspace", value: "git archive @ <short>" },
             { zone: "sandbox", key: "grounding", value: "grounding files" },
           ],
-          refs: [LC + ":251-299"],
+          refs: [LC + ":251-297"],
           detail: {
             shape: `${SB.workspace}             a git archive of the trusted ref, not your working tree\n${SB.grounding}  the recipe's grounding sources\nnothing else`,
           },
@@ -321,7 +321,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Runs setup, start, ready, seed with no agent and no model credential.",
           delta: [{ zone: "sandbox", key: "app", value: "running, seeded" }],
-          refs: [LC + ":93-94", LC + ":301-345"],
+          refs: [LC + ":93-94", LC + ":299-343"],
           detail: {
             shape: `in order: ${M.deepScanSetupOrder.join(", ")}\neach recipe command runs before any agent exists`,
             note: "A step that fails ends the run here, before the agent step.",
@@ -333,7 +333,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Setup may reach only the recipe's registries.",
           delta: [{ zone: "sandbox", key: "network", value: "setup egress: registries only" }],
-          refs: [LC + ":303-305"],
+          refs: [LC + ":301-303"],
           detail: {
             note: "The dashed stub is setup's egress. It is removed at the cut, and the agent never has it.",
           },
@@ -344,7 +344,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Network cut; the host checks that it is cut.",
           delta: [{ zone: "sandbox", key: "network", value: "cut" }],
-          refs: [SR + ":157-164", LC + ":347-349"],
+          refs: [SR + ":157-164", LC + ":345-347"],
           detail: {
             note: "The check runs from the host, never from inside the sandbox. If anything is left open, the run fails here.",
           },
@@ -360,7 +360,7 @@ export const DATA = {
             { zone: "sandbox", key: "network", value: "model route only" },
             { zone: "proxy", key: "key", value: "per-run caller key" },
           ],
-          refs: [SR + ":167-217", LC + ":351-366"],
+          refs: [SR + ":167-217", LC + ":349-364"],
           detail: {
             note: "The host checks again that nothing but the model route is open; if more is, the run fails.",
           },
@@ -397,11 +397,11 @@ export const DATA = {
             { zone: "sandbox", key: "brief", value: SB.brief },
             { zone: "sandbox", key: "agent", value: "running" },
           ],
-          refs: [LC + ":368-409", AG + ":34", AG + ":286-302", AG + ":351-362"],
+          refs: [LC + ":366-407", AG + ":34", AG + ":286-302", AG + ":351-362"],
           detail: {
             shape: "see the Brief record: Sandbox › brief",
             note: "On a Verification run the finding file goes in here too, after setup and the cut, so no setup step can read it.",
-            refs: [LC + ":368-370"],
+            refs: [LC + ":366-368"],
           },
         },
         {
@@ -421,7 +421,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Setup clock ends; scan clock starts over the agent step alone.",
           delta: [{ zone: "launcher", key: "phase", value: "scan clock" }],
-          refs: [LC + ":427-429"],
+          refs: [LC + ":425-427"],
         },
       ],
     },
@@ -644,7 +644,7 @@ export const DATA = {
             { zone: "sandbox", key: "agent", value: "done" },
             { zone: "launcher", key: "phase", value: "copy out" },
           ],
-          refs: [LC + ":444-445"],
+          refs: [LC + ":442-443"],
         },
         {
           id: "out-2",
@@ -657,7 +657,7 @@ export const DATA = {
             { zone: "sandbox", key: "report", value: "copied out: the one file" },
             { zone: "launcher", key: "report", value: "on host" },
           ],
-          refs: [LC + ":493-494", DEEP + ":11"],
+          refs: [LC + ":491-492", DEEP + ":11"],
           detail: {
             shape: "see the Report file record: Sandbox › report",
             note: "The transcript, shell history, app logs and scratch scripts stay inside and are destroyed with it.",
@@ -671,7 +671,7 @@ export const DATA = {
           delta: [
             { zone: "launcher", key: "report", value: "on host (+ Stopped: if a limit fired)" },
           ],
-          refs: [LC + ":517-519", LI + ":117-129"],
+          refs: [LC + ":515-517", LI + ":117-129"],
           detail: {
             shape: `- **Stopped:** ${M.deepScanStoppedValues.join(" | ")}\nplaced after the Finding count line; any Stopped: line the agent wrote is removed\na stopped run exits ${M.deepScanStoppedExit}`,
             refs: [LI + ":47-48"],
@@ -707,7 +707,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Locally: nothing is filed or posted; you file the draft yourself.",
           delta: [],
-          refs: [LC + ":554-558", SK + ":36"],
+          refs: [LC + ":552-556", SK + ":36"],
         },
       ],
     },
@@ -834,7 +834,7 @@ export const DATA = {
       title: "Launcher phase",
       shape:
         "reading → setup clock → scan clock → copy out → teardown\nsetup clock: from the image step until the agent step starts\nscan clock: the agent step alone",
-      refs: [LC + ":1-27", LC + ":427-429"],
+      refs: [LC + ":1-27", LC + ":425-427"],
     },
     "launcher:recipe": {
       title: "Recipe check",
@@ -870,7 +870,7 @@ export const DATA = {
     "launcher:report": {
       title: "Report on the host",
       shape: `the one file copied out of ${SB.report}\nthe launcher adds Stopped: when a limit ended the run`,
-      refs: [LC + ":493-494", LC + ":517-519"],
+      refs: [LC + ":491-492", LC + ":515-517"],
     },
     "proxy:key": {
       title: "Model call",
@@ -891,7 +891,7 @@ export const DATA = {
       title: "Refused requests",
       shape:
         "requests the proxy does not forward are counted in its summary\na public log gets none of it",
-      refs: [SR + ":167-217", LC + ":446-452"],
+      refs: [SR + ":167-217", LC + ":444-450"],
     },
     "response:board": {
       title: "Security Response Run board",
@@ -927,22 +927,22 @@ export const DATA = {
       title: "Sandbox network",
       shape:
         "⇡ setup egress: registries only   setup steps only\n✕ cut                             checked from the host\n⇄ model route only                the proxy on your machine\n■ closed                          before the report comes out",
-      refs: [LC + ":303-305", SR + ":157-164", SR + ":167-217", LC + ":444-445"],
+      refs: [LC + ":301-303", SR + ":157-164", SR + ":167-217", LC + ":442-443"],
     },
     "sandbox:workspace": {
       title: "Workspace",
       shape: `${SB.workspace}: a git archive of the trusted ref\nnever the working tree, uncommitted files or a pull request head`,
-      refs: [LC + ":251-299", LC + ":53-56"],
+      refs: [LC + ":251-297", LC + ":53-56"],
     },
     "sandbox:grounding": {
       title: "Grounding",
       shape: `${SB.grounding}: the recipe's grounding sources,\ncopied in or fetched on the host before the agent entered`,
-      refs: [LC + ":251-299", DEEP + ":12"],
+      refs: [LC + ":251-297", DEEP + ":12"],
     },
     "sandbox:app": {
       title: "The running app",
       shape: `setup phase, in order: ${M.deepScanSetupOrder.join(", ")}\nno agent and no model credential while it runs`,
-      refs: [LC + ":93-94", LC + ":301-345"],
+      refs: [LC + ":93-94", LC + ":299-343"],
     },
     "sandbox:brief": {
       title: "Brief",

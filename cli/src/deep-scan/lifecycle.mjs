@@ -293,8 +293,6 @@ async function lifecycle({
       out(`Copied in: ${steps.grounding.length} grounding source(s) to ${GROUNDING_DIR}.`);
     }
   };
-  // On Docker Sandboxes the setup sandbox is replaced after setup, and the
-  // grounding goes into the fresh one.
   const renews = runtime.id === "sbx";
   if (!renews) await copyGrounding();
 
@@ -626,15 +624,9 @@ function basename(url) {
   return safe || "index";
 }
 
-/**
- * On Docker Sandboxes, where the cut is a policy change sbx's own proxy
- * applies, end every process and connection setup made before any service
- * starts: carry the workspace and the recipe's `setup_paths` out,
- * cut the network, and replace the sandbox with a fresh one from the same
- * template, which then gets the carried files. `start`, `ready` and `seed`
- * run in the fresh sandbox, with no network.
- * @param {{ driver: Driver, paths: readonly string[], out: (s: string) => void }} opts
- */
+// On Docker Sandboxes the cut is a policy change sbx's own proxy applies, so a
+// connection setup opened before it outlives it; only a fresh sandbox ends it.
+// See docs/security-audit.md, step 4.
 async function renewAfterSetup({ driver, paths, out }) {
   const carried = await carryOut({ driver, paths, out });
   await cutNetwork(driver, out);

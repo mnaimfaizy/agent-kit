@@ -169,11 +169,7 @@ export function requestRefusal(body, { kind } = {}) {
   return null;
 }
 
-/**
- * Whether any `cache_control` in the body asks for a TTL other than the
- * default: it may sit at the top level, on a tool, or on any content block.
- * @param {unknown} value @param {number} depth @returns {boolean}
- */
+// A `cache_control` may sit at the top level, on a tool, or on any content block.
 function premiumCache(value, depth) {
   if (value === null || typeof value !== "object") return false;
   if (depth > MAX_DEPTH) return true;

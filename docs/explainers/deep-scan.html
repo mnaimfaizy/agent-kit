@@ -1048,7 +1048,7 @@ td {
       <!-- fallback:end -->
     </section>
 
-    <p class="reading-test"><strong>Reading test.</strong> If your change lets anything but the report file leave the sandbox, lets a setup step see the brief or the finding file, or puts a finding's body in a log, an artifact or the ledger, it breaks the Deep scan's contract. <span class="refs">Refs: <code>skills/security-audit/DEEP.md:9-11</code>, <code>cli/src/deep-scan/lifecycle.mjs:368-370</code>, <code>.github/workflows/deep-scan-reusable.yml:602</code>, <code>examples/threat-pack/findings-ledger.md:5</code></span></p>
+    <p class="reading-test"><strong>Reading test.</strong> If your change lets anything but the report file leave the sandbox, lets a setup step see the brief or the finding file, or puts a finding's body in a log, an artifact or the ledger, it breaks the Deep scan's contract. <span class="refs">Refs: <code>skills/security-audit/DEEP.md:9-11</code>, <code>cli/src/deep-scan/lifecycle.mjs:366-368</code>, <code>.github/workflows/deep-scan-reusable.yml:602</code>, <code>examples/threat-pack/findings-ledger.md:5</code></span></p>
 
     <section id="log-section" aria-labelledby="log-h">
       <div class="sec-head">
@@ -1123,7 +1123,7 @@ either missing: the run is refused before any runtime is touched</pre>
 /agent-kit/grounding  the recipe's grounding sources
 nothing else</pre>
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-299</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="seal-3">
@@ -1132,7 +1132,7 @@ nothing else</pre>
                 <pre>in order: setup, start, ready, seed
 each recipe command runs before any agent exists</pre>
                 <p>A step that fails ends the run here, before the agent step.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:93-94</code>, <code>cli/src/deep-scan/lifecycle.mjs:301-345</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:93-94</code>, <code>cli/src/deep-scan/lifecycle.mjs:299-343</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="seal-4">
@@ -1140,7 +1140,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
 
                 <p>The dashed stub is setup's egress. It is removed at the cut, and the agent never has it.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:303-305</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:301-303</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="seal-5">
@@ -1148,7 +1148,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
 
                 <p>The check runs from the host, never from inside the sandbox. If anything is left open, the run fails here.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:157-164</code>, <code>cli/src/deep-scan/lifecycle.mjs:347-349</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:157-164</code>, <code>cli/src/deep-scan/lifecycle.mjs:345-347</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="seal-6">
@@ -1156,7 +1156,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
 
                 <p>The host checks again that nothing but the model route is open; if more is, the run fails.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code>, <code>cli/src/deep-scan/lifecycle.mjs:351-366</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code>, <code>cli/src/deep-scan/lifecycle.mjs:349-364</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="seal-7">
@@ -1179,7 +1179,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
                 <pre>see the Brief record: Sandbox › brief</pre>
                 <p>On a Verification run the finding file goes in here too, after setup and the cut, so no setup step can read it.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:368-409</code>, <code>cli/src/deep-scan/agent.mjs:34</code>, <code>cli/src/deep-scan/agent.mjs:286-302</code>, <code>cli/src/deep-scan/agent.mjs:351-362</code>, <code>cli/src/deep-scan/lifecycle.mjs:368-370</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:366-407</code>, <code>cli/src/deep-scan/agent.mjs:34</code>, <code>cli/src/deep-scan/agent.mjs:286-302</code>, <code>cli/src/deep-scan/agent.mjs:351-362</code>, <code>cli/src/deep-scan/lifecycle.mjs:366-368</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="brief-2">
@@ -1195,7 +1195,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:427-429</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:425-427</code></p>
               </div>
             </li>
           </ol>
@@ -1355,7 +1355,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:444-445</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:442-443</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="out-2">
@@ -1363,7 +1363,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
                 <pre>see the Report file record: Sandbox › report</pre>
                 <p>The transcript, shell history, app logs and scratch scripts stay inside and are destroyed with it.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:493-494</code>, <code>skills/security-audit/DEEP.md:11</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:491-492</code>, <code>skills/security-audit/DEEP.md:11</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="out-3">
@@ -1373,7 +1373,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
 placed after the Finding count line; any Stopped: line the agent wrote is removed
 a stopped run exits 3</pre>
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:517-519</code>, <code>cli/src/deep-scan/limits.mjs:117-129</code>, <code>cli/src/deep-scan/limits.mjs:47-48</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:515-517</code>, <code>cli/src/deep-scan/limits.mjs:117-129</code>, <code>cli/src/deep-scan/limits.mjs:47-48</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="out-4">
@@ -1397,7 +1397,7 @@ a stopped run exits 3</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:554-558</code>, <code>skills/security-audit/SKILL.md:36</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:552-556</code>, <code>skills/security-audit/SKILL.md:36</code></p>
               </div>
             </li>
           </ol>
@@ -1505,10 +1505,10 @@ a stopped run exits 3</pre>
           <div class="table-wrap"><table>
             <thead><tr><th scope="col">In, through the copy-in door</th><th scope="col">Out</th></tr></thead>
             <tbody>
-              <tr><td>A git archive of the trusted ref, at <code>/workspace</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-299</code></p></td><td>Model calls, through the model proxy on your machine. <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code></p></td></tr>
-              <tr><td>The grounding files, at <code>/agent-kit/grounding</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-299</code></p></td><td>The one report file, copied out from <code>/agent-kit/out/report.md</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:493-494</code></p></td></tr>
-              <tr><td>The brief, at <code>/agent-kit/in/brief.md</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:368-409</code></p></td><td></td></tr>
-              <tr><td>On a Verification run, the finding file, after setup and the cut. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:368-370</code></p></td><td></td></tr>
+              <tr><td>A git archive of the trusted ref, at <code>/workspace</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code></p></td><td>Model calls, through the model proxy on your machine. <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code></p></td></tr>
+              <tr><td>The grounding files, at <code>/agent-kit/grounding</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code></p></td><td>The one report file, copied out from <code>/agent-kit/out/report.md</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:491-492</code></p></td></tr>
+              <tr><td>The brief, at <code>/agent-kit/in/brief.md</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:366-407</code></p></td><td></td></tr>
+              <tr><td>On a Verification run, the finding file, after setup and the cut. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:366-368</code></p></td><td></td></tr>
             </tbody>
           </table></div>
           <ul>
@@ -1594,7 +1594,7 @@ never the attack path, evidence, file location or exploit detail</pre><p class="
             <dd><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:1-27</code>, <code>cli/src/deep-scan/limits.mjs:11-16</code></p></dd>
             <dd><strong>Launcher phase</strong> <span class="muted">(phase)</span><pre class="shape">reading → setup clock → scan clock → copy out → teardown
 setup clock: from the image step until the agent step starts
-scan clock: the agent step alone</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:1-27</code>, <code>cli/src/deep-scan/lifecycle.mjs:427-429</code></p></dd>
+scan clock: the agent step alone</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:1-27</code>, <code>cli/src/deep-scan/lifecycle.mjs:425-427</code></p></dd>
             <dd><strong>Recipe check</strong> <span class="muted">(recipe)</span><pre class="shape">found at .security/scan-recipe.yml on the trusted ref and validated,
 or refused with what is wrong; no fallback to a full audit</pre><p class="refs">Refs: <code>cli/src/deep-scan.mjs:7-10</code>, <code>cli/src/deep-scan/recipe.mjs:20</code></p></dd>
             <dd><strong>Pre-flight refusals</strong> <span class="muted">(pre-flight)</span><pre class="shape">a GitHub token in the environment
@@ -1609,7 +1609,7 @@ the sandbox gets a placeholder: the run's caller key</pre><p class="refs">Refs: 
             <dd><strong>Limits</strong> <span class="muted">(limits)</span><pre class="shape">setup 20 min · scan 60 min · 200 turns · 5,000,000 tokens
 from launcher flags only (in CI, workflow inputs); the recipe never sets one</pre><p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:11-16</code>, <code>cli/src/deep-scan/limits.mjs:1-5</code>, <code>cli/src/deep-scan/recipe.mjs:45-48</code></p></dd>
             <dd><strong>Report on the host</strong> <span class="muted">(report)</span><pre class="shape">the one file copied out of /agent-kit/out/report.md
-the launcher adds Stopped: when a limit ended the run</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:493-494</code>, <code>cli/src/deep-scan/lifecycle.mjs:517-519</code></p></dd>
+the launcher adds Stopped: when a limit ended the run</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:491-492</code>, <code>cli/src/deep-scan/lifecycle.mjs:515-517</code></p></dd>
             <dt>Model proxy <span class="muted">(your machine)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code>, <code>cli/src/deep-scan/model-proxy.mjs:1-7</code></p></dd>
             <dd><strong>Model call</strong> <span class="muted">(caller key)</span><pre class="shape">what the proxy checks:
@@ -1619,9 +1619,9 @@ per-provider routes: see docs/security-audit.md (Credentials)</pre><p>More: <a h
             <dd><strong>Token cap</strong> <span class="muted">(tokens)</span><pre class="shape">the proxy counts the model API's returned usage
 past 5,000,000 tokens it refuses, and the run stops: Stopped: tokens</pre><p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:1-5</code>, <code>cli/src/deep-scan/sandbox-run.mjs:197-206</code></p></dd>
             <dd><strong>Refused requests</strong> <span class="muted">(refused)</span><pre class="shape">requests the proxy does not forward are counted in its summary
-a public log gets none of it</pre><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code>, <code>cli/src/deep-scan/lifecycle.mjs:446-452</code></p></dd>
+a public log gets none of it</pre><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code>, <code>cli/src/deep-scan/lifecycle.mjs:444-450</code></p></dd>
             <dt>Model API <span class="muted">(outside)</span></dt>
-            <dd><p class="refs">Refs: <code>docs/security-audit.md:335</code></p></dd>
+            <dd><p class="refs">Refs: <code>docs/security-audit.md:337</code></p></dd>
 
             <dt>Security Response Run <span class="muted">(private)</span></dt>
             <dd><p class="refs">Refs: <code>skills/security-response/RUN.md:5</code>, <code>skills/security-finding-triage/SKILL.md:21</code></p></dd>
@@ -1638,19 +1638,19 @@ only a Security Response Run's close applies it</pre><p class="refs">Refs: <code
             <dd><strong>Draft security advisory</strong> <span class="muted">(advisory)</span><pre class="shape">a private draft GHSA, filed from the report by the workflow's delivery step
 never a workflow artifact; nothing in the public log</pre><p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:602-626</code>, <code>skills/security-audit/SKILL.md:36</code>, <code>GLOSSARY.md (Private delivery)</code></p></dd>
             <dt>Sandbox <span class="muted">(sealed)</span></dt>
-            <dd><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:53-56</code>, <code>cli/src/deep-scan/lifecycle.mjs:242-366</code></p></dd>
+            <dd><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:53-56</code>, <code>cli/src/deep-scan/lifecycle.mjs:242-364</code></p></dd>
             <dd><strong>Sandbox status</strong> <span class="muted">(status)</span><pre class="shape">started with no mount, no host environment, no Docker socket
 torn down on every exit path, an interrupt included</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:245-248</code>, <code>cli/src/deep-scan/lifecycle.mjs:12-13</code>, <code>cli/src/deep-scan/sandbox-run.mjs:219-245</code></p></dd>
             <dd><strong>Sandbox network</strong> <span class="muted">(network)</span><pre class="shape">⇡ setup egress: registries only   setup steps only
 ✕ cut                             checked from the host
 ⇄ model route only                the proxy on your machine
-■ closed                          before the report comes out</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:303-305</code>, <code>cli/src/deep-scan/sandbox-run.mjs:157-164</code>, <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code>, <code>cli/src/deep-scan/lifecycle.mjs:444-445</code></p></dd>
+■ closed                          before the report comes out</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:301-303</code>, <code>cli/src/deep-scan/sandbox-run.mjs:157-164</code>, <code>cli/src/deep-scan/sandbox-run.mjs:167-217</code>, <code>cli/src/deep-scan/lifecycle.mjs:442-443</code></p></dd>
             <dd><strong>Workspace</strong> <span class="muted">(/workspace)</span><pre class="shape">/workspace: a git archive of the trusted ref
-never the working tree, uncommitted files or a pull request head</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-299</code>, <code>cli/src/deep-scan/lifecycle.mjs:53-56</code></p></dd>
+never the working tree, uncommitted files or a pull request head</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code>, <code>cli/src/deep-scan/lifecycle.mjs:53-56</code></p></dd>
             <dd><strong>Grounding</strong> <span class="muted">(grounding)</span><pre class="shape">/agent-kit/grounding: the recipe's grounding sources,
-copied in or fetched on the host before the agent entered</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-299</code>, <code>skills/security-audit/DEEP.md:12</code></p></dd>
+copied in or fetched on the host before the agent entered</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code>, <code>skills/security-audit/DEEP.md:12</code></p></dd>
             <dd><strong>The running app</strong> <span class="muted">(app)</span><pre class="shape">setup phase, in order: setup, start, ready, seed
-no agent and no model credential while it runs</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:93-94</code>, <code>cli/src/deep-scan/lifecycle.mjs:301-345</code></p></dd>
+no agent and no model credential while it runs</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:93-94</code>, <code>cli/src/deep-scan/lifecycle.mjs:299-343</code></p></dd>
             <dd><strong>Brief</strong> <span class="muted">(brief)</span><pre class="shape">/agent-kit/in/brief.md, its sections in order (no file text shown here):
   Where things are: /workspace, /agent-kit/grounding, /agent-kit/out/report.md
   The deep procedure: DEEP.md
@@ -1743,7 +1743,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "label": "Model API",
    "role": "outside",
    "refs": [
-    "docs/security-audit.md:335"
+    "docs/security-audit.md:337"
    ]
   },
   {
@@ -1769,7 +1769,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "role": "sealed",
    "refs": [
     "cli/src/deep-scan/lifecycle.mjs:53-56",
-    "cli/src/deep-scan/lifecycle.mjs:242-366"
+    "cli/src/deep-scan/lifecycle.mjs:242-364"
    ]
   }
  ],
@@ -2188,7 +2188,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:251-299"
+      "cli/src/deep-scan/lifecycle.mjs:251-297"
      ],
      "detail": {
       "shape": "/workspace             a git archive of the trusted ref, not your working tree\n/agent-kit/grounding  the recipe's grounding sources\nnothing else"
@@ -2208,7 +2208,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "cli/src/deep-scan/lifecycle.mjs:93-94",
-      "cli/src/deep-scan/lifecycle.mjs:301-345"
+      "cli/src/deep-scan/lifecycle.mjs:299-343"
      ],
      "detail": {
       "shape": "in order: setup, start, ready, seed\neach recipe command runs before any agent exists",
@@ -2228,7 +2228,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:303-305"
+      "cli/src/deep-scan/lifecycle.mjs:301-303"
      ],
      "detail": {
       "note": "The dashed stub is setup's egress. It is removed at the cut, and the agent never has it."
@@ -2248,7 +2248,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "cli/src/deep-scan/sandbox-run.mjs:157-164",
-      "cli/src/deep-scan/lifecycle.mjs:347-349"
+      "cli/src/deep-scan/lifecycle.mjs:345-347"
      ],
      "detail": {
       "note": "The check runs from the host, never from inside the sandbox. If anything is left open, the run fails here."
@@ -2275,7 +2275,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "cli/src/deep-scan/sandbox-run.mjs:167-217",
-      "cli/src/deep-scan/lifecycle.mjs:351-366"
+      "cli/src/deep-scan/lifecycle.mjs:349-364"
      ],
      "detail": {
       "note": "The host checks again that nothing but the model route is open; if more is, the run fails."
@@ -2331,7 +2331,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:368-409",
+      "cli/src/deep-scan/lifecycle.mjs:366-407",
       "cli/src/deep-scan/agent.mjs:34",
       "cli/src/deep-scan/agent.mjs:286-302",
       "cli/src/deep-scan/agent.mjs:351-362"
@@ -2340,7 +2340,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       "shape": "see the Brief record: Sandbox › brief",
       "note": "On a Verification run the finding file goes in here too, after setup and the cut, so no setup step can read it.",
       "refs": [
-       "cli/src/deep-scan/lifecycle.mjs:368-370"
+       "cli/src/deep-scan/lifecycle.mjs:366-368"
       ]
      }
     },
@@ -2376,7 +2376,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:427-429"
+      "cli/src/deep-scan/lifecycle.mjs:425-427"
      ]
     }
    ]
@@ -2723,7 +2723,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:444-445"
+      "cli/src/deep-scan/lifecycle.mjs:442-443"
      ]
     },
     {
@@ -2746,7 +2746,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:493-494",
+      "cli/src/deep-scan/lifecycle.mjs:491-492",
       "skills/security-audit/DEEP.md:11"
      ],
      "detail": {
@@ -2767,7 +2767,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:517-519",
+      "cli/src/deep-scan/lifecycle.mjs:515-517",
       "cli/src/deep-scan/limits.mjs:117-129"
      ],
      "detail": {
@@ -2827,7 +2827,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      "caption": "Locally: nothing is filed or posted; you file the draft yourself.",
      "delta": [],
      "refs": [
-      "cli/src/deep-scan/lifecycle.mjs:554-558",
+      "cli/src/deep-scan/lifecycle.mjs:552-556",
       "skills/security-audit/SKILL.md:36"
      ]
     }
@@ -3013,7 +3013,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "reading → setup clock → scan clock → copy out → teardown\nsetup clock: from the image step until the agent step starts\nscan clock: the agent step alone",
    "refs": [
     "cli/src/deep-scan/lifecycle.mjs:1-27",
-    "cli/src/deep-scan/lifecycle.mjs:427-429"
+    "cli/src/deep-scan/lifecycle.mjs:425-427"
    ]
   },
   "launcher:recipe": {
@@ -3069,8 +3069,8 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "title": "Report on the host",
    "shape": "the one file copied out of /agent-kit/out/report.md\nthe launcher adds Stopped: when a limit ended the run",
    "refs": [
-    "cli/src/deep-scan/lifecycle.mjs:493-494",
-    "cli/src/deep-scan/lifecycle.mjs:517-519"
+    "cli/src/deep-scan/lifecycle.mjs:491-492",
+    "cli/src/deep-scan/lifecycle.mjs:515-517"
    ]
   },
   "proxy:key": {
@@ -3098,7 +3098,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "requests the proxy does not forward are counted in its summary\na public log gets none of it",
    "refs": [
     "cli/src/deep-scan/sandbox-run.mjs:167-217",
-    "cli/src/deep-scan/lifecycle.mjs:446-452"
+    "cli/src/deep-scan/lifecycle.mjs:444-450"
    ]
   },
   "response:board": {
@@ -3148,17 +3148,17 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "title": "Sandbox network",
    "shape": "⇡ setup egress: registries only   setup steps only\n✕ cut                             checked from the host\n⇄ model route only                the proxy on your machine\n■ closed                          before the report comes out",
    "refs": [
-    "cli/src/deep-scan/lifecycle.mjs:303-305",
+    "cli/src/deep-scan/lifecycle.mjs:301-303",
     "cli/src/deep-scan/sandbox-run.mjs:157-164",
     "cli/src/deep-scan/sandbox-run.mjs:167-217",
-    "cli/src/deep-scan/lifecycle.mjs:444-445"
+    "cli/src/deep-scan/lifecycle.mjs:442-443"
    ]
   },
   "sandbox:workspace": {
    "title": "Workspace",
    "shape": "/workspace: a git archive of the trusted ref\nnever the working tree, uncommitted files or a pull request head",
    "refs": [
-    "cli/src/deep-scan/lifecycle.mjs:251-299",
+    "cli/src/deep-scan/lifecycle.mjs:251-297",
     "cli/src/deep-scan/lifecycle.mjs:53-56"
    ]
   },
@@ -3166,7 +3166,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "title": "Grounding",
    "shape": "/agent-kit/grounding: the recipe's grounding sources,\ncopied in or fetched on the host before the agent entered",
    "refs": [
-    "cli/src/deep-scan/lifecycle.mjs:251-299",
+    "cli/src/deep-scan/lifecycle.mjs:251-297",
     "skills/security-audit/DEEP.md:12"
    ]
   },
@@ -3175,7 +3175,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "setup phase, in order: setup, start, ready, seed\nno agent and no model credential while it runs",
    "refs": [
     "cli/src/deep-scan/lifecycle.mjs:93-94",
-    "cli/src/deep-scan/lifecycle.mjs:301-345"
+    "cli/src/deep-scan/lifecycle.mjs:299-343"
    ]
   },
   "sandbox:brief": {
@@ -3446,7 +3446,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "// Every run is bounded from out here (#371): the setup wall clock runs from",
    "end": "// the image step until the agent step starts, the scan wall clock over the"
   },
-  "cli/src/deep-scan/lifecycle.mjs:242-366": {
+  "cli/src/deep-scan/lifecycle.mjs:242-364": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 1. Image, and its pinned harness (or the runtime's refusal).",
    "end": ");"
@@ -3456,62 +3456,62 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "// 2. The sandbox: no mount, no host environment, no Docker socket.",
    "end": "const started = await driver.start(steps);"
   },
-  "cli/src/deep-scan/lifecycle.mjs:251-299": {
+  "cli/src/deep-scan/lifecycle.mjs:251-297": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 3. Copy in: the trusted ref's tree (a Verification run's: the ref the",
    "end": "if (!renews) await copyGrounding();"
   },
-  "cli/src/deep-scan/lifecycle.mjs:301-345": {
+  "cli/src/deep-scan/lifecycle.mjs:299-343": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 4. The setup phase: no agent, no model credential, egress only to the",
    "end": "}"
   },
-  "cli/src/deep-scan/lifecycle.mjs:303-305": {
+  "cli/src/deep-scan/lifecycle.mjs:301-303": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "await driver.installAgent(out);",
    "end": "out(`Setup: ${egress.note}.`);"
   },
-  "cli/src/deep-scan/lifecycle.mjs:347-349": {
+  "cli/src/deep-scan/lifecycle.mjs:345-347": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 5. Cut the network, and check from the host that it is cut (on Docker",
    "end": "if (!renews) await cutNetwork(driver, out);"
   },
-  "cli/src/deep-scan/lifecycle.mjs:351-366": {
+  "cli/src/deep-scan/lifecycle.mjs:349-364": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 6. The model route: the key-injecting model proxy on this machine, the",
    "end": ");"
   },
-  "cli/src/deep-scan/lifecycle.mjs:368-370": {
+  "cli/src/deep-scan/lifecycle.mjs:366-368": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
    "end": "// and the cut, so no setup step, which has registry egress, can read it."
   },
-  "cli/src/deep-scan/lifecycle.mjs:368-409": {
+  "cli/src/deep-scan/lifecycle.mjs:366-407": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
    "end": ");"
   },
-  "cli/src/deep-scan/lifecycle.mjs:427-429": {
+  "cli/src/deep-scan/lifecycle.mjs:425-427": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "clocks.end();",
    "end": "clocks.begin(\"scan\", limits.scanMinutes);"
   },
-  "cli/src/deep-scan/lifecycle.mjs:444-445": {
+  "cli/src/deep-scan/lifecycle.mjs:442-443": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// The scan is over: no route out is left open while the report comes out.",
    "end": "await driver.close();"
   },
-  "cli/src/deep-scan/lifecycle.mjs:446-452": {
+  "cli/src/deep-scan/lifecycle.mjs:444-450": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// The proxy's summary names what the agent sent: refused hosts and paths,",
    "end": ");"
   },
-  "cli/src/deep-scan/lifecycle.mjs:493-494": {
+  "cli/src/deep-scan/lifecycle.mjs:491-492": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// 8. Copy out the one report file, and nothing else.",
    "end": "const file = await driver.copyOut(REPORT_PATH, { maxBytes: MAX_REPORT_BYTES });"
   },
-  "cli/src/deep-scan/lifecycle.mjs:517-519": {
+  "cli/src/deep-scan/lifecycle.mjs:515-517": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "// The launcher's Stopped: line, when a limit ended the run; never the agent's.",
    "end": "writeFileSync(path, report, { mode: 0o600, flag: \"wx\" });"
@@ -3521,7 +3521,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "/** Where the sandbox holds the repository, the grounding and the report. */",
    "end": "export const REPORT_PATH = \"/agent-kit/out/report.md\";"
   },
-  "cli/src/deep-scan/lifecycle.mjs:554-558": {
+  "cli/src/deep-scan/lifecycle.mjs:552-556": {
    "file": "cli/src/deep-scan/lifecycle.mjs",
    "start": "out(",
    "end": ");"
@@ -3624,7 +3624,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "/**",
    "end": "}"
   },
-  "docs/security-audit.md:335": {
+  "docs/security-audit.md:337": {
    "file": "docs/security-audit.md",
    "start": "6. **Open the model route.** A second relay, on the network the sandbox has been on since it started, forwards to the **key-injecting model proxy**, which `deep-scan` runs on your machine. It is the scan's only route to the internet that `deep-scan` opens, and the route is checked again before the agent step. The proxy forwards only `POST` to the Messages API's own paths (`/v1/messages` and `/v1/messages/count_tokens`), and only to `api.anthropic.com`; it refuses any other host, a `CONNECT` tunnel, any other path and any other method. It forwards only a request that carries the run's caller key, a random value `deep-scan` makes for each run and gives the sandboxed Claude Code in place of a real key, so another process in the sandbox that never read it cannot spend your key. It reads each request body whole (at most 32 MiB) before sending any of it, and refuses one that would make the model API act outside the sandbox: a server-side tool (any `tools` entry but a client tool with an `input_schema`), `mcp_servers`, a `container`, or content that names a URL or a file for the API to fetch. It also refuses a body field that raises the price per token, which the token cap would not bound: any `speed` (fast mode), an `inference_geo` other than `\"global\"` (US-only inference bills at 1.1x), a `service_tier` other than `auto` or `standard_only`, and, with an API key, a `cache_control` TTL other than the default 5 minutes (on the [subscription path](#the-subscription-path-opt-in), which spends plan quota, Claude Code asks for the 1-hour TTL itself, and it passes). It refuses a request for a model the shipped [Price list](factory/prices.md) prices above the run's own model for any kind of token, or for a model it does not list, so the harness's cheaper helper model still answers and a dearer one cannot be asked for; when the run's own model is not on the list, no request is held to one. The body it sends on is the one it judged, written out again, so a key given twice reaches the API once, as judged. It passes on only the request headers the Messages API calls of Claude Code and opencode need (`accept`, `content-type`, `anthropic-beta`, `anthropic-version`, `user-agent`, `x-app` and `x-claude-code-session-id`) and drops any other, the SDK's `x-stainless-*` telemetry and `anthropic-dangerous-direct-browser-access` among them; this `anthropic` profile is the same for every harness that calls it. It strips the `x-api-key` and `Authorization` headers the sandbox sends and inserts your real key, which lives only in `deep-scan`'s memory (on the [subscription path](#the-subscription-path-opt-in), your token, as the `Authorization: Bearer` value). Before the agent step, `docker network inspect` must still show the network isolated, and a probe must reach the model relay and nothing else; if not, the run ends before the agent step."
   },
