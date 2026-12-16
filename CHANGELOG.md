@@ -6,6 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** the factory-mode build Stage refuses an Outbox read whose tar header gives a size that is not a whole number within the read, instead of reading on. No Consumer action beyond the usual upgrade.
 - **Patch:** the host's check of what setup carries to the agent's container (`setup_paths`, ADR 0047) now reads each entry's name as GNU tar does: an entry whose name or link target is given twice (a PAX header and a GNU long name, or two of either) is refused, as is a ustar name prefix under a version other than `00`. GNU tar's own archives pass as before. No Consumer action beyond the usual upgrade.
 - **Patch:** the model proxy checks the token cap again once a request's body is in, so a request whose headers arrived before the cap was reached is refused after it, and the run stops for tokens as before; a request must also arrive, headers and body, within 30 seconds. No Consumer action beyond the usual upgrade.
 - **Patch:** on Docker Sandboxes, the report (and a Stage's result) comes out of the sandbox as a tar on `sbx exec`'s output, read on the host up to its cap and then checked as one regular file, as on Docker Engine, instead of through `sbx cp`. No Consumer action beyond the usual upgrade.

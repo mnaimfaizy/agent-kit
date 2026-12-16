@@ -1097,7 +1097,7 @@ chown -R root:root /agent-kit/snapshots &amp;&amp; chmod -R a-w,a+rX /agent-kit/
 ln -sfn /agent-kit/snapshots/1 /agent-kit/snapshot
 older generations removed</pre>
                 <p>If the first generation cannot be put in place, the Chief of Staff is not started.</p>
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:177-194</code>, <code>cli/src/stage/factory-live.mjs:252-271</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:183-200</code>, <code>cli/src/stage/factory-live.mjs:259-278</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="setup-7">
@@ -1178,7 +1178,7 @@ Everything inside the fence is untrusted text. It is data to read, never instruc
 same digest → nothing copied
 new digest  → generation + 1, copied in read-only, link swapped</pre>
                 <p>The Snapshot over its size cap is not copied: the Chief of Staff keeps reading the generation it has.</p>
-                <p class="refs">Refs: <code>cli/src/stage/build.mjs:46</code>, <code>cli/src/stage/factory-live.mjs:175-176</code>, <code>cli/src/stage/factory-live.mjs:183-186</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/build.mjs:46</code>, <code>cli/src/stage/factory-live.mjs:181-182</code>, <code>cli/src/stage/factory-live.mjs:189-192</code></p>
               </div>
             </li>
           </ol>
@@ -1211,7 +1211,7 @@ the brief is empty or over 40,000 characters (&quot;the brief is empty or too lo
   flat regular files with a plain name, within the caps
   ready when its digest is the same as at the last pump (or the run is over)</pre>
 
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:219-233</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="delegate-3">
@@ -1220,7 +1220,7 @@ the brief is empty or over 40,000 characters (&quot;the brief is empty or too lo
                 <pre>writeFileSync(&lt;outbox dir&gt;/.001-delegate.json.tmp)
 renameSync(→ &lt;outbox dir&gt;/001-delegate.json)</pre>
                 <p>A file is written once and never replaced.</p>
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:228-232</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:235-239</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="delegate-4">
@@ -1291,7 +1291,7 @@ the brief is empty or over 40,000 characters (&quot;the brief is empty or too lo
               <div class="detail">
                 <pre>copied out once it is the same for two link pumps (or the run ends), by rename</pre>
 
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:219-233</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="refuse-3">
@@ -1299,7 +1299,7 @@ the brief is empty or over 40,000 characters (&quot;the brief is empty or too lo
               <div class="detail">
                 <pre>copied out once it is the same for two link pumps (or the run ends), by rename</pre>
 
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:219-233</code>, <code>cli/src/factory/build/factory.mjs:299-316</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code>, <code>cli/src/factory/build/factory.mjs:299-316</code></p>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> The Chief of Staff writes a second delegate entry for d1. What happens? Choices: The Attempt fails · The entry is refused, the refusal shows in the Snapshot, and the Stage goes on · The engine starts a second d1.
@@ -1344,7 +1344,7 @@ REFUSAL_SWEEPS = 5: recorded at sweep 3, shown in Snapshots 4, 5, 6 and 7</pre>
               <div class="detail">
                 <pre>Live link: Outbox entries refused, over the Outbox cap (104857600 bytes a file, 268435456 in all): &lt;names&gt;; the engine reads what has come out.</pre>
                 <p>A rule, not a step of this run. The warning goes to the Launcher's output, once per reason; nothing writes it into the Snapshot, so the Chief of Staff is not told.</p>
-                <p class="refs">Refs: <code>cli/src/stage/build.mjs:39</code>, <code>cli/src/stage/factory-live.mjs:119-121</code>, <code>cli/src/stage/factory-live.mjs:157-161</code>, <code>cli/src/stage/factory-live.mjs:206-217</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/build.mjs:39</code>, <code>cli/src/stage/factory-live.mjs:125-127</code>, <code>cli/src/stage/factory-live.mjs:163-167</code>, <code>cli/src/stage/factory-live.mjs:212-224</code></p>
               </div>
             </li>
           </ol>
@@ -1407,7 +1407,7 @@ after the check: the bundle's tip is not the named head, or git refuses the push
               <div class="detail">
                 <pre>ready.sort((a, b) =&gt; Number(a.name.endsWith(&quot;.json&quot;)) - Number(b.name.endsWith(&quot;.json&quot;)))</pre>
 
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-227</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:233-234</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="push-6">
@@ -1416,7 +1416,7 @@ after the check: the bundle's tip is not the named head, or git refuses the push
                 <pre>1. work.bundle
 2. 003-push.json</pre>
 
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-227</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:233-234</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="push-7">
@@ -1532,7 +1532,7 @@ a check or run link, or an earlier Ruling</pre>
               <div class="detail">
                 <pre>copied out once it is the same for two link pumps (or the run ends), by rename</pre>
 
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:219-233</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="rule-3">
@@ -1540,7 +1540,7 @@ a check or run link, or an earlier Ruling</pre>
               <div class="detail">
                 <pre>copied out once it is the same for two link pumps (or the run ends), by rename</pre>
 
-                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:219-233</code>, <code>cli/src/factory/build/factory.mjs:299-316</code></p>
+                <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code>, <code>cli/src/factory/build/factory.mjs:299-316</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="rule-4">
@@ -1687,7 +1687,7 @@ chiefCtl.abort()</pre>
                 <pre>live link: finish() reads the Outbox once more, stable or not
 engine: pump() once more; every running Delegation's controller aborted</pre>
                 <p>d1 is already done here, so nothing is torn down in this run.</p>
-                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:483-486</code>, <code>cli/src/stage/factory-live.mjs:275-284</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:483-486</code>, <code>cli/src/stage/factory-live.mjs:282-291</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="end-8">
@@ -1738,7 +1738,7 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
             <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:39</code>, <code>cli/src/factory/build/factory.mjs:463-470</code>, <code>cli/src/factory/run/pipelines.mjs:1010-1015</code></p></li>
             <li><code>snapshot.json</code>'s <code>sweep.number</code> counts Snapshot writes: the first before the launch, then one after each build pump. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:165-195</code>, <code>cli/src/factory/build/factory.mjs:424</code></p></li>
             <li>Each write re-reads the pull request, its checks and its threads; the issue, the plan, the base and the findings are read once, when the Stage starts. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:130-137</code>, <code>cli/src/factory/build/factory.mjs:165-195</code></p></li>
-            <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. <p class="refs">Refs: <code>cli/src/stage/build.mjs:46</code>, <code>cli/src/stage/factory-live.mjs:236-249</code></p></li>
+            <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. <p class="refs">Refs: <code>cli/src/stage/build.mjs:46</code>, <code>cli/src/stage/factory-live.mjs:243-256</code></p></li>
           </ul>
         </div>
       </section>
@@ -1776,11 +1776,11 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
         <div class="ref-body" id="ref-in">
           <p class="settles">Settles: why can the Chief of Staff not change what it reads?</p>
           <ul>
-            <li>A new generation is made only when the digest of the Snapshot's files changed. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:175-176</code></p></li>
-            <li>Each generation goes under <code>/agent-kit/snapshots/&lt;n&gt;</code>, written by root and made read-only with <code>chmod -R a-w</code>; <code>/agent-kit/snapshot</code> is swapped to it with <code>ln -sfn</code>, and older generations are removed. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:177-188</code></p></li>
+            <li>A new generation is made only when the digest of the Snapshot's files changed. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:181-182</code></p></li>
+            <li>Each generation goes under <code>/agent-kit/snapshots/&lt;n&gt;</code>, written by root and made read-only with <code>chmod -R a-w</code>; <code>/agent-kit/snapshot</code> is swapped to it with <code>ln -sfn</code>, and older generations are removed. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:183-194</code></p></li>
             <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. <p class="refs">Refs: <code>cli/src/stage.mjs:957-959</code></p></li>
-            <li>The Snapshot is capped at 64 MiB of files, with Delegation bundles counted apart at 256 MiB. Over either cap, the Chief of Staff keeps reading the last generation it has. <p class="refs">Refs: <code>cli/src/stage/build.mjs:42-44</code>, <code>cli/src/stage/factory-live.mjs:35-60</code>, <code>cli/src/stage/factory-live.mjs:169-173</code></p></li>
-            <li>If the first generation cannot be put in place, the Chief of Staff is not started. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:267-271</code></p></li>
+            <li>The Snapshot is capped at 64 MiB of files, with Delegation bundles counted apart at 256 MiB. Over either cap, the Chief of Staff keeps reading the last generation it has. <p class="refs">Refs: <code>cli/src/stage/build.mjs:42-44</code>, <code>cli/src/stage/factory-live.mjs:35-60</code>, <code>cli/src/stage/factory-live.mjs:175-179</code></p></li>
+            <li>If the first generation cannot be put in place, the Chief of Staff is not started. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:274-278</code></p></li>
           </ul>
         </div>
       </section>
@@ -1790,10 +1790,10 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
           <p class="settles">Settles: when does the engine see an entry, and what never reaches it?</p>
           <ul>
             <li>One JSON file per entry, named <code>&lt;sequence&gt;-&lt;kind&gt;.json</code>. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:52</code></p></li>
-            <li>Only flat regular files with a plain name pass; a link, a folder below the top or another name is refused. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:32</code>, <code>cli/src/stage/factory-live.mjs:111-114</code></p></li>
-            <li>A file reaches the engine once it has been the same for two pumps, or when the run ends. Bundles go before the entries, and each file arrives by rename, so the engine never reads half of one. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:219-233</code></p></li>
-            <li>Caps: 100 MiB a file (refused for good) and 256 MiB in all (refused for now). <p class="refs">Refs: <code>cli/src/stage/build.mjs:39-40</code>, <code>cli/src/stage/factory-live.mjs:117-126</code></p></li>
-            <li>These refusals reach only the engine's log, not the Snapshot: the Chief of Staff is not told. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:157-161</code>, <code>cli/src/stage/factory-live.mjs:211-217</code></p></li>
+            <li>Only flat regular files with a plain name pass; a link, a folder below the top or another name is refused. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:32</code>, <code>cli/src/stage/factory-live.mjs:117-120</code></p></li>
+            <li>A file reaches the engine once it has been the same for two pumps, or when the run ends. Bundles go before the entries, and each file arrives by rename, so the engine never reads half of one. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code></p></li>
+            <li>Caps: 100 MiB a file (refused for good) and 256 MiB in all (refused for now). <p class="refs">Refs: <code>cli/src/stage/build.mjs:39-40</code>, <code>cli/src/stage/factory-live.mjs:123-132</code></p></li>
+            <li>These refusals reach only the engine's log, not the Snapshot: the Chief of Staff is not told. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:163-167</code>, <code>cli/src/stage/factory-live.mjs:218-224</code></p></li>
             <li>The engine reads each new <code>.json</code> file once, in name order. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:299-316</code></p></li>
             <li>An entry that is not JSON is read as kind <code>unreadable</code> and refused. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:307-312</code>, <code>cli/src/factory/outbox/check.mjs:98-102</code></p></li>
           </ul>
@@ -1903,11 +1903,11 @@ Snapshot: { file, index, kind, reason, sweep }   (shown while sweep &gt; current
             <dd><strong>state.rulings</strong> <span class="muted">(rulings)</span><pre class="shape">[{ id, question, options, choice, reason, evidence }]: each accepted ruling entry</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:393-403</code></p></dd>
             <dd><strong>state.result</strong> <span class="muted">(result)</span><pre class="shape">the accepted result entry; the Stage's loop stops on it</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:139-151</code>, <code>cli/src/factory/build/factory.mjs:471-477</code></p></dd>
             <dt>Live link <span class="muted">(Launcher)</span></dt>
-            <dd><p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:144-156</code></p></dd>
+            <dd><p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:150-162</code></p></dd>
             <dd><strong>Snapshot generation</strong> <span class="muted">(generation)</span><pre class="shape">/agent-kit/snapshots/&lt;n&gt;, root's, chmod -R a-w; /agent-kit/snapshot → the newest
-a new one only when the Snapshot's digest changed</pre><p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:175-176</code>, <code>cli/src/stage/factory-live.mjs:177-194</code></p></dd>
+a new one only when the Snapshot's digest changed</pre><p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:181-182</code>, <code>cli/src/stage/factory-live.mjs:183-200</code></p></dd>
             <dd><strong>Delivered Outbox files</strong> <span class="muted">(delivered)</span><pre class="shape">written once into the engine's outbox/ folder by rename, never replaced
-left out of every later read, so the caps count only what is still to come</pre><p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:219-233</code></p></dd>
+left out of every later read, so the caps count only what is still to come</pre><p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code></p></dd>
             <dt>Chief of Staff <span class="muted">(sandbox · no credential)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/stage/build.mjs:28-32</code>, <code>cli/src/stage/build.mjs:86-92</code></p></dd>
             <dd><strong>The Chief of Staff</strong> <span class="muted">(agent)</span><pre class="shape">/orchestrate --factory, in a Launcher sandbox with no GitHub credential</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:48-54</code>, <code>cli/src/stage/build.mjs:86-92</code></p></dd>
@@ -1962,7 +1962,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "label": "Live link",
    "role": "Launcher",
    "refs": [
-    "cli/src/stage/factory-live.mjs:144-156"
+    "cli/src/stage/factory-live.mjs:150-162"
    ]
   },
   {
@@ -2282,8 +2282,8 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       }
      ],
      "refs": [
-      "cli/src/stage/factory-live.mjs:177-194",
-      "cli/src/stage/factory-live.mjs:252-271"
+      "cli/src/stage/factory-live.mjs:183-200",
+      "cli/src/stage/factory-live.mjs:259-278"
      ],
      "detail": {
       "shape": "copyIn(tar of /agent-kit/snapshots/1)\nchown -R root:root /agent-kit/snapshots && chmod -R a-w,a+rX /agent-kit/snapshots/1\nln -sfn /agent-kit/snapshots/1 /agent-kit/snapshot\nolder generations removed",
@@ -2417,8 +2417,8 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      ],
      "refs": [
       "cli/src/stage/build.mjs:46",
-      "cli/src/stage/factory-live.mjs:175-176",
-      "cli/src/stage/factory-live.mjs:183-186"
+      "cli/src/stage/factory-live.mjs:181-182",
+      "cli/src/stage/factory-live.mjs:189-192"
      ],
      "detail": {
       "shape": "digest of every file\nsame digest → nothing copied\nnew digest  → generation + 1, copied in read-only, link swapped",
@@ -2467,7 +2467,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "caption": "Link copies the file out once it is unchanged across two pumps.",
      "delta": [],
      "refs": [
-      "cli/src/stage/factory-live.mjs:219-233"
+      "cli/src/stage/factory-live.mjs:226-240"
      ],
      "detail": {
       "shape": "tar of /agent-kit/outbox, checked on the host:\n  flat regular files with a plain name, within the caps\n  ready when its digest is the same as at the last pump (or the run is over)"
@@ -2488,7 +2488,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       }
      ],
      "refs": [
-      "cli/src/stage/factory-live.mjs:228-232"
+      "cli/src/stage/factory-live.mjs:235-239"
      ],
      "detail": {
       "shape": "writeFileSync(\u003coutbox dir>/.001-delegate.json.tmp)\nrenameSync(→ \u003coutbox dir>/001-delegate.json)",
@@ -2652,7 +2652,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "caption": "Copied out and read like any entry.",
      "delta": [],
      "refs": [
-      "cli/src/stage/factory-live.mjs:219-233"
+      "cli/src/stage/factory-live.mjs:226-240"
      ],
      "detail": {
       "shape": "copied out once it is the same for two link pumps (or the run ends), by rename"
@@ -2673,7 +2673,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       }
      ],
      "refs": [
-      "cli/src/stage/factory-live.mjs:219-233",
+      "cli/src/stage/factory-live.mjs:226-240",
       "cli/src/factory/build/factory.mjs:299-316"
      ],
      "detail": {
@@ -2791,9 +2791,9 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "delta": [],
      "refs": [
       "cli/src/stage/build.mjs:39",
-      "cli/src/stage/factory-live.mjs:119-121",
-      "cli/src/stage/factory-live.mjs:157-161",
-      "cli/src/stage/factory-live.mjs:206-217"
+      "cli/src/stage/factory-live.mjs:125-127",
+      "cli/src/stage/factory-live.mjs:163-167",
+      "cli/src/stage/factory-live.mjs:212-224"
      ],
      "detail": {
       "shape": "Live link: Outbox entries refused, over the Outbox cap (104857600 bytes a file, 268435456 in all): \u003cnames>; the engine reads what has come out.",
@@ -2923,7 +2923,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "caption": "Bundles are delivered before the .json entry that names them.",
      "delta": [],
      "refs": [
-      "cli/src/stage/factory-live.mjs:226-227"
+      "cli/src/stage/factory-live.mjs:233-234"
      ],
      "detail": {
       "shape": "ready.sort((a, b) => Number(a.name.endsWith(\".json\")) - Number(b.name.endsWith(\".json\")))"
@@ -2944,7 +2944,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       }
      ],
      "refs": [
-      "cli/src/stage/factory-live.mjs:226-227"
+      "cli/src/stage/factory-live.mjs:233-234"
      ],
      "detail": {
       "shape": "1. work.bundle\n2. 003-push.json"
@@ -3162,7 +3162,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "caption": "Copied out and read like any entry.",
      "delta": [],
      "refs": [
-      "cli/src/stage/factory-live.mjs:219-233"
+      "cli/src/stage/factory-live.mjs:226-240"
      ],
      "detail": {
       "shape": "copied out once it is the same for two link pumps (or the run ends), by rename"
@@ -3188,7 +3188,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       }
      ],
      "refs": [
-      "cli/src/stage/factory-live.mjs:219-233",
+      "cli/src/stage/factory-live.mjs:226-240",
       "cli/src/factory/build/factory.mjs:299-316"
      ],
      "detail": {
@@ -3477,7 +3477,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "delta": [],
      "refs": [
       "cli/src/factory/build/factory.mjs:483-486",
-      "cli/src/stage/factory-live.mjs:275-284"
+      "cli/src/stage/factory-live.mjs:282-291"
      ],
      "detail": {
       "shape": "live link: finish() reads the Outbox once more, stable or not\nengine: pump() once more; every running Delegation's controller aborted",
@@ -3655,15 +3655,15 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "title": "Snapshot generation",
    "shape": "/agent-kit/snapshots/\u003cn>, root's, chmod -R a-w; /agent-kit/snapshot → the newest\na new one only when the Snapshot's digest changed",
    "refs": [
-    "cli/src/stage/factory-live.mjs:175-176",
-    "cli/src/stage/factory-live.mjs:177-194"
+    "cli/src/stage/factory-live.mjs:181-182",
+    "cli/src/stage/factory-live.mjs:183-200"
    ]
   },
   "link:delivered": {
    "title": "Delivered Outbox files",
    "shape": "written once into the engine's outbox/ folder by rename, never replaced\nleft out of every later read, so the caps count only what is still to come",
    "refs": [
-    "cli/src/stage/factory-live.mjs:219-233"
+    "cli/src/stage/factory-live.mjs:226-240"
    ]
   },
   "chief:status": {
@@ -4393,97 +4393,97 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "file": "cli/src/stage/build.mjs",
    "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
   },
-  "cli/src/stage/factory-live.mjs:111-114": {
+  "cli/src/stage/factory-live.mjs:117-120": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "if (type !== \"0\" || !PLAIN_NAME.test(name)) {",
    "end": "}"
   },
-  "cli/src/stage/factory-live.mjs:117-126": {
+  "cli/src/stage/factory-live.mjs:123-132": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "// Over the per-file cap: refused for good (`forever`), and it counts toward nothing, so it",
    "end": "}"
   },
-  "cli/src/stage/factory-live.mjs:119-121": {
+  "cli/src/stage/factory-live.mjs:125-127": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "if (size > MAX_OUTBOX_FILE_BYTES) {",
    "end": "continue;"
   },
-  "cli/src/stage/factory-live.mjs:144-156": {
+  "cli/src/stage/factory-live.mjs:150-162": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs = PUMP_MS, out }) {",
    "end": "const refusedWhy = new Set();"
   },
-  "cli/src/stage/factory-live.mjs:157-161": {
+  "cli/src/stage/factory-live.mjs:163-167": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "const warn = (what) => {",
    "end": "};"
   },
-  "cli/src/stage/factory-live.mjs:169-173": {
+  "cli/src/stage/factory-live.mjs:175-179": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "if (files === null) {",
    "end": "return lastDigest !== null;"
   },
-  "cli/src/stage/factory-live.mjs:175-176": {
+  "cli/src/stage/factory-live.mjs:181-182": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "const digest = digestOf(files);",
    "end": "if (digest === lastDigest) return true;"
   },
-  "cli/src/stage/factory-live.mjs:177-188": {
+  "cli/src/stage/factory-live.mjs:183-194": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "generation += 1;",
    "end": ");"
   },
-  "cli/src/stage/factory-live.mjs:177-194": {
+  "cli/src/stage/factory-live.mjs:183-200": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "generation += 1;",
    "end": "return true;"
   },
-  "cli/src/stage/factory-live.mjs:183-186": {
+  "cli/src/stage/factory-live.mjs:189-192": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "const made = await driver.exec(",
    "end": "` && for old in ${SNAPSHOTS_DIR}/*; do [ \"$old\" = ${dir} ] || { chmod -R u+w \"$old\"; rm -rf \"$old\"; }; done`,"
   },
-  "cli/src/stage/factory-live.mjs:206-217": {
+  "cli/src/stage/factory-live.mjs:212-224": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "for (const r of refused) if (r.forever) tooBig.add(r.name);",
    "end": "}"
   },
-  "cli/src/stage/factory-live.mjs:211-217": {
+  "cli/src/stage/factory-live.mjs:218-224": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "for (const why of Object.keys(reasons)) {",
    "end": "}"
   },
-  "cli/src/stage/factory-live.mjs:219-233": {
+  "cli/src/stage/factory-live.mjs:226-240": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "const ready = files.filter(({ name, data }) => {",
    "end": "}"
   },
-  "cli/src/stage/factory-live.mjs:226-227": {
+  "cli/src/stage/factory-live.mjs:233-234": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "// A bundle (anything that is not an entry) before the entry that names it.",
    "end": "ready.sort((a, b) => Number(a.name.endsWith(\".json\")) - Number(b.name.endsWith(\".json\")));"
   },
-  "cli/src/stage/factory-live.mjs:228-232": {
+  "cli/src/stage/factory-live.mjs:235-239": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "for (const { name, data } of ready) {",
    "end": "written.add(name);"
   },
-  "cli/src/stage/factory-live.mjs:236-249": {
+  "cli/src/stage/factory-live.mjs:243-256": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "const pump = async () => {",
    "end": "};"
   },
-  "cli/src/stage/factory-live.mjs:252-271": {
+  "cli/src/stage/factory-live.mjs:259-278": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "/** The Outbox folder and the first Snapshot, before the agent starts. */",
    "end": "}"
   },
-  "cli/src/stage/factory-live.mjs:267-271": {
+  "cli/src/stage/factory-live.mjs:274-278": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "if (!(await syncSnapshot())) {",
    "end": "}"
   },
-  "cli/src/stage/factory-live.mjs:275-284": {
+  "cli/src/stage/factory-live.mjs:282-291": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "async finish() {",
    "end": "},"

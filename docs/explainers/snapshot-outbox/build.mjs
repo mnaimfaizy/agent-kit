@@ -545,7 +545,7 @@ const reference = [
             <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. ${refs([FB + ":39", FB + ":463-470", PL + ":1010-1015"])}</li>
             <li>${c("snapshot.json")}'s ${c("sweep.number")} counts Snapshot writes: the first before the launch, then one after each build pump. ${refs([FB + ":165-195", FB + ":424"])}</li>
             <li>Each write re-reads the pull request, its checks and its threads; the issue, the plan, the base and the findings are read once, when the Stage starts. ${refs([FB + ":130-137", FB + ":165-195"])}</li>
-            <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. ${refs([SB + ":46", LV + ":236-249"])}</li>
+            <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. ${refs([SB + ":46", LV + ":243-256"])}</li>
           </ul>`,
   ),
   panel(
@@ -568,11 +568,11 @@ const reference = [
     "How the Snapshot gets in",
     "why can the Chief of Staff not change what it reads?",
     `          <ul>
-            <li>A new generation is made only when the digest of the Snapshot's files changed. ${refs([LV + ":175-176"])}</li>
-            <li>Each generation goes under ${c("/agent-kit/snapshots/<n>")}, written by root and made read-only with ${c("chmod -R a-w")}; ${c("/agent-kit/snapshot")} is swapped to it with ${c("ln -sfn")}, and older generations are removed. ${refs([LV + ":177-188"])}</li>
+            <li>A new generation is made only when the digest of the Snapshot's files changed. ${refs([LV + ":181-182"])}</li>
+            <li>Each generation goes under ${c("/agent-kit/snapshots/<n>")}, written by root and made read-only with ${c("chmod -R a-w")}; ${c("/agent-kit/snapshot")} is swapped to it with ${c("ln -sfn")}, and older generations are removed. ${refs([LV + ":183-194"])}</li>
             <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. ${refs([STG + ":957-959"])}</li>
-            <li>The Snapshot is capped at 64 MiB of files, with Delegation bundles counted apart at 256 MiB. Over either cap, the Chief of Staff keeps reading the last generation it has. ${refs([SB + ":42-44", LV + ":35-60", LV + ":169-173"])}</li>
-            <li>If the first generation cannot be put in place, the Chief of Staff is not started. ${refs([LV + ":267-271"])}</li>
+            <li>The Snapshot is capped at 64 MiB of files, with Delegation bundles counted apart at 256 MiB. Over either cap, the Chief of Staff keeps reading the last generation it has. ${refs([SB + ":42-44", LV + ":35-60", LV + ":175-179"])}</li>
+            <li>If the first generation cannot be put in place, the Chief of Staff is not started. ${refs([LV + ":274-278"])}</li>
           </ul>`,
   ),
   panel(
@@ -581,10 +581,10 @@ const reference = [
     "when does the engine see an entry, and what never reaches it?",
     `          <ul>
             <li>One JSON file per entry, named ${c("<sequence>-<kind>.json")}. ${refs([FB + ":52"])}</li>
-            <li>Only flat regular files with a plain name pass; a link, a folder below the top or another name is refused. ${refs([LV + ":32", LV + ":111-114"])}</li>
-            <li>A file reaches the engine once it has been the same for two pumps, or when the run ends. Bundles go before the entries, and each file arrives by rename, so the engine never reads half of one. ${refs([LV + ":219-233"])}</li>
-            <li>Caps: 100 MiB a file (refused for good) and 256 MiB in all (refused for now). ${refs([SB + ":39-40", LV + ":117-126"])}</li>
-            <li>These refusals reach only the engine's log, not the Snapshot: the Chief of Staff is not told. ${refs([LV + ":157-161", LV + ":211-217"])}</li>
+            <li>Only flat regular files with a plain name pass; a link, a folder below the top or another name is refused. ${refs([LV + ":32", LV + ":117-120"])}</li>
+            <li>A file reaches the engine once it has been the same for two pumps, or when the run ends. Bundles go before the entries, and each file arrives by rename, so the engine never reads half of one. ${refs([LV + ":226-240"])}</li>
+            <li>Caps: 100 MiB a file (refused for good) and 256 MiB in all (refused for now). ${refs([SB + ":39-40", LV + ":123-132"])}</li>
+            <li>These refusals reach only the engine's log, not the Snapshot: the Chief of Staff is not told. ${refs([LV + ":163-167", LV + ":218-224"])}</li>
             <li>The engine reads each new ${c(".json")} file once, in name order. ${refs([FB + ":299-316"])}</li>
             <li>An entry that is not JSON is read as kind ${c("unreadable")} and refused. ${refs([FB + ":307-312", CK + ":98-102"])}</li>
           </ul>`,

@@ -85,6 +85,7 @@ export function snapshotTar(files, generation) {
 /**
  * The flat regular files of a tar the sandbox wrote: `{ files, refused }`, each refused as
  * `{ name, why }`. A link, a folder below the top, a name that is not plain, or a file over the cap is refused, never read.
+ * A header whose size is not a whole number within the archive refuses the whole read (`malformed`).
  */
 export function outboxFiles(archive, delivered = new Set()) {
   const files = [];
@@ -104,6 +105,11 @@ export function outboxFiles(archive, delivered = new Set()) {
     const raw = prefix ? `${prefix}/${field(h, 0, 100)}` : field(h, 0, 100);
     const name = raw.replace(/^\.\//, "");
     o += 512;
+    // A size no tar writes would move the reader back onto the same header, or past the end:
+    // the whole read is refused, so the loop always moves forward.
+    if (!Number.isSafeInteger(size) || size < 0 || o + size > archive.length) {
+      return { files: [], refused: [{ name: name || "the archive", why: "malformed" }] };
+    }
     const data = archive.subarray(o, o + size);
     o += Math.ceil(size / 512) * 512;
     if (type === "x" || type === "g" || name === "" || name === "." || name === "./") continue;
@@ -207,6 +213,7 @@ export function createLiveLink({ driver, snapshotDir, outboxDir, timers, pumpMs 
     const reasons = {
       cap: `over the Outbox cap (${MAX_OUTBOX_FILE_BYTES} bytes a file, ${MAX_OUTBOX_BYTES} in all)`,
       "not a plain file": "not a plain file",
+      malformed: "the read is not a well-formed tar archive, so none of it is taken",
     };
     for (const why of Object.keys(reasons)) {
       const names = refused.filter((r) => r.why === why).map((r) => r.name);

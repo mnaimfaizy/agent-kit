@@ -246,6 +246,35 @@ describe("the factory-mode Stage's live link", () => {
     assert.equal(out.filter((l) => /could not be put in place/.test(l)).length, 1);
   });
 
+  describe("refuses a whole read whose header size no tar writes", () => {
+    /** A tar of `ok.json` then `bad.json`, the second's size field set to `size`, its type to `type`. */
+    const withSize = (size, type = "0") => {
+      const tar = tarOf([
+        { path: "ok.json", data: Buffer.from("{}") },
+        { path: "bad.json", data: Buffer.from("{}") },
+      ]);
+      const h = tar.subarray(1024, 1536);
+      h.write(`${size}\0`.padEnd(12, "\0"), 124, "latin1");
+      h.write(type, 156, "latin1");
+      return tar;
+    };
+    for (const [what, tar] of [
+      ["a negative size on a file", withSize("-1000")],
+      ["a negative size on a PAX header", withSize("-1000", "x")],
+      ["a size that is not octal", withSize("9z")],
+      ["a size past the end of the read", withSize("77777")],
+    ]) {
+      it(what, () => {
+        const { files, refused } = outboxFiles(tar);
+        assert.deepEqual(files, []);
+        assert.deepEqual(
+          refused.map((r) => `${r.name}:${r.why}`),
+          ["bad.json:malformed"],
+        );
+      });
+    }
+  });
+
   it("says which reason refused an Outbox entry", () => {
     const { refused } = outboxFiles(
       tarOf([
