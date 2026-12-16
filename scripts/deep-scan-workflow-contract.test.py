@@ -25,7 +25,6 @@ CALLER = ROOT / "examples" / "deep-scan-caller.yml"
 LAUNCHER = "Run the deep scan (agent-kit deep-scan)"
 CHECK = "Check the harness, model, effort, credential and limits"
 STAGE = "Stage trusted delivery scripts"
-# Uploads and caches outlive the job and are readable beyond Private delivery.
 
 
 def raw() -> str:
