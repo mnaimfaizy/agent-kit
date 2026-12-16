@@ -152,8 +152,44 @@ An issue/PR label that starts one stage of plan → implement → review, or a *
 _Avoid_: command label, action label
 
 **Verified plan**:
-A plan comment authored by the trusted plan job and starting with its marker; the only input implement may act on.
+A plan whose origin the Kit has verified. A Verified plan may still need clarification or approval before implementation.
 _Avoid_: approved plan, plan comment
+
+**Implementation eligibility**:
+Whether the agent can complete the proposed work under the repository's current permissions. The outcomes are eligible, approval required, clarification required, split required and ineligible.
+_Avoid_: plan validity, agent readiness
+
+**Implementation approval**:
+An authorised person's permission for an agent to carry out work within the scope of one revision of a Verified plan. A change to that scope requires fresh permission where approval applies.
+_Avoid_: merge approval, blanket approval
+
+**Plan header**:
+The structured part of a Verified plan that records the Risk tier, Allowed paths, test plan and any questions or proposed split.
+_Avoid_: plan metadata, front matter
+
+**Allowed paths**:
+The files and directories a Verified plan puts in scope for implementation. Repository permissions still apply within that scope.
+_Avoid_: touch list, file list
+
+**Implementation outcome**:
+How much of the requested work the agent delivered and whether it could finish. The outcomes are complete, partial, blocked and failed.
+_Avoid_: implementation eligibility, run status
+
+**Implementation checkpoint**:
+Validated, in-scope work saved when implementation pauses. It can be reused if it still fits the current plan and permissions.
+_Avoid_: partial delivery, saved session
+
+**Merge eligibility**:
+Whether a particular revision of a pull request meets the repository's conditions for merging and who may merge it.
+_Avoid_: implementation eligibility, merge readiness
+
+**Risk tier**:
+The assessed risk of a change, `low`, `medium` or `high`. The initial tier is the higher of the planner's proposal and the repository's assessment of the proposed scope, and automation may only raise it.
+_Avoid_: risk level, severity
+
+**Reversibility**:
+Whether reverting a merged change is sufficient to undo its effects, including those outside the repository. A change of any Risk tier can leave effects that require separate recovery.
+_Avoid_: rollback difficulty
 
 **Maintainer brief**:
 An issue comment starting with `<!-- agent-kit-brief -->`, written by a login the Caller lists in `trusted_spec_authors`; review's Spec source when the issue has no Verified plan.
@@ -461,14 +497,6 @@ _Avoid_: lock state, reservation
 One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision.
 _Avoid_: retry, run
 
-**Plan header**:
-The machine-readable part of a Verified plan, checked by a trusted step before it is posted: the Risk tier, the Allowed paths, the test plan, and any questions or split.
-_Avoid_: plan metadata, front matter
-
-**Risk tier**:
-How risky a Factory task's change is, `low`, `medium` or `high`: the higher of the planner's proposal and what the risk rules give for its paths, and only ever raised later.
-_Avoid_: risk level, severity
-
 **Merge gate**:
 The part of the Factory that decides, for a task's exact pull request head, whether it merges by itself or waits for a person; it can only hold on a judgment, never merge on one, and it merges nothing while its mode is `off` or `shadow`.
 _Avoid_: auto-merger, merge bot, merge queue (a queue is GitHub's own feature)
@@ -476,10 +504,6 @@ _Avoid_: auto-merger, merge bot, merge queue (a queue is GitHub's own feature)
 **Guarded path**:
 A path whose change no Factory task may auto-merge, judged against the base branch's copy: the gate's own mode, the risk rules, the factory config and the workflows. `init --factory` writes a `CODEOWNERS` line for each, naming who approves a change to them.
 _Avoid_: protected path, locked file
-
-**Allowed paths**:
-The paths a Factory task's build may change, named in its Plan header; on the Orchestrate engine they are the building Delegation's scope fence, word for word.
-_Avoid_: touch list, file list
 
 **Stage check**:
 The commit status (`pending`, `success`, `failure` or `error`) one Stage (review, QA or security) records on one head commit of a Factory task's pull request, written by a trusted step and read by the merge gate; a new head starts with none.
