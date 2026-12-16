@@ -93,9 +93,14 @@ done
 [ -r "$message_file" ] || fail "Cannot read $message_file." unknown "Write the message to a file, then pass its path."
 grep -q '[^[:space:]]' "$message_file" || fail "The commit message is empty." unknown "Draft the message again."
 
-if git diff --cached --quiet; then
-  fail "Nothing is staged." empty-index "Stage the intended paths by name (never git add .), then run $RUNNER again."
-fi
+# Exit 1 means something is staged. Any other failure (git missing, not a
+# repository) must not be read as a staged index.
+git diff --cached --quiet
+case $? in
+  0) fail "Nothing is staged." empty-index "Stage the intended paths by name (never git add .), then run $RUNNER again." ;;
+  1) ;;
+  *) fail "git could not read the index." unknown "Read the git output above, fix the cause, then run $RUNNER again." ;;
+esac
 
 blocked=""
 while IFS= read -r path; do
