@@ -15,6 +15,7 @@ import {
   COMMANDS,
   containerScript,
   DOCKERFILE,
+  hostScript,
   imageTag,
   playwrightVersion,
 } from "./test-container.mjs";
@@ -112,6 +113,15 @@ describe("scripts/test-container.mjs", () => {
     assert.match(script, /^set -euo pipefail$/m);
     for (const command of COMMANDS) assert.ok(script.split("\n").includes(command), command);
     assert.doesNotMatch(script, /repo-git/);
+  });
+
+  it("without docker, runs the same commands on the host, with Chromium no longer required", () => {
+    const lines = hostScript().split("\n");
+    assert.equal(lines[0], "set -euo pipefail");
+    for (const command of COMMANDS) {
+      assert.ok(lines.includes(command.replace(/^AGENT_KIT_REQUIRE_CHROMIUM=1 /, "")), command);
+    }
+    assert.doesNotMatch(hostScript(), /AGENT_KIT_REQUIRE_CHROMIUM|~\/work|\/repo/);
   });
 
   it("gives a linked worktree's copy a real .git, with that worktree's HEAD and index", () => {

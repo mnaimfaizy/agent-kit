@@ -2,9 +2,10 @@
 // CI's Tests job runs this script too, so a local run and CI run the same
 // commands on the same tools. The checkout is mounted read-only and copied in,
 // so the host's node_modules, .venv and file ownership are never touched.
-//
-// Behind a proxy, set TEST_CONTAINER_BUILD_FLAGS and TEST_CONTAINER_RUN_FLAGS
-// to extra `docker build` and `docker run` flags, split on whitespace.
+// With no `docker` command (the Factory's re-gate sandbox has none), it runs
+// those commands on the host instead, so a re-gate there still runs them all.
+// Behind a proxy, TEST_CONTAINER_BUILD_FLAGS and TEST_CONTAINER_RUN_FLAGS add
+// `docker build` and `docker run` flags, split on whitespace.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -71,6 +72,28 @@ export function containerScript(worktree) {
   return lines.join("\n");
 }
 
+const REQUIRE_CHROMIUM = "AGENT_KIT_REQUIRE_CHROMIUM=1 ";
+
+/**
+ * The script run on a host with no `docker`, from the checkout itself. Only
+ * the image is known to hold Chromium, so the browser tests skip without it.
+ */
+export function hostScript() {
+  const lines = ["set -euo pipefail"];
+  for (const command of COMMANDS) {
+    const plain = command.startsWith(REQUIRE_CHROMIUM)
+      ? command.slice(REQUIRE_CHROMIUM.length)
+      : command;
+    lines.push(`echo "::group::${plain}"`, plain, 'echo "::endgroup::"');
+  }
+  return lines.join("\n");
+}
+
+/** Whether a `docker` command exists; a daemon that is down is still an error. */
+function hasDocker() {
+  return spawnSync("docker", ["--version"], { stdio: "ignore" }).error?.code !== "ENOENT";
+}
+
 function flags(name) {
   return (process.env[name] ?? "").split(/\s+/).filter(Boolean);
 }
@@ -90,6 +113,17 @@ function git(args) {
 }
 
 function main() {
+  if (!hasDocker()) {
+    console.error(
+      "test:container: no docker command, so the suites run on this host, not in the test image.",
+    );
+    const result = spawnSync("bash", ["-c", hostScript()], { cwd: ROOT, stdio: "inherit" });
+    if (result.error) {
+      console.error(`test:container: bash: ${result.error.message}`);
+      process.exit(1);
+    }
+    process.exit(result.status ?? 1);
+  }
   const dockerfile = readFileSync(join(ROOT, DOCKERFILE));
   const playwright = playwrightVersion(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
   const tag = imageTag(dockerfile, playwright);

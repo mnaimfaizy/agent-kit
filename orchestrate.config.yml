@@ -17,7 +17,8 @@ routes:
   merge: "gh pr merge <n> --merge"
 
 # The suites run in the test image, as CI's Tests job runs them, so a macOS
-# host's bash 3.2 and sh fail none of them. It needs Docker.
+# host's bash 3.2 and sh fail none of them. Without a docker command (the
+# Factory's sandbox has none) they run on the host, which there is Linux.
 #
 # pre-commit runs after npm ci, so its prettier hook uses the pinned prettier.
 regate:
