@@ -272,3 +272,73 @@ describe("strings, classes and nesting the scanners must track", () => {
     assert.deepEqual(texts("a.sh", ["(( x = 1 ))", "cat <<EOF", "# no", "EOF", "# yes"]), ["yes"]);
   });
 });
+
+describe("where a comment starts and ends", () => {
+  it("reads a file of another language as having no comments", () => {
+    assert.deepEqual(readComments("a.md", "# Title\n"), []);
+  });
+
+  it("reads CRLF and lone CR line endings as line breaks", () => {
+    assert.deepEqual(brief(readComments("a.mjs", "x();\r\n// a\r\ny();\r\n")), [
+      ["inline", 2, 2, "a"],
+    ]);
+    assert.deepEqual(brief(readComments("a.mjs", "x();\r// a\ry();\r")), [["inline", 2, 2, "a"]]);
+  });
+
+  it("ends a block comment on its last line", () => {
+    const [comment] = read("a.mjs", ["x();", "/*", "a", "*/", "y();"]);
+    assert.deepEqual([comment.start, comment.end, comment.length], [2, 4, 3]);
+    assert.equal(comment.nextCode, "y();");
+  });
+
+  it("joins indented line comments, but not a block comment after them", () => {
+    assert.deepEqual(brief(read("a.mjs", ["x();", "  // a", "  // b", "y();"])), [
+      ["inline", 2, 3, "a\nb"],
+    ]);
+    assert.deepEqual(brief(read("a.mjs", ["x();", "// a", "/* b */", "y();"])), [
+      ["inline", 2, 2, "a"],
+      ["inline", 3, 3, "b"],
+    ]);
+  });
+
+  it("does not take a block comment with code after it as the header", () => {
+    assert.deepEqual(
+      read("a.mjs", ["/* a */ const x = 1;"]).map((comment) => comment.scope),
+      ["inline"],
+    );
+  });
+});
+
+describe("the prose of a comment, without its markers", () => {
+  it("strips every leading slash or hash", () => {
+    assert.deepEqual(texts("a.mjs", ["x();", "/// a"]), ["a"]);
+    assert.deepEqual(texts("a.py", ["x = 1", "## a"]), ["a"]);
+  });
+
+  it("keeps a run of markers that is not at the start", () => {
+    assert.deepEqual(texts("a.mjs", ["x();", "// see ////"]), ["see ////"]);
+    assert.deepEqual(texts("a.py", ["x = 1", "# see ####"]), ["see ####"]);
+  });
+
+  it("strips block markers and stars only where they frame the text", () => {
+    assert.deepEqual(texts("a.mjs", ["x(); /*a*/"]), ["a"]);
+    assert.deepEqual(texts("a.mjs", ["x(); /* a **/"]), ["a"]);
+    assert.deepEqual(texts("a.mjs", ["x();", "/*", " a * b", "*/"]), ["a * b"]);
+    assert.deepEqual(texts("a.mjs", ["x();", "/**", "* a", " *b", "*/"]), ["a\nb"]);
+  });
+});
+
+describe("shell heredocs and markers, at their edges", () => {
+  it("reads a comment with no space after the hash", () => {
+    assert.deepEqual(texts("a.sh", ["x=1 #yes"]), ["yes"]);
+  });
+
+  it("reads a comment on the line that opens a heredoc", () => {
+    assert.deepEqual(texts("a.sh", ["cat <<EOF # yes", "# no", "EOF"]), ["yes"]);
+  });
+
+  it("ends a heredoc only on its word, with tabs stripped only after <<-", () => {
+    assert.deepEqual(texts("a.sh", ["cat <<EOF", "\tEOF", "# no", "EOF", "# yes"]), ["yes"]);
+    assert.deepEqual(texts("a.sh", ["cat <<-EOF", "# no", "\t\tEOF", "# yes"]), ["yes"]);
+  });
+});
