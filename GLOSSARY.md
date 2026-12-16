@@ -635,6 +635,8 @@ _Avoid_: stage (a Stage is one agent run), level, autonomy level
 
 ### CI recovery
 
+These terms describe the [proposed CI recovery design](docs/design/ci-recovery.md). The current Factory still counts red build CI as one failed **Attempt** under the [existing build rules](docs/factory/build.md#the-note-red-ci-leaves).
+
 **CI monitoring**:
 Tracking which checks have failed and when they pass again so that people can follow a failure through to recovery.
 
