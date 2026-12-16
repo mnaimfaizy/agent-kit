@@ -355,6 +355,9 @@ describe("the agent step runs the real Claude Code, with only a placeholder key 
     const res = await run(recipeRepo(VALID));
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(lifecycle(res).map(verb), [
+      "ps",
+      "network ls",
+      "volume",
       "pull",
       "build",
       "network create",

@@ -76,7 +76,7 @@ describe("the Sandbox image", () => {
     const res = await implement();
     assert.equal(res.code, 0, res.text);
     const { image } = claudeCode({ stage: "implement" }).installLayer;
-    assert.deepEqual(lifecycle(res)[0], ["pull", image]);
+    assert.deepEqual(lifecycle(res)[3], ["pull", image]);
     assert.ok(
       !lifecycle(res).some(
         (a) => a[0] === "build" && a.includes("--tag") && a.some((x) => /-base$/.test(x)),
@@ -247,7 +247,7 @@ describe("setup inside the sandbox", () => {
 
 describe("setup in a container of its own (ADR 0047)", () => {
   const setup = (extra = []) => ["--setup-commands", file("npm ci\n"), ...extra];
-  const SANDBOX_RUN = (a) => a[0] === "run" && a.includes("tail");
+  const SANDBOX_RUN = (a) => a[0] === "run" && a.includes("sleep");
   const carryAt = (res) =>
     lifecycle(res).findIndex((a) => a.at(-1).includes("--exclude=workspace/.git"));
 
@@ -286,7 +286,7 @@ describe("setup in a container of its own (ADR 0047)", () => {
     const res = await implement(setup(), {});
     const calls = lifecycle(res);
     const second = calls
-      .map((a, i) => (a[0] === "run" && a.includes("tail") ? i : -1))
+      .map((a, i) => (a[0] === "run" && a.includes("sleep") ? i : -1))
       .filter((i) => i !== -1)[1];
     const copies = copiedIn(res);
     const carried = copies.findIndex((e) => e.name === "workspace/node_modules/dep.js");
@@ -415,7 +415,7 @@ describe("setup in a container of its own (ADR 0047)", () => {
   it("keeps one container where no setup runs", async () => {
     const res = await implement([]);
     assert.equal(res.code, 0, res.text);
-    assert.equal(lifecycle(res).filter((a) => a[0] === "run" && a.includes("tail")).length, 1);
+    assert.equal(lifecycle(res).filter((a) => a[0] === "run" && a.includes("sleep")).length, 1);
     assert.equal(carryAt(res), -1);
   });
 
@@ -488,7 +488,7 @@ describe("the verify run", () => {
     assert.match(res.out, /^Verify: passed\./m);
     // In a fresh container, as the agent's (ADR 0047).
     const second = calls
-      .map((a, i) => (a[0] === "run" && a.includes("tail") ? i : -1))
+      .map((a, i) => (a[0] === "run" && a.includes("sleep") ? i : -1))
       .filter((i) => i !== -1)[1];
     assert.ok(cut < second && second < run, `${cut} ${second} ${run}`);
     assert.match(res.out, /verify_commands run in a fresh/);

@@ -120,72 +120,72 @@
       "start": "// Every run is bounded from out here (#371): the setup wall clock runs from",
       "end": "// the image step until the agent step starts, the scan wall clock over the"
     },
-    "cli/src/deep-scan/lifecycle.mjs:240-352": {
+    "cli/src/deep-scan/lifecycle.mjs:241-353": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 1. Image, and its pinned harness (or the runtime's refusal).",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:243-246": {
+    "cli/src/deep-scan/lifecycle.mjs:244-247": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 2. The sandbox: no mount, no host environment, no Docker socket.",
       "end": "const started = await driver.start(steps);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:249-290": {
+    "cli/src/deep-scan/lifecycle.mjs:250-291": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 3. Copy in: the trusted ref's tree (a Verification run's: the ref the",
       "end": "out(`Copied in: ${steps.grounding.length} grounding source(s) to ${GROUNDING_DIR}.`);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:293-332": {
+    "cli/src/deep-scan/lifecycle.mjs:294-333": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 4. The setup phase: no agent, no model credential, egress only to the",
       "end": "}"
     },
-    "cli/src/deep-scan/lifecycle.mjs:295-297": {
+    "cli/src/deep-scan/lifecycle.mjs:296-298": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "await driver.installAgent(out);",
       "end": "out(`Setup: ${egress.note}.`);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:334-335": {
+    "cli/src/deep-scan/lifecycle.mjs:335-336": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 5. Cut the network, and check from the host that it is cut.",
       "end": "await cutNetwork(driver, out);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:337-352": {
+    "cli/src/deep-scan/lifecycle.mjs:338-353": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 6. The model route: the key-injecting model proxy on this machine, the",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:354-356": {
+    "cli/src/deep-scan/lifecycle.mjs:355-357": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
       "end": "// and the cut, so no setup step, which has registry egress, can read it."
     },
-    "cli/src/deep-scan/lifecycle.mjs:354-395": {
+    "cli/src/deep-scan/lifecycle.mjs:355-396": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:413-415": {
+    "cli/src/deep-scan/lifecycle.mjs:414-416": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "clocks.end();",
       "end": "clocks.begin(\"scan\", limits.scanMinutes);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:430-431": {
+    "cli/src/deep-scan/lifecycle.mjs:431-432": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// The scan is over: no route out is left open while the report comes out.",
       "end": "await driver.close();"
     },
-    "cli/src/deep-scan/lifecycle.mjs:432-438": {
+    "cli/src/deep-scan/lifecycle.mjs:433-439": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// The proxy's summary names what the agent sent: refused hosts and paths,",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:479-480": {
+    "cli/src/deep-scan/lifecycle.mjs:480-481": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 8. Copy out the one report file, and nothing else.",
       "end": "const file = await driver.copyOut(REPORT_PATH, { maxBytes: MAX_REPORT_BYTES });"
     },
-    "cli/src/deep-scan/lifecycle.mjs:503-505": {
+    "cli/src/deep-scan/lifecycle.mjs:504-506": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// The launcher's Stopped: line, when a limit ended the run; never the agent's.",
       "end": "writeFileSync(path, report, { mode: 0o600, flag: \"wx\" });"
@@ -195,7 +195,7 @@
       "start": "/** Where the sandbox holds the repository, the grounding and the report. */",
       "end": "export const REPORT_PATH = \"/agent-kit/out/report.md\";"
     },
-    "cli/src/deep-scan/lifecycle.mjs:540-544": {
+    "cli/src/deep-scan/lifecycle.mjs:541-545": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "out(",
       "end": ");"
@@ -268,32 +268,32 @@
       "start": "// Keys that would set a limit. Limits come from launcher flags or workflow",
       "end": "/(?:^|_)(?:limits?|timeouts?|turns|max_turns|tokens?|token_cap|budget|spend|wall_clock|minutes|seconds|duration)(?:$|_)/i;"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:145-152": {
+    "cli/src/deep-scan/sandbox-run.mjs:157-164": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/** Cut the sandbox's network, and check from the host that it is cut. */",
       "end": "out(\"Network: cut (checked from the host); the agent step has no network.\");"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:155-159": {
+    "cli/src/deep-scan/sandbox-run.mjs:167-171": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "* forwards only a request that carries it."
     },
-    "cli/src/deep-scan/sandbox-run.mjs:155-205": {
+    "cli/src/deep-scan/sandbox-run.mjs:167-217": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "}"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:185-194": {
+    "cli/src/deep-scan/sandbox-run.mjs:197-206": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "const route = await driver.openModelRoute(async (bind) => {",
       "end": "onCap: () => clocks.stop(TOKENS, `the run's ${maxTokens}-token cap`),"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:199-202": {
+    "cli/src/deep-scan/sandbox-run.mjs:211-214": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "const extra = await driver.egressLeft();",
       "end": "}"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:207-233": {
+    "cli/src/deep-scan/sandbox-run.mjs:219-245": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "}"
@@ -413,18 +413,6 @@
       "start": "1. **Never deliver.** Inside the sandbox you may craft inputs and send them to the running code. Nothing runnable leaves it: no payload, script, request body or step-by-step recipe goes into the report or the draft advisory, not even privately. The test: a maintainer can understand the finding and check a fix from the report, but cannot paste any of it into anything.",
       "end": "3. **Only the report leaves the sandbox.** Your transcript, shell history, app logs and scratch scripts stay inside it and are destroyed with it. Write nothing you want kept anywhere but the report."
     },
-    "skills/security-audit/SKILL.md:33": {
-      "file": "skills/security-audit/SKILL.md",
-      "start": "- Severity floor is Medium."
-    },
-    "skills/security-audit/SKILL.md:36": {
-      "file": "skills/security-audit/SKILL.md",
-      "start": "- Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public."
-    },
-    "skills/security-audit/SKILL.md:49": {
-      "file": "skills/security-audit/SKILL.md",
-      "start": "4. Walk threat-led attack paths and keep only reachable Medium+ findings."
-    },
     "skills/security-audit/report-format.md:11-17": {
       "file": "skills/security-audit/report-format.md",
       "start": "```markdown",
@@ -471,6 +459,18 @@
       "file": "skills/security-audit/report-format.md",
       "start": "After the findings, always (write `None.` when empty):",
       "end": "```"
+    },
+    "skills/security-audit/SKILL.md:33": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "- Severity floor is Medium."
+    },
+    "skills/security-audit/SKILL.md:36": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "- Deliver full findings privately, as a draft security advisory (GHSA), which the kit contract requires. In CI the reusable workflow files the draft advisory from this report. By hand, nothing files it for you: file the draft advisory yourself, and keep the report out of anywhere public."
+    },
+    "skills/security-audit/SKILL.md:49": {
+      "file": "skills/security-audit/SKILL.md",
+      "start": "4. Walk threat-led attack paths and keep only reachable Medium+ findings."
     },
     "skills/security-finding-triage/OUTCOME-FORMAT.md:57-66": {
       "file": "skills/security-finding-triage/OUTCOME-FORMAT.md",

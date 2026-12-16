@@ -42,6 +42,7 @@ import {
   sandboxNpmInstall,
 } from "../harness/install-layer.mjs";
 import { startEgressProxy } from "./egress.mjs";
+import { DEFAULT_LIMITS } from "./limits.mjs";
 import { refuseMusl } from "./preflight.mjs";
 import { imageDigestNote } from "./recipe.mjs";
 import {
@@ -142,6 +143,67 @@ export function sandboxLimits({ memoryBytes, cpus }) {
 export const LABEL = "agent-kit.deep-scan";
 
 /**
+ * The label that says, in Unix seconds, when a sandbox resource may be
+ * removed as left behind: its run's own limits would have ended it by then,
+ * and its container's entrypoint has exited. A run killed too hard to tear
+ * down (SIGKILL, a crash) leaves resources carrying it.
+ */
+export const EXPIRES_LABEL = `${LABEL}.expires`;
+
+/** How long a sandbox outlives its run's setup and scan limits: the copy-out and teardown. */
+export const LIFETIME_MARGIN_MINUTES = 30;
+
+/**
+ * The sandbox's lifetime in whole seconds: its run's setup and scan limits,
+ * plus the margin.
+ * @param {number} lifetimeMinutes
+ */
+export const lifetimeSeconds = (lifetimeMinutes) =>
+  Math.ceil((lifetimeMinutes + LIFETIME_MARGIN_MINUTES) * 60);
+
+/**
+ * Remove the labelled containers, networks and volumes whose expiry has
+ * passed, which a run that was killed before its teardown left. A live run's
+ * resources have not expired, so two runs side by side are left alone.
+ * Absent Docker, or a list that cannot be read, removes nothing.
+ * @param {{ runner: (cmd: string, args: string[]) => { status: number | null, stdout: unknown }, now?: () => number }} opts
+ * @returns {string[]} what was removed, as `<kind> <id>`
+ */
+export function removeExpired({ runner, now = Date.now }) {
+  const seconds = Math.floor(now() / 1000);
+  const removed = [];
+  // Containers first: a network or volume in use by one cannot be removed.
+  for (const [kind, list, remove] of [
+    ["container", ["ps", "-a"], ["rm", "-f"]],
+    ["network", ["network", "ls"], ["network", "rm"]],
+    ["volume", ["volume", "ls"], ["volume", "rm", "-f"]],
+  ]) {
+    const field = kind === "volume" ? "{{.Name}}" : "{{.ID}}";
+    const listed = runner("docker", [
+      ...list,
+      "--filter",
+      `label=${EXPIRES_LABEL}`,
+      "--format",
+      `${field} {{.Label "${EXPIRES_LABEL}"}}`,
+    ]);
+    if (listed.status !== 0) return removed;
+    const expired = String(listed.stdout)
+      .split("\n")
+      .map((line) => line.trim().split(" "))
+      .filter(
+        ([id, at]) =>
+          /^[A-Za-z0-9_.-]+$/.test(id ?? "") && /^\d+$/.test(at ?? "") && Number(at) <= seconds,
+      )
+      .map(([id]) => id);
+    if (!expired.length) continue;
+    if (runner("docker", [...remove, ...expired]).status === 0) {
+      removed.push(...expired.map((id) => `${kind} ${id}`));
+    }
+  }
+  return removed;
+}
+
+/**
  * @typedef {import("../exec.mjs").StartResult} StartResult
  * @typedef {(cmd: string, args: string[], opts?: { stdin?: Buffer | string, cwd?: string, maxOutput?: number, env?: Record<string, string> }) => Promise<StartResult>} Call
  *   Runs a command without blocking; throws Interrupted when the run is.
@@ -176,16 +238,33 @@ export function envArgs(env, secret, flag) {
 }
 
 /**
- * @param {{ runtime: import("./runtime.mjs").Runtime, id: string, call: Call, plan: import("../harness/claude-code.mjs").LaunchPlan }} opts
+ * @param {{ runtime: import("./runtime.mjs").Runtime, id: string, call: Call, plan: import("../harness/claude-code.mjs").LaunchPlan, lifetimeMinutes?: number, now?: () => number }} opts
  *   `plan` is the harness's launch plan: its install layer goes on the image.
+ *   `lifetimeMinutes` is the run's setup and scan limits together (default
+ *   the Deep scan's defaults): the sandbox's entrypoint exits that long, plus
+ *   the margin, after it starts, and every resource expires then.
  * @returns {import("./lifecycle.mjs").Driver}
  */
-export function dockerDriver({ runtime, id, call, plan }) {
+export function dockerDriver({
+  runtime,
+  id,
+  call,
+  plan,
+  lifetimeMinutes = DEFAULT_LIMITS.setupMinutes + DEFAULT_LIMITS.scanMinutes,
+  now = Date.now,
+}) {
   /** True when every step runs as uid 1000 unless it names a user: the build Stage's sandbox. */
   const asAgent = runtime.agentUser === true;
   const { displayName } = plan.identity;
   const name = `agent-kit-deep-${id}`;
   const label = `${LABEL}=${id}`;
+  const lifetime = lifetimeSeconds(lifetimeMinutes);
+  const labels = [
+    "--label",
+    label,
+    "--label",
+    `${EXPIRES_LABEL}=${Math.floor(now() / 1000) + lifetime}`,
+  ];
   const docker = (args, opts) => call("docker", args, opts);
   /** Every resource asked for, in order, whether or not its command finished. */
   const resources = [];
@@ -258,8 +337,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
               steps.dockerfile,
               "--network",
               "none",
-              "--label",
-              label,
+              ...labels,
               "--tag",
               base,
               "-",
@@ -283,7 +361,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
       );
       resources.push(["image", name]);
       const offline = layerNeedsNetwork(base, plan.installLayer) ? [] : ["--network", "none"];
-      const layered = await docker(["build", "--label", label, "--tag", name, ...offline, "-"], {
+      const layered = await docker(["build", ...labels, "--tag", name, ...offline, "-"], {
         stdin: layerDockerfile(base, plan.installLayer),
       });
       refuseMusl(layered, steps);
@@ -576,8 +654,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         "--init",
         "--name",
         name,
-        "--label",
-        label,
+        ...labels,
         ...(runtime.dockerRuntime ? ["--runtime", runtime.dockerRuntime] : []),
         "--network",
         network,
@@ -586,11 +663,12 @@ export function dockerDriver({ runtime, id, call, plan }) {
         ...sandboxLimits({ memoryBytes: totalmem(), cpus: availableParallelism() }),
         "--workdir",
         "/workspace",
+        // Ends on its own, so a sandbox whose Launcher was killed before
+        // its teardown does not run on.
         "--entrypoint",
-        "tail",
+        "sleep",
         sandboxImage,
-        "-f",
-        "/dev/null",
+        String(lifetime),
       ]),
       what,
     );
@@ -679,7 +757,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
     hostNetwork = `${name}-host`;
     resources.push(["network", hostNetwork]);
     must(
-      await docker(["network", "create", "--label", label, hostNetwork]),
+      await docker(["network", "create", ...labels, hostNetwork]),
       "creating the relays' host network",
     );
     const inspect = must(
@@ -718,8 +796,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         `${candidate}.0/24`,
         "--ip-range",
         `${candidate}.128/25`,
-        "--label",
-        label,
+        ...labels,
         net,
       ]);
       if (r.status === 0) {
@@ -763,7 +840,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
     relayImage = `${name}-relay`;
     resources.push(["image", relayImage]);
     must(
-      await docker(["build", "--label", label, "--tag", relayImage, "--network", "none", "-"], {
+      await docker(["build", ...labels, "--tag", relayImage, "--network", "none", "-"], {
         stdin: context,
       }),
       "building the relay image",
@@ -789,8 +866,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         "--detach",
         "--name",
         relay,
-        "--label",
-        label,
+        ...labels,
         // The host network is its default route; the sandbox's has none.
         "--network",
         `name=${hostNetwork},gw-priority=1`,
@@ -828,8 +904,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         "--rm",
         "--name",
         container,
-        "--label",
-        label,
+        ...labels,
         ...(runtime.dockerRuntime ? ["--runtime", runtime.dockerRuntime] : []),
         "--network",
         `name=${network},ip=${fixedAddress(`probe-${phase}`)}`,

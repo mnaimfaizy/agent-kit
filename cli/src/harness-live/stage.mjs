@@ -77,7 +77,13 @@ export async function runReadOnlyStage({
   const id = randomBytes(6).toString("hex");
   const request = { stage: "review", credentialKind, model };
   const adapter = adapterFor(harness);
-  const driver = dockerDriver({ runtime, id, call, plan: adapter(request) });
+  const driver = dockerDriver({
+    runtime,
+    id,
+    call,
+    plan: adapter(request),
+    lifetimeMinutes: TIMEOUT_MS / 60_000,
+  });
   const steps = { setup: [], start: [], ready: [], seed: [], registries: [], grounding: [] };
   const must = (condition, why) => {
     if (!condition) throw new StepFailed([`FAILED  ${why}.`]);

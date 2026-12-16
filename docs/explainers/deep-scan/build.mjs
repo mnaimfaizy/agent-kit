@@ -297,16 +297,16 @@ const boundaryTable = table(
   ["In, through the copy-in door", "Out"],
   [
     [
-      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":249-290"])}`,
-      `Model calls, through the model proxy on your machine. ${refs([SR + ":155-205"])}`,
+      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":250-291"])}`,
+      `Model calls, through the model proxy on your machine. ${refs([SR + ":167-217"])}`,
     ],
     [
-      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":249-290"])}`,
-      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":479-480"])}`,
+      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":250-291"])}`,
+      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":480-481"])}`,
     ],
-    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":354-395"])}`, ""],
+    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":355-396"])}`, ""],
     [
-      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":354-356"])}`,
+      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":355-357"])}`,
       "",
     ],
   ],
@@ -367,7 +367,7 @@ const reference = [
     `${boundaryTable}
           <ul>
             <li>Everything else stays and is destroyed with the sandbox: the transcript, shell history, app logs and scratch scripts. ${refs([DEEP + ":11"])}</li>
-            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. ${refs([SR + ":145-152", SR + ":199-202"])}</li>
+            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. ${refs([SR + ":157-164", SR + ":211-214"])}</li>
             <li>A Reproduction is recorded as an Observation in prose, never as a runnable recipe. ${refs(["GLOSSARY.md (Reproduction)", DEEP + ":10"])}</li>
           </ul>`,
   ),
@@ -499,7 +499,7 @@ ${css}</style>
 
     <p class="reading-test"><strong>Reading test.</strong> If your change lets anything but the report file leave the sandbox, lets a setup step see the brief or the finding file, or puts a finding's body in a log, an artifact or the ledger, it breaks the Deep scan's contract. <span class="refs">Refs: ${[
       DEEP + ":9-11",
-      LC + ":354-356",
+      LC + ":355-357",
       WF + ":602",
       FL + ":5",
     ]

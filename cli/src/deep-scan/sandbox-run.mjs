@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { firstLine } from "../exec.mjs";
 import { adapterFor } from "../harness/adapters.mjs";
 import { callerKeyFor } from "./credential.mjs";
-import { dockerDriver, LABEL } from "./docker-driver.mjs";
+import { dockerDriver, LABEL, removeExpired } from "./docker-driver.mjs";
 import { LimitReached, STOPPED_EXIT, stoppedStatus, TOKENS, WALL_CLOCK } from "./limits.mjs";
 import { startModelProxy } from "./model-proxy.mjs";
 import { sbxDriver } from "./sbx-driver.mjs";
@@ -41,11 +41,17 @@ import { ENDS_HERE, Interrupted, StepFailed } from "./steps.mjs";
  *   timers: { setTimeout: Function, clearTimeout: Function },
  *   out: (s: string) => void,
  *   err: (s: string) => void,
- * }} opts  `plan`'s install layer goes on the sandbox's image.
+ *   lifetimeMinutes?: number,
+ * }} opts  `plan`'s install layer goes on the sandbox's image. `lifetimeMinutes`
+ *   is the run's setup and scan limits together: on Docker Engine, the
+ *   sandbox's entrypoint exits that long (plus a margin) after it starts.
  * @param {(sandbox: { driver: import("./lifecycle.mjs").Driver, clocks: Clocks }) => Promise<number>} body
  * @returns {Promise<number>}
  */
-export async function runInSandbox({ runner, runtime, plan, signals, timers, out, err }, body) {
+export async function runInSandbox(
+  { runner, runtime, plan, signals, timers, out, err, lifetimeMinutes },
+  body,
+) {
   const controller = new AbortController();
   const { signal } = controller;
   const handlers = Object.fromEntries(
@@ -110,10 +116,16 @@ export async function runInSandbox({ runner, runtime, plan, signals, timers, out
     return r;
   };
   const id = randomBytes(6).toString("hex");
+  if (runtime.id !== "sbx") {
+    const removed = removeExpired({ runner });
+    if (removed.length) {
+      out(`Removed ${removed.length} expired sandbox resources a killed run left behind.`);
+    }
+  }
   const driver =
     runtime.id === "sbx"
       ? sbxDriver({ id, call, plan })
-      : dockerDriver({ runtime, id, call, plan });
+      : dockerDriver({ runtime, id, call, plan, lifetimeMinutes });
 
   let code;
   let thrown = null;

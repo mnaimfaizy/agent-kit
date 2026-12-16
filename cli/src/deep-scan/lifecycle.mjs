@@ -168,7 +168,8 @@ export async function runLifecycle(opts) {
     kind: opts.credentialKind,
     model: opts.model,
   });
-  return runInSandbox({ ...opts, plan }, ({ driver, clocks }) =>
+  const lifetimeMinutes = opts.limits.setupMinutes + opts.limits.scanMinutes;
+  return runInSandbox({ ...opts, plan, lifetimeMinutes }, ({ driver, clocks }) =>
     lifecycle({ ...opts, driver, clocks }),
   );
 }

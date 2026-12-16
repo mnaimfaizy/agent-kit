@@ -113,9 +113,10 @@ describe("Docker Engine: the sandbox's only route to the host is a relay on an i
       assert.ok(relay.includes("--read-only"), line);
       assert.deepEqual(flagValues(relay, "--cap-drop"), ["ALL"], line);
       assert.deepEqual(flagValues(relay, "--security-opt"), ["no-new-privileges"], line);
-      assert.deepEqual(flagValues(relay, "--label"), [
-        flagValues(calls.find(isSandboxRun), "--label")[0],
-      ]);
+      assert.deepEqual(
+        flagValues(relay, "--label"),
+        flagValues(calls.find(isSandboxRun), "--label"),
+      );
       // The relay image the launcher built: the pinned node image and the script.
       assert.equal(relay[relay.indexOf("/agent-kit/relay.mjs") - 1], `${name}-relay`, line);
       assert.ok(
@@ -181,9 +182,10 @@ describe("Docker Engine: the sandbox's only route to the host is a relay on an i
     const builds = calls.filter(isRelayBuild);
     assert.equal(builds.length, 1, calls.map((a) => a.join(" ")).join("\n"));
     assert.equal(builds[0].at(-1), "-", "the context comes on stdin, not from a host folder");
-    assert.deepEqual(flagValues(builds[0], "--label"), [
-      flagValues(calls.find(isSandboxRun), "--label")[0],
-    ]);
+    assert.deepEqual(
+      flagValues(builds[0], "--label"),
+      flagValues(calls.find(isSandboxRun), "--label"),
+    );
     const context = tarEntries(stdinOf(res, isRelayBuild));
     assert.deepEqual(
       context.map((e) => e.name),

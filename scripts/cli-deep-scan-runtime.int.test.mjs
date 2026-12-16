@@ -122,11 +122,13 @@ describe("the sandbox runtime is chosen from the host in preference order", () =
       (cli === "docker" && args.join(" ") === "info --format {{json .}}") ||
       (cli === "sbx" && args.join(" ") === "version") ||
       args.join(" ") === "--version";
-    // The probes come first, and the first command after them is the image
-    // pull: the runtime is chosen before anything starts.
+    // The probes come first, then the read-only list of expired sandbox
+    // resources, and then the image pull: the runtime is chosen before
+    // anything starts.
     const first = res.shims.findIndex((c) => !isProbe(c));
     assert.ok(first > 0, JSON.stringify(res.shims));
-    assert.deepEqual(res.shims[first].slice(0, 2), ["docker", "pull"]);
+    assert.deepEqual(res.shims[first].slice(0, 3), ["docker", "ps", "-a"]);
+    assert.deepEqual(res.shims[first + 3].slice(0, 2), ["docker", "pull"]);
     assert.ok(!res.shims.slice(first).some(isProbe), "no probe after the lifecycle began");
   });
 });
