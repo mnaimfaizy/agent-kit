@@ -220,7 +220,7 @@ export const DATA = {
           outcome: "refused",
           caption: "Pick a runtime from host checks; refuse plain Docker, no override.",
           delta: [{ zone: "launcher", key: "runtime", value: "chosen on host" }],
-          refs: [`${S}:528-530`, `${RT}:143-237`, `${RT}:20-22`],
+          refs: [`${S}:528-530`, `${RT}:143-240`, `${RT}:20-22`],
           detail: {
             shape:
               "selectRuntime({ runner, platform }), in this order:\n  1. Docker Sandboxes (sbx) 0.55.0 or later\n  2. Kata Containers     (Linux, a Docker runtime)\n  3. Firecracker         (Linux, a Docker runtime)\n  4. gVisor (runsc)      (Linux, a Docker runtime, release-20261102 or later)\n  2–4 on Docker Engine 28.0 or later\nanything else: refused. There is no override.",
@@ -794,7 +794,7 @@ export const DATA = {
       title: "Sandbox runtime",
       shape:
         "sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor (release-20261102 or later)\n(the last three on Linux, Docker Engine ≥ 28.0)\nrefused: everything else; no override",
-      refs: [`${RT}:143-237`, `${RT}:32`, `${RT}:131`],
+      refs: [`${RT}:143-240`, `${RT}:32`, `${RT}:131`],
     },
     "launcher:copy": {
       title: "Workspace copy",

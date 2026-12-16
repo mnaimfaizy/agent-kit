@@ -1129,7 +1129,7 @@ CREDENTIAL_VARS = every adapter's credentials.scrub, together</pre>
 anything else: refused. There is no override.</pre>
 <p>The checks run on the host (the runtimes' own CLIs and Docker's runtime registry), never inside the sandbox, which the target could fake. In source the workspace copy (chapter 2, first beat) is built just before this choice; both happen on the host before any container exists.</p>
 <p class="note">State: <code>Launcher runtime: chosen on host</code></p>
-<p class="refs">Refs: <code>cli/src/stage.mjs:528-530</code>, <code>cli/src/deep-scan/runtime.mjs:143-237</code>, <code>cli/src/deep-scan/runtime.mjs:20-22</code></p></div>
+<p class="refs">Refs: <code>cli/src/stage.mjs:528-530</code>, <code>cli/src/deep-scan/runtime.mjs:143-240</code>, <code>cli/src/deep-scan/runtime.mjs:20-22</code></p></div>
 </li>
 </ol>
 <p class="log-end"><strong>End state:</strong> No container exists; the real key is in the Launcher's memory only. Launcher model key <code>real, in memory</code>; Launcher GitHub token <code>refused if set</code>; Launcher child env <code>model vars stripped</code>; Launcher runtime <code>chosen on host</code>; Agent's container status <code>not started</code>.</p>
@@ -1686,7 +1686,7 @@ publish job (needs: launch) downloads them</pre>
                 <code>cli/src/deep-scan/runtime.mjs:19-23</code>,
                 <code>cli/src/deep-scan/runtime.mjs:27-32</code>,
                 <code>cli/src/deep-scan/runtime.mjs:131</code>,
-                <code>cli/src/deep-scan/runtime.mjs:143-237</code>
+                <code>cli/src/deep-scan/runtime.mjs:143-240</code>
               </p>
             </div>
           </section>
@@ -1939,7 +1939,7 @@ from chapter 4: held by the model proxy, in memory only</pre>Refs: <code>cli/src
 removed from every command the Launcher runs</pre>Refs: <code>cli/src/deep-scan/credential.mjs:63-69</code>, <code>cli/src/stage.mjs:473-477</code></dd>
 <dd><strong>Sandbox runtime</strong> <span class="muted">(runtime)</span><pre>sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor (release-20261102 or later)
 (the last three on Linux, Docker Engine ≥ 28.0)
-refused: everything else; no override</pre>Refs: <code>cli/src/deep-scan/runtime.mjs:143-237</code>, <code>cli/src/deep-scan/runtime.mjs:32</code>, <code>cli/src/deep-scan/runtime.mjs:131</code></dd>
+refused: everything else; no override</pre>Refs: <code>cli/src/deep-scan/runtime.mjs:143-240</code>, <code>cli/src/deep-scan/runtime.mjs:32</code>, <code>cli/src/deep-scan/runtime.mjs:131</code></dd>
 <dd><strong>Workspace copy</strong> <span class="muted">(workspace copy)</span><pre>a tar under workspace/, built from git objects blob by blob
 − each adapter's checkoutConfig paths, at any depth
 − instruction files not from the trusted commit
@@ -2410,7 +2410,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       "cli/src/stage.mjs:528-530",
-      "cli/src/deep-scan/runtime.mjs:143-237",
+      "cli/src/deep-scan/runtime.mjs:143-240",
       "cli/src/deep-scan/runtime.mjs:20-22"
      ],
      "detail": {
@@ -3292,7 +3292,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "title": "Sandbox runtime",
    "shape": "sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor (release-20261102 or later)\n(the last three on Linux, Docker Engine ≥ 28.0)\nrefused: everything else; no override",
    "refs": [
-    "cli/src/deep-scan/runtime.mjs:143-237",
+    "cli/src/deep-scan/runtime.mjs:143-240",
     "cli/src/deep-scan/runtime.mjs:32",
     "cli/src/deep-scan/runtime.mjs:131"
    ]
@@ -3769,7 +3769,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "file": "cli/src/deep-scan/runtime.mjs",
    "start": "export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });"
   },
-  "cli/src/deep-scan/runtime.mjs:143-237": {
+  "cli/src/deep-scan/runtime.mjs:143-240": {
    "file": "cli/src/deep-scan/runtime.mjs",
    "start": "export function selectRuntime({ runner, platform }) {",
    "end": "}"

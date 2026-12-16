@@ -197,7 +197,7 @@
       "file": "cli/src/deep-scan/runtime.mjs",
       "start": "export const MIN_DOCKER_ENGINE = Object.freeze({ major: 28, minor: 0 });"
     },
-    "cli/src/deep-scan/runtime.mjs:143-237": {
+    "cli/src/deep-scan/runtime.mjs:143-240": {
       "file": "cli/src/deep-scan/runtime.mjs",
       "start": "export function selectRuntime({ runner, platform }) {",
       "end": "}"

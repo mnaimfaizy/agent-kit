@@ -162,6 +162,17 @@ export function selectRuntime({ runner, platform }) {
   const refuse = (...lines) => ({ refused: [...sbxNote, ...lines, ...mac, ...ACCEPTED_LINES] });
 
   if (platform === "linux" && info.ok) {
+    const install =
+      "Install one of: gVisor (runsc), Kata Containers or Firecracker, each registered as a Docker runtime, or Docker Sandboxes (sbx).";
+    // Refused before any registered runtime is read: a runtime in Desktop's VM
+    // does not keep its containers from the host's services.
+    if (info.os === "Docker Desktop") {
+      if (sbxNote.length) return refuse();
+      return refuse(
+        "Docker (Docker Desktop) on Linux is not an accepted sandbox runtime: its one VM is shared by every container.",
+        install,
+      );
+    }
     let runscNote = [];
     const viaDocker = (id, label, pattern, cli) => {
       const name = registered(info.runtimes, pattern, id === "kata" ? FIRECRACKER : null);
@@ -196,14 +207,6 @@ export function selectRuntime({ runner, platform }) {
     }
     // An old sbx is installed: say to upgrade it, not to install one.
     if (sbxNote.length) return refuse();
-    const install =
-      "Install one of: gVisor (runsc), Kata Containers or Firecracker, each registered as a Docker runtime, or Docker Sandboxes (sbx).";
-    if (info.os === "Docker Desktop") {
-      return refuse(
-        "Docker (Docker Desktop) on Linux is not an accepted sandbox runtime: its one VM is shared by every container.",
-        install,
-      );
-    }
     return refuse(
       "Plain Docker on Linux shares the host's kernel with the target, so it is not an accepted sandbox runtime.",
       install,

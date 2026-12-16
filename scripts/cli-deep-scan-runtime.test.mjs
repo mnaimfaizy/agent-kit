@@ -16,6 +16,8 @@ import {
   failing,
   docker,
   RUNC,
+  RUNSC,
+  KATA,
   makeHost,
   run,
   recipeRepo,
@@ -182,6 +184,24 @@ describe("a host with no accepted runtime is refused, with no override", () => {
       "darwin",
       { docker: docker({ os: "Ubuntu 24.04 LTS" }) },
       [/REFUSED  Docker \(Ubuntu 24\.04 LTS\) on macOS is not an accepted sandbox runtime/],
+    ],
+    [
+      "Docker Desktop on Linux whose VM registers gVisor",
+      "linux",
+      {
+        docker: docker({ os: "Docker Desktop", runtimes: { ...RUNC, ...RUNSC } }),
+        runsc: ok("runsc version release-20261102.0\n"),
+      },
+      [/REFUSED  Docker \(Docker Desktop\) on Linux is not an accepted sandbox runtime/],
+    ],
+    [
+      "Docker Desktop on Linux whose VM registers Kata",
+      "linux",
+      {
+        docker: docker({ os: "Docker Desktop", runtimes: { ...RUNC, ...KATA } }),
+        "kata-runtime": ok("kata-runtime 3.0.0\n"),
+      },
+      [/REFUSED  Docker \(Docker Desktop\) on Linux is not an accepted sandbox runtime/],
     ],
     [
       "Docker Desktop on Windows with the Hyper-V backend",
