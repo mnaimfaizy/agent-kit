@@ -7,7 +7,7 @@ Skeleton to copy: [`examples/patterns/commit-pipeline/`](../../examples/patterns
 - [`commit-drafter.agent.md`](../../examples/patterns/commit-pipeline/commit-drafter.agent.md): the read-only drafting agent.
 - [`SKILL.md`](../../examples/patterns/commit-pipeline/SKILL.md): the skill that stages, drafts, runs the runner and handles a failure.
 - [`commit-runner.sh`](../../examples/patterns/commit-pipeline/commit-runner.sh): the runner stub, the only place `git commit` runs.
-- [`commit-runner.int.test.mjs`](../../examples/patterns/commit-pipeline/commit-runner.int.test.mjs): the integration suite, which runs the runner in a temporary repository through every refusal, each trailer reason and a missing `git`.
+- [`commit-runner.int.test.mjs`](../../examples/patterns/commit-pipeline/commit-runner.int.test.mjs): the integration suite, which runs the runner in a temporary repository through every refusal, each trailer reason and a missing `git`. It tests Agent-kit's own copy of the skeleton, with Agent-kit's test helpers and its own placeholder values, so it is not part of what you copy.
 
 ## The problem
 

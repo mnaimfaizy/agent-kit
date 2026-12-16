@@ -7,7 +7,7 @@ Skeleton to copy: [`examples/patterns/pr-pipeline/`](../../examples/patterns/pr-
 - [`pr-drafter.agent.md`](../../examples/patterns/pr-pipeline/pr-drafter.agent.md): the read-only drafting agent.
 - [`SKILL.md`](../../examples/patterns/pr-pipeline/SKILL.md): the skill that calls the drafter, checks its output, and runs the runner.
 - [`pr-runner.sh`](../../examples/patterns/pr-pipeline/pr-runner.sh): the runner stub, the only place the branch is pushed and the pull request is created.
-- [`pr-runner.int.test.mjs`](../../examples/patterns/pr-pipeline/pr-runner.int.test.mjs): the integration suite, which runs the runner against a temporary repository, a local remote and a fake `gh`, through every refusal, each push case and both the create and the update path.
+- [`pr-runner.int.test.mjs`](../../examples/patterns/pr-pipeline/pr-runner.int.test.mjs): the integration suite, which runs the runner against a temporary repository, a local remote and a fake `gh`, through every refusal, each push case and both the create and the update path. It tests Agent-kit's own copy of the skeleton, with Agent-kit's test helpers and its own placeholder values, so it is not part of what you copy.
 
 ## The problem
 
