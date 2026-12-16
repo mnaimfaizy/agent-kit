@@ -91,12 +91,16 @@ const SHA = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/;
 const NOT_ALLOWED =
   /^actions\/(?:upload-artifact|upload-pages-artifact|cache|attest|attest-build-provenance|attest-sbom)(?:\/[\w-]+)?@/;
 
-// A setup action caches through its own inputs; setup-node also turns a cache
-// on by itself once package.json names a packageManager.
+// A setup action caches through its own inputs. Two turn a cache on unless
+// told not to: setup-node once package.json names a packageManager, and
+// setup-uv on GitHub-hosted runners, where `enable-cache: auto` means on.
 function cachesByInput(uses, w) {
   const cache = String(w?.cache ?? "").trim();
   if (cache !== "" && cache !== "false") return true;
   if (String(w?.["enable-cache"]) === "true") return true;
+  if (String(uses).startsWith("astral-sh/setup-uv@")) {
+    return String(w?.["enable-cache"]) !== "false";
+  }
   return (
     String(uses).startsWith("actions/setup-node@") &&
     String(w?.["package-manager-cache"]) !== "false"
@@ -328,6 +332,11 @@ const BROKEN = {
     swap(
       "./.github/actions/local",
       `astral-sh/setup-uv@${PIN}\n        with:\n          enable-cache: true`,
+    ),
+    swap("./.github/actions/local", `astral-sh/setup-uv@${PIN}`),
+    swap(
+      "./.github/actions/local",
+      `astral-sh/setup-uv@${PIN}\n        with:\n          enable-cache: auto`,
     ),
   ],
   7: swap("draft == false", "title == 'x'"),
