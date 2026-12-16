@@ -1,0 +1,57 @@
+name: CLI on Windows and macOS
+
+# The CLI runs on Consumers' own machines, so its suites also run on Windows
+# and macOS.
+
+# The suites also load skills, runtime scripts, demo data and the reusable
+# workflows, so a change to any of them can break a suite on one OS.
+on:
+  pull_request:
+    paths:
+      - "cli/**"
+      - "scripts/cli-*"
+      - "scripts/dashboard-demo/**"
+      - "skills/**"
+      - ".github/agent-*/**"
+      - ".github/workflows/*-reusable.yml"
+      - ".github/workflows/cli-os.yml"
+      - ".nvmrc"
+  push:
+    branches: [main]
+    paths:
+      - "cli/**"
+      - "scripts/cli-*"
+      - "scripts/dashboard-demo/**"
+      - "skills/**"
+      - ".github/agent-*/**"
+      - ".github/workflows/*-reusable.yml"
+      - ".github/workflows/cli-os.yml"
+      - ".nvmrc"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-os-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cli:
+    name: CLI suites (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: CLI suites
+        shell: bash
+        run: node --test "scripts/cli-*.test.mjs"

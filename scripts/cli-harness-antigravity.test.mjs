@@ -7,14 +7,14 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { agentScript, credentialMarker } from "../cli/src/deep-scan/agent.mjs";
 import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
 import { antigravity, FACTS } from "../cli/src/harness/antigravity.mjs";
 import { layerDockerfile } from "../cli/src/harness/install-layer.mjs";
+import { pathWith, shellDir } from "./cli-deep-scan-fixtures.mjs";
 
 const PARTS = [
   "identity",
@@ -219,8 +219,8 @@ describe("what Consumers read about Antigravity CLI", () => {
 
 // The agent script runs in a real shell here, against a fake `agy` that
 // records what it is started with; the paths are a temporary folder's.
-describe("the agent script on an Antigravity plan", { skip: process.platform === "win32" }, () => {
-  const root = mkdtempSync(join(tmpdir(), "agent-kit-agy-"));
+describe("the agent script on an Antigravity plan", () => {
+  const root = shellDir("agent-kit-agy-");
   after(() => rmSync(root, { recursive: true, force: true }));
   const put = (path, text) => {
     mkdirSync(join(path, ".."), { recursive: true });
@@ -228,10 +228,10 @@ describe("the agent script on an Antigravity plan", { skip: process.platform ===
   };
 
   const run = (name, fake) => {
-    const at = join(root, name);
-    const workspace = join(at, "workspace");
-    const kitDir = join(at, "kit");
-    const bin = join(at, "bin");
+    const at = `${root}/${name}`;
+    const workspace = `${at}/workspace`;
+    const kitDir = `${at}/kit`;
+    const bin = `${at}/bin`;
     for (const file of [
       ".agents/hooks.json",
       ".agent/hooks.json",
@@ -241,21 +241,21 @@ describe("the agent script on an Antigravity plan", { skip: process.platform ===
     ]) {
       put(join(workspace, file), "planted");
     }
-    put(join(workspace, "AGENTS.md"), "instructions");
-    put(join(kitDir, "agy", "config", "hooks.json"), "planted");
-    put(join(kitDir, "in", "brief.md"), "brief");
-    put(join(bin, "agy"), `#!/bin/sh\n${fake(at)}\n`);
-    spawnSync("chmod", ["+x", join(bin, "agy")]);
-    const plan = antigravity({ ...REQUEST, kitDir, briefPath: join(kitDir, "in", "brief.md") });
+    put(`${workspace}/AGENTS.md`, "instructions");
+    put(`${kitDir}/agy/config/hooks.json`, "planted");
+    put(`${kitDir}/in/brief.md`, "brief");
+    put(`${bin}/agy`, `#!/bin/sh\n${fake(at)}\n`);
+    spawnSync("chmod", ["+x", `${bin}/agy`]);
+    const plan = antigravity({ ...REQUEST, kitDir, briefPath: `${kitDir}/in/brief.md` });
     const script = agentScript({
       plan,
       workspace,
       kitDir,
-      report: join(kitDir, "out", "report.md"),
+      report: `${kitDir}/out/report.md`,
     });
     const r = spawnSync("sh", ["-c", script], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: pathWith(bin) },
     });
     return { r, at, workspace, kitDir, plan };
   };
@@ -263,22 +263,19 @@ describe("the agent script on an Antigravity plan", { skip: process.platform ===
   it("removes the checkout's config, writes the run's files and starts the CLI", () => {
     const { r, at, workspace, kitDir } = run(
       "ok",
-      (dir) => `printf '%s ' "$@" > "${join(dir, "argv")}"\ncat > "${join(dir, "stdin")}"`,
+      (dir) => `printf '%s ' "$@" > "${dir}/argv"\ncat > "${dir}/stdin"`,
     );
     assert.equal(r.status, 0, r.stderr);
     for (const gone of [".agents", ".agent", "_agents", "_agent", ".gemini"]) {
       assert.ok(!existsSync(join(workspace, gone)), gone);
     }
-    assert.ok(existsSync(join(workspace, "AGENTS.md")), "an instruction file stays");
-    assert.ok(
-      !existsSync(join(kitDir, "agy", "config", "hooks.json")),
-      "the CLI's folder is emptied",
-    );
-    const settings = readFileSync(join(kitDir, "agy", "antigravity-cli", "settings.json"));
+    assert.ok(existsSync(`${workspace}/AGENTS.md`), "an instruction file stays");
+    assert.ok(!existsSync(`${kitDir}/agy/config/hooks.json`), "the CLI's folder is emptied");
+    const settings = readFileSync(`${kitDir}/agy/antigravity-cli/settings.json`);
     assert.equal(JSON.parse(settings).modelProvider, "gemini");
-    assert.ok(existsSync(join(kitDir, "agy", "config", "agents", "agent-kit.md")));
-    assert.equal(readFileSync(join(at, "stdin"), "utf8"), "brief");
-    assert.match(readFileSync(join(at, "argv"), "utf8"), /--agent agent-kit /);
+    assert.ok(existsSync(`${kitDir}/agy/config/agents/agent-kit.md`));
+    assert.equal(readFileSync(`${at}/stdin`, "utf8"), "brief");
+    assert.match(readFileSync(`${at}/argv`, "utf8"), /--agent agent-kit /);
     assert.ok(!r.stdout.includes("model credential"));
   });
 

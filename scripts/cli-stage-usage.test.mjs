@@ -24,14 +24,20 @@ import { factoryScenarios, readFactoryScenario } from "./dashboard-demo/factory.
 
 const usageFile = () => join(mkdtempSync(join(tmpdir(), "usage-")), "usage.json");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const assertOwnerOnly = (t, file) => {
+  if (process.platform === "win32") {
+    return t.skip("Windows keeps no POSIX permission bits: a writable file reads as 0666");
+  }
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+};
 
 describe("agent-kit stage --usage", () => {
-  it("writes the proxy's token count and no stop for a completed run", async () => {
+  it("writes the proxy's token count and no stop for a completed run", async (t) => {
     const file = usageFile();
     const res = await runStage(auditRepo(), ["--usage", file]);
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(read(file), { tokens: 0, stopped: null });
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assertOwnerOnly(t, file);
     assert.deepEqual(Object.keys(read(file)).sort(), ["stopped", "tokens"]);
   });
 
@@ -192,7 +198,7 @@ describe("agent-kit stage --usage: the Token split (a run whose proxy counted an
     }
   }
 
-  it("writes the four kinds, the model and the credential kind, and they add up to the total", async () => {
+  it("writes the four kinds, the model and the credential kind, and they add up to the total", async (t) => {
     const { res, file } = await runCounting({ requests: 1 });
     assert.equal(res.code, 0, res.text);
     const usage = read(file);
@@ -207,7 +213,7 @@ describe("agent-kit stage --usage: the Token split (a run whose proxy counted an
       Object.values(usage.split).reduce((a, b) => a + b, 0),
       usage.tokens,
     );
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assertOwnerOnly(t, file);
   });
 
   it("adds up across requests, and under the public-log rule", async () => {

@@ -6,14 +6,14 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { agentScript } from "../cli/src/deep-scan/agent.mjs";
 import { ADAPTERS } from "../cli/src/harness/adapters.mjs";
 import { FACTS, gemini } from "../cli/src/harness/gemini.mjs";
 import { layerDockerfile } from "../cli/src/harness/install-layer.mjs";
+import { pathWith, shellDir } from "./cli-deep-scan-fixtures.mjs";
 
 const PARTS = [
   "identity",
@@ -185,14 +185,14 @@ describe("what Consumers read about Gemini CLI", () => {
 
 // The agent script runs in a real shell here, against a fake `gemini` that
 // records what it is started with; the paths are a temporary folder's.
-describe("the agent script on a Gemini plan", { skip: process.platform === "win32" }, () => {
-  const root = mkdtempSync(join(tmpdir(), "agent-kit-gemini-"));
+describe("the agent script on a Gemini plan", () => {
+  const root = shellDir("agent-kit-gemini-");
   after(() => rmSync(root, { recursive: true, force: true }));
 
   it("removes the checkout's config, writes the settings and starts the CLI", () => {
-    const workspace = join(root, "workspace");
-    const kitDir = join(root, "kit");
-    const bin = join(root, "bin");
+    const workspace = `${root}/workspace`;
+    const kitDir = `${root}/kit`;
+    const bin = `${root}/bin`;
     const put = (path, text) => {
       mkdirSync(join(path, ".."), { recursive: true });
       writeFileSync(path, text);
@@ -200,36 +200,30 @@ describe("the agent script on a Gemini plan", { skip: process.platform === "win3
     for (const file of [".gemini/settings.json", ".agents/skills/x/SKILL.md", ".env"]) {
       put(join(workspace, file), "planted");
     }
-    put(join(workspace, "GEMINI.md"), "instructions");
-    put(join(kitDir, ".gemini", "planted.toml"), "planted");
-    put(join(kitDir, "in", "brief.md"), "brief");
-    put(
-      join(bin, "gemini"),
-      `#!/bin/sh\nprintf '%s ' "$@" > "${join(root, "argv")}"\ncat > "${join(root, "stdin")}"\n`,
-    );
-    spawnSync("chmod", ["+x", join(bin, "gemini")]);
-    const plan = gemini({ ...REQUEST, kitDir, briefPath: join(kitDir, "in", "brief.md") });
+    put(`${workspace}/GEMINI.md`, "instructions");
+    put(`${kitDir}/.gemini/planted.toml`, "planted");
+    put(`${kitDir}/in/brief.md`, "brief");
+    put(`${bin}/gemini`, `#!/bin/sh\nprintf '%s ' "$@" > "${root}/argv"\ncat > "${root}/stdin"\n`);
+    spawnSync("chmod", ["+x", `${bin}/gemini`]);
+    const plan = gemini({ ...REQUEST, kitDir, briefPath: `${kitDir}/in/brief.md` });
     const script = agentScript({
       plan,
       workspace,
       kitDir,
-      report: join(kitDir, "out", "report.md"),
+      report: `${kitDir}/out/report.md`,
     });
     const r = spawnSync("sh", ["-c", script], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: pathWith(bin) },
     });
     assert.equal(r.status, 0, r.stderr);
     for (const gone of [".gemini", ".agents/skills", ".env"]) {
       assert.ok(!existsSync(join(workspace, gone)), gone);
     }
-    assert.ok(existsSync(join(workspace, "GEMINI.md")), "an instruction file stays");
-    assert.ok(
-      !existsSync(join(kitDir, ".gemini", "planted.toml")),
-      "the settings folder is emptied",
-    );
-    assertPinned(JSON.parse(readFileSync(join(kitDir, ".gemini", "settings.json"), "utf8")));
-    assert.equal(readFileSync(join(root, "stdin"), "utf8"), "brief");
-    assert.match(readFileSync(join(root, "argv"), "utf8"), /--approval-mode yolo /);
+    assert.ok(existsSync(`${workspace}/GEMINI.md`), "an instruction file stays");
+    assert.ok(!existsSync(`${kitDir}/.gemini/planted.toml`), "the settings folder is emptied");
+    assertPinned(JSON.parse(readFileSync(`${kitDir}/.gemini/settings.json`, "utf8")));
+    assert.equal(readFileSync(`${root}/stdin`, "utf8"), "brief");
+    assert.match(readFileSync(`${root}/argv`, "utf8"), /--approval-mode yolo /);
   });
 });

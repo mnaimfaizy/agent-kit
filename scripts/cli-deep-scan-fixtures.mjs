@@ -28,13 +28,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { connect as connectNet } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { after, before } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
@@ -67,6 +68,19 @@ export function writeTree(dir, files) {
     writeFileSync(join(dir, path), text);
   }
 }
+
+/**
+ * A new temporary folder for paths a test writes into a shell script: its long
+ * real path, with `/` separators, since Git Bash on Windows reads a backslash as an
+ * escape and tmpdir() there can be an 8.3 short name.
+ */
+export function shellDir(prefix) {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
+  return process.platform === "win32" ? dir.replaceAll("\\", "/") : dir;
+}
+
+/** This process's PATH with `bin` first, so a fake program there wins. */
+export const pathWith = (bin) => `${bin}${delimiter}${process.env.PATH}`;
 
 /** The Claude Code Harness image, as the adapter pins it. */
 export const HARNESS_IMAGE = claudeCode().installLayer.image;
