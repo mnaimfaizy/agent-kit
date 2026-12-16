@@ -151,6 +151,59 @@ describe("the host's check of the archive", () => {
     assert.equal(r.entries, 2, r.error);
   });
 
+  describe("an entry's name is read as GNU tar reads it", () => {
+    const outside = `root/.claude/${"n".repeat(120)}`;
+    const inside = `workspace/${"n".repeat(150)}`;
+    /** The PAX header `tarOf` writes for a long name, without its entry. */
+    const paxFor = (path) => tarOf([file(path)]).subarray(0, 1024);
+    /** A GNU long-name entry (`L`, or `K` for a link target) naming `name`. */
+    const gnuFor = (name, kind = "L") =>
+      archive([{ path: "././@LongLink", data: Buffer.from(`${name}\0`) }], {
+        0: [[156, kind]],
+      }).subarray(0, 1024);
+    const head = archive([WS]).subarray(0, 512);
+    const tail = archive([file("workspace/short")]);
+
+    it("refuses a PAX name followed by a GNU long name", () => {
+      const r = checkCarry(Buffer.concat([head, paxFor(outside), gnuFor(inside), tail]), []);
+      assert.match(r.error ?? "", /given twice/);
+    });
+
+    it("refuses a GNU long name followed by a PAX name", () => {
+      const r = checkCarry(Buffer.concat([head, gnuFor(inside), paxFor(outside), tail]), []);
+      assert.match(r.error ?? "", /given twice/);
+    });
+
+    it("refuses two GNU long names for one entry", () => {
+      const r = checkCarry(Buffer.concat([head, gnuFor(outside), gnuFor(inside), tail]), []);
+      assert.match(r.error ?? "", /given twice/);
+    });
+
+    it("refuses a link target given by both a GNU long link and a PAX linkpath", () => {
+      const pax = tarOf([{ path: "workspace/l", link: `/${"t/".repeat(60)}x` }]).subarray(0, 1024);
+      const r = checkCarry(Buffer.concat([head, gnuFor("workspace/short", "K"), pax, tail]), []);
+      assert.match(r.error ?? "", /given twice/);
+    });
+
+    it("joins the name prefix of a POSIX ustar header", () => {
+      const r = checkCarry(archive([WS, file("a")], { 1: [[345, "workspace\0"]] }), []);
+      assert.equal(r.entries, 2, r.error);
+    });
+
+    it("refuses a name prefix under a ustar version other than 00", () => {
+      const r = checkCarry(
+        archive([WS, file("workspace/a")], {
+          1: [
+            [345, "etc\0"],
+            [263, "  "],
+          ],
+        }),
+        [],
+      );
+      assert.match(r.error ?? "", /unknown ustar version/);
+    });
+  });
+
   for (const [what, entries, patch, why] of [
     [
       "an entry outside the roots",

@@ -254,16 +254,32 @@ export function checkCarry(archive, paths) {
       if ("size" in pax || Object.keys(pax).some((k) => k.startsWith("GNU.sparse"))) {
         return fail("a PAX header changes an entry's size");
       }
-      if ("path" in pax) next.path = pax.path;
-      if ("linkpath" in pax) next.link = pax.linkpath;
+      // GNU tar ranks a PAX name over a GNU long name in either order, so an
+      // entry named twice is refused rather than read one way here and
+      // another way by the extractor.
+      for (const [key, field] of [
+        ["path", "path"],
+        ["linkpath", "link"],
+      ]) {
+        if (!(key in pax)) continue;
+        if (field in next) return fail("an entry's name or link target is given twice");
+        next[field] = pax[key];
+      }
       continue;
     }
     if (type === "L" || type === "K") {
-      next[type === "L" ? "path" : "link"] = data.toString("utf8").replace(/\0.*$/s, "");
+      const field = type === "L" ? "path" : "link";
+      if (field in next) return fail("an entry's name or link target is given twice");
+      next[field] = data.toString("utf8").replace(/\0.*$/s, "");
       continue;
     }
-    const ustar = text(h, 257, 6) === "ustar";
-    const prefix = ustar && h[263] === 0x30 ? text(h, 345, 155) : "";
+    // GNU tar joins the prefix whenever the magic is POSIX ustar's, whatever
+    // the version, so a prefix under any version but 00 is refused.
+    const posix = h.subarray(257, 263).toString("latin1") === "ustar\0";
+    const prefix = posix ? text(h, 345, 155) : "";
+    if (prefix && h.subarray(263, 265).toString("latin1") !== "00") {
+      return fail("a header's name prefix comes with an unknown ustar version");
+    }
     const raw = next.path ?? (prefix ? `${prefix}/${text(h, 0, 100)}` : text(h, 0, 100));
     const target = next.link ?? text(h, 157, 100);
     next = {};
