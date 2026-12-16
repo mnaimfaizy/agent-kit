@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The dependency hook shares `ledger.mjs`'s range decision: a range this
-// treats as covering is a range a run would carry forward. It exits 0 even
-// when it suggests nothing, because a suggestion is cheap to ignore and an
-// error in a hook is not.
+// treats as covering is a range a run would carry forward. A missing adapter,
+// missing reports, an uninstalled lead or an unreadable range mean "no
+// suggestion", not an error: a suggestion is cheap to ignore and an error in
+// a hook is not.
 import { join } from "node:path";
 
 import { readAdapter } from "./adapter.mjs";
