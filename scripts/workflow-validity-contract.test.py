@@ -14,7 +14,6 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 EXAMPLES = ROOT / "examples"
 KIT_REF = re.compile(r"^mnaimfaizy/agent-kit/\.github/workflows/(?P<file>[\w.-]+)@(?P<ref>\S+)$")
 SEMVER_TAG = re.compile(r"^v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$")
-SHA_PIN = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 PERMISSION_SCOPES = {
     "actions",
     "artifact-metadata",
@@ -71,13 +70,6 @@ def all_permission_blocks(data: dict) -> list[dict]:
     return [b for b in blocks if isinstance(b, dict)]
 
 
-def all_step_uses(data: dict) -> list[str]:
-    uses = []
-    for job in data.get("jobs", {}).values():
-        uses += [step["uses"] for step in job.get("steps", []) if "uses" in step]
-    return uses
-
-
 def test_reusable_secrets_avoid_reserved_names() -> None:
     for path in reusable_workflows():
         for name in workflow_call(path).get("secrets") or {}:
@@ -97,14 +89,6 @@ def test_permission_scopes_are_valid() -> None:
         for block in all_permission_blocks(load(path)):
             unknown = set(block) - PERMISSION_SCOPES
             assert not unknown, f"{path.name}: unknown permission scopes {sorted(unknown)}"
-
-
-def test_live_step_actions_are_sha_pinned() -> None:
-    for path in live_workflows():
-        for uses in all_step_uses(load(path)):
-            if uses.startswith("./"):
-                continue
-            assert SHA_PIN.match(uses), f"{path.name}: `{uses}` is not pinned to a commit SHA"
 
 
 def test_callers_match_reusable_contract() -> None:

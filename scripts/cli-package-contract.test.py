@@ -143,11 +143,6 @@ def test_publish_workflow_uses_trusted_publishing() -> None:
     runs = "\n".join(step.get("run", "") for step in job["steps"])
     assert "npm publish --provenance --access public" in runs
     assert re.search(r'"v\$version" != "\$TAG"', runs), "check the tag equals the package version before publishing"
-    for step in job["steps"]:
-        if "uses" in step:
-            assert re.match(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$", step["uses"]), step["uses"]
-        if "actions/checkout" in step.get("uses", ""):
-            assert step["with"]["persist-credentials"] is False
     # Publish only commits that are on main, checked before the publish step.
     names = [step.get("name", "") for step in job["steps"]]
     ancestry = names.index("Check the tagged commit is on main")

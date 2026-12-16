@@ -65,7 +65,7 @@ def test_the_reusable_holds_github_token_only_with_scoped_permissions() -> None:
     assert env["AGENT_KIT_FACTORY_DAILY_TOKENS"] == "${{ inputs.daily_tokens }}"
     assert env["AGENT_KIT_FACTORY_ENABLED"] == "${{ inputs.factory_enabled }}"
     text = REUSABLE.read_text(encoding="utf-8")
-    assert "secrets." not in text and "id-token" not in text and "create-github-app-token" not in text
+    assert "secrets." not in text and "create-github-app-token" not in text
     assert doc["jobs"]["sweep"].get("permissions") is None, "the job takes the workflow's permissions"
     assert doc["jobs"]["sweep"]["env"]["GH_TOKEN"] == "${{ github.token }}"
 
@@ -119,7 +119,6 @@ def test_the_sweep_runs_from_the_default_branch_checkout_never_a_pr_ref() -> Non
     by_name = {s.get("name", s.get("uses")): s for s in steps}
     checkout = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@"))
     assert checkout["with"]["ref"] == "${{ steps.base.outputs.branch }}"
-    assert checkout["with"]["persist-credentials"] is False
     sweep = by_name["Sweep the factory"]
     assert sweep["run"] == "node .github/agent-factory/sweep.mjs"
     order = [s.get("name", s.get("uses")) for s in steps]

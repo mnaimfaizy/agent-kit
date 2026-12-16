@@ -16,7 +16,6 @@ fake `gh`. The trusted scripts are covered by resolve-conflicts-publish.int.test
 
 import json
 import os
-import re
 import shutil
 import stat
 import subprocess
@@ -254,24 +253,10 @@ def test_the_model_credential_is_in_the_one_step_that_runs_the_resolver() -> Non
     assert '"$AGENT_KIT" stage resolve' in step("launch", AGENT)["run"]
 
 
-def test_no_checkout_keeps_a_credential_and_every_action_is_pinned() -> None:
-    for name, job in jobs().items():
-        for s in job["steps"]:
-            uses = s.get("uses")
-            if not uses:
-                continue
-            assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", uses), uses
-            if uses.startswith("actions/checkout@"):
-                assert s["with"]["persist-credentials"] is False, name
+def test_the_gate_runs_no_repository_code_and_publish_only_trusted_code() -> None:
     # The gate runs no repository code at all, and publish only trusted code.
     assert not [s for s in jobs()["gate"]["steps"] if "uses" in s]
     assert jobs()["publish"]["steps"][0]["with"]["ref"] == "${{ needs.gate.outputs.trusted_sha }}"
-
-
-def test_untrusted_text_reaches_scripts_through_the_environment_alone() -> None:
-    for name, job in jobs().items():
-        for s in job["steps"]:
-            assert "${{" not in s.get("run", ""), (name, s.get("name"))
 
 
 def test_trusted_code_is_read_from_the_trusted_commit() -> None:

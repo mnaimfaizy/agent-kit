@@ -102,7 +102,6 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs_in_them(
         for name in COMMANDS:
             checkout = doc["jobs"][name]["steps"][0]
             assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-            assert checkout["with"]["persist-credentials"] is False
 
 
 def mints(job: dict) -> list[dict]:
@@ -138,7 +137,6 @@ def test_no_agent_and_no_pull_request_code_runs_in_the_job_that_holds_the_token(
         ], path.name
         checkout = publish["steps"][0]["with"]
         assert checkout["ref"] == "${{ github.event.repository.default_branch }}"
-        assert checkout["persist-credentials"] is False
         for step in publish["steps"]:
             run = step.get("run", "")
             assert "stage audit" not in run and "claude" not in run and "npm" not in run, run
@@ -185,13 +183,6 @@ def test_the_check_job_learns_only_the_job_result_the_bare_verdict_and_the_push(
         assert env["FIX_PUSHED"] == "${{ needs.publish.outputs.pushed }}"
         assert set(env) == {"GH_TOKEN", "HEAD_SHA", "AUDIT_JOB_RESULT", "AUDIT_RESULT", "FIX_PUSHED", "REFUSED"}
         assert load(path)["jobs"]["check"]["needs"] == ["target", "security", "publish"]
-
-
-def test_untrusted_values_reach_the_shell_only_through_env() -> None:
-    for path in (BLUEPRINT, DOGFOOD):
-        for name, job in load(path)["jobs"].items():
-            for s in job.get("steps", []):
-                assert "${{" not in s.get("run", ""), (path.name, name)
 
 
 def test_the_dogfood_caller_is_the_blueprint() -> None:

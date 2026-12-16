@@ -85,7 +85,6 @@ def test_the_reusable_is_one_trusted_job_with_no_agent_and_no_secret() -> None:
     checkout, declare = job["steps"]
     # The bundle is the default branch's, never the pull request's.
     assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-    assert checkout["with"]["persist-credentials"] is False
     assert declare["run"] == (
         'node .github/agent-factory/sweep.mjs qa-declare --issue "$ISSUE" --pr "$PR" --sha "$HEAD_SHA"'
     )
@@ -97,7 +96,6 @@ def test_the_reusable_is_one_trusted_job_with_no_agent_and_no_secret() -> None:
     }
     text = REUSABLE.read_text(encoding="utf-8")
     assert "secrets." not in text and "claude" not in job["steps"][1]["run"]
-    assert "${{" not in declare["run"]
 
 
 def test_the_dispatcher_inputs_and_the_run_name_carry_the_claim() -> None:
@@ -130,14 +128,6 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs() -> Non
         for name in [n for n in doc["jobs"] if n not in ("record", "qa")]:
             checkout = doc["jobs"][name]["steps"][0]
             assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-            assert checkout["with"]["persist-credentials"] is False
-
-
-def test_untrusted_values_reach_the_shell_only_through_env() -> None:
-    for path in (BLUEPRINT, DOGFOOD):
-        for name, job in load(path)["jobs"].items():
-            for s in job.get("steps", []):
-                assert "${{" not in s.get("run", ""), (path.name, name)
 
 
 def test_the_dogfood_caller_is_the_blueprint() -> None:

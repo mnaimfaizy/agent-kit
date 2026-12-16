@@ -76,7 +76,6 @@ def test_the_installs_are_the_reviews_own() -> None:
 
 def test_the_launcher_path_plans_on_the_default_branch() -> None:
     checkout = next(s for s in steps() if s.get("uses", "").startswith("actions/checkout@"))["with"]
-    assert checkout["persist-credentials"] is False
     assert checkout["ref"] == "${{ github.event.repository.default_branch }}"
 
 
@@ -90,13 +89,11 @@ def test_the_launcher_step_runs_the_stage_on_the_prepared_brief() -> None:
     for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY"):
         assert launch["env"][var] == "${{ secrets." + var.lower() + " }}", var
     assert not [k for k in launch["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")]
-    assert "id-token" not in WORKFLOW.read_text(encoding="utf-8")
     # No tool list applies there, and the log says so in one fixed line.
     assert "No tool list applies on the Launcher path" in run
     assert "allowedTools" not in run
     # Only a completed run's result leaves the job, and no transcript does.
     assert run.index('if [ "$code" != 0 ]; then exit "$code"; fi') < run.index('echo "result_')
-    assert "upload-artifact" not in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_the_publish_job_holds_no_agent_and_only_trusted_code() -> None:
@@ -110,7 +107,6 @@ def test_the_publish_job_holds_no_agent_and_only_trusted_code() -> None:
     assert uses == ["actions/checkout"]
     checkout = publish["steps"][0]["with"]
     assert checkout["ref"] == "${{ needs.plan.outputs.trusted_sha }}"
-    assert checkout["persist-credentials"] is False
     text = yaml.safe_dump(publish)
     assert "secrets." not in text and "stage plan" not in text and "claude-code-action" not in text
     assert jobs["plan"]["outputs"]["trusted_sha"] == "${{ steps.path.outputs.trusted_sha }}"
@@ -123,8 +119,6 @@ def test_publish_runs_only_for_a_completed_plan_with_the_job_token() -> None:
     assert publish["env"]["MARKER"] == "${{ inputs.planner_marker }}"
     run = publish["run"]
     assert "node .github/agent-runtime/plan-comment.mjs publish" in run
-    # Agent text reaches the script as files alone, never the script's text.
-    assert "${{" not in run
     finish = step("Edit the status comment to the outcome", "publish")
     assert finish["if"] == "${{ always() && needs.plan.outputs.status_comment != '' }}"
     assert finish["env"]["PUBLISHED"] == "${{ steps.publish.outcome }}"

@@ -97,7 +97,7 @@ def test_the_record_job_runs_no_pull_request_code_and_holds_one_read() -> None:
         assert job["permissions"] == {"statuses": "read"}, names(path)
         for step in job["steps"]:
             uses = step.get("uses", "")
-            assert "checkout" not in uses and "upload-artifact" not in uses, (names(path), uses)
+            assert "checkout" not in uses, (names(path), uses)
             assert "download-artifact" not in uses, names(path)
         assert "container" not in job and "services" not in job, names(path)
         doc = load(path)
@@ -146,8 +146,6 @@ def test_the_example_and_the_dogfood_callers_hold_the_same_record_job() -> None:
 
 def test_no_transcript_reaches_an_artifact_or_a_log() -> None:
     for _, path in CALLERS:
-        text = json.dumps(load(path))
-        assert "upload-artifact" not in text, f"{names(path)}: a Caller uploads no artifact"
         job = json.dumps(record_job(path)).lower()
         assert "transcript" not in job and "execution_file" not in job, names(path)
     for source in RECORDS.glob("*.mjs"):

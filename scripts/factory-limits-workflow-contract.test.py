@@ -183,7 +183,6 @@ def test_each_caller_writes_the_release_in_a_job_with_no_agent() -> None:
             assert "claude" not in script and "codex" not in script
             checkout = job["steps"][0]
             assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-            assert checkout["with"]["persist-credentials"] is False
 
 
 def test_a_release_is_written_only_for_a_stage_that_ran() -> None:

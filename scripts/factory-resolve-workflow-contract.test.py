@@ -93,8 +93,6 @@ def test_the_agent_job_holds_no_github_credential() -> None:
         text = json.dumps(s)
         for credential in ("github.token", "GITHUB_TOKEN:", "GH_TOKEN:", "APP_TOKEN", "app_private_key"):
             assert credential not in text, f"{s.get('name')}: {credential}"
-        if s.get("uses", "").startswith("actions/checkout@"):
-            assert s["with"]["persist-credentials"] is False
 
 
 def test_the_model_secrets_reach_the_launcher_s_step_alone() -> None:

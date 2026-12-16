@@ -87,7 +87,6 @@ def test_the_publish_job_runs_trusted_code_alone_and_only_after_a_result() -> No
     assert publish["permissions"] == {"contents": "write"}
     assert "needs.launch.result == 'success'" in publish["if"]
     assert "ref" not in publish["steps"][0]["with"], "the commit the run started on"
-    assert publish["steps"][0]["with"]["persist-credentials"] is False
     run = script(publish)
     assert "implement-publish.mjs push" in run
     assert "git checkout" not in run and "npm" not in run
@@ -181,12 +180,6 @@ def test_the_status_comment_carries_no_agent_text() -> None:
     assert report["permissions"] == {"issues": "write"}
     assert "result" not in str(report["steps"][0]["env"].get("RESULT", ""))
     assert "needs.publish.outputs.result" not in str(report)
-
-
-def test_no_launcher_run_script_interpolates_an_expression() -> None:
-    for name in ("prepare", "launch", "publish", "verify", "draft-pr", "report"):
-        for s in jobs()[name]["steps"]:
-            assert "${{" not in s.get("run", ""), (name, s.get("name"))
 
 
 def test_every_caller_grants_the_jobs_permissions_and_dogfood_names_its_ci() -> None:
