@@ -21,9 +21,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { findKitPins } from "../cli/src/callers.mjs";
 import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
+import { GUARDED_PATHS } from "../cli/src/factory/gate/guarded.mjs";
 import {
   BlueprintError,
   buildRuleset,
+  GUARDED_PATTERNS,
   parseCiChecks,
   parseOwners,
   renderConfig,
@@ -253,9 +255,10 @@ describe("init --factory on the Workflow engine", () => {
 
   it("adds a CODEOWNERS line for each Guarded path", () => {
     const lines = read(dir, ".github/CODEOWNERS").split("\n");
-    for (const p of ["/.github/workflows/", "/.github/factory/", "/.github/agent-factory/"]) {
-      assert.ok(lines.includes(`${p} @alice @acme/leads`), p);
-    }
+    // A folder glob is its folder in CODEOWNERS form; a file is itself, from the root.
+    const patterns = GUARDED_PATHS.map((g) => `/${g.replace(/\*\*$/, "")}`);
+    assert.deepEqual([...GUARDED_PATTERNS].sort(), [...patterns].sort());
+    for (const p of patterns) assert.ok(lines.includes(`${p} @alice @acme/leads`), p);
   });
 
   it("writes a ruleset that requires PRs and CI, never a factory/* context, blocks force-push and deletion, and has no bypass", () => {
