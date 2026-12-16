@@ -235,3 +235,40 @@ describe("what counts as a declaration below a comment", () => {
     assert.deepEqual(scope("a.sh", ["x=1", "# Prints.", "echo 'run()'"]), ["inline"]);
   });
 });
+
+describe("strings, classes and nesting the scanners must track", () => {
+  it("skips a slash or quote inside a regular expression class, and ends the class", () => {
+    assert.deepEqual(texts("a.mjs", ['const r = /[a/"]/; // a']), ["a"]);
+    assert.deepEqual(texts("a.mjs", ["const r = /[a]/.test(s); // b"]), ["b"]);
+  });
+
+  it("keeps braces inside a template substitution apart from the one that closes it", () => {
+    assert.deepEqual(texts("a.mjs", ["const t = `${ {a: 1}.a // yes", "}`;", "x(); // after"]), [
+      "yes",
+      "after",
+    ]);
+  });
+
+  it("skips a Python marker after text in a string, or after an escaped quote", () => {
+    assert.deepEqual(texts("a.py", ['x = "a # no"  # yes']), ["yes"]);
+    assert.deepEqual(texts("a.py", ['x = "a\\" # no"  # yes']), ["yes"]);
+    assert.deepEqual(texts("a.py", ['x = "abc', "# yes"]), ["yes"]);
+  });
+
+  it("reads shell escapes, $( ), $' ' and single quotes as the shell does", () => {
+    assert.deepEqual(texts("a.sh", ['echo \\" # yes']), ["yes"]);
+    assert.deepEqual(texts("a.sh", ['echo "$(printf "a # no")"']), []);
+    assert.deepEqual(texts("a.sh", ['echo "a(b # no" # yes']), ["yes"]);
+    assert.deepEqual(texts("a.sh", ["echo a'x\\' # yes"]), ["yes"]);
+    assert.deepEqual(texts("a.sh", ["echo $x # yes"]), ["yes"]);
+  });
+
+  it("reads a heredoc word in double quotes, and a heredoc inside a subshell", () => {
+    assert.deepEqual(texts("a.sh", ['cat <<"EOF"', "# no", "EOF", "# yes"]), ["yes"]);
+    assert.deepEqual(texts("a.sh", ["( cat <<EOF", "# no", "EOF", ")", "# yes"]), ["yes"]);
+  });
+
+  it("reads a heredoc after arithmetic has closed", () => {
+    assert.deepEqual(texts("a.sh", ["(( x = 1 ))", "cat <<EOF", "# no", "EOF", "# yes"]), ["yes"]);
+  });
+});
