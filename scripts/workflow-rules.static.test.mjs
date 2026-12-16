@@ -91,6 +91,18 @@ const SHA = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/;
 const NOT_ALLOWED =
   /^actions\/(?:upload-artifact|upload-pages-artifact|cache|attest|attest-build-provenance|attest-sbom)(?:\/[\w-]+)?@/;
 
+// A setup action caches through its own inputs; setup-node also turns a cache
+// on by itself once package.json names a packageManager.
+function cachesByInput(uses, w) {
+  const cache = String(w?.cache ?? "").trim();
+  if (cache !== "" && cache !== "false") return true;
+  if (String(w?.["enable-cache"]) === "true") return true;
+  return (
+    String(uses).startsWith("actions/setup-node@") &&
+    String(w?.["package-manager-cache"]) !== "false"
+  );
+}
+
 /**
  * The rules. `check` returns where a workflow breaks the rule; a place is a
  * step's name, `job <id>` or a top-level key such as `permissions.issues`.
@@ -157,7 +169,7 @@ const RULES = [
     rule: "no step uploads, caches or attests",
     check: (wf) =>
       usesOf(wf)
-        .filter(({ uses }) => NOT_ALLOWED.test(String(uses)))
+        .filter(({ uses, with: w }) => NOT_ALLOWED.test(String(uses)) || cachesByInput(uses, w))
         .map(({ where }) => where),
   },
   {
@@ -226,6 +238,13 @@ const EXCEPTIONS = [
     [`${WF}security-audit-reusable.yml`, "Hand on the Fix pass patch"],
   ].map(([file, step]) => ({ rule: 6, file, step, why: HAND_OFF })),
 
+  ...["Set up uv (cached)", "Set up Node (npm cache)"].map((step) => ({
+    rule: 6,
+    file: `${WF}ci.yml`,
+    step,
+    why: "The Lint job runs no pull request code with a token and publishes nothing; its cache only speeds up the tools.",
+  })),
+
   ...Object.entries({
     [`${WF}agent-plan-reusable.yml`]: "issues",
     [`${WF}agent-resolve-conflicts-reusable.yml`]: "pull-requests",
@@ -284,6 +303,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/local
+      - uses: actions/setup-node@${PIN} # v7
+        with:
+          package-manager-cache: false
       - name: Title
         env:
           TITLE: \${{ github.event.pull_request.title }}
@@ -299,7 +321,15 @@ const BROKEN = {
   3: swap("contents: read", "contents: write"),
   4: swap("contents: read", "contents: read\n  id-token: write"),
   5: swap('echo "$TITLE"', 'echo "${{ inputs.x }}"'),
-  6: swap("./.github/actions/local", `actions/cache@${PIN}`),
+  6: [
+    swap("./.github/actions/local", `actions/cache@${PIN}`),
+    swap("package-manager-cache: false", "cache: npm"),
+    swap("package-manager-cache: false", "node-version: 22"),
+    swap(
+      "./.github/actions/local",
+      `astral-sh/setup-uv@${PIN}\n        with:\n          enable-cache: true`,
+    ),
+  ],
   7: swap("draft == false", "title == 'x'"),
   8: swap("concurrency:\n  group: x-${{ github.ref }}\n", ""),
 };
@@ -337,8 +367,10 @@ describe("rules every workflow keeps", () => {
         [],
         `rule ${id} on the clean workflow`,
       );
-      const broken = parseYamlSubset(BROKEN[id]);
-      assert.ok(check(broken, "x.yml").length > 0, `rule ${id} misses its break`);
+      for (const [i, text] of [BROKEN[id]].flat().entries()) {
+        const broken = parseYamlSubset(text);
+        assert.ok(check(broken, "x.yml").length > 0, `rule ${id} misses break ${i + 1}`);
+      }
     }
   });
 

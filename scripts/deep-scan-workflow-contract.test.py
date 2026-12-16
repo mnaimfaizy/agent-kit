@@ -276,10 +276,6 @@ def test_delivery_logs_no_counts() -> None:
 
 def test_nothing_is_uploaded_or_cached() -> None:
     assert "GITHUB_STEP_SUMMARY" not in raw()
-    # setup-node caches on its own when package.json names a packageManager.
-    node = next(s for s in steps() if str(s.get("uses", "")).startswith("actions/setup-node@"))
-    assert node["with"].get("package-manager-cache") is False
-    assert "cache" not in node["with"]
     for s in steps():
         uses = str(s.get("uses", ""))
         assert not uses or uses.startswith(("actions/checkout@", "actions/setup-node@")), uses
