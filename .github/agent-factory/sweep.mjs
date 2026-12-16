@@ -3681,6 +3681,12 @@ function isUnportable(path) {
   });
 }
 
+/** A closing keyword before an issue reference, as receiveRound's `closesAnIssue` reads it. */
+const closesAnIssue = (message) =>
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[\s:]*(?:(?:[\w.-]+\/[\w.-]+)?#\d|gh-\d|https?:\/\/[^\s/]+\/[\w.-]+\/[\w.-]+\/issues\/\d)/i.test(
+    String(message),
+  );
+
 /** Why a bundle's commit may not touch `path`, or null when it may. */
 function refusedBundlePath(path) {
   if (isProtected(path)) return "the bundle touches a protected path";
@@ -5017,7 +5023,8 @@ function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
  * every commit's paths, renames off, so a rename lists both ends. It throws
  * unless the bundle is a straight line of single-parent commits on `baseSha`
  * (a merge commit's own changes would list no path) with no symlink or
- * submodule. A `build` bundle must also have no path checks/bundle-paths.mjs
+ * submodule, and no commit message that closes an issue. A `build` bundle
+ * must also have no path checks/bundle-paths.mjs
  * refuses. A security Fix pass patch (`fix`) is not held to that here: a patch
  * on a protected path is posted as review suggestions for a person, and is
  * refused where it would be pushed (security/publish.mjs, build/host.mjs).
@@ -5088,6 +5095,10 @@ function bundleChangedPaths({ git, bundle, baseSha, kind }) {
         if (refused) throw new Error(refused);
       }
       seen.add(path);
+    }
+    const raw = run(["cat-file", "commit", sha]);
+    if (closesAnIssue(raw.slice(raw.indexOf("\n\n") + 2))) {
+      throw new Error("a commit message in the bundle closes an issue");
     }
     previous = sha;
   }

@@ -979,6 +979,26 @@ describe("Review responder round intake", () => {
     assert.throws(() => sub.receive(), /symlink or a submodule/);
   });
 
+  it("refuses a round whose commit message closes an issue, and keeps a plain reference", (t) => {
+    for (const message of [
+      "fix the parser\n\nCloses #12",
+      "Fixes: #3",
+      "resolved owner/repo#4",
+      "fix GH-5",
+      "Fixed https://github.com/o/r/issues/6",
+    ]) {
+      const s = scratch();
+      t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+      s.commit("a.txt", "two\n");
+      s.commit("src/b.txt", "new\n", message);
+      assert.throws(() => s.receive(), /closes an issue/, message);
+    }
+    const s = scratch();
+    t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+    s.commit("a.txt", "two\n", "fix the parser named in #12\n\nPrefixes #13 too");
+    assert.doesNotThrow(() => s.receive());
+  });
+
   it("refuses a merge, and history that does not sit on the start", (t) => {
     const merge = scratch();
     t.after(() => rmSync(merge.dir, { recursive: true, force: true }));

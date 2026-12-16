@@ -33,7 +33,7 @@ import { earlierFindings } from "./findings.mjs";
 import { createHash } from "node:crypto";
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
-import { refusedBundlePath } from "../checks/bundle-paths.mjs";
+import { closesAnIssue, refusedBundlePath } from "../checks/bundle-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { latestPlan } from "../plan/comment.mjs";
@@ -119,7 +119,8 @@ export function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
  * every commit's paths, renames off, so a rename lists both ends. It throws
  * unless the bundle is a straight line of single-parent commits on `baseSha`
  * (a merge commit's own changes would list no path) with no symlink or
- * submodule. A `build` bundle must also have no path checks/bundle-paths.mjs
+ * submodule, and no commit message that closes an issue. A `build` bundle
+ * must also have no path checks/bundle-paths.mjs
  * refuses. A security Fix pass patch (`fix`) is not held to that here: a patch
  * on a protected path is posted as review suggestions for a person, and is
  * refused where it would be pushed (security/publish.mjs, build/host.mjs).
@@ -190,6 +191,10 @@ export function bundleChangedPaths({ git, bundle, baseSha, kind }) {
         if (refused) throw new Error(refused);
       }
       seen.add(path);
+    }
+    const raw = run(["cat-file", "commit", sha]);
+    if (closesAnIssue(raw.slice(raw.indexOf("\n\n") + 2))) {
+      throw new Error("a commit message in the bundle closes an issue");
     }
     previous = sha;
   }

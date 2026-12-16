@@ -1421,16 +1421,17 @@ after the check: the bundle's tip is not the named head, or git refuses the push
               </div>
             </li>
             <li class="log-beat" data-beat="push-7">
-              <a class="log-go" href="#story" data-go-beat="push-7"><span class="n">5.7</span> <span class="actor" title="Engine (trusted host)"><span aria-hidden="true">■</span><span class="sr-only">Engine (trusted host):</span></span> <span class="route">in Engine</span> <span class="cap">Bundle read as git objects: fsck strict, straight line, no refused path.</span></a>
+              <a class="log-go" href="#story" data-go-beat="push-7"><span class="n">5.7</span> <span class="actor" title="Engine (trusted host)"><span aria-hidden="true">■</span><span class="sr-only">Engine (trusted host):</span></span> <span class="route">in Engine</span> <span class="cap">Bundle read as git objects: fsck strict, straight line, no refused path, no closing keyword.</span></a>
               <div class="detail">
                 <pre>git fetch with fetch.fsckObjects and the tree-entry checks raised to errors
   &lt;bundle&gt; +HEAD:refs/agent-factory/build
 tip equal to base → refused (no new commit)
 rev-list --parents: one parent each, on the base → else refused (no merge)
 git diff-tree per commit, raw, renames off → the changed paths
-symlink, submodule, protected or unportable path → refused</pre>
+symlink, submodule, protected or unportable path → refused
+commit message with a closing keyword before an issue reference → refused</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:318-323</code>, <code>cli/src/factory/build/command.mjs:129-198</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:318-323</code>, <code>cli/src/factory/build/command.mjs:130-203</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="push-8">
@@ -2956,7 +2957,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      "id": "push-7",
      "in": "engine",
      "actor": "engine",
-     "caption": "Bundle read as git objects: fsck strict, straight line, no refused path.",
+     "caption": "Bundle read as git objects: fsck strict, straight line, no refused path, no closing keyword.",
      "delta": [
       {
        "zone": "engine",
@@ -2966,10 +2967,10 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      ],
      "refs": [
       "cli/src/factory/build/factory.mjs:318-323",
-      "cli/src/factory/build/command.mjs:129-198"
+      "cli/src/factory/build/command.mjs:130-203"
      ],
      "detail": {
-      "shape": "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  \u003cbundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\nrev-list --parents: one parent each, on the base → else refused (no merge)\ngit diff-tree per commit, raw, renames off → the changed paths\nsymlink, submodule, protected or unportable path → refused"
+      "shape": "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  \u003cbundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\nrev-list --parents: one parent each, on the base → else refused (no merge)\ngit diff-tree per commit, raw, renames off → the changed paths\nsymlink, submodule, protected or unportable path → refused\ncommit message with a closing keyword before an issue reference → refused"
      }
     },
     {
@@ -3780,7 +3781,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
 {
  "note": "The text each cited line must have. Checked by scripts/explainer-snapshot-outbox.test.mjs; see README.md.",
  "anchors": {
-  "cli/src/factory/build/command.mjs:129-198": {
+  "cli/src/factory/build/command.mjs:130-203": {
    "file": "cli/src/factory/build/command.mjs",
    "start": "export function bundleChangedPaths({ git, bundle, baseSha, kind }) {",
    "end": "}"

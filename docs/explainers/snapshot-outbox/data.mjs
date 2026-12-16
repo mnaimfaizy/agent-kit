@@ -671,12 +671,13 @@ export const DATA = {
           id: "push-7",
           in: "engine",
           actor: "engine",
-          caption: "Bundle read as git objects: fsck strict, straight line, no refused path.",
+          caption:
+            "Bundle read as git objects: fsck strict, straight line, no refused path, no closing keyword.",
           delta: [{ zone: "engine", key: "seen", value: "001 … 003" }],
-          refs: [FB + ":318-323", BC + ":129-198"],
+          refs: [FB + ":318-323", BC + ":130-203"],
           detail: {
             shape:
-              "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  <bundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\nrev-list --parents: one parent each, on the base → else refused (no merge)\ngit diff-tree per commit, raw, renames off → the changed paths\nsymlink, submodule, protected or unportable path → refused",
+              "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  <bundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\nrev-list --parents: one parent each, on the base → else refused (no merge)\ngit diff-tree per commit, raw, renames off → the changed paths\nsymlink, submodule, protected or unportable path → refused\ncommit message with a closing keyword before an issue reference → refused",
           },
         },
         {

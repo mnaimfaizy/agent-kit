@@ -235,6 +235,17 @@ export function isRefusedInRound(path, extra = []) {
 }
 
 /**
+ * Whether a commit message would close an issue once the commit reaches the
+ * default branch: one of GitHub's closing keywords before an issue reference.
+ * Refused rather than rewritten, since a rewrite changes the commit's sha.
+ * cli/src/factory/checks/bundle-paths.mjs holds the same rule.
+ */
+export const closesAnIssue = (message) =>
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[\s:]*(?:(?:[\w.-]+\/[\w.-]+)?#\d|gh-\d|https?:\/\/[^\s/]+\/[\w.-]+\/[\w.-]+\/issues\/\d)/i.test(
+    String(message),
+  );
+
+/**
  * Paths that are harmless in a Linux object store and dangerous in a checkout
  * elsewhere. A round's commits land on a branch that Windows users clone, so a
  * path only some filesystems can tell from `.git`, or that names a drive or an
@@ -811,7 +822,8 @@ function git(cwd, args) {
  * is fetched as objects only, never checked out, and accepted only if it is a
  * straight line of at most MAX_ROUND_COMMITS non-merge commits on top of
  * `start` that add no symlink or submodule, touch no protected or workflow
- * path, and no path unsafe to check out elsewhere. Returns each accepted
+ * path, and no path unsafe to check out elsewhere, and whose messages close no
+ * issue. Returns each accepted
  * commit with the paths it touched, oldest first.
  */
 export function receiveRound({ cwd, bundle, start, extraProtected = [] }) {
@@ -893,6 +905,10 @@ export function receiveRound({ cwd, bundle, start, extraProtected = [] }) {
         throw new Error("the round touches a path that is unsafe to check out");
       }
       paths.push(path);
+    }
+    const raw = git(cwd, ["cat-file", "commit", sha]);
+    if (closesAnIssue(raw.slice(raw.indexOf("\n\n") + 2))) {
+      throw new Error("a commit message in the round closes an issue");
     }
     commits.push({ sha, paths });
     previous = sha;
