@@ -17,6 +17,7 @@ import {
   DOCKERFILE,
   hostScript,
   imageTag,
+  PLATFORM,
   playwrightVersion,
 } from "./test-container.mjs";
 
@@ -59,6 +60,11 @@ describe("docker/test.Dockerfile", () => {
     assert.match(arg("UBUNTU_SNAPSHOT") ?? "", /^\d{8}T\d{6}Z$/);
     assert.match(IMAGE, /https:\/\/snapshot\.ubuntu\.com\/ubuntu\/\$\{UBUNTU_SNAPSHOT\}\//);
     assert.match(IMAGE, /Pin: origin "snapshot\.ubuntu\.com"/);
+  });
+
+  it("stops a build whose apt sources the snapshot did not replace", () => {
+    assert.match(IMAGE, /grep -E '\^URIs:' \/etc\/apt\/sources\.list\.d\/ubuntu\.sources/);
+    assert.match(IMAGE, /grep -vq 'snapshot\\\.ubuntu\\\.com\/ubuntu\/'; then/);
   });
 
   it("installs bash, git and jq, and runs the suites as a user that is not root", () => {
@@ -106,6 +112,12 @@ describe("scripts/test-container.mjs", () => {
     assert.match(imageTag(IMAGE, "1.0.0"), /^agent-kit-test:[0-9a-f]{16}$/);
     assert.notEqual(imageTag(IMAGE, "1.0.0"), imageTag(`${IMAGE}\n`, "1.0.0"));
     assert.notEqual(imageTag(IMAGE, "1.0.0"), imageTag(IMAGE, "1.0.1"));
+  });
+
+  it("builds and runs the image for CI's platform, whose archive the snapshot serves", () => {
+    assert.equal(PLATFORM, "linux/amd64");
+    const source = read("scripts/test-container.mjs");
+    assert.equal(source.match(/"--platform",\s*PLATFORM,/g)?.length, 2, "on both build and run");
   });
 
   it("stops at the first failing command, and runs each one", () => {

@@ -39,9 +39,15 @@ export function playwrightVersion(lockfile) {
   return version;
 }
 
+/**
+ * CI's platform. The Ubuntu snapshot serves no arm64 archive, so an Apple
+ * Silicon host builds and runs this one, emulated, rather than an unpinned one.
+ */
+export const PLATFORM = "linux/amd64";
+
 /** The image's tag: the hash of what builds it, so a change builds a new image. */
 export function imageTag(dockerfile, playwright) {
-  const hash = createHash("sha256").update(dockerfile).update(`\0${playwright}`);
+  const hash = createHash("sha256").update(dockerfile).update(`\0${playwright}\0${PLATFORM}`);
   return `agent-kit-test:${hash.digest("hex").slice(0, 16)}`;
 }
 
@@ -132,6 +138,8 @@ function main() {
     // The Dockerfile copies nothing from a context, so it is sent on stdin with none.
     const build = [
       "build",
+      "--platform",
+      PLATFORM,
       ...flags("TEST_CONTAINER_BUILD_FLAGS"),
       "--build-arg",
       `PLAYWRIGHT_VERSION=${playwright}`,
@@ -161,6 +169,8 @@ function main() {
 
   const run = [
     "run",
+    "--platform",
+    PLATFORM,
     "--rm",
     ...mounts,
     // Some suites fail rather than skip when CI is set, as they did on the runner.

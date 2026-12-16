@@ -23,11 +23,14 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # The snapshot is served over HTTPS, and the base image has no CA bundle, so
 # the live archive's ca-certificates fetches it. The pin above 1000 then moves
-# every package, those included, to the snapshot's version.
+# every package, those included, to the snapshot's version. The snapshot has
+# no ports archive, so a build whose sources it did not replace stops here.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && sed -Ei "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}/#" \
         /etc/apt/sources.list.d/ubuntu.sources \
+    && if grep -E '^URIs:' /etc/apt/sources.list.d/ubuntu.sources | grep -vq 'snapshot\.ubuntu\.com/ubuntu/'; then \
+        echo "an apt source is not the snapshot; build for linux/amd64" >&2; exit 1; fi \
     && printf 'Package: *\nPin: origin "snapshot.ubuntu.com"\nPin-Priority: 1001\n' \
         > /etc/apt/preferences.d/snapshot \
     && apt-get update \
