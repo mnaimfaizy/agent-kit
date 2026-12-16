@@ -504,3 +504,18 @@ describe("the model proxy refuses a model priced above the run's", () => {
     assert.equal(modelCeiling(undefined), null);
   });
 });
+
+describe("on a subscription, the anthropic profile lets Claude Code's 1-hour cache TTL through", () => {
+  it("forwards a 1-hour TTL with a subscription token, which bills plan quota", () =>
+    withProxy({ kind: "subscription" }, async ({ seen, send }) => {
+      const res = await send({
+        request: {
+          ...TURN,
+          system: [{ type: "text", text: "s", cache_control: { type: "ephemeral", ttl: "1h" } }],
+        },
+      });
+      await res.text();
+      assert.equal(res.status, 200);
+      assert.equal(seen.length, 1);
+    }));
+});

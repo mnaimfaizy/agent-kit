@@ -124,12 +124,15 @@ const SERVICE_TIERS = Object.freeze(["auto", "standard_only"]);
  * `"global"` and no `service_tier` but `auto` or `standard_only`; every `tools` entry a
  * client tool (no `type`, or `custom`, and an `input_schema` object), so no
  * server-side tool; and nothing in `messages` or `system` that names a URL
- * or a file for the API to fetch, or an upload or server-side call; and no
- * `cache_control` TTL but the default 5 minutes, anywhere in the body.
+ * or a file for the API to fetch, or an upload or server-side call; and, on
+ * an API key, no `cache_control` TTL but the default 5 minutes, anywhere in
+ * the body. A subscription is billed in plan quota, not per token, and
+ * Claude Code asks for the 1-hour TTL on it.
  * @param {unknown} body
+ * @param {{ kind?: string }} [on]  the credential kind the proxy forwards with
  * @returns {string | null}  a short, fixed reason, never the sandbox's text
  */
-export function requestRefusal(body) {
+export function requestRefusal(body, { kind } = {}) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     return "a body that is not a JSON object";
   }
@@ -162,7 +165,7 @@ export function requestRefusal(body) {
     if (why) return why;
   }
   // After the content walk, which refuses content nested past MAX_DEPTH.
-  if (premiumCache(body, 0)) return "a premium cache TTL";
+  if (kind !== "subscription" && premiumCache(body, 0)) return "a premium cache TTL";
   return null;
 }
 

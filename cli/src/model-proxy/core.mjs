@@ -114,7 +114,7 @@ const DROPPED = [
  *   profile sets in it. The reservation is read from that one
  * @property {number} [maxStreamLine]  the longest line of a stream the meter reads,
  *   where the API's events can pass the core's default of 1 MiB
- * @property {(body: object, on: { path: string, route: Route }) => string | null} requestRefusal
+ * @property {(body: object, on: { path: string, route: Route, kind: string }) => string | null} requestRefusal
  * @property {(body: object) => unknown} [requestModel]  the model a request body names
  *   why the parsed body, a JSON object, is refused, as a short fixed reason, or null.
  *   `on` is the decoded path and the route it matched, for an API whose path says
@@ -352,7 +352,7 @@ export async function startProxy(
       // The core refuses a body that is no object itself, so no profile's
       // body hook is ever handed one.
       let why = isObject(parsed)
-        ? profile.requestRefusal(parsed, { path: decoded, route })
+        ? profile.requestRefusal(parsed, { path: decoded, route, kind })
         : "a body that is not a JSON object";
       if (!why && allowModel !== undefined && profile.requestModel !== undefined) {
         if (!allowModel(profile.requestModel(parsed))) why = "a model priced above the run's";
