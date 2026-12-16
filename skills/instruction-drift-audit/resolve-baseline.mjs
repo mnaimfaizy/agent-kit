@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-// Prints the Baseline resolution for the declared Ecosystems (DESIGN.md §1
-// and §2), so a developer can see what an Upstream Brief would anchor to
-// before any research hop runs.
-//
-//   node "<skill>/resolve-baseline.mjs" [--repo <dir>]
-//
-// Reads `ecosystems` and `version_record.path` through the adapter reader
-// (`adapter.mjs`, ADAPTER.md). Installed versions come from the package
-// resolver (`npm-resolver.mjs`). The version record is read only to name a
-// drift note; DESIGN.md §1 forbids reading it as a source.
-//
-// It asserts nothing about the Ecosystems and exits 0. The one exception is
-// an adapter it cannot read: those problems print first, and the command
-// exits 1, because a resolution from a misread adapter is not a resolution.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

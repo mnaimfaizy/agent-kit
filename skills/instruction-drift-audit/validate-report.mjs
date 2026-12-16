@@ -1,37 +1,4 @@
 #!/usr/bin/env node
-// Validates a structured Upstream Brief report and renders the Markdown brief.
-//
-//   node "<skill>/validate-report.mjs" <report.json> \
-//     [--out <normalized.json>] [--render <brief.md>] [--repo <dir>]
-//
-// The skill is portable (DESIGN.md, Boundary), so this file imports only Node
-// built-ins and the modules beside it. It validates one report as it is
-// written; `check-reports.mjs` re-validates every committed one (DESIGN.md
-// §10). `--repo` names the repository whose adapter supplies
-// `incidental_owners` and whose history holds the recorded commit.
-//
-// WHAT COMES OUT
-//   `--out` writes the normalized report. That artifact — not the worker's
-//   input — is what gets committed beside the Markdown brief, because it is
-//   the one carrying the write-time `unverified` list and the counts the gate
-//   re-checks against. `--render` writes the brief.
-//
-// EXIT CODES
-//   0  the report is a report. It may carry Unverified entries: a finding the
-//      validator refused moves to that list with its reason and the rest of
-//      the report stands (DESIGN.md §3). That is the whole difference from
-//      the code-review contract, which rejects a report whole because it
-//      computes a verdict one bad finding would corrupt.
-//   1  the report is invalid or unparseable — a bad envelope, a hand-written
-//      derived field, JSON that is not JSON. Nothing downstream can use it.
-//   2  the check could not run: no input path, an unreadable file, an
-//      unwritable output, or a recorded commit this clone does not have.
-//      The last one is separated deliberately. `git show <commit>:<file>`
-//      fails identically for a missing path and for a ref that does not
-//      resolve, so without resolving the commit first, a shallow clone would
-//      report every citation in the brief as `file-not-found` — the loudest
-//      possible accusation against a worker that did nothing wrong (the same
-//      separation DESIGN.md, Principles, names).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 

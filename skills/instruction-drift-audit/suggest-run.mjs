@@ -1,25 +1,9 @@
 #!/usr/bin/env node
-// Suggests a new brief for each Ecosystem whose Baseline has left the range
-// its latest committed report recorded (DESIGN.md §14).
-//
-//   node "<skill>/suggest-run.mjs" [--repo <dir>]
-//
-// Meant for a host's dependency-change hook: after an install, upgrade, or
-// removal, print one line per Ecosystem worth a new run. It prints and exits
-// 0, always. It never invokes the skill — the run is the human's call.
-//
-// For each declared Ecosystem with a committed report:
-//   1. resolve the installed Baseline (the package resolver);
-//   2. find the latest committed report that carries it (the ledger);
-//   3. if any checked-and-clear claim's `holdsFor` range no longer covers the
-//      Baseline, the Ecosystem has moved and needs a new brief.
-// A missing adapter, missing reports, an uninstalled lead, or an unreadable
-// range all mean "no suggestion". A suggestion is cheap to ignore and an
-// error in a hook is not.
-//
-// Range parsing and the ledger lookup are `ledger.mjs`'s, imported rather than
-// re-implemented: a range this treats as covering is a range a run would carry
-// forward.
+// The dependency hook shares `ledger.mjs`'s range decision: a range this
+// treats as covering is a range a run would carry forward. A missing adapter,
+// missing reports, an uninstalled lead or an unreadable range mean "no
+// suggestion", not an error: a suggestion is cheap to ignore and an error in
+// a hook is not.
 import { join } from "node:path";
 
 import { readAdapter } from "./adapter.mjs";
