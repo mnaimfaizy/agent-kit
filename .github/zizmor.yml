@@ -23,5 +23,10 @@ rules:
     ignore:
       # Top-level grants listed as exceptions to rule 3 of the workflow rules,
       # to be moved to the jobs that need them.
-      - dogfood-agent-pipeline.yml
-      - plan-implement-review-caller.yml
+      # Each line is one grant, so a new finding in these files still shows.
+      - dogfood-agent-pipeline.yml:19
+      - dogfood-agent-pipeline.yml:20
+      - dogfood-agent-pipeline.yml:21
+      - plan-implement-review-caller.yml:35
+      - plan-implement-review-caller.yml:36
+      - plan-implement-review-caller.yml:37
