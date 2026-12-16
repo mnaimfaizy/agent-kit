@@ -109,6 +109,21 @@ describe("an invalid recipe is refused with a precise message", () => {
       }),
       /start and ready: are missing, and entry_points\[2\] is a port/,
     ],
+    [
+      "a relative setup path",
+      recipe({ add: "setup_paths:\n  - root/.cache" }),
+      /setup_paths takes absolute paths/,
+    ],
+    [
+      "a setup path the agent may not be handed",
+      recipe({ add: "setup_paths:\n  - /workspace/node_modules" }),
+      /setup_paths refuses \/workspace\/node_modules/,
+    ],
+    [
+      "setup paths not in a list",
+      recipe({ add: "setup_paths: /root/.cache" }),
+      /setup_paths: must be a list/,
+    ],
     ["a limit field", recipe({ add: "max_turns: 500" }), /max_turns: the recipe holds no limits/],
     [
       "a limits block",

@@ -576,9 +576,21 @@ describe("on Docker Sandboxes, the model route is one per-sandbox rule for the p
     assert.equal(res.code, 0, res.text);
     const calls = sbxCalls(res);
     const name = sandboxName(calls);
-    const check = calls.findIndex((a) => a[0] === "policy" && a[1] === "ls" && a[2] === name);
+    // The model route's rule, and the last check of the cut before it: the
+    // fresh sandbox's, before start, ready and seed run in it with no network.
+    const opened = calls.findIndex(
+      (a) => a[0] === "policy" && a[1] === "allow" && /^localhost:/.test(String(a.at(-1))),
+    );
+    const check = calls.findLastIndex(
+      (a, i) => i < opened && a[0] === "policy" && a[1] === "ls" && a[2] === name,
+    );
     assert.deepEqual(calls.slice(check).map(sbxVerb), [
       "policy ls",
+      "exec",
+      "exec",
+      "exec",
+      "exec",
+      "exec",
       "policy allow network",
       "policy ls",
       "exec",
@@ -589,7 +601,7 @@ describe("on Docker Sandboxes, the model route is one per-sandbox rule for the p
       "rm",
       "template",
     ]);
-    const allow = calls[check + 1];
+    const allow = calls[opened];
     assert.equal(allow.length, 6);
     assert.deepEqual(allow.slice(0, 5), ["policy", "allow", "network", "--sandbox", name]);
     // sbx v0.54.0 checks a connection to host.docker.internal:<port> as

@@ -84,7 +84,7 @@ const WRITES = [
     agent: "✓ arrived",
     crosses: "yes",
     why: "The workspace crosses, with the dependency folders setup left in it. The checkout does not track node_modules, so the restore's copy of the checkout leaves setup's content there.",
-    refs: [`${CA}:137-150`, `${SB}:270`],
+    refs: [`${CA}:138-151`, `${SB}:270`],
   },
   {
     key: "w2",
@@ -93,7 +93,7 @@ const WRITES = [
     agent: "✓ arrived",
     crosses: "yes",
     why: "A declared path outside the refused locations crosses.",
-    refs: [`${CA}:105-127`, `${CA}:291-294`],
+    refs: [`${CA}:106-128`, `${CA}:292-295`],
   },
   {
     key: "w3",
@@ -102,7 +102,7 @@ const WRITES = [
     agent: "✕ did not cross",
     crosses: "no",
     why: "Not the workspace and not declared; and it could not be declared, because /usr/local/bin, /usr/local/lib and /usr/bin are refused locations.",
-    refs: [`${CA}:18-50`, `${CA}:291-294`],
+    refs: [`${CA}:18-50`, `${CA}:292-295`],
   },
   {
     key: "w4",
@@ -120,7 +120,7 @@ const WRITES = [
     agent: "✕ did not cross",
     crosses: "no",
     why: "The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.",
-    refs: [`${CA}:148`, `${CA}:295`, `${S}:819`],
+    refs: [`${CA}:149`, `${CA}:296`, `${S}:819`],
   },
   {
     key: "w6",
@@ -146,20 +146,20 @@ export { WRITES };
 const tally = () => WRITES.map((w) => ({ key: w.key, label: w.label, value: "—", tally: true }));
 
 const CHECKS = [
-  ["The header's checksum is right.", `${CA}:241`],
-  ["No entry is too large, and every size is a number.", `${CA}:242-244`],
-  ["No PAX header sets a size or a GNU.sparse record.", `${CA}:254-256`],
-  ["Every name is a plain relative path: no leading /, no empty, . or .. part.", `${CA}:288-290`],
-  ["Every entry lies under workspace/ or one declared path.", `${CA}:291-294`],
-  ["No entry lies under workspace/.git.", `${CA}:295`],
-  ["No entry lies under a symbolic link the archive made.", `${CA}:296-299`],
-  ["A hard link names an earlier file of the archive.", `${CA}:300-301`],
+  ["The header's checksum is right.", `${CA}:242`],
+  ["No entry is too large, and every size is a number.", `${CA}:243-245`],
+  ["No PAX header sets a size or a GNU.sparse record.", `${CA}:255-257`],
+  ["Every name is a plain relative path: no leading /, no empty, . or .. part.", `${CA}:289-291`],
+  ["Every entry lies under workspace/ or one declared path.", `${CA}:292-295`],
+  ["No entry lies under workspace/.git.", `${CA}:296`],
+  ["No entry lies under a symbolic link the archive made.", `${CA}:297-300`],
+  ["A hard link names an earlier file of the archive.", `${CA}:301-302`],
   [
     "Only files, folders, symbolic links and hard links: any other kind fails the run.",
-    `${CA}:302-308`,
+    `${CA}:303-309`,
   ],
-  ["setuid, setgid and sticky bits are cleared, and the checksum rewritten.", `${CA}:309-314`],
-  ["The archive holds a workspace.", `${CA}:318`],
+  ["setuid, setgid and sticky bits are cleared, and the checksum rewritten.", `${CA}:310-315`],
+  ["The archive holds a workspace.", `${CA}:319`],
   [
     "The whole archive is at most 2 GiB, enforced as the output is read.",
     `${DD}:436-438`,
@@ -203,7 +203,7 @@ const MATRIX = {
         [
           "✕",
           "only the workspace and setup_paths cross, and /agent-kit cannot be declared",
-          [`${CA}:18-50`, `${CA}:137-150`],
+          [`${CA}:18-50`, `${CA}:138-151`],
         ],
       ],
     },
@@ -516,7 +516,7 @@ export const DATA = {
           msg: "tar -c (root, docker exec)",
           caption: "Archive the workspace without .git/, plus each declared path setup made.",
           delta: [],
-          refs: [`${CA}:137-150`, `${DD}:428-445`, `${SX}:404-419`],
+          refs: [`${CA}:138-151`, `${DD}:428-445`, `${SX}:404-419`],
           detail: {
             shape:
               'docker exec --user 0:0 --workdir / <name> sh -c \'\ncd / || exit 1\nset -- workspace\nfor p in \'\\\'\'root/.cache/ms-playwright\'\\\'\'; do\n  if [ -e "$p" ] || [ -L "$p" ]; then set -- "$@" "$p"; fi\ndone\nexec tar -c -f - --exclude=workspace/.git "$@"\'',
@@ -542,7 +542,7 @@ export const DATA = {
           caption:
             "Check every entry; clear setuid, setgid and sticky bits; any failure ends the run.",
           delta: [{ zone: "launcher", key: "archive", value: "checked" }],
-          refs: [`${CA}:227-308`, `${SB}:201-206`],
+          refs: [`${CA}:228-309`, `${SB}:201-206`],
           detail: {
             shape: CHECKS.map(([t]) => "• " + t).join("\n"),
             note: "The archive is setup's output, so it is untrusted. Any failed check ends the run before the agent's container starts.",
@@ -885,7 +885,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
         "A postinstall script wrote .git/hooks/pre-commit in the workspace. Does it run when the agent commits?",
       choices: ["Yes", "Only if the Caller allowed it", "No"],
       correct: 2,
-      why: "The archive excludes workspace/.git, and the Launcher makes .git/ again from the checkout's commit (cli/src/stage/implement/carry.mjs:148, cli/src/stage.mjs:819).",
+      why: "The archive excludes workspace/.git, and the Launcher makes .git/ again from the checkout's commit (cli/src/stage/implement/carry.mjs:149, cli/src/stage.mjs:819).",
     },
   ],
   halts: [],
@@ -975,13 +975,13 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "The setup archive (setup.tar)",
       shape:
         "read from exec's output, at most 2 GiB\nchecked entry by entry on the host (see the reference: The archive check)\nany failure: FAILED  setup's files could not be carried to the agent's container",
-      refs: [`${SB}:199-214`, `${CA}:227-308`],
+      refs: [`${SB}:199-214`, `${CA}:228-309`],
     },
     "launcher:paths": {
       title: "setup_paths",
       shape:
         "absolute paths, one per line, of letters, digits and ._@+-\nno . or .. part; trailing slashes dropped; blank lines ignored\na path that is, lies under or holds a refused location refuses the run\na path under another declared path is folded into it",
-      refs: [`${CA}:10`, `${CA}:105-127`],
+      refs: [`${CA}:10`, `${CA}:106-128`],
     },
     "setup:status": {
       title: "Setup container",
@@ -999,13 +999,13 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Setup's /workspace",
       shape:
         "the checkout's files (instruction files the trusted commit's),\nthen what setup leaves in them\ncrosses without .git/",
-      refs: [`${S}:785-791`, `${CA}:137-150`],
+      refs: [`${S}:785-791`, `${CA}:138-151`],
     },
     "setup:git": {
       title: "Setup's .git/",
       shape:
         "made from the checkout's commit before setup runs\nexcluded from the archive: never crosses",
-      refs: [`${S}:792`, `${CA}:148`],
+      refs: [`${S}:792`, `${CA}:149`],
     },
     "agent:status": {
       title: "Agent's container",
@@ -1028,7 +1028,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Declared paths",
       shape:
         "each declared path setup made, at the same place\none setup did not make: reported and skipped",
-      refs: [`${CA}:291-294`, `${SB}:207-208`],
+      refs: [`${CA}:292-295`, `${SB}:207-208`],
     },
   },
   sandbox: {
@@ -1052,22 +1052,22 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: "A setup_paths line must match the path pattern, with no . or .. part; trailing slashes are dropped and blank lines ignored.",
         outcome: "refused at the flag",
-        refs: [`${CA}:10`, `${CA}:105-116`],
+        refs: [`${CA}:10`, `${CA}:106-117`],
       },
       {
         rule: "A declared path that is, lies under or holds a refused system path is refused; so is /home, a bare home folder, or a path in a home folder that is, lies under or holds a refused home entry. One refused line refuses the whole run.",
         outcome: "refused at the flag",
-        refs: [`${CA}:18-50`, `${CA}:56-97`, `${CA}:117-122`],
+        refs: [`${CA}:18-50`, `${CA}:56-97`, `${CA}:118-123`],
       },
       {
         rule: "A declared path under another declared path is folded into it.",
         outcome: "folded",
-        refs: [`${CA}:125-126`],
+        refs: [`${CA}:126-127`],
       },
       {
         rule: "A written path under /workspace crosses, unless it is under /workspace/.git. The restore then copies the checkout in again, so a file the checkout tracks gets the checkout's copy back; untracked output (dependency folders, build output) keeps setup's content.",
         outcome: "crosses / does not cross; a tracked file: the checkout's copy",
-        refs: [`${CA}:148`, `${CA}:291-295`, `${SB}:270`, `${S}:814`],
+        refs: [`${CA}:149`, `${CA}:292-296`, `${SB}:270`, `${S}:814`],
       },
       {
         rule: `A workspace path that is, ends with, or lies under one of Claude Code's instruction files (${IMPL.instructionFiles.join(", ")}) crosses, then is removed at any depth; the trusted commit's copy is put back only where that commit has one.`,
@@ -1077,7 +1077,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: "A written path under a declared path crosses; anything else does not.",
         outcome: "crosses / does not cross",
-        refs: [`${CA}:291-294`],
+        refs: [`${CA}:292-295`],
       },
       {
         rule: "A declared path setup never made is reported and skipped.",
@@ -1177,7 +1177,7 @@ export const MANIFEST = {
     carryMaxBytes: "cli/src/stage/implement/carry.mjs:7 MAX_CARRY_BYTES",
     setupPathsRefusedSystem: "cli/src/stage/implement/carry.mjs:18-50 REFUSED_PATHS",
     setupPathsRefusedInHome: "cli/src/stage/implement/carry.mjs:56-80 REFUSED_IN_HOME",
-    carryExcludes: "cli/src/stage/implement/carry.mjs:148",
+    carryExcludes: "cli/src/stage/implement/carry.mjs:149",
     setupShell: "cli/src/stage/implement/sandbox.mjs:170",
     setupLogTailBytes: "cli/src/stage/implement/sandbox.mjs:20 MAX_LOG_BYTES",
     setupPathPattern: "cli/src/stage/implement/carry.mjs:10 PATH",

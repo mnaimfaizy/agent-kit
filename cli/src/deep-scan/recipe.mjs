@@ -7,6 +7,7 @@
 
 import { CLI_VERSION } from "../tags.mjs";
 import { checkSafePath } from "../safe-paths.mjs";
+import { setupPathsOf } from "../stage/implement/carry.mjs";
 import { groundingUrlProblem, isGroundingUrl } from "./grounding-url.mjs";
 import {
   isMapping,
@@ -28,6 +29,7 @@ export const RECIPE_FIELDS = [
   "image",
   "dockerfile",
   "setup",
+  "setup_paths",
   "registries",
   "start",
   "ready",
@@ -172,6 +174,16 @@ export function validateRecipe(text) {
   }
   if (!("setup" in recipe)) {
     say("setup", "is missing; list the commands that install dependencies (or write setup: []).");
+  }
+
+  if ("setup_paths" in recipe) {
+    const list = asList(recipe.setup_paths, "setup_paths", say);
+    if (list?.some((p) => typeof p !== "string")) {
+      say("setup_paths", "must be a list of absolute paths, such as /root/.cache/ms-playwright.");
+    } else if (list) {
+      const checked = setupPathsOf(list.join("\n"), "setup_paths");
+      if ("error" in checked) problems.push(checked.error);
+    }
   }
 
   if (!("registries" in recipe)) {
@@ -441,11 +453,12 @@ function lineProblems(text) {
 /**
  * What the sandbox lifecycle runs and copies from a recipe that
  * `validateRecipe` passed: the image or Dockerfile, each command field as a
- * list, and the registries and grounding lists.
+ * list, the paths setup's files cross over in, and the registries and
+ * grounding lists.
  *
  * @param {string} text
  * @returns {{ image?: string, dockerfile?: string, setup: string[], start: string[],
- *   ready: string[], seed: string[], registries: string[], grounding: string[] }}
+ *   ready: string[], seed: string[], setupPaths: string[], registries: string[], grounding: string[] }}
  */
 export function recipeSteps(text) {
   const recipe = parseYamlSubset(text);
@@ -462,6 +475,7 @@ export function recipeSteps(text) {
     start: commands(recipe.start),
     ready: commands(recipe.ready),
     seed: commands(recipe.seed),
+    setupPaths: setupPathsOf(strings(recipe.setup_paths).join("\n")).paths ?? [],
     registries: strings(recipe.registries),
     grounding: strings(recipe.grounding),
   };

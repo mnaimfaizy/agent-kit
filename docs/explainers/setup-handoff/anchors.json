@@ -184,10 +184,15 @@
       "start": "async close() {",
       "end": "},"
     },
-    "cli/src/deep-scan/lifecycle.mjs:294-297": {
+    "cli/src/deep-scan/lifecycle.mjs:301-304": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 4. The setup phase: no agent, no model credential, egress only to the",
       "end": "const egress = await driver.openSetupEgress(steps.registries);"
+    },
+    "cli/src/deep-scan/lifecycle.mjs:629-646": {
+      "file": "cli/src/deep-scan/lifecycle.mjs",
+      "start": "/**",
+      "end": "}"
     },
     "cli/src/deep-scan/model-proxy.mjs:33-37": {
       "file": "cli/src/deep-scan/model-proxy.mjs",
@@ -536,32 +541,32 @@
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const PATH = /^(\\/[A-Za-z0-9._@+-]+)+$/;"
     },
-    "cli/src/stage/implement/carry.mjs:105-116": {
+    "cli/src/stage/implement/carry.mjs:106-117": {
       "file": "cli/src/stage/implement/carry.mjs",
-      "start": "export function setupPathsOf(text = \"\") {",
+      "start": "export function setupPathsOf(text = \"\", name = \"--setup-paths\") {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:105-127": {
+    "cli/src/stage/implement/carry.mjs:106-128": {
       "file": "cli/src/stage/implement/carry.mjs",
-      "start": "export function setupPathsOf(text = \"\") {",
+      "start": "export function setupPathsOf(text = \"\", name = \"--setup-paths\") {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:117-122": {
+    "cli/src/stage/implement/carry.mjs:118-123": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const refused = refusedBy(path);",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:125-126": {
+    "cli/src/stage/implement/carry.mjs:126-127": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const kept = [...new Set(paths)].sort();",
       "end": "return { paths: kept.filter((p) => !kept.some((q) => q !== p && within(p, q))) };"
     },
-    "cli/src/stage/implement/carry.mjs:137-150": {
+    "cli/src/stage/implement/carry.mjs:138-151": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "export function carryScript(paths) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:148": {
+    "cli/src/stage/implement/carry.mjs:149": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "'exec tar -c -f - --exclude=workspace/.git \"$@\"',"
     },
@@ -570,65 +575,65 @@
       "start": "export const REFUSED_PATHS = Object.freeze([",
       "end": "]);"
     },
-    "cli/src/stage/implement/carry.mjs:227-308": {
+    "cli/src/stage/implement/carry.mjs:228-309": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "export function checkCarry(archive, paths) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:241": {
+    "cli/src/stage/implement/carry.mjs:242": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (octal(h, 148, 8) !== checksumOf(h)) return fail(\"a header's checksum is wrong\");"
     },
-    "cli/src/stage/implement/carry.mjs:242-244": {
+    "cli/src/stage/implement/carry.mjs:243-245": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (h[124] & 0x80) return fail(\"an entry is too large\");",
       "end": "if (Number.isNaN(size)) return fail(\"a header's size is not a number\");"
     },
-    "cli/src/stage/implement/carry.mjs:254-256": {
+    "cli/src/stage/implement/carry.mjs:255-257": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (\"size\" in pax || Object.keys(pax).some((k) => k.startsWith(\"GNU.sparse\"))) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:288-290": {
+    "cli/src/stage/implement/carry.mjs:289-291": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (!name || name.startsWith(\"/\") || parts.some((p) => p === \"\" || p === \".\" || p === \"..\")) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:291-294": {
+    "cli/src/stage/implement/carry.mjs:292-295": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const root = roots.find((r) => within(name, r));",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:291-295": {
+    "cli/src/stage/implement/carry.mjs:292-296": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const root = roots.find((r) => within(name, r));",
       "end": "if (within(name, \"workspace/.git\")) return fail(\"an entry lies in the workspace's .git/\");"
     },
-    "cli/src/stage/implement/carry.mjs:295": {
+    "cli/src/stage/implement/carry.mjs:296": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (within(name, \"workspace/.git\")) return fail(\"an entry lies in the workspace's .git/\");"
     },
-    "cli/src/stage/implement/carry.mjs:296-299": {
+    "cli/src/stage/implement/carry.mjs:297-300": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "for (let i = 1; i <= parts.length; i++) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:300-301": {
+    "cli/src/stage/implement/carry.mjs:301-302": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (type === \"1\") {",
       "end": "if (!files.has(target)) return fail(`a hard link names no earlier file: /${name}`);"
     },
-    "cli/src/stage/implement/carry.mjs:302-308": {
+    "cli/src/stage/implement/carry.mjs:303-309": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "} else if (type === \"2\") {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:309-314": {
+    "cli/src/stage/implement/carry.mjs:310-315": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const mode = octal(h, 100, 8);",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:318": {
+    "cli/src/stage/implement/carry.mjs:319": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (!reached.has(\"workspace\")) return fail(\"the archive holds no workspace\");"
     },

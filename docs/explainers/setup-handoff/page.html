@@ -297,7 +297,7 @@
               <h4>The seven example writes</h4>
               <!--WRITES-->
               <p class="refs">
-                Refs: <code>cli/src/stage/implement/carry.mjs:137-150</code>,
+                Refs: <code>cli/src/stage/implement/carry.mjs:138-151</code>,
                 <code>cli/src/stage.mjs:819</code>,
                 <code
                   >docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code
@@ -382,7 +382,7 @@
                 Refs: <code>cli/src/stage/implement/carry.mjs:10</code>,
                 <code>cli/src/stage/implement/carry.mjs:18-50</code>,
                 <code>cli/src/stage/implement/carry.mjs:56-97</code>,
-                <code>cli/src/stage/implement/carry.mjs:105-127</code>,
+                <code>cli/src/stage/implement/carry.mjs:106-128</code>,
                 <code>examples/setup-presets/python.sh:7-16</code>,
                 <code
                   >docs/adr/0047-setup-runs-in-a-container-of-its-own-and-the-agent-starts-in-a-fresh-one.md</code
@@ -671,8 +671,11 @@
                 </li>
                 <li>ADR 0047 was decided on 2026-12-03 and amends the Setup point of ADR 0025.</li>
                 <li>
-                  Not the Deep scan: its setup phase runs in the scan's own container, and ADR 0047
-                  does not cover it (<code>cli/src/deep-scan/lifecycle.mjs:294-297</code>).
+                  The Deep scan only on Docker Sandboxes: there its setup sandbox is replaced after
+                  <code>setup</code>, carrying the workspace and the recipe's
+                  <code>setup_paths</code>, before any service starts
+                  (<code>cli/src/deep-scan/lifecycle.mjs:629-646</code>). On Docker Engine its setup
+                  phase runs in the scan's own container (<code>cli/src/deep-scan/lifecycle.mjs:301-304</code>).
                 </li>
                 <li>
                   Not the rest of the sandbox: network isolation, the relay and the model proxy's

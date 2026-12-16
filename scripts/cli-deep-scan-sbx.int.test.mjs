@@ -48,14 +48,22 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       "create",
       // Each copy-in is a tar streamed to `tar -x` over `sbx exec -i`, never `sbx cp`.
       "exec",
-      "exec",
       "policy allow network",
+      // setup, then what crosses, streamed out as a tar.
       "exec",
       "exec",
-      "exec",
-      "exec",
+      // The cut, checked; the setup sandbox removed and a fresh one made.
       "policy rm network",
       "policy ls",
+      "rm",
+      "create",
+      "policy ls",
+      // What crossed and the grounding go in, then start, ready and seed run.
+      "exec",
+      "exec",
+      "exec",
+      "exec",
+      "exec",
       "policy allow network",
       "policy ls",
       "exec",
@@ -71,7 +79,7 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     assert.deepEqual(calls[4], ["template", "ls", "--json"]);
     assert.deepEqual(calls.at(-1).slice(0, 2), ["template", "rm"]);
     assert.equal(readFileSync(join(res.reportDir, "report.md"), "utf8"), REPORT_TEXT);
-    assert.ok(isAgentStep(calls[18]), calls[18].join(" "));
+    assert.ok(isAgentStep(calls[23]), calls[23].join(" "));
     assert.match(res.out, /Network policy: Docker Sandboxes' global policy is deny-all/);
   });
 
@@ -554,5 +562,53 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     );
     assert.equal(out.length, 1);
     assert.equal(readFileSync(join(res.reportDir, "report.md"), "utf8"), REPORT_TEXT);
+  });
+});
+
+describe("on Docker Sandboxes, setup's sandbox is replaced before any service starts (ADR 0047)", () => {
+  const STEP = (text) => (a) => a[0] === "exec" && String(a.at(-1)).includes(text);
+
+  it("runs setup alone with the registries, then cuts, renews the sandbox and runs start, ready and seed in the fresh one", async () => {
+    const res = await run(recipeRepo(VALID), [], { host: sbxHost() });
+    assert.equal(res.code, 0, res.text);
+    const calls = sbxCalls(res);
+    const at = (pred) => calls.findIndex(pred);
+    const setup = at(STEP("npm ci"));
+    const cut = at((a) => a[0] === "policy" && a[1] === "rm");
+    const removed = at((a) => a[0] === "rm");
+    const created = calls.findIndex((a, i) => i > removed && a[0] === "create");
+    const start = at(STEP("npm run start"));
+    assert.ok(
+      setup >= 0 && setup < cut && cut < removed && removed < created && created < start,
+      JSON.stringify(calls.map(sbxVerb)),
+    );
+    for (const text of ["npm run start", "curl --fail", "npm run seed"]) {
+      assert.ok(at(STEP(text)) > created, text);
+    }
+    // No rule is allowed again until the model route's.
+    const rules = calls.filter((a) => a[0] === "policy" && a[1] === "allow").map((a) => a.at(-1));
+    assert.equal(rules.length, 2);
+    assert.match(rules[1], /^localhost:\d+$/);
+    assert.ok(calls.findIndex((a, i) => i > cut && a[0] === "policy" && a[1] === "allow") > start);
+    assert.match(
+      res.out,
+      /the setup sandbox is removed, with every process and connection setup left/,
+    );
+  });
+
+  it("carries the workspace and the recipe's setup_paths over, and the grounding goes into the fresh sandbox", async () => {
+    const res = await run(
+      recipeRepo(recipe({ add: "setup_paths:\n  - /root/.cache/ms-playwright" })),
+      [],
+      { host: sbxHost() },
+    );
+    assert.equal(res.code, 0, res.text);
+    const calls = sbxCalls(res);
+    const carry = calls.find(STEP("exec tar -c -f - --exclude=workspace/.git"));
+    assert.match(String(carry.at(-1)), /'root\/.cache\/ms-playwright'/);
+    const created = calls.findLastIndex((a) => a[0] === "create");
+    const groundingIn = res.out.indexOf("grounding source(s) to");
+    assert.ok(groundingIn > res.out.indexOf("the setup sandbox is removed"), res.out);
+    assert.ok(created > calls.indexOf(carry));
   });
 });

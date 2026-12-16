@@ -297,16 +297,16 @@ const boundaryTable = table(
   ["In, through the copy-in door", "Out"],
   [
     [
-      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":250-291"])}`,
+      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":251-299"])}`,
       `Model calls, through the model proxy on your machine. ${refs([SR + ":167-217"])}`,
     ],
     [
-      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":250-291"])}`,
-      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":480-481"])}`,
+      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":251-299"])}`,
+      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":493-494"])}`,
     ],
-    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":355-396"])}`, ""],
+    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":368-409"])}`, ""],
     [
-      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":355-357"])}`,
+      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":368-370"])}`,
       "",
     ],
   ],
@@ -381,7 +381,7 @@ const reference = [
             <li>The CI workflow's input defaults match: ${c("setup_minutes")} ${CI.setup_minutes}, ${c("scan_minutes")} ${CI.scan_minutes}, ${c("max_turns")} ${CI.max_turns}, ${c("max_tokens")} ${n(CI.max_tokens)}. ${refs([WF + ":54-73"])}</li>
             <li>CI also caps setup plus scan at ${M.ciPhaseCapMinutes} minutes, under a ${M.ciJobTimeoutMinutes}-minute job timeout. ${refs([WF + ":124", WF + ":155"])}</li>
             <li>A Verification run uses ${V.scanMinutes} scan minutes and ${V.turns} turns. ${refs([LI + ":22-26"])}</li>
-            <li>The Scan recipe can never set a limit. ${refs([RE + ":43-46"])}</li>
+            <li>The Scan recipe can never set a limit. ${refs([RE + ":45-48"])}</li>
             <li>A stopped run exits ${M.deepScanStoppedExit}, and the launcher adds ${c("Stopped:")} with one of ${M.deepScanStoppedValues.map(c).join(", ")}. ${refs([LI + ":47-48", LI + ":43-45"])}</li>
             <li>A harness with no turn limit ignores the turns limit. ${refs([LI + ":1-5"])}</li>
           </ul>`,
@@ -391,10 +391,10 @@ const reference = [
     "The Scan recipe's fields",
     "what can the recipe say?",
     `          <ul>
-            <li>The fields, the complete list: ${M.scanRecipeFields.map(c).join(", ")}. ${refs([RE + ":27-39"])}</li>
-            <li>It is read from ${c(M.defaultScanRecipePath)} at the trusted ref. ${refs([RE + ":19"])}</li>
+            <li>The fields, the complete list: ${M.scanRecipeFields.map(c).join(", ")}. ${refs([RE + ":28-41"])}</li>
+            <li>It is read from ${c(M.defaultScanRecipePath)} at the trusted ref. ${refs([RE + ":20"])}</li>
             <li>The Scan recipe sits beside the Threat pack, not in it. ${refs(["GLOSSARY.md (Scan recipe)"])}</li>
-            <li>Setup runs its steps in this order: ${M.deepScanSetupOrder.map(c).join(", ")}. ${refs([LC + ":92-93"])}</li>
+            <li>Setup runs its steps in this order: ${M.deepScanSetupOrder.map(c).join(", ")}. ${refs([LC + ":93-94"])}</li>
           </ul>`,
   ),
   panel(
@@ -499,7 +499,7 @@ ${css}</style>
 
     <p class="reading-test"><strong>Reading test.</strong> If your change lets anything but the report file leave the sandbox, lets a setup step see the brief or the finding file, or puts a finding's body in a log, an artifact or the ledger, it breaks the Deep scan's contract. <span class="refs">Refs: ${[
       DEEP + ":9-11",
-      LC + ":355-357",
+      LC + ":368-370",
       WF + ":602",
       FL + ":5",
     ]

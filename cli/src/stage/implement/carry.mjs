@@ -100,9 +100,10 @@ function refusedBy(path) {
  * The paths `--setup-paths` declares, one per line, or why one is wrong. An
  * empty text declares none; a path under another one declared is dropped.
  * @param {string} [text]
+ * @param {string} [name]  what the error calls the field
  * @returns {{ paths: string[] } | { error: string }}
  */
-export function setupPathsOf(text = "") {
+export function setupPathsOf(text = "", name = "--setup-paths") {
   const paths = [];
   for (const line of text.split(/\r?\n/)) {
     const raw = line.trim();
@@ -111,13 +112,13 @@ export function setupPathsOf(text = "") {
     const parts = path.split("/").slice(1);
     if (!PATH.test(path) || parts.some((p) => p === "." || p === "..")) {
       return {
-        error: `--setup-paths takes absolute paths, one per line, of letters, digits and ._@+- with no . or .. part, such as /root/.cache/ms-playwright, got: ${JSON.stringify(raw)}`,
+        error: `${name} takes absolute paths, one per line, of letters, digits and ._@+- with no . or .. part, such as /root/.cache/ms-playwright, got: ${JSON.stringify(raw)}`,
       };
     }
     const refused = refusedBy(path);
     if (refused !== null) {
       return {
-        error: `--setup-paths refuses ${path}: it is, lies under or holds ${refused}, which setup may not hand the agent (ADR 0047).`,
+        error: `${name} refuses ${path}: it is, lies under or holds ${refused}, which setup may not hand the agent (ADR 0047).`,
       };
     }
     paths.push(path);

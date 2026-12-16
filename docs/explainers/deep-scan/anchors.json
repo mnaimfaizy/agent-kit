@@ -120,87 +120,87 @@
       "start": "// Every run is bounded from out here (#371): the setup wall clock runs from",
       "end": "// the image step until the agent step starts, the scan wall clock over the"
     },
-    "cli/src/deep-scan/lifecycle.mjs:241-353": {
+    "cli/src/deep-scan/lifecycle.mjs:242-366": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 1. Image, and its pinned harness (or the runtime's refusal).",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:244-247": {
+    "cli/src/deep-scan/lifecycle.mjs:245-248": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 2. The sandbox: no mount, no host environment, no Docker socket.",
       "end": "const started = await driver.start(steps);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:250-291": {
+    "cli/src/deep-scan/lifecycle.mjs:251-299": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 3. Copy in: the trusted ref's tree (a Verification run's: the ref the",
-      "end": "out(`Copied in: ${steps.grounding.length} grounding source(s) to ${GROUNDING_DIR}.`);"
+      "end": "if (!renews) await copyGrounding();"
     },
-    "cli/src/deep-scan/lifecycle.mjs:294-333": {
+    "cli/src/deep-scan/lifecycle.mjs:301-345": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 4. The setup phase: no agent, no model credential, egress only to the",
       "end": "}"
     },
-    "cli/src/deep-scan/lifecycle.mjs:296-298": {
+    "cli/src/deep-scan/lifecycle.mjs:303-305": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "await driver.installAgent(out);",
       "end": "out(`Setup: ${egress.note}.`);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:335-336": {
+    "cli/src/deep-scan/lifecycle.mjs:347-349": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
-      "start": "// 5. Cut the network, and check from the host that it is cut.",
-      "end": "await cutNetwork(driver, out);"
+      "start": "// 5. Cut the network, and check from the host that it is cut (on Docker",
+      "end": "if (!renews) await cutNetwork(driver, out);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:338-353": {
+    "cli/src/deep-scan/lifecycle.mjs:351-366": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 6. The model route: the key-injecting model proxy on this machine, the",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:355-357": {
+    "cli/src/deep-scan/lifecycle.mjs:368-370": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
       "end": "// and the cut, so no setup step, which has registry egress, can read it."
     },
-    "cli/src/deep-scan/lifecycle.mjs:355-396": {
+    "cli/src/deep-scan/lifecycle.mjs:368-409": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 7. The agent step: the harness with a placeholder key, handed its brief.",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:414-416": {
+    "cli/src/deep-scan/lifecycle.mjs:427-429": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "clocks.end();",
       "end": "clocks.begin(\"scan\", limits.scanMinutes);"
     },
-    "cli/src/deep-scan/lifecycle.mjs:431-432": {
+    "cli/src/deep-scan/lifecycle.mjs:444-445": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// The scan is over: no route out is left open while the report comes out.",
       "end": "await driver.close();"
     },
-    "cli/src/deep-scan/lifecycle.mjs:433-439": {
+    "cli/src/deep-scan/lifecycle.mjs:446-452": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// The proxy's summary names what the agent sent: refused hosts and paths,",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:480-481": {
+    "cli/src/deep-scan/lifecycle.mjs:493-494": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// 8. Copy out the one report file, and nothing else.",
       "end": "const file = await driver.copyOut(REPORT_PATH, { maxBytes: MAX_REPORT_BYTES });"
     },
-    "cli/src/deep-scan/lifecycle.mjs:504-506": {
+    "cli/src/deep-scan/lifecycle.mjs:517-519": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "// The launcher's Stopped: line, when a limit ended the run; never the agent's.",
       "end": "writeFileSync(path, report, { mode: 0o600, flag: \"wx\" });"
     },
-    "cli/src/deep-scan/lifecycle.mjs:52-55": {
+    "cli/src/deep-scan/lifecycle.mjs:53-56": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "/** Where the sandbox holds the repository, the grounding and the report. */",
       "end": "export const REPORT_PATH = \"/agent-kit/out/report.md\";"
     },
-    "cli/src/deep-scan/lifecycle.mjs:541-545": {
+    "cli/src/deep-scan/lifecycle.mjs:554-558": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "out(",
       "end": ");"
     },
-    "cli/src/deep-scan/lifecycle.mjs:92-93": {
+    "cli/src/deep-scan/lifecycle.mjs:93-94": {
       "file": "cli/src/deep-scan/lifecycle.mjs",
       "start": "/** The setup phase's fields, in the order they run: services before seeding. */",
       "end": "const SETUP_ORDER = [\"setup\", \"start\", \"ready\", \"seed\"];"
@@ -254,16 +254,16 @@
       "file": "cli/src/deep-scan/preflight.mjs",
       "start": "export const GITHUB_TOKEN_VARS = Object.freeze([\"GH_TOKEN\", \"GITHUB_TOKEN\"]);"
     },
-    "cli/src/deep-scan/recipe.mjs:19": {
+    "cli/src/deep-scan/recipe.mjs:20": {
       "file": "cli/src/deep-scan/recipe.mjs",
       "start": "export const DEFAULT_RECIPE_PATH = \".security/scan-recipe.yml\";"
     },
-    "cli/src/deep-scan/recipe.mjs:27-39": {
+    "cli/src/deep-scan/recipe.mjs:28-41": {
       "file": "cli/src/deep-scan/recipe.mjs",
       "start": "export const RECIPE_FIELDS = [",
       "end": "];"
     },
-    "cli/src/deep-scan/recipe.mjs:43-46": {
+    "cli/src/deep-scan/recipe.mjs:45-48": {
       "file": "cli/src/deep-scan/recipe.mjs",
       "start": "// Keys that would set a limit. Limits come from launcher flags or workflow",
       "end": "/(?:^|_)(?:limits?|timeouts?|turns|max_turns|tokens?|token_cap|budget|spend|wall_clock|minutes|seconds|duration)(?:$|_)/i;"
@@ -298,7 +298,7 @@
       "start": "/**",
       "end": "}"
     },
-    "docs/security-audit.md:334": {
+    "docs/security-audit.md:335": {
       "file": "docs/security-audit.md",
       "start": "6. **Open the model route.** A second relay, on the network the sandbox has been on since it started, forwards to the **key-injecting model proxy**, which `deep-scan` runs on your machine. It is the scan's only route to the internet that `deep-scan` opens, and the route is checked again before the agent step. The proxy forwards only `POST` to the Messages API's own paths (`/v1/messages` and `/v1/messages/count_tokens`), and only to `api.anthropic.com`; it refuses any other host, a `CONNECT` tunnel, any other path and any other method. It forwards only a request that carries the run's caller key, a random value `deep-scan` makes for each run and gives the sandboxed Claude Code in place of a real key, so another process in the sandbox that never read it cannot spend your key. It reads each request body whole (at most 32 MiB) before sending any of it, and refuses one that would make the model API act outside the sandbox: a server-side tool (any `tools` entry but a client tool with an `input_schema`), `mcp_servers`, a `container`, or content that names a URL or a file for the API to fetch. It also refuses a body field that raises the price per token, which the token cap would not bound: any `speed` (fast mode), an `inference_geo` other than `\"global\"` (US-only inference bills at 1.1x), a `service_tier` other than `auto` or `standard_only`, and a `cache_control` TTL other than the default 5 minutes. It refuses a request for a model the shipped [Price list](factory/prices.md) prices above the run's own model for any kind of token, or for a model it does not list, so the harness's cheaper helper model still answers and a dearer one cannot be asked for; when the run's own model is not on the list, no request is held to one. The body it sends on is the one it judged, written out again, so a key given twice reaches the API once, as judged. It passes on only the request headers the Messages API calls of Claude Code and opencode need (`accept`, `content-type`, `anthropic-beta`, `anthropic-version`, `user-agent`, `x-app` and `x-claude-code-session-id`) and drops any other, the SDK's `x-stainless-*` telemetry and `anthropic-dangerous-direct-browser-access` among them; this `anthropic` profile is the same for every harness that calls it. It strips the `x-api-key` and `Authorization` headers the sandbox sends and inserts your real key, which lives only in `deep-scan`'s memory (on the [subscription path](#the-subscription-path-opt-in), your token, as the `Authorization: Bearer` value). Before the agent step, `docker network inspect` must still show the network isolated, and a probe must reach the model relay and nothing else; if not, the run ends before the agent step."
     },
