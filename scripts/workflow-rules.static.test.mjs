@@ -129,7 +129,7 @@ const RULES = [
       if (!isMapping(block))
         return String(block).trim() === "{}" || block === "read-all" ? [] : ["permissions"];
       return Object.entries(block)
-        .filter(([, level]) => level !== "read")
+        .filter(([, level]) => level !== "read" && level !== "none")
         .map(([scope]) => `permissions.${scope}`);
     },
   },
@@ -278,6 +278,7 @@ const CLEAN = `
 on: [pull_request, push]
 permissions:
   contents: read
+  issues: none
 concurrency:
   group: x-\${{ github.ref }}
 jobs:
