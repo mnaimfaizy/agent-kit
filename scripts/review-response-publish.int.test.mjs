@@ -5,7 +5,7 @@
 // files, and the tip is pushed to the pull request's branch only when all of it
 // passes. A failure fails the run with nothing pushed. The bundles are real git
 // bundles against a local origin; the posting of replies and Verdicts is
-// review-response-contract.test.mjs's.
+// review-response-contract.int.test.mjs's.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";

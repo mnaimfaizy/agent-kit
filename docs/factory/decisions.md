@@ -145,19 +145,19 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 
 ## Where it lives
 
-| Part                                                                               | File                                                                                                                 |
-| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| The request, rendered and parsed                                                   | `cli/src/factory/decision/request.mjs`                                                                               |
-| Answers and write users                                                            | `cli/src/factory/decision/answers.mjs`                                                                               |
-| What a plan asks, `plan_approval`                                                  | `cli/src/factory/decision/plan.mjs`                                                                                  |
-| What a conflict asks (the resolver's, and the workflow-files request), its answers | `cli/src/factory/decision/conflict.mjs`                                                                              |
-| What the resolution limit asks                                                     | `cli/src/factory/decision/resolutions.mjs`                                                                           |
-| What a failed review asks, its answer                                              | `cli/src/factory/decision/review-respond.mjs`                                                                        |
-| The brief's answers command                                                        | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                     |
-| Where the base's workflow files are found                                          | `cli/src/factory/build/resolve.mjs` (`baseWorkflowChanges`)                                                          |
-| The sweep's moves                                                                  | `cli/src/factory/sweep/sweep-core.mjs`                                                                               |
-| Write access, the issue's text                                                     | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                              |
-| The planner's instructions                                                         | `.github/agent-factory/planner-header-prompt.md`                                                                     |
-| Tests and fixtures                                                                 | `scripts/factory-decision-request.test.mjs`, `scripts/fixtures/factory/decision/`, `scripts/fixtures/factory/sweep/` |
+| Part                                                                               | File                                                                                                                        |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| The request, rendered and parsed                                                   | `cli/src/factory/decision/request.mjs`                                                                                      |
+| Answers and write users                                                            | `cli/src/factory/decision/answers.mjs`                                                                                      |
+| What a plan asks, `plan_approval`                                                  | `cli/src/factory/decision/plan.mjs`                                                                                         |
+| What a conflict asks (the resolver's, and the workflow-files request), its answers | `cli/src/factory/decision/conflict.mjs`                                                                                     |
+| What the resolution limit asks                                                     | `cli/src/factory/decision/resolutions.mjs`                                                                                  |
+| What a failed review asks, its answer                                              | `cli/src/factory/decision/review-respond.mjs`                                                                               |
+| The brief's answers command                                                        | `cli/src/factory/decision/command.mjs`, bundled into `sweep.mjs`                                                            |
+| Where the base's workflow files are found                                          | `cli/src/factory/build/resolve.mjs` (`baseWorkflowChanges`)                                                                 |
+| The sweep's moves                                                                  | `cli/src/factory/sweep/sweep-core.mjs`                                                                                      |
+| Write access, the issue's text                                                     | `cli/src/factory/tracker/github.mjs` (`readWriters`, the read's `body`)                                                     |
+| The planner's instructions                                                         | `.github/agent-factory/planner-header-prompt.md`                                                                            |
+| Tests and fixtures                                                                 | `scripts/factory-decision-request.static.test.mjs`, `scripts/fixtures/factory/decision/`, `scripts/fixtures/factory/sweep/` |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

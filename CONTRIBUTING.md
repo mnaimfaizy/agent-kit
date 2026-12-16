@@ -23,6 +23,7 @@ Everything CI runs, locally:
 | Every suite, as CI runs  | `npm run test:container` (needs Docker: the Tests job, in the test image)                           |
 | Python contract tests    | `uv run pytest`                                                                                     |
 | Node contract tests      | `npm test` (also runs every `tests/skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite) |
+| Node suites of one layer | `npm run test:unit` · `npm run test:static` · `npm run test:int`                                    |
 | Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                                  |
 | Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                           |
 | Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)                 |
@@ -32,6 +33,8 @@ Everything CI runs, locally:
 | Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                               |
 | Comments, changed lines  | `node skills/comment-audit/gate.mjs --base origin/main` (rules: `comment-audit.config.yml`)         |
 | All lint hooks at once   | `uv run pre-commit run --all-files`                                                                 |
+
+A Node suite's file name gives its [Test layer](GLOSSARY.md#testing): `*.test.mjs` is unit, `*.static.test.mjs` static (reads tracked files, starts nothing) and `*.int.test.mjs` integration (writes outside the repository, temp folders included, or starts a process). A file takes the heaviest layer of any test in it.
 
 The full suites are slow locally, much slower on Windows than on CI's Linux, because many tests start real `git` processes. While you work, run only the suites your change touches, and leave the full run to CI: `node --test scripts/cli-deep-scan-*.test.mjs`, `node --test --test-name-pattern='<test name>' <file>`, `uv run pytest scripts/<area>-contract.test.py -k <name>`. `node --test` runs files in parallel but the tests within one file one after another, so split a suite that grows into one long file (as the `cli-deep-scan-*` suites share `cli-deep-scan-fixtures.mjs`).
 

@@ -5,7 +5,7 @@ pin, with no package write, and pushes it only in a run a maintainer starts by
 hand; it fails until the adapter records the digest it pushed.
 harness-images-refresh.yml opens the monthly pull request that moves the bases
 and rebuilds every image. The script both run is held by
-harness-images-script.test.mjs.
+harness-images-script.static.test.mjs.
 """
 
 import json

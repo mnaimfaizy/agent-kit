@@ -1,5 +1,5 @@
 {
-  "note": "The text each cited line must have. Checked by scripts/explainer-qa-end-to-end.test.mjs; see README.md.",
+  "note": "The text each cited line must have. Checked by scripts/explainer-qa-end-to-end.static.test.mjs; see README.md.",
   "anchors": {
     ".github/factory/config.json:45": {
       "file": ".github/factory/config.json",
@@ -287,12 +287,12 @@
       "file": "examples/factory/factory-config.json",
       "start": "\"qa\": { \"app_paths\": [\"**\"] },"
     },
-    "scripts/factory-qa-declare.test.mjs:98": {
-      "file": "scripts/factory-qa-declare.test.mjs",
+    "scripts/factory-qa-declare.static.test.mjs:98": {
+      "file": "scripts/factory-qa-declare.static.test.mjs",
       "start": "test(\"the one renderer writes a header both readers parse, for both verdicts\", () => {"
     },
-    "scripts/qa-shared-files-contract.test.mjs:16": {
-      "file": "scripts/qa-shared-files-contract.test.mjs",
+    "scripts/qa-shared-files-contract.static.test.mjs:16": {
+      "file": "scripts/qa-shared-files-contract.static.test.mjs",
       "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];"
     },
     "skills/manual-qa/adapter.mjs:1066": {

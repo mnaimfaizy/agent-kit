@@ -37,7 +37,7 @@ export function allPages(root = REPO_ROOT) {
 }
 
 /** The repository-relative path of a page's manifest checker. */
-export const checkerOf = (slug) => `scripts/explainer-${slug}.test.mjs`;
+export const checkerOf = (slug) => `scripts/explainer-${slug}.static.test.mjs`;
 
 /** Every JSON block on the page, by id. */
 function jsonBlocks(html) {

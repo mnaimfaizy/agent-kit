@@ -2,7 +2,7 @@
 // (`node .github/agent-factory/sweep.mjs <command>`), run by
 // factory-resolve-reusable.yml. The agent holds no credential and its output is
 // data: a git bundle and a result, checked here as git objects before any token
-// exists. Contract suite: scripts/factory-resolve-command.test.mjs.
+// exists. Contract suite: scripts/factory-resolve-command.int.test.mjs.
 
 import { isAnyAttemptBranch } from "./attempt-branch.mjs";
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";

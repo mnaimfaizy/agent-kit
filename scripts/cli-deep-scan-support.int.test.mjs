@@ -2,7 +2,7 @@
 // the Proving run flag (ADR 0028). Every pair starts at `documented`, so a
 // Deep scan is refused before anything runs unless it is a Proving run. The
 // refusal cases run while the shipped cell is below `tried`; the rule at each
-// level is held by cli-harness-preflight.test.mjs, whatever the cell says.
+// level is held by cli-harness-preflight.static.test.mjs, whatever the cell says.
 // Fixtures and the fakes behind every run: scripts/cli-deep-scan-fixtures.mjs.
 
 import assert from "node:assert/strict";

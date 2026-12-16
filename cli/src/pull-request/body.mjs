@@ -1,6 +1,6 @@
 // The one pull request body shape (ADR 0050): the sections in order, and the
 // `**Reversible:**` line that ends the body. Pure text: no IO. Contract suite:
-// scripts/cli-pull-request-body.test.mjs.
+// scripts/cli-pull-request-body.static.test.mjs.
 
 /** The sections, in the only order a body may use. `optional` ones may be left out. */
 export const PR_SECTIONS = Object.freeze([

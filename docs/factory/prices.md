@@ -11,7 +11,7 @@ The file holds:
 - per provider (`anthropic`, `openai`): the `checked` date (`YYYY-MM-DD`) the entries were last checked against the provider's own pricing and models pages, the `source` link to the pricing page, the `modelsSource` link to the page that says which models are retired, and the `kinds` the provider bills;
 - per model: the price of each of those kinds in USD per million tokens (`input`, `cacheWrite`, `cacheRead`, `output`), and a `retired` flag. A retired model stays in the file, marked `retired`, so runs from earlier in the window keep a price. A model that has other IDs lists them as `aliases`. A `note` says how a price was read where the page is not plain.
 
-A check updates the file only: new models are added, retired ones marked, and the `checked` dates and `source` links set. A model's prices are read from the provider's official page and never from memory or a third-party site. `scripts/factory-price.test.mjs` holds the contract: every provider has a checked date and a source, every model has a price for each kind its provider bills, and retired models are kept.
+A check updates the file only: new models are added, retired ones marked, and the `checked` dates and `source` links set. A model's prices are read from the provider's official page and never from memory or a third-party site. `scripts/factory-price.static.test.mjs` holds the contract: every provider has a checked date and a source, every model has a price for each kind its provider bills, and retired models are kept.
 
 ## What an estimate says
 

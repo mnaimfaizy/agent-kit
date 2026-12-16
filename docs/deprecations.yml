@@ -11,7 +11,7 @@
 #
 # History (docs/adr/, CHANGELOG.md, release-notes/) may always name an old
 # name. scripts/deprecation-register-contract.test.py fails on any other
-# mention, scripts/cli-doctor-contract.test.mjs checks that doctor's rename
+# mention, scripts/cli-doctor-contract.int.test.mjs checks that doctor's rename
 # map (RENAMED_VARIABLES) equals the variable entries that have a replacement,
 # and scripts/release-tooling-contract.test.py fails on an entry that
 # scripts/release.py cannot read.
@@ -23,42 +23,42 @@
   release: 1.0.0-beta.8
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_MODEL_PLAN
   replacement: CLAUDE_PLAN_MODEL
   release: 1.0.0-beta.8
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_MODEL_IMPLEMENT
   replacement: CLAUDE_IMPLEMENT_MODEL
   release: 1.0.0-beta.8
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_MODEL_REVIEW
   replacement: CLAUDE_REVIEW_MODEL
   release: 1.0.0-beta.8
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_MODEL_REVIEW_RESPONSE
   replacement: CLAUDE_REVIEW_RESPONSE_MODEL
   release: 1.0.0-beta.8
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_MODEL_AUDIT
   replacement: CLAUDE_SECURITY_AUDIT_MODEL
   release: 1.0.0-beta.8
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 
 # The Security Response Run's board in RUN.md replaces the status format (#348).
 - kind: path
@@ -74,158 +74,158 @@
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
-    - scripts/cli-init-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
+    - scripts/cli-init-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_SECURITY_AUDIT_ENABLED
   replacement: AGENT_KIT_SECURITY_AUDIT_ENABLED
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
-    - scripts/cli-init-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
+    - scripts/cli-init-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_REVIEW_RESPONSE_ENABLED
   replacement: AGENT_KIT_REVIEW_RESPONSE_ENABLED
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
-    - scripts/cli-init-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
+    - scripts/cli-init-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_DEEP_SCAN_ENABLED
   replacement: AGENT_KIT_DEEP_SCAN_ENABLED
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_PLAN_ENABLED
   replacement: AGENT_KIT_PLAN_ENABLED
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_IMPLEMENT_ENABLED
   replacement: AGENT_KIT_IMPLEMENT_ENABLED
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_REVIEW_ENABLED
   replacement: AGENT_KIT_REVIEW_ENABLED
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_MODEL
   replacement: AGENT_KIT_MODEL
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_EFFORT
   replacement: AGENT_KIT_EFFORT
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_PLAN_MODEL
   replacement: AGENT_KIT_PLAN_MODEL
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_PLAN_EFFORT
   replacement: AGENT_KIT_PLAN_EFFORT
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_IMPLEMENT_MODEL
   replacement: AGENT_KIT_IMPLEMENT_MODEL
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_IMPLEMENT_EFFORT
   replacement: AGENT_KIT_IMPLEMENT_EFFORT
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_REVIEW_MODEL
   replacement: AGENT_KIT_REVIEW_MODEL
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_REVIEW_EFFORT
   replacement: AGENT_KIT_REVIEW_EFFORT
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_REVIEW_RESPONSE_MODEL
   replacement: AGENT_KIT_REVIEW_RESPONSE_MODEL
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_REVIEW_RESPONSE_EFFORT
   replacement: AGENT_KIT_REVIEW_RESPONSE_EFFORT
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_SECURITY_AUDIT_MODEL
   replacement: AGENT_KIT_SECURITY_AUDIT_MODEL
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_SECURITY_AUDIT_EFFORT
   replacement: AGENT_KIT_SECURITY_AUDIT_EFFORT
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_DEEP_SCAN_MODEL
   replacement: AGENT_KIT_DEEP_SCAN_MODEL
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_DEEP_SCAN_EFFORT
   replacement: AGENT_KIT_DEEP_SCAN_EFFORT
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
 - kind: variable
   old: CLAUDE_REVIEW_RESPONSE_MODE
   replacement: AGENT_KIT_REVIEW_RESPONSE_MODE
   release: 1.0.0-beta.14
   allowed_paths:
     - cli/src/checks/secrets-and-variables.mjs
-    - scripts/cli-doctor-contract.test.mjs
-    - scripts/cli-init-contract.test.mjs
+    - scripts/cli-doctor-contract.int.test.mjs
+    - scripts/cli-init-contract.int.test.mjs
 
 # ADR 0028: claude-code-action leaves plan, implement, review and Review response (#843).
 - kind: input

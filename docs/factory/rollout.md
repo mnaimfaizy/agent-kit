@@ -54,7 +54,7 @@ To watch a phase while it runs, [`factory dashboard`](dashboard.md) is a read-on
 
 ## Where the values live
 
-The guide is held to the code by `scripts/factory-rollout-contract.test.mjs`, which reads this page and fails if a phase value or a bar number drifts from:
+The guide is held to the code by `scripts/factory-rollout-contract.static.test.mjs`, which reads this page and fails if a phase value or a bar number drifts from:
 
 | Fact                                  | Held in                                                                                                |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------ |

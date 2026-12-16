@@ -65,7 +65,7 @@ Both forms use `api-key` or `subscription` as the credential kind. OpenAI usage 
 
 ## Previous versions the sweep still reads
 
-Every marker above that had no version before this Kit is read in both forms. The contract tests are `scripts/factory-markers.test.mjs` (each marker: the writer names `v=1`, the unversioned text reads back the same, an unknown version is not read; and a scan that fails when the Kit writes a marker the table does not name) and the sweep-core fixtures in `scripts/fixtures/factory/sweep/`, among them `claim-of-the-previous-unversioned-form-is-read.json` and `claim-of-an-unknown-version-is-ignored.json`.
+Every marker above that had no version before this Kit is read in both forms. The contract tests are `scripts/factory-markers.static.test.mjs` (each marker: the writer names `v=1`, the unversioned text reads back the same, an unknown version is not read; and a scan that fails when the Kit writes a marker the table does not name) and the sweep-core fixtures in `scripts/fixtures/factory/sweep/`, among them `claim-of-the-previous-unversioned-form-is-read.json` and `claim-of-an-unknown-version-is-ignored.json`.
 
 The build workflow's fallback note for a build that left nothing (`.github/workflows/agent-implement-reusable.yml`, the step "Record how the build Stage ended") writes `<!-- factory:build-failed v=1 claim=<n> -->` too.
 

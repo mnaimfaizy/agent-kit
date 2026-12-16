@@ -3,7 +3,7 @@
 // rules of cli/src/factory/plan/risk.mjs, carried here because this file runs
 // from the trusted commit and imports nothing from the CLI. A test holds the
 // two equal over the same fixtures
-// (scripts/review-response-allowed-paths.test.mjs over
+// (scripts/review-response-allowed-paths.static.test.mjs over
 // scripts/fixtures/factory/allowed-paths/).
 
 const WILDCARD = /[*?]/;

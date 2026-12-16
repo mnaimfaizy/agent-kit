@@ -100,14 +100,14 @@ The task holds one slot for both Stages, the Daily cap admits security's cap (QA
 
 ## Where it lives
 
-| Part                               | File                                                                                                                                                              |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The Stage check, from the report   | `cli/src/factory/checks/qa.mjs`                                                                                                                                   |
-| The shared writer and reader       | `cli/src/factory/checks/stage-check.mjs`                                                                                                                          |
-| The trusted steps                  | `cli/src/factory/qa/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`                                                                                  |
-| The decision, the report, the rule | `cli/src/factory/qa/decide.mjs`, `cli/src/factory/qa/report.mjs`                                                                                                  |
-| The QA reusable                    | `.github/workflows/factory-qa-reusable.yml`                                                                                                                       |
-| The Callers                        | `examples/factory/factory-qa.yml`, `.github/workflows/factory-qa.yml`                                                                                             |
-| Tests                              | `scripts/factory-check-qa.test.mjs`, `scripts/factory-qa-command.test.mjs`, `scripts/factory-qa-declare.test.mjs`, `scripts/factory-qa-workflow-contract.test.py` |
+| Part                               | File                                                                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Stage check, from the report   | `cli/src/factory/checks/qa.mjs`                                                                                                                                                 |
+| The shared writer and reader       | `cli/src/factory/checks/stage-check.mjs`                                                                                                                                        |
+| The trusted steps                  | `cli/src/factory/qa/command.mjs`, bundled into `.github/agent-factory/sweep.mjs`                                                                                                |
+| The decision, the report, the rule | `cli/src/factory/qa/decide.mjs`, `cli/src/factory/qa/report.mjs`                                                                                                                |
+| The QA reusable                    | `.github/workflows/factory-qa-reusable.yml`                                                                                                                                     |
+| The Callers                        | `examples/factory/factory-qa.yml`, `.github/workflows/factory-qa.yml`                                                                                                           |
+| Tests                              | `scripts/factory-check-qa.static.test.mjs`, `scripts/factory-qa-command.test.mjs`, `scripts/factory-qa-declare.static.test.mjs`, `scripts/factory-qa-workflow-contract.test.py` |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.

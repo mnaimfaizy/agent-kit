@@ -1,4 +1,4 @@
-// Shared by scripts/factory-doctor.test.mjs and scripts/factory-upgrade.test.mjs:
+// Shared by scripts/factory-doctor.int.test.mjs and scripts/factory-upgrade.int.test.mjs:
 // a local Kit repository with two tags, a Consumer checkout that has the Factory
 // (the blueprint Callers, config and risk rules the repository ships, pinned to
 // a tag), and a fake `gh` that answers from a table of routes and records every

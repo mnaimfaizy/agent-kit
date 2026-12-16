@@ -7,7 +7,7 @@ Skeleton to copy: [`examples/patterns/external-skills-registry/`](../../examples
 - [`skills-lock.json`](../../examples/patterns/external-skills-registry/skills-lock.json): an example lock file, in the shape one skills installer writes. Yours is whatever your installer writes.
 - [`approved-external-skills.md`](../../examples/patterns/external-skills-registry/approved-external-skills.md): the approval list template, with its one approved tier and an excluded section.
 - [`external-skills-core.mjs`](../../examples/patterns/external-skills-registry/external-skills-core.mjs): the check's core. Every disagreement it reports is decided by a pure function here.
-- [`external-skills-core.test.mjs`](../../examples/patterns/external-skills-registry/external-skills-core.test.mjs): the contract suite, including a test that the example lock file and approval list agree.
+- [`external-skills-core.static.test.mjs`](../../examples/patterns/external-skills-registry/external-skills-core.static.test.mjs): the contract suite, including a test that the example lock file and approval list agree.
 - [`check-external-skills.mjs`](../../examples/patterns/external-skills-registry/check-external-skills.mjs): the check's shell, which reads the files and prints what the core finds.
 - [`SKILL.md`](../../examples/patterns/external-skills-registry/SKILL.md): the skill an agent follows when it is asked to add, refresh or remove an external skill.
 

@@ -1,5 +1,5 @@
 {
-  "note": "The text each cited line must have. Checked by scripts/explainer-factory-lifecycle.test.mjs; see README.md.",
+  "note": "The text each cited line must have. Checked by scripts/explainer-factory-lifecycle.static.test.mjs; see README.md.",
   "anchors": {
     ".github/factory/config.json:2": {
       "file": ".github/factory/config.json",
@@ -56,7 +56,7 @@
     "cli/src/factory/checks/refusal.mjs:1-19": {
       "file": "cli/src/factory/checks/refusal.mjs",
       "start": "// The refusal vocabulary (#687, ADR 0038): why a Stage was refused before its",
-      "end": "// scripts/factory-refusal.test.mjs."
+      "end": "// scripts/factory-refusal.static.test.mjs."
     },
     "cli/src/factory/checks/refusal.mjs:52-65": {
       "file": "cli/src/factory/checks/refusal.mjs",
@@ -773,7 +773,7 @@
     "cli/src/factory/sweep/sweep-core.mjs:1-6": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The sweep core: one tracker read, the config, the Kill switch and the clock",
-      "end": "// scripts/factory-sweep-core.test.mjs over scripts/fixtures/factory/sweep/."
+      "end": "// scripts/factory-sweep-core.static.test.mjs over scripts/fixtures/factory/sweep/."
     },
     "cli/src/factory/sweep/sweep-core.mjs:1022": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",

@@ -2,7 +2,7 @@
 // it lands, and the placeholders in it, each with the exact number of times
 // it must appear. A count that does not match means the tag's example
 // changed shape, and init fails loudly instead of writing a half-filled
-// Caller. scripts/example-placeholders-contract.test.mjs holds this
+// Caller. scripts/example-placeholders-contract.static.test.mjs holds this
 // repository's examples to the same counts.
 
 export class TemplateError extends Error {}

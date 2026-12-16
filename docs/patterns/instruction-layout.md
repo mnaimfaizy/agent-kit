@@ -11,7 +11,7 @@ Skeleton to copy: [`examples/patterns/instruction-layout/`](../../examples/patte
 - [`explorer-request.md`](../../examples/patterns/instruction-layout/explorer-request.md): the request the main agent sends it, with a filled example.
 - [`SKILL.md`](../../examples/patterns/instruction-layout/SKILL.md): the skill an agent follows to decide which file a new instruction belongs in.
 - [`instruction-layout-core.mjs`](../../examples/patterns/instruction-layout/instruction-layout-core.mjs): the layout check's core. Every problem it reports is decided by a pure function here.
-- [`instruction-layout-core.test.mjs`](../../examples/patterns/instruction-layout/instruction-layout-core.test.mjs): the contract suite, including a test that the two templates pass the check.
+- [`instruction-layout-core.static.test.mjs`](../../examples/patterns/instruction-layout/instruction-layout-core.static.test.mjs): the contract suite, including a test that the two templates pass the check.
 - [`check-instruction-layout.mjs`](../../examples/patterns/instruction-layout/check-instruction-layout.mjs): the check's shell, which reads the files and the link and prints what the core finds.
 
 The two instruction files are named `.template` in the skeleton for a reason: a harness that finds an `AGENTS.md` or a `CLAUDE.md` in a folder loads it as the instructions for that folder, placeholders and all.

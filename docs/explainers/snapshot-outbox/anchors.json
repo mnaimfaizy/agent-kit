@@ -1,5 +1,5 @@
 {
-  "note": "The text each cited line must have. Checked by scripts/explainer-snapshot-outbox.test.mjs; see README.md.",
+  "note": "The text each cited line must have. Checked by scripts/explainer-snapshot-outbox.static.test.mjs; see README.md.",
   "anchors": {
     "cli/src/factory/build/command.mjs:129-198": {
       "file": "cli/src/factory/build/command.mjs",
@@ -429,7 +429,7 @@
     "cli/src/factory/outbox/check.mjs:9-10": {
       "file": "cli/src/factory/outbox/check.mjs",
       "start": "// belong to the Dispatcher and the gate. A refusal comes back in the next Snapshot and",
-      "end": "// is never an Attempt. Contract suite: scripts/factory-outbox-check.test.mjs over"
+      "end": "// is never an Attempt. Contract suite: scripts/factory-outbox-check.static.test.mjs over"
     },
     "cli/src/factory/outbox/check.mjs:93-118": {
       "file": "cli/src/factory/outbox/check.mjs",

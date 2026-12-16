@@ -3,9 +3,9 @@
 // agent commits in a one-commit git repository, and two things come out: the
 // Stage result (replies and Verdicts as JSON) and a git bundle of the commits.
 // The refusals, the environment allowlist and the limits it shares with the
-// other Stages are held by cli-stage-audit.test.mjs; the one-commit repository
-// by cli-stage-implement.test.mjs; validating and pushing by
-// review-response-publish.test.mjs.
+// other Stages are held by cli-stage-audit.int.test.mjs; the one-commit repository
+// by cli-stage-implement.int.test.mjs; validating and pushing by
+// review-response-publish.int.test.mjs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

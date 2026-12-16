@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { fixtureReader, fixtureReport } from "./report.test.mjs";
+import { fixtureReader, fixtureReport } from "./report.static.test.mjs";
 import { BRIEF_SECTIONS } from "../../../skills/instruction-drift-audit/render.mjs";
 import {
   gitSource,

@@ -1,7 +1,7 @@
 // What the next build Attempt is told about the earlier ones (spec #500,
 // Attempts and retries): the notes the engine itself left when a build, a
 // review, a check or CI (#707) failed, in the order they were written. Pure: no IO.
-// Contract suite: scripts/factory-build-command.test.mjs.
+// Contract suite: scripts/factory-build-command.int.test.mjs.
 //
 // Only the engine's own comments count (anyone can type a marker), only those
 // after the latest Decision Request (an answer starts the task over), and every

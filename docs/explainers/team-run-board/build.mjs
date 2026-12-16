@@ -4,7 +4,7 @@
 //   node docs/explainers/team-run-board/build.mjs           write the page
 //   node docs/explainers/team-run-board/build.mjs --check   exit 1 if the page is not the build's
 //
-// scripts/explainer-team-run-board.test.mjs checks the page against the tree (README.md).
+// scripts/explainer-team-run-board.static.test.mjs checks the page against the tree (README.md).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

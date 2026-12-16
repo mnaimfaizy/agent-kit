@@ -5,7 +5,7 @@
 // what comes out is the skill's result and a git bundle of the one merge commit
 // (none when the resolver asked a question). The seeding, merge and bundle run
 // here with real git, with the sandbox's folders moved under a temporary one.
-// Validating and pushing are resolve-conflicts-publish.test.mjs's.
+// Validating and pushing are resolve-conflicts-publish.int.test.mjs's.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";

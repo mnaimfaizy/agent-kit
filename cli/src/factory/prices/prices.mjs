@@ -1,6 +1,6 @@
 // The Price list and the one pure function that prices a run. The list is the data file `price-list.mjs` beside this one: a machine can
 // update it without touching code (docs/factory/prices.md). The estimate is for the dashboard
-// only. The sweep and the Daily cap must never import this module: scripts/factory-price.test.mjs
+// only. The sweep and the Daily cap must never import this module: scripts/factory-price.static.test.mjs
 // holds that.
 
 import { PRICE_LIST } from "./price-list.mjs";

@@ -96,7 +96,7 @@ REGISTER = "docs/deprecations.yml"
 # Its own line; a blank line after it goes too, so no entries leave no gap.
 DEPRECATIONS_SLOT = re.compile(r"\{\{DEPRECATIONS\}\}\n\n?")
 # A plain value, or `null` (removed with no replacement). Quoted, flow and other null spellings
-# (`~`, `Null`) are outside the register's shape, as scripts/cli-doctor-contract.test.mjs reads it.
+# (`~`, `Null`) are outside the register's shape, as scripts/cli-doctor-contract.int.test.mjs reads it.
 REGISTER_SCALAR = re.compile(r"(?!(?:Null|NULL)$)[^\s\[{'\"~]\S*")
 
 

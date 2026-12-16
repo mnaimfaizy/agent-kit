@@ -4,7 +4,7 @@
 //   node docs/explainers/qa-end-to-end/build.mjs           write the page
 //   node docs/explainers/qa-end-to-end/build.mjs --check   exit 1 if the page is not the build's
 //
-// scripts/explainer-qa-end-to-end.test.mjs checks the page against the tree (README.md).
+// scripts/explainer-qa-end-to-end.static.test.mjs checks the page against the tree (README.md).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

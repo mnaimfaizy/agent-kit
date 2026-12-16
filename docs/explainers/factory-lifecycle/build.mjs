@@ -4,7 +4,7 @@
 //   node docs/explainers/factory-lifecycle/build.mjs           write the page
 //   node docs/explainers/factory-lifecycle/build.mjs --check   exit 1 if the page is not the build's
 //
-// scripts/explainer-factory-lifecycle.test.mjs checks the page against the tree (README.md).
+// scripts/explainer-factory-lifecycle.static.test.mjs checks the page against the tree (README.md).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

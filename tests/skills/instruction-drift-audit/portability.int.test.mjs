@@ -41,7 +41,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The skill this suite checks, beside tests/ in the repository or in a copy. */
 const SKILL = join(HERE, "..", "..", "..", "skills", "instruction-drift-audit");
-const SELF = "portability.test.mjs";
+const SELF = "portability.int.test.mjs";
 
 const shipped = readdirSync(SKILL, { withFileTypes: true })
   .filter((entry) => entry.isFile())

@@ -4,7 +4,7 @@
 // issue's labels, and the rules that raised it are named in `risk_raised_by`, so
 // a planner cannot talk a risky change down. A missing or unreadable file makes
 // every plan `high`. Pure: the trusted step reads the file and hands its text in.
-// Contract suite: scripts/factory-risk-rules.test.mjs.
+// Contract suite: scripts/factory-risk-rules.static.test.mjs.
 
 const TIER_ORDER = Object.freeze(["low", "medium", "high"]);
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
