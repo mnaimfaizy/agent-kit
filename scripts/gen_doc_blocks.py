@@ -393,6 +393,16 @@ def fix_verdict_files(sources: Sources) -> str:
     return "\n".join(f"- `{path}`" for path in sources.js["fix-verdict-files"]["FIX_VERDICT_FILES"])
 
 
+def factory_guarded_paths(sources: Sources) -> str:
+    """The merge gate's Guarded paths: CONTROL_PATHS and TRUST_ANCHOR_PATHS, the one list."""
+    fact = sources.js["factory-guarded-paths"]
+    bullets = [
+        (fact["CONTROL_PATHS"], "- The Factory's own control files: {}."),
+        (fact["TRUST_ANCHOR_PATHS"], "- The trust anchors the security Stages read from the default branch: {}."),
+    ]
+    return "\n".join(line.format(_code(items)) for items, line in bullets if items)
+
+
 def factory_pat_permissions(sources: Sources) -> str:
     """The engine token's repository permissions: PAT_PERMISSIONS, the one list (#666)."""
     rows = [[f"**{row['name']}**", row["access"]] for row in sources.js["factory-pat-permissions"]]
@@ -579,6 +589,7 @@ FACTS: dict[str, Callable[[Sources], str]] = {
     "deep-scan-limits": deep_scan_limits,
     "deep-scan-recipe-fields": deep_scan_recipe_fields,
     "fix-verdict-files": fix_verdict_files,
+    "factory-guarded-paths": factory_guarded_paths,
     "factory-pat-permissions": factory_pat_permissions,
     "factory-stages": factory_stages,
     "factory-limit-stages": factory_limit_stages,
