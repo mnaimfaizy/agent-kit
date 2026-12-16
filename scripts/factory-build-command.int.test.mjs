@@ -315,6 +315,15 @@ test("a bundle that adds a symlink or a submodule is refused", () => {
   assert.throws(() => read(repoBuilt(commitGitlink("docs/sub"))), /symlink or a submodule/);
 });
 
+test("a bundle whose commit message closes an issue is refused", () => {
+  const closing = (run, dir) => {
+    write(dir, "docs/a.md");
+    run("add", "-A");
+    run("commit", "-q", "-m", "build\n\nFixes #7");
+  };
+  assert.throws(() => read(repoBuilt(closing)), /closes an issue/);
+});
+
 test("a Fix pass patch that adds a symlink or a submodule is refused too", () => {
   const readFix = (repo) =>
     bundleChangedPaths({

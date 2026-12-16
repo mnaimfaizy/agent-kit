@@ -26,6 +26,18 @@
       "tier": "high",
       "when": { "paths": [".github/agent-factory/**", ".github/factory/**"] }
     },
+    {
+      "id": "trust-anchors",
+      "tier": "high",
+      "when": {
+        "paths": [
+          ".security/**",
+          ".agent-kit/harnesses/**",
+          "security/threat-model.md",
+          "security/findings-ledger.md"
+        ]
+      }
+    },
     { "id": "security-label", "tier": "high", "when": { "label": ["security"] } },
     {
       "id": "dependencies",

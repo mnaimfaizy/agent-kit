@@ -10,7 +10,7 @@ import { versionForTag } from "../../tags.mjs";
 import { budgetFromConfig, budgetStageCap } from "../budget/budget.mjs";
 import { planApprovalFromConfig } from "../decision/plan.mjs";
 import { resolveConfig } from "../engine/resolve-config.mjs";
-import { GUARDED_PATHS } from "../gate/guarded.mjs";
+import { CONTROL_PATHS, TRUST_ANCHOR_PATHS } from "../gate/guarded.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { CONFIG_PATH, RISK_RULES_PATH } from "../init/blueprint.mjs";
 import { LIMIT_STAGES, stageLimits, TASK_SIZES } from "../limits/limits.mjs";
@@ -294,9 +294,9 @@ function checkRiskRules(rulesText) {
       ],
     });
   }
-  const uncovered = GUARDED_PATHS.filter(
-    (glob) => riskTier({ planner: "low", parsed, allowedPaths: [glob], size: "s" }).risk !== "high",
-  );
+  const below = (glob) =>
+    riskTier({ planner: "low", parsed, allowedPaths: [glob], size: "s" }).risk !== "high";
+  const uncovered = CONTROL_PATHS.filter(below);
   if (uncovered.length) {
     return make(
       "factory-risk-rules",
@@ -306,6 +306,20 @@ function checkRiskRules(rulesText) {
         details: [
           ...uncovered.map((g) => `${g} is judged below \`high\`.`),
           "Add a `high` rule whose paths cover it, as the blueprint's `workflows` and `factory-config` rules do.",
+        ],
+      },
+    );
+  }
+  const anchors = TRUST_ANCHOR_PATHS.filter(below);
+  if (anchors.length) {
+    return make(
+      "factory-risk-rules",
+      "warn",
+      "A trust-anchor Guarded path is not made `high` by the risk rules.",
+      {
+        details: [
+          ...anchors.map((g) => `${g} is judged below \`high\`.`),
+          "The merge gate still holds it for a person. Add the blueprint's `trust-anchors` rule so its plans are `high` too.",
         ],
       },
     );

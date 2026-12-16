@@ -98,6 +98,10 @@ const facts = {
   "fix-verdict-files": await constants("cli/src/factory/security/fix-verdict.mjs", [
     "FIX_VERDICT_FILES",
   ]),
+  "factory-guarded-paths": await constants("cli/src/factory/gate/guarded.mjs", [
+    "CONTROL_PATHS",
+    "TRUST_ANCHOR_PATHS",
+  ]),
   "factory-pat-permissions": PAT_PERMISSIONS.map(([name, access]) => ({ name, access })),
   "trigger-labels": [...LABELS, RESPONSE_LABEL].map(([name, color, description]) => ({
     name,

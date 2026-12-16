@@ -18,7 +18,7 @@ npx @mnaimfaizy/agent-kit upgrade --tag v1.0.0 [--from <tag>] [--yes] [--force]
 
 - The `examples/` diff between the two tags, which holds the Factory blueprint (`examples/factory/`): the Callers, the config, the risk rules. Your blueprint is yours after the first copy: apply what you want by hand.
 - A note that the blueprint and GitHub were left alone.
-- The same file and pin checks as `doctor --ci`, and the Factory's [file checks](doctor.md#file-checks): the config schema, the caps, `auto_tiers`, the risk rules over the Guarded paths, and the Callers. A failing check makes the exit code `1`; it never undoes the upgrade.
+- The same file and pin checks as `doctor --ci`, and the Factory's [file checks](doctor.md#file-checks): the config schema, the caps, `auto_tiers`, the risk rules over the Guarded paths, and the Callers. A failing check makes the exit code `1`; it never undoes the upgrade. A warning, such as risk rules that leave a trust-anchor Guarded path below `high` (an upgrade from before the trust anchors were guarded shows it until you copy the blueprint's `trust-anchors` rule), is printed and exits `0`.
 
 ## What it never touches
 

@@ -1,0 +1,15 @@
+{
+  "note": "a diff that touches the threat model holds",
+  "facts": {
+    "plan": {
+      "risk": "low",
+      "allowed_paths": ["**"],
+      "size": "s"
+    },
+    "files": ["security/threat-model.md"]
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

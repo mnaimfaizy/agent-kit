@@ -7,11 +7,16 @@ import { test } from "node:test";
 
 import {
   KIT_OWNED_PATHS as ROUND_KIT_OWNED,
+  closesAnIssue as roundCloses,
   isRefusedInRound,
   isUnportablePath,
 } from "../.github/agent-review-response/review-response.mjs";
 import { LOCAL_ACTIONS, isHarnessPath } from "../.github/agent-runtime/implement-publish.mjs";
-import { KIT_OWNED_PATHS, refusedBundlePath } from "../cli/src/factory/checks/bundle-paths.mjs";
+import {
+  KIT_OWNED_PATHS,
+  closesAnIssue,
+  refusedBundlePath,
+} from "../cli/src/factory/checks/bundle-paths.mjs";
 
 const publishRefuses = (path) =>
   isRefusedInRound(path, [LOCAL_ACTIONS]) || isHarnessPath(path) || isUnportablePath(path);
@@ -76,5 +81,25 @@ test("the Kit-owned paths are the same list", () => {
 test("the bundle path rules refuse exactly what the publish step refuses", () => {
   for (const path of PATHS) {
     assert.equal(refusedBundlePath(path) !== null, publishRefuses(path), path);
+  }
+});
+
+test("the closing-keyword rule reads every message as the publish step does", () => {
+  const cases = [
+    ["Closes #1", true],
+    ["closed #1", true],
+    ["fix #1", true],
+    ["FIXES: #1", true],
+    ["fixed  o/r#2", true],
+    ["Resolve GH-3", true],
+    ["resolves https://github.com/o/r/issues/4", true],
+    ["fix the bug in #1", false],
+    ["prefixes #1", false],
+    ["closes the file", false],
+    ["see #1", false],
+  ];
+  for (const [message, closes] of cases) {
+    assert.equal(closesAnIssue(message), closes, message);
+    assert.equal(roundCloses(message), closes, message);
   }
 });

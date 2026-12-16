@@ -220,7 +220,7 @@ export const DATA = {
           outcome: "refused",
           caption: "Pick a runtime from host checks; refuse plain Docker, no override.",
           delta: [{ zone: "launcher", key: "runtime", value: "chosen on host" }],
-          refs: [`${S}:528-530`, `${RT}:143-237`, `${RT}:20-22`],
+          refs: [`${S}:528-530`, `${RT}:143-240`, `${RT}:20-22`],
           detail: {
             shape:
               "selectRuntime({ runner, platform }), in this order:\n  1. Docker Sandboxes (sbx) 0.55.0 or later\n  2. Kata Containers     (Linux, a Docker runtime)\n  3. Firecracker         (Linux, a Docker runtime)\n  4. gVisor (runsc)      (Linux, a Docker runtime, release-20261102 or later)\n  2–4 on Docker Engine 28.0 or later\nanything else: refused. There is no override.",
@@ -721,10 +721,10 @@ export const DATA = {
           caption:
             "Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.",
           delta: [{ zone: "publish", key: "bundle", value: "checked" }],
-          refs: [`${IP}:215-250`, `${RR}:807-901`],
+          refs: [`${IP}:215-250`, `${RR}:818-917`],
           detail: {
             shape:
-              "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
+              "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
             note: "The bundle is at most 100 MiB.",
           },
         },
@@ -794,7 +794,7 @@ export const DATA = {
       title: "Sandbox runtime",
       shape:
         "sbx ≥ 0.55.0, then Kata, then Firecracker, then gVisor (release-20261102 or later)\n(the last three on Linux, Docker Engine ≥ 28.0)\nrefused: everything else; no override",
-      refs: [`${RT}:143-237`, `${RT}:32`, `${RT}:131`],
+      refs: [`${RT}:143-240`, `${RT}:32`, `${RT}:131`],
     },
     "launcher:copy": {
       title: "Workspace copy",
@@ -915,8 +915,8 @@ export const DATA = {
     "publish:bundle": {
       title: "Bundle checks",
       shape:
-        "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; local actions and every harness's\ninstruction files and config added to the protected paths;\nat most 100 MiB",
-      refs: [`${IP}:215-250`, `${IP}:25`, `${IP}:30-38`, `${RR}:807-901`],
+        "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; no commit message that closes an issue;\nlocal actions and every harness's instruction files and config\nadded to the protected paths; at most 100 MiB",
+      refs: [`${IP}:215-250`, `${IP}:25`, `${IP}:30-38`, `${RR}:818-917`],
     },
     "publish:push": {
       title: "Push",

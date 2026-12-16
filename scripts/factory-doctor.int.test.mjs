@@ -238,6 +238,19 @@ describe("file checks (run in CI mode too)", () => {
     });
   });
 
+  it("factory-risk-rules warns, and still passes, when the rules leave a trust anchor below high", async () => {
+    const rules = JSON.parse(example("risk-rules.json"));
+    rules.rules = rules.rules.filter((r) => r.id !== "trust-anchors");
+    const dir = makeConsumer(tmp, {
+      files: { ".github/factory/risk-rules.json": JSON.stringify(rules) },
+    });
+    const r = await check("factory-risk-rules", { ci: true }, dir);
+    assert.equal(r.status, "WARN", r.text);
+    assert.match(r.text, /\.security\/\*\* is judged below `high`/);
+    assert.match(r.text, /security\/threat-model\.md is judged below `high`/);
+    assert.equal(r.code, 0, r.text);
+  });
+
   it("the config schema refuses an unknown key, a bad limit and a bad merge value", async () => {
     for (const edit of [
       (c) => (c.surprise = 1),
