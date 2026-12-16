@@ -58,6 +58,9 @@ done
 [ -r "$body_file" ] || fail "--body-file is required and must be readable."
 [ -n "$merge_base" ] || fail "--merge-base is required: pass the MERGE-BASE: SHA from the draft. A draft without one was not read from the branch."
 
+# Checked apart from auth: a missing gh also fails `gh auth status`, and
+# `gh auth login` is then the wrong next step.
+command -v gh >/dev/null 2>&1 || fail "gh is not installed. Install the GitHub CLI, then run $RUNNER again."
 gh auth status >/dev/null 2>&1 || fail "gh is not authenticated. Run gh auth login, then $RUNNER again."
 
 branch="$(git branch --show-current)"
