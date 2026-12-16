@@ -53,6 +53,31 @@ describe("references", () => {
   });
 });
 
+describe("references, written other ways", () => {
+  const rules = only("references");
+
+  it("flags an ADR number with no space, and not the word ADR alone", () => {
+    assert.deepEqual(at(run(["x();", "// As ADR0010 says."], rules)), [["references", 2]]);
+    assert.deepEqual(run(["x();", "// Follow the ADR process."], rules), []);
+  });
+
+  it("allows only a header line that is nothing but `See ADR NNNN`", () => {
+    const header = (line) => run([line, "", "run();"], rules);
+    assert.deepEqual(header("// See ADR0010"), []);
+    assert.deepEqual(header("// See ADR 0010"), []);
+    assert.deepEqual(at(header("// Also see ADR 0010.")), [["references", 1]]);
+    assert.deepEqual(
+      header("// See ADR 0010 and #5.").map((flag) => flag.match),
+      ["ADR 0010", "#5"],
+    );
+  });
+
+  it("covers only the line a hit ends on", () => {
+    const [flag] = run(["x();", "// Kept for #5", "// on purpose."], rules);
+    assert.deepEqual(flag.lines, [2]);
+  });
+});
+
 describe("history", () => {
   const rules = only("history");
 
@@ -75,6 +100,15 @@ describe("history", () => {
       ["history", 6],
     ]);
     assert.deepEqual(flags[2].lines, [4, 5]);
+  });
+
+  it("reads a phrase with more than one space in it", () => {
+    const flags = run(["x();", "// We no  longer retry.", "// It  used  to retry."], rules);
+    assert.deepEqual(at(flags), [
+      ["history", 2],
+      ["history", 3],
+    ]);
+    assert.deepEqual(run(["x();", "// The key is  used to sign."], rules), []);
   });
 
   it("does not read a purpose as history", () => {
@@ -135,6 +169,26 @@ describe("divider", () => {
   it("leaves flags and arrows in prose alone", () => {
     assert.deepEqual(run(["// --base wins", "// a -> b", "// -- end of options"], rules), []);
   });
+
+  it("flags a run at its shortest, and leaves shorter runs and runs inside prose alone", () => {
+    assert.deepEqual(
+      run(["x();", "// ==="], rules).map((flag) => flag.line),
+      [2],
+    );
+    const prose = [
+      "x();",
+      "// a ---- b",
+      "// == b",
+      "// ~ 5 ms",
+      "// _ b",
+      "// *** b",
+      "// ### b",
+      "// ─ b",
+      "// ---x",
+    ];
+    assert.deepEqual(run(prose, rules), []);
+    assert.deepEqual(run(["x = 1", "# /// b"], rules, [], "a.py"), []);
+  });
 });
 
 describe("restates-name", () => {
@@ -162,6 +216,21 @@ describe("restates-name", () => {
       [],
     );
     assert.deepEqual(run(["x();", "// user name", "", "const userName = a;"], rules), []);
+  });
+
+  it("ignores a, an, the and of, and splits names at capitals", () => {
+    const flagged = (comment, code) => run(["x();", comment, code], rules).length;
+    assert.equal(flagged("// The size of a file", "const fileSize = 0;"), 1);
+    assert.equal(flagged("// Make an id", "const makeId = 0;"), 1);
+    assert.equal(flagged("// The HTTP server", "const HTTPServer = 0;"), 1);
+  });
+
+  it("keeps quiet on a comment of two lines, of only small words, or with a word of its own", () => {
+    const flagged = (comment, code) => run(["x();", ...comment, code], rules).length;
+    assert.equal(flagged(["// The user", "// name"], "const userName = a;"), 0);
+    assert.equal(flagged(["// The"], "const a = 1;"), 0);
+    assert.equal(flagged(["// The user id"], "const userName = a;"), 0);
+    assert.equal(flagged(["// Set its"], "const setIt = 1;"), 0);
   });
 });
 
@@ -195,6 +264,11 @@ describe("repo-written rules", () => {
       custom({ ...rule, pattern: "time being" }),
     );
     assert.deepEqual(flags[0].lines, [2, 3]);
+  });
+
+  it("flags nothing for a regular expression that matches an empty string", () => {
+    const rules = custom({ ...rule, pattern: "/x*/" });
+    assert.deepEqual(run(["y();", "// no letter after w here", "// x marks it"], rules).length, 1);
   });
 
   it("matches a regular expression written between slashes", () => {
@@ -235,6 +309,10 @@ describe("the ledger", () => {
     const entry = { path: "a.mjs", fingerprint: fingerprint("Kept  on purpose, see\n#5.") };
     assert.deepEqual(run(source, rules, [entry]), []);
     assert.equal(run(source, rules)[0].fingerprint, entry.fingerprint);
+  });
+
+  it("keeps the fingerprints ledgers already hold", () => {
+    assert.equal(fingerprint("Kept on purpose, see #5."), "6feb48945d135989");
   });
 
   it("does not silence another file or a changed comment", () => {
