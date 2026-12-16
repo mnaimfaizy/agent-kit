@@ -16,8 +16,8 @@ routes:
   pull_request: "with the create-pull-request skill (.agents/skills/create-pull-request/SKILL.md): node cli/bin/agent-kit.mjs pr open --draft --base main --title <title> --body-file <path> --merge-base <sha>; the body has the PR template's sections, with Closes #<n> under Issues and any Ruling under Decisions"
   merge: "gh pr merge <n> --merge"
 
-# The suites run in the test image (ADR 0060), as CI's Tests job runs them, so
-# a macOS host's bash 3.2 and sh fail none of them. It needs Docker.
+# The suites run in the test image, as CI's Tests job runs them, so a macOS
+# host's bash 3.2 and sh fail none of them. It needs Docker.
 #
 # pre-commit runs after npm ci, so its prettier hook uses the pinned prettier.
 regate:
