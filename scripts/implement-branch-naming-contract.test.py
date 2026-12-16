@@ -63,7 +63,6 @@ def test_guardrail_reads_inputs_only_through_env() -> None:
     assert guard["env"]["HARNESS"] == "${{ steps.settings.outputs.harness }}"
     assert guard["env"]["BRANCH_NAME_TEMPLATE"] == "${{ inputs.branch_name_template }}"
     assert guard["shell"] == "bash"
-    assert "${{" not in guard["run"]
 
 
 def bash() -> str:

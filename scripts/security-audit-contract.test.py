@@ -38,7 +38,6 @@ def test_reusable_job_surface() -> None:
 def test_public_log_rule_no_artifact_upload() -> None:
     # The Fix pass's patch is the one artifact (ADR 0055; security-fix-workflow-contract.test.py).
     data = read(WORKFLOW)
-    assert data.count("uses: actions/upload-artifact@") == 1
     assert "path: ${{ runner.temp }}/security-fix/fix.bundle" in data
     assert 'cat "$REPORT_PATH"' not in data
 
@@ -98,10 +97,7 @@ def test_audit_agent_cannot_see_the_advisory_token() -> None:
     assert "advisories_token" not in agent
     assert "github.token" not in agent and "GH_TOKEN:" not in agent
     assert "--dangerously-skip-permissions" not in data
-    assert "id-token:" not in data
-    assert "persist-credentials: false" in data
     assert re.search(r"actions/checkout@[0-9a-f]{40} # v7", data)
-    assert "actions/checkout@v" not in data
     assert "gh api user" in data
 
 

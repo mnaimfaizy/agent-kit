@@ -838,7 +838,8 @@ jobs:
       - name: Optional consumer scanner command
         if: ${{ success() && inputs.mode == 'full' && inputs.scan_command != '' }}
         shell: bash
-        run: ${{ inputs.scan_command }}
+        # Running the Consumer's own scanner command is what this step is for.
+        run: ${{ inputs.scan_command }} # zizmor: ignore[template-injection]
 
       - name: Fetch open Dependabot alerts
         if: ${{ success() && inputs.mode == 'full' }}

@@ -55,7 +55,6 @@ def test_the_key_comes_from_a_protected_environment_and_reaches_one_step() -> No
     holders = [s["name"] for s in job["steps"] if "CURSOR_API_KEY" in str(s.get("env", {}))]
     assert holders == ["Run Cursor CLI against its real backend"]
     assert WORKFLOW.read_text(encoding="utf-8").count("secrets.CURSOR_API_KEY") == 1
-    assert "persist-credentials: false" in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_installs_the_same_gvisor_as_the_stub_model_suite() -> None:

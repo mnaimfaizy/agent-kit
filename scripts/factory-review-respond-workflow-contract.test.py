@@ -131,7 +131,6 @@ def test_the_target_job_holds_reads_only_and_hands_over_the_plans_paths() -> Non
         # The bundle is the default branch's, never the pull request's.
         checkout = target["steps"][0]
         assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-        assert checkout["with"]["persist-credentials"] is False
         script = " ".join(s.get("run", "") for s in target["steps"])
         assert "sweep.mjs review-target" in script and "sweep.mjs build-plan" in script
         assert re.search(r"(?<![-\w])stage review", script) is None and "claude" not in script
@@ -231,7 +230,7 @@ def test_the_reusable_checks_the_paths_and_hands_the_round_over_without_pushing(
     fcheck = step(publish, check)
     assert fcheck["if"].endswith("inputs.factory")
     assert fcheck["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert "review-response-publish.mjs check" in fcheck["run"] and "${{" not in fcheck["run"]
+    assert "review-response-publish.mjs check" in fcheck["run"]
     # The shared reusable keeps its permissions, its job list and its environment.
     assert publish["permissions"] == {"contents": "write", "pull-requests": "write", "actions": "write"}
     assert "environment" not in publish and list(reusable_jobs()) == ["gate", "launch", "publish"]
@@ -266,7 +265,6 @@ def test_the_settle_job_writes_the_note_before_the_push_and_replies_after() -> N
         assert [n for n in names if n in order] == order, path.name
         # Trusted code only: the default branch, never the pull request's.
         assert settle["steps"][0]["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-        assert settle["steps"][0]["with"]["persist-credentials"] is False
         mint = step(settle, "Mint the GitHub App token")
         assert mint["with"] == {
             "client-id": "${{ vars.AGENT_KIT_APP_ID }}",
@@ -277,7 +275,7 @@ def test_the_settle_job_writes_the_note_before_the_push_and_replies_after() -> N
         push = step(settle, "Leave the head note and push the round's commits")
         assert push["env"]["GH_TOKEN"] == "${{ github.token }}"
         assert push["env"]["APP_TOKEN"] == "${{ steps.app-token.outputs.token }}"
-        assert "--factory true" in push["run"] and "${{" not in push["run"]
+        assert "--factory true" in push["run"]
         reply = step(settle, "Reply on findings and resolve the fixed ones")
         assert reply["env"]["GH_TOKEN"] == "${{ github.token }}" and "APP_TOKEN" not in reply["env"]
         assert reply["env"]["ROUND"] == "${{ steps.push.outputs.round }}"

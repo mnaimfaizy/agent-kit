@@ -74,7 +74,6 @@ def test_the_launcher_step_runs_the_stage_on_the_prepared_files() -> None:
     assert not [k for k in launch["env"] if k in ("GH_TOKEN", "GITHUB_TOKEN")]
     # Only a completed run's result leaves the job, and no transcript does.
     assert run.index('if [ "$code" != 0 ]; then exit "$code"; fi') < run.index('echo "result_')
-    assert "upload-artifact" not in WORKFLOW.read_text(encoding="utf-8")
 
 
 def test_no_tool_list_applies() -> None:
@@ -96,7 +95,6 @@ def test_the_publish_job_holds_no_agent_and_only_trusted_code() -> None:
     assert uses == ["actions/checkout"]
     checkout = publish["steps"][0]["with"]
     assert checkout["ref"] == "${{ needs.review.outputs.runtime_sha }}"
-    assert checkout["persist-credentials"] is False
     text = yaml.safe_dump(publish)
     assert "secrets." not in text and "stage review" not in text
     assert jobs["review"]["outputs"]["runtime_sha"] == "${{ steps.restore.outputs.runtime_sha }}"
@@ -110,8 +108,6 @@ def test_publish_runs_only_for_a_completed_review_with_the_job_token() -> None:
     # No --text: a binary file shows no lines, so no comment is put on it.
     assert 'git diff --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA"' in run
     assert "node .github/agent-runtime/review-threads.mjs publish" in run
-    # Agent text reaches the script as files alone, never the script's text.
-    assert "${{" not in run
     finish = step("Edit the status comment to the outcome", "publish")
     assert finish["if"] == "${{ always() && needs.review.outputs.status_comment != '' }}"
     assert finish["env"]["PUBLISHED"] == "${{ steps.publish.outcome }}"

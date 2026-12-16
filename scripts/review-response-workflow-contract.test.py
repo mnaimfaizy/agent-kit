@@ -147,15 +147,6 @@ def test_three_jobs_each_naming_their_permissions() -> None:
         assert job.get("if", "").find("inputs.kill_switch") != -1, f"{name}: honour the Kill switch"
 
 
-def test_no_id_token_anywhere_in_the_flow() -> None:
-    # With an OIDC grant, any build script of the pull request's could exchange
-    # it for a token that writes the repository.
-    data = workflow()
-    for block in [data["permissions"]] + [job["permissions"] for job in data["jobs"].values()]:
-        assert "id-token" not in block
-    assert "id-token" not in code(RESPONSE.read_text(encoding="utf-8"))
-
-
 def test_write_permissions_only_in_publish() -> None:
     publish, gate = jobs()["publish"], jobs()["gate"]
     assert publish["permissions"] == {"contents": "write", "pull-requests": "write", "actions": "write"}
@@ -231,20 +222,6 @@ def test_ci_is_started_only_for_the_pushed_commit() -> None:
     assert ci["env"]["CI_WORKFLOW"] == "${{ inputs.ci_workflow }}"
     assert 'release-ci --sha "$TIP" --workflow "$CI_WORKFLOW"' in ci["run"]
     assert "/approve" not in RESPONSE.read_text(encoding="utf-8")
-
-
-def test_no_expression_is_interpolated_into_a_run_block() -> None:
-    # Everything a Caller, a pull request author or the agent can influence
-    # reaches a script through the environment.
-    for job_name, s in run_steps(workflow()):
-        assert "${{" not in s["run"], f"{job_name}/{s.get('name')}: pass the value through env"
-
-
-def test_checkouts_never_persist_credentials() -> None:
-    for job_name, job in jobs().items():
-        for s in job["steps"]:
-            if s.get("uses", "").startswith("actions/checkout@"):
-                assert s["with"]["persist-credentials"] is False, job_name
 
 
 def test_review_and_response_share_one_group_per_pull_request() -> None:
@@ -353,8 +330,6 @@ def test_actions_write_is_held_by_the_handoff_job_only() -> None:
         "pull-requests": "write",
         "actions": "write",
     }
-    for name, job in review_jobs.items():
-        assert "id-token" not in job["permissions"], name
     # In the response workflow, actions: write stays with publish, which starts
     # only the held CI run.
     holders = [name for name, job in jobs().items() if job["permissions"].get("actions") == "write"]
@@ -384,7 +359,6 @@ def test_handoff_runs_only_trusted_code_and_dispatches_on_the_default_branch() -
     checkout = checkouts[0]
     # The default branch's tip, read live: never the pull request's code.
     assert checkout["with"]["ref"] == "${{ steps.trusted.outputs.trusted_sha }}"
-    assert checkout["with"]["persist-credentials"] is False
     trusted = code(step(handoff, "Read the default branch")["run"])
     assert 'gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch' in trusted
     assert 'gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha' in trusted
@@ -470,11 +444,6 @@ def test_the_cap_is_reported_once_per_pull_request() -> None:
     assert not marker.startswith(summary_marker())
 
 
-def test_no_expression_is_interpolated_into_a_review_run_block() -> None:
-    for job_name, s in run_steps(review_workflow()):
-        assert "${{" not in s["run"], f"{job_name}/{s.get('name')}: pass the value through env"
-
-
 def test_a_dispatch_is_accepted_only_from_the_bot_in_auto_mode() -> None:
     env = step(jobs()["gate"], "Gate")["env"]
     assert env["EVENT"] == "${{ github.event_name }}"
@@ -540,13 +509,10 @@ def test_a_response_round_never_starts_a_review() -> None:
 if __name__ == "__main__":
     test_the_caller_contract()
     test_three_jobs_each_naming_their_permissions()
-    test_no_id_token_anywhere_in_the_flow()
     test_write_permissions_only_in_publish()
     test_the_gate_refuses_before_it_proceeds()
     test_publish_runs_trusted_code_on_a_fresh_runner()
     test_ci_is_started_only_for_the_pushed_commit()
-    test_no_expression_is_interpolated_into_a_run_block()
-    test_checkouts_never_persist_credentials()
     test_review_and_response_share_one_group_per_pull_request()
     test_the_round_cap_is_two()
     test_the_review_caller_contract_gains_the_auto_mode_inputs()
@@ -557,7 +523,6 @@ if __name__ == "__main__":
     test_handoff_counts_the_findings_the_round_will_see()
     test_a_refused_dispatch_is_reported_without_failing_the_review()
     test_the_cap_is_reported_once_per_pull_request()
-    test_no_expression_is_interpolated_into_a_review_run_block()
     test_a_dispatch_is_accepted_only_from_the_bot_in_auto_mode()
     test_a_dispatch_off_the_default_branch_is_refused()
     test_a_dispatched_round_stops_at_the_cap()
@@ -591,8 +556,6 @@ def test_the_job_that_runs_the_responder_holds_no_write_credential() -> None:
     for write in ("git push", "gh pr ", "gh api -X", "release-ci", "review-response.mjs publish", PUBLISH_SCRIPT):
         assert write not in text, write
     assert "anthropics/claude-code-action" not in [s["uses"].split("@")[0] for s in launch["steps"] if "uses" in s]
-    for checkout in (s for s in launch["steps"] if s.get("uses", "").startswith("actions/checkout")):
-        assert checkout["with"]["persist-credentials"] is False
 
 
 def test_the_model_credential_reaches_one_step_and_no_github_token_does() -> None:

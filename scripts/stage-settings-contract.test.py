@@ -156,7 +156,6 @@ def test_check_is_the_first_step_and_reads_inputs_only_through_env() -> None:
             )
         assert check["env"] == expected, name
         assert check["shell"] == "bash", name
-        assert "${{" not in check["run"], name
         # The agent's job runs only after the check's job, or is the same job.
         if first_job != agent_job:
             assert first_job in str(jobs[agent_job].get("needs", "")), name

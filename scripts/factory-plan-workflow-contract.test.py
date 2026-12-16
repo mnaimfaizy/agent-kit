@@ -81,7 +81,6 @@ def test_the_callers_wrap_the_reusable_with_the_factory_input_and_the_claim() ->
         # The reusable's jobs request contents: read and issues: write; the Caller grants no more.
         assert job["permissions"] == {"contents": "read", "issues": "write"}
         assert doc["permissions"] == {"contents": "read"}
-        assert "id-token" not in path.read_text(encoding="utf-8")
         called = set(job["secrets"])
         offered = set(triggers(load(REUSABLE))["workflow_call"]["secrets"])
         assert called <= offered, called - offered
@@ -307,7 +306,6 @@ def test_a_factory_run_needs_the_kit_owned_step() -> None:
 
 def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> None:
     run = step(PUBLISH, "publish")["run"]
-    assert "${{" not in run
     env = step(PUBLISH, "publish")["env"]
     assert env["FACTORY"] == "${{ inputs.factory }}"
     assert env["FACTORY_CLAIM"] == "${{ inputs.factory_claim }}"
@@ -357,7 +355,6 @@ def test_a_stage_with_no_result_records_one_failed_attempt_only_for_the_factory(
     assert "needs.plan.outputs.stage_code == '0'" in record["if"]
     assert record["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert "--result" not in record["run"]
-    assert "${{" not in record["run"]
     names = [s.get("name") for s in load(REUSABLE)["jobs"]["publish"]["steps"]]
     assert names.index(PUBLISH) < names.index(RECORD) < names.index("Edit the status comment to the outcome")
     # Today's publish step keeps its own condition.

@@ -64,32 +64,14 @@ def _step(data: str, name: str) -> str:
     return rest if next_step < 0 else rest[:next_step]
 
 
-def test_checkouts_do_not_persist_credentials_and_use_current_checkout() -> None:
+def test_checkouts_use_current_checkout() -> None:
     for workflow in (PLAN_WORKFLOW, IMPLEMENT_WORKFLOW, REVIEW_WORKFLOW):
-        data = read(workflow)
-        assert re.search(r"actions/checkout@[0-9a-f]{40} # v7", data)
-        assert "actions/checkout@v" not in data
-        assert "persist-credentials: false" in data
+        assert re.search(r"actions/checkout@[0-9a-f]{40} # v7", read(workflow))
 
 
-def test_no_agent_job_can_mint_an_oidc_token_or_skips_permissions() -> None:
+def test_no_agent_job_skips_permissions() -> None:
     for workflow in (PLAN_WORKFLOW, IMPLEMENT_WORKFLOW, REVIEW_WORKFLOW):
-        data = read(workflow)
-        assert "id-token:" not in data, workflow.name
-        assert "--dangerously-skip-permissions" not in data, workflow.name
-
-
-def test_callers_grant_no_oidc_token() -> None:
-    # No reusable of this tag requests id-token (see the test above), so neither
-    # the example Callers nor this repository's own grant it (#846). A Caller
-    # pinned before v1.0.0-beta.20 still needs it; the docs and CHANGELOG say so.
-    for caller in (
-        CALLER_EXAMPLE,
-        ROOT / "examples" / "factory" / "factory-build.yml",
-        ROOT / ".github" / "workflows" / "dogfood-agent-pipeline.yml",
-        ROOT / ".github" / "workflows" / "factory-build.yml",
-    ):
-        assert "id-token" not in read(caller), caller.name
+        assert "--dangerously-skip-permissions" not in read(workflow), workflow.name
 
 
 def test_review_brief_precomputes_git_output_the_agent_cannot_run() -> None:
@@ -120,7 +102,6 @@ def test_agent_authored_code_never_runs_beside_write_or_oidc_credentials() -> No
     assert verify["needs"] == ["prepare", "publish"]
     checkout = verify["steps"][0]
     assert checkout["with"]["ref"] == "${{ needs.publish.outputs.sha }}"
-    assert checkout["with"]["persist-credentials"] is False
     assert [s.get("name") for s in verify["steps"][1:]] == [
         "Install gVisor (pinned, checksum-verified)",
         "Set up Node",
@@ -171,9 +152,8 @@ if __name__ == "__main__":
     test_implementer_limits_and_caller_owned_verify()
     test_review_is_three_axis_on_demand_without_autofix()
     test_docs_capture_contract_surface()
-    test_checkouts_do_not_persist_credentials_and_use_current_checkout()
-    test_no_agent_job_can_mint_an_oidc_token_or_skips_permissions()
-    test_callers_grant_no_oidc_token()
+    test_checkouts_use_current_checkout()
+    test_no_agent_job_skips_permissions()
     test_review_restores_runtime_without_fetching_a_raw_sha()
     print("agent-pipeline contract seam tests passed")
 

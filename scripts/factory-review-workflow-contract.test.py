@@ -116,7 +116,6 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs_in_them(
         for name in ("target", "start", "check"):
             checkout = doc["jobs"][name]["steps"][0]
             assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-            assert checkout["with"]["persist-credentials"] is False
 
 
 def test_the_factory_review_caller_defaults_to_claude_code() -> None:
@@ -144,7 +143,6 @@ def test_the_publish_job_passes_factory_only_for_the_factory() -> None:
     publish = step(PUBLISH, "publish")
     assert publish["env"]["FACTORY"] == "${{ inputs.factory }}"
     run = publish["run"]
-    assert "${{" not in run
     start = run.index("FACTORY_ARGS=()")
     fragment = run[start:]
     for factory, want in (("true", " --factory"), ("false", "")):

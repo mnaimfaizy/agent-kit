@@ -223,7 +223,7 @@ def test_publish_checks_the_diff_before_any_push_from_the_paths_handed_over_befo
     assert publish["needs"] == ["prepare", "launch"]
     check = step("publish", CHECK)
     assert check["if"] == "inputs.factory" and check["id"] == "factory-check"
-    assert "sweep.mjs build-check" in check["run"] and "${{" not in check["run"]
+    assert "sweep.mjs build-check" in check["run"]
     assert "--allowed-paths" in check["run"]
     outputs = publish["outputs"]
     assert outputs["factory_ending"] == "${{ steps.factory-check.outputs.ending }}"
@@ -259,7 +259,6 @@ def test_statuses_and_comments_stay_on_the_job_token() -> None:
     assert record["env"]["PUBLISH"] == "${{ needs.publish.result }}"
     assert record["env"]["ENDING"] == "${{ needs.publish.outputs.factory_ending }}"
     assert record["env"]["NOTE"] == "${{ needs.publish.outputs.factory_note }}"
-    assert "${{" not in record["run"]
     # It runs even when the status comment could not be posted.
     assert "inputs.factory" in report["if"] and "always()" in report["if"]
     assert step("report", "Edit the status comment to the outcome")["if"] == "needs.prepare.outputs.comment_id != ''"
@@ -395,7 +394,6 @@ def test_the_push_step_opens_the_pull_request_only_in_a_factory_run() -> None:
     assert "--branch factory/7/attempt-1" in factory[1]
     env = step("publish", PUSH)["env"]
     assert env["FACTORY"] == "${{ inputs.factory }}" and env["ISSUE"] == "${{ inputs.issue_number }}"
-    assert "${{" not in step("publish", PUSH)["run"]
 
 
 def run_settings(extra: dict[str, str], bundle: bool = True) -> subprocess.CompletedProcess:
@@ -486,7 +484,7 @@ def test_the_brief_names_the_allowed_paths_and_the_wider_paths_ending_only_for_t
 def test_the_plan_is_read_by_the_kit_owned_step_only_in_the_factory() -> None:
     read = step("launch", "Read the Factory's verified plan and its Allowed paths")
     assert read["if"] == "inputs.factory"
-    assert "sweep.mjs build-plan" in read["run"] and "${{" not in read["run"]
+    assert "sweep.mjs build-plan" in read["run"]
     assert step("launch", "Extract verified plan only from trusted marker + author")["if"] == "${{ !inputs.factory }}"
     # The agent's job still holds no write credential.
     launch = jobs()["launch"]

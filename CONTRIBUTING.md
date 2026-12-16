@@ -18,21 +18,22 @@ On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF 
 
 Everything CI runs, locally:
 
-| Check                    | Command                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| Every suite, as CI runs  | `npm run test:container` (needs Docker: the Tests job, in the test image)                           |
-| Python contract tests    | `uv run pytest`                                                                                     |
-| Node contract tests      | `npm test` (also runs every `tests/skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite) |
-| Node suites of one layer | `npm run test:unit` · `npm run test:static` · `npm run test:int`                                    |
-| Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                                  |
-| Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                           |
-| Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)                 |
-| Python lint / format     | `uv run ruff check .` · `uv run ruff format --check .`                                              |
-| Markdown / YAML / JSON   | `npx prettier --check .` (fix: `npm run format`)                                                    |
-| Shell                    | `shellcheck` on `git ls-files '*.sh'` (pre-commit bundles it)                                       |
-| Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                               |
-| Comments, changed lines  | `node skills/comment-audit/gate.mjs --base origin/main` (rules: `comment-audit.config.yml`)         |
-| All lint hooks at once   | `uv run pre-commit run --all-files`                                                                 |
+| Check                    | Command                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every suite, as CI runs  | `npm run test:container` (needs Docker: the Tests job, in the test image)                                                                    |
+| Python contract tests    | `uv run pytest`                                                                                                                              |
+| Node contract tests      | `npm test` (also runs every `tests/skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite)                                          |
+| Node suites of one layer | `npm run test:unit` · `npm run test:static` · `npm run test:int`                                                                             |
+| Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                                                                           |
+| Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                                                                    |
+| Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)                                                          |
+| Python lint / format     | `uv run ruff check .` · `uv run ruff format --check .`                                                                                       |
+| Markdown / YAML / JSON   | `npx prettier --check .` (fix: `npm run format`)                                                                                             |
+| Shell                    | `shellcheck` on `git ls-files '*.sh'` (pre-commit bundles it)                                                                                |
+| Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                                                                        |
+| Workflow security        | `uv run zizmor --offline --config .github/zizmor.yml .github/workflows examples/*-caller.yml examples/factory/*.yml` (pre-commit bundles it) |
+| Comments, changed lines  | `node skills/comment-audit/gate.mjs --base origin/main` (rules: `comment-audit.config.yml`)                                                  |
+| All lint hooks at once   | `uv run pre-commit run --all-files`                                                                                                          |
 
 A Node suite's file name gives its [Test layer](GLOSSARY.md#testing): `*.test.mjs` is unit, `*.static.test.mjs` static (reads tracked files, starts nothing) and `*.int.test.mjs` integration (writes outside the repository, temp folders included, or starts a process). A file takes the heaviest layer of any test in it.
 
@@ -101,6 +102,7 @@ The tests are contracts, not unit tests: they pin behavior a Consumer depends on
 - If a test fails, decide whether the contract changed. If it did, update the test **and** the CHANGELOG `[Unreleased]` section, and classify the bump per [docs/releases.md](docs/releases.md).
 - New test files follow the existing shape: `scripts/<area>-contract.test.py`, plain `assert`s, and an `if __name__ == "__main__":` block calling each test so the file also runs with plain `python`.
 - `readme-freshness-contract.test.py` keeps the root README in step with the repository: the status line's stage and the Quickstart tag (from `cli/package.json`), a link to every `docs/*.md` page, to `docs/adr/` and to `cli/README.md`, a "What ships" row for every Kit-owned path and the other shipped paths, a "The CLI" row for every command, and a real file behind every workflow badge and local image. It checks that a row exists, not what the row says, so re-read the row when you change what a path does.
+- `scripts/workflow-rules.static.test.mjs` holds the rules every workflow, Caller and Factory blueprint keeps, in one table ([ADR 0061](docs/adr/0061-rules-every-workflow-keeps-are-checked-once-from-one-table.md)). Don't copy those rules into a workflow's own suite. An exception is a table entry naming the rule, the file, the step and why. zizmor runs beside it; a finding is fixed, or allowed with its reason in `.github/zizmor.yml` or in a `# zizmor: ignore[...]` comment beside the step it allows.
 - `workflow-validity-contract.test.py` covers what GitHub rejects at load time but actionlint misses (reserved secret names, undeclared secrets, invalid permission scopes, Caller/reusable mismatches). Keep it passing; a failure there means Consumers get "Invalid workflow file".
 - Changed a reusable workflow's inputs, secrets, or permissions? Regenerate the reference:
 
@@ -147,7 +149,7 @@ The check also fails, naming the page, on an unknown fact name, a mistyped marke
 - [harness-images-refresh.yml](.github/workflows/harness-images-refresh.yml) moves the base digests monthly and opens the pull request through the Kit-owned runner. That needs the repository setting **Allow GitHub Actions to create and approve pull requests**; without it the run fails after pushing its branch.
 - The QEMU and BuildKit images in both Harness image workflows are pinned by digest and bumped by hand, in both files together.
 - The test image, [docker/test.Dockerfile](docker/test.Dockerfile): Dependabot moves its `node` and `ubuntu` base digests monthly; their majors change by hand, with `.nvmrc` and `.python-version`. Playwright's version comes from `package-lock.json`, so Dependabot's npm bump moves the image's browser too. Bump `UV_VERSION` and `UBUNTU_SNAPSHOT` (a timestamp of [snapshot.ubuntu.com](https://snapshot.ubuntu.com), which fixes every apt package) by hand. Any change to the Dockerfile builds a new image.
-- Keep `.pre-commit-config.yaml` hook versions in step with `uv.lock` (ruff) and CI.
+- Keep `.pre-commit-config.yaml` hook versions in step with `uv.lock` (ruff, zizmor) and CI.
 
 ## Dogfood flows
 

@@ -1,0 +1,32 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # A Consumer calls the kit's reusable workflows by release tag, which
+        # the caller contract requires; every action is pinned to a SHA.
+        "mnaimfaizy/agent-kit/*": ref-pin
+        "*": hash-pin
+  adhoc-packages:
+    # Each install is the kit's own CLI at an exact version, with install
+    # scripts off, outside the checkout. It has no dependencies to lock.
+    disable: true
+  self-repository:
+    # actionlint and the caller contract read `./.github/workflows/` paths.
+    disable: true
+  dangerous-triggers:
+    ignore:
+      # Resolving conflicts on a fork's pull request needs the base
+      # repository's token; the reusable's gate runs before any of its code.
+      - dogfood-resolve-conflicts.yml
+      - resolve-conflicts-caller.yml
+  excessive-permissions:
+    ignore:
+      # Top-level grants listed as exceptions to rule 3 of the workflow rules,
+      # to be moved to the jobs that need them.
+      # Each line is one grant, so a new finding in these files still shows.
+      - dogfood-agent-pipeline.yml:19
+      - dogfood-agent-pipeline.yml:20
+      - dogfood-agent-pipeline.yml:21
+      - plan-implement-review-caller.yml:35
+      - plan-implement-review-caller.yml:36
+      - plan-implement-review-caller.yml:37
