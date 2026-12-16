@@ -18,22 +18,22 @@ On Windows, work in Git Bash. `.gitattributes` forces LF working copies; a CRLF 
 
 Everything CI runs, locally:
 
-| Check                    | Command                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| Every suite, as CI runs  | `npm run test:container` (needs Docker: the Tests job, in the test image)                           |
-| Python contract tests    | `uv run pytest`                                                                                     |
-| Node contract tests      | `npm test` (also runs every `tests/skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite) |
-| Node suites of one layer | `npm run test:unit` · `npm run test:static` · `npm run test:int`                                    |
-| Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                                  |
-| Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                           |
-| Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)                 |
-| Python lint / format     | `uv run ruff check .` · `uv run ruff format --check .`                                              |
-| Markdown / YAML / JSON   | `npx prettier --check .` (fix: `npm run format`)                                                    |
-| Shell                    | `shellcheck` on `git ls-files '*.sh'` (pre-commit bundles it)                                       |
-| Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                               |
-| Workflow security        | `uv run zizmor --offline --config .github/zizmor.yml .github/workflows` (pre-commit bundles it)     |
-| Comments, changed lines  | `node skills/comment-audit/gate.mjs --base origin/main` (rules: `comment-audit.config.yml`)         |
-| All lint hooks at once   | `uv run pre-commit run --all-files`                                                                 |
+| Check                    | Command                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every suite, as CI runs  | `npm run test:container` (needs Docker: the Tests job, in the test image)                                                                    |
+| Python contract tests    | `uv run pytest`                                                                                                                              |
+| Node contract tests      | `npm test` (also runs every `tests/skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite)                                          |
+| Node suites of one layer | `npm run test:unit` · `npm run test:static` · `npm run test:int`                                                                             |
+| Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                                                                           |
+| Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                                                                    |
+| Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)                                                          |
+| Python lint / format     | `uv run ruff check .` · `uv run ruff format --check .`                                                                                       |
+| Markdown / YAML / JSON   | `npx prettier --check .` (fix: `npm run format`)                                                                                             |
+| Shell                    | `shellcheck` on `git ls-files '*.sh'` (pre-commit bundles it)                                                                                |
+| Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                                                                        |
+| Workflow security        | `uv run zizmor --offline --config .github/zizmor.yml .github/workflows examples/*-caller.yml examples/factory/*.yml` (pre-commit bundles it) |
+| Comments, changed lines  | `node skills/comment-audit/gate.mjs --base origin/main` (rules: `comment-audit.config.yml`)                                                  |
+| All lint hooks at once   | `uv run pre-commit run --all-files`                                                                                                          |
 
 A Node suite's file name gives its [Test layer](GLOSSARY.md#testing): `*.test.mjs` is unit, `*.static.test.mjs` static (reads tracked files, starts nothing) and `*.int.test.mjs` integration (writes outside the repository, temp folders included, or starts a process). A file takes the heaviest layer of any test in it.
 
