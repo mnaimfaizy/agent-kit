@@ -498,6 +498,17 @@ describe("the model proxy refuses a model priced above the run's", () => {
     assert.equal(allow("claude-fable-5-1"), false);
   });
 
+  it("finds a model by one of its Price list aliases, on either side", () => {
+    const byAlias = modelCeiling("claude-sonnet-4-5");
+    assert.ok(byAlias, "an alias run model is held to its price");
+    assert.equal(byAlias("claude-sonnet-4-5-20250929"), true);
+    assert.equal(byAlias("claude-sonnet-4-5"), true);
+    assert.equal(byAlias("claude-fable-5-1"), false);
+    const byKey = modelCeiling("claude-opus-4-5-20251101");
+    assert.equal(byKey("claude-opus-4-5"), true);
+    assert.equal(byKey("claude-sonnet-4-5"), true);
+  });
+
   it("holds no request to a run model the Price list does not price", () => {
     assert.equal(modelCeiling("claude-not-on-the-list"), null);
     assert.equal(modelCeiling("auto"), null);
