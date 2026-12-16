@@ -1208,6 +1208,7 @@ the brief is empty or over 40,000 characters (&quot;the brief is empty or too lo
               <a class="log-go" href="#story" data-go-beat="delegate-2"><span class="n">3.2</span> <span class="actor" title="Live link (Launcher)"><span aria-hidden="true">●</span><span class="sr-only">Live link (Launcher):</span></span> <span class="route">Chief of Staff → Live link</span> <code>001-delegate.json</code> <span class="cap">Link copies the file out once it is unchanged across two pumps.</span></a>
               <div class="detail">
                 <pre>tar of /agent-kit/outbox, checked on the host:
+  a size in every header within the read, or none of it is taken
   flat regular files with a plain name, within the caps
   ready when its digest is the same as at the last pump (or the run is over)</pre>
 
@@ -1791,6 +1792,7 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
           <ul>
             <li>One JSON file per entry, named <code>&lt;sequence&gt;-&lt;kind&gt;.json</code>. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:52</code></p></li>
             <li>Only flat regular files with a plain name pass; a link, a folder below the top or another name is refused. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:32</code>, <code>cli/src/stage/factory-live.mjs:117-120</code></p></li>
+            <li>A tar header whose size is not a whole number within the read refuses the whole read, so nothing of that pump comes out. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:110-112</code>, <code>cli/src/stage/factory-live.mjs:216</code></p></li>
             <li>A file reaches the engine once it has been the same for two pumps, or when the run ends. Bundles go before the entries, and each file arrives by rename, so the engine never reads half of one. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code></p></li>
             <li>Caps: 100 MiB a file (refused for good) and 256 MiB in all (refused for now). <p class="refs">Refs: <code>cli/src/stage/build.mjs:39-40</code>, <code>cli/src/stage/factory-live.mjs:123-132</code></p></li>
             <li>These refusals reach only the engine's log, not the Snapshot: the Chief of Staff is not told. <p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:163-167</code>, <code>cli/src/stage/factory-live.mjs:218-224</code></p></li>
@@ -2470,7 +2472,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
       "cli/src/stage/factory-live.mjs:226-240"
      ],
      "detail": {
-      "shape": "tar of /agent-kit/outbox, checked on the host:\n  flat regular files with a plain name, within the caps\n  ready when its digest is the same as at the last pump (or the run is over)"
+      "shape": "tar of /agent-kit/outbox, checked on the host:\n  a size in every header within the read, or none of it is taken\n  flat regular files with a plain name, within the caps\n  ready when its digest is the same as at the last pump (or the run is over)"
      }
     },
     {
@@ -4393,6 +4395,11 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "file": "cli/src/stage/build.mjs",
    "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
   },
+  "cli/src/stage/factory-live.mjs:110-112": {
+   "file": "cli/src/stage/factory-live.mjs",
+   "start": "if (!Number.isSafeInteger(size) || size \u003c 0 || o + size > archive.length) {",
+   "end": "}"
+  },
   "cli/src/stage/factory-live.mjs:117-120": {
    "file": "cli/src/stage/factory-live.mjs",
    "start": "if (type !== \"0\" || !PLAIN_NAME.test(name)) {",
@@ -4447,6 +4454,10 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "file": "cli/src/stage/factory-live.mjs",
    "start": "for (const r of refused) if (r.forever) tooBig.add(r.name);",
    "end": "}"
+  },
+  "cli/src/stage/factory-live.mjs:216": {
+   "file": "cli/src/stage/factory-live.mjs",
+   "start": "malformed: \"the read is not a well-formed tar archive, so none of it is taken\","
   },
   "cli/src/stage/factory-live.mjs:218-224": {
    "file": "cli/src/stage/factory-live.mjs",

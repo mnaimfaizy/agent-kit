@@ -363,7 +363,7 @@ export const DATA = {
           refs: [LV + ":226-240"],
           detail: {
             shape:
-              "tar of /agent-kit/outbox, checked on the host:\n  flat regular files with a plain name, within the caps\n  ready when its digest is the same as at the last pump (or the run is over)",
+              "tar of /agent-kit/outbox, checked on the host:\n  a size in every header within the read, or none of it is taken\n  flat regular files with a plain name, within the caps\n  ready when its digest is the same as at the last pump (or the run is over)",
           },
         },
         {

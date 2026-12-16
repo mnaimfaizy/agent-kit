@@ -616,6 +616,11 @@
       "file": "cli/src/stage/build.mjs",
       "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
     },
+    "cli/src/stage/factory-live.mjs:110-112": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "if (!Number.isSafeInteger(size) || size < 0 || o + size > archive.length) {",
+      "end": "}"
+    },
     "cli/src/stage/factory-live.mjs:117-120": {
       "file": "cli/src/stage/factory-live.mjs",
       "start": "if (type !== \"0\" || !PLAIN_NAME.test(name)) {",
@@ -670,6 +675,10 @@
       "file": "cli/src/stage/factory-live.mjs",
       "start": "for (const r of refused) if (r.forever) tooBig.add(r.name);",
       "end": "}"
+    },
+    "cli/src/stage/factory-live.mjs:216": {
+      "file": "cli/src/stage/factory-live.mjs",
+      "start": "malformed: \"the read is not a well-formed tar archive, so none of it is taken\","
     },
     "cli/src/stage/factory-live.mjs:218-224": {
       "file": "cli/src/stage/factory-live.mjs",

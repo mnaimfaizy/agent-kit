@@ -582,6 +582,7 @@ const reference = [
     `          <ul>
             <li>One JSON file per entry, named ${c("<sequence>-<kind>.json")}. ${refs([FB + ":52"])}</li>
             <li>Only flat regular files with a plain name pass; a link, a folder below the top or another name is refused. ${refs([LV + ":32", LV + ":117-120"])}</li>
+            <li>A tar header whose size is not a whole number within the read refuses the whole read, so nothing of that pump comes out. ${refs([LV + ":110-112", LV + ":216"])}</li>
             <li>A file reaches the engine once it has been the same for two pumps, or when the run ends. Bundles go before the entries, and each file arrives by rename, so the engine never reads half of one. ${refs([LV + ":226-240"])}</li>
             <li>Caps: 100 MiB a file (refused for good) and 256 MiB in all (refused for now). ${refs([SB + ":39-40", LV + ":123-132"])}</li>
             <li>These refusals reach only the engine's log, not the Snapshot: the Chief of Staff is not told. ${refs([LV + ":163-167", LV + ":218-224"])}</li>
