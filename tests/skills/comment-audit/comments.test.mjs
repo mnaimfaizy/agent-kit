@@ -15,7 +15,10 @@ describe("languageOf", () => {
     assert.equal(languageOf("a/b.cjs"), "js");
     assert.equal(languageOf("a/b.py"), "python");
     assert.equal(languageOf("a/b.sh"), "shell");
+    assert.equal(languageOf("a/b.bash"), "shell");
     assert.equal(languageOf("a/b.md"), null);
+    assert.equal(languageOf("Makefile"), null);
+    assert.equal(languageOf("a/b.js.map"), null);
   });
 });
 
@@ -171,5 +174,64 @@ describe("syntax that looks like something else", () => {
   it("reads an escaped quote inside shell ANSI-C quoting", () => {
     assert.deepEqual(texts("a.sh", ["q=$'it\\'s'", "# a"]), ["a"]);
     assert.deepEqual(texts("a.sh", ["q=$'it\\'s'", "echo ' # no'"]), []);
+  });
+});
+
+describe("JavaScript that the scanner must step over", () => {
+  it("skips a marker that sits after other text in a string", () => {
+    assert.deepEqual(texts("a.mjs", ['const a = "see // no";', "const b = 'a /* no */'; // yes"]), [
+      "yes",
+    ]);
+  });
+
+  it("skips an escaped quote inside a string", () => {
+    assert.deepEqual(texts("a.mjs", ['const a = "x\\" // no"; // yes']), ["yes"]);
+  });
+
+  it("skips a lone $ or { and an escaped backtick inside a template", () => {
+    assert.deepEqual(texts("a.mjs", ["const t = `cost $5 // no`; // a"]), ["a"]);
+    assert.deepEqual(texts("a.mjs", ["const t = `{ // no }`; // b"]), ["b"]);
+    assert.deepEqual(texts("a.mjs", ["const t = `x \\` // no`; // c"]), ["c"]);
+  });
+
+  it("reads a star outside a comment as code", () => {
+    assert.deepEqual(texts("a.mjs", ["const a = b * c; // d"]), ["d"]);
+  });
+
+  it("reads a condition after other code, and a call whose name starts with if", () => {
+    assert.deepEqual(texts("a.js", ["x(); if (ok) /'/.test(s); // a"]), ["a"]);
+    assert.deepEqual(texts("a.js", ["const y = ifs(a) / 2; // b"]), ["b"]);
+  });
+
+  it("reads a regular expression at the start of a file", () => {
+    assert.deepEqual(texts("a.js", ["/'/.test(s); // a"]), ["a"]);
+  });
+
+  it("ends an unclosed regular expression or block comment where the scanner can", () => {
+    assert.deepEqual(texts("a.js", ["const r = /abc", "// c"]), ["c"]);
+    assert.deepEqual(texts("a.js", ["x(); /* open"]), ["open"]);
+  });
+});
+
+describe("what counts as a declaration below a comment", () => {
+  const scope = (path, lines) => read(path, lines).map((comment) => comment.scope);
+
+  it("treats a JSDoc block at the top as a doc comment over any declaration form", () => {
+    for (const code of [
+      "const add = 1;",
+      "export default function f() {}",
+      "async function f() {}",
+      "export async function f() {}",
+    ])
+      assert.deepEqual(scope("a.mjs", ["/** Adds. */", code]), ["doc"], code);
+    assert.deepEqual(scope("a.mjs", ["/** About. */", "run(myclass);"]), ["header"]);
+  });
+
+  it("reads Python and shell definitions in each of their forms", () => {
+    assert.deepEqual(scope("a.py", ["x = 1", "# Runs.", "async def run():", "    pass"]), ["doc"]);
+    assert.deepEqual(scope("a.py", ["x = 1", "# Multiplies.", "print(a @ my_class)"]), ["inline"]);
+    assert.deepEqual(scope("a.sh", ["x=1", "# Runs.", "function run {", "}"]), ["doc"]);
+    assert.deepEqual(scope("a.sh", ["x=1", "# Runs.", "run () {", "}"]), ["doc"]);
+    assert.deepEqual(scope("a.sh", ["x=1", "# Prints.", "echo 'run()'"]), ["inline"]);
   });
 });
