@@ -355,7 +355,8 @@ RECIPE_FIELD_ROWS = {
     ),
     "registries": (
         "yes (`[]` for none)",
-        "Hosts the setup phase may reach, download hosts only (see step 4 of the run). The network is cut after setup.",
+        "Hosts the setup phase may reach; a host that also takes uploads can receive what setup sends"
+        " (see step 4 of the run). The network is cut after setup.",
     ),
     "start": (
         "with `ready`; optional when every entry point is a command",
