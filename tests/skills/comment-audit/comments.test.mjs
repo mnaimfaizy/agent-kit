@@ -398,3 +398,26 @@ describe("the header and the scope of what follows it", () => {
     assert.deepEqual(next(["x();", "// a", "y(); // b"]), ["y(); // b", ""]);
   });
 });
+
+describe("edges a second Stryker pass found", () => {
+  it("reads a keyword on a new line after a name as the start of a regular expression", () => {
+    assert.deepEqual(texts("a.js", ["x = b", "return /'/.test(s) // c"]), ["c"]);
+  });
+
+  it("reads a slash after a string as division", () => {
+    assert.deepEqual(texts("a.js", ['const n = "10" / 2; // c']), ["c"]);
+  });
+
+  it("skips an unbalanced brace inside a template", () => {
+    assert.deepEqual(texts("a.js", ["const t = `a { // no`; // c"]), ["c"]);
+  });
+
+  it("reads a block comment that opens with /*/", () => {
+    assert.deepEqual(texts("a.js", ["x(); /*/ a */ // c"]), ["/ a", "c"]);
+  });
+
+  it("reads a heredoc with a one-letter word, and << with no word after it", () => {
+    assert.deepEqual(texts("a.sh", ["cat <<E", "# no", "E", "# yes"]), ["yes"]);
+    assert.deepEqual(texts("a.sh", ["echo << # c"]), ["c"]);
+  });
+});
