@@ -8,7 +8,11 @@ import { createServer } from "node:http";
 import { describe, it } from "node:test";
 import { startProxy } from "../cli/src/model-proxy/core.mjs";
 import { modelCeiling } from "../cli/src/model-proxy/model-ceiling.mjs";
-import { anthropic, FORWARDED_HEADERS } from "../cli/src/model-proxy/profiles/anthropic.mjs";
+import {
+  anthropic,
+  FORWARDED_HEADERS,
+  requestRefusal,
+} from "../cli/src/model-proxy/profiles/anthropic.mjs";
 
 const REAL = "sk-ant-api03-fake-real-key-for-profile-tests";
 const SSE = "text/event-stream";
@@ -459,6 +463,30 @@ describe("the anthropic profile's usage reducer counts each token once", () => {
         }
       },
     ));
+});
+
+describe("a body nested too deeply is refused for that, on either credential", () => {
+  const nest = (n) => {
+    let value = {};
+    for (let i = 0; i < n; i++) value = { extra: value };
+    return value;
+  };
+  const inText = (n) => ({
+    messages: [{ role: "user", content: [{ type: "text", text: "m", ...nest(n) }] }],
+  });
+  const inSchema = (n) => ({ messages: [], tools: [{ name: "t", input_schema: nest(n) }] });
+
+  for (const kind of ["api-key", "subscription"]) {
+    it(`on ${kind}, content at the content walk's bound passes and past it keeps its reason`, () => {
+      assert.equal(requestRefusal(inText(61), { kind }), null);
+      assert.equal(requestRefusal(inText(62), { kind }), "content nested too deeply");
+    });
+
+    it(`on ${kind}, a tool schema past the same bound is refused as nested, not as a cache TTL`, () => {
+      assert.equal(requestRefusal(inSchema(62), { kind }), null);
+      assert.equal(requestRefusal(inSchema(63), { kind }), "a body nested too deeply");
+    });
+  }
 });
 
 describe("the model proxy refuses a model priced above the run's", () => {

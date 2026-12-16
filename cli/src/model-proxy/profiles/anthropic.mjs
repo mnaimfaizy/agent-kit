@@ -124,7 +124,8 @@ const SERVICE_TIERS = Object.freeze(["auto", "standard_only"]);
  * `"global"` and no `service_tier` but `auto` or `standard_only`; every `tools` entry a
  * client tool (no `type`, or `custom`, and an `input_schema` object), so no
  * server-side tool; and nothing in `messages` or `system` that names a URL
- * or a file for the API to fetch, or an upload or server-side call; and, on
+ * or a file for the API to fetch, or an upload or server-side call; nothing
+ * nested more than 65 levels below the body; and, on
  * an API key, no `cache_control` TTL but the default 5 minutes, anywhere in
  * the body. A subscription is billed in plan quota, not per token, and
  * Claude Code asks for the 1-hour TTL on it.
@@ -164,20 +165,28 @@ export function requestRefusal(body, { kind } = {}) {
     const why = contentRefusal(body[key], 0);
     if (why) return why;
   }
-  // After the content walk, which refuses content nested past MAX_DEPTH.
-  if (kind !== "subscription" && premiumCache(body, 0)) return "a premium cache TTL";
+  // `messages` and `system` sit one level below the body, so content the walk
+  // above accepts is within this bound, and keeps its own reason past it.
+  if (nestedPast(body, MAX_DEPTH + 1)) return "a body nested too deeply";
+  if (kind !== "subscription" && premiumCache(body)) return "a premium cache TTL";
   return null;
 }
 
-// A `cache_control` may sit at the top level, on a tool, or on any content block.
-function premiumCache(value, depth) {
+/** @param {unknown} value @param {number} left @returns {boolean} */
+function nestedPast(value, left) {
   if (value === null || typeof value !== "object") return false;
-  if (depth > MAX_DEPTH) return true;
+  if (left < 0) return true;
+  return Object.values(value).some((child) => nestedPast(child, left - 1));
+}
+
+// A `cache_control` may sit at the top level, on a tool, or on any content block.
+function premiumCache(value) {
+  if (value === null || typeof value !== "object") return false;
   if (!Array.isArray(value) && Object.hasOwn(value, "cache_control")) {
     const ttl = value.cache_control?.ttl;
     if (ttl !== undefined && !CACHE_TTLS.includes(ttl)) return true;
   }
-  return Object.values(value).some((child) => premiumCache(child, depth + 1));
+  return Object.values(value).some(premiumCache);
 }
 
 /** @param {unknown} value @param {number} depth @returns {string | null} */
