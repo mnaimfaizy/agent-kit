@@ -1,14 +1,11 @@
 // Pattern guide skeleton: docs/patterns/sub-agent-sync.md in Agent-kit.
 //
-// The sub-agent generator's core. Every decision lives here: how a canonical
-// agent file is read, what each harness's copy of it looks like, which copies
-// are missing, stale or extra, and which pinned model names a catalog no
-// longer lists. Nothing here reads or writes a file or the network; the shells
-// (sync-agents.mjs, audit-models.mjs) do that and hand this module strings, so
-// the contract suite (sync-agents-core.test.mjs) can drive every branch.
+// The sub-agent generator's core: how a canonical agent file is read, each harness's copy of
+// it, which copies are missing, stale or extra, and which pinned models are missing from a
+// catalog. It touches no file or network; the shells (sync-agents.mjs, audit-models.mjs) hand it
+// strings, so the contract suite (sync-agents-core.static.test.mjs) can drive every branch.
 //
-// Copy it into your repository, fill in each TODO(adopt), and delete the
-// Pattern guide line above.
+// Copy it into your repository, fill in each TODO(adopt), and delete the Pattern guide line above.
 
 // TODO(adopt): the one folder that holds the canonical agent bodies. A harness
 // that reads this folder itself is not a target below; it uses the file as is.

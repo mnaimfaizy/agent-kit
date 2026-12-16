@@ -1,16 +1,11 @@
 // Pattern guide skeleton: docs/patterns/instruction-layout.md in Agent-kit.
 //
-// The instruction-layout check's core. Every decision lives here: whether each
-// harness adapter imports the shared file and adds only its own notes, whether
-// the shared file's skill lines are choosers and name skills that exist,
-// whether each reference document has a trigger and a file behind it, and
-// whether each harness's skill folder is a link to the one tree. Nothing here
-// reads a file; the shell (check-instruction-layout.mjs) does that and hands
-// this module strings and facts, so the contract suite
-// (instruction-layout-core.test.mjs) can drive every branch.
+// The instruction-layout check's core: whether each harness adapter imports the shared file,
+// its skill lines and reference documents point at things that exist, and each skill folder
+// links to the one tree. It reads no file; the shell (check-instruction-layout.mjs) hands it
+// facts, so the contract suite (instruction-layout-core.static.test.mjs) can drive every branch.
 //
-// Copy it into your repository, fill in each TODO(adopt), and delete the
-// Pattern guide line above.
+// Copy it into your repository, fill in each TODO(adopt), and delete the Pattern guide line above.
 
 // TODO(adopt): the headings of the two sections the check reads in your
 // shared file.
