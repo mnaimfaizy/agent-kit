@@ -299,6 +299,24 @@ describe("rules that are off", () => {
     assert.deepEqual(run(noisy, rulesFrom({})), []);
     assert.deepEqual(run(noisy, only("references", { severity: "off" })), []);
   });
+
+  it("flags nothing for a repo-written rule switched off", () => {
+    const rule = { name: "no-todo", pattern: "TODO", severity: "off" };
+    assert.deepEqual(run(["x();", "// TODO later"], custom(rule)), []);
+  });
+});
+
+describe("the order of hits", () => {
+  it("is line order, whichever rule found them", () => {
+    const rules = rulesFrom({
+      rules: { references: { severity: "fail" }, history: { severity: "warn" } },
+    });
+    const flags = run(["x();", "// Previously this retried,", "// see #5."], rules);
+    assert.deepEqual(at(flags), [
+      ["history", 2],
+      ["references", 3],
+    ]);
+  });
 });
 
 describe("the ledger", () => {
@@ -338,6 +356,37 @@ describe("suggested rules", () => {
       { pattern: "HACK:", count: 3, example: { path: "a.mjs", line: 2 } },
     ]);
     assert.deepEqual(detect(files[0].path, files[0].text, rules, []), []);
+  });
+
+  it("reports only labels at the start that reach the minimum, most frequent first", () => {
+    const text = [
+      "x();",
+      "// NOTE: a",
+      "y();",
+      "// NOTE: b",
+      "z();",
+      "// Why: a",
+      "w();",
+      "// Why: b",
+      "v();",
+      "// Why: c",
+      "u();",
+      "// Rare: once",
+      "t();",
+      "// plain words, see NOTE: here",
+      "s();",
+      "// plain",
+      "r();",
+      "// plain",
+    ].join("\n");
+    const found = suggestRules([{ path: "a.mjs", text }], rulesFrom({}), [], { minimum: 2 });
+    assert.deepEqual(
+      found.map((entry) => [entry.pattern, entry.count]),
+      [
+        ["Why:", 3],
+        ["NOTE:", 2],
+      ],
+    );
   });
 
   it("drops a pattern a rule already covers", () => {
