@@ -1,7 +1,7 @@
 // Contract for `agent-kit deep-scan` (cli/): the harness it runs on (ADR
 // 0022), and a Deep scan on Codex CLI: its refusals, its credential, its
 // launch, and the model proxy's `openai` route. The adapter's launch plan is
-// held by cli-harness-codex.test.mjs. Fixtures and the fakes behind every run:
+// held by cli-harness-codex.int.test.mjs. Fixtures and the fakes behind every run:
 // scripts/cli-deep-scan-fixtures.mjs.
 
 import assert from "node:assert/strict";

@@ -190,13 +190,13 @@ Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only wit
 
 ## Where it lives
 
-| Part                                          | File                                                                                                              |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| One task's facts, from the tracker's evidence | `cli/src/factory/report/facts.mjs`                                                                                |
-| The six metrics, by tier and merge path       | `cli/src/factory/report/metrics.mjs`                                                                              |
-| The shadow-to-on bar                          | `cli/src/factory/report/gate-section.mjs`                                                                         |
-| The phases and the next bar                   | `cli/src/factory/report/rollout.mjs`                                                                              |
-| The report object                             | `cli/src/factory/report/build.mjs`                                                                                |
-| The `gh` reads                                | `cli/src/factory/report/reads.mjs`                                                                                |
-| Text, JSON and the command                    | `cli/src/factory/report/render.mjs`, `command.mjs`; routed in `cli/src/cli.mjs`                                   |
-| Tests                                         | `scripts/factory-report.test.mjs`, `scripts/factory-cli.test.mjs`, fixtures in `scripts/fixtures/factory/report/` |
+| Part                                          | File                                                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| One task's facts, from the tracker's evidence | `cli/src/factory/report/facts.mjs`                                                                                           |
+| The six metrics, by tier and merge path       | `cli/src/factory/report/metrics.mjs`                                                                                         |
+| The shadow-to-on bar                          | `cli/src/factory/report/gate-section.mjs`                                                                                    |
+| The phases and the next bar                   | `cli/src/factory/report/rollout.mjs`                                                                                         |
+| The report object                             | `cli/src/factory/report/build.mjs`                                                                                           |
+| The `gh` reads                                | `cli/src/factory/report/reads.mjs`                                                                                           |
+| Text, JSON and the command                    | `cli/src/factory/report/render.mjs`, `command.mjs`; routed in `cli/src/cli.mjs`                                              |
+| Tests                                         | `scripts/factory-report.static.test.mjs`, `scripts/factory-cli.int.test.mjs`, fixtures in `scripts/fixtures/factory/report/` |

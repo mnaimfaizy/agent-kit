@@ -3,7 +3,7 @@
 // creator. This file is the plain part the review, QA and security checks share:
 // what a valid check is, how it is written, and how the sweep reads one. It
 // decides nothing about a Stage's result: each Stage's own function does that
-// (checks/review.mjs). Contract suite: scripts/factory-check-review.test.mjs.
+// (checks/review.mjs). Contract suite: scripts/factory-check-review.static.test.mjs.
 
 export const STAGE_CHECK_CONTEXTS = Object.freeze({
   review: "factory/review",

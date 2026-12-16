@@ -1,7 +1,7 @@
 // The dashboard demo's entry point (`npm run demo:dashboards`): it builds both demos into one
 // folder, and the index links every scenario page each builder wrote, with what it shows.
-// Each half's own coverage is checked in dashboard-demo-factory.test.mjs and
-// dashboard-demo-orchestrate.test.mjs.
+// Each half's own coverage is checked in dashboard-demo-factory.int.test.mjs and
+// dashboard-demo-orchestrate.int.test.mjs.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

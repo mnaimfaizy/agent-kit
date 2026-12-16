@@ -1020,7 +1020,7 @@ td {
         </figcaption>
       </figure>
       <!-- fallback:end -->
-      <p class="reading-test"><strong>Reading test.</strong> If your change edits the plan format, raise <code>format</code> in both copies of <code>adapter.mjs</code> and <code>ANATOMY.md</code> in the same change. If it edits the header, a test must parse the output with both <code>report.mjs</code> and <code>checks/qa.mjs</code>. <span class="refs">(<code>scripts/qa-shared-files-contract.test.mjs:16</code>, <code>scripts/factory-qa-declare.test.mjs:98</code>)</span></p>
+      <p class="reading-test"><strong>Reading test.</strong> If your change edits the plan format, raise <code>format</code> in both copies of <code>adapter.mjs</code> and <code>ANATOMY.md</code> in the same change. If it edits the header, a test must parse the output with both <code>report.mjs</code> and <code>checks/qa.mjs</code>. <span class="refs">(<code>scripts/qa-shared-files-contract.static.test.mjs:16</code>, <code>scripts/factory-qa-declare.static.test.mjs:98</code>)</span></p>
       <p class="muted example-note">The story is one example change: subject #118, pull request #130, head <code>c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b</code>, merge-base <code>4f1c0e2b7a9d3c5e8f6a1b2c3d4e5f6071829304</code>. Its S2 is ANATOMY.md's S3 <span class="refs">(<code>skills/qa-plan/ANATOMY.md:174-193</code>)</span>. Ids, numbers and shas are examples; the rules are the source's. The full header the zones cut short is <code>QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0</code>.</p>
     </section>
 
@@ -1144,7 +1144,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
               <div class="detail">
                 <pre>const SHARED = [&quot;ANATOMY.md&quot;, &quot;adapter.mjs&quot;];</pre>
                 <p>The two skills share no code at run time. The plan file is their only interface; the contract test fails when either pair differs.</p>
-                <p class="refs">Refs: <code>scripts/qa-shared-files-contract.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code></p>
+                <p class="refs">Refs: <code>scripts/qa-shared-files-contract.static.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code></p>
               </div>
             </li>
           </ol>
@@ -1562,7 +1562,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li>The formats read are <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>; the composer writes <code>format=4</code>, the last of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1602</code>, <code>skills/qa-plan/adapter.mjs:1604</code>)</span></li>
             <li>A copy refuses any other <code>format</code>, and a field in a plan older than the field. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:31</code>)</span></li>
             <li>The plan has nine <code>##</code> sections, in a fixed order, and no other. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:9-21</code>)</span></li>
-            <li><code>ANATOMY.md</code>, <code>adapter.mjs</code> are owned by <code>qa-plan</code>; <code>manual-qa</code> carries byte-identical copies, and a contract test fails when either pair differs. <span class="refs">(<code>scripts/qa-shared-files-contract.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code>)</span></li>
+            <li><code>ANATOMY.md</code>, <code>adapter.mjs</code> are owned by <code>qa-plan</code>; <code>manual-qa</code> carries byte-identical copies, and a contract test fails when either pair differs. <span class="refs">(<code>scripts/qa-shared-files-contract.static.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code>)</span></li>
             <li>A change to the plan format or the config reader is made in <code>qa-plan</code> and copied into <code>manual-qa</code> in the same change. <span class="refs">(<code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:19</code>)</span></li>
             <li>One config file, the first of <code>qa.config.yml</code>, <code>qa.config.yaml</code>, <code>qa.config.json</code> present, has the top keys <code>working_dir</code>, <code>plan</code>, <code>hazards</code>, <code>run</code>, <code>report</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:13-20</code>)</span></li>
             <li>A mistake in <code>run:</code> never stops <code>qa-plan</code>, and one in <code>plan:</code> never stops <code>manual-qa</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:552-553</code>)</span></li>
@@ -1576,7 +1576,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li><code>report.mjs</code> skips a <code>**Stale:**</code> line before the header; <code>checks/qa.mjs</code> does not, by design, so a report marked stale reads as <code>error</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:101</code>, <code>cli/src/factory/checks/qa.mjs:13-16</code>)</span></li>
             <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1121-1123</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
             <li>The Factory's <code>factory/qa</code> check reads only the newest report comment its engine's identity wrote. <span class="refs">(<code>cli/src/factory/qa/command.mjs:152-161</code>)</span></li>
-            <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.test.mjs:98</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
+            <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.static.test.mjs:98</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
             <li>A malformed header, or counts that disagree with the list, means no report. <span class="refs">(<code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:21</code>)</span></li>
           </ul>
         </div>
@@ -1780,7 +1780,7 @@ If this fails, first rule out   (each only where the scenario needs it)
             <dd><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:12</code>, <code>skills/manual-qa/SKILL.md:126</code></p></dd>
             <dd><strong>The plan manual-qa read</strong> <span class="muted">(plan read ▣ contract)</span><pre class="shape">&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;
 the same marker the composer wrote: the file is the whole interface</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:63-75</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code></p></dd>
-            <dd><strong>The plan check, in manual-qa</strong> <span class="muted">(plan check)</span><pre class="shape">node &quot;&lt;skill&gt;/adapter.mjs&quot; plan &quot;&lt;plan file&gt;&quot;   (the byte-identical copy)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:63-75</code>, <code>scripts/qa-shared-files-contract.test.mjs:16</code></p></dd>
+            <dd><strong>The plan check, in manual-qa</strong> <span class="muted">(plan check)</span><pre class="shape">node &quot;&lt;skill&gt;/adapter.mjs&quot; plan &quot;&lt;plan file&gt;&quot;   (the byte-identical copy)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:63-75</code>, <code>scripts/qa-shared-files-contract.static.test.mjs:16</code></p></dd>
             <dd><strong>S1</strong> <span class="muted">(S1)</span><pre class="shape">### S1: The refresh cookie is HttpOnly
 - **Why only a human can prove it:** …
 - **Signs in as:** `user`
@@ -2454,7 +2454,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "ANATOMY.md and adapter.mjs are byte-identical in both skills; CI checks.",
      "delta": [],
      "refs": [
-      "scripts/qa-shared-files-contract.test.mjs:16",
+      "scripts/qa-shared-files-contract.static.test.mjs:16",
       "docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7"
      ],
      "detail": {
@@ -3336,7 +3336,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "shape": "node \"\u003cskill>/adapter.mjs\" plan \"\u003cplan file>\"   (the byte-identical copy)",
    "refs": [
     "skills/manual-qa/SKILL.md:63-75",
-    "scripts/qa-shared-files-contract.test.mjs:16"
+    "scripts/qa-shared-files-contract.static.test.mjs:16"
    ]
   },
   "runner:s1": {
@@ -3608,7 +3608,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
 </script>
 <script type="application/json" id="citation-anchors">
 {
- "note": "The text each cited line must have. Checked by scripts/explainer-qa-end-to-end.test.mjs; see README.md.",
+ "note": "The text each cited line must have. Checked by scripts/explainer-qa-end-to-end.static.test.mjs; see README.md.",
  "anchors": {
   ".github/factory/config.json:45": {
    "file": ".github/factory/config.json",
@@ -3896,12 +3896,12 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "examples/factory/factory-config.json",
    "start": "\"qa\": { \"app_paths\": [\"**\"] },"
   },
-  "scripts/factory-qa-declare.test.mjs:98": {
-   "file": "scripts/factory-qa-declare.test.mjs",
+  "scripts/factory-qa-declare.static.test.mjs:98": {
+   "file": "scripts/factory-qa-declare.static.test.mjs",
    "start": "test(\"the one renderer writes a header both readers parse, for both verdicts\", () => {"
   },
-  "scripts/qa-shared-files-contract.test.mjs:16": {
-   "file": "scripts/qa-shared-files-contract.test.mjs",
+  "scripts/qa-shared-files-contract.static.test.mjs:16": {
+   "file": "scripts/qa-shared-files-contract.static.test.mjs",
    "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];"
   },
   "skills/manual-qa/adapter.mjs:1066": {

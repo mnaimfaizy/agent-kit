@@ -23,7 +23,7 @@ node docs/explainers/snapshot-outbox/anchors.mjs         # list every citation t
 The gate every Explainer Page passes, `node scripts/check-explainer.mjs docs/explainers/snapshot-outbox.html`, runs
 the checks below too ([`docs/agents/explainer.md`](../../agents/explainer.md)).
 
-`scripts/explainer-snapshot-outbox.test.mjs` runs in `npm test` and fails when:
+`scripts/explainer-snapshot-outbox.static.test.mjs` runs in `npm test` and fails when:
 
 1. **The page is not the build of this folder.** Run `build.mjs` and commit the page.
 2. **A cited line no longer has its anchored text.** Most often code above it moved. Run

@@ -358,7 +358,7 @@ const VERSION_PATTERN = `(?: v=${MARKER_VERSION})?`;
 // ---- cli/src/factory/decision/request.mjs
 // The Factory's Decision Request: the one comment a task asks a person in, and
 // its parser. The renderer is pure, so a fixture holds its exact text
-// (scripts/factory-decision-request.test.mjs over
+// (scripts/factory-decision-request.static.test.mjs over
 // scripts/fixtures/factory/decision/).
 
 /** What a request asks: the planner's own questions, plan approval, drafted acceptance criteria, whether to go on after `max_attempts` failed Attempts, or after a security change only a person may apply, how to resolve a merge conflict, or whether to go on after `max_resolutions` resolutions, or what to do about a failed review no Response round can answer. */
@@ -1382,7 +1382,7 @@ const ciFailedMarker = (head) => `<!-- factory:ci-failed${VERSION_TOKEN} head=${
 // creator. This file is the plain part the review, QA and security checks share:
 // what a valid check is, how it is written, and how the sweep reads one. It
 // decides nothing about a Stage's result: each Stage's own function does that
-// (checks/review.mjs). Contract suite: scripts/factory-check-review.test.mjs.
+// (checks/review.mjs). Contract suite: scripts/factory-check-review.static.test.mjs.
 
 const STAGE_CHECK_CONTEXTS = Object.freeze({
   review: "factory/review",
@@ -3320,7 +3320,7 @@ function runStageRelease({ gh, env, args, readFile, out, err, tracker }) {
 // What the next build Attempt is told about the earlier ones (spec #500,
 // Attempts and retries): the notes the engine itself left when a build, a
 // review, a check or CI (#707) failed, in the order they were written. Pure: no IO.
-// Contract suite: scripts/factory-build-command.test.mjs.
+// Contract suite: scripts/factory-build-command.int.test.mjs.
 //
 // Only the engine's own comments count (anyone can type a marker), only those
 // after the latest Decision Request (an answer starts the task over), and every
@@ -3377,7 +3377,7 @@ function earlierFindings(comments, isEngine) {
 // issue's labels, and the rules that raised it are named in `risk_raised_by`, so
 // a planner cannot talk a risky change down. A missing or unreadable file makes
 // every plan `high`. Pure: the trusted step reads the file and hands its text in.
-// Contract suite: scripts/factory-risk-rules.test.mjs.
+// Contract suite: scripts/factory-risk-rules.static.test.mjs.
 
 const TIER_ORDER = Object.freeze(["low", "medium", "high"]);
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -3887,7 +3887,7 @@ function rulingFindings(body, { repo }) {
 // ---- cli/src/pull-request/body.mjs
 // The one pull request body shape (ADR 0050): the sections in order, and the
 // `**Reversible:**` line that ends the body. Pure text: no IO. Contract suite:
-// scripts/cli-pull-request-body.test.mjs.
+// scripts/cli-pull-request-body.static.test.mjs.
 
 /** The sections, in the only order a body may use. `optional` ones may be left out. */
 const PR_SECTIONS = Object.freeze([
@@ -4418,7 +4418,7 @@ function parsePullRequestConfig(text) {
 // label against the repository's allowlist and the caller's merge base against
 // the one git computes. It requests only the reviewers it is given and never
 // runs `git push --force`. `gh(args, input)` and `git(args)` are the process
-// boundary. Contract suite: scripts/cli-pull-request-runner.test.mjs.
+// boundary. Contract suite: scripts/cli-pull-request-runner.int.test.mjs.
 
 const PR_FULL_SHA = /^[0-9a-f]{40}$/;
 /** `owner/name` of a github.com remote; any other remote (a path, a mirror) names nothing here. */
@@ -6189,7 +6189,7 @@ const SKILL_FILES = Object.freeze(["SKILL.md", "RESULT.md", "resolve.mjs", "resu
 // (`node .github/agent-factory/sweep.mjs <command>`), run by
 // factory-resolve-reusable.yml. The agent holds no credential and its output is
 // data: a git bundle and a result, checked here as git objects before any token
-// exists. Contract suite: scripts/factory-resolve-command.test.mjs.
+// exists. Contract suite: scripts/factory-resolve-command.int.test.mjs.
 
 /**
  * What a harness loads from a checkout, at any depth, and the Kit's and the repository's
@@ -8048,7 +8048,7 @@ function decisionForPlan({ header, planNumber, planApproval, criteria, specPlan 
 // `ready-to-merge` task's exact head to one decision. It does no IO. A fact the
 // shell could not read arrives as `null` or `undefined`, and an unreadable fact
 // holds: the gate fails closed. Contract suite:
-// scripts/factory-gate-core.test.mjs over scripts/fixtures/factory/gate/.
+// scripts/factory-gate-core.static.test.mjs over scripts/fixtures/factory/gate/.
 //
 // See ADR 0035.
 
@@ -11013,7 +11013,7 @@ function reconcileIssue({ issue, claims, evidence, isEngine, writers, specEntere
 // environment and no randomness of its own: the nonce of a new Claim comes from
 // `ctx.nonce`, which the shell supplies (and a test fixes). It judges nothing
 // about a Stage's work. The contract suite is
-// scripts/factory-sweep-core.test.mjs over scripts/fixtures/factory/sweep/.
+// scripts/factory-sweep-core.static.test.mjs over scripts/fixtures/factory/sweep/.
 //
 // See ADR 0034.
 

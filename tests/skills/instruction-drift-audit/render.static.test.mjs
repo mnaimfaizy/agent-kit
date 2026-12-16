@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fixtureReader, fixtureReport } from "./report.test.mjs";
+import { fixtureReader, fixtureReport } from "./report.static.test.mjs";
 import { normalizeUpstreamReport } from "../../../skills/instruction-drift-audit/report.mjs";
 import {
   BRIEF_SECTIONS,

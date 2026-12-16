@@ -4,7 +4,7 @@
 //   node docs/explainers/deep-scan/build.mjs           write the page
 //   node docs/explainers/deep-scan/build.mjs --check   exit 1 if the page is not the build's
 //
-// scripts/explainer-deep-scan.test.mjs checks the page against the tree (README.md).
+// scripts/explainer-deep-scan.static.test.mjs checks the page against the tree (README.md).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

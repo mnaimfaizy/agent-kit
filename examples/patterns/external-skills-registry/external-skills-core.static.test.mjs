@@ -4,7 +4,7 @@
 // keep one test per rule in docs/patterns/external-skills-registry.md, and add
 // one every time the registry drifts in a way the check did not catch.
 //
-// Run with: node --test <path>/external-skills-core.test.mjs
+// Run with: node --test <path>/external-skills-core.static.test.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";

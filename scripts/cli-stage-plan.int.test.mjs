@@ -2,8 +2,8 @@
 // Launcher (ADRs 0024, 0025 and 0026). It runs the harness in the same sandbox
 // as the audit, and completes only on a clean exit and a Stage result with a
 // plan or questions. The refusals and limits it shares with the audit are held by
-// cli-stage-audit.test.mjs; posting the result, with its caps, by
-// plan-publish.test.mjs.
+// cli-stage-audit.int.test.mjs; posting the result, with its caps, by
+// plan-publish.int.test.mjs.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

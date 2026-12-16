@@ -1,6 +1,6 @@
 # Orchestrate dashboard demo fixtures
 
-Run folders, as a Chief of Staff leaves them in `run_dir`, for the Orchestrate half of the dashboard demo. `scripts/dashboard-demo/orchestrate.mjs` copies them into a temp folder, runs `records.mjs derive` on each closed run (with the operator below as `ORCHESTRATE_OPERATOR`), `records.mjs board` on each run folder and `records.mjs dashboard` over the result, offline, with no sink and a fixed clock. `scripts/dashboard-demo-orchestrate.test.mjs` fails when a value the code knows (a run outcome, a Delegation kind, an Executor, a start route, a cause, a step kind, a board state, a Ledger verdict, a date range…) appears in no fixture.
+Run folders, as a Chief of Staff leaves them in `run_dir`, for the Orchestrate half of the dashboard demo. `scripts/dashboard-demo/orchestrate.mjs` copies them into a temp folder, runs `records.mjs derive` on each closed run (with the operator below as `ORCHESTRATE_OPERATOR`), `records.mjs board` on each run folder and `records.mjs dashboard` over the result, offline, with no sink and a fixed clock. `scripts/dashboard-demo-orchestrate.int.test.mjs` fails when a value the code knows (a run outcome, a Delegation kind, an Executor, a start route, a cause, a step kind, a board state, a Ledger verdict, a date range…) appears in no fixture.
 
 Every name here is made up: logins `demo-alice`, `demo-bob`, `demo-carol`; repositories under `demo-org` and `demo-group`.
 

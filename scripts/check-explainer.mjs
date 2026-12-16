@@ -1,17 +1,5 @@
-// The gate for Explainer Pages (docs/agents/explainer.md, Gate command). It checks what every page
-// in docs/explainers/ must hold, whoever built it:
-//
-//   it is registered: listed in .prettierignore, so no formatter rewrites its hand-tuned markup
-//   it is a page: <html lang>, <meta charset>, a viewport, a <title>
-//   it is self-contained: no <link>, @import, fetch, remote src or url(); only data: URIs. The
-//   citation-anchors block is left out of the remote-URL search: it quotes cited source lines
-//   word for word, the page never loads it, and a cited line may hold a link
-//   every JSON block on it parses
-//   a grounded page (one that cites a `file:line`) carries a `<slug>-manifest` block, a
-//   `citation-anchors` block whose every anchor still holds, and a checker for the manifest,
-//   scripts/explainer-<slug>.test.mjs, which `npm test` runs
-//
-// A page that cites nothing is ungrounded: it needs no manifest and no anchors.
+// The gate for Explainer Pages. Its rules, and the checker a grounded page needs
+// (scripts/explainer-<slug>.static.test.mjs), are in docs/agents/explainer.md, Gate command.
 //
 //   node scripts/check-explainer.mjs                       every page, and each page's checker
 //   node scripts/check-explainer.mjs <path> [<path> ...]   those pages, and their checkers
@@ -37,7 +25,7 @@ export function allPages(root = REPO_ROOT) {
 }
 
 /** The repository-relative path of a page's manifest checker. */
-export const checkerOf = (slug) => `scripts/explainer-${slug}.test.mjs`;
+export const checkerOf = (slug) => `scripts/explainer-${slug}.static.test.mjs`;
 
 /** Every JSON block on the page, by id. */
 function jsonBlocks(html) {

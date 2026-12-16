@@ -4,7 +4,7 @@
 // keep one test per rule in docs/patterns/sub-agent-sync.md, and add one every
 // time the generator does something you did not expect.
 //
-// Run with: node --test <path>/sync-agents-core.test.mjs
+// Run with: node --test <path>/sync-agents-core.static.test.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";

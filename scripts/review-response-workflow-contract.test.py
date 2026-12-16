@@ -18,7 +18,7 @@ accepts a dispatched run only from `github-actions[bot]`, on the default
 branch, in `auto` mode, and for at most two rounds per pull request. A response
 round never starts a review.
 
-The script itself is covered by review-response-contract.test.mjs.
+The script itself is covered by review-response-contract.int.test.mjs.
 """
 
 import os

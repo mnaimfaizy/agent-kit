@@ -4,7 +4,7 @@
 //   node docs/explainers/snapshot-outbox/build.mjs           write the page
 //   node docs/explainers/snapshot-outbox/build.mjs --check   exit 1 if the page is not the build's
 //
-// scripts/explainer-snapshot-outbox.test.mjs checks the page against the tree (README.md).
+// scripts/explainer-snapshot-outbox.static.test.mjs checks the page against the tree (README.md).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

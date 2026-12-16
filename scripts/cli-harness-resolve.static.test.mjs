@@ -1,7 +1,7 @@
 // Contract for harness resolution (cli/src/harness/resolve.mjs, ADRs 0022 and
 // 0023): which harness a Stage runs on, from `--harness`, the Stage setting
 // and the repository-wide default, and which names are refused. A Deep scan
-// resolving it is held by cli-deep-scan-harness.test.mjs.
+// resolving it is held by cli-deep-scan-harness.int.test.mjs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

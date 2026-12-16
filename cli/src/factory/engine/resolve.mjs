@@ -2,7 +2,7 @@
 // sweep claimed in `factory:resolving`. The trusted steps are the Workflow
 // engine's own (../build/resolve.mjs), run in this process, then the Claim's
 // release comment. The sandbox holds no GitHub credential: every write here is
-// the engine's. Contract suite: scripts/factory-engine-resolve.test.mjs.
+// the engine's. Contract suite: scripts/factory-engine-resolve.int.test.mjs.
 
 import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";

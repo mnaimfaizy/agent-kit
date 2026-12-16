@@ -2584,7 +2584,7 @@ describe("doctor's rename map and the Deprecation register", () => {
       release: "1.0.0-beta.8",
       allowed_paths: [
         "cli/src/checks/secrets-and-variables.mjs",
-        "scripts/cli-doctor-contract.test.mjs",
+        "scripts/cli-doctor-contract.int.test.mjs",
       ],
     });
   });

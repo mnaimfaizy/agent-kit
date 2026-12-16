@@ -1,5 +1,5 @@
 // Every write `agent-kit factory setup` makes to GitHub, and no other file
-// does (the shell-free guard in scripts/cli-doctor-contract.test.mjs exempts
+// does (the shell-free guard in scripts/cli-doctor-contract.int.test.mjs exempts
 // this file alone, dr17). Each takes `gh`, an async function that runs `gh`
 // with an argument array and no shell and resolves `{ status, stdout, stderr }`,
 // and returns `{ ok, reason? }`; the caller decides what a refusal means. A
