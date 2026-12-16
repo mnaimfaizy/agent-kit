@@ -21,8 +21,9 @@ const event = (data) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`
 async function withProxy({ type = JSON_TYPE, text = "{}", ...opts }, body) {
   const seen = [];
   const api = createServer((req, res) => {
-    seen.push({ method: req.method, url: req.url, headers: req.headers });
-    req.resume();
+    const call = { method: req.method, url: req.url, headers: req.headers, body: "" };
+    seen.push(call);
+    req.on("data", (c) => (call.body += c));
     req.on("end", () => res.writeHead(200, { "content-type": type }).end(text));
   });
   await new Promise((r) => api.listen(0, "127.0.0.1", r));
@@ -33,11 +34,11 @@ async function withProxy({ type = JSON_TYPE, text = "{}", ...opts }, body) {
     upstream: `http://127.0.0.1:${api.address().port}`,
     ...opts,
   });
-  const send = ({ method = "POST", path = "/v1/messages", request = TURN, headers } = {}) =>
+  const send = ({ method = "POST", path = "/v1/messages", request = TURN, headers, raw } = {}) =>
     fetch(`http://127.0.0.1:${proxy.port}${path}`, {
       method,
       headers,
-      ...(method === "GET" ? {} : { body: JSON.stringify(request) }),
+      ...(method === "GET" ? {} : { body: raw ?? JSON.stringify(request) }),
     });
   try {
     await body({ seen, proxy, send });
@@ -339,6 +340,26 @@ describe("the anthropic profile's body filter refuses a field that raises the pr
         assert.equal(res.status, 200);
         await res.text();
         assert.equal(seen.length, 1);
+      }));
+  }
+});
+
+describe("the anthropic profile sends on the body it judged", () => {
+  for (const [key, judged, other] of [
+    ["max_tokens", "100", "5000000"],
+    ["tools", "[]", '[{"type":"web_fetch_20250910","name":"web_fetch"}]'],
+  ]) {
+    it(`writes it out again, so ${key} given twice reaches the API once, as judged`, () =>
+      withProxy({}, async ({ seen, send }) => {
+        // JSON.parse keeps the last of a repeated key: the judged value goes last.
+        const raw = `{"model":"claude-test","messages":[],"max_tokens":100,"${key}":${other},"${key}":${judged}}`;
+        const res = await send({ raw });
+        await res.text();
+        assert.equal(res.status, 200);
+        assert.equal(seen.length, 1);
+        const sent = seen[0].body;
+        assert.equal(sent.split(`"${key}"`).length - 1, 1, sent);
+        assert.deepEqual(JSON.parse(sent)[key], JSON.parse(judged));
       }));
   }
 });

@@ -237,6 +237,9 @@ export const anthropic = Object.freeze({
   }),
   maxRequestBytes: MAX_REQUEST,
   requestRefusal,
+  // The body sent on is the one judged, written out again, so a key given twice
+  // cannot be judged by one reading and acted on by another.
+  rewrite: (body) => body,
   inputEstimate: (body) => Math.ceil(body.length / BYTES_PER_TOKEN),
   declaredLimit: (body) => body.max_tokens,
   errorBody: (kind, message) => ({
