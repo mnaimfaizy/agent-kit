@@ -31,9 +31,6 @@
 //   (986-987), removed with `sbx policy rm network --sandbox --resource` for
 //   the cut (1148, 1179-1180); `sbx policy ls <sandbox> --json` (812, 822)
 //   then shows, from the host, that no network allow is left.
-// - Files move in over `sbx exec -i` (a tar streamed to `tar -x` as root, no
-//   file the sandbox's user can reach), and out with `sbx cp`, whose host side
-//   is a path: the report is copied into a private host folder and checked there.
 // - The model route (#370): the key-injecting model proxy listens on the
 //   host's 127.0.0.1, which the sandbox calls as host.docker.internal:<its
 //   port>, and one per-sandbox rule allows only that, which sbx's policy
@@ -43,7 +40,7 @@
 // - Teardown: `sbx rm --force` (449-457, 480).
 // Every call passes `--no-input` (180), so sbx never waits on a prompt.
 
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstLine } from "../exec.mjs";
@@ -55,11 +52,12 @@ import {
   sandboxNpmInstall,
   sandboxNpmLayer,
 } from "../harness/install-layer.mjs";
-import { envArgs, LABEL } from "./docker-driver.mjs";
+import { copyOutScript, envArgs, LABEL, TAR_OVERHEAD } from "./docker-driver.mjs";
 import { allowlistOf } from "./egress.mjs";
 import { refuseMusl } from "./preflight.mjs";
 import { imageDigestNote } from "./recipe.mjs";
 import { ENDS_HERE, must, StepFailed } from "./steps.mjs";
+import { singleFileOf } from "./tar.mjs";
 
 const UNINITIALIZED = /global network policy has not been initialized/i;
 
@@ -506,32 +504,31 @@ export function sbxDriver({ id, call, plan }) {
       };
     },
 
+    /**
+     * The file at `path`, as a tar written on `sbx exec`'s stdout, read on
+     * the host up to one report's tar and then as exactly one regular file
+     * of at most `maxBytes`, as the docker driver does. Never `sbx cp`: it
+     * writes whatever is at the path to the host's disk before any check,
+     * and a process still running in the sandbox can swap the path between
+     * a check and the copy.
+     */
     async copyOut(path, { maxBytes }) {
-      // `sbx cp` writes whatever is there to the host before the checks
-      // below can look, so check type and size in the sandbox first: a
-      // filter against filling the host's disk, not the check itself.
       if (!/^[\w./-]+$/.test(path)) throw new Error(`copyOut: unsafe path ${path}`);
-      const pre = await exec(
-        `p=${path}; if [ -e "$p" ] || [ -L "$p" ]; then { [ -f "$p" ] && [ ! -L "$p" ]; } || exit 4; [ "$(wc -c < "$p")" -le ${maxBytes} ] || exit 5; fi`,
-        { workdir: "" },
-      );
-      if (pre.status === 4) return { error: "it is not a regular file (checked in the sandbox)" };
-      if (pre.status === 5) {
+      const r = await exec(copyOutScript(path, maxBytes), {
+        workdir: "",
+        maxOutput: maxBytes + TAR_OVERHEAD,
+      });
+      if (r.truncated) {
+        return { error: `it is larger than ${maxBytes / 1024 / 1024} MiB (read on the host)` };
+      }
+      if (r.status === 4) return { error: "it is not a regular file (checked in the sandbox)" };
+      if (r.status === 5) {
         return {
           error: `it is larger than ${maxBytes / 1024 / 1024} MiB (checked in the sandbox)`,
         };
       }
-      const into = mkdtempSync(join(hostDir(), "out-"));
-      const r = await sbx(["cp", `${name}:${path}`, "."], { cwd: into });
       if (r.status !== 0) return { missing: r };
-      const entries = readdirSync(into);
-      if (entries.length !== 1)
-        return { error: `the copy holds ${entries.length} entries, not one file` };
-      const file = join(into, entries[0]);
-      const stat = lstatSync(file);
-      if (!stat.isFile()) return { error: `${entries[0]} is not a regular file` };
-      if (stat.size > maxBytes) return { error: `it is larger than ${maxBytes / 1024 / 1024} MiB` };
-      return { name: entries[0], data: readFileSync(file) };
+      return singleFileOf(r.stdout, { maxBytes });
     },
 
     async close() {

@@ -895,7 +895,7 @@ export function subnetCandidates(id) {
 }
 
 /** Room for a tar's headers, padding and end blocks around one file. */
-const TAR_OVERHEAD = 64 * 1024;
+export const TAR_OVERHEAD = 64 * 1024;
 
 /**
  * The script that checks the report at `path` in the sandbox and writes it

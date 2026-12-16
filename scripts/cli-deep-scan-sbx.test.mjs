@@ -6,7 +6,10 @@ import { EventEmitter } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { MAX_REPORT_BYTES } from "../cli/src/deep-scan/lifecycle.mjs";
+import { tarOf } from "../cli/src/deep-scan/tar.mjs";
 import {
+  COPY_OUT,
   VALID,
   tmp,
   makeRepo,
@@ -57,9 +60,8 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
       "policy ls",
       "exec",
       "exec",
-      // The report's in-sandbox type and size check, before sbx cp.
+      // The report, checked in the sandbox and streamed out as a tar, never `sbx cp`.
       "exec",
-      "cp",
       "policy rm network",
       "rm",
       "template",
@@ -515,19 +517,24 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
   });
 
   const outs = [
-    ["a folder", [{ name: "report.md", dir: true }], /report\.md is not a regular file/],
+    ["a folder", tarOf([{ path: "report.md", dir: true }]), /report\.md\/ is not a regular file/],
     [
-      "two entries",
-      [
-        { name: "report.md", text: "a" },
-        { name: "x.sh", text: "b" },
-      ],
-      /holds 2 entries, not one file/,
+      "two files",
+      tarOf([
+        { path: "report.md", data: Buffer.from("a") },
+        { path: "x.sh", data: Buffer.from("b") },
+      ]),
+      /holds 2 files, not one/,
+    ],
+    [
+      "past the report's size",
+      Buffer.alloc(MAX_REPORT_BYTES + 1024 * 1024, 0x61),
+      /larger than 10 MiB \(read on the host\)/,
     ],
   ];
-  for (const [what, writes, why] of outs) {
+  for (const [what, tar, why] of outs) {
     it(`refuses a copy-out that is ${what}, and writes no report`, async () => {
-      const host = sbxHost({ "--no-input cp agent-kit-deep-": { status: 0, writes } });
+      const host = sbxHost({ [COPY_OUT]: { status: 0, base64: tar.toString("base64") } });
       const res = await run(recipeRepo(VALID), [], { host });
       assert.equal(res.code, 1, res.text);
       assert.match(res.err, why);
@@ -536,11 +543,14 @@ describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy"
     });
   }
 
-  it("copies the report out into a private folder, relative to it", async () => {
+  it("streams the report out on sbx exec's output, never through sbx cp", async () => {
     const res = await run(recipeRepo(VALID), [], { host: sbxHost() });
-    const out = sbxCalls(res).filter((a) => a[0] === "cp" && a[1].startsWith("agent-kit-deep-"));
+    const calls = sbxCalls(res);
+    assert.ok(!calls.some((a) => a[0] === "cp"), calls.map((a) => a.join(" ")).join("\n"));
+    const out = calls.filter(
+      (a) => a[0] === "exec" && a.at(-1).includes("tar -c -f - -C /agent-kit/out report.md"),
+    );
     assert.equal(out.length, 1);
-    assert.match(out[0][1], /^agent-kit-deep-[0-9a-f]+:\/agent-kit\/out\/report\.md$/);
-    assert.equal(out[0][2], ".");
+    assert.equal(readFileSync(join(res.reportDir, "report.md"), "utf8"), REPORT_TEXT);
   });
 });

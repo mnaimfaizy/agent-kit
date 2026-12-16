@@ -93,7 +93,7 @@ const WRITES = [
     agent: "✓ arrived",
     crosses: "yes",
     why: "A declared path outside the refused locations crosses.",
-    refs: [`${CA}:105-127`, `${CA}:275-278`],
+    refs: [`${CA}:105-127`, `${CA}:291-294`],
   },
   {
     key: "w3",
@@ -102,7 +102,7 @@ const WRITES = [
     agent: "✕ did not cross",
     crosses: "no",
     why: "Not the workspace and not declared; and it could not be declared, because /usr/local/bin, /usr/local/lib and /usr/bin are refused locations.",
-    refs: [`${CA}:18-50`, `${CA}:275-278`],
+    refs: [`${CA}:18-50`, `${CA}:291-294`],
   },
   {
     key: "w4",
@@ -120,7 +120,7 @@ const WRITES = [
     agent: "✕ did not cross",
     crosses: "no",
     why: "The archive excludes workspace/.git, and the check fails an entry under it; .git/ is made again from the checkout's commit.",
-    refs: [`${CA}:148`, `${CA}:279`, `${S}:817`],
+    refs: [`${CA}:148`, `${CA}:295`, `${S}:817`],
   },
   {
     key: "w6",
@@ -149,21 +149,21 @@ const CHECKS = [
   ["The header's checksum is right.", `${CA}:241`],
   ["No entry is too large, and every size is a number.", `${CA}:242-244`],
   ["No PAX header sets a size or a GNU.sparse record.", `${CA}:254-256`],
-  ["Every name is a plain relative path: no leading /, no empty, . or .. part.", `${CA}:272-274`],
-  ["Every entry lies under workspace/ or one declared path.", `${CA}:275-278`],
-  ["No entry lies under workspace/.git.", `${CA}:279`],
-  ["No entry lies under a symbolic link the archive made.", `${CA}:280-283`],
-  ["A hard link names an earlier file of the archive.", `${CA}:284-285`],
+  ["Every name is a plain relative path: no leading /, no empty, . or .. part.", `${CA}:288-290`],
+  ["Every entry lies under workspace/ or one declared path.", `${CA}:291-294`],
+  ["No entry lies under workspace/.git.", `${CA}:295`],
+  ["No entry lies under a symbolic link the archive made.", `${CA}:296-299`],
+  ["A hard link names an earlier file of the archive.", `${CA}:300-301`],
   [
     "Only files, folders, symbolic links and hard links: any other kind fails the run.",
-    `${CA}:286-292`,
+    `${CA}:302-308`,
   ],
-  ["setuid, setgid and sticky bits are cleared, and the checksum rewritten.", `${CA}:293-298`],
-  ["The archive holds a workspace.", `${CA}:302`],
+  ["setuid, setgid and sticky bits are cleared, and the checksum rewritten.", `${CA}:309-314`],
+  ["The archive holds a workspace.", `${CA}:318`],
   [
     "The whole archive is at most 2 GiB, enforced as the output is read.",
     `${DD}:358-360`,
-    `${SX}:412-413`,
+    `${SX}:410-411`,
   ],
 ];
 export { CHECKS };
@@ -467,7 +467,7 @@ export const DATA = {
           in: "setup",
           caption: "Open egress to setup_registries alone.",
           delta: [{ zone: "setup", key: "egress", value: "registries only" }],
-          refs: [`${S}:796-797`, `${DD}:381-388`, `${SX}:436-444`],
+          refs: [`${S}:796-797`, `${DD}:381-388`, `${SX}:434-442`],
           detail: {
             shape:
               "Docker:          a relay to the host-side egress proxy, setup_registries only\nDocker Sandboxes: a per-sandbox sbx policy on a deny-all global policy\nno registries:   nothing on the network to reach",
@@ -516,7 +516,7 @@ export const DATA = {
           msg: "tar -c (root, docker exec)",
           caption: "Archive the workspace without .git/, plus each declared path setup made.",
           delta: [],
-          refs: [`${CA}:137-150`, `${DD}:350-367`, `${SX}:405-420`],
+          refs: [`${CA}:137-150`, `${DD}:350-367`, `${SX}:403-418`],
           detail: {
             shape:
               'docker exec --user 0:0 --workdir / <name> sh -c \'\ncd / || exit 1\nset -- workspace\nfor p in \'\\\'\'root/.cache/ms-playwright\'\\\'\'; do\n  if [ -e "$p" ] || [ -L "$p" ]; then set -- "$@" "$p"; fi\ndone\nexec tar -c -f - --exclude=workspace/.git "$@"\'',
@@ -591,7 +591,7 @@ export const DATA = {
             { zone: "setup", key: "status", value: "removed" },
             { edge: "launcher-setup", value: "gone" },
           ],
-          refs: [`${S}:807`, `${DD}:369-375`, `${SX}:422-429`],
+          refs: [`${S}:807`, `${DD}:369-375`, `${SX}:420-427`],
           detail: {
             shape:
               "Docker:           docker rm --force <name>\nDocker Sandboxes: sbx rm --force <name>",
@@ -607,7 +607,7 @@ export const DATA = {
             { zone: "agent", key: "workspace", value: "empty" },
             { edge: "launcher-agent", value: "idle" },
           ],
-          refs: [`${DD}:369-378`, `${SX}:422-434`, `${S}:808-810`],
+          refs: [`${DD}:369-378`, `${SX}:420-432`, `${S}:808-810`],
           detail: {
             shape:
               "Docker:           start again from the same image, on the same network;\n                  check it is alone on its network\nDocker Sandboxes: create from the same template, by the same name;\n                  fail if any network rule is left",
@@ -993,7 +993,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Setup egress",
       shape:
         "off → setup_registries only → cut, checked from the host\nDocker: relay to the host-side egress proxy\nDocker Sandboxes: a per-sandbox sbx policy",
-      refs: [`${DD}:381-388`, `${SX}:436-444`, `${SR}:146-153`],
+      refs: [`${DD}:381-388`, `${SX}:434-442`, `${SR}:146-153`],
     },
     "setup:workspace": {
       title: "Setup's /workspace",
@@ -1011,7 +1011,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Agent's container",
       shape:
         "absent until the setup container is removed\nthen started fresh from the same image, by the same name, on the cut network",
-      refs: [`${DD}:369-378`, `${SX}:422-434`],
+      refs: [`${DD}:369-378`, `${SX}:420-432`],
     },
     "agent:workspace": {
       title: "The agent's /workspace",
@@ -1028,7 +1028,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Declared paths",
       shape:
         "each declared path setup made, at the same place\none setup did not make: reported and skipped",
-      refs: [`${CA}:275-278`, `${SB}:207-208`],
+      refs: [`${CA}:291-294`, `${SB}:207-208`],
     },
   },
   sandbox: {
@@ -1067,7 +1067,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: "A written path under /workspace crosses, unless it is under /workspace/.git. The restore then copies the checkout in again, so a file the checkout tracks gets the checkout's copy back; untracked output (dependency folders, build output) keeps setup's content.",
         outcome: "crosses / does not cross; a tracked file: the checkout's copy",
-        refs: [`${CA}:148`, `${CA}:275-279`, `${SB}:270`, `${S}:812`],
+        refs: [`${CA}:148`, `${CA}:291-295`, `${SB}:270`, `${S}:812`],
       },
       {
         rule: `A workspace path that is, ends with, or lies under one of Claude Code's instruction files (${IMPL.instructionFiles.join(", ")}) crosses, then is removed at any depth; the trusted commit's copy is put back only where that commit has one.`,
@@ -1077,7 +1077,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: "A written path under a declared path crosses; anything else does not.",
         outcome: "crosses / does not cross",
-        refs: [`${CA}:275-278`],
+        refs: [`${CA}:291-294`],
       },
       {
         rule: "A declared path setup never made is reported and skipped.",

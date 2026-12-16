@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import {
+  COPY_OUT,
+  reportTar,
   git,
   VALID,
   tmp,
@@ -182,10 +184,7 @@ describe("--verify: a Verification run re-attempts known findings on a ref you n
 
   it("runs on Docker Sandboxes too: the finding file goes in with the brief, and the sandbox is removed", async () => {
     const host = sbxHost({
-      "--no-input cp agent-kit-deep-": {
-        status: 0,
-        writes: [{ name: "report.md", text: VERIFY_REPORT }],
-      },
+      [COPY_OUT]: { status: 0, base64: reportTar(VERIFY_REPORT) },
     });
     const res = await run(verifyRepo(), verifyArgs(), { host });
     assert.equal(res.code, 0, res.text);
