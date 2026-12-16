@@ -580,9 +580,8 @@ describe("on Docker Sandboxes, the model route is one per-sandbox rule for the p
       "policy ls",
       "exec",
       "exec",
-      // The report's in-sandbox type and size check, before sbx cp.
+      // The report, checked in the sandbox and streamed out as a tar, never `sbx cp`.
       "exec",
-      "cp",
       "policy rm network",
       "rm",
       "template",

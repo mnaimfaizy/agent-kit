@@ -204,60 +204,60 @@
       "start": "export async function openModelRoute({",
       "end": "return { callerKey, route, proxy };"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:281-295": {
+    "cli/src/deep-scan/sbx-driver.mjs:279-293": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/**",
       "end": "};"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:402-403": {
+    "cli/src/deep-scan/sbx-driver.mjs:400-401": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/** The harness is in the sandbox already: nothing to install. */",
       "end": "async installAgent() {},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:405-420": {
+    "cli/src/deep-scan/sbx-driver.mjs:403-418": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:411-419": {
+    "cli/src/deep-scan/sbx-driver.mjs:409-417": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "async carryOut(script, { maxBytes }) {",
       "end": "return { data: r.stdout };"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:412-413": {
+    "cli/src/deep-scan/sbx-driver.mjs:410-411": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "const r = await exec(script, { user: \"root\", workdir: null, maxOutput: maxBytes });",
       "end": "if (r.truncated) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:422-429": {
+    "cli/src/deep-scan/sbx-driver.mjs:420-427": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/**",
       "end": "await create(\"creating the agent's sandbox\");"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:422-434": {
+    "cli/src/deep-scan/sbx-driver.mjs:420-432": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:428": {
+    "cli/src/deep-scan/sbx-driver.mjs:426": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "must(await sbx([\"rm\", \"--force\", name]), \"removing the setup sandbox\");"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:429": {
+    "cli/src/deep-scan/sbx-driver.mjs:427": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "await create(\"creating the agent's sandbox\");"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:430-433": {
+    "cli/src/deep-scan/sbx-driver.mjs:428-431": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "const left = await this.egressLeft();",
       "end": "}"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:436-444": {
+    "cli/src/deep-scan/sbx-driver.mjs:434-442": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "async openSetupEgress(registries) {",
       "end": "},"
     },
-    "cli/src/deep-scan/sbx-driver.mjs:599": {
+    "cli/src/deep-scan/sbx-driver.mjs:596": {
       "file": "cli/src/deep-scan/sbx-driver.mjs",
       "start": "if (plan.installLayer.npm !== undefined) await installPackage(plan.installLayer);"
     },
@@ -589,46 +589,46 @@
       "start": "if (\"size\" in pax || Object.keys(pax).some((k) => k.startsWith(\"GNU.sparse\"))) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:272-274": {
+    "cli/src/stage/implement/carry.mjs:288-290": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (!name || name.startsWith(\"/\") || parts.some((p) => p === \"\" || p === \".\" || p === \"..\")) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:275-278": {
+    "cli/src/stage/implement/carry.mjs:291-294": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const root = roots.find((r) => within(name, r));",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:275-279": {
+    "cli/src/stage/implement/carry.mjs:291-295": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const root = roots.find((r) => within(name, r));",
       "end": "if (within(name, \"workspace/.git\")) return fail(\"an entry lies in the workspace's .git/\");"
     },
-    "cli/src/stage/implement/carry.mjs:279": {
+    "cli/src/stage/implement/carry.mjs:295": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (within(name, \"workspace/.git\")) return fail(\"an entry lies in the workspace's .git/\");"
     },
-    "cli/src/stage/implement/carry.mjs:280-283": {
+    "cli/src/stage/implement/carry.mjs:296-299": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "for (let i = 1; i <= parts.length; i++) {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:284-285": {
+    "cli/src/stage/implement/carry.mjs:300-301": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (type === \"1\") {",
       "end": "if (!files.has(target)) return fail(`a hard link names no earlier file: /${name}`);"
     },
-    "cli/src/stage/implement/carry.mjs:286-292": {
+    "cli/src/stage/implement/carry.mjs:302-308": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "} else if (type === \"2\") {",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:293-298": {
+    "cli/src/stage/implement/carry.mjs:309-314": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "const mode = octal(h, 100, 8);",
       "end": "}"
     },
-    "cli/src/stage/implement/carry.mjs:302": {
+    "cli/src/stage/implement/carry.mjs:318": {
       "file": "cli/src/stage/implement/carry.mjs",
       "start": "if (!reached.has(\"workspace\")) return fail(\"the archive holds no workspace\");"
     },

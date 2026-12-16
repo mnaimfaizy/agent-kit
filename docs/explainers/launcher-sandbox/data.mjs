@@ -569,7 +569,7 @@ export const DATA = {
           same: CK,
           caption: "Check caller key, method, path, body filter; swap in the real key.",
           delta: [{ zone: "proxy", key: "tokens", value: "usage counted" }],
-          refs: [`${CO}:1-30`, `${CO}:620`],
+          refs: [`${CO}:1-30`, `${CO}:636`],
           detail: {
             shape:
               "judged on every request, in order:\n  1. a method and path the profile lists, a path that decodes plainly, the allowed query\n  2. carries the run's caller key (compared in constant time)\n  3. a JSON object the profile's filter passes, within its size bound\n  4. at most MAX_IN_FLIGHT (4) in flight, each reserving the tokens it may spend\nthen: drop every header that could carry the placeholder;\n      insert the real credential in the one header the profile writes",
@@ -899,7 +899,7 @@ export const DATA = {
       title: "The caller key it expects",
       shape:
         "‹placeholder›-‹hex›, compared in constant time\na process in the sandbox that never read it cannot spend the real key",
-      refs: [`${CO}:20-23`, `${CO}:620`],
+      refs: [`${CO}:20-23`, `${CO}:636`],
     },
     "proxy:tokens": {
       title: "Token count and cap",

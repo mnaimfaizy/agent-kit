@@ -397,6 +397,41 @@ describe("the core's cap is counted in tokens: it reserves on arrival and settle
     );
   });
 
+  it("refuses a request whose headers came before the cap was reached and whose body came after", async () => {
+    let capped = 0;
+    await withProxy(
+      { answer: { spent: 60 }, maxTokens: 100, onCap: () => (capped += 1) },
+      async ({ api, proxy, send }) => {
+        const body = JSON.stringify({});
+        const late = httpRequest({
+          host: "127.0.0.1",
+          port: proxy.port,
+          method: "PUT",
+          path: "/toy/say",
+          headers: { "content-length": Buffer.byteLength(body) },
+        });
+        const answered = new Promise((resolve, reject) => {
+          late.on("response", (res) => {
+            const chunks = [];
+            res.on("data", (c) => chunks.push(c));
+            res.on("end", () =>
+              resolve({ status: res.statusCode, kind: JSON.parse(Buffer.concat(chunks)).toy }),
+            );
+          });
+          late.on("error", reject);
+        });
+        late.flushHeaders();
+        await new Promise((r) => setTimeout(r, 100));
+        for (const status of [200, 200]) assert.equal((await send()).status, status);
+        assert.equal(proxy.tokens(), 120);
+        late.end(body);
+        assert.deepEqual(await answered, { status: 403, kind: "cap_reached" });
+        assert.equal(api.seen.length, 2, "the late request never reached the model API");
+        assert.equal(capped, 1);
+      },
+    );
+  });
+
   it(`keeps at most ${MAX_IN_FLIGHT} requests in flight`, () =>
     withProxy({ hold: true }, async ({ api, send }) => {
       const inFlight = Array.from({ length: MAX_IN_FLIGHT }, () => send());

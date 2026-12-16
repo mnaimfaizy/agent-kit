@@ -436,7 +436,7 @@ export const SBX_NO_SECRETS =
 /**
  * Docker Sandboxes (`sbx`) as a working install answers: its
  * version, a deny-all global policy, the same for one sandbox, and the
- * report copied out into the call's folder. `extra` adds or overrides.
+ * report streamed out as a tar on `sbx exec`'s output. `extra` adds or overrides.
  */
 export function sbxAnswers(extra = {}) {
   return {
@@ -445,10 +445,7 @@ export function sbxAnswers(extra = {}) {
     "--no-input policy ls agent-kit-deep-": { status: 0, stdout: SBX_DENY_ALL },
     "--no-input secret ls --global --json": { status: 0, stdout: SBX_NO_SECRETS },
     "--no-input template ls --json": { status: 0, templates: true },
-    "--no-input cp agent-kit-deep-": {
-      status: 0,
-      writes: [{ name: "report.md", text: REPORT_TEXT }],
-    },
+    [COPY_OUT]: { status: 0, base64: reportTar() },
     "*": { status: 0 },
     ...extra,
   };

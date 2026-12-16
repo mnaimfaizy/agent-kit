@@ -46,6 +46,7 @@ import {
   copiedIn,
   verifyRepoDeleting,
   streamingFetch,
+  COPY_OUT,
 } from "./cli-deep-scan-fixtures.mjs";
 
 describe("review fixes: a Verification run's .env pre-flight covers what still comes from the default branch", () => {
@@ -308,7 +309,7 @@ describe("review fixes: Docker Sandboxes checks the report inside the sandbox be
     [5, /larger than/],
   ]) {
     it(`does not copy out a report the in-sandbox check refuses (exit ${status})`, async () => {
-      const host = sbxHost({ "~wc -c": { status } });
+      const host = sbxHost({ [COPY_OUT]: { status } });
       const res = await run(recipeRepo(VALID), [], { host });
       assert.equal(res.code, 1, res.text);
       assert.match(res.err, why);
