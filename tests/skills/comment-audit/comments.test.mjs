@@ -342,3 +342,59 @@ describe("shell heredocs and markers, at their edges", () => {
     assert.deepEqual(texts("a.sh", ["cat <<-EOF", "# no", "\t\tEOF", "# yes"]), ["yes"]);
   });
 });
+
+describe("the header and the scope of what follows it", () => {
+  it("joins header groups above each kind of preamble", () => {
+    for (const [path, lines] of [
+      ["a.py", ["# One.", "", "# Two.", "from os import path"]],
+      ["a.mjs", ["// One.", "", "// Two.", '"use strict";']],
+      ["a.sh", ["# One.", "", "# Two.", "set +x"]],
+    ])
+      assert.equal(read(path, lines)[0].length, 2, lines.at(-1));
+  });
+
+  it("does not join a group above code that only mentions import", () => {
+    assert.deepEqual(
+      brief(read("a.mjs", ["// One.", "", "// Two.", 'const x = await import("y");'])),
+      [
+        ["header", 1, 1, "One."],
+        ["inline", 3, 3, "Two."],
+      ],
+    );
+  });
+
+  it("joins groups split by a line of spaces, but not a comment after code", () => {
+    assert.deepEqual(brief(read("a.mjs", ["// One.", "   ", "// Two.", "", "x();"])), [
+      ["header", 1, 3, "One.\nTwo."],
+    ]);
+    assert.deepEqual(brief(read("a.mjs", ["// One.", "", "x(); // two"])), [
+      ["header", 1, 1, "One."],
+      ["inline", 3, 3, "two"],
+    ]);
+  });
+
+  it("does not join a line comment onto a block comment above it", () => {
+    assert.deepEqual(brief(read("a.mjs", ["x();", "/* a */", "// b", "y();"])), [
+      ["inline", 2, 2, "a"],
+      ["inline", 3, 3, "b"],
+    ]);
+  });
+
+  it("joins the prose lines of a block comment without its blank ones", () => {
+    assert.deepEqual(texts("a.mjs", ["x();", "/**", " * One.", " *", " * Two.", " */"]), [
+      "One.\nTwo.",
+    ]);
+  });
+
+  it("gives a Python comment a doc scope only on its own line above a definition", () => {
+    const scope = (lines) => read("a.py", lines).map((comment) => comment.scope);
+    assert.deepEqual(scope(["x = 1  # a", "def f():", "    pass"]), ["inline"]);
+    assert.deepEqual(scope(["x = 1", "# end"]), ["inline"]);
+  });
+
+  it("sees the next line of code only below a comment on its own line", () => {
+    const next = (lines) => read("a.mjs", lines).map((comment) => comment.nextCode);
+    assert.deepEqual(next(["x(); // a", "y();"]), [""]);
+    assert.deepEqual(next(["x();", "// a", "y(); // b"]), ["y(); // b", ""]);
+  });
+});
