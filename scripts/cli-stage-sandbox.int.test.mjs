@@ -76,7 +76,7 @@ describe("the Sandbox image", () => {
     const res = await implement();
     assert.equal(res.code, 0, res.text);
     const { image } = claudeCode({ stage: "implement" }).installLayer;
-    assert.deepEqual(lifecycle(res)[4], ["pull", image]);
+    assert.deepEqual(lifecycle(res)[3], ["pull", image]);
     assert.ok(
       !lifecycle(res).some(
         (a) => a[0] === "build" && a.includes("--tag") && a.some((x) => /-base$/.test(x)),

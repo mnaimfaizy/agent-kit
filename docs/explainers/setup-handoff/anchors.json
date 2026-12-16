@@ -131,55 +131,55 @@
       "start": "export function callerKeyFor(kind, harness, model) {",
       "end": "}"
     },
-    "cli/src/deep-scan/docker-driver.mjs:459-460": {
+    "cli/src/deep-scan/docker-driver.mjs:458-459": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/** The harness is already in the image. */",
       "end": "async installAgent() {},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:462-479": {
+    "cli/src/deep-scan/docker-driver.mjs:461-478": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:467-471": {
+    "cli/src/deep-scan/docker-driver.mjs:466-470": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async carryOut(script, { maxBytes }) {",
       "end": ");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:470-472": {
+    "cli/src/deep-scan/docker-driver.mjs:469-471": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "{ maxOutput: maxBytes },",
       "end": "if (r.truncated) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };"
     },
-    "cli/src/deep-scan/docker-driver.mjs:481-487": {
+    "cli/src/deep-scan/docker-driver.mjs:480-486": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "must(await docker([\"rm\", \"--force\", name]), \"removing the setup container\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:481-488": {
+    "cli/src/deep-scan/docker-driver.mjs:480-487": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "await runSandbox(\"starting the agent's container\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:481-490": {
+    "cli/src/deep-scan/docker-driver.mjs:480-489": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:487": {
+    "cli/src/deep-scan/docker-driver.mjs:486": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "must(await docker([\"rm\", \"--force\", name]), \"removing the setup container\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:489": {
+    "cli/src/deep-scan/docker-driver.mjs:488": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "await onAlone(network, \"its network\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:493-500": {
+    "cli/src/deep-scan/docker-driver.mjs:492-499": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async openSetupEgress(registries) {",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:598-605": {
+    "cli/src/deep-scan/docker-driver.mjs:597-604": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async close() {",
       "end": "},"

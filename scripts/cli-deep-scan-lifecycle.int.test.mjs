@@ -54,7 +54,6 @@ describe("the sandbox lifecycle runs in order on the chosen runtime", () => {
       "ps",
       "image",
       "network ls",
-      "volume",
       "pull",
       "build",
       "network create",
@@ -91,7 +90,7 @@ describe("the sandbox lifecycle runs in order on the chosen runtime", () => {
       "network rm",
       "image",
     ]);
-    assert.deepEqual(calls[4], ["pull", "node:22-bookworm"]);
+    assert.deepEqual(calls[3], ["pull", "node:22-bookworm"]);
     // setup, start, ready, seed, in that order, each through sh -c.
     const scripts = calls.filter(isSetupStep).map((a) => a.at(-1));
     assert.equal(scripts.length, 4);
@@ -99,7 +98,7 @@ describe("the sandbox lifecycle runs in order on the chosen runtime", () => {
     assert.match(scripts[1], /\nnpm run start &$/);
     assert.equal(scripts[2], "curl --fail http://localhost:3000/health");
     assert.equal(scripts[3], "npm run seed");
-    assert.ok(isAgentStep(calls[27]));
+    assert.ok(isAgentStep(calls[26]));
   });
 
   it("writes the copied-out report to a private folder and says where", async () => {
@@ -181,7 +180,7 @@ describe("a Deep scan installs no harness at scan time (ADR 0029)", () => {
     const res = await run(recipeRepo(NO_IMAGE));
     assert.equal(res.code, 0, res.text);
     const calls = lifecycle(res);
-    assert.deepEqual(calls[4], ["pull", HARNESS_IMAGE]);
+    assert.deepEqual(calls[3], ["pull", HARNESS_IMAGE]);
     assert.deepEqual(
       calls.filter((a) => a[0] === "build").map((a) => a[a.indexOf("--tag") + 1].split("-").at(-1)),
       ["relay"],

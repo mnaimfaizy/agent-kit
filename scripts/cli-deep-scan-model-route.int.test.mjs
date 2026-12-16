@@ -358,7 +358,6 @@ describe("the agent step runs the real Claude Code, with only a placeholder key 
       "ps",
       "image",
       "network ls",
-      "volume",
       "pull",
       "build",
       "network create",

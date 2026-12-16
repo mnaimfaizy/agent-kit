@@ -47,23 +47,23 @@ describe("removeExpired", () => {
   const now = () => 2_000_000_000_000;
   const at = (offset) => String(2_000_000_000 + offset);
 
-  it("removes the containers, images, networks and volumes whose expiry has passed, containers first", () => {
+  it("removes the containers with their volumes, then the images and networks whose expiry has passed", () => {
     const { calls, runner } = fakeDocker({
       container: `aaa ${at(-1)}\nbbb ${at(60)}\n`,
       image: "iii\njjj\niii\n",
       imageLabels: `${at(-1)}\n${at(60)}\n`,
       network: `ccc ${at(0)}\n`,
-      volume: `ddd ${at(-3600)}\n`,
     });
     const removed = removeExpired({ runner, now });
-    assert.deepEqual(removed, ["container aaa", "image iii", "network ccc", "volume ddd"]);
+    assert.deepEqual(removed, ["container aaa", "image iii", "network ccc"]);
     const removes = calls.filter((a) => !a.includes("--format"));
+    // An image's VOLUME lines make volumes with no label: they go with the container.
     assert.deepEqual(removes, [
-      ["rm", "-f", "aaa"],
+      ["rm", "-f", "--volumes", "aaa"],
       ["image", "rm", "-f", "iii"],
       ["network", "rm", "ccc"],
-      ["volume", "rm", "-f", "ddd"],
     ]);
+    assert.ok(!calls.some((a) => a[0] === "volume"));
     assert.ok(calls[0].includes(`label=${EXPIRES_LABEL}`));
     assert.deepEqual(calls.find((a) => a[1] === "inspect").slice(-2), ["iii", "jjj"]);
   });
@@ -114,14 +114,13 @@ describe("a Deep scan's sandbox on Docker Engine ends on its own", () => {
     assert.equal(res.code, 0, res.text);
     const calls = lifecycle(res);
     assert.deepEqual(
-      calls.slice(0, 4).map((a) => a.slice(0, 2)),
+      calls.slice(0, 3).map((a) => a.slice(0, 2)),
       [
         ["ps", "-a"],
         ["image", "ls"],
         ["network", "ls"],
-        ["volume", "ls"],
       ],
     );
-    assert.equal(calls[4][0], "pull");
+    assert.equal(calls[3][0], "pull");
   });
 });

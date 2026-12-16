@@ -155,8 +155,8 @@ export const lifetimeSeconds = (lifetimeMinutes) =>
 const RESOURCE_ID = /^[A-Za-z0-9_.-]+$/;
 
 /**
- * Remove the labelled containers, images, networks and volumes whose expiry
- * has passed, which a run that was killed before its teardown left. A live
+ * Remove the labelled containers, with their volumes, and the images and
+ * networks whose expiry has passed, which a run that was killed before its teardown left. A live
  * run's resources have not expired, so two runs side by side are left alone.
  * Absent Docker, or a list that cannot be read, removes nothing more.
  * @param {{ runner: (cmd: string, args: string[]) => { status: number | null, stdout: unknown }, now?: () => number }} opts
@@ -174,21 +174,20 @@ export function removeExpired({ runner, now = Date.now }) {
       .filter(Boolean);
   };
   const isExpired = (at) => /^\d+$/.test(at ?? "") && Number(at) <= seconds;
-  // Containers first: an image, network or volume in use by one cannot be removed.
-  if (removeListed("container", ["ps", "-a"], ["rm", "-f"]) && removeExpiredImages()) {
-    removeListed("network", ["network", "ls"], ["network", "rm"]) &&
-      removeListed("volume", ["volume", "ls"], ["volume", "rm", "-f"]);
+  // Containers first: an image or network in use by one cannot be removed. A
+  // container's volumes are an image's VOLUME lines, which carry no label.
+  if (removeListed("container", ["ps", "-a"], ["rm", "-f", "--volumes"]) && removeExpiredImages()) {
+    removeListed("network", ["network", "ls"], ["network", "rm"]);
   }
   return removed;
 
   function removeListed(kind, list, remove) {
-    const field = kind === "volume" ? "{{.Name}}" : "{{.ID}}";
     const listed = lines([
       ...list,
       "--filter",
       `label=${EXPIRES_LABEL}`,
       "--format",
-      `${field} {{.Label "${EXPIRES_LABEL}"}}`,
+      `{{.ID}} {{.Label "${EXPIRES_LABEL}"}}`,
     ]);
     if (listed === null) return false;
     const expired = listed
