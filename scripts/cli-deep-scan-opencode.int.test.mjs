@@ -1,7 +1,7 @@
 // Contract for `agent-kit deep-scan` on opencode: the provider the model
 // picks, its refusals, its credential, its launch and the model proxy's route
 // through each of the three profiles. The adapter's launch plan is held by
-// cli-harness-opencode.test.mjs. Fixtures and the fakes behind every run:
+// cli-harness-opencode.int.test.mjs. Fixtures and the fakes behind every run:
 // scripts/cli-deep-scan-fixtures.mjs.
 
 import assert from "node:assert/strict";

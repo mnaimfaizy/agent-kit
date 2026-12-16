@@ -1,6 +1,6 @@
 // The Factory's Decision Request: the one comment a task asks a person in, and
 // its parser. The renderer is pure, so a fixture holds its exact text
-// (scripts/factory-decision-request.test.mjs over
+// (scripts/factory-decision-request.static.test.mjs over
 // scripts/fixtures/factory/decision/).
 
 import { untrustedText } from "../checks/plan-header.mjs";

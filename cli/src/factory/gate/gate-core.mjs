@@ -2,7 +2,7 @@
 // `ready-to-merge` task's exact head to one decision. It does no IO. A fact the
 // shell could not read arrives as `null` or `undefined`, and an unreadable fact
 // holds: the gate fails closed. Contract suite:
-// scripts/factory-gate-core.test.mjs over scripts/fixtures/factory/gate/.
+// scripts/factory-gate-core.static.test.mjs over scripts/fixtures/factory/gate/.
 //
 // See ADR 0035.
 

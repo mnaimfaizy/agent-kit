@@ -4,7 +4,7 @@
 // credential" and "Build review brief", on the Launcher path with the Factory's review on), so the
 // two engines review the same way. The engine's pipeline (`run/pipelines.mjs`) runs them in its own
 // process: the brief is built, and the review is published, outside the sandbox, which holds no
-// GitHub token. scripts/factory-engine-review.test.mjs holds the rules below equal to the
+// GitHub token. scripts/factory-engine-review.int.test.mjs holds the rules below equal to the
 // reusable's.
 
 import { STAGE_WIRED_HARNESSES, stageHarness } from "../run/secrets.mjs";

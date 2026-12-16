@@ -1,5 +1,5 @@
 // The Explainer Page gate (scripts/check-explainer.mjs): every committed page passes it, and each
-// rule fails a page that breaks it. Each page's own checker (scripts/explainer-<slug>.test.mjs)
+// rule fails a page that breaks it. Each page's own checker (scripts/explainer-<slug>.static.test.mjs)
 // runs in `npm test` beside this.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -43,7 +43,7 @@ describe("the gate's rules", () => {
   const check = (html, { register = true, checker = true } = {}) => {
     write(".prettierignore", register ? `${PAGE}\n` : "\n");
     rmSync(join(root, "scripts"), { recursive: true, force: true });
-    if (checker) write("scripts/explainer-demo.test.mjs", "// checks the manifest\n");
+    if (checker) write("scripts/explainer-demo.static.test.mjs", "// checks the manifest\n");
     write(PAGE, html);
     return checkPage(PAGE, root);
   };
@@ -137,7 +137,7 @@ describe("the gate's rules", () => {
   it("fails a grounded page with no manifest, no anchors, or no checker", () => {
     fails(check(grounded({ blocks: anchors() })), /no #demo-manifest/);
     fails(check(grounded({ blocks: manifest })), /no #citation-anchors/);
-    fails(check(grounded(), { checker: false }), /no scripts\/explainer-demo\.test\.mjs/);
+    fails(check(grounded(), { checker: false }), /no scripts\/explainer-demo\.static\.test\.mjs/);
   });
 
   it("fails a citation whose line no longer has its anchored text", () => {

@@ -32,7 +32,7 @@ Unlike Claude Code's `.claude/settings.json`, Antigravity separates **machine-lo
 
 For chained commands (`&&`, `||`, `;`, `|`), every segment is evaluated independently and the strictest decision wins (`deny > force_ask > ask > allow > auto_approve`).
 
-Tests live in `scripts/antigravity-command-policy.test.mjs` and run under `npm test`.
+Tests live in `scripts/antigravity-command-policy.int.test.mjs` and run under `npm test`.
 
 ## Native Antigravity settings template (`.agents/permissions.example.json`)
 

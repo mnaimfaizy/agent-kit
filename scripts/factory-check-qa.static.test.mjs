@@ -2,7 +2,7 @@
 // Report comment to the `factory/qa` commit status, driven through its public
 // input with one fixture per case. A new surprise in the field becomes a new
 // fixture in scripts/fixtures/factory/qa/, not a new `if`. The shared writer
-// and reader are tested with the review check (factory-check-review.test.mjs).
+// and reader are tested with the review check (factory-check-review.static.test.mjs).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";

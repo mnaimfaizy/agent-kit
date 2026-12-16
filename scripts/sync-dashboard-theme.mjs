@@ -1,6 +1,6 @@
 // Copies the dashboard theme, `skills/orchestrate/pages/theme.css`, into the Factory dashboard's
 // module, `cli/src/factory/dashboard/theme.mjs`. The CLI's `src/` ships code only (ADR 0001), so
-// its copy is a module whose string is the file, byte for byte; scripts/dashboard-theme.test.mjs
+// its copy is a module whose string is the file, byte for byte; scripts/dashboard-theme.int.test.mjs
 // fails when the two differ. Run it after changing theme.css: `node scripts/sync-dashboard-theme.mjs`.
 
 import { readFileSync, writeFileSync } from "node:fs";

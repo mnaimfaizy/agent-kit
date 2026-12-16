@@ -6,7 +6,7 @@ Verdict, before the reviewer runs, from a read-only copy of the trusted thread
 script, and briefs the reviewer to make every finding an entry of its result.
 
 The publish job turns the entries into threads and writes the Review report.
-That script's logic is covered by review-threads-contract.test.mjs; this file
+That script's logic is covered by review-threads-contract.static.test.mjs; this file
 pins the wiring.
 """
 

@@ -3,8 +3,8 @@
 // one-commit git repository the agent commits in, and two things come out: the
 // Stage result (a JSON title and body) and a git bundle of those commits. The
 // refusals, the environment allowlist and the limits it shares with the audit
-// are held by cli-stage-audit.test.mjs; validating and pushing the bundle by
-// implement-publish.test.mjs.
+// are held by cli-stage-audit.int.test.mjs; validating and pushing the bundle by
+// implement-publish.int.test.mjs.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

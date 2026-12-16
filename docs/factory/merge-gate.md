@@ -12,7 +12,7 @@ The merge gate decides, for each `factory:ready-to-merge` task, what it would do
 
 ## The decision
 
-`cli/src/factory/gate/gate-core.mjs` is a pure function from facts to one decision. Its suite is `scripts/factory-gate-core.test.mjs`, one fixture per fact holding and failing (`scripts/fixtures/factory/gate/`).
+`cli/src/factory/gate/gate-core.mjs` is a pure function from facts to one decision. Its suite is `scripts/factory-gate-core.static.test.mjs`, one fixture per fact holding and failing (`scripts/fixtures/factory/gate/`).
 
 | Decision           | When                                                                                                                               |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |

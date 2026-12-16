@@ -28,7 +28,7 @@ Do not commit a `SWEEP=1` build: the test refuses a page with the hook.
 The gate every page passes, `node scripts/check-explainer.mjs`, checks the page's shape, that it
 loads nothing, and its anchors, then runs this page's checker ([`docs/agents/explainer.md`](../../agents/explainer.md)).
 
-`scripts/explainer-launcher-sandbox.test.mjs` runs in `npm test` and fails when:
+`scripts/explainer-launcher-sandbox.static.test.mjs` runs in `npm test` and fails when:
 
 1. **The page is not the build of this folder.** Run `build.mjs` and commit the page.
 2. **A cited line no longer has its anchored text.** Most often code above it moved. Run

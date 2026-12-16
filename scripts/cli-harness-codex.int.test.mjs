@@ -3,7 +3,7 @@
 // plain data, and starts nothing; and the Launcher's agent script writes the
 // plan's config file and removes the checkout's Codex config before the
 // launch. What a Deep scan does with the plan is held by
-// scripts/cli-deep-scan-harness.test.mjs.
+// scripts/cli-deep-scan-harness.int.test.mjs.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

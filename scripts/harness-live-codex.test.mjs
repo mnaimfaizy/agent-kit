@@ -20,7 +20,7 @@ const URL_IN_SANDBOX = "http://198.18.0.9:4000";
 describe("the harnesses the live suite proves", () => {
   it("are every adapter, each as a read-only Stage and a Deep scan, on its credential kinds", () => {
     // Cursor CLI cannot be fronted by the stub model: its leg runs refusals alone
-    // (harness-live-cursor.test.mjs).
+    // (harness-live-cursor.int.test.mjs).
     assert.deepEqual(
       Object.keys(LIVE_HARNESSES),
       Object.keys(ADAPTERS).filter((name) => name !== "cursor"),

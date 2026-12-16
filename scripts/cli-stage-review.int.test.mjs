@@ -3,8 +3,8 @@
 // as the audit, copies the files the trusted step prepared in beside the brief,
 // and completes only on a clean exit and a Stage result of the schema's shape.
 // The refusals, the environment allowlist and the limits it shares with the
-// audit are held by cli-stage-audit.test.mjs; posting the result, with the caps
-// and the thread rule, by review-publish.test.mjs.
+// audit are held by cli-stage-audit.int.test.mjs; posting the result, with the caps
+// and the thread rule, by review-publish.int.test.mjs.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

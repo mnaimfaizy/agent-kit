@@ -11,7 +11,10 @@
     "format:check": "prettier --check .",
     "demo:dashboards": "node scripts/dashboard-demo.mjs",
     "test:container": "node scripts/test-container.mjs",
-    "test": "node --test scripts/*.test.mjs tests/skills/*/*.test.mjs examples/patterns/*/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs tests/skills/*/*.test.mjs examples/patterns/*/*.test.mjs",
+    "test:unit": "node scripts/test-layer.mjs unit",
+    "test:static": "node scripts/test-layer.mjs static",
+    "test:int": "node scripts/test-layer.mjs int"
   },
   "devDependencies": {
     "playwright": "1.65.2",

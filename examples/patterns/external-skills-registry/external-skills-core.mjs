@@ -1,14 +1,11 @@
 // Pattern guide skeleton: docs/patterns/external-skills-registry.md in Agent-kit.
 //
-// The external-skills check's core. Every decision lives here: what the lock
-// file says is installed, what the approval list says is approved, and every
-// way the two, the skills folder and the other docs can disagree. Nothing
-// here reads a file; the shell (check-external-skills.mjs) does that and hands
-// this module strings, so the contract suite (external-skills-core.test.mjs)
-// can drive every branch.
+// The external-skills check's core: what the lock file says is installed, what the approval
+// list approves, and every way the two, the skills folder and the docs can disagree. It reads
+// no file; the shell (check-external-skills.mjs) hands it strings, so the contract suite
+// (external-skills-core.static.test.mjs) can drive every branch.
 //
-// Copy it into your repository, fill in each TODO(adopt), and delete the
-// Pattern guide line above.
+// Copy it into your repository, fill in each TODO(adopt), and delete the Pattern guide line above.
 
 // TODO(adopt): the heading of the one approved tier in your approval list.
 export const APPROVED_HEADING = "## Approved: project scope, committed";

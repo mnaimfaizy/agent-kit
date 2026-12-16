@@ -7,7 +7,7 @@ Skeleton to copy: [`examples/patterns/sub-agent-sync/`](../../examples/patterns/
 - [`reviewer.agent.md`](../../examples/patterns/sub-agent-sync/reviewer.agent.md): one canonical agent body, with its capability roles and one part marked for a single harness.
 - [`agent-models.json`](../../examples/patterns/sub-agent-sync/agent-models.json): the model policy, one pin per agent per harness, and where each harness lists its model names.
 - [`sync-agents-core.mjs`](../../examples/patterns/sub-agent-sync/sync-agents-core.mjs): the generator's core. Reading a canonical file, rendering each copy, planning the sync and auditing the pins are pure functions here.
-- [`sync-agents-core.test.mjs`](../../examples/patterns/sub-agent-sync/sync-agents-core.test.mjs): the contract suite. Its last test fails if the example copy below is not what the generator writes.
+- [`sync-agents-core.static.test.mjs`](../../examples/patterns/sub-agent-sync/sync-agents-core.static.test.mjs): the contract suite. Its last test fails if the example copy below is not what the generator writes.
 - [`sync-agents.mjs`](../../examples/patterns/sub-agent-sync/sync-agents.mjs): the generator's shell, with `--apply` and `--check`.
 - [`audit-models.mjs`](../../examples/patterns/sub-agent-sync/audit-models.mjs): the periodic audit that every pinned model name still exists.
 - [`reviewer.claude.md`](../../examples/patterns/sub-agent-sync/reviewer.claude.md): the Claude Code copy the generator writes from the canonical body, unedited.

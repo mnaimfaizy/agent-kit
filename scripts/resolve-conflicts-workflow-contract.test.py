@@ -11,7 +11,7 @@ Three jobs, each holding only what it needs (ADRs 0024 to 0026):
   token, minted right before the push. Comments come from a trusted step.
 
 The gate's, the App check's and publish's own scripts are run under bash with a
-fake `gh`. The trusted scripts are covered by resolve-conflicts-publish.test.mjs.
+fake `gh`. The trusted scripts are covered by resolve-conflicts-publish.int.test.mjs.
 """
 
 import json

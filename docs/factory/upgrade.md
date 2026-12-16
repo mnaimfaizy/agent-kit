@@ -29,4 +29,4 @@ npx @mnaimfaizy/agent-kit upgrade --tag v1.0.0 [--from <tag>] [--yes] [--force]
 | The Callers' other lines                                                      | Only the pins change; every other byte of a Caller, line endings included, stays.                                                                                                                         |
 | The control issue, the App, the secrets, the variables, the ruleset on GitHub | `upgrade` writes local files only and makes no `gh` call at all. [`factory setup`](setup.md) is the one command that writes GitHub, and it is safe to run again.                                          |
 
-The contract tests that show each row are in `scripts/factory-upgrade.test.mjs`.
+The contract tests that show each row are in `scripts/factory-upgrade.int.test.mjs`.

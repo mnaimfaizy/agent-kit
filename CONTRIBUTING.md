@@ -23,6 +23,7 @@ Everything CI runs, locally:
 | Every suite, as CI runs  | `npm run test:container` (needs Docker: the Tests job, in the test image)                           |
 | Python contract tests    | `uv run pytest`                                                                                     |
 | Node contract tests      | `npm test` (also runs every `tests/skills/*/*.test.mjs` and `examples/patterns/*/*.test.mjs` suite) |
+| Node suites of one layer | `npm run test:unit` · `npm run test:static` · `npm run test:int`                                    |
 | Release snapshot paths   | `uv run python scripts/verify_release_snapshot.py`                                                  |
 | Workflow reference fresh | `uv run python scripts/gen_workflow_reference.py --check`                                           |
 | Generated blocks fresh   | `uv run python scripts/gen_doc_blocks.py --check` (also runs under `uv run pytest`)                 |
@@ -32,6 +33,8 @@ Everything CI runs, locally:
 | Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                               |
 | Comments, changed lines  | `node skills/comment-audit/gate.mjs --base origin/main` (rules: `comment-audit.config.yml`)         |
 | All lint hooks at once   | `uv run pre-commit run --all-files`                                                                 |
+
+A Node suite's file name gives its [Test layer](GLOSSARY.md#testing): `*.test.mjs` is unit, `*.static.test.mjs` static (reads tracked files, starts nothing) and `*.int.test.mjs` integration (writes outside the repository, temp folders included, or starts a process). A file takes the heaviest layer of any test in it.
 
 The full suites are slow locally, much slower on Windows than on CI's Linux, because many tests start real `git` processes. While you work, run only the suites your change touches, and leave the full run to CI: `node --test scripts/cli-deep-scan-*.test.mjs`, `node --test --test-name-pattern='<test name>' <file>`, `uv run pytest scripts/<area>-contract.test.py -k <name>`. `node --test` runs files in parallel but the tests within one file one after another, so split a suite that grows into one long file (as the `cli-deep-scan-*` suites share `cli-deep-scan-fixtures.mjs`).
 
@@ -45,7 +48,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs three jobs on eve
 
 `npm run demo:dashboards` renders every state of the Factory dashboard (`agent-kit factory dashboard`) and of the Orchestrate pages (the past-runs dashboard and the live run board) into `tmp/dashboard-demo/`, and prints the link to its `index.html`, which lists each scenario and what it shows. The pages come from the real code over the fixtures in `scripts/fixtures/dashboard-demo/`: the Factory's through `readModel()` with a fake tracker and canned `gh` answers, the Orchestrate's through `records.mjs derive`, `board` and `dashboard` over run folders. Nothing reaches GitHub or a Sink, and the clock is fixed, so the same fixtures always give the same pages. A board page's client script still ages its cards against your own clock, so an old fixture's board reads as stale in a browser.
 
-Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboard-demo-factory.test.mjs`, `scripts/dashboard-demo-orchestrate.test.mjs`) read the states from the code (the feed kinds, the Run Record's enums, the causes and step kinds, the board's states and columns, the date ranges, and more) and fail when a new one appears in no fixture: add a fixture, or extend one, for each new state. The Orchestrate fixtures are listed in [their README](scripts/fixtures/dashboard-demo/orchestrate/README.md); each Factory fixture says what it shows in its own `shows` field. The few states a fixture cannot reach (a Sink's records, the served board's controls) are listed, with the reason, in a comment in each builder, `scripts/dashboard-demo/factory.mjs` and `scripts/dashboard-demo/orchestrate.mjs`.
+Change a dashboard, run the demo, and look. The coverage tests (`scripts/dashboard-demo-factory.int.test.mjs`, `scripts/dashboard-demo-orchestrate.int.test.mjs`) read the states from the code (the feed kinds, the Run Record's enums, the causes and step kinds, the board's states and columns, the date ranges, and more) and fail when a new one appears in no fixture: add a fixture, or extend one, for each new state. The Orchestrate fixtures are listed in [their README](scripts/fixtures/dashboard-demo/orchestrate/README.md); each Factory fixture says what it shows in its own `shows` field. The few states a fixture cannot reach (a Sink's records, the served board's controls) are listed, with the reason, in a comment in each builder, `scripts/dashboard-demo/factory.mjs` and `scripts/dashboard-demo/orchestrate.mjs`.
 
 ## Repository layout
 

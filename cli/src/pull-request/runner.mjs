@@ -3,7 +3,7 @@
 // label against the repository's allowlist and the caller's merge base against
 // the one git computes. It requests only the reviewers it is given and never
 // runs `git push --force`. `gh(args, input)` and `git(args)` are the process
-// boundary. Contract suite: scripts/cli-pull-request-runner.test.mjs.
+// boundary. Contract suite: scripts/cli-pull-request-runner.int.test.mjs.
 
 import { checkPullRequestBody } from "./body.mjs";
 import { PR_CONFIG_PATH, parsePullRequestConfig } from "./config.mjs";

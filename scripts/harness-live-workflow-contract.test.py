@@ -3,7 +3,7 @@
 It runs on pull requests (forks included, since it needs no secret), weekly on
 main and by hand; its `Harness live` job reports on every pull request, so a
 ruleset can require it; and a failed weekly run reaches an issue. The scripts it
-runs are held by harness-live-workflow.test.mjs.
+runs are held by harness-live-workflow.static.test.mjs.
 """
 
 import re

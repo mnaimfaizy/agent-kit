@@ -4,7 +4,7 @@
 // from: keep one test per rule in docs/patterns/instruction-layout.md, and add
 // one every time the layout drifts in a way the check did not catch.
 //
-// Run with: node --test <path>/instruction-layout-core.test.mjs
+// Run with: node --test <path>/instruction-layout-core.static.test.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";

@@ -3,7 +3,7 @@
 // environment and no randomness of its own: the nonce of a new Claim comes from
 // `ctx.nonce`, which the shell supplies (and a test fixes). It judges nothing
 // about a Stage's work. The contract suite is
-// scripts/factory-sweep-core.test.mjs over scripts/fixtures/factory/sweep/.
+// scripts/factory-sweep-core.static.test.mjs over scripts/fixtures/factory/sweep/.
 //
 // See ADR 0034.
 

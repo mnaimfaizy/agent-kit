@@ -23,7 +23,7 @@ node docs/explainers/qa-end-to-end/anchors.mjs         # list every citation tha
 The gate every Explainer Page passes, `node scripts/check-explainer.mjs docs/explainers/qa-end-to-end.html`,
 runs the checks below too ([`docs/agents/explainer.md`](../../agents/explainer.md)).
 
-`scripts/explainer-qa-end-to-end.test.mjs` runs in `npm test` and fails when:
+`scripts/explainer-qa-end-to-end.static.test.mjs` runs in `npm test` and fails when:
 
 1. **The page is not the build of this folder.** Run `build.mjs` and commit the page.
 2. **A cited line no longer has its anchored text.** Most often code above it moved. Run

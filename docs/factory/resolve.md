@@ -96,12 +96,12 @@ The configured tests run against the resolved tree before the engine pushes the 
 
 ## Where it lives
 
-| Part                             | File                                                                                                                                                                                        |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| When it starts and how it ends   | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                                                      |
-| The notes the publish job writes | `cli/src/factory/sweep/resolve-notes.mjs`                                                                                                                                                   |
-| The trusted steps                | `cli/src/factory/build/resolve.mjs`                                                                                                                                                         |
-| The Orchestrate engine's Stage   | `cli/src/factory/engine/resolve.mjs`                                                                                                                                                        |
-| The reusable                     | `.github/workflows/factory-resolve-reusable.yml`                                                                                                                                            |
-| The Callers                      | `examples/factory/factory-resolve.yml`, `.github/workflows/factory-resolve.yml`                                                                                                             |
-| Tests                            | `scripts/factory-resolve-command.test.mjs`, `scripts/factory-engine-resolve.test.mjs`, `scripts/factory-resolve-workflow-contract.test.py`, `scripts/fixtures/factory/sweep/resolve-*.json` |
+| Part                             | File                                                                                                                                                                                                |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| When it starts and how it ends   | `cli/src/factory/sweep/sweep-core.mjs`                                                                                                                                                              |
+| The notes the publish job writes | `cli/src/factory/sweep/resolve-notes.mjs`                                                                                                                                                           |
+| The trusted steps                | `cli/src/factory/build/resolve.mjs`                                                                                                                                                                 |
+| The Orchestrate engine's Stage   | `cli/src/factory/engine/resolve.mjs`                                                                                                                                                                |
+| The reusable                     | `.github/workflows/factory-resolve-reusable.yml`                                                                                                                                                    |
+| The Callers                      | `examples/factory/factory-resolve.yml`, `.github/workflows/factory-resolve.yml`                                                                                                                     |
+| Tests                            | `scripts/factory-resolve-command.int.test.mjs`, `scripts/factory-engine-resolve.int.test.mjs`, `scripts/factory-resolve-workflow-contract.test.py`, `scripts/fixtures/factory/sweep/resolve-*.json` |

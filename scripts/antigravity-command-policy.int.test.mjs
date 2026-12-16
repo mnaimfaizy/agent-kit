@@ -105,7 +105,7 @@ describe("safe auto-approved commands", () => {
     "npm test",
     "npm run format:check",
     "npx prettier --check .",
-    "node --test scripts/antigravity-command-policy.test.mjs",
+    "node --test scripts/antigravity-command-policy.int.test.mjs",
     "node .claude/skills/orchestrate/records.mjs derive tmp/orchestrate/run-1",
     "node .claude/skills/orchestrate/records.mjs dashboard",
     "uv run pytest scripts/readme-freshness-contract.test.py",

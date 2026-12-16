@@ -54,7 +54,7 @@ async function factsFromSource() {
   const checks = await imp("cli/src/factory/checks/qa.mjs");
   const decide = await imp("cli/src/factory/qa/decide.mjs");
   // The shared-files contract is a test file; its list is read as text, not imported.
-  const shared = src("scripts/qa-shared-files-contract.test.mjs").match(
+  const shared = src("scripts/qa-shared-files-contract.static.test.mjs").match(
     /const SHARED = (\[[^\]]*\]);/,
   )[1];
   const example = JSON.parse(src("examples/factory/factory-config.json"));
