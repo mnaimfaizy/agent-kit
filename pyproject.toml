@@ -11,6 +11,8 @@ dev = [
   "pyyaml>=6",
   "ruff>=0.13",
   "pre-commit>=4",
+  # zizmor runs on 3.11 and later; the lint job runs .python-version's.
+  "zizmor==1.33.1; python_version >= '3.11'",
 ]
 
 [tool.uv]

@@ -31,6 +31,14 @@ repos:
       - id: actionlint
         files: ^((\.github/workflows/|\.github/workflows-archive/copilot/).*\.ya?ml|examples/[^/]*-caller\.ya?ml)$
 
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        # Offline: the same findings on every machine, with no token.
+        args: [--offline, --config=.github/zizmor.yml]
+        files: ^(\.github/workflows/[^/]*|examples/[^/]*-caller|examples/factory/[^/]*)\.ya?ml$
+
   - repo: local
     hooks:
       - id: prettier

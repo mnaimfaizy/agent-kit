@@ -113,6 +113,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
+          # A cache restored from another run could change what is published.
+          package-manager-cache: false
       - name: Check the tag matches the package version
         env:
           TAG: ${{ github.ref_name }}
