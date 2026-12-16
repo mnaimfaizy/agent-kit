@@ -128,7 +128,7 @@ describe("the sandbox runtime is chosen from the host in preference order", () =
     const first = res.shims.findIndex((c) => !isProbe(c));
     assert.ok(first > 0, JSON.stringify(res.shims));
     assert.deepEqual(res.shims[first].slice(0, 3), ["docker", "ps", "-a"]);
-    assert.deepEqual(res.shims[first + 3].slice(0, 2), ["docker", "pull"]);
+    assert.deepEqual(res.shims[first + 4].slice(0, 2), ["docker", "pull"]);
     assert.ok(!res.shims.slice(first).some(isProbe), "no probe after the lifecycle began");
   });
 });

@@ -821,7 +821,7 @@ export const removed = (calls) =>
     (a) =>
       (a[0] === "rm" && a.includes("--volumes")) ||
       (a[0] === "network" && a[1] === "rm") ||
-      a[0] === "image",
+      (a[0] === "image" && a[1] === "rm"),
   );
 export const containerOf = (calls) => {
   const r = calls.find((a) => a[0] === "run" && a.includes("--init"));

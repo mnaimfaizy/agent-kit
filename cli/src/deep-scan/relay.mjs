@@ -65,8 +65,10 @@ export function relayBuildContext({ source = RELAY_SCRIPT_FILE } = {}) {
  * The `docker run` options a relay or a probe container shares: no
  * capabilities, a read-only root filesystem, no new privileges, an
  * unprivileged user and small limits. The script is in the image.
+ * @param {string} [entrypoint]  `node`, or `timeout` with the lifetime and
+ *   `node` as the first arguments
  */
-export function relayOptions() {
+export function relayOptions(entrypoint = "node") {
   return [
     "--read-only",
     "--cap-drop",
@@ -80,7 +82,7 @@ export function relayOptions() {
     "--memory",
     "128m",
     "--entrypoint",
-    "node",
+    entrypoint,
   ];
 }
 

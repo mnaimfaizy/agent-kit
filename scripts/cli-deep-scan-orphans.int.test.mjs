@@ -19,14 +19,24 @@ import {
   VALID,
 } from "./cli-deep-scan-fixtures.mjs";
 
-/** A fake `docker` that lists `listed[kind]` and records every call. */
-function fakeDocker(listed, { failList = false } = {}) {
+/**
+ * A fake `docker` that lists `listed[kind]` (an image's expiry as
+ * `listed.imageLabels`), refuses to remove an id in `refuse` once, and
+ * records every call.
+ */
+function fakeDocker(listed, { failList = false, refuse = [] } = {}) {
   const calls = [];
+  const refused = new Set();
   const runner = (cmd, args) => {
     calls.push(args);
-    const kind = args[0] === "ps" ? "container" : args[0];
+    const kind = args[0] === "ps" ? "container" : args[1] === "inspect" ? "imageLabels" : args[0];
     if (args.includes("--format")) {
       return failList ? { status: 1, stdout: "" } : { status: 0, stdout: listed[kind] ?? "" };
+    }
+    const id = args.at(-1);
+    if (refuse.includes(id) && !refused.has(id)) {
+      refused.add(id);
+      return { status: 1, stdout: "" };
     }
     return { status: 0, stdout: "" };
   };
@@ -37,21 +47,33 @@ describe("removeExpired", () => {
   const now = () => 2_000_000_000_000;
   const at = (offset) => String(2_000_000_000 + offset);
 
-  it("removes the containers, networks and volumes whose expiry has passed, containers first", () => {
+  it("removes the containers, images, networks and volumes whose expiry has passed, containers first", () => {
     const { calls, runner } = fakeDocker({
       container: `aaa ${at(-1)}\nbbb ${at(60)}\n`,
+      image: "iii\njjj\niii\n",
+      imageLabels: `${at(-1)}\n${at(60)}\n`,
       network: `ccc ${at(0)}\n`,
       volume: `ddd ${at(-3600)}\n`,
     });
     const removed = removeExpired({ runner, now });
-    assert.deepEqual(removed, ["container aaa", "network ccc", "volume ddd"]);
+    assert.deepEqual(removed, ["container aaa", "image iii", "network ccc", "volume ddd"]);
     const removes = calls.filter((a) => !a.includes("--format"));
     assert.deepEqual(removes, [
       ["rm", "-f", "aaa"],
+      ["image", "rm", "-f", "iii"],
       ["network", "rm", "ccc"],
       ["volume", "rm", "-f", "ddd"],
     ]);
     assert.ok(calls[0].includes(`label=${EXPIRES_LABEL}`));
+    assert.deepEqual(calls.find((a) => a[1] === "inspect").slice(-2), ["iii", "jjj"]);
+  });
+
+  it("removes an image another was built from once that one is gone", () => {
+    const { runner } = fakeDocker(
+      { image: "base\nlayer\n", imageLabels: `${at(-1)}\n${at(-1)}\n` },
+      { refuse: ["base"] },
+    );
+    assert.deepEqual(removeExpired({ runner, now }), ["image layer", "image base"]);
   });
 
   it("leaves a live run's resources, and any whose label is not a time", () => {
@@ -92,13 +114,14 @@ describe("a Deep scan's sandbox on Docker Engine ends on its own", () => {
     assert.equal(res.code, 0, res.text);
     const calls = lifecycle(res);
     assert.deepEqual(
-      calls.slice(0, 3).map((a) => a.slice(0, 2)),
+      calls.slice(0, 4).map((a) => a.slice(0, 2)),
       [
         ["ps", "-a"],
+        ["image", "ls"],
         ["network", "ls"],
         ["volume", "ls"],
       ],
     );
-    assert.equal(calls[3][0], "pull");
+    assert.equal(calls[4][0], "pull");
   });
 });

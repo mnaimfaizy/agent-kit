@@ -142,65 +142,99 @@ export function sandboxLimits({ memoryBytes, cpus }) {
 /** The label every sandbox resource carries, so a stray one can be found. */
 export const LABEL = "agent-kit.deep-scan";
 
-/**
- * The label that says, in Unix seconds, when a sandbox resource may be
- * removed as left behind: its run's own limits would have ended it by then,
- * and its container's entrypoint has exited. A run killed too hard to tear
- * down (SIGKILL, a crash) leaves resources carrying it.
- */
+/** The label that says, in Unix seconds, when a sandbox resource may be removed as left behind. */
 export const EXPIRES_LABEL = `${LABEL}.expires`;
 
 /** How long a sandbox outlives its run's setup and scan limits: the copy-out and teardown. */
 export const LIFETIME_MARGIN_MINUTES = 30;
 
-/**
- * The sandbox's lifetime in whole seconds: its run's setup and scan limits,
- * plus the margin.
- * @param {number} lifetimeMinutes
- */
+/** @param {number} lifetimeMinutes */
 export const lifetimeSeconds = (lifetimeMinutes) =>
   Math.ceil((lifetimeMinutes + LIFETIME_MARGIN_MINUTES) * 60);
 
+const RESOURCE_ID = /^[A-Za-z0-9_.-]+$/;
+
 /**
- * Remove the labelled containers, networks and volumes whose expiry has
- * passed, which a run that was killed before its teardown left. A live run's
- * resources have not expired, so two runs side by side are left alone.
- * Absent Docker, or a list that cannot be read, removes nothing.
+ * Remove the labelled containers, images, networks and volumes whose expiry
+ * has passed, which a run that was killed before its teardown left. A live
+ * run's resources have not expired, so two runs side by side are left alone.
+ * Absent Docker, or a list that cannot be read, removes nothing more.
  * @param {{ runner: (cmd: string, args: string[]) => { status: number | null, stdout: unknown }, now?: () => number }} opts
  * @returns {string[]} what was removed, as `<kind> <id>`
  */
 export function removeExpired({ runner, now = Date.now }) {
   const seconds = Math.floor(now() / 1000);
   const removed = [];
-  // Containers first: a network or volume in use by one cannot be removed.
-  for (const [kind, list, remove] of [
-    ["container", ["ps", "-a"], ["rm", "-f"]],
-    ["network", ["network", "ls"], ["network", "rm"]],
-    ["volume", ["volume", "ls"], ["volume", "rm", "-f"]],
-  ]) {
+  const lines = (args) => {
+    const listed = runner("docker", args);
+    if (listed.status !== 0) return null;
+    return String(listed.stdout)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  };
+  const isExpired = (at) => /^\d+$/.test(at ?? "") && Number(at) <= seconds;
+  // Containers first: an image, network or volume in use by one cannot be removed.
+  if (removeListed("container", ["ps", "-a"], ["rm", "-f"]) && removeExpiredImages()) {
+    removeListed("network", ["network", "ls"], ["network", "rm"]) &&
+      removeListed("volume", ["volume", "ls"], ["volume", "rm", "-f"]);
+  }
+  return removed;
+
+  function removeListed(kind, list, remove) {
     const field = kind === "volume" ? "{{.Name}}" : "{{.ID}}";
-    const listed = runner("docker", [
+    const listed = lines([
       ...list,
       "--filter",
       `label=${EXPIRES_LABEL}`,
       "--format",
       `${field} {{.Label "${EXPIRES_LABEL}"}}`,
     ]);
-    if (listed.status !== 0) return removed;
-    const expired = String(listed.stdout)
-      .split("\n")
-      .map((line) => line.trim().split(" "))
-      .filter(
-        ([id, at]) =>
-          /^[A-Za-z0-9_.-]+$/.test(id ?? "") && /^\d+$/.test(at ?? "") && Number(at) <= seconds,
-      )
+    if (listed === null) return false;
+    const expired = listed
+      .map((line) => line.split(" "))
+      .filter(([id, at]) => RESOURCE_ID.test(id ?? "") && isExpired(at))
       .map(([id]) => id);
-    if (!expired.length) continue;
-    if (runner("docker", [...remove, ...expired]).status === 0) {
+    if (expired.length && runner("docker", [...remove, ...expired]).status === 0) {
       removed.push(...expired.map((id) => `${kind} ${id}`));
     }
+    return true;
   }
-  return removed;
+
+  // `docker image ls` cannot print one label, so the expiry is read with
+  // `image inspect`. Docker refuses to remove an image while one built FROM
+  // it remains, so each is removed on its own, and a refusal is tried once
+  // more after the rest are gone.
+  function removeExpiredImages() {
+    const listed = lines([
+      "image",
+      "ls",
+      "--filter",
+      `label=${EXPIRES_LABEL}`,
+      "--format",
+      "{{.ID}}",
+    ]);
+    if (listed === null) return false;
+    const ids = [...new Set(listed)].filter((id) => RESOURCE_ID.test(id));
+    if (!ids.length) return true;
+    const labels = lines([
+      "image",
+      "inspect",
+      "--format",
+      `{{index .Config.Labels "${EXPIRES_LABEL}"}}`,
+      ...ids,
+    ]);
+    if (labels === null || labels.length !== ids.length) return false;
+    let left = ids.filter((_, i) => isExpired(labels[i]));
+    for (let pass = 0; pass < 2 && left.length; pass++) {
+      left = left.filter((id) => {
+        if (runner("docker", ["image", "rm", "-f", id]).status !== 0) return true;
+        removed.push(`image ${id}`);
+        return false;
+      });
+    }
+    return true;
+  }
 }
 
 /**
@@ -872,8 +906,12 @@ export function dockerDriver({
         `name=${hostNetwork},gw-priority=1`,
         "--network",
         `name=${network},ip=${address}`,
-        ...relayOptions(),
+        // The forwarder never exits by itself, so a killed Launcher's relay
+        // would forward until the next run's sweep.
+        ...relayOptions("timeout"),
         image,
+        String(lifetime),
+        "node",
         RELAY_SCRIPT_PATH,
         "forward",
         String(port),

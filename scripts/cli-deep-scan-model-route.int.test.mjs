@@ -356,6 +356,7 @@ describe("the agent step runs the real Claude Code, with only a placeholder key 
     assert.equal(res.code, 0, res.text);
     assert.deepEqual(lifecycle(res).map(verb), [
       "ps",
+      "image",
       "network ls",
       "volume",
       "pull",
