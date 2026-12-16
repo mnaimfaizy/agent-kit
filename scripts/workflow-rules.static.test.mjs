@@ -1,9 +1,3 @@
-// Rules every workflow keeps, checked once from one table against every
-// `.github/workflows/*.yml`, `examples/*-caller.yml` and Factory blueprint
-// (`examples/factory/*.yml`). Rules that differ by workflow (exact permission
-// sets, timeouts, step order, inputs) stay in that workflow's own suite. An
-// exception names the rule, file, step and reason, and fails the suite once
-// nothing breaks the rule there any more.
 // See ADR 0061
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
