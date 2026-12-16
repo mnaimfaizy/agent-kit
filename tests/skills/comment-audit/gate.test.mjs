@@ -117,6 +117,28 @@ describe("the staged diff", () => {
     assert.equal(code, 0, output);
   });
 
+  it("checks a long change far into a long file", () => {
+    const lines = (from, to) =>
+      Array.from({ length: to - from + 1 }, (_, i) => `export const value${from + i} = ${i};\n`);
+    const before = lines(1, 12).join("");
+    const repo = makeRepo({ "comment-audit.config.yml": CONFIG, "a.mjs": before });
+    repo.write("a.mjs", `${before}${lines(13, 24).join("")}// See #7.\n`);
+    const { code, output } = repo.gate("--staged");
+    assert.equal(code, 1, output);
+    assert.match(output, /a\.mjs:25: fail \[references\]/);
+  });
+
+  it("fails when a new line makes an existing header too long", () => {
+    const config = "rules:\n  header-length:\n    severity: fail\n    max_lines: 2\n";
+    const repo = makeRepo({
+      "comment-audit.config.yml": config,
+      "a.mjs": "// One.\n// Two.\nx();\n",
+    });
+    repo.write("a.mjs", "// One.\n// Two.\n// Three.\nx();\n");
+    const { code, output } = repo.gate("--staged");
+    assert.equal(code, 1, output);
+  });
+
   it("during a merge, does not count lines the other side brings", () => {
     const repo = makeRepo({ "comment-audit.config.yml": CONFIG, "a.mjs": "x();\n" });
     repo.git("switch", "--quiet", "-c", "other");
@@ -155,6 +177,16 @@ describe("against a base", () => {
     repo.git("switch", "--quiet", "topic");
     const { code, output } = repo.gate("--base", "main");
     assert.equal(code, 0, output);
+  });
+
+  it("reads the committed files, not the index", () => {
+    const repo = makeRepo();
+    repo.git("switch", "--quiet", "-c", "topic");
+    repo.write("a.mjs", "x();\n// See #7.\n");
+    repo.commit();
+    repo.write("a.mjs", "x();\n");
+    const { code, output } = repo.gate("--base", "main");
+    assert.equal(code, 1, output);
   });
 
   it("exits 2 on a base that does not exist", () => {
