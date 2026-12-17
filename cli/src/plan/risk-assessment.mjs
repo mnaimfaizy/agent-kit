@@ -166,7 +166,7 @@ export function assessRisk(input) {
         raises.push({
           by: `correction:${login(c.by)}`,
           tier: c.tier,
-          reason: isText(c.reason) ? oneLine(c.reason) : "a person raised it",
+          reason: oneLine(c.reason),
         });
       }
     } else if (!authorised) {
@@ -174,12 +174,6 @@ export function assessRisk(input) {
         what: "tier",
         applied: false,
         refused: "only an authorised maintainer may lower the risk",
-      });
-    } else if (!isText(c.reason)) {
-      corrections.push({
-        what: "tier",
-        applied: false,
-        refused: "lowering the risk needs a recorded reason",
       });
     } else {
       const to = higher(c.tier, floor.tier);
@@ -195,7 +189,6 @@ export function assessRisk(input) {
     }
   }
 
-  // Recovery, judged apart from the tier.
   const personReasons = [];
   const claimed = input.recovery;
   // Anything but an explicit `false` counts as persistent: an unreadable answer fails closed.
@@ -209,7 +202,6 @@ export function assessRisk(input) {
   let why = reversible === "unknown" ? "" : oneLine(claimed.reason);
   const steps = isText(claimed?.steps) ? oneLine(claimed.steps) : "";
   if (persistent || hits.length) {
-    // What a revert leaves behind is not undone by it, whatever the claim says.
     reversible = "no";
     why = [
       persistent ? `${what} stays after a revert` : null,
@@ -300,7 +292,10 @@ export function renderMergeRisk(a) {
   const lines = [
     `${cap(lead)} risk${a.proposed === lead && a.proposalReadable ? "" : raisedFrom}.`,
   ];
-  for (const x of a.increase) lines.push(`- Raised to ${x.tier} by ${x.by}: ${x.reason}`);
+  const named = new Set(a.failureModes.map((m) => `failure-mode:${m.kind}`));
+  for (const x of a.increase.filter((r) => !named.has(r.by))) {
+    lines.push(`- Raised to ${x.tier} by ${x.by}: ${x.reason}`);
+  }
   for (const m of a.failureModes) {
     lines.push(
       `- ${cap(m.kind)} (${m.tier}): ${m.reason}${m.mitigation ? ` Mitigation: ${m.mitigation}` : ""}`,

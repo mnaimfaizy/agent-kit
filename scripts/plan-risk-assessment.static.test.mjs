@@ -198,7 +198,8 @@ test("a lowering back to the proposal still explains the raise its header names"
     }),
   );
   assert.match(text, /^High risk, raised from low\./);
-  assert.match(text, /- Raised to high by failure-mode:data: rows/);
+  assert.doesNotMatch(text, /Raised to high by failure-mode:data/);
+  assert.match(text, /- Data \(high\): rows/);
   assert.match(text, /- Corrected to low by ada: test data/);
 });
 
