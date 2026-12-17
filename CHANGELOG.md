@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** define the versioned, provider-neutral CI recovery records (run, check, finding, origin, owner and action, with stable head and run-attempt identities) in `cli/src/ci-recovery/contracts.mjs` ([#1007](https://github.com/mnaimfaizy/agent-kit/issues/1007)). Nothing reads them yet, so no installation changes and no automation turns on. No Consumer action.
+
 ## [1.0.0-beta.21] - 2026-12-17
 
 - **Major:** on Docker Sandboxes, a Deep scan removes its setup sandbox after `setup`, with every process and connection setup started, and runs `start`, `ready`, `seed` and the agent in a fresh sandbox from the same template, with no network ([docs/security-audit.md](docs/security-audit.md)). The workspace crosses over, checked on the host, and so does each path a new optional Scan recipe field, `setup_paths`, names, as the Stages' `setup_paths` do (ADR 0047). Docker Engine runs are unchanged. **Consumer action:** on Docker Sandboxes, a recipe whose `setup` installs something outside `/workspace` that `start`, `seed` or the scan needs lists that path in `setup_paths`, and a `start`, `ready` or `seed` command that fetches from a registry moves the fetch into `setup`.
