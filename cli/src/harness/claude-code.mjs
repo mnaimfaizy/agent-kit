@@ -136,7 +136,8 @@ const CREDENTIALS = {
  * @returns {LaunchPlan}
  */
 export function claudeCode({
-  model,
+  // The model proxy holds a run to this model's price, so the agent runs on it.
+  model = FACTS.defaultModel,
   effort,
   credentialKind = "api-key",
   proxyUrl,
@@ -197,7 +198,8 @@ export function claudeCode({
         ...(kitDir !== undefined ? ["--add-dir", kitDir] : []),
         "--no-session-persistence",
         ...(maxTurns !== undefined ? ["--max-turns", String(maxTurns)] : []),
-        ...(model !== undefined ? ["--model", model] : []),
+        "--model",
+        model,
         ...(effort !== undefined ? ["--effort", effort] : []),
       ],
       stdin: briefPath !== undefined ? { file: briefPath } : null,

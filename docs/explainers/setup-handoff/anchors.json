@@ -271,26 +271,26 @@
       "start": "/** The Claude Code version every sandbox runs, pinned. */",
       "end": "const VERSION = \"2.1.328\";"
     },
-    "cli/src/harness/claude-code.mjs:156": {
+    "cli/src/harness/claude-code.mjs:157": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "ANTHROPIC_BASE_URL: proxyUrl,"
     },
-    "cli/src/harness/claude-code.mjs:179-212": {
+    "cli/src/harness/claude-code.mjs:180-214": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "launch: {",
       "end": "},"
     },
-    "cli/src/harness/claude-code.mjs:207-208": {
+    "cli/src/harness/claude-code.mjs:209-210": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "env: [",
       "end": "`${credential.env}=${credential.placeholder}`,"
     },
-    "cli/src/harness/claude-code.mjs:216-221": {
+    "cli/src/harness/claude-code.mjs:218-223": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "checkoutConfig: [",
       "end": "],"
     },
-    "cli/src/harness/claude-code.mjs:222-229": {
+    "cli/src/harness/claude-code.mjs:224-231": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "instructionFiles: [",
       "end": "],"

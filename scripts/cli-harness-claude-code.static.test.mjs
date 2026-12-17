@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { AGENT_TOOLS, agentScript, WEB_TOOLS } from "../cli/src/deep-scan/agent.mjs";
-import { claudeCode } from "../cli/src/harness/claude-code.mjs";
+import { claudeCode, FACTS } from "../cli/src/harness/claude-code.mjs";
 import { layerDockerfile, pinnedHarnessImage } from "../cli/src/harness/install-layer.mjs";
 import { MAX_IN_FLIGHT } from "../cli/src/model-proxy/core.mjs";
 
@@ -151,6 +151,8 @@ describe("the Claude Code launch plan with an API key", () => {
           "--no-session-persistence",
           "--max-turns",
           "200",
+          "--model",
+          "claude-opus-5-5",
         ],
         stdin: { file: "/agent-kit/in/brief.md" },
         files: [],
@@ -161,6 +163,10 @@ describe("the Claude Code launch plan with an API key", () => {
 
   it("is the default credential kind", () => {
     assert.deepEqual(claudeCode(REQUEST), plan);
+  });
+
+  it("runs on the default model when none is asked for, as the model proxy holds the run to it", () => {
+    assert.deepEqual(plan.launch.argv.slice(-2), ["--model", FACTS.defaultModel]);
   });
 
   it("passes the model and effort through verbatim", () => {
@@ -201,6 +207,8 @@ describe("the Claude Code launch plan with a subscription token", () => {
           "--no-session-persistence",
           "--max-turns",
           "200",
+          "--model",
+          "claude-opus-5-5",
         ],
         stdin: { file: "/agent-kit/in/brief.md" },
         files: [],
