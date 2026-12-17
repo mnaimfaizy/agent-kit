@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/assets/logo.svg" width="128" height="128" alt="Agent-kit logo">
-  <h1>Agent-kit</h1>
+  <h1><img src="docs/assets/symloy.svg" width="212" height="220" alt="Symloy"></h1>
+  <p>The orchestrated software factory</p>
 </div>
 
 <p align="center">
@@ -17,9 +17,21 @@
   <a href="https://docs.anthropic.com/en/docs/claude-code"><img src="https://img.shields.io/badge/runs-Claude%20Code-d97757" alt="Runs Claude Code"></a>
 </p>
 
-A kit of agent skills and reusable GitHub Actions workflows that runs [Claude Code](https://docs.anthropic.com/en/docs/claude-code) inside your repository. You adopt it by tag. Your repository (the **Consumer**) keeps everything product-specific.
+Symloy coordinates coding agents and GitHub Actions in your repository. You can start with a single pull request review or automate the path from an issue to a tested pull request. You decide which steps need human approval.
 
-It ships four **First-class flows**:
+## Why Symloy?
+
+**Symloy** (pronounced **SIM-loy**) combines **sym** from _symphony_ and **loy** from _alloy_.
+
+A symphony gives each section its cue. That’s how Symloy coordinates the work, from planning an issue to reviewing the resulting pull request. An alloy combines elements to give a material new properties. In Symloy, agents bring their skills, your tests check the result, and your team sets the rules for what can merge.
+
+The woven logo draws on the [Jacquard loom](https://www.cooperhewitt.org/2018/08/04/a-permutation-unfolding-2/), which used punched cards to control how threads crossed. In Symloy, your workflows define how agents, checks and human approvals fit together.
+
+## How it works
+
+Your repository (the **Consumer**) adopts Symloy by pinning reusable workflows and copying agent skills from the same release tag. You keep everything product-specific in your repository.
+
+Symloy ships four **First-class flows**:
 
 | Flow                          | What it does                                                                                                                                                                                                                                                                                                                            | Trigger (in your Caller)                                                       |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -35,6 +47,8 @@ Every flow is gated by a **Kill switch**, an **Allowlist**, and a consumed **Tri
 > **Status:** pre-release (`1.0.0-beta`). `v1.0.0-alpha.1` and `v1.0.0-alpha.2` are **broken** (GitHub rejects their workflow files); use `v1.0.0-alpha.3` or later.
 
 ## Quickstart
+
+Symloy was previously called Agent-kit. The GitHub repository and npm package still use `agent-kit`. Keep the workflow paths, CLI commands and `AGENT_KIT_` variable names as shown.
 
 Full walkthrough, including prerequisites: **[docs/getting-started.md](docs/getting-started.md)**.
 
@@ -80,7 +94,7 @@ It copies the Kit-owned paths, writes the Caller workflows and a Threat pack ske
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `init --tag <tag>`           | First adoption: copies the Kit-owned paths, writes the Callers and the Threat pack skeleton, prints the GitHub-side steps as `gh` commands.                                                                                                                                                                                                                                                                                                               |
 | `doctor`                     | Read-only check of Kit-owned paths, pins, secrets, variables, labels, the GitHub Apps, `ci_workflow`, rulesets, the Review response mode, and each Stage's harness, credential, effort, model and Support Level. `--ci` checks only paths, pins, the Scan recipe, Docker in `setup_commands`, the gVisor version and the Factory files, for a PR check.                                                                                                   |
-| `upgrade --tag <tag>`        | Replaces each Kit-owned path from the new tag and rewrites the `@<tag>` of every Agent-kit pin, then prints the `examples/` diff to apply by hand.                                                                                                                                                                                                                                                                                                        |
+| `upgrade --tag <tag>`        | Replaces each Kit-owned path from the new tag and rewrites the `@<tag>` of every Symloy pin, then prints the `examples/` diff to apply by hand.                                                                                                                                                                                                                                                                                                           |
 | `deep-scan`                  | The Deep scan launcher: a bounded Deep scan of the default branch, from its Scan recipe, in a sandbox on an accepted runtime, with a private report. `--verify --ref` is a Verification run.                                                                                                                                                                                                                                                              |
 | `stage`                      | Runs one CI Stage through the Launcher, as the reusable workflows do: `stage audit`, the static security audit, `stage plan`, the plan of an issue, `stage review`, the pull request review, or `stage implement`, the implementer (`build`, the factory-mode Chief of Staff, is the Orchestrate engine's own and is not run from a shell), in the same sandbox behind the model proxy, writing the Stage result and the raw transcript to private files. |
 | `init --factory`             | Adopts the Agentic Software Factory: writes the Factory blueprint (the Callers, the factory config, the risk rules, `CODEOWNERS` lines, a ruleset JSON, the starter Threat pack in `security/`) and the Kit-owned bundle, local files only. `--engine orchestrate` writes it for the Orchestrate engine. See [the Factory](docs/factory/rollout.md).                                                                                                      |
@@ -90,7 +104,7 @@ It copies the Kit-owned paths, writes the Caller workflows and a Threat pack ske
 | `factory dashboard`          | A read-only page on 127.0.0.1 for one repository, from the tracker alone and a read-only token: what the Factory is running now, the open specs with their sub-issues counted by state, today against the Daily cap, recent pauses, refusals and escalations, and the report's analytics. Posts nothing; `--once` writes one HTML file.                                                                                                                   |
 | `factory stop`               | Stops the Factory at once: cancels its running workflow runs, and asks a local Orchestrate engine to drain.                                                                                                                                                                                                                                                                                                                                               |
 | `factory run`                | The Orchestrate engine (preview): the same sweep in a loop on your own machine, with its own harnesses and keys. `--once`, `--drain`, `--poll` and `--upload-raw`. See [the engine](docs/factory/engine.md).                                                                                                                                                                                                                                              |     |
-| `commit`                     | For Agent-kit maintainers: validate staged paths and the message, then commit with hooks. Consumers can adapt the [commit pipeline pattern](docs/patterns/commit-pipeline.md).                                                                                                                                                                                                                                                                            |
+| `commit`                     | For Symloy maintainers: validate staged paths and the message, then commit with hooks. Consumers can adapt the [commit pipeline pattern](docs/patterns/commit-pipeline.md).                                                                                                                                                                                                                                                                               |
 | `pr open`                    | Push the checked-out branch and open its pull request, or update the open one, with your `gh` login. Refuses a stale merge base, a body without the one section shape and its `**Reversible:**` line, and a label `.github/agent-kit/pull-request.yml` does not list ([example](examples/agent-kit/pull-request.yml)).                                                                                                                                    |
 | `harness test custom:<name>` | Run the live probe suite on your own Custom harness file, the first half of a Proving run.                                                                                                                                                                                                                                                                                                                                                                |
 
@@ -135,7 +149,7 @@ Each Portable skill can be installed on its own, pinned to a release tag, with t
 
 ## Companion library
 
-For procedure skills such as `implement`, `tdd`, and `wayfinder`, adopt **[Matt Pocock's skills](https://github.com/mattpocock/skills)** separately — copy from that repo or use its Claude plugin. That library is not on the Agent-kit Release line; this README does not pin a version for it.
+For procedure skills such as `implement`, `tdd`, and `wayfinder`, adopt **[Matt Pocock's skills](https://github.com/mattpocock/skills)** separately — copy from that repo or use its Claude plugin. That library is not on the Symloy Release line; this README does not pin a version for it.
 
 ## Documentation
 

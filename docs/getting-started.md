@@ -1,6 +1,6 @@
 # Getting started
 
-A complete first adoption of Agent-kit in a Consumer repository, in order. Budget about 30 minutes. Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md).
+Set up [Symloy](../README.md) in your repository in about 30 minutes. The commands and workflow paths still use the original name, `agent-kit`. Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 You will:
 
@@ -347,7 +347,7 @@ Read the [CHANGELOG](../CHANGELOG.md) entries between your tag and the new one f
 npx @mnaimfaizy/agent-kit upgrade --tag <new-tag>
 ```
 
-It does steps 1 to 3 below for you and changes only local files: it replaces each Kit-owned path whole from the new tag, deletes any path the new tag no longer lists, and rewrites the `@<tag>` of every Agent-kit `uses:` pin (nothing else in your workflows). It then prints the `examples/` diff between the two tags, for step 4, and runs the [`doctor --ci`](#check-the-setup-with-doctor) file and pin checks. It refuses, before changing anything, when the pins disagree, when the old tag has no `kit-owned-paths.txt`, or when a path it would replace has uncommitted changes (`--force` discards them). Ignored files inside those paths are deleted with them; the plan lists them. It asks before writing; `--yes` skips the question, and is required when there is no terminal. Review `git diff`, then commit.
+It does steps 1 to 3 below for you and changes only local files: it replaces each Kit-owned path whole from the new tag, deletes any path the new tag no longer lists, and rewrites the `@<tag>` of every Symloy `uses:` pin (nothing else in your workflows). It then prints the `examples/` diff between the two tags, for step 4, and runs the [`doctor --ci`](#check-the-setup-with-doctor) file and pin checks. It refuses, before changing anything, when the pins disagree, when the old tag has no `kit-owned-paths.txt`, or when a path it would replace has uncommitted changes (`--force` discards them). Ignored files inside those paths are deleted with them; the plan lists them. It asks before writing; `--yes` skips the question, and is required when there is no terminal. Review `git diff`, then commit.
 
 **By hand:**
 

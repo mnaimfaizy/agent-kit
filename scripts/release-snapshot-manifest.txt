@@ -28,6 +28,7 @@ docs/copilot-restore.md
 docs/issuebridge.md
 docs/adr/
 docs/assets/logo.svg
+docs/assets/symloy.svg
 docs/patterns/commit-pipeline.md
 docs/patterns/pr-pipeline.md
 docs/patterns/tiered-quality-gates.md
