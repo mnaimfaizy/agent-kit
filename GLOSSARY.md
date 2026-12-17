@@ -681,10 +681,10 @@ One **Failure category** and **Failure origin** for one failed check, with its *
 _Avoid_: CI finding
 
 **CI recovery owner**:
-Who may act next on a failed run (an implementation, pull request, Orchestrate Delegation, Factory task, long-lived branch or **Corrective pull request**), read only from a trusted record, never from a branch name or an editable description.
+Who may act next on a failed run, read only from a trusted record, never from a branch name or an editable description. The kinds are `OWNER_KINDS` in `cli/src/ci-recovery/contracts.mjs`.
 
 **CI recovery action**:
-What a decision says to do about a failure: monitor, notify, retry a job, investigate, suggest or repair code. A job retry leaves the head unchanged and a code repair changes it, so a pass after a retry is never recorded as a repair.
+What a decision says to do about a failure; the kinds are `ACTION_KINDS` in `cli/src/ci-recovery/contracts.mjs`. A job retry leaves the head unchanged and a code repair changes it, so a pass after a retry is never recorded as a repair.
 
 **Head identity** and **Run attempt identity**:
 The stable keys for a commit (`repository@sha`) and for one attempt of a run (`provider:repository:runId:attempt`). A decision is keyed by run attempt and event, so replaying an event yields no second decision.

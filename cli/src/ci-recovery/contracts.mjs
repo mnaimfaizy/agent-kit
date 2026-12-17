@@ -50,7 +50,6 @@ export function runAttemptId(run) {
   return `${text(run.provider, "run.provider")}:${text(run.repository, "run.repository")}:${text(run.runId, "run.runId")}:${run.attempt}`;
 }
 
-// A branch name or an editable description cannot grant authority, so only a trusted record is accepted.
 export function parseOwner(raw) {
   if (!isObject(raw)) throw new Error("owner must be an object");
   if (!OWNER_KINDS.includes(raw.kind))
@@ -69,22 +68,24 @@ function parseObservations(raw) {
   });
 }
 
-function parseFinding(raw) {
+function parseFinding(raw, checkNames) {
   if (!isObject(raw)) throw new Error("finding must be an object");
   const observations = parseObservations(raw.observations);
   let category = raw.category;
   if (!CATEGORIES.includes(category)) {
-    observations.push({ kind: "unrecognised-category", value: category });
+    observations.push({ kind: "unrecognised-category", value: category ?? null });
     category = "unknown";
   }
   let origin = raw.origin;
   if (!ORIGINS.includes(origin)) {
-    observations.push({ kind: "unrecognised-origin", value: origin });
+    observations.push({ kind: "unrecognised-origin", value: origin ?? null });
     origin = "unknown";
   }
+  const check = text(raw.check, "finding.check");
+  if (!checkNames.has(check)) throw new Error(`finding.check ${check} names no check of the run`);
   const finding = {
     id: text(raw.id, "finding.id"),
-    check: text(raw.check, "finding.check"),
+    check,
     category,
     origin,
   };
@@ -153,11 +154,13 @@ export function parse(input) {
   if (raw.version !== CONTRACT_VERSION)
     throw new Error(`unsupported record version ${raw.version}`);
   if (!Array.isArray(raw.findings)) throw new Error("findings must be an array");
+  const run = parseRun(raw.run);
+  const checkNames = new Set(run.checks.map((c) => c.name));
   return {
     version: CONTRACT_VERSION,
-    run: parseRun(raw.run),
+    run,
     owner: parseOwner(raw.owner),
-    findings: uniqueIds(raw.findings.map(parseFinding)),
+    findings: uniqueIds(raw.findings.map((f) => parseFinding(f, checkNames))),
   };
 }
 
@@ -167,7 +170,6 @@ export function serialise(record) {
 
 export const emptyLedger = () => ({ decisions: {} });
 
-// Keyed by run attempt and event id so a redelivered event finds its first decision.
 export function decide(ledger, event, action) {
   const key = `${runAttemptId(event.run)}#${text(event.id, "event.id")}`;
   const seen = ledger.decisions[key];

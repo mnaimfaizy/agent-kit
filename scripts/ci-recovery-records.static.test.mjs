@@ -137,3 +137,19 @@ test("a decision for another head is refused, and finding ids must be unique", (
   dup.findings[1].id = dup.findings[0].id;
   assert.throws(() => parse(dup), /unique/);
 });
+
+test("a finding with no category or origin degrades to unknown and still round-trips", () => {
+  const raw = fixture();
+  delete raw.findings[1].category;
+  delete raw.findings[1].origin;
+  const record = parse(raw);
+  assert.equal(record.findings[1].category, "unknown");
+  assert.equal(record.findings[1].origin, "unknown");
+  assert.deepEqual(parse(serialise(record)), record);
+});
+
+test("a finding naming a check the run does not have is refused", () => {
+  const raw = fixture();
+  raw.findings[0].check = "Nonexistent";
+  assert.throws(() => parse(raw), /names no check/);
+});
