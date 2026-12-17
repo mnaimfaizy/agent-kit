@@ -1,0 +1,14 @@
+# Template from Agent-kit examples/: copy to ci-recovery.config.yml at the repository root and edit.
+# Enablement is not here: set AGENT_KIT_CI_MONITORING_ENABLED and AGENT_KIT_CI_RECOVERY_ENABLED as repository variables.
+version: 1
+workflows:
+  - "CI"
+branches:
+  default: main
+pull_requests:
+  mode: repair
+  forks: "off"
+default_branch:
+  mode: suggest
+evidence:
+  access: metadata

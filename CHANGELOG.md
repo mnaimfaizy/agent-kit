@@ -7,6 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** define the versioned, provider-neutral CI recovery records (run, check, finding, origin, owner and action, with stable head and run-attempt identities) in `cli/src/ci-recovery/contracts.mjs` ([#1007](https://github.com/mnaimfaizy/agent-kit/issues/1007)). Nothing reads them yet, so no installation changes and no automation turns on. No Consumer action.
+- **Patch:** read the CI recovery policy from the trusted base in `cli/src/ci-recovery/policy.mjs`: validate explicit primary and additional branches (protecting the actual default branch too), resolve workflow, job, branch and pull request policy beneath mandatory restrictions, refuse a change that relaxes its own policy, and define the four editable presets in `examples/ci-recovery-presets/` with independent monitoring and recovery switches ([#1008](https://github.com/mnaimfaizy/agent-kit/issues/1008)). Nothing reads it yet, so no installation changes and no automation turns on. No Consumer action.
 
 ## [1.0.0-beta.21] - 2026-12-17
 
