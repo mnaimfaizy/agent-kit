@@ -1,0 +1,21 @@
+{
+  "description": "The same plan, approved for this revision.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": [".github/workflows/ci.yml"],
+    "size": "s",
+    "qa": "none: docs.",
+    "test_plan": []
+  },
+  "policy": {
+    "approved": true
+  },
+  "expect": {
+    "outcome": "eligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

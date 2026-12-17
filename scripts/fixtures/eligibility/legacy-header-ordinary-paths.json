@@ -1,0 +1,17 @@
+{
+  "description": "An unversioned header on ordinary paths is read as version 1.",
+  "header": {
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: docs.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "eligible",
+    "replan": false,
+    "legacy": true,
+    "risk": "low"
+  }
+}

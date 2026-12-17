@@ -1,0 +1,21 @@
+{
+  "description": "No scope grants secrets or .git.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": [".env"],
+    "size": "s",
+    "qa": "none: docs.",
+    "test_plan": []
+  },
+  "policy": {
+    "approved": true
+  },
+  "expect": {
+    "outcome": "ineligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

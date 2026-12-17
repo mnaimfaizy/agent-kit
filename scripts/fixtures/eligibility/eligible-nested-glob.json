@@ -1,0 +1,18 @@
+{
+  "description": "A narrow glob is neither forbidden nor sensitive.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["docs/**/*.md", "src/**/*.test.mjs", "cli/src/*.mjs"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "eligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

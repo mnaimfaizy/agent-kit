@@ -1,0 +1,18 @@
+{
+  "description": "Risk never changes eligibility (ADR 0062).",
+  "header": {
+    "plan_version": 1,
+    "risk": "high",
+    "risk_reason": "Wide reach.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: docs.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "eligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "high"
+  }
+}

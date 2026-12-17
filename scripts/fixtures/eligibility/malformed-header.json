@@ -1,0 +1,18 @@
+{
+  "description": "A header the check refuses.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "xl",
+    "qa": "none: docs.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "ineligible",
+    "replan": true,
+    "legacy": false,
+    "risk": null
+  }
+}

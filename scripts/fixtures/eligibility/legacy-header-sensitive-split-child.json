@@ -1,0 +1,31 @@
+{
+  "description": "A legacy sensitive path in a split child requires replanning.",
+  "header": {
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": [],
+    "split": [
+      {
+        "title": "One",
+        "summary": "a",
+        "allowed_paths": [".github/workflows/x.yml"],
+        "blocked_by": []
+      },
+      {
+        "title": "Two",
+        "summary": "b",
+        "allowed_paths": ["b/**"],
+        "blocked_by": ["One"]
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "ineligible",
+    "replan": true,
+    "legacy": true,
+    "risk": "low"
+  }
+}

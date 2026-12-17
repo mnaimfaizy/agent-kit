@@ -1,0 +1,18 @@
+{
+  "description": "Wildcards under a folder do not name dotfiles, all alike: docs/** and docs/* get one answer.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["docs/*", "docs/**/*", "src/components/*", "docs/**"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "eligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

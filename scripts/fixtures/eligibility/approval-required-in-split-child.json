@@ -1,0 +1,36 @@
+{
+  "description": "A split child's sensitive path is found, though split_required outranks approval_required.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": [],
+    "split": [
+      {
+        "title": "One",
+        "summary": "a",
+        "allowed_paths": [".github/workflows/x.yml"],
+        "blocked_by": []
+      },
+      {
+        "title": "Two",
+        "summary": "b",
+        "allowed_paths": ["b/**"],
+        "blocked_by": ["One"]
+      }
+    ]
+  },
+  "policy": {
+    "approvalRequiredPaths": [".github/**"]
+  },
+  "expect": {
+    "outcome": "split_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low",
+    "sensitivePaths": [".github/workflows/x.yml"]
+  }
+}

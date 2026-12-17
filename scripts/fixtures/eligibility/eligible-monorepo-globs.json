@@ -1,0 +1,23 @@
+{
+  "description": "A wildcard segment followed by more segments cannot name .env.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": [
+      "src/*/index.mjs",
+      "packages/*/src/**",
+      "cli/src/*/x.test.mjs",
+      "*/README.md"
+    ],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "eligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

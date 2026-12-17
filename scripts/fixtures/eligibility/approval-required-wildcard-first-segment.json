@@ -1,0 +1,19 @@
+{
+  "description": "A wildcard first segment can be .github.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["*/workflows/x.yml"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "approval_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low",
+    "sensitivePaths": ["*/workflows/x.yml"]
+  }
+}

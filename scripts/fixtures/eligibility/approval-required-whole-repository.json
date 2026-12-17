@@ -1,0 +1,19 @@
+{
+  "description": "A whole-repository wildcard is not forbidden but could reach workflows, so it needs approval.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["**", "**/*"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "approval_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low",
+    "sensitivePaths": ["**", "**/*"]
+  }
+}

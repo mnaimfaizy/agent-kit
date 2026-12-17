@@ -1,0 +1,20 @@
+{
+  "description": "An unversioned header naming a sensitive path declared no sensitive scope: replan.",
+  "header": {
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": [".github/agent-runtime/x.mjs"],
+    "size": "s",
+    "qa": "none: docs.",
+    "test_plan": []
+  },
+  "policy": {
+    "approved": true
+  },
+  "expect": {
+    "outcome": "ineligible",
+    "replan": true,
+    "legacy": true,
+    "risk": "low"
+  }
+}

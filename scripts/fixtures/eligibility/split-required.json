@@ -1,0 +1,32 @@
+{
+  "description": "A proposed split.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: docs.",
+    "test_plan": [],
+    "split": [
+      {
+        "title": "One",
+        "summary": "First.",
+        "allowed_paths": ["a/**"],
+        "blocked_by": []
+      },
+      {
+        "title": "Two",
+        "summary": "Second.",
+        "allowed_paths": ["b/**"],
+        "blocked_by": ["One"]
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "split_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

@@ -48,6 +48,22 @@ The planner writes `plan_version` (1), `risk`, `risk_reason`, `allowed_paths` (n
 - **`blocked_by`** in a `split` entry names sibling entries by `title`: a child does not exist yet to be named by number. The sweep makes them native blocking edges ([split](split.md)).
 - **`qa`** is one short sentence on the QA the change needs, or `none` and why. The QA Stage reads it ([qa](qa.md#how-qa-is-declared)): `none` (alone, or followed by punctuation or a space and the reason) is the plan's half of "no manual QA needed", and the maintainers' path rule holds the other; any other sentence is carried into a held QA Report for a person.
 
+## Implementation eligibility
+
+The Plan header and its check are shared: the normal Plan and Implement path ([plan-implement-review.md](../plan-implement-review.md#implementation-eligibility)) and the Factory read the same versioned header and ask the same evaluator, `cli/src/plan/evaluate.mjs`, whether the plan can be implemented. The Factory's entry is `cli/src/factory/checks/eligibility.mjs`. Eligibility is not the Risk tier and not [merge eligibility](../../GLOSSARY.md): `risk` is carried beside the outcome and never changes it ([ADR 0062](../adr/0062-implementation-eligibility-is-separate-from-merge-eligibility.md)).
+
+| Outcome                  | When                                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `ineligible`             | The header is malformed, or an Allowed path is one no scope grants (`DEFAULT_FORBIDDEN_PATHS`).                                 |
+| `clarification_required` | The header holds unresolved `questions`.                                                                                        |
+| `split_required`         | The header proposes a `split`.                                                                                                  |
+| `approval_required`      | An Allowed path matches an approval-required path (`DEFAULT_APPROVAL_REQUIRED_PATHS`) and no approval of this revision is held. |
+| `eligible`               | None of the above.                                                                                                              |
+
+The first outcome that applies wins, in the order of the table. A wildcard in an Allowed path does not name a dotfile here: `docs/**` and `docs/*` are `eligible`, and only a plan that names `.env` or `.git` itself is `ineligible`. The trusted check of the files actually changed (#991) is what rejects a forbidden file. Both default lists are in [`cli/src/plan/eligibility.mjs`](../../cli/src/plan/eligibility.mjs); a policy's own lists replace them. A result also carries `replan`, `legacy`, `risk`, the sensitive and forbidden paths and its reasons.
+
+A **legacy plan** predates the versioned header: it has no `agent-kit-plan` block, or a header with no `plan_version`. It is read without failing. A legacy header is read as version 1; a legacy plan that declared no scope, or names a sensitive path it never declared as sensitive, is `ineligible` with `replan: true`: a plan missing its sensitive scope is replanned, not run. A `plan_version` other than 1 is malformed, not guessed at.
+
 ## The risk rules
 
 `risk-rules.json` is yours after the first copy: `examples/factory/risk-rules.json` is the blueprint, and the trusted step reads `.github/factory/risk-rules.json` **from the base branch**, never from a pull request. Each rule is `{ "id", "tier", "when" }`, where `when` holds exactly one of `paths` (globs), `size` (`s`, `m`, `l`) or `label` (issue labels).
