@@ -1,0 +1,21 @@
+{
+  "input": {
+    "proposed": "high",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": ["cli/package.json"],
+    "maintainers": ["ada"],
+    "correction": { "by": "ada", "tier": "low", "reason": "Only a script edit" },
+    "recovery": { "reversible": "yes", "reason": "a revert undoes it" }
+  },
+  "expect": {
+    "tier": "medium",
+    "mandatoryReview": true,
+    "corrections": [{ "what": "tier", "applied": true, "clampedTo": "medium" }]
+  }
+}

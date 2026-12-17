@@ -14,8 +14,10 @@ export const PR_SECTIONS = Object.freeze([
 ]);
 
 /**
- * The Merge risk line of a pull request the kit's own automation opens (ADR
- * 0050): it never judges the diff, so it never claims a revert is enough.
+ * The Merge risk line of a pull request the kit's own automation opens: it
+ * never judges the diff, so it never claims a revert is enough. It stands for
+ * an unknown recovery, which needs a person; a judged one comes from
+ * cli/src/plan/risk-assessment.mjs.
  */
 export const PR_REVERSIBLE_NOT_ASSESSED =
   "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.";
