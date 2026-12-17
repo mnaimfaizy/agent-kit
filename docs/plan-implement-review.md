@@ -52,9 +52,9 @@ Whether the agent can complete a plan's work is decided from the plan's versione
 
 **Before the agent starts**, the implement run checks that the latest plan still describes the work (`.github/agent-runtime/plan-freshness.mjs`, the same rules as `cli/src/plan/freshness.mjs`). The run needs a fresh plan, and stops with "Plan not fresh", when any of these holds:
 
-- The issue text was edited after the plan was posted (a changed requirement).
-- A file the plan's Allowed paths cover changed on the base branch after the plan was posted (a changed relevant file). A change to a file outside them does not matter.
-- A file under `.github/agent-kit/` changed after the plan was posted (a changed policy).
+- The issue text was edited after the plan was written (a changed requirement).
+- A file the plan's Allowed paths cover changed on the base branch after the plan was written (a changed relevant file). A change to a file outside them does not matter.
+- A file under `.github/agent-kit/` changed after the plan was written (a changed policy).
 - The plan has no readable Plan header, or its Allowed paths are empty or unsafe (an absolute path, `..`, a backslash): safe scope cannot be established. Run the Plan Stage again.
 
 **Before anything is published**, the trusted step reads every commit of the bundle as git objects and checks every changed path against the plan's Allowed paths: on the normal path, the publish step (`.github/agent-runtime/implement-publish.mjs`, which takes the plan's Allowed paths from the `plan_paths` job output of the prepare job, set before the agent starts); on the Factory path, its build check (`cli/src/factory/checks/allowed-paths.mjs`). It is every commit, not the final diff: a path an earlier commit changed and a later commit put back is still changed, and fails. A changed file on the forbidden list (`FORBIDDEN_PATHS` in `cli/src/factory/checks/allowed-paths.mjs`, in any letter case) fails whatever the Allowed paths say, so `docs/**` never covers `docs/.env`.
