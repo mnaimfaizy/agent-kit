@@ -33,7 +33,7 @@ on:
         type: string
         default: "<!-- agent-kit-plan -->"
       needs_triage_label:
-        description: "Triage label removed after publishing a plan or planner questions. Empty disables changes for this role."
+        description: "Triage label removed when the published result is an eligible plan, planner questions, an open clarification, or a plan that waits for a decision while the needs_decision role is set. Empty disables changes for this role."
         type: string
         default: "needs-triage"
       needs_info_label:

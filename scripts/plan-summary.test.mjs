@@ -4,6 +4,7 @@
 // evaluator's answer (cli/src/plan/evaluate.mjs), so each case runs a plan text
 // through `evaluatePlanResult` first, as the normal path does.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { evaluatePlanResult } from "../cli/src/stage/plan.mjs";
@@ -11,9 +12,11 @@ import {
   historyOf,
   initialProgress,
   parseProgress,
+  PROGRESS_STATES,
   renderQuestionsSummary,
   renderSummary,
   revisionOf,
+  STAGES,
   withProgress,
 } from "../cli/src/plan/summary.mjs";
 
@@ -250,5 +253,16 @@ describe("questions", () => {
     assert.match(out, /^\*\*Plan questions · Answers needed\*\*/);
     assert.match(out, /no earlier plan can be used/);
     assert.ok(out.endsWith("1. Which one?"));
+  });
+});
+
+describe("the Factory guide's progress vocabulary", () => {
+  const guide = readFileSync(new URL("../docs/factory/plan.md", import.meta.url), "utf8");
+
+  it("names every stage and state the summary tracks", () => {
+    for (const stage of STAGES) {
+      assert.ok(guide.includes(stage[0].toUpperCase() + stage.slice(1)), stage);
+    }
+    for (const state of PROGRESS_STATES) assert.ok(guide.includes(`\`${state}\``), state);
   });
 });

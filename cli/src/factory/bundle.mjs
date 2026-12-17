@@ -101,8 +101,9 @@ export function buildBundle({ entry = ENTRY, read, runtime = false }) {
       }
       declared.set(m[1], path);
     }
+    // The runtime bundle's entry keeps its exports, for the module that imports the file.
+    if (!(runtime && path === entry)) text = text.replace(/^export\s+/gm, "");
     text = text
-      .replace(runtime && path === entry ? /^$(?!\n)/gm : /^export\s+/gm, "")
       .replace(/\n{3,}/g, "\n\n")
       .replace(/^\n+/, "")
       .trimEnd();

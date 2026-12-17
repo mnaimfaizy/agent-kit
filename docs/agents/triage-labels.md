@@ -30,6 +30,6 @@ In the issue-triggered pipeline, adding `agent:plan` starts the [Plan Stage](../
 | `ineligible` and the plan must be redone (no valid header) | nothing                   | `ready-for-agent`                                               |
 | `ineligible` and only a person can do the work             | `ready-for-human`         | `ready-for-agent`, `needs-decision`                             |
 
-Without the `needs-decision` role, an approval or a split adds nothing and only removes a stale `ready-for-agent`. A role whose input is empty is left alone. If the issue already has `ready-for-human` or `wontfix`, none of its triage labels change: a person's choice stands, except a `ready-for-human` the plan Stage itself set for the previous plan (its summary says a person implements the work), which the next plan clears if the work becomes eligible. The [Plan workflow reference](../reference.md#plan) lists the inputs and defaults.
+Without the `needs-decision` role, an approval or a split adds nothing and only removes a stale `ready-for-agent`. A role whose input is empty is left alone. If the issue already has `ready-for-human` or `wontfix`, none of its triage labels change: a person's choice stands, except a `ready-for-human` the plan Stage itself set for the previous plan (the first lines of its summary say a person implements the work). Only an eligible plan clears that one. For any other result, including questions, every label on such an issue stays as it is.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.

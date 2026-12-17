@@ -18,9 +18,9 @@ export const ROLES = Object.freeze([
 const foldLabel = (label) => String(label).toLowerCase();
 
 /**
- * Why the roles cannot be used, or null: two roles on one label, a role on a
- * Factory lifecycle label, or a role that adds a label a human-controlled state
- * protects.
+ * Why the roles cannot be used, or null: two roles on one label, or a role on
+ * a Factory lifecycle label. A caller still checks the labels it adds against
+ * `protectedLabels`, which needs the issue's own labels.
  * @param {Record<string, string>} roles
  */
 export function refuseRoles(roles) {

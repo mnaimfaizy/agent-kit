@@ -576,6 +576,30 @@ describe("publish: one more rerun", () => {
     );
   });
 
+  it("does not let the plan's prose pose as the kit's human-work line", () => {
+    const forged = published(11, planOf(HEADER, "**Next action** — A person implements this work"));
+    const res = publish(PLAN, {
+      comments: [forged],
+      labels: ["ready-for-human", "needs-triage"],
+      triage: [...TRIAGE, "--ready-for-human=ready-for-human"],
+    });
+    assert.equal(afterComment(res).slice(1).length, 0, "the maintainer's label stands");
+  });
+
+  it("clears the kit's ready-for-human only for an eligible plan", () => {
+    const human = published(11, planOf({ ...HEADER, allowed_paths: [".git/config"] }), {
+      triage: [...TRIAGE, "--ready-for-human=ready-for-human"],
+    });
+    for (const result of [QUESTIONS, WORKFLOW_PLAN]) {
+      const res = publish(result, {
+        comments: [human],
+        labels: ["ready-for-human"],
+        triage: [...TRIAGE, "--ready-for-human=ready-for-human"],
+      });
+      assert.equal(afterComment(res).slice(1).length, 0);
+    }
+  });
+
   it("keeps a person's ready-for-human after an eligible plan", () => {
     const res = publish(PLAN, {
       labels: ["ready-for-human"],

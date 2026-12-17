@@ -4,6 +4,7 @@
 // `ready-for-human`. An installation with only the five original roles keeps
 // its behaviour; a Factory lifecycle label is never a triage role.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { protectedLabels, refuseRoles, triageChange } from "../cli/src/plan/triage.mjs";
@@ -127,5 +128,38 @@ describe("labels no role may use", () => {
       "wontfix",
     ]);
     assert.deepEqual(protectedLabels({ ...FIVE, wontfix: "" }), ["ready-for-human"]);
+  });
+});
+
+describe("the triage table in the Consumer guide", () => {
+  const rows = readFileSync(new URL("../docs/agents/triage-labels.md", import.meta.url), "utf8")
+    .split("\n")
+    .filter((l) => /^\| (`eligible`|questions|`approval_required`|`ineligible`)/.test(l))
+    .map((l) =>
+      l
+        .split("|")
+        .slice(1, 4)
+        .map((c) => [...c.matchAll(/`([a-z-]+)`/g)].map((m) => m[1])),
+    );
+  const results = [
+    { outcome: "eligible" },
+    { questions: true },
+    { outcome: "approval_required" },
+    { outcome: "ineligible", replan: true },
+    { outcome: "ineligible", replan: false },
+  ];
+
+  it("lists, for each result, the labels triageChange adds and removes", () => {
+    assert.equal(rows.length, results.length);
+    results.forEach((result, i) => {
+      const { add, remove } = triageChange(result, SIX);
+      const [, added, removed] = rows[i];
+      assert.deepEqual(added, add ? [add] : [], JSON.stringify(result));
+      assert.deepEqual(
+        removed.filter((l) => l !== "needs-triage" || remove.includes(l)).sort(),
+        remove.sort(),
+        JSON.stringify(result),
+      );
+    });
   });
 });

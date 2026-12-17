@@ -121,7 +121,9 @@ function ownComments(comments, author, marker) {
     .filter((c) => c.kind);
 }
 
+/** The kit's own lead line; the planner's prose sits after the first fold and cannot reach it. */
 const HUMAN_WORK = /^\*\*Next action\*\* — A person implements this work/m;
+const kitLead = (body) => body.split("\n<details>")[0];
 const SUPERSEDED = "<!-- agent-kit-plan-superseded -->";
 
 /** The roles the labels inputs name; `ready-for-human` and `wontfix` also protect a person's choice. */
@@ -220,13 +222,15 @@ function publish(args) {
     body = `${marker}\n\n${planRuntime.renderSummary(built)}`;
     change = planRuntime.triageChange(evaluation, roles);
   }
-  // A ready-for-human the last plan's own summary asked for is the kit's, not a person's choice.
-  const kitMarkedHuman = Boolean(lastPlan && HUMAN_WORK.test(lastPlan.body)) && !asksQuestions;
-  if (kitMarkedHuman && roles["ready-for-human"]) {
+  // A ready-for-human the last plan's own lead asked for is the kit's, not a person's choice:
+  // only an eligible plan clears it, and every other result leaves the issue's labels as a person set them.
+  const clearsHuman =
+    Boolean(lastPlan && HUMAN_WORK.test(kitLead(lastPlan.body))) &&
+    evaluation?.outcome === "eligible" &&
+    roles["ready-for-human"];
+  if (clearsHuman) {
     protectedNames = protectedNames.filter((l) => l !== foldLabel(roles["ready-for-human"]));
-    if (!(evaluation && evaluation.outcome === "ineligible" && !evaluation.replan)) {
-      change = { ...change, remove: [...change.remove, roles["ready-for-human"]] };
-    }
+    change = { ...change, remove: [...change.remove, roles["ready-for-human"]] };
   }
   if (body.length > CAPS.comment) {
     throw new Unpublishable(`the ${kind} comment would be over ${CAPS.comment} characters`);
