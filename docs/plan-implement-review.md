@@ -34,7 +34,7 @@ Issue and PR text is untrusted and fenced as data.
 
 ## Plan outcomes
 
-Both Plan routes require `.github/agent-runtime/plan-comment.mjs` on your default branch. Copy it with the rest of `.github/agent-runtime/` from the tag your Caller pins.
+Both Plan routes require `.github/agent-runtime/plan-comment.mjs`, and the Plan job its generated peer `.github/agent-runtime/plan-evaluate.mjs`, on your default branch. Copy it with the rest of `.github/agent-runtime/` from the tag your Caller pins.
 
 The opening heading of the planner's Markdown result determines which comment the Stage posts. A result starting with `## Agent plan` becomes the Verified plan. A result starting with `## Agent plan: questions` asks the maintainer for answers.
 

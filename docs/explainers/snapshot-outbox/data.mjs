@@ -687,7 +687,7 @@ export const DATA = {
           caption:
             "Checked: base is this Attempt's base, branch is its own, paths inside Allowed paths.",
           delta: [{ zone: "engine", key: "check", value: "✓ 003 push" }],
-          refs: [CK + ":137-159", AP + ":38-50"],
+          refs: [CK + ":137-159", AP + ":40-53"],
           detail: { shape: PUSH_RULES },
         },
         {
