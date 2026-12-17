@@ -14,6 +14,8 @@ import {
   buildFromCheckout,
   BUNDLE_PATH,
   REPO_ROOT,
+  RUNTIME_BUNDLE_PATH,
+  RUNTIME_ENTRY,
 } from "../cli/src/factory/bundle.mjs";
 
 const files = (map) => ({ read: (path) => map[path] ?? null, entry: "a.mjs" });
@@ -24,6 +26,40 @@ test("the committed bundle is exactly what the builder makes from the sources", 
     buildFromCheckout(),
     "stale bundle: run node cli/src/factory/bundle.mjs",
   );
+});
+
+test("the plan publisher's runtime bundle is exactly what the builder makes, and exports one object", async () => {
+  assert.equal(
+    readFileSync(join(REPO_ROOT, RUNTIME_BUNDLE_PATH), "utf8"),
+    buildFromCheckout(REPO_ROOT, { entry: RUNTIME_ENTRY, runtime: true }),
+    "stale runtime bundle: run node cli/src/factory/bundle.mjs",
+  );
+  const text = readFileSync(join(REPO_ROOT, RUNTIME_BUNDLE_PATH), "utf8");
+  assert.deepEqual(
+    [...text.matchAll(/^export\s+(?:const|function)\s+(\w+)/gm)].map((m) => m[1]),
+    ["planRuntime"],
+  );
+  assert.doesNotMatch(text, /^import\s[^\n]*from "\./m, "no relative import is left");
+  const { planRuntime } = await import(`${join(REPO_ROOT, RUNTIME_BUNDLE_PATH)}`);
+  assert.equal(typeof planRuntime.evaluatePlanResult, "function");
+  assert.equal(
+    planRuntime.evaluatePlanResult(Buffer.from("## Agent plan\n\nx")).outcome,
+    "ineligible",
+  );
+});
+
+test("with `runtime`, only the entry keeps its exports", () => {
+  const out = buildBundle({
+    entry: "a.mjs",
+    runtime: true,
+    read: (path) =>
+      ({
+        "a.mjs": 'import { b } from "./b.mjs";\nexport const a = b + 1;\n',
+        "b.mjs": "export const b = 1;\n",
+      })[path] ?? null,
+  });
+  assert.match(out, /^const b = 1;$/m);
+  assert.match(out, /^export const a = b \+ 1;$/m);
 });
 
 test("the bundle imports only node: modules, and keeps no relative import", () => {

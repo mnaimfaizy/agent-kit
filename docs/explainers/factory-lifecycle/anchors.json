@@ -467,14 +467,14 @@
       "start": "// The engine's own pause, on the evidence of a Stage it saw refused: the one case",
       "end": "out.stop = true;"
     },
-    "cli/src/factory/plan/comment.mjs:56-69": {
-      "file": "cli/src/factory/plan/comment.mjs",
-      "start": "export function renderPlanComment({ n, claim, header, prose }) {",
-      "end": "}"
-    },
-    "cli/src/factory/plan/comment.mjs:96": {
+    "cli/src/factory/plan/comment.mjs:107": {
       "file": "cli/src/factory/plan/comment.mjs",
       "start": "export function latestPlan(comments, isEngine) {"
+    },
+    "cli/src/factory/plan/comment.mjs:59-80": {
+      "file": "cli/src/factory/plan/comment.mjs",
+      "start": "export function renderPlanComment({ n, claim, header, prose, evaluation, runUrl, previousBody }) {",
+      "end": "}"
     },
     "cli/src/factory/records/record.mjs:149-174": {
       "file": "cli/src/factory/records/record.mjs",

@@ -10,7 +10,7 @@
 // then the caps, and scripts/plan-publish.test.mjs holds the two to the same
 // shapes.
 
-import { evaluatePlan } from "../plan/evaluate.mjs";
+import { evaluateResultBytes } from "../plan/summary-result.mjs";
 import { routeSentence } from "./egress-route.mjs";
 
 /** The Stage as `cli/harnesses.json` and the settings name it. */
@@ -115,6 +115,4 @@ export function invalid(data) {
 }
 
 /** The normal path's entry: the same evaluator the Factory calls, over a Stage result. */
-export function evaluatePlanResult(data, options) {
-  return evaluatePlan(new TextDecoder("utf-8").decode(data), options);
-}
+export const evaluatePlanResult = evaluateResultBytes;
