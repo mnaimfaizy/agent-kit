@@ -1,0 +1,14 @@
+{
+  "input": {
+    "proposed": "low",
+    "rules": { "rules": [] },
+    "paths": ["docs/a.md"],
+    "persistence": { "persistent": true, "what": "   " },
+    "recovery": {
+      "reversible": "yes",
+      "reason": "a revert restores the code",
+      "steps": "Delete the rows."
+    }
+  },
+  "expect": { "tier": "low", "reversible": "no", "needsPerson": false }
+}

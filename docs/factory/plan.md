@@ -84,6 +84,8 @@ The plan's Risk tier is the higher of the planner's and the rules'. `risk_raised
 
 A rule's glob fires when it matches an Allowed path as written, or when an Allowed path ending in `**` covers the rule's folder (`.github/**` fires a rule for `.github/agent-factory/**`). An Allowed path with no trailing `**` may be a folder, so it counts for everything under it. A broad `src/**` does not fire a rule for `**/auth/**`: list narrow paths. The merge gate later measures the real diff.
 
+How risk is reassessed on the actual diff: [risk.md](risk.md)
+
 ## A plan that fails
 
 A result that is missing, too big, not UTF-8, without exactly one header block, or with a header the check refuses is **one failed Attempt**. The trusted step posts no plan; it posts a failure note, `<!-- factory:plan-failed claim=<nonce> -->`, with the refusals in the kit's own words (cut and defused), and exits 1. A Stage that fails before it makes a result records the same note. The next sweep releases the Claim `released=failed`, moves the task back to `factory:queued`, and plans again as the next Attempt. After `max_attempts` failed Attempts (expired Claims count too) the task goes to `factory:needs-decision`.

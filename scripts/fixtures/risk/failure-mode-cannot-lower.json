@@ -1,0 +1,18 @@
+{
+  "input": {
+    "proposed": "high",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": ["docs/a.md"],
+    "failureModes": [
+      { "kind": "test-gap", "tier": "low", "reason": "Small gap", "mitigation": "Manual check" }
+    ],
+    "recovery": { "reversible": "yes", "reason": "a revert undoes it" }
+  },
+  "expect": { "tier": "high", "raisedBy": [], "reversible": "yes" }
+}

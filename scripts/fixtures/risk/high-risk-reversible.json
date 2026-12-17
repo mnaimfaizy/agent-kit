@@ -1,0 +1,25 @@
+{
+  "input": {
+    "proposed": "low",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": ["src/auth/login.ts"],
+    "recovery": {
+      "reversible": "yes",
+      "reason": "reverting restores the old check and stores nothing"
+    }
+  },
+  "expect": {
+    "tier": "high",
+    "raisedBy": ["auth"],
+    "reversible": "yes",
+    "needsPerson": false,
+    "humanMergeApproval": true,
+    "mandatoryReview": true
+  }
+}

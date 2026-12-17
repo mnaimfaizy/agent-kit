@@ -1,0 +1,9 @@
+{
+  "input": {
+    "proposed": "low",
+    "rules": { "rules": [] },
+    "paths": [".github/factory/config.json"],
+    "recovery": { "reversible": "yes", "reason": "a revert undoes it" }
+  },
+  "expect": { "tier": "high", "raisedBy": ["guarded-path"], "mandatoryReview": true }
+}
