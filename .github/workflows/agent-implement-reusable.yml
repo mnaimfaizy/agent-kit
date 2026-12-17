@@ -716,10 +716,22 @@ jobs:
           POLICY=false
           if ! git diff --quiet "$PLAN_BASE" "$BASE_SHA" -- .github/agent-kit; then POLICY=true; fi
           if ! node .github/agent-runtime/plan-freshness.mjs --plan "$IN/verified-plan.md" \
-            --changed-files "$IN/changed-files.txt" --requirements-changed "$REQUIREMENTS" --policy-changed "$POLICY"; then
+            --changed-files "$IN/changed-files.txt" --requirements-changed "$REQUIREMENTS" --policy-changed "$POLICY" \
+            --paths-out "$IN/plan-allowed-paths.txt"; then
             echo "::error title=Plan not fresh::The plan no longer matches the issue, the files it will change, or the policy. Run the Plan Stage again."
             exit 1
           fi
+
+      # Handed to the publish job before the agent starts, as the Factory's are.
+      - name: Hand over the plan's Allowed paths
+        if: ${{ !inputs.factory }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-kit-plan-scope
+          path: ${{ runner.temp }}/implement-in/plan-allowed-paths.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
 
       - name: Build the implement brief
         env:
@@ -1041,6 +1053,13 @@ jobs:
             --allowed-paths "$RUNNER_TEMP/factory-plan/allowed-paths.txt" \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" --base-sha "$BASE_SHA"
 
+      - name: Fetch the plan's Allowed paths
+        if: ${{ !inputs.factory }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-plan-scope
+          path: ${{ runner.temp }}/plan-scope
+
       - name: Check the App key is present
         # The key is read here, in the job that declares the environment.
         if: ${{ inputs.factory && inputs.app_id != '' && steps.factory-check.outputs.ending == 'ok' }}
@@ -1088,9 +1107,13 @@ jobs:
             echo "::error title=Missing kit files::.github/agent-review-response/ is not on the default branch; copy the Kit-owned paths from the tag your Caller pins."
             exit 1
           fi
+          SCOPE=()
+          if [ "${FACTORY:-false}" != true ]; then
+            SCOPE=(--allowed-paths "$RUNNER_TEMP/plan-scope/plan-allowed-paths.txt")
+          fi
           node .github/agent-runtime/implement-publish.mjs push \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" \
-            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE"
+            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE" "${SCOPE[@]}"
           # Carried as a job output, so no job that runs the branch's code can
           # change what the pull request says.
           echo "result=$(base64 -w0 "$IN/implement.json")" >> "$GITHUB_OUTPUT"

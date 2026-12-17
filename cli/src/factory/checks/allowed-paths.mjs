@@ -6,8 +6,10 @@
 // wildcard may be a folder. An unsafe changed path is outside whatever matches
 // it. A forbidden path (`.env`, `.git/**`) is outside whatever a wildcard covers.
 
-import { DEFAULT_FORBIDDEN_PATHS } from "../../plan/eligibility.mjs";
 import { pathMatchesGlob } from "../plan/risk.mjs";
+
+/** Paths no scope grants. The bundle cannot import cli/src/plan/eligibility.mjs, so a test holds this equal to its list. */
+export const FORBIDDEN_PATHS = Object.freeze([".git/**", ".env", ".env.*", "**/.env", "**/.env.*"]);
 
 const WILDCARD = /[*?]/;
 
@@ -19,7 +21,7 @@ const isSafePath = (path) =>
   path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 
 /** Whether the path is on the forbidden list. A checkout may fold case, so `.ENV` is `.env`. */
-export const isForbiddenPath = (path, forbiddenPaths = DEFAULT_FORBIDDEN_PATHS) =>
+export const isForbiddenPath = (path, forbiddenPaths = FORBIDDEN_PATHS) =>
   forbiddenPaths.some((glob) => pathMatchesGlob(glob.toLowerCase(), path.toLowerCase()));
 
 /** Whether an Allowed path covers the path, as the check reads it. */

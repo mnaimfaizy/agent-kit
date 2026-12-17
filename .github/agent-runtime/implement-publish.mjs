@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { receiveRound } from "../agent-review-response/review-response.mjs";
+import { checkAllowedPaths } from "./allowed-paths.mjs";
 
 /** The most the result holds (cli/src/stage/implement.mjs holds the same). */
 export const MAX_RESULT_BYTES = 64 * 1024;
@@ -212,7 +213,7 @@ function output(values) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
 }
 
-function push({ bundle, result, baseSha, branch, baseBranch }) {
+function push({ bundle, result, baseSha, branch, baseBranch, allowedPaths }) {
   readResult(result);
   checkBranch(branch, baseBranch);
   const stat = statSync(bundle, { throwIfNoEntry: false });
@@ -229,6 +230,24 @@ function push({ bundle, result, baseSha, branch, baseBranch }) {
     });
     if (round.commits.some((c) => c.paths.some(isHarnessPath))) {
       throw new Error("the round touches a protected path");
+    }
+    // Every commit's paths, so a path an earlier commit changed and a later one
+    // put back is still checked. A forbidden file fails whatever a wildcard covers.
+    if (allowedPaths !== undefined) {
+      const allowed = readFileSync(allowedPaths, "utf8")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (allowed.length === 0) throw new Error("the plan names no Allowed paths");
+      const verdict = checkAllowedPaths({
+        allowedPaths: allowed,
+        changedPaths: round.commits.flatMap((c) => c.paths),
+      });
+      if (!verdict.ok) {
+        throw new Error(
+          `the round changes ${verdict.outside.length} path(s) outside the plan's Allowed paths`,
+        );
+      }
     }
   } catch (e) {
     // git's own error output can quote the bundle; the script's reasons do not.

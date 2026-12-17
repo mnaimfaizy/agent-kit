@@ -4,7 +4,7 @@
 // holds them equal). As a command it prints `fresh` (exit 0) or `stale: <reasons>`
 // (exit 1), and exits 2 on bad arguments. It reads and writes no GitHub state.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { covers } from "./allowed-paths.mjs";
@@ -86,8 +86,12 @@ export function main(argv) {
   }
   let result;
   try {
+    const allowedPaths = headerAllowedPaths(readFileSync(plan, "utf8"));
+    // The publish job checks every commit against these, from the trusted step's copy.
+    if (option("paths-out"))
+      writeFileSync(option("paths-out"), allowedPaths.map((p) => `${p}\n`).join(""));
     result = checkFreshness({
-      allowedPaths: headerAllowedPaths(readFileSync(plan, "utf8")),
+      allowedPaths,
       changedFiles: lines(changed),
       requirementsChanged: flag("requirements-changed"),
       policyChanged: flag("policy-changed"),

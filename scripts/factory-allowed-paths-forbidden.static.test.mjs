@@ -8,7 +8,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { checkAllowedPaths as carried } from "../.github/agent-runtime/allowed-paths.mjs";
-import { checkAllowedPaths as factory } from "../cli/src/factory/checks/allowed-paths.mjs";
+import {
+  checkAllowedPaths as factory,
+  FORBIDDEN_PATHS,
+} from "../cli/src/factory/checks/allowed-paths.mjs";
 import { DEFAULT_FORBIDDEN_PATHS } from "../cli/src/plan/eligibility.mjs";
 
 const DIR = new URL("./fixtures/allowed-paths/", import.meta.url);
@@ -24,6 +27,10 @@ for (const fixture of fixtures) {
     assert.deepEqual(carried(input), fixture.expect);
   });
 }
+
+test("the Factory check holds the same forbidden list as the eligibility check", () => {
+  assert.deepEqual([...FORBIDDEN_PATHS], [...DEFAULT_FORBIDDEN_PATHS]);
+});
 
 test("the carried check holds the same forbidden list as the eligibility check", () => {
   const text = readFileSync(
