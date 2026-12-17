@@ -19,7 +19,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { receiveRound } from "../agent-review-response/review-response.mjs";
-import { checkAllowedPaths } from "./allowed-paths.mjs";
 
 /** The most the result holds (cli/src/stage/implement.mjs holds the same). */
 export const MAX_RESULT_BYTES = 64 * 1024;
@@ -213,7 +212,7 @@ function output(values) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
 }
 
-function push({ bundle, result, baseSha, branch, baseBranch, allowedPaths }) {
+async function push({ bundle, result, baseSha, branch, baseBranch, allowedPaths }) {
   readResult(result);
   checkBranch(branch, baseBranch);
   const stat = statSync(bundle, { throwIfNoEntry: false });
@@ -234,6 +233,8 @@ function push({ bundle, result, baseSha, branch, baseBranch, allowedPaths }) {
     // Every commit's paths, so a path an earlier commit changed and a later one
     // put back is still checked. A forbidden file fails whatever a wildcard covers.
     if (allowedPaths !== undefined) {
+      // Loaded here: a job that stages this file without the check never needs it.
+      const { checkAllowedPaths } = await import("./allowed-paths.mjs");
       const allowed = readFileSync(allowedPaths, "utf8")
         .split("\n")
         .map((line) => line.trim())
@@ -382,17 +383,17 @@ function options(args) {
   return found;
 }
 
-function main([command, ...args]) {
+async function main([command, ...args]) {
   const commands = { push, "open-pr": openPr };
   if (!Object.hasOwn(commands, command)) throw new Error("expected push or open-pr");
-  commands[command](options(args));
+  await commands[command](options(args));
 }
 
 // By the real path: Node names this module by it, and a temp copy may be
 // reached through a link.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (e) {
     const done = process.argv[2] === "push" ? "Nothing was pushed" : "No pull request was opened";
     console.error(
