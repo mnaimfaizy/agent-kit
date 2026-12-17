@@ -615,6 +615,8 @@ jobs:
       # Factory runs only: the Launcher's exit code and usage (counts, a model id and a credential kind, no agent text).
       stage_code: ${{ steps.launch.outputs.code }}
       stage_usage: ${{ steps.launch.outputs.usage }}
+      # Normal runs only: the plan's Allowed paths, base64, for the publish job's check of every commit.
+      plan_paths: ${{ steps.fresh.outputs.plan_paths }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -686,6 +688,7 @@ jobs:
       # policy file, or a plan whose scope cannot be read safely needs a fresh
       # plan. A file the plan does not touch changes nothing.
       - name: Check the plan is still fresh
+        id: fresh
         if: ${{ !inputs.factory }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -721,17 +724,9 @@ jobs:
             echo "::error title=Plan not fresh::The plan no longer matches the issue, the files it will change, or the policy. Run the Plan Stage again."
             exit 1
           fi
-
-      # Handed to the publish job before the agent starts, as the Factory's are.
-      - name: Hand over the plan's Allowed paths
-        if: ${{ !inputs.factory }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: agent-kit-plan-scope
-          path: ${{ runner.temp }}/implement-in/plan-allowed-paths.txt
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
+          # Handed to the publish job as a job output, set before the agent starts,
+          # so nothing the agent does can change what its commits are checked against.
+          echo "plan_paths=$(base64 -w0 "$IN/plan-allowed-paths.txt")" >> "$GITHUB_OUTPUT"
 
       - name: Build the implement brief
         env:
@@ -1053,13 +1048,6 @@ jobs:
             --allowed-paths "$RUNNER_TEMP/factory-plan/allowed-paths.txt" \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" --base-sha "$BASE_SHA"
 
-      - name: Fetch the plan's Allowed paths
-        if: ${{ !inputs.factory }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: agent-kit-plan-scope
-          path: ${{ runner.temp }}/plan-scope
-
       - name: Check the App key is present
         # The key is read here, in the job that declares the environment.
         if: ${{ inputs.factory && inputs.app_id != '' && steps.factory-check.outputs.ending == 'ok' }}
@@ -1099,6 +1087,7 @@ jobs:
           BASE: ${{ inputs.base_branch }}
           FACTORY: ${{ inputs.factory }}
           ISSUE: ${{ inputs.issue_number }}
+          PLAN_PATHS: ${{ needs.launch.outputs.plan_paths }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1109,7 +1098,8 @@ jobs:
           fi
           SCOPE=()
           if [ "${FACTORY:-false}" != true ]; then
-            SCOPE=(--allowed-paths "$RUNNER_TEMP/plan-scope/plan-allowed-paths.txt")
+            printf '%s' "$PLAN_PATHS" | base64 -d > "$RUNNER_TEMP/plan-allowed-paths.txt"
+            SCOPE=(--allowed-paths "$RUNNER_TEMP/plan-allowed-paths.txt")
           fi
           node .github/agent-runtime/implement-publish.mjs push \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" \
