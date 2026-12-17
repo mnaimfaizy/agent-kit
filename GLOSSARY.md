@@ -626,7 +626,7 @@ A money figure worked out from a run's **Token split** and the **Price list**; s
 _Avoid_: cost, spend, bill
 
 **Price list**:
-The per-model, per-kind token prices Agent-kit ships with each release, each provider's entries dated by when they were last checked against the provider's own published prices; a Consumer may override single entries. It feeds only the **Estimated cost**.
+The per-model, per-kind token prices Agent-kit ships with each release, each provider's entries dated by when they were last checked against the provider's own published prices; a Consumer may override single entries. It feeds the **Estimated cost**, and the shipped list, without overrides, sets which models a run's model proxy accepts: none priced above the run's own.
 _Avoid_: pricing table, rate card
 
 **Rollout phase**:

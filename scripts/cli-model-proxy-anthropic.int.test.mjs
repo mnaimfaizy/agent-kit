@@ -7,7 +7,12 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { describe, it } from "node:test";
 import { startProxy } from "../cli/src/model-proxy/core.mjs";
-import { anthropic, FORWARDED_HEADERS } from "../cli/src/model-proxy/profiles/anthropic.mjs";
+import { modelCeiling } from "../cli/src/model-proxy/model-ceiling.mjs";
+import {
+  anthropic,
+  FORWARDED_HEADERS,
+  requestRefusal,
+} from "../cli/src/model-proxy/profiles/anthropic.mjs";
 
 const REAL = "sk-ant-api03-fake-real-key-for-profile-tests";
 const SSE = "text/event-stream";
@@ -311,6 +316,23 @@ describe("the anthropic profile's body filter refuses a field that raises the pr
     [{ service_tier: "priority" }, "a premium service tier"],
     [{ service_tier: "flex" }, "a premium service tier"],
     [{ service_tier: 1 }, "a premium service tier"],
+    [{ cache_control: { type: "ephemeral", ttl: "1h" } }, "a premium cache TTL"],
+    [
+      { system: [{ type: "text", text: "s", cache_control: { type: "ephemeral", ttl: "1h" } }] },
+      "a premium cache TTL",
+    ],
+    [
+      { tools: [{ name: "t", input_schema: {}, cache_control: { type: "ephemeral", ttl: "1h" } }] },
+      "a premium cache TTL",
+    ],
+    [
+      {
+        messages: [
+          { role: "user", content: [{ type: "text", text: "m", cache_control: { ttl: null } }] },
+        ],
+      },
+      "a premium cache TTL",
+    ],
   ];
   const ALLOWED = [
     {},
@@ -318,6 +340,8 @@ describe("the anthropic profile's body filter refuses a field that raises the pr
     { service_tier: "auto" },
     { service_tier: "standard_only" },
     { service_tier: null },
+    { system: [{ type: "text", text: "s", cache_control: { type: "ephemeral" } }] },
+    { system: [{ type: "text", text: "s", cache_control: { type: "ephemeral", ttl: "5m" } }] },
   ];
 
   for (const [extra, reason] of REFUSED) {
@@ -439,4 +463,98 @@ describe("the anthropic profile's usage reducer counts each token once", () => {
         }
       },
     ));
+});
+
+describe("a body nested too deeply is refused for that, on either credential", () => {
+  const nest = (n) => {
+    let value = {};
+    for (let i = 0; i < n; i++) value = { extra: value };
+    return value;
+  };
+  const inText = (n) => ({
+    messages: [{ role: "user", content: [{ type: "text", text: "m", ...nest(n) }] }],
+  });
+  const inSchema = (n) => ({ messages: [], tools: [{ name: "t", input_schema: nest(n) }] });
+
+  for (const kind of ["api-key", "subscription"]) {
+    it(`on ${kind}, content at the content walk's bound passes and past it keeps its reason`, () => {
+      assert.equal(requestRefusal(inText(61), { kind }), null);
+      assert.equal(requestRefusal(inText(62), { kind }), "content nested too deeply");
+    });
+
+    it(`on ${kind}, a tool schema past the same bound is refused as nested, not as a cache TTL`, () => {
+      assert.equal(requestRefusal(inSchema(62), { kind }), null);
+      assert.equal(requestRefusal(inSchema(63), { kind }), "a body nested too deeply");
+    });
+  }
+});
+
+describe("the model proxy refuses a model priced above the run's", () => {
+  const RUN = "claude-opus-5-5";
+
+  for (const model of ["claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001"]) {
+    it(`forwards ${model} on a ${RUN} run`, () =>
+      withProxy({ allowModel: modelCeiling(RUN) }, async ({ seen, send }) => {
+        const res = await send({ request: { ...TURN, model } });
+        await res.text();
+        assert.equal(res.status, 200);
+        assert.equal(seen.length, 1);
+      }));
+  }
+
+  for (const model of [
+    "claude-fable-5-1",
+    "claude-opus-5",
+    "claude-not-on-the-list",
+    "gpt-4o-mini",
+    7,
+    undefined,
+  ]) {
+    it(`refuses ${JSON.stringify(model)} on a ${RUN} run, and sends nothing upstream`, () =>
+      withProxy({ allowModel: modelCeiling(RUN) }, async ({ seen, send }) => {
+        const res = await send({ request: { ...TURN, model } });
+        assert.equal(res.status, 400);
+        const answer = await res.json();
+        assert.match(answer.error.message, /a model priced above the run's/);
+        assert.equal(seen.length, 0);
+      }));
+  }
+
+  it("reads the run's model past an opencode provider prefix", () => {
+    const allow = modelCeiling(`anthropic/${RUN}`);
+    assert.equal(allow(RUN), true);
+    assert.equal(allow("claude-fable-5-1"), false);
+  });
+
+  it("finds a model by one of its Price list aliases, on either side", () => {
+    const byAlias = modelCeiling("claude-sonnet-4-5");
+    assert.ok(byAlias, "an alias run model is held to its price");
+    assert.equal(byAlias("claude-sonnet-4-5-20250929"), true);
+    assert.equal(byAlias("claude-sonnet-4-5"), true);
+    assert.equal(byAlias("claude-fable-5-1"), false);
+    const byKey = modelCeiling("claude-opus-4-5-20251101");
+    assert.equal(byKey("claude-opus-4-5"), true);
+    assert.equal(byKey("claude-sonnet-4-5"), true);
+  });
+
+  it("holds no request to a run model the Price list does not price", () => {
+    assert.equal(modelCeiling("claude-not-on-the-list"), null);
+    assert.equal(modelCeiling("auto"), null);
+    assert.equal(modelCeiling(undefined), null);
+  });
+});
+
+describe("on a subscription, the anthropic profile lets Claude Code's 1-hour cache TTL through", () => {
+  it("forwards a 1-hour TTL with a subscription token, which bills plan quota", () =>
+    withProxy({ kind: "subscription" }, async ({ seen, send }) => {
+      const res = await send({
+        request: {
+          ...TURN,
+          system: [{ type: "text", text: "s", cache_control: { type: "ephemeral", ttl: "1h" } }],
+        },
+      });
+      await res.text();
+      assert.equal(res.status, 200);
+      assert.equal(seen.length, 1);
+    }));
 });

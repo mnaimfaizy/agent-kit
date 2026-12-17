@@ -111,6 +111,9 @@ const ACTING_BLOCK = new Set(["container_upload", "mcp_tool_use", "server_tool_u
 /** The `inference_geo` values billed at the ordinary price: `"us"` bills at 1.1x. */
 const INFERENCE_GEOS = Object.freeze(["global"]);
 
+/** The prompt cache lifetime written at the ordinary cache-write price: the 1-hour one costs more. */
+const CACHE_TTLS = Object.freeze(["5m"]);
+
 /** The service tiers that bill a token at its ordinary price, as the `openai` profile's check. */
 const SERVICE_TIERS = Object.freeze(["auto", "standard_only"]);
 
@@ -121,11 +124,16 @@ const SERVICE_TIERS = Object.freeze(["auto", "standard_only"]);
  * `"global"` and no `service_tier` but `auto` or `standard_only`; every `tools` entry a
  * client tool (no `type`, or `custom`, and an `input_schema` object), so no
  * server-side tool; and nothing in `messages` or `system` that names a URL
- * or a file for the API to fetch, or an upload or server-side call.
+ * or a file for the API to fetch, or an upload or server-side call; nothing
+ * nested more than 65 levels below the body; and, on
+ * an API key, no `cache_control` TTL but the default 5 minutes, anywhere in
+ * the body. A subscription is billed in plan quota, not per token, and
+ * Claude Code asks for the 1-hour TTL on it.
  * @param {unknown} body
+ * @param {{ kind?: string }} [on]  the credential kind the proxy forwards with
  * @returns {string | null}  a short, fixed reason, never the sandbox's text
  */
-export function requestRefusal(body) {
+export function requestRefusal(body, { kind } = {}) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     return "a body that is not a JSON object";
   }
@@ -157,7 +165,28 @@ export function requestRefusal(body) {
     const why = contentRefusal(body[key], 0);
     if (why) return why;
   }
+  // `messages` and `system` sit one level below the body, so content the walk
+  // above accepts is within this bound, and keeps its own reason past it.
+  if (nestedPast(body, MAX_DEPTH + 1)) return "a body nested too deeply";
+  if (kind !== "subscription" && premiumCache(body)) return "a premium cache TTL";
   return null;
+}
+
+/** @param {unknown} value @param {number} left @returns {boolean} */
+function nestedPast(value, left) {
+  if (value === null || typeof value !== "object") return false;
+  if (left < 0) return true;
+  return Object.values(value).some((child) => nestedPast(child, left - 1));
+}
+
+// A `cache_control` may sit at the top level, on a tool, or on any content block.
+function premiumCache(value) {
+  if (value === null || typeof value !== "object") return false;
+  if (!Array.isArray(value) && Object.hasOwn(value, "cache_control")) {
+    const ttl = value.cache_control?.ttl;
+    if (ttl !== undefined && !CACHE_TTLS.includes(ttl)) return true;
+  }
+  return Object.values(value).some(premiumCache);
 }
 
 /** @param {unknown} value @param {number} depth @returns {string | null} */
@@ -237,6 +266,7 @@ export const anthropic = Object.freeze({
   }),
   maxRequestBytes: MAX_REQUEST,
   requestRefusal,
+  requestModel: (body) => body.model,
   // The body sent on is the one judged, written out again, so a key given twice
   // cannot be judged by one reading and acted on by another.
   rewrite: (body) => body,

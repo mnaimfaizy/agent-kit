@@ -42,6 +42,7 @@ import { LABEL } from "./docker-driver.mjs";
 import { textFor } from "./harness-text.mjs";
 import { groundingUrlProblem, isGroundingUrl } from "./grounding-url.mjs";
 import { LimitReached, STOPPED_EXIT, stoppedStatus, TURNS, withStopped } from "./limits.mjs";
+import { carryOut } from "../stage/implement/sandbox.mjs";
 import { cutNetwork, openModelRoute, runInSandbox } from "./sandbox-run.mjs";
 import { ENDS_HERE, indent, outputLines, StepFailed } from "./steps.mjs";
 import { tarOf } from "./tar.mjs";
@@ -168,7 +169,8 @@ export async function runLifecycle(opts) {
     kind: opts.credentialKind,
     model: opts.model,
   });
-  return runInSandbox({ ...opts, plan }, ({ driver, clocks }) =>
+  const lifetimeMinutes = opts.limits.setupMinutes + opts.limits.scanMinutes;
+  return runInSandbox({ ...opts, plan, lifetimeMinutes }, ({ driver, clocks }) =>
     lifecycle({ ...opts, driver, clocks }),
   );
 }
@@ -256,39 +258,43 @@ async function lifecycle({
   out(
     `Copied in: ${target.name} at ${targetShort} (a git archive, not your working tree) to ${WORKSPACE}.`,
   );
-  const fetched = [];
   /** Each grounding source, and where the agent finds it. */
   const grounding = [];
-  for (const [i, source] of steps.grounding.entries()) {
-    const where = `grounding[${i}]`;
-    if (isGroundingUrl(source)) {
-      const path = `agent-kit/grounding/urls/${i}-${basename(source)}`;
-      fetched.push({
-        path,
-        data: await fetchGrounding(fetch, source, where, clocks),
-      });
-      grounding.push({ source, at: `/${path}` });
-    } else {
-      grounding.push({ source, at: `${GROUNDING_DIR}/${source}` });
-      const files = archive(
-        { prefix: "agent-kit/grounding/", paths: [source] },
-        `${where}: ${source} is not on ${branch}`,
-      );
-      await driver.copyIn(files, `copying ${where} in`);
+  const copyGrounding = async () => {
+    const fetched = [];
+    for (const [i, source] of steps.grounding.entries()) {
+      const where = `grounding[${i}]`;
+      if (isGroundingUrl(source)) {
+        const path = `agent-kit/grounding/urls/${i}-${basename(source)}`;
+        fetched.push({
+          path,
+          data: await fetchGrounding(fetch, source, where, clocks),
+        });
+        grounding.push({ source, at: `/${path}` });
+      } else {
+        grounding.push({ source, at: `${GROUNDING_DIR}/${source}` });
+        const files = archive(
+          { prefix: "agent-kit/grounding/", paths: [source] },
+          `${where}: ${source} is not on ${branch}`,
+        );
+        await driver.copyIn(files, `copying ${where} in`);
+      }
     }
-  }
-  if (fetched.length) {
-    const tar = tarOf([
-      { path: "agent-kit", dir: true },
-      { path: "agent-kit/grounding", dir: true },
-      { path: "agent-kit/grounding/urls", dir: true },
-      ...fetched,
-    ]);
-    await driver.copyIn(tar, "copying the fetched grounding in");
-  }
-  if (steps.grounding.length) {
-    out(`Copied in: ${steps.grounding.length} grounding source(s) to ${GROUNDING_DIR}.`);
-  }
+    if (fetched.length) {
+      const tar = tarOf([
+        { path: "agent-kit", dir: true },
+        { path: "agent-kit/grounding", dir: true },
+        { path: "agent-kit/grounding/urls", dir: true },
+        ...fetched,
+      ]);
+      await driver.copyIn(tar, "copying the fetched grounding in");
+    }
+    if (steps.grounding.length) {
+      out(`Copied in: ${steps.grounding.length} grounding source(s) to ${GROUNDING_DIR}.`);
+    }
+  };
+  const renews = runtime.id === "sbx";
+  if (!renews) await copyGrounding();
 
   // 4. The setup phase: no agent, no model credential, egress only to the
   // registries, and only for these steps.
@@ -296,6 +302,11 @@ async function lifecycle({
   const egress = await driver.openSetupEgress(steps.registries);
   out(`Setup: ${egress.note}.`);
   for (const field of SETUP_ORDER) {
+    if (renews && field === "start") {
+      await renewAfterSetup({ driver, paths: steps.setupPaths, out });
+      await copyGrounding();
+    }
+    const env = renews && field !== "setup" ? [] : egress.env;
     for (const [i, command] of steps[field].entries()) {
       const what = `${field}[${i}]`;
       // A service started in the background keeps its output in a log, so
@@ -304,7 +315,7 @@ async function lifecycle({
         field === "start"
           ? `mkdir -p /agent-kit/logs\nexec >>/agent-kit/logs/start-${i}.log 2>&1\n${command}`
           : command;
-      const r = await driver.exec(script, { env: egress.env });
+      const r = await driver.exec(script, { env });
       if (r.status === 0) {
         out(`Setup: ${what} ok.`);
         continue;
@@ -331,8 +342,9 @@ async function lifecycle({
     }
   }
 
-  // 5. Cut the network, and check from the host that it is cut.
-  await cutNetwork(driver, out);
+  // 5. Cut the network, and check from the host that it is cut (on Docker
+  // Sandboxes, cut before the renewal and checked again by it).
+  if (!renews) await cutNetwork(driver, out);
 
   // 6. The model route: the key-injecting model proxy on this machine, the
   // scan's only way out, and the check from the host that nothing else is.
@@ -610,4 +622,17 @@ function basename(url) {
     .replace(/^\.+/, "")
     .slice(0, 60);
   return safe || "index";
+}
+
+// On Docker Sandboxes the cut is a policy change sbx's own proxy applies, so a
+// connection setup opened before it outlives it; only a fresh sandbox ends it.
+// See docs/security-audit.md, step 4.
+async function renewAfterSetup({ driver, paths, out }) {
+  const carried = await carryOut({ driver, paths, out });
+  await cutNetwork(driver, out);
+  await driver.renew();
+  out(
+    `Sandbox: the setup sandbox is removed, with every process and connection setup left; start, ready, seed and the agent run in a fresh ${driver.container} from the same template, with no network.`,
+  );
+  await driver.copyIn(carried, "carrying setup's files over");
 }

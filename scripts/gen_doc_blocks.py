@@ -353,6 +353,12 @@ RECIPE_FIELD_ROWS = {
         "yes (`[]` for none)",
         "Commands run before the agent enters, without the agent or the model credential.",
     ),
+    "setup_paths": (
+        "no",
+        "Absolute paths outside `/workspace` whose files `setup` makes and the scan needs, such as"
+        " `/root/.cache/ms-playwright`. On Docker Sandboxes they cross, with the workspace, to the fresh"
+        " sandbox `start` and the agent run in; nothing else setup wrote does.",
+    ),
     "registries": (
         "yes (`[]` for none)",
         "Hosts the setup phase may reach; a host that also takes uploads can receive what setup sends"

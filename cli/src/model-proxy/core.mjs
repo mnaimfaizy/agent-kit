@@ -114,10 +114,11 @@ const DROPPED = [
  *   profile sets in it. The reservation is read from that one
  * @property {number} [maxStreamLine]  the longest line of a stream the meter reads,
  *   where the API's events can pass the core's default of 1 MiB
- * @property {(body: object, on: { path: string, route: Route }) => string | null} requestRefusal
+ * @property {(body: object, on: { path: string, route: Route, kind: string }) => string | null} requestRefusal
  *   why the parsed body, a JSON object, is refused, as a short fixed reason, or null.
  *   `on` is the decoded path and the route it matched, for an API whose path says
  *   what the body is judged for (a model, a method); `rewrite` is given the same
+ * @property {(body: object) => unknown} [requestModel]  the model a request body names
  * @property {(status: number, answer: any) => boolean} [refusesCredential]  for an
  *   API that answers a credential it does not accept with something besides 401
  *   or 403: whether this answer, its status and its body or one of a stream's
@@ -151,8 +152,10 @@ const DROPPED = [
  * is counted. An answer its caller abandons is read on and counted all the
  * same; closing the proxy stops reading it.
  * @param {ProviderProfile} profile
- * @param {{ credential: string, kind: string, bind: string, upstream?: string, maxTokens?: number, onCap?: () => void, callerKey?: string, name?: string }} opts
- *   `kind` is one of the profile's credential kinds. `upstream` is the model
+ * @param {{ credential: string, kind: string, bind: string, upstream?: string, maxTokens?: number, onCap?: () => void, callerKey?: string, name?: string, allowModel?: (model: unknown) => boolean }} opts
+ *   `kind` is one of the profile's credential kinds. `allowModel`, when given,
+ *   refuses a request whose model (the profile's `requestModel`) it does not
+ *   allow; a profile with no `requestModel` is not held to it. `upstream` is the model
  *   API (default the profile's); only tests pass another. `callerKey`, when
  *   given, is the only value accepted as the caller's key, in one of the
  *   profile's key headers or as a bearer value; the launcher always gives one.
@@ -181,6 +184,7 @@ export async function startProxy(
     onCap = () => {},
     callerKey,
     name = "model proxy",
+    allowModel,
   },
 ) {
   if (typeof kind !== "string" || !Object.hasOwn(profile.credentialKinds, kind)) {
@@ -347,9 +351,12 @@ export async function startProxy(
       }
       // The core refuses a body that is no object itself, so no profile's
       // body hook is ever handed one.
-      const why = isObject(parsed)
-        ? profile.requestRefusal(parsed, { path: decoded, route })
+      let why = isObject(parsed)
+        ? profile.requestRefusal(parsed, { path: decoded, route, kind })
         : "a body that is not a JSON object";
+      if (!why && allowModel !== undefined && profile.requestModel !== undefined) {
+        if (!allowModel(profile.requestModel(parsed))) why = "a model priced above the run's";
+      }
       if (why) {
         refuse(why);
         answerError(res, 400, "invalid_request", `refused ${why}`);

@@ -297,16 +297,16 @@ const boundaryTable = table(
   ["In, through the copy-in door", "Out"],
   [
     [
-      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":249-290"])}`,
-      `Model calls, through the model proxy on your machine. ${refs([SR + ":155-204"])}`,
+      `A git archive of the trusted ref, at ${c(M.sandboxPaths.workspace)}. ${refs([LC + ":251-297"])}`,
+      `Model calls, through the model proxy on your machine. ${refs([SR + ":167-217"])}`,
     ],
     [
-      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":249-290"])}`,
-      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":479-480"])}`,
+      `The grounding files, at ${c(M.sandboxPaths.grounding)}. ${refs([LC + ":251-297"])}`,
+      `The one report file, copied out from ${c(M.sandboxPaths.report)}. ${refs([LC + ":491-492"])}`,
     ],
-    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":354-395"])}`, ""],
+    [`The brief, at ${c(M.sandboxPaths.brief)}. ${refs([LC + ":366-407"])}`, ""],
     [
-      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":354-356"])}`,
+      `On a Verification run, the finding file, after setup and the cut. ${refs([LC + ":366-368"])}`,
       "",
     ],
   ],
@@ -367,7 +367,7 @@ const reference = [
     `${boundaryTable}
           <ul>
             <li>Everything else stays and is destroyed with the sandbox: the transcript, shell history, app logs and scratch scripts. ${refs([DEEP + ":11"])}</li>
-            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. ${refs([SR + ":145-152", SR + ":198-201"])}</li>
+            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. ${refs([SR + ":157-164", SR + ":211-214"])}</li>
             <li>A Reproduction is recorded as an Observation in prose, never as a runnable recipe. ${refs(["GLOSSARY.md (Reproduction)", DEEP + ":10"])}</li>
           </ul>`,
   ),
@@ -381,7 +381,7 @@ const reference = [
             <li>The CI workflow's input defaults match: ${c("setup_minutes")} ${CI.setup_minutes}, ${c("scan_minutes")} ${CI.scan_minutes}, ${c("max_turns")} ${CI.max_turns}, ${c("max_tokens")} ${n(CI.max_tokens)}. ${refs([WF + ":54-73"])}</li>
             <li>CI also caps setup plus scan at ${M.ciPhaseCapMinutes} minutes, under a ${M.ciJobTimeoutMinutes}-minute job timeout. ${refs([WF + ":124", WF + ":155"])}</li>
             <li>A Verification run uses ${V.scanMinutes} scan minutes and ${V.turns} turns. ${refs([LI + ":22-26"])}</li>
-            <li>The Scan recipe can never set a limit. ${refs([RE + ":43-46"])}</li>
+            <li>The Scan recipe can never set a limit. ${refs([RE + ":45-48"])}</li>
             <li>A stopped run exits ${M.deepScanStoppedExit}, and the launcher adds ${c("Stopped:")} with one of ${M.deepScanStoppedValues.map(c).join(", ")}. ${refs([LI + ":47-48", LI + ":43-45"])}</li>
             <li>A harness with no turn limit ignores the turns limit. ${refs([LI + ":1-5"])}</li>
           </ul>`,
@@ -391,10 +391,10 @@ const reference = [
     "The Scan recipe's fields",
     "what can the recipe say?",
     `          <ul>
-            <li>The fields, the complete list: ${M.scanRecipeFields.map(c).join(", ")}. ${refs([RE + ":27-39"])}</li>
-            <li>It is read from ${c(M.defaultScanRecipePath)} at the trusted ref. ${refs([RE + ":19"])}</li>
+            <li>The fields, the complete list: ${M.scanRecipeFields.map(c).join(", ")}. ${refs([RE + ":28-41"])}</li>
+            <li>It is read from ${c(M.defaultScanRecipePath)} at the trusted ref. ${refs([RE + ":20"])}</li>
             <li>The Scan recipe sits beside the Threat pack, not in it. ${refs(["GLOSSARY.md (Scan recipe)"])}</li>
-            <li>Setup runs its steps in this order: ${M.deepScanSetupOrder.map(c).join(", ")}. ${refs([LC + ":92-93"])}</li>
+            <li>Setup runs its steps in this order: ${M.deepScanSetupOrder.map(c).join(", ")}. ${refs([LC + ":93-94"])}</li>
           </ul>`,
   ),
   panel(
@@ -499,7 +499,7 @@ ${css}</style>
 
     <p class="reading-test"><strong>Reading test.</strong> If your change lets anything but the report file leave the sandbox, lets a setup step see the brief or the finding file, or puts a finding's body in a log, an artifact or the ledger, it breaks the Deep scan's contract. <span class="refs">Refs: ${[
       DEEP + ":9-11",
-      LC + ":354-356",
+      LC + ":366-368",
       WF + ":602",
       FL + ":5",
     ]

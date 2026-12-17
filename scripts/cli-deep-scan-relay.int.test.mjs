@@ -113,11 +113,19 @@ describe("Docker Engine: the sandbox's only route to the host is a relay on an i
       assert.ok(relay.includes("--read-only"), line);
       assert.deepEqual(flagValues(relay, "--cap-drop"), ["ALL"], line);
       assert.deepEqual(flagValues(relay, "--security-opt"), ["no-new-privileges"], line);
-      assert.deepEqual(flagValues(relay, "--label"), [
-        flagValues(calls.find(isSandboxRun), "--label")[0],
-      ]);
+      assert.deepEqual(
+        flagValues(relay, "--label"),
+        flagValues(calls.find(isSandboxRun), "--label"),
+      );
       // The relay image the launcher built: the pinned node image and the script.
-      assert.equal(relay[relay.indexOf("/agent-kit/relay.mjs") - 1], `${name}-relay`, line);
+      const at = relay.indexOf("/agent-kit/relay.mjs");
+      assert.deepEqual(
+        relay.slice(at - 3, at),
+        [`${name}-relay`, calls.find(isSandboxRun).at(-1), "node"],
+        line,
+      );
+      // It ends with the sandbox, under `timeout`, if the Launcher is killed.
+      assert.equal(relay[relay.indexOf("--entrypoint") + 1], "timeout", line);
       assert.ok(
         !relay.some((a) => /^(-p|--publish|--privileged|-v|--volume|--env|-e|--cap-add)$/.test(a)),
         line,
@@ -181,9 +189,10 @@ describe("Docker Engine: the sandbox's only route to the host is a relay on an i
     const builds = calls.filter(isRelayBuild);
     assert.equal(builds.length, 1, calls.map((a) => a.join(" ")).join("\n"));
     assert.equal(builds[0].at(-1), "-", "the context comes on stdin, not from a host folder");
-    assert.deepEqual(flagValues(builds[0], "--label"), [
-      flagValues(calls.find(isSandboxRun), "--label")[0],
-    ]);
+    assert.deepEqual(
+      flagValues(builds[0], "--label"),
+      flagValues(calls.find(isSandboxRun), "--label"),
+    );
     const context = tarEntries(stdinOf(res, isRelayBuild));
     assert.deepEqual(
       context.map((e) => e.name),
@@ -196,8 +205,11 @@ describe("Docker Engine: the sandbox's only route to the host is a relay on an i
     assert.deepEqual(context[1].data, readFileSync(RELAY_SCRIPT_FILE));
     // Built before the first relay, and every relay and probe runs it.
     assert.ok(calls.findIndex(isRelayBuild) < calls.findIndex((a) => relayRuns([a]).length));
-    for (const a of [...relayRuns(calls), ...probeRuns(calls)]) {
+    for (const a of probeRuns(calls)) {
       assert.equal(a[a.indexOf("/agent-kit/relay.mjs") - 1], `${name}-relay`);
+    }
+    for (const a of relayRuns(calls)) {
+      assert.equal(a[a.indexOf("/agent-kit/relay.mjs") - 3], `${name}-relay`);
     }
   });
 

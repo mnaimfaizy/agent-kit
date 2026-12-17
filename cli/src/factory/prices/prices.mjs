@@ -90,7 +90,8 @@ export function withOverrides(list, overrides = {}) {
   return { ...list, models };
 }
 
-function entryOf(list, model) {
+/** A model's entry on the list, by its key or one of its `aliases`; null when it has none. */
+export function entryOf(list, model) {
   if (Object.hasOwn(list.models, model)) return list.models[model];
   return Object.values(list.models).find((m) => m.aliases?.includes(model)) ?? null;
 }

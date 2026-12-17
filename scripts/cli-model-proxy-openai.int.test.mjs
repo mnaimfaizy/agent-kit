@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { request as httpRequest } from "node:http";
 import { describe, it } from "node:test";
 import { startProxy } from "../cli/src/model-proxy/core.mjs";
+import { modelCeiling } from "../cli/src/model-proxy/model-ceiling.mjs";
 import { FACTS } from "../cli/src/harness/codex.mjs";
 import {
   CEILING_MODELS,
@@ -470,4 +471,18 @@ describe("the openai profile's usage reducer counts each token once", () => {
         }
       },
     ));
+});
+
+describe("the openai profile names a request's model, so the run's ceiling holds it", () => {
+  it("reads the body's model", () => {
+    assert.equal(openai.requestModel({ ...TURN, model: "gpt-5.4-mini" }), "gpt-5.4-mini");
+  });
+
+  it("lets a gpt-6.2-sol run call a cheaper model and refuses a dearer one", () => {
+    const allow = modelCeiling("gpt-6.2-sol");
+    assert.equal(allow("gpt-6.2-sol"), true);
+    assert.equal(allow("gpt-5.4-mini"), true);
+    assert.equal(allow("gpt-5.5-pro"), false);
+    assert.equal(allow("claude-haiku-5-5"), false);
+  });
 });

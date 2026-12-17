@@ -316,6 +316,7 @@ export const openai = Object.freeze({
   maxRequestBytes: MAX_REQUEST,
   maxStreamLine: MAX_STREAM_LINE,
   requestRefusal,
+  requestModel: (body) => body.model,
   inputEstimate: (body) => Math.ceil(body.length / BYTES_PER_TOKEN),
   declaredLimit: (body) => body.max_output_tokens,
   errorBody: (kind, message) => ({

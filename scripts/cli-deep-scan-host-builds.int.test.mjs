@@ -81,7 +81,7 @@ describe("a Custom harness on Docker Engine is installed in the sandbox", () => 
     );
     assert.doesNotMatch(layerText, /npm install/);
     const started = calls.findIndex(
-      (a) => a[0] === "run" && a.includes("--detach") && a.includes("tail"),
+      (a) => a[0] === "run" && a.includes("--detach") && a.includes("sleep"),
     );
     const installs = calls.findIndex(
       (a) => a[0] === "exec" && /npm install --global .*'@openai\/codex@0\.172\.0'/.test(a.at(-1)),

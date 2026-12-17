@@ -447,10 +447,22 @@ export const SBX_NO_SECRETS =
     2,
   ) + "\n";
 
+/** The fake's key for the archive of what crosses from the setup sandbox on sbx. */
+export const CARRY_OUT = "~exec tar -c -f - --exclude=workspace/.git";
+
+/** What setup leaves in the workspace, as the setup sandbox's `tar` writes it. */
+export const carriedTar = () =>
+  tarOf([
+    { path: "workspace", dir: true },
+    { path: "workspace/node_modules", dir: true },
+    { path: "workspace/node_modules/dep.js", data: Buffer.from("SETUP-INSTALLED\n") },
+  ]).toString("base64");
+
 /**
  * Docker Sandboxes (`sbx`) as a working install answers: its
- * version, a deny-all global policy, the same for one sandbox, and the
- * report streamed out as a tar on `sbx exec`'s output. `extra` adds or overrides.
+ * version, a deny-all global policy, the same for one sandbox, what crosses
+ * from the setup sandbox, and the report streamed out as a tar on `sbx
+ * exec`'s output. `extra` adds or overrides.
  */
 export function sbxAnswers(extra = {}) {
   return {
@@ -459,6 +471,7 @@ export function sbxAnswers(extra = {}) {
     "--no-input policy ls agent-kit-deep-": { status: 0, stdout: SBX_DENY_ALL },
     "--no-input secret ls --global --json": { status: 0, stdout: SBX_NO_SECRETS },
     "--no-input template ls --json": { status: 0, templates: true },
+    [CARRY_OUT]: { status: 0, base64: carriedTar() },
     [COPY_OUT]: { status: 0, base64: reportTar() },
     "*": { status: 0 },
     ...extra,
@@ -808,7 +821,7 @@ export const removed = (calls) =>
     (a) =>
       (a[0] === "rm" && a.includes("--volumes")) ||
       (a[0] === "network" && a[1] === "rm") ||
-      a[0] === "image",
+      (a[0] === "image" && a[1] === "rm"),
   );
 export const containerOf = (calls) => {
   const r = calls.find((a) => a[0] === "run" && a.includes("--init"));

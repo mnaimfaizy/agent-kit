@@ -42,6 +42,7 @@ import {
   sandboxNpmInstall,
 } from "../harness/install-layer.mjs";
 import { startEgressProxy } from "./egress.mjs";
+import { DEFAULT_LIMITS } from "./limits.mjs";
 import { refuseMusl } from "./preflight.mjs";
 import { imageDigestNote } from "./recipe.mjs";
 import {
@@ -141,6 +142,100 @@ export function sandboxLimits({ memoryBytes, cpus }) {
 /** The label every sandbox resource carries, so a stray one can be found. */
 export const LABEL = "agent-kit.deep-scan";
 
+/** The label that says, in Unix seconds, when a sandbox resource may be removed as left behind. */
+export const EXPIRES_LABEL = `${LABEL}.expires`;
+
+/** How long a sandbox outlives its run's setup and scan limits: the copy-out and teardown. */
+export const LIFETIME_MARGIN_MINUTES = 30;
+
+/** @param {number} lifetimeMinutes */
+export const lifetimeSeconds = (lifetimeMinutes) =>
+  Math.ceil((lifetimeMinutes + LIFETIME_MARGIN_MINUTES) * 60);
+
+const RESOURCE_ID = /^[A-Za-z0-9_.-]+$/;
+
+/**
+ * Remove the labelled containers, with their volumes, and the images and
+ * networks whose expiry has passed, which a run that was killed before its teardown left. A live
+ * run's resources have not expired, so two runs side by side are left alone.
+ * Absent Docker, or a list that cannot be read, removes nothing more.
+ * @param {{ runner: (cmd: string, args: string[]) => { status: number | null, stdout: unknown }, now?: () => number }} opts
+ * @returns {string[]} what was removed, as `<kind> <id>`
+ */
+export function removeExpired({ runner, now = Date.now }) {
+  const seconds = Math.floor(now() / 1000);
+  const removed = [];
+  const lines = (args) => {
+    const listed = runner("docker", args);
+    if (listed.status !== 0) return null;
+    return String(listed.stdout)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  };
+  const isExpired = (at) => /^\d+$/.test(at ?? "") && Number(at) <= seconds;
+  // Containers first: an image or network in use by one cannot be removed. A
+  // container's volumes are an image's VOLUME lines, which carry no label.
+  if (removeListed("container", ["ps", "-a"], ["rm", "-f", "--volumes"]) && removeExpiredImages()) {
+    removeListed("network", ["network", "ls"], ["network", "rm"]);
+  }
+  return removed;
+
+  function removeListed(kind, list, remove) {
+    const listed = lines([
+      ...list,
+      "--filter",
+      `label=${EXPIRES_LABEL}`,
+      "--format",
+      `{{.ID}} {{.Label "${EXPIRES_LABEL}"}}`,
+    ]);
+    if (listed === null) return false;
+    const expired = listed
+      .map((line) => line.split(" "))
+      .filter(([id, at]) => RESOURCE_ID.test(id ?? "") && isExpired(at))
+      .map(([id]) => id);
+    if (expired.length && runner("docker", [...remove, ...expired]).status === 0) {
+      removed.push(...expired.map((id) => `${kind} ${id}`));
+    }
+    return true;
+  }
+
+  // `docker image ls` cannot print one label, so the expiry is read with
+  // `image inspect`. Docker refuses to remove an image while one built FROM
+  // it remains, so each is removed on its own, and a refusal is tried once
+  // more after the rest are gone.
+  function removeExpiredImages() {
+    const listed = lines([
+      "image",
+      "ls",
+      "--filter",
+      `label=${EXPIRES_LABEL}`,
+      "--format",
+      "{{.ID}}",
+    ]);
+    if (listed === null) return false;
+    const ids = [...new Set(listed)].filter((id) => RESOURCE_ID.test(id));
+    if (!ids.length) return true;
+    const labels = lines([
+      "image",
+      "inspect",
+      "--format",
+      `{{index .Config.Labels "${EXPIRES_LABEL}"}}`,
+      ...ids,
+    ]);
+    if (labels === null || labels.length !== ids.length) return false;
+    let left = ids.filter((_, i) => isExpired(labels[i]));
+    for (let pass = 0; pass < 2 && left.length; pass++) {
+      left = left.filter((id) => {
+        if (runner("docker", ["image", "rm", "-f", id]).status !== 0) return true;
+        removed.push(`image ${id}`);
+        return false;
+      });
+    }
+    return true;
+  }
+}
+
 /**
  * @typedef {import("../exec.mjs").StartResult} StartResult
  * @typedef {(cmd: string, args: string[], opts?: { stdin?: Buffer | string, cwd?: string, maxOutput?: number, env?: Record<string, string> }) => Promise<StartResult>} Call
@@ -176,16 +271,33 @@ export function envArgs(env, secret, flag) {
 }
 
 /**
- * @param {{ runtime: import("./runtime.mjs").Runtime, id: string, call: Call, plan: import("../harness/claude-code.mjs").LaunchPlan }} opts
+ * @param {{ runtime: import("./runtime.mjs").Runtime, id: string, call: Call, plan: import("../harness/claude-code.mjs").LaunchPlan, lifetimeMinutes?: number, now?: () => number }} opts
  *   `plan` is the harness's launch plan: its install layer goes on the image.
+ *   `lifetimeMinutes` is the run's setup and scan limits together (default
+ *   the Deep scan's defaults): the sandbox's entrypoint exits that long, plus
+ *   the margin, after it starts, and every resource expires then.
  * @returns {import("./lifecycle.mjs").Driver}
  */
-export function dockerDriver({ runtime, id, call, plan }) {
+export function dockerDriver({
+  runtime,
+  id,
+  call,
+  plan,
+  lifetimeMinutes = DEFAULT_LIMITS.setupMinutes + DEFAULT_LIMITS.scanMinutes,
+  now = Date.now,
+}) {
   /** True when every step runs as uid 1000 unless it names a user: the build Stage's sandbox. */
   const asAgent = runtime.agentUser === true;
   const { displayName } = plan.identity;
   const name = `agent-kit-deep-${id}`;
   const label = `${LABEL}=${id}`;
+  const lifetime = lifetimeSeconds(lifetimeMinutes);
+  const labels = [
+    "--label",
+    label,
+    "--label",
+    `${EXPIRES_LABEL}=${Math.floor(now() / 1000) + lifetime}`,
+  ];
   const docker = (args, opts) => call("docker", args, opts);
   /** Every resource asked for, in order, whether or not its command finished. */
   const resources = [];
@@ -258,8 +370,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
               steps.dockerfile,
               "--network",
               "none",
-              "--label",
-              label,
+              ...labels,
               "--tag",
               base,
               "-",
@@ -283,7 +394,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
       );
       resources.push(["image", name]);
       const offline = layerNeedsNetwork(base, plan.installLayer) ? [] : ["--network", "none"];
-      const layered = await docker(["build", "--label", label, "--tag", name, ...offline, "-"], {
+      const layered = await docker(["build", ...labels, "--tag", name, ...offline, "-"], {
         stdin: layerDockerfile(base, plan.installLayer),
       });
       refuseMusl(layered, steps);
@@ -576,8 +687,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         "--init",
         "--name",
         name,
-        "--label",
-        label,
+        ...labels,
         ...(runtime.dockerRuntime ? ["--runtime", runtime.dockerRuntime] : []),
         "--network",
         network,
@@ -586,11 +696,12 @@ export function dockerDriver({ runtime, id, call, plan }) {
         ...sandboxLimits({ memoryBytes: totalmem(), cpus: availableParallelism() }),
         "--workdir",
         "/workspace",
+        // Ends on its own, so a sandbox whose Launcher was killed before
+        // its teardown does not run on.
         "--entrypoint",
-        "tail",
+        "sleep",
         sandboxImage,
-        "-f",
-        "/dev/null",
+        String(lifetime),
       ]),
       what,
     );
@@ -679,7 +790,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
     hostNetwork = `${name}-host`;
     resources.push(["network", hostNetwork]);
     must(
-      await docker(["network", "create", "--label", label, hostNetwork]),
+      await docker(["network", "create", ...labels, hostNetwork]),
       "creating the relays' host network",
     );
     const inspect = must(
@@ -718,8 +829,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         `${candidate}.0/24`,
         "--ip-range",
         `${candidate}.128/25`,
-        "--label",
-        label,
+        ...labels,
         net,
       ]);
       if (r.status === 0) {
@@ -763,7 +873,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
     relayImage = `${name}-relay`;
     resources.push(["image", relayImage]);
     must(
-      await docker(["build", "--label", label, "--tag", relayImage, "--network", "none", "-"], {
+      await docker(["build", ...labels, "--tag", relayImage, "--network", "none", "-"], {
         stdin: context,
       }),
       "building the relay image",
@@ -789,15 +899,18 @@ export function dockerDriver({ runtime, id, call, plan }) {
         "--detach",
         "--name",
         relay,
-        "--label",
-        label,
+        ...labels,
         // The host network is its default route; the sandbox's has none.
         "--network",
         `name=${hostNetwork},gw-priority=1`,
         "--network",
         `name=${network},ip=${address}`,
-        ...relayOptions(),
+        // The forwarder never exits by itself, so a killed Launcher's relay
+        // would forward until the next run's sweep.
+        ...relayOptions("timeout"),
         image,
+        String(lifetime),
+        "node",
         RELAY_SCRIPT_PATH,
         "forward",
         String(port),
@@ -828,8 +941,7 @@ export function dockerDriver({ runtime, id, call, plan }) {
         "--rm",
         "--name",
         container,
-        "--label",
-        label,
+        ...labels,
         ...(runtime.dockerRuntime ? ["--runtime", runtime.dockerRuntime] : []),
         "--network",
         `name=${network},ip=${fixedAddress(`probe-${phase}`)}`,

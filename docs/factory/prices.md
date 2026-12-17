@@ -1,6 +1,6 @@
 # The Price list and the Estimated cost
 
-The dashboard shows an **Estimated cost** for each run paid per token ([ADR 0058](../adr/0058-estimated-cost-is-shown-never-enforced-from-a-shipped-price-list.md)). It is display only: the sweep and the [Daily cap](budget.md), which counts raw tokens, never read it, and nothing starts, waits or stops because of money. The [dashboard](dashboard.md#today-against-the-daily-cap) shows it in the run ledger's last column, in the Spent foot row, on each engine's Budget tile, and names how fresh the prices are on the Price list tile.
+The dashboard shows an **Estimated cost** for each run paid per token ([ADR 0058](../adr/0058-estimated-cost-is-shown-never-enforced-from-a-shipped-price-list.md)). It is display only: the sweep and the [Daily cap](budget.md), which counts raw tokens, never read it, and nothing starts, waits or stops because of money. The model proxy also reads the shipped list, never a Consumer's override, to refuse a request for a model priced above the run's own ([security audit, step 6](../security-audit.md)), so a Price list update can change which models a run accepts. The [dashboard](dashboard.md#today-against-the-daily-cap) shows it in the run ledger's last column, in the Spent foot row, on each engine's Budget tile, and names how fresh the prices are on the Price list tile.
 
 ## Where the Price list lives
 

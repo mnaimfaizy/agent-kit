@@ -543,13 +543,13 @@ describe("the limits docs", () => {
 });
 
 describe("the CI path: the model, a known report path, and a public log", () => {
-  it("passes --model on to Claude Code, and runs with Claude Code's own default without it", async () => {
-    const res = await run(recipeRepo(VALID), ["--model", "claude-opus-5-5"]);
+  it("passes --model on to Claude Code, and runs it on the model the proxy holds a run to without it", async () => {
+    const res = await run(recipeRepo(VALID), ["--model", "claude-sonnet-5-5"]);
     assert.equal(res.code, 0, res.text);
-    assert.match(agentCall(lifecycle(res)).at(-1), / --model claude-opus-5-5 /);
+    assert.match(agentCall(lifecycle(res)).at(-1), / --model claude-sonnet-5-5 /);
     const plain = await run(recipeRepo(VALID));
     assert.equal(plain.code, 0, plain.text);
-    assert.doesNotMatch(agentCall(lifecycle(plain)).at(-1), / --model /);
+    assert.match(agentCall(lifecycle(plain)).at(-1), / --model claude-opus-5-5 /);
   });
 
   it("refuses a --model that is not a plain model id, running nothing", async () => {

@@ -553,6 +553,7 @@ export async function runStage({
       plan: shape,
       signals,
       timers,
+      lifetimeMinutes: limits.setupMinutes + limits.scanMinutes,
       out,
       err: (line) => {
         if (!limitLog.quiet) err(line);
@@ -688,6 +689,7 @@ async function runVerify({
       plan: shape,
       signals,
       timers,
+      lifetimeMinutes: limits.setupMinutes + limits.scanMinutes,
       out,
       err,
     },
@@ -893,6 +895,7 @@ async function launch({
           driver,
           clocks,
           harness,
+          model,
           credential,
           credentialKind: kind,
           maxTokens: limits.tokens,
