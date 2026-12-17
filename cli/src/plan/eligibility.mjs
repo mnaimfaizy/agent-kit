@@ -4,7 +4,7 @@
 
 import { pathMatchesGlob } from "../factory/plan/risk.mjs";
 
-export const OUTCOMES = Object.freeze([
+export const PLAN_OUTCOMES = Object.freeze([
   "eligible",
   "approval_required",
   "clarification_required",

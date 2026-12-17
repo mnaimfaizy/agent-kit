@@ -91,3 +91,7 @@ An `agent:*` label (a pipeline Trigger label) on an issue that carries a factory
 | Reconciling one issue                         | `cli/src/factory/labels/reconcile.mjs`        |
 | The tracker's timeline and editor read        | `cli/src/factory/tracker/github.mjs`          |
 | Fixtures                                      | `scripts/fixtures/factory/sweep/label-*.json` |
+
+## The normal workflow's `needs-decision` is a different label
+
+The plan Stage's optional triage role `needs-decision` ([triage labels](../agents/triage-labels.md)) is a plain label a person reads. It is not `factory:needs-decision`: the Factory's evidence rules above read and revert only `factory:*` labels, and the plan Stage refuses a `factory:*` label as a triage role, so neither can move the other.
