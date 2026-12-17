@@ -36,7 +36,9 @@ for (const fixture of fixtures) {
     const shared = evaluatePlan(text, { policy });
     const normal = evaluatePlanResult(Buffer.from(text), { policy });
     const factory = evaluateFactoryPlan(text, { policy });
-    assert.deepEqual(summary(shared), fixture.expect, JSON.stringify(shared));
+    const { sensitivePaths, ...expected } = fixture.expect;
+    assert.deepEqual(summary(shared), expected, JSON.stringify(shared));
+    if (sensitivePaths) assert.deepEqual(shared.sensitivePaths, sensitivePaths);
     assert.deepEqual(normal, shared);
     assert.deepEqual(factory, shared);
   });
@@ -46,6 +48,7 @@ test("the fixtures cover all five outcomes, a malformed header and a legacy plan
   const seen = new Set(fixtures.map((f) => f.expect.outcome));
   for (const outcome of OUTCOMES) assert.ok(seen.has(outcome), `no fixture for ${outcome}`);
   assert.ok(fixtures.some((f) => f.file.startsWith("malformed")));
+  assert.ok(fixtures.some((f) => f.expect.sensitivePaths));
   assert.ok(fixtures.some((f) => f.expect.legacy));
 });
 

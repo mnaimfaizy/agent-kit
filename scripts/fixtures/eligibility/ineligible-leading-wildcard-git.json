@@ -1,0 +1,18 @@
+{
+  "description": "A leading ** still reaches a forbidden path.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["**/.git/config", "**/.git/**"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "ineligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

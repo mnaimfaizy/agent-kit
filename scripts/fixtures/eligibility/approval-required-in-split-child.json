@@ -1,5 +1,5 @@
 {
-  "description": "A split child's sensitive path counts too.",
+  "description": "A split child's sensitive path is found, though split_required outranks approval_required.",
   "header": {
     "plan_version": 1,
     "risk": "low",
@@ -30,6 +30,7 @@
     "outcome": "split_required",
     "replan": false,
     "legacy": false,
-    "risk": "low"
+    "risk": "low",
+    "sensitivePaths": [".github/workflows/x.yml"]
   }
 }

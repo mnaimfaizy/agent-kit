@@ -47,7 +47,7 @@ const segs = (path) =>
  * `.github/workflows/**`). `*` and `?` stay in one segment; only `**` crosses
  * folders. A leading `**` in an Allowed path could reach anywhere, which counts
  * for a path needing approval but not for a forbidden one, or every wide plan
- * would be refused. A folder does not reach what a leading `**` in the glob
+ * would be refused; the rest of such a path (`**` + `/secrets/key.pem`) still counts. A folder does not reach what a leading `**` in the glob
  * finds below it (`docs/**` is not refused for `**` + `/.env`).
  */
 function overlaps(g, a, folder, wide) {
@@ -56,7 +56,7 @@ function overlaps(g, a, folder, wide) {
   if (g[0] === "**")
     return overlaps(g.slice(1), a, folder, wide) || overlaps(g, a.slice(1), false, wide);
   if (a[0] === "**") {
-    return wide && (overlaps(g, a.slice(1), folder, wide) || overlaps(g.slice(1), a, folder, wide));
+    return overlaps(g, a.slice(1), folder, wide) || (wide && overlaps(g.slice(1), a, folder, wide));
   }
   const gw = WILD.test(g[0]);
   const aw = WILD.test(a[0]);
