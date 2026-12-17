@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   audit:
-    uses: mnaimfaizy/agent-kit/.github/workflows/comment-audit-reusable.yml@v1.0.0-beta.20
+    uses: mnaimfaizy/agent-kit/.github/workflows/comment-audit-reusable.yml@v1.0.0-beta.21
     with:
       # Off until the repository variable is exactly "true".
       kill_switch: ${{ vars.AGENT_KIT_COMMENT_AUDIT_ENABLED != 'true' }}
