@@ -1,0 +1,16 @@
+{
+  "input": {
+    "proposed": "low",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": ["docs/a.md"],
+    "persistence": { "persistent": true, "what": "Rows written to the audit table" },
+    "recovery": { "reversible": "yes", "reason": "a revert restores the code" }
+  },
+  "expect": { "tier": "low", "reversible": "no", "needsPerson": true, "humanMergeApproval": true }
+}

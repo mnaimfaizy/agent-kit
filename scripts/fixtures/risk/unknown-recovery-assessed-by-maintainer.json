@@ -1,0 +1,24 @@
+{
+  "input": {
+    "proposed": "low",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": ["docs/a.md"],
+    "maintainers": ["Ada"],
+    "correction": {
+      "by": "ada",
+      "recovery": { "reversible": "yes", "reason": "checked: the diff only edits docs" }
+    }
+  },
+  "expect": {
+    "tier": "low",
+    "reversible": "yes",
+    "needsPerson": false,
+    "humanMergeApproval": false
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "input": {
+    "proposed": "medium",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": [".github/workflows/ci.yml"],
+    "recovery": { "reversible": "yes", "reason": "a revert restores the workflow" }
+  },
+  "expect": {
+    "tier": "high",
+    "raisedBy": ["workflows", "guarded-path"],
+    "reversible": "yes",
+    "mandatoryReview": true
+  }
+}

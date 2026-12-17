@@ -1,0 +1,17 @@
+{
+  "input": {
+    "proposed": "medium",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": ["docs/a.md"],
+    "maintainers": ["ada"],
+    "correction": { "by": "ada", "tier": "low", "reason": "  " },
+    "recovery": { "reversible": "yes", "reason": "a revert undoes it" }
+  },
+  "expect": { "tier": "medium", "corrections": [{ "what": "tier", "applied": false }] }
+}

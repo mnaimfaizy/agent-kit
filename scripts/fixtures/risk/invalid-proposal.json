@@ -1,0 +1,14 @@
+{
+  "input": {
+    "proposed": "urgent",
+    "rules": { "rules": [] },
+    "paths": ["docs/a.md"],
+    "recovery": { "reversible": "yes", "reason": "a revert undoes it" }
+  },
+  "expect": {
+    "tier": "high",
+    "raisedBy": ["proposal"],
+    "needsPerson": true,
+    "humanMergeApproval": true
+  }
+}
