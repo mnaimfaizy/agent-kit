@@ -1,0 +1,9 @@
+{
+  "input": {
+    "allowedPaths": ["**/*.md"],
+    "requirementsChanged": false,
+    "changedFiles": ["a/b/c.md", "a/b/c.js"],
+    "policyChanged": false
+  },
+  "expect": { "fresh": false, "reasons": [{ "kind": "relevant_file", "paths": ["a/b/c.md"] }] }
+}

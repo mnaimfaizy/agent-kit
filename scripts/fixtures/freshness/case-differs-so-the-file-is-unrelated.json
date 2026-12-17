@@ -1,0 +1,9 @@
+{
+  "input": {
+    "allowedPaths": ["Docs/**"],
+    "requirementsChanged": false,
+    "changedFiles": ["docs/a.md"],
+    "policyChanged": false
+  },
+  "expect": { "fresh": true, "reasons": [] }
+}

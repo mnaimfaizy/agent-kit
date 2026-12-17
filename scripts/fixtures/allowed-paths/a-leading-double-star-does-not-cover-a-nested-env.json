@@ -1,0 +1,5 @@
+{
+  "allowed": ["**"],
+  "changed": ["a/b/.env", "a/b/.env.production", "a/b/ok.md"],
+  "expect": { "ok": false, "outside": ["a/b/.env", "a/b/.env.production"] }
+}

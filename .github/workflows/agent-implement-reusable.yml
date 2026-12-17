@@ -631,7 +631,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/implement-in"
           # The Kit-owned bundle of the trusted commit: the engine's latest plan
-          # comment, and the Allowed paths its Plan header holds.
+          # comment, and the Allowed paths its Plan header holds. The Plan
+          # header is the one the normal path reads too (cli/src/plan/).
           node .github/agent-factory/sweep.mjs build-plan --issue "$ISSUE" \
             --plan-out "$RUNNER_TEMP/implement-in/verified-plan.md" \
             --paths-out "$RUNNER_TEMP/implement-in/allowed-paths.txt"
@@ -672,6 +673,53 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/implement-in"
           printf '%s\n' "$PLAN" > "$RUNNER_TEMP/implement-in/verified-plan.md"
+          # When the plan was posted, for the freshness check that follows.
+          echo "$COMMENTS" | jq -s -r --arg author "$TRUSTED_AUTHOR" --arg marker "$MARKER" '
+            add | [ .[]
+              | select(.user.login == $author)
+              | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") or startswith($marker))
+            ] | last | .created_at
+          ' > "$RUNNER_TEMP/implement-in/plan-at.txt"
+
+      # Before the agent starts: the plan must still describe the work. A
+      # changed requirement, a changed file the plan will change, a changed
+      # policy file, or a plan whose scope cannot be read safely needs a fresh
+      # plan. A file the plan does not touch changes nothing.
+      - name: Check the plan is still fresh
+        if: ${{ !inputs.factory }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          IN="$RUNNER_TEMP/implement-in"
+          PLAN_AT="$(cat "$IN/plan-at.txt")"
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          NAME="${GITHUB_REPOSITORY#*/}"
+          # The latest edit of the issue text: its newest revision, or none.
+          EDITED="$(gh api graphql \
+            -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){userContentEdits(first:1){nodes{createdAt}}}}}' \
+            -f owner="$OWNER" -f name="$NAME" -F number="$ISSUE" \
+            --jq '.data.repository.issue.userContentEdits.nodes[0].createdAt // empty')"
+          REQUIREMENTS=false
+          if [ -n "$EDITED" ] && [[ "$EDITED" > "$PLAN_AT" ]]; then REQUIREMENTS=true; fi
+          # The base as it was when the plan was posted. None found means the
+          # plan cannot be compared, so it is stale.
+          PLAN_BASE="$(git rev-list -n 1 --before="$PLAN_AT" "$BASE_SHA" || true)"
+          if [ -z "$PLAN_BASE" ]; then
+            echo "::error title=Plan not fresh::The base as it was when the plan was posted cannot be found. Run the Plan Stage again."
+            exit 1
+          fi
+          git -c core.quotepath=off diff --name-only --no-renames "$PLAN_BASE" "$BASE_SHA" > "$IN/changed-files.txt"
+          POLICY=false
+          if ! git diff --quiet "$PLAN_BASE" "$BASE_SHA" -- .github/agent-kit; then POLICY=true; fi
+          if ! node .github/agent-runtime/plan-freshness.mjs --plan "$IN/verified-plan.md" \
+            --changed-files "$IN/changed-files.txt" --requirements-changed "$REQUIREMENTS" --policy-changed "$POLICY"; then
+            echo "::error title=Plan not fresh::The plan no longer matches the issue, the files it will change, or the policy. Run the Plan Stage again."
+            exit 1
+          fi
 
       - name: Build the implement brief
         env:

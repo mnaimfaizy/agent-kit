@@ -1,12 +1,12 @@
-// The Allowed paths check of the Review response publish step, for a Factory
-// task's round. It is cli/src/factory/checks/allowed-paths.mjs and the glob
-// rules of cli/src/factory/plan/risk.mjs, carried here because this file runs
-// from the trusted commit and imports nothing from the CLI. A test holds the
-// two equal over the same fixtures
-// (scripts/review-response-allowed-paths.static.test.mjs over
-// scripts/fixtures/factory/allowed-paths/).
+// The Allowed paths check of the Review response publish step: a copy of
+// cli/src/factory/checks/allowed-paths.mjs, because this file imports nothing
+// from the CLI. Tests hold the two equal over the fixtures of
+// scripts/fixtures/factory/allowed-paths/ and scripts/fixtures/allowed-paths/.
 
 const WILDCARD = /[*?]/;
+
+/** Paths no scope grants: the repository's history and secrets. */
+const FORBIDDEN_PATHS = [".git/**", ".env", ".env.*", "**/.env", "**/.env.*"];
 
 const segments = (glob) =>
   String(glob)
@@ -39,7 +39,12 @@ const isSafePath = (path) =>
   !/[\\\u0000-\u001f\u007f]/.test(path) &&
   path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 
-function covers(allowed, path) {
+/** Whether the path is on the forbidden list, in any letter case. */
+const isForbiddenPath = (path) =>
+  FORBIDDEN_PATHS.some((glob) => pathMatchesGlob(glob, path.toLowerCase()));
+
+/** Whether an Allowed path covers the path, as the check reads it. */
+export function covers(allowed, path) {
   const glob = String(allowed).replace(/^\.\//, "").replace(/\/+$/, "");
   if (glob === "") return false;
   if (pathMatchesGlob(glob, path)) return true;
@@ -58,7 +63,11 @@ export function checkAllowedPaths({ allowedPaths, changedPaths }) {
   const outside = [];
   for (const path of changedPaths) {
     if (outside.includes(path)) continue;
-    if (!isSafePath(path) || !allowedPaths.some((allowed) => covers(allowed, path))) {
+    if (
+      !isSafePath(path) ||
+      isForbiddenPath(path) ||
+      !allowedPaths.some((allowed) => covers(allowed, path))
+    ) {
       outside.push(path);
     }
   }

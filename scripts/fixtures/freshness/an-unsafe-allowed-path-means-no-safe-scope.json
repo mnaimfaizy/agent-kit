@@ -1,0 +1,9 @@
+{
+  "input": {
+    "allowedPaths": ["../etc/**"],
+    "requirementsChanged": false,
+    "changedFiles": [],
+    "policyChanged": false
+  },
+  "expect": { "fresh": false, "reasons": [{ "kind": "no_safe_scope" }] }
+}

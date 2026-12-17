@@ -1,0 +1,5 @@
+{
+  "allowed": ["docs/**"],
+  "changed": ["docs/.ENV", "docs/.Env.Local"],
+  "expect": { "ok": false, "outside": ["docs/.ENV", "docs/.Env.Local"] }
+}

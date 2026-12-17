@@ -1,0 +1,9 @@
+{
+  "input": {
+    "allowedPaths": ["cli/src/plan/**", "docs/plan.md"],
+    "requirementsChanged": true,
+    "changedFiles": [],
+    "policyChanged": false
+  },
+  "expect": { "fresh": false, "reasons": [{ "kind": "requirements" }] }
+}

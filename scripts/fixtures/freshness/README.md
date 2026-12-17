@@ -1,0 +1,1 @@
+One JSON file per freshness case, read by scripts/plan-freshness.static.test.mjs: `input` is the check's input and `expect` its `{ fresh, reasons }`, `reasons` listing each reason's `kind` (and `paths` when it names some).

@@ -1,17 +1,12 @@
-// The Allowed paths check (spec #500, Building; ADR 0005): a pure function. The
-// build Stage's trusted step hands it the latest plan's Allowed paths and every
-// path the build changed, and it says which changed paths fall outside. One
-// outside path is a failed Attempt. Contract suite:
-// scripts/factory-check-allowed-paths.test.mjs over
-// scripts/fixtures/factory/allowed-paths/.
-//
-// An Allowed path is a glob, as the Plan header check and the risk rules read
-// it: `*` and `?` stay inside one path segment, `**` crosses folders, matching
-// is case-sensitive and `*` matches a dotfile. One with no wildcard may be a
-// folder, so it also covers everything under it. A changed path that is
-// absolute, holds `..`, an empty segment, a backslash or a control character
-// is outside whatever matches it: nothing unsafe to check out is ever allowed.
+// The Allowed paths check: a pure function from the
+// plan's Allowed paths and every changed path to the paths outside them.
+// Fixtures: scripts/fixtures/factory/allowed-paths/ and scripts/fixtures/allowed-paths/.
+// An Allowed path is a glob: `*` and `?` stay in one segment, `**` crosses
+// folders, matching is case-sensitive and `*` matches a dotfile; one with no
+// wildcard may be a folder. An unsafe changed path is outside whatever matches
+// it. A forbidden path (`.env`, `.git/**`) is outside whatever a wildcard covers.
 
+import { DEFAULT_FORBIDDEN_PATHS } from "../../plan/eligibility.mjs";
 import { pathMatchesGlob } from "../plan/risk.mjs";
 
 const WILDCARD = /[*?]/;
@@ -23,7 +18,12 @@ const isSafePath = (path) =>
   !/[\\\u0000-\u001f\u007f]/.test(path) &&
   path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 
-function covers(allowed, path) {
+/** Whether the path is on the forbidden list. A checkout may fold case, so `.ENV` is `.env`. */
+export const isForbiddenPath = (path, forbiddenPaths = DEFAULT_FORBIDDEN_PATHS) =>
+  forbiddenPaths.some((glob) => pathMatchesGlob(glob.toLowerCase(), path.toLowerCase()));
+
+/** Whether an Allowed path covers the path, as the check reads it. */
+export function covers(allowed, path) {
   const glob = String(allowed).replace(/^\.\//, "").replace(/\/+$/, "");
   if (glob === "") return false;
   if (pathMatchesGlob(glob, path)) return true;
@@ -32,17 +32,21 @@ function covers(allowed, path) {
 }
 
 /**
- * @param {{ allowedPaths: string[], changedPaths: string[] }} input
+ * @param {{ allowedPaths: string[], changedPaths: string[], forbiddenPaths?: readonly string[] }} input
  * @returns {{ ok: boolean, outside: string[] }} `outside` lists each changed path once, in order
  */
-export function checkAllowedPaths({ allowedPaths, changedPaths }) {
+export function checkAllowedPaths({ allowedPaths, changedPaths, forbiddenPaths }) {
   const strings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
   if (!strings(allowedPaths)) throw new Error("allowedPaths must be a list of strings");
   if (!strings(changedPaths)) throw new Error("changedPaths must be a list of strings");
   const outside = [];
   for (const path of changedPaths) {
     if (outside.includes(path)) continue;
-    if (!isSafePath(path) || !allowedPaths.some((allowed) => covers(allowed, path))) {
+    if (
+      !isSafePath(path) ||
+      isForbiddenPath(path, forbiddenPaths) ||
+      !allowedPaths.some((allowed) => covers(allowed, path))
+    ) {
       outside.push(path);
     }
   }

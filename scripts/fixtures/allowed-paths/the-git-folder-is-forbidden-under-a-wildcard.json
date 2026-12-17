@@ -1,0 +1,5 @@
+{
+  "allowed": ["**", ".git/**"],
+  "changed": [".git/config", "src/a.js"],
+  "expect": { "ok": false, "outside": [".git/config"] }
+}

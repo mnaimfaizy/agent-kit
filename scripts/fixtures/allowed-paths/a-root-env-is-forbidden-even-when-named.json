@@ -1,0 +1,1 @@
+{ "allowed": [".env"], "changed": [".env"], "expect": { "ok": false, "outside": [".env"] } }

@@ -48,6 +48,19 @@ If the planner posts questions, add the answers to the issue description and app
 
 Whether the agent can complete a plan's work is decided from the plan's versioned Plan header: its Allowed paths against the repository's approval-required paths, its unresolved questions and its proposed split. The outcomes are `eligible`, `approval_required`, `clarification_required`, `split_required` and `ineligible`. The Factory uses the same header and evaluator ([docs/factory/plan.md](factory/plan.md#implementation-eligibility)), so one plan gets one answer on both paths. Risk is a separate value: it never changes the outcome. A plan from before the header, or with a header that names no `plan_version`, is read safely and, when it declared no scope or names a sensitive path, must be replanned. Publishing the outcome and labelling the issue come in later work.
 
+## Plan freshness and scope
+
+**Before the agent starts**, the implement run checks that the latest plan still describes the work (`.github/agent-runtime/plan-freshness.mjs`, the same rules as `cli/src/plan/freshness.mjs`). The run needs a fresh plan, and stops with "Plan not fresh", when any of these holds:
+
+- The issue text was edited after the plan was posted (a changed requirement).
+- A file the plan's Allowed paths cover changed on the base branch after the plan was posted (a changed relevant file). A change to a file outside them does not matter.
+- A file under `.github/agent-kit/` changed after the plan was posted (a changed policy).
+- The plan has no readable Plan header, or its Allowed paths are empty or unsafe (an absolute path, `..`, a backslash): safe scope cannot be established. Run the Plan Stage again.
+
+**Before anything is published**, the trusted step reads every commit of the bundle as git objects and checks every changed path against the plan's Allowed paths (the Factory's build check, `cli/src/factory/checks/allowed-paths.mjs`). It is every commit, not the final diff: a path an earlier commit changed and a later commit put back is still changed, and fails. A changed file on the forbidden list (`.git/**`, `.env`, `.env.*`, `**/.env`, `**/.env.*`, in any letter case) fails whatever the Allowed paths say, so `docs/**` never covers `docs/.env`.
+
+A **request for more scope** and a **violation** are different. An agent that stops before the edit and asks for wider paths has committed nothing outside the scope: nothing is pushed, the request goes to a person, and the commits that passed may be kept. A submitted commit outside the scope is a violation: it fails the check, and it is never an approved checkpoint, even when the agent also asked for the path. A request that names a forbidden path is refused, not carried (`cli/src/plan/scope.mjs`).
+
 ## Verified plan contract
 
 Implement reads only a Verified plan comment that:

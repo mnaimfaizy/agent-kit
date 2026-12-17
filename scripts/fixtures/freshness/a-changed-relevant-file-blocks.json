@@ -1,0 +1,12 @@
+{
+  "input": {
+    "allowedPaths": ["cli/src/plan/**", "docs/plan.md"],
+    "requirementsChanged": false,
+    "changedFiles": ["cli/src/plan/eligibility.mjs"],
+    "policyChanged": false
+  },
+  "expect": {
+    "fresh": false,
+    "reasons": [{ "kind": "relevant_file", "paths": ["cli/src/plan/eligibility.mjs"] }]
+  }
+}
