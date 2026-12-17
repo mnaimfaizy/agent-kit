@@ -16,6 +16,7 @@ Each stage consumes its label, so re-adding the label re-runs the stage. Humans 
 
 - `.github/workflows/agent-plan-reusable.yml`
 - `.github/workflows/agent-implement-reusable.yml`
+- `.github/workflows/agent-command-reusable.yml` ([approving a plan](#approving-a-plan))
 - `.github/workflows/agent-review-reusable.yml`
 
 Caller example: `examples/plan-implement-review-caller.yml`
@@ -60,6 +61,36 @@ Whether the agent can complete a plan's work is decided from the plan's versione
 **Before anything is published**, the trusted step reads every commit of the bundle as git objects and checks every changed path against the plan's Allowed paths: on the normal path, the publish step (`.github/agent-runtime/implement-publish.mjs`, which takes the plan's Allowed paths from the `plan_paths` job output of the prepare job, set before the agent starts); on the Factory path, its build check (`cli/src/factory/checks/allowed-paths.mjs`). It is every commit, not the final diff: a path an earlier commit changed and a later commit put back is still changed, and fails. A changed file on the forbidden list (`FORBIDDEN_PATHS` in `cli/src/factory/checks/allowed-paths.mjs`, in any letter case) fails whatever the Allowed paths say, so `docs/**` never covers `docs/.env`.
 
 `cli/src/plan/scope.mjs` is groundwork: it tells a request for more scope from a violation and never treats a violating commit as a checkpoint, but no run calls it yet. Today the publish step refuses any bundle with a path outside the plan's scope, whether or not the agent asked for it.
+
+## Approving a plan
+
+A plan that needs a person says so in its first lines ("Approval required", "Split required"). The person decides in a comment on the issue, with one command per comment:
+
+| Command                      | Effect                                                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `/agent approve <n>`         | Authorises plan revision `n` as it shows: its scope, and for a split its displayed sub-issues. Work starts or resumes. |
+| `/agent reject <n> <reason>` | Ends any approval of revision `n` and leaves the reason on the issue for the next plan. Apply `agent:plan` to replan.  |
+| `/agent stop`                | Ends every approval on the issue. Work already done stays for a person.                                                |
+
+The command must start its own line, outside a code fence and a quote. A malformed command (no revision, `/agent approve latest`, two commands in one comment) is answered once with what to write, and decides nothing.
+
+**Who may decide.** The trusted job (`.github/workflows/agent-command-reusable.yml`, run from the default branch by `agent-command.yml` on each new issue comment, never on a pull request's) reads the comment as data and asks GitHub for the commenter's permission at that moment, not what the comment says. Write access or more is needed for every command, so a product stakeholder who can only read the repository cannot approve, reject or stop. A plan with sensitive paths (`approval_required`) also needs a maintainer or administrator, or a login named in the `approvers` input (or a member of a team in `approver_teams`), who still has write access. Automation, including `github-actions[bot]`, never decides.
+
+**What a grant covers.** Approval is written back as one record comment by the trusted job, which carries the revision, a digest of the plan's scope (every Allowed path, every split entry's title, paths and blockers, and the risk), the approver and an expiry. It lasts `approval_lifetime_days` (7 by default, a whole number from 1 to 90). The implement run (`agent-implement-reusable.yml`, step "Check the plan's approval") lets a plan that needs approval go on only while a grant stands for its current revision and scope, is not expired, and its approver still holds the authority they needed. Refused, each with a one-line reply:
+
+- a **stale** approval, for a revision other than the one shown (the reply names the current one);
+- an **expired** grant, which the run refuses and a new `/agent approve <n>` replaces;
+- a **repeated** approval while a grant stands, which starts nothing more, and a replay of the same comment, which writes nothing;
+- an **unauthorised** one, for the reasons above;
+- a plan that needs no approval, or cannot be approved as it is (open questions, `ineligible`).
+
+A newer plan, a changed scope, a rejection, a stop and a lost permission each end the grant. A record someone types by hand is void: only the engine's comments count.
+
+**Resuming.** For the normal path, a recorded approval of an ordinary plan sets the handler's `resume` output, and the caller then starts the implement workflow for the issue with no second trigger and no label. It runs under the same switches and allowlist as the label trigger. A task of the Factory records the grant and leaves the rest to the Dispatcher ([Decision Requests](factory/decisions.md#approving-with-a-command)).
+
+**Splits.** `/agent approve <n>` on a split plan creates the displayed sub-issues as native sub-issues of the parent, with a native blocked-by edge for each `blocked_by` entry, then posts the list once. A child gets no label and no approval: each needs its own plan, its own approval and its own pull request. The children are made before the approval is recorded, so a run that stopped half way finishes under the same event, keeps the children it made and sets no blocker twice. Approving again, or replaying the event, creates nothing more.
+
+**Settings.** The reusable takes `approval_lifetime_days`, `approvers`, `approver_teams`, `planner_marker` and `trusted_plan_author`; the implement reusable takes the same `approvers` and `approver_teams`, so both judge an approver alike. A team is read with the job token, which an organisation may not let it do: name users where that is so. The kit files `.github/agent-runtime/agent-command.mjs` and `plan-evaluate.mjs` must be in the Consumer's checkout.
 
 ## Verified plan contract
 
