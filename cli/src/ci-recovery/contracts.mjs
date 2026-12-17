@@ -64,6 +64,7 @@ function parseObservations(raw) {
   if (!Array.isArray(raw)) throw new Error("finding.observations must be an array");
   return raw.map((o) => {
     if (!isObject(o)) throw new Error("observation must be an object");
+    if (o.value === undefined) throw new Error("observation.value is required");
     return { kind: text(o.kind, "observation.kind"), value: structuredClone(o.value) };
   });
 }
@@ -140,6 +141,12 @@ export function parseAction(raw) {
   return action;
 }
 
+function uniqueIds(findings) {
+  const ids = new Set(findings.map((f) => f.id));
+  if (ids.size !== findings.length) throw new Error("finding ids must be unique");
+  return findings;
+}
+
 export function parse(input) {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
   if (!isObject(raw)) throw new Error("record must be an object");
@@ -150,7 +157,7 @@ export function parse(input) {
     version: CONTRACT_VERSION,
     run: parseRun(raw.run),
     owner: parseOwner(raw.owner),
-    findings: raw.findings.map(parseFinding),
+    findings: uniqueIds(raw.findings.map(parseFinding)),
   };
 }
 
@@ -165,7 +172,10 @@ export function decide(ledger, event, action) {
   const key = `${runAttemptId(event.run)}#${text(event.id, "event.id")}`;
   const seen = ledger.decisions[key];
   if (seen) return { ledger, decision: seen, replay: true };
-  const decision = { key, event: event.id, action: parseAction(action) };
+  const parsed = parseAction(action);
+  if (parsed.head !== event.run.head?.sha)
+    throw new Error("action.head must be the head of the event's run");
+  const decision = { key, event: event.id, action: parsed };
   return {
     ledger: { decisions: { ...ledger.decisions, [key]: decision } },
     decision,

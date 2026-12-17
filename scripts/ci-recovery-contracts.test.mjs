@@ -121,3 +121,19 @@ test("a record of another version is refused", () => {
   raw.version = 2;
   assert.throws(() => parse(raw), /version/);
 });
+
+test("a decision for another head is refused, and finding ids must be unique", () => {
+  const record = parse(fixture());
+  assert.throws(
+    () =>
+      decide(
+        emptyLedger(),
+        { id: "e", run: record.run },
+        { kind: "monitor", head: "b".repeat(40) },
+      ),
+    /head/,
+  );
+  const dup = fixture();
+  dup.findings[1].id = dup.findings[0].id;
+  assert.throws(() => parse(dup), /unique/);
+});
