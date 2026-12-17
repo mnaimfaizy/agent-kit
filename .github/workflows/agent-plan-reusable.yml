@@ -37,15 +37,15 @@ on:
         type: string
         default: "needs-triage"
       needs_info_label:
-        description: "Triage label added when the planner asks questions, and removed when an eligible plan is published. Empty disables changes for this role."
+        description: "Triage label added when the planner asks questions, and removed when an eligible plan is published, or when a plan waits for an approval or a split while the needs_decision role is set. Empty disables changes for this role."
         type: string
         default: "needs-info"
       ready_for_agent_label:
-        description: "Triage label added when the published plan is eligible for implementation, and removed when the planner asks questions or the plan needs a decision or a replan. Empty disables changes for this role."
+        description: "Triage label added when the published plan is eligible for implementation, and removed when the planner asks questions, an open clarification is needed, the plan waits for an approval or a split decision, the plan must be redone, or only a person can do the work. Empty disables changes for this role."
         type: string
         default: "ready-for-agent"
       needs_decision_label:
-        description: "Optional triage label added when a plan waits for a person's approval or a split decision, and removed when the plan becomes eligible or asks questions. Empty (the default) leaves the role off, so a five-role setup keeps working. A Factory lifecycle label (`factory:*`) is refused."
+        description: "Optional triage label added when a plan waits for a person's approval or a split decision, and removed when the plan becomes eligible, the planner asks questions, an open clarification is needed, or only a person can do the work. Empty (the default) leaves the role off, so a five-role setup keeps working. A Factory lifecycle label (`factory:*`) is refused."
         type: string
         default: ""
       ready_for_human_label:
