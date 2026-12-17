@@ -1,5 +1,4 @@
-// Reads a plan's text and says whether it can be implemented; both paths call
-// it. It never throws: a plan it cannot read is a result that requires replanning.
+// It never throws: a plan it cannot read is a result that requires replanning.
 
 import { checkPlanHeader, parseHeaderBlock, PLAN_VERSION } from "../factory/checks/plan-header.mjs";
 import {
