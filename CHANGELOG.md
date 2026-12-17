@@ -7,6 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** define the versioned, provider-neutral CI recovery records (run, check, finding, origin, owner and action, with stable head and run-attempt identities) in `cli/src/ci-recovery/contracts.mjs` ([#1007](https://github.com/mnaimfaizy/agent-kit/issues/1007)). Nothing reads them yet, so no installation changes and no automation turns on. No Consumer action.
+- **Patch:** add the read-only GitHub Actions collector for CI recovery (`cli/src/ci-recovery/collect.mjs`, `collect-github.mjs`): it re-reads a completed run, its pull request, branch tip and sibling runs, ignores recovery's own runs and superseded results, and never counts a missing, pending or cancelled check as a pass ([#1009](https://github.com/mnaimfaizy/agent-kit/issues/1009)). Nothing calls it yet, so no installation changes and no automation turns on. No Consumer action.
 
 ## [1.0.0-beta.21] - 2026-12-17
 
