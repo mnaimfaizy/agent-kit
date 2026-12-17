@@ -201,6 +201,8 @@ jobs:
       branch: ${{ steps.name.outputs.branch }}
       branch_prefix: ${{ steps.branching.outputs.prefix }}
       comment_id: ${{ steps.status.outputs.comment_id }}
+      # Normal runs only: the plan's Allowed paths, base64, for the publish job's check of every commit.
+      plan_paths: ${{ steps.fresh.outputs.plan_paths }}
     steps:
       - name: Check the harness, model, effort and credential
         # The model and effort reach the harness's command line, so refuse
@@ -383,6 +385,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check the Factory settings
@@ -578,6 +581,103 @@ jobs:
         shell: bash
         run: node .github/agent-runtime/implement-branch.mjs
 
+      - name: Check the freshness kit files
+        if: ${{ !inputs.factory && steps.path.outputs.launcher == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The freshness check and, through it, the publish job's scope check.
+          for file in agent-runtime/plan-freshness.mjs agent-runtime/allowed-paths.mjs; do
+            if [ ! -f ".github/$file" ]; then
+              echo "::error title=Missing kit files::.github/$file is missing; copy .github/${file%/*}/ from the same tag as the workflow pin."
+              exit 1
+            fi
+          done
+
+      # Before the agent starts: the plan must still describe the work. A
+      # changed requirement, a changed file the plan will change, a changed
+      # policy file, or a plan whose scope cannot be read safely needs a fresh
+      # plan. A file the plan does not touch changes nothing. This job runs no
+      # agent, so what it outputs is what the publish job checks every commit by.
+      - name: Check the plan is still fresh
+        id: fresh
+        if: ${{ !inputs.factory && steps.path.outputs.launcher == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          TRUSTED_AUTHOR: ${{ inputs.trusted_plan_author }}
+          MARKER: ${{ inputs.planner_marker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          IN="$RUNNER_TEMP/plan-fresh"
+          mkdir -p "$IN"
+          COMMENTS="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --paginate)"
+          # The latest plan of the trusted author, and when it was last written: a rerun edits
+          # the comment in place, so its creation time would count every replan as stale.
+          echo "$COMMENTS" | jq -s -r --arg author "$TRUSTED_AUTHOR" --arg marker "$MARKER" '
+            add | [ .[] | select(.user.login == $author)
+              | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") or startswith($marker))
+            ] | last // empty | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") | not) | .body
+            | gsub("@\u200b"; "@") | gsub("&lt;!--"; "<!--")
+          ' > "$IN/verified-plan.md"
+          echo "$COMMENTS" | jq -s -r --arg author "$TRUSTED_AUTHOR" --arg marker "$MARKER" '
+            add | [ .[] | select(.user.login == $author)
+              | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") or startswith($marker))
+            ] | last | (.updated_at // .created_at) // empty
+          ' > "$IN/plan-at.txt"
+          PLAN_AT="$(cat "$IN/plan-at.txt")"
+          if [ -z "$PLAN_AT" ] || [ ! -s "$IN/verified-plan.md" ]; then
+            echo "::error title=Plan not fresh::No current Verified plan found. Run the Plan Stage again."
+            exit 1
+          fi
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          NAME="${GITHUB_REPOSITORY#*/}"
+          # The latest edit of the issue text: its newest revision, or none. The
+          # query's `$owner` is GraphQL's, not the shell's.
+          # shellcheck disable=SC2016
+          EDITED="$(gh api graphql \
+            -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){userContentEdits(first:1){nodes{createdAt}}}}}' \
+            -f owner="$OWNER" -f name="$NAME" -F number="$ISSUE" \
+            --jq '.data.repository.issue.userContentEdits.nodes[0].createdAt // empty')"
+          REQUIREMENTS=false
+          if [ -n "$EDITED" ] && [[ "$EDITED" > "$PLAN_AT" ]]; then REQUIREMENTS=true; fi
+          # The base as it was when the plan was posted. None found means the
+          # plan cannot be compared, so it is stale.
+          # The base may have moved since the checkout: fetch it, and a base that
+          # cannot be had is a run error, not a stale plan.
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            if ! git -c "http.${GITHUB_SERVER_URL}/.extraheader=$AUTH" fetch --quiet --no-tags origin "$BASE_SHA"; then
+              echo "::error title=Run error::The base commit could not be fetched, so the plan could not be compared with it. Re-run the job."
+              exit 1
+            fi
+          fi
+          PLAN_BASE="$(git rev-list -n 1 --first-parent --before="$PLAN_AT" "$BASE_SHA")"
+          if [ -z "$PLAN_BASE" ]; then
+            echo "::error title=Plan not fresh::The base as it was when the plan was posted cannot be found. Run the Plan Stage again."
+            exit 1
+          fi
+          git -c core.quotepath=off diff --name-only --no-renames "$PLAN_BASE" "$BASE_SHA" > "$IN/changed-files.txt"
+          POLICY=false
+          if ! git diff --quiet "$PLAN_BASE" "$BASE_SHA" -- .github/agent-kit; then POLICY=true; fi
+          # Exit 1 is a plan that is not fresh; any other code is the check failing to run.
+          RC=0
+          node .github/agent-runtime/plan-freshness.mjs --plan "$IN/verified-plan.md" \
+            --changed-files "$IN/changed-files.txt" --requirements-changed "$REQUIREMENTS" --policy-changed "$POLICY" \
+            --paths-out "$IN/plan-allowed-paths.txt" || RC=$?
+          if [ "$RC" -eq 1 ]; then
+            echo "::error title=Plan not fresh::The plan no longer matches the issue, the files it will change, or the policy. Run the Plan Stage again."
+            exit 1
+          elif [ "$RC" -ne 0 ]; then
+            echo "::error title=Run error::The freshness check did not run (exit $RC). Check the kit files in .github/agent-runtime/ and re-run the job."
+            exit 1
+          fi
+          # Handed to the publish job as a job output, set before the agent starts,
+          # so nothing the agent does can change what its commits are checked against.
+          echo "plan_paths=$(base64 -w0 "$IN/plan-allowed-paths.txt")" >> "$GITHUB_OUTPUT"
+
       - name: Post the status comment
         id: status
         if: steps.path.outputs.launcher == 'true'
@@ -631,7 +731,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/implement-in"
           # The Kit-owned bundle of the trusted commit: the engine's latest plan
-          # comment, and the Allowed paths its Plan header holds.
+          # comment, and the Allowed paths its Plan header holds. The Plan
+          # header is the one the normal path reads too (cli/src/plan/).
           node .github/agent-factory/sweep.mjs build-plan --issue "$ISSUE" \
             --plan-out "$RUNNER_TEMP/implement-in/verified-plan.md" \
             --paths-out "$RUNNER_TEMP/implement-in/allowed-paths.txt"
@@ -1032,6 +1133,7 @@ jobs:
           BASE: ${{ inputs.base_branch }}
           FACTORY: ${{ inputs.factory }}
           ISSUE: ${{ inputs.issue_number }}
+          PLAN_PATHS: ${{ needs.prepare.outputs.plan_paths }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1040,9 +1142,14 @@ jobs:
             echo "::error title=Missing kit files::.github/agent-review-response/ is not on the default branch; copy the Kit-owned paths from the tag your Caller pins."
             exit 1
           fi
+          SCOPE=()
+          if [ "${FACTORY:-false}" != true ]; then
+            printf '%s' "${PLAN_PATHS:-}" | base64 -d > "$RUNNER_TEMP/plan-allowed-paths.txt"
+            SCOPE=(--allowed-paths "$RUNNER_TEMP/plan-allowed-paths.txt")
+          fi
           node .github/agent-runtime/implement-publish.mjs push \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" \
-            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE"
+            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE" ${SCOPE[@]+"${SCOPE[@]}"}
           # Carried as a job output, so no job that runs the branch's code can
           # change what the pull request says.
           echo "result=$(base64 -w0 "$IN/implement.json")" >> "$GITHUB_OUTPUT"

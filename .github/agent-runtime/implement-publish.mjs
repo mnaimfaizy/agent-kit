@@ -212,7 +212,7 @@ function output(values) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join(""));
 }
 
-function push({ bundle, result, baseSha, branch, baseBranch }) {
+async function push({ bundle, result, baseSha, branch, baseBranch, allowedPaths }) {
   readResult(result);
   checkBranch(branch, baseBranch);
   const stat = statSync(bundle, { throwIfNoEntry: false });
@@ -229,6 +229,26 @@ function push({ bundle, result, baseSha, branch, baseBranch }) {
     });
     if (round.commits.some((c) => c.paths.some(isHarnessPath))) {
       throw new Error("the round touches a protected path");
+    }
+    // Every commit's paths, so a path an earlier commit changed and a later one
+    // put back is still checked. A forbidden file fails whatever a wildcard covers.
+    if (allowedPaths !== undefined) {
+      // Loaded here: a job that stages this file without the check never needs it.
+      const { checkAllowedPaths } = await import("./allowed-paths.mjs");
+      const allowed = readFileSync(allowedPaths, "utf8")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (allowed.length === 0) throw new Error("the plan names no Allowed paths");
+      const verdict = checkAllowedPaths({
+        allowedPaths: allowed,
+        changedPaths: round.commits.flatMap((c) => c.paths),
+      });
+      if (!verdict.ok) {
+        throw new Error(
+          `the round changes ${verdict.outside.length} path(s) outside the plan's Allowed paths`,
+        );
+      }
     }
   } catch (e) {
     // git's own error output can quote the bundle; the script's reasons do not.
@@ -363,17 +383,17 @@ function options(args) {
   return found;
 }
 
-function main([command, ...args]) {
+async function main([command, ...args]) {
   const commands = { push, "open-pr": openPr };
   if (!Object.hasOwn(commands, command)) throw new Error("expected push or open-pr");
-  commands[command](options(args));
+  await commands[command](options(args));
 }
 
 // By the real path: Node names this module by it, and a temp copy may be
 // reached through a link.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (e) {
     const done = process.argv[2] === "push" ? "Nothing was pushed" : "No pull request was opened";
     console.error(

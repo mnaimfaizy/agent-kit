@@ -422,7 +422,7 @@ const kinds = table(
         "the bundle changes no file",
         "the push changes <n> path(s) outside the plan's Allowed paths: <paths>",
       ]) +
-        refs([CK + ":137-159", AP + ":38-50"]) +
+        refs([CK + ":137-159", AP + ":40-53"]) +
         `<p>After the check, the engine also refuses: ${q("the bundle failed its checks at push time, or git refused it")}. ${refs([FB + ":363-379"])}</p>`,
       `fetches and checks the bundle again as git objects and pushes its tip to the Attempt's branch, only if the tip is the named head and every path it changes is inside Allowed paths. ${refs([HO + ":181-201"])}`,
     ],

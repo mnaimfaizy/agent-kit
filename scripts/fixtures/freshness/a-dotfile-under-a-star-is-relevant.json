@@ -1,0 +1,9 @@
+{
+  "input": {
+    "allowedPaths": ["conf/*"],
+    "requirementsChanged": false,
+    "changedFiles": ["conf/.hidden"],
+    "policyChanged": false
+  },
+  "expect": { "fresh": false, "reasons": [{ "kind": "relevant_file", "paths": ["conf/.hidden"] }] }
+}

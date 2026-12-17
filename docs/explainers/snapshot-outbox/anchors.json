@@ -280,9 +280,9 @@
       "start": "export function factoryPullRequestText({ issue, result, rulings = [] }) {",
       "end": "}"
     },
-    "cli/src/factory/checks/allowed-paths.mjs:38-50": {
+    "cli/src/factory/checks/allowed-paths.mjs:40-53": {
       "file": "cli/src/factory/checks/allowed-paths.mjs",
-      "start": "export function checkAllowedPaths({ allowedPaths, changedPaths }) {",
+      "start": "export function checkAllowedPaths({ allowedPaths, changedPaths, forbiddenPaths }) {",
       "end": "}"
     },
     "cli/src/factory/outbox/check.mjs:105": {
