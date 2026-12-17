@@ -44,6 +44,10 @@ The [generated Plan workflow reference](reference.md#plan) lists the label input
 
 If the planner posts questions, add the answers to the issue description and apply `agent:plan` again. Implement waits for a fresh Verified plan even when there is an earlier one on the issue.
 
+## Implementation eligibility
+
+Whether the agent can complete a plan's work is decided from the plan's versioned Plan header: its Allowed paths against the repository's approval-required paths, its unresolved questions and its proposed split. The outcomes are `eligible`, `approval_required`, `clarification_required`, `split_required` and `ineligible`. The Factory uses the same header and evaluator ([docs/factory/plan.md](factory/plan.md#implementation-eligibility)), so one plan gets one answer on both paths. Risk is a separate value: it never changes the outcome. A plan from before the header, or with a header that names no `plan_version`, is read safely and, when it declared no scope or names a sensitive path, must be replanned. Publishing the outcome and labelling the issue come in later work.
+
 ## Verified plan contract
 
 Implement reads only a Verified plan comment that:

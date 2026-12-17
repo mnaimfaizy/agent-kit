@@ -1,0 +1,10 @@
+{
+  "description": "A historical plan with no header block.",
+  "planText": "## Agent plan\n\nChange docs/a.md.\n",
+  "expect": {
+    "outcome": "ineligible",
+    "replan": true,
+    "legacy": true,
+    "risk": null
+  }
+}

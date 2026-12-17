@@ -1,0 +1,26 @@
+{
+  "description": "Unresolved questions.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "Docs only.",
+    "allowed_paths": ["docs/**"],
+    "size": "s",
+    "qa": "none: docs.",
+    "test_plan": [],
+    "questions": [
+      {
+        "question": "Which?",
+        "options": ["a", "b"],
+        "recommendation": "a",
+        "evidence": "x.md:1"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "clarification_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

@@ -10,6 +10,7 @@
 // then the caps, and scripts/plan-publish.test.mjs holds the two to the same
 // shapes.
 
+import { evaluatePlan } from "../plan/evaluate.mjs";
 import { routeSentence } from "./egress-route.mjs";
 
 /** The Stage as `cli/harnesses.json` and the settings name it. */
@@ -111,4 +112,14 @@ export function invalid(data) {
     return bad("nothing follows its heading");
   }
   return null;
+}
+
+/**
+ * Whether a plan result can be implemented, through the evaluator
+ * the Factory shares. A result `invalid` refuses is never evaluated.
+ * @param {Buffer} data
+ * @param {Parameters<typeof evaluatePlan>[1]} [options]
+ */
+export function evaluatePlanResult(data, options = {}) {
+  return evaluatePlan(new TextDecoder("utf-8").decode(data), options);
 }

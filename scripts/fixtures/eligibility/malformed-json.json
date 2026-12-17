@@ -1,0 +1,10 @@
+{
+  "description": "Not JSON.",
+  "planText": "## Agent plan\n\n```agent-kit-plan\n{nope\n```\n",
+  "expect": {
+    "outcome": "ineligible",
+    "replan": true,
+    "legacy": false,
+    "risk": null
+  }
+}
