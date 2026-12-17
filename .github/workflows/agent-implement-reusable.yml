@@ -614,7 +614,8 @@ jobs:
           IN="$RUNNER_TEMP/plan-fresh"
           mkdir -p "$IN"
           COMMENTS="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --paginate)"
-          # The latest plan of the trusted author, and when it was posted.
+          # The latest plan of the trusted author, and when it was last written: a rerun edits
+          # the comment in place, so its creation time would count every replan as stale.
           echo "$COMMENTS" | jq -s -r --arg author "$TRUSTED_AUTHOR" --arg marker "$MARKER" '
             add | [ .[] | select(.user.login == $author)
               | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") or startswith($marker))
@@ -624,7 +625,7 @@ jobs:
           echo "$COMMENTS" | jq -s -r --arg author "$TRUSTED_AUTHOR" --arg marker "$MARKER" '
             add | [ .[] | select(.user.login == $author)
               | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") or startswith($marker))
-            ] | last | .created_at // empty
+            ] | last | (.updated_at // .created_at) // empty
           ' > "$IN/plan-at.txt"
           PLAN_AT="$(cat "$IN/plan-at.txt")"
           if [ -z "$PLAN_AT" ] || [ ! -s "$IN/verified-plan.md" ]; then

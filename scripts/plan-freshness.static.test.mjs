@@ -96,3 +96,12 @@ test("a scoped package path survives the zero-width space the plan comment puts 
   });
   assert.equal(result.fresh, false);
 });
+
+test("the workflow dates the plan by its last write, since a rerun edits the comment in place", () => {
+  const yml = readFileSync(
+    new URL("../.github/workflows/agent-implement-reusable.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(yml, /\| last \| \(\.updated_at \/\/ \.created_at\) \/\/ empty/);
+  assert.doesNotMatch(yml, /\| last \| \.created_at/);
+});
