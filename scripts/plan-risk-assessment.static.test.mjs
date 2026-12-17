@@ -47,8 +47,10 @@ for (const fixture of fixtures) {
     if (a.tier !== a.proposed && !a.corrections.some((c) => c.applied && c.reason)) {
       assert.ok(rank(a.tier) > rank(a.proposed), "an automated change only raises");
     }
-    if (rank(a.tier) > rank(a.proposed))
-      assert.ok(a.increase.length > 0, "an increase is explained");
+    if (rank(a.tier) > rank(a.proposed)) {
+      const byPerson = a.corrections.some((c) => c.applied && c.reason && c.to === a.tier);
+      assert.ok(a.increase.length > 0 || byPerson, "an increase is explained");
+    }
     assert.ok(rank(a.tier) >= rank(a.floor), "no result sits below a floor");
   });
 
