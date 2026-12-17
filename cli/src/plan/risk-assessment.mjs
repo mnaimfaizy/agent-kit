@@ -139,13 +139,23 @@ export function assessRisk(input) {
   // A correction: anyone may raise, only an authorised maintainer lowers, with a reason, to the floor at the lowest.
   const corrections = [];
   const c = input.correction;
-  const authorised = c && (input.maintainers ?? []).map(login).includes(login(c.by));
+  const authorised =
+    c &&
+    login(c.by) !== "" &&
+    Array.isArray(input.maintainers) &&
+    input.maintainers.map(login).includes(login(c.by));
   if (c && c.tier !== undefined) {
     if (!TIERS.includes(c.tier)) {
       corrections.push({
         what: "tier",
         applied: false,
         refused: "the corrected tier is not low, medium or high",
+      });
+    } else if (!isText(c.reason)) {
+      corrections.push({
+        what: "tier",
+        applied: false,
+        refused: "a correction needs a recorded reason",
       });
     } else if (rank(c.tier) >= rank(tier)) {
       tier = c.tier;
@@ -154,7 +164,7 @@ export function assessRisk(input) {
         applied: true,
         by: c.by,
         to: c.tier,
-        reason: isText(c.reason) ? oneLine(c.reason) : null,
+        reason: oneLine(c.reason),
       });
       if (rank(c.tier) > rank(automated)) {
         raises.push({
@@ -192,7 +202,8 @@ export function assessRisk(input) {
   // Recovery, judged apart from the tier.
   const personReasons = [];
   const claimed = input.recovery;
-  const persistent = input.persistence?.persistent === true;
+  // Anything but an explicit `false` counts as persistent: an unreadable answer fails closed.
+  const persistent = input.persistence != null && input.persistence.persistent !== false;
   const hits = (input.irreversibleHits ?? []).map(oneLine).filter(Boolean);
   let reversible =
     claimed && ["yes", "no"].includes(claimed.reversible) && isText(claimed.reason)
@@ -218,7 +229,13 @@ export function assessRisk(input) {
     why = "agent-kit could not tell whether a revert undoes this merge";
   }
   const r = c?.recovery;
-  if (r && reversible === "unknown") {
+  if (r && reversible !== "unknown") {
+    corrections.push({
+      what: "recovery",
+      applied: false,
+      refused: "recovery is already assessed; a revert's effect is not a maintainer's to change",
+    });
+  } else if (r) {
     if (!authorised) {
       corrections.push({
         what: "recovery",
@@ -279,7 +296,7 @@ const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
  */
 export function renderMergeRisk(a) {
   const lines = [
-    `${cap(a.tier)} risk${a.proposed === a.tier ? "" : `, raised from ${a.proposed}`}.`,
+    `${cap(a.automated)} risk${a.proposed === a.automated ? "" : `, raised from ${a.proposed}`}.`,
   ];
   for (const x of a.increase) lines.push(`- Raised to ${x.tier} by ${x.by}: ${x.reason}`);
   for (const m of a.failureModes) {

@@ -132,3 +132,56 @@ test("a floor from a path is read as the build's glob does", () => {
   assert.deepEqual(tierOf(".env.local"), ["dot"]);
   assert.deepEqual(tierOf("Src/a/keys.js"), []);
 });
+
+const base = {
+  proposed: "low",
+  rulesText: '{"rules":[]}',
+  paths: ["docs/a.md"],
+  recovery: { reversible: "yes", reason: "a revert undoes it" },
+};
+
+test("input that cannot be read fails closed, not open", () => {
+  assert.doesNotThrow(() =>
+    assessRisk({ ...base, maintainers: "ada", correction: { by: "ada", tier: "low" } }),
+  );
+  const empty = assessRisk({
+    ...base,
+    proposed: "medium",
+    maintainers: [""],
+    correction: { by: "", tier: "low", reason: "x" },
+  });
+  assert.equal(empty.tier, "medium");
+  const stringy = assessRisk({ ...base, persistence: { persistent: "true" } });
+  assert.equal(stringy.recovery.reversible, "no");
+});
+
+test("every correction needs a recorded reason, a raise included", () => {
+  const a = assessRisk({ ...base, correction: { by: "eve", tier: "high" } });
+  assert.equal(a.tier, "low");
+  assert.equal(a.corrections[0].applied, false);
+});
+
+test("a recovery assessment that cannot apply says why", () => {
+  const a = assessRisk({
+    ...base,
+    maintainers: ["ada"],
+    persistence: { persistent: true, what: "rows" },
+    recovery: { reversible: "yes", reason: "r", steps: "delete rows" },
+    correction: { by: "ada", recovery: { reversible: "yes", reason: "fine" } },
+  });
+  assert.equal(a.recovery.reversible, "no");
+  assert.match(a.corrections[0].refused, /already assessed/);
+});
+
+test("a lowered result's Merge risk leads with the tier the rules gave, then the correction", () => {
+  const text = renderMergeRisk(
+    assessRisk({
+      ...base,
+      failureModes: [{ kind: "data", tier: "high", reason: "rows" }],
+      maintainers: ["ada"],
+      correction: { by: "ada", tier: "medium", reason: "rows are test data" },
+    }),
+  );
+  assert.match(text, /^High risk, raised from low\./);
+  assert.match(text, /Corrected to medium by ada: rows are test data/);
+});

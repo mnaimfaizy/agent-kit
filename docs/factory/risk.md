@@ -26,7 +26,7 @@ A high-risk change can be fully reversible, and a low-risk change can leave some
 
 ## Who can lower it
 
-Anyone may raise a tier. Only a maintainer a trusted step has found authorised may lower it, and only with a recorded reason; without both, the correction is refused and the result says why. A correction never takes the tier below a floor: a maintainer who asks for `low` on a change under a `high` rule gets `high`, with `clampedTo` and the rules named. Review stays mandatory whenever a floor applies, whatever the correction. Only an authorised maintainer's recovery assessment (with a reason) resolves an unknown recovery.
+Anyone may raise a tier, with a recorded reason. Only a maintainer a trusted step has found authorised may lower it, and only with a recorded reason; without both, the correction is refused and the result says why. A correction never takes the tier below a floor: a maintainer who asks for `low` on a change under a `high` rule gets `high`, with `clampedTo` and the rules named. Review stays mandatory whenever a floor applies, whatever the correction. Only an authorised maintainer's recovery assessment (with a reason) resolves an unknown recovery.
 
 ## Tests
 
