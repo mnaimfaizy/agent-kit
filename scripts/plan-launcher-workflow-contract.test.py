@@ -142,6 +142,10 @@ def test_the_publish_step_uses_the_triage_contract() -> None:
         assert key not in dogfood
         assert publish["env"][env] == f"${{{{ inputs.{key} }}}}"
         assert f'"--{flag}=${env}"' in publish["run"]
+    # The optional sixth role is off by default, so a five-role Caller keeps working.
+    assert inputs["needs_decision_label"]["default"] == ""
+    assert publish["env"]["NEEDS_DECISION"] == "${{ inputs.needs_decision_label }}"
+    assert '"--needs-decision=$NEEDS_DECISION"' in publish["run"]
 
 
 def test_a_result_at_its_cap_crosses_in_parts_a_variable_can_hold() -> None:
@@ -174,7 +178,7 @@ def run_choice(has_script: bool = True) -> tuple[subprocess.CompletedProcess, di
             "git() {\n"
             '  if [ "$1" = rev-parse ]; then echo ' + "c" * 40 + "; return 0; fi\n"
             '  case "$3" in\n'
-            f"    *plan-comment.mjs) return {0 if has_script else 1} ;;\n"
+            f"    *plan-comment.mjs|*plan-evaluate.mjs) return {0 if has_script else 1} ;;\n"
             "  esac\n"
             "  return 99\n"
             "}\n"
@@ -213,6 +217,10 @@ def run_brief() -> str:
         prompt = root / ".github" / "agent-pipeline" / "planner-prompt.md"
         prompt.parent.mkdir(parents=True)
         shutil.copyfile(ROOT / ".github" / "agent-pipeline" / "planner-prompt.md", prompt)
+        shutil.copyfile(
+            ROOT / ".github" / "agent-pipeline" / "planner-header-prompt.md",
+            prompt.with_name("planner-header-prompt.md"),
+        )
         script = root / "step.sh"
         fakes = 'gh() { echo "ISSUE-TEXT"; }\n'
         run = step("Build planner brief with fenced untrusted issue text")["run"]

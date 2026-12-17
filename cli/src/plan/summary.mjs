@@ -234,15 +234,8 @@ export const revisionOf = (body) =>
  *   headerBlock?: string
  * }} input `prose` is already safe to publish; `history` is from `historyOf`
  */
-export function renderSummary({
-  n,
-  evaluation,
-  prose,
-  history = [],
-  runUrl,
-  progress,
-  headerBlock,
-}) {
+export function renderSummary(input) {
+  const { n, evaluation, prose, history = [], runUrl, progress, headerBlock } = input;
   const header = evaluation.header;
   const outcome = evaluation.outcome;
   const risk = header?.risk ?? evaluation.risk;

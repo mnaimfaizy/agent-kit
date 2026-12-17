@@ -92,7 +92,7 @@ def test_the_planner_header_prompt_is_read_only_on_the_factory_path() -> None:
     run = step(BRIEF)["run"]
     assert run.index('if [ "${FACTORY:-false}" = true ]') < run.index("planner-header-prompt.md")
     assert HEADER_PROMPT.is_file()
-    # Today's planner prompt is not touched by the Factory.
+    # The planner prompt itself carries no header: each path appends its own header prompt.
     assert "agent-kit-plan" not in (ROOT / ".github" / "agent-pipeline" / "planner-prompt.md").read_text(
         encoding="utf-8"
     )
@@ -135,10 +135,13 @@ def run_brief(factory: str, comments: str = "[[]]", parent: str = "{}") -> str:
         return (root / "planner-brief.md").read_text(encoding="utf-8")
 
 
-def test_the_brief_adds_the_header_prompt_only_for_the_factory() -> None:
+def test_the_brief_adds_a_header_prompt_for_each_path() -> None:
     plain = run_brief("false")
-    assert "agent-kit-plan" not in plain and "Plan header" not in plain
+    # The normal path asks for the same header with its own prompt, the Factory with the Factory's.
+    assert "Plan header" in plain and "agent-kit-plan" in plain
+    assert "This plan is for the Factory" not in plain
     factory = run_brief("true")
+    assert "This plan is for the Factory" in factory
     assert "Plan header" in factory and "agent-kit-plan" in factory
     assert "## Agent plan: questions" not in factory
     assert "\n## Agent plan\n\n```agent-kit-plan\n" in factory
@@ -292,15 +295,23 @@ def run_choice_factory(factory: str, files: dict[str, str]) -> subprocess.Comple
 
 
 def test_a_factory_run_needs_the_kit_owned_step() -> None:
-    both = {".github/agent-runtime/plan-comment.mjs": "//", ".github/agent-factory/sweep.mjs": "//"}
+    both = {
+        ".github/agent-runtime/plan-comment.mjs": "//",
+        ".github/agent-runtime/plan-evaluate.mjs": "//",
+        ".github/agent-factory/sweep.mjs": "//",
+    }
     r = run_choice_factory("true", both)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.launcher == "launcher=true"
     # Without the factory input the step needs no Factory file.
-    r = run_choice_factory("false", {".github/agent-runtime/plan-comment.mjs": "//"})
+    r = run_choice_factory(
+        "false", {".github/agent-runtime/plan-comment.mjs": "//", ".github/agent-runtime/plan-evaluate.mjs": "//"}
+    )
     assert r.returncode == 0 and r.launcher == "launcher=true", r.stdout + r.stderr
     # With it, a copy of the bundle without its publish step fails before the agent starts.
-    r = run_choice_factory("true", {".github/agent-runtime/plan-comment.mjs": "//"})
+    r = run_choice_factory(
+        "true", {".github/agent-runtime/plan-comment.mjs": "//", ".github/agent-runtime/plan-evaluate.mjs": "//"}
+    )
     assert r.returncode == 1 and "sweep.mjs is missing" in r.stdout
 
 
@@ -337,6 +348,8 @@ def test_the_publish_step_runs_the_factorys_step_only_when_the_input_is_on() -> 
                 "FACTORY_ATTEMPT": "2",
                 "NEEDS_TRIAGE": "needs-triage",
                 "NEEDS_INFO": "needs-info",
+                "NEEDS_DECISION": "",
+                "RUN_URL": "https://github.com/o/r/actions/runs/1",
                 "READY_FOR_AGENT": "ready-for-agent",
                 "READY_FOR_HUMAN": "ready-for-human",
                 "WONTFIX": "wontfix",

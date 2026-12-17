@@ -1080,7 +1080,7 @@ const claim = newClaim(&quot;plan&quot;, issue.number, attempt);
               <div class="detail">
                 <pre>Plan header: Risk tier, Task size, Allowed paths, test plan, and any questions or split</pre>
                 <p>The Plan header is checked by a trusted step before it is posted (GLOSSARY.md, Plan header). The sweep reads only the engine's own comments, and only the highest plan number (cli/src/factory/sweep/sweep-core.mjs:1724-1725).</p>
-                <p class="refs">Refs: <code>cli/src/factory/plan/comment.mjs:56-69</code>, <code>cli/src/factory/plan/comment.mjs:96</code>, <code>cli/src/factory/sweep/sweep-core.mjs:23</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1728-1730</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/plan/comment.mjs:59-80</code>, <code>cli/src/factory/plan/comment.mjs:107</code>, <code>cli/src/factory/sweep/sweep-core.mjs:23</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1728-1730</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="plan-2">
@@ -2340,8 +2340,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/plan/comment.mjs:56-69",
-      "cli/src/factory/plan/comment.mjs:96",
+      "cli/src/factory/plan/comment.mjs:59-80",
+      "cli/src/factory/plan/comment.mjs:107",
       "cli/src/factory/sweep/sweep-core.mjs:23",
       "cli/src/factory/sweep/sweep-core.mjs:1728-1730"
      ],
@@ -4491,14 +4491,14 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "// The engine's own pause, on the evidence of a Stage it saw refused: the one case",
    "end": "out.stop = true;"
   },
-  "cli/src/factory/plan/comment.mjs:56-69": {
-   "file": "cli/src/factory/plan/comment.mjs",
-   "start": "export function renderPlanComment({ n, claim, header, prose }) {",
-   "end": "}"
-  },
-  "cli/src/factory/plan/comment.mjs:96": {
+  "cli/src/factory/plan/comment.mjs:107": {
    "file": "cli/src/factory/plan/comment.mjs",
    "start": "export function latestPlan(comments, isEngine) {"
+  },
+  "cli/src/factory/plan/comment.mjs:59-80": {
+   "file": "cli/src/factory/plan/comment.mjs",
+   "start": "export function renderPlanComment({ n, claim, header, prose, evaluation, runUrl, previousBody }) {",
+   "end": "}"
   },
   "cli/src/factory/records/record.mjs:149-174": {
    "file": "cli/src/factory/records/record.mjs",

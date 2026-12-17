@@ -2,14 +2,16 @@
 /**
  * Trusted writes of the issue-triggered plan Stage. The result is the agent's
  * text: data, published with no mention that can ping anyone and no HTML
- * comment that could pose as a marker. Nothing of it reaches the log.
- *
- * See ADR 0026.
+ * comment that could pose as a marker. Nothing of it reaches the log. One
+ * summary stays current: ./plan-evaluate.mjs, built from the CLI's own modules,
+ * decides eligibility and labels.
  */
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
+import { planRuntime } from "./plan-evaluate.mjs";
 
 /** The most a published plan holds. Past any of these, nothing is published. */
 export const CAPS = Object.freeze({
@@ -90,6 +92,49 @@ export function planComment(plan, marker) {
   return body;
 }
 
+/** The whole fenced Plan header block of a result, or "". */
+const HEADER_BLOCK = /^```agent-kit-plan[ \t]*\n[\s\S]*?\n```[ \t]*$/m;
+
+/** Every comment on the issue, oldest first. */
+function listComments(path) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const batch = api(`${path}/comments?per_page=100&page=${page}`);
+    all.push(...batch);
+    if (batch.length < 100) return all;
+  }
+}
+
+/** The kit's own comments (the plan and the questions kinds), oldest first. */
+function ownComments(comments, author, marker) {
+  return comments
+    .filter((c) => c.user?.login === author)
+    .map((c) => {
+      const body = String(c.body ?? "");
+      const kind = body.startsWith(`${QUESTIONS_MARKER}\n`)
+        ? "questions"
+        : body.startsWith(`${marker}\n`)
+          ? "plan"
+          : null;
+      return { id: c.id, body, kind };
+    })
+    .filter((c) => c.kind);
+}
+
+const SUPERSEDED = "<!-- agent-kit-plan-superseded -->";
+
+/** The roles the labels inputs name; `ready-for-human` and `wontfix` also protect a person's choice. */
+function rolesOf(args) {
+  return {
+    "needs-triage": given(args, "needs-triage"),
+    "needs-info": given(args, "needs-info"),
+    "needs-decision": given(args, "needs-decision"),
+    "ready-for-agent": given(args, "ready-for-agent"),
+    "ready-for-human": given(args, "ready-for-human"),
+    wontfix: given(args, "wontfix"),
+  };
+}
+
 function publish(args) {
   const issue = numberOf(args, "issue");
   const marker = option(args, "marker");
@@ -104,45 +149,139 @@ function publish(args) {
   const result = parsePlan(readFileSync(file));
   const asksQuestions = Boolean(HEADING.exec(result.split("\n", 1)[0])[1]);
   const kind = asksQuestions ? "questions" : "plan";
-  const body = planComment(result, asksQuestions ? QUESTIONS_MARKER : marker);
-  const needsTriage = given(args, "needs-triage");
-  const needsInfo = given(args, "needs-info");
-  const ready = given(args, "ready-for-agent");
-  const protectedLabels = [
+  const roles = rolesOf(args);
+  // A human-controlled label with no input still protects: the defaults the workflow passes.
+  const protectedNames = [
     given(args, "ready-for-human", "ready-for-human"),
     given(args, "wontfix", "wontfix"),
   ]
     .filter(Boolean)
     .map(foldLabel);
-  const configured = [needsTriage, needsInfo, ready].filter(Boolean).map(foldLabel);
-  if (
-    new Set(configured).size !== configured.length ||
-    configured.some((label) => protectedLabels.includes(label))
-  ) {
+  const refused = planRuntime.refuseRoles(roles);
+  if (refused) throw new Unpublishable(refused);
+  const added = ["needs-triage", "needs-info", "needs-decision", "ready-for-agent"]
+    .map((r) => roles[r])
+    .filter(Boolean)
+    .map(foldLabel);
+  if (added.some((label) => protectedNames.includes(label))) {
     throw new Unpublishable(
       "the triage label inputs must name distinct labels outside the human-controlled states",
     );
   }
+
   const path = `repos/${repository()}/issues/${issue}`;
+  const author = given(args, "author", "github-actions[bot]");
+  const runUrl = given(args, "run-url");
+  if (runUrl && !/^https:\/\/[A-Za-z0-9.-]+\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(runUrl)) {
+    throw new Error("--run-url is not a workflow run's url");
+  }
+
+  // The same evaluator the Factory asks, over the same result.
+  const bytes = Buffer.from(result);
+  const evaluation = asksQuestions ? null : planRuntime.evaluatePlanResult(bytes);
+  let body;
+  let change;
+  let built;
+  let n = 1;
+  const own = (() => {
+    try {
+      return ownComments(listComments(path), author, marker);
+    } catch {
+      throw new Error("GitHub could not list the comments. Check the job token's issue access.");
+    }
+  })();
+  const latest = own.at(-1);
+  const lastPlan = own.findLast((c) => c.kind === "plan");
+  if (asksQuestions) {
+    const text = neutralised(result.replace(/^## Agent plan: questions[ \t]*\n/, "").trim());
+    body = `${QUESTIONS_MARKER}\n\n${planRuntime.renderQuestionsSummary({ questions: text, runUrl })}`;
+    change = planRuntime.triageChange({ questions: true }, roles);
+  } else {
+    const headerBlock = HEADER_BLOCK.exec(result)?.[0];
+    const prose = evaluation.header
+      ? result
+          .replace(HEADER_BLOCK, "")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim()
+      : result;
+    n = (lastPlan ? planRuntime.revisionOf(lastPlan.body) : 0) + 1;
+    built = {
+      n,
+      evaluation,
+      prose: neutralised(prose),
+      history: lastPlan ? planRuntime.historyOf(lastPlan.body) : [],
+      runUrl: runUrl || undefined,
+      headerBlock: headerBlock && evaluation.header ? neutralised(headerBlock) : undefined,
+    };
+    body = `${marker}\n\n${planRuntime.renderSummary(built)}`;
+    change = planRuntime.triageChange(evaluation, roles);
+  }
+  if (body.length > CAPS.comment) {
+    throw new Unpublishable(`the ${kind} comment would be over ${CAPS.comment} characters`);
+  }
+
+  // The same kind as the newest comment is edited in place; a change of kind is a new comment.
   try {
-    api(`${path}/comments`, "POST", { body });
+    if (latest?.kind === kind) {
+      api(`repos/${repository()}/issues/comments/${latest.id}`, "PATCH", { body });
+    } else {
+      const posted = api(`${path}/comments`, "POST", { body });
+      if (kind === "plan" && lastPlan) markSuperseded(lastPlan, n, posted?.html_url);
+    }
   } catch {
     throw new Error("GitHub could not post the comment. Check the job token's issue access.");
   }
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `kind=${kind}\n`);
   console.log(asksQuestions ? "Planner questions published." : "Plan comment published.");
   try {
-    updateTriage(path, {
-      add: asksQuestions ? needsInfo : ready,
-      remove: [needsTriage, asksQuestions ? ready : needsInfo],
-      protectedLabels,
-    });
+    updateTriage(path, { ...change, protectedLabels: protectedNames });
   } catch {
     console.log(
       "::error title=Triage labels not updated::The comment is on the issue. Check the label configuration and the job token's issue access.",
     );
     process.exitCode = 1;
   }
+}
+
+/** The plan this one replaces becomes a link: Implement reads only the newest plan, and the issue shows one. */
+function markSuperseded(previous, n, url) {
+  const link = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+#issuecomment-\d+$/.test(
+    String(url),
+  )
+    ? `[plan ${n}](${url})`
+    : `plan ${n}`;
+  try {
+    api(`repos/${repository()}/issues/comments/${previous.id}`, "PATCH", {
+      body: `${SUPERSEDED}\nSuperseded by ${link}.`,
+    });
+  } catch {
+    // The new plan stands first; the old comment is only a stale copy.
+  }
+}
+
+/** Set one stage of the current summary: `progress --stage implementation --state done --url <github url>`. */
+function progress(args) {
+  const issue = numberOf(args, "issue");
+  const marker = option(args, "marker");
+  const stage = option(args, "stage");
+  const state = option(args, "state");
+  const at = args.indexOf("--url");
+  const url = at === -1 ? undefined : args[at + 1] || undefined;
+  const path = `repos/${repository()}/issues/${issue}`;
+  const current = ownComments(
+    listComments(path),
+    given(args, "author", "github-actions[bot]"),
+    marker,
+  ).findLast((c) => c.kind === "plan");
+  const next = current ? planRuntime.withProgress(current.body, stage, state, url) : null;
+  if (next === null) {
+    console.log("::notice title=No summary to update::The issue has no current plan summary.");
+    return;
+  }
+  if (next !== current.body) {
+    api(`repos/${repository()}/issues/comments/${current.id}`, "PATCH", { body: next });
+  }
+  console.log(`Progress: ${stage} is ${state}.`);
 }
 
 const foldLabel = (label) => label.toLowerCase();
@@ -267,6 +406,16 @@ function main([command, ...args]) {
       } catch (e) {
         const why = e instanceof Unpublishable ? `${e.message}. Nothing was published.` : e.message;
         console.log(`::error title=Plan not published::${why.replace(/\s+/g, " ")}`);
+        process.exitCode = 1;
+      }
+      break;
+    case "progress":
+      try {
+        progress(args);
+      } catch (e) {
+        console.log(
+          `::error title=Progress not updated::${String(e.message).replace(/\s+/g, " ")}`,
+        );
         process.exitCode = 1;
       }
       break;
