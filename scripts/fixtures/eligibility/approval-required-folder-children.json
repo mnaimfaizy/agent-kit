@@ -1,0 +1,19 @@
+{
+  "description": "A single-segment wildcard under .github can name workflows.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": [".github/*"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "approval_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low",
+    "sensitivePaths": [".github/*"]
+  }
+}

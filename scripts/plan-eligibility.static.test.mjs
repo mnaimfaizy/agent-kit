@@ -6,7 +6,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { evaluateFactoryPlan } from "../cli/src/factory/checks/eligibility.mjs";
+import { pathsTouching } from "../cli/src/plan/eligibility.mjs";
 import { evaluatePlan, OUTCOMES } from "../cli/src/plan/evaluate.mjs";
+import { pathMatchesGlob } from "../cli/src/factory/plan/risk.mjs";
 import { evaluatePlanResult } from "../cli/src/stage/plan.mjs";
 
 const DIR = new URL("./fixtures/eligibility/", import.meta.url);
@@ -87,4 +89,69 @@ test("a null options or policy never throws", () => {
   assert.equal(evaluatePlan(text, null).outcome, "eligible");
   assert.equal(evaluatePlan(text, { policy: null }).outcome, "eligible");
   assert.equal(evaluatePlan(text, { policy: { forbiddenPaths: "x" } }).outcome, "eligible");
+});
+
+// Every candidate path of up to four segments from a small alphabet.
+const NAMES = [
+  "a",
+  ".env",
+  ".git",
+  "x.md",
+  "workflows",
+  ".github",
+  "src",
+  "index.mjs",
+  "docs",
+  "x.yml",
+  "config",
+  "secrets",
+  "b",
+  ".env.local",
+  ".env.md",
+  ".env.mjs",
+  ".env.yml",
+];
+const UNIVERSE = [];
+const grow = (prefix, depth) => {
+  for (const name of NAMES) {
+    const path = prefix ? `${prefix}/${name}` : name;
+    UNIVERSE.push(path);
+    if (depth > 1) grow(path, depth - 1);
+  }
+};
+grow("", 4);
+const GLOBS = ["**/.env", "**/.env.*", ".git/**", ".github/workflows/**", "secrets/**"];
+const ALLOWED = [
+  "docs/**",
+  "docs/*",
+  "docs/*.md",
+  "**",
+  "**/*",
+  "*",
+  "*.md",
+  "src/*/index.mjs",
+  "*/workflows/x.yml",
+  ".github/*",
+  ".github",
+  ".git/config",
+  "**/.git/**",
+  "**/.env",
+  "docs/**/*",
+  "src/**/*.mjs",
+  "a/*/b",
+];
+
+test("the glob check agrees with pathMatchesGlob over a universe of paths", () => {
+  for (const glob of GLOBS) {
+    for (const allowed of ALLOWED) {
+      const folder = !/[*?]/.test(allowed.split("/").at(-1));
+      const reach = UNIVERSE.some(
+        (p) =>
+          pathMatchesGlob(glob, p) &&
+          (pathMatchesGlob(allowed, p) || (folder && pathMatchesGlob(`${allowed}/**`, p))),
+      );
+      const touched = pathsTouching([glob], [allowed]).length > 0;
+      assert.equal(touched, reach, `${glob} against ${allowed}`);
+    }
+  }
 });

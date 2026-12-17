@@ -34,50 +34,72 @@ export const DEFAULT_FORBIDDEN_PATHS = Object.freeze([
  * @property {boolean} [approved] a trusted step has validated an approval of this plan revision
  */
 
-const WILD = /[*?[{]/;
+const WILD = /[*?]/;
 const segs = (path) =>
   String(path)
     .toLowerCase()
+    .replace(/^\.\//, "")
     .split("/")
-    .filter((x) => x !== "" && x !== ".");
+    .filter((x) => x !== "");
 
-/**
- * Whether the glob and an Allowed path could name one file. An Allowed path
- * with no wildcard in its last segment may be a folder (`.github` covers
- * `.github/workflows/**`). `*` and `?` stay in one segment; only `**` crosses
- * folders. A leading `**` in an Allowed path could reach anywhere, which counts
- * for a path needing approval but not for a forbidden one, or every wide plan
- * would be refused; the rest of such a path (`**` + `/secrets/key.pem`) still counts. A folder does not reach what a leading `**` in the glob
- * finds below it (`docs/**` is not refused for `**` + `/.env`).
- */
-function overlaps(g, a, folder, wide) {
-  if (g.length === 0) return true;
-  if (a.length === 0) return folder || g.every((x) => x === "**");
-  if (g[0] === "**")
-    return overlaps(g.slice(1), a, folder, wide) || overlaps(g, a.slice(1), false, wide);
-  if (a[0] === "**") {
-    return overlaps(g, a.slice(1), folder, wide) || (wide && overlaps(g.slice(1), a, folder, wide));
-  }
-  const gw = WILD.test(g[0]);
-  const aw = WILD.test(a[0]);
-  let same;
-  if (!gw && !aw) same = g[0] === a[0];
-  else if (gw && !aw) same = pathMatchesGlob(g[0], a[0]);
-  else if (!gw && aw) same = pathMatchesGlob(a[0], g[0]);
-  else same = pathMatchesGlob(g[0], a[0]) || pathMatchesGlob(a[0], g[0]);
-  return same && overlaps(g.slice(1), a.slice(1), folder, wide);
+/** Whether two single-segment patterns (`*` and `?`, as in pathMatchesGlob) can name one name. */
+function segmentsMeet(p, q, noDot) {
+  // A wildcard that opens an Allowed segment does not name a dotfile, as in a shell.
+  if (noDot && /^[*?]/.test(q) && /^\./.test(p)) return false;
+  const seen = new Map();
+  const walk = (i, j) => {
+    const key = i * (q.length + 1) + j;
+    if (seen.has(key)) return seen.get(key);
+    let out;
+    if (i === p.length && j === q.length) out = true;
+    else {
+      out = false;
+      if (p[i] === "*") out = walk(i + 1, j) || (j < q.length && walk(i, j + 1));
+      if (!out && q[j] === "*") out = walk(i, j + 1) || (i < p.length && walk(i + 1, j));
+      if (!out && i < p.length && j < q.length && p[i] !== "*" && q[j] !== "*") {
+        out = (p[i] === "?" || q[j] === "?" || p[i] === q[j]) && walk(i + 1, j + 1);
+      }
+    }
+    seen.set(key, out);
+    return out;
+  };
+  return walk(0, 0);
 }
 
-function touches(glob, allowed, { wideReachesAll }) {
+/**
+ * Whether some path matches both the glob and an Allowed path, by the same
+ * rules as pathMatchesGlob: `*` and `?` stay in one segment, `**` crosses
+ * folders and may match none. An Allowed path with no wildcard in its last
+ * segment may name a folder, so it also covers what is below it. `noDot` is
+ * for the forbidden check: a wildcard in an Allowed path does not name a
+ * dotfile or dot-folder, so `docs/*`, `docs/**` and `**` alike are not refused
+ * for `**` + `/.env`; write `.env` or `.git` to name one.
+ */
+function touches(glob, allowed, { noDot }) {
+  const g = segs(glob);
   const raw = segs(allowed);
-  const folder = raw.at(-1) === "**" || !WILD.test(raw.at(-1) ?? "");
-  const a = raw.at(-1) === "**" ? raw.slice(0, -1) : raw;
-  return overlaps(segs(glob), a, folder, wideReachesAll);
+  const a = raw.length && !WILD.test(raw.at(-1)) ? [...raw, "**"] : raw;
+  const seen = new Map();
+  const walk = (i, j) => {
+    const key = i * (a.length + 1) + j;
+    if (seen.has(key)) return seen.get(key);
+    let out;
+    if (i === g.length) out = a.slice(j).every((x) => x === "**");
+    else if (j === a.length) out = g.slice(i).every((x) => x === "**");
+    else if (g[i] === "**") {
+      out = walk(i + 1, j) || walk(i, j + 1);
+    } else if (a[j] === "**") {
+      out = walk(i, j + 1) || ((!noDot || !g[i].startsWith(".")) && walk(i + 1, j));
+    } else out = segmentsMeet(g[i], a[j], noDot) && walk(i + 1, j + 1);
+    seen.set(key, out);
+    return out;
+  };
+  return walk(0, 0);
 }
 
 /** The paths of `paths` that any glob in `globs` covers, in order. */
-export function pathsTouching(globs, paths, { wideReachesAll = true } = {}) {
-  return paths.filter((p) => globs.some((g) => touches(g, p, { wideReachesAll })));
+export function pathsTouching(globs, paths, { noDot = false } = {}) {
+  return paths.filter((p) => globs.some((g) => touches(g, p, { noDot })));
 }
 
 const listOr = (value, fallback) => (Array.isArray(value) ? value : fallback);
@@ -99,7 +121,7 @@ export function evaluateEligibility(header, rawPolicy) {
     listOr(policy.forbiddenPaths, DEFAULT_FORBIDDEN_PATHS),
     paths,
     {
-      wideReachesAll: false,
+      noDot: true,
     },
   );
   const sensitivePaths = pathsTouching(
