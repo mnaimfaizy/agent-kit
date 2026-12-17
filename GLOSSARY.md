@@ -1,4 +1,4 @@
-# Agent-kit
+# Symloy
 
 A versioned kit of portable agent skills and reusable GitHub Actions flows that Consumer repositories adopt by tag. The Consumer keeps everything product-specific.
 
@@ -6,16 +6,16 @@ A versioned kit of portable agent skills and reusable GitHub Actions flows that 
 
 ### Parties
 
-**Agent-kit**:
-This repository and its tagged releases, adopted as one unit.
+**Symloy**:
+This repository and its tagged releases, formerly called Agent-kit. The name combines _symphony_ and _alloy_ ([Why Symloy?](README.md#why-symloy)). The repository and CLI still use `agent-kit`.
 _Avoid_: the kit library, framework
 
 **Consumer**:
-A repository that adopts Agent-kit by pinning its reusable workflows and copying its skills from the same tag.
+A repository that adopts Symloy by pinning its reusable workflows and copying its skills from the same tag.
 _Avoid_: client, user repo, downstream
 
 **Skill installer**:
-Someone who installs individual Portable skills without adopting the rest of Agent-kit; not a Consumer.
+Someone who installs individual Portable skills without adopting the rest of Symloy; not a Consumer.
 _Avoid_: skill user, standalone Consumer
 
 **Reference Consumer**:
@@ -23,7 +23,7 @@ The Consumer (Issuebridge) whose target state defines what a complete adoption l
 _Avoid_: demo repo, sample
 
 **Caller**:
-A workflow file in a Consumer that invokes an Agent-kit reusable workflow and owns its triggers, gates, and secrets.
+A workflow file in a Consumer that invokes a Symloy reusable workflow and owns its triggers, gates, and secrets.
 _Avoid_: wrapper, trigger workflow
 
 ### What ships
@@ -87,7 +87,7 @@ A run on a harness whose Support Level is below what a Stage requires, made on p
 _Avoid_: trial run, test run, override
 
 **Portable skill**:
-An agent skill vendored in Agent-kit, with its source in `skills/<name>/`, that a Consumer copies unchanged into `.agents/skills/` and links from the skill folder of each other Harness it picks (`.claude/skills/` for Claude Code), and that a Skill installer may install on its own.
+An agent skill vendored in Symloy, with its source in `skills/<name>/`, that a Consumer copies unchanged into `.agents/skills/` and links from the skill folder of each other Harness it picks (`.claude/skills/` for Claude Code), and that a Skill installer may install on its own.
 _Avoid_: kit skill, core skill
 
 **User-scope skill**:
@@ -99,7 +99,7 @@ A Portable skill that works only inside a repository holding its supporting file
 _Avoid_: local skill, project skill
 
 **Maintainer skill**:
-An agent skill Agent-kit keeps for work on its own repository and never ships, so a Consumer never copies it and a Skill installer never offers it. It lives in `.agents/skills/<name>/` and declares `metadata.internal: true` ([ADR 0049](docs/adr/0049-portable-skills-live-in-skills-and-maintainer-skills-in-dot-agents-skills.md)).
+An agent skill Symloy keeps for work on its own repository and never ships, so a Consumer never copies it and a Skill installer never offers it. It lives in `.agents/skills/<name>/` and declares `metadata.internal: true` ([ADR 0049](docs/adr/0049-portable-skills-live-in-skills-and-maintainer-skills-in-dot-agents-skills.md)).
 _Avoid_: internal skill, repo skill, own skill
 
 **Kit-owned path**:
@@ -115,14 +115,14 @@ A dated, cited report, produced by the `instruction-drift-audit` Portable skill,
 _Avoid_: upgrade plan, dependency audit
 
 **Companion skill**:
-A procedure skill (e.g. `implement`, `tdd`) that Agent-kit relies on but does not vendor; it comes from the **Companion library**.
+A procedure skill (e.g. `implement`, `tdd`) that Symloy relies on but does not vendor; it comes from the **Companion library**.
 _Avoid_: dependency skill, bundled skill
 
 **Companion library**:
 The external skills repository Companion skills come from; outside the Release line.
 
 **Kit-owned runner**:
-Agent-kit's shared code for opening and updating a pull request, run as `agent-kit pr open` in a local session and `sweep.mjs open-pr` in CI; it refuses a pull request that fails its checks ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). It starts no agent and drives no Surface, so it is not a Launcher, an Executor or a Driver. Not a GitHub Actions runner, the machine a job runs on.
+Symloy's shared code for opening and updating a pull request, run as `agent-kit pr open` in a local session and `sweep.mjs open-pr` in CI; it refuses a pull request that fails its checks ([ADR 0050](docs/adr/0050-pull-requests-go-through-one-kit-owned-runner.md)). It starts no agent and drives no Surface, so it is not a Launcher, an Executor or a Driver. Not a GitHub Actions runner, the machine a job runs on.
 _Avoid_: runner (alone, before the full name has been said), pr-runner (the Pattern guide's shell skeleton, which a Consumer copies and edits), PR drafter (what writes the title and body)
 
 **Pattern guide**:
@@ -134,7 +134,7 @@ An inert, restorable alternative runner for the First-class flows; never live al
 _Avoid_: Copilot flow, second runner
 
 **Release line**:
-The SemVer tag sequence of Agent-kit, versioning every shipped file together.
+The SemVer tag sequence of Symloy, versioning every shipped file together.
 _Avoid_: channel, track
 
 ### Gates and trust
@@ -534,7 +534,7 @@ The one pinned issue per Factory repository that holds what belongs to the whole
 _Avoid_: control panel, status issue, dashboard issue
 
 **Factory blueprint**:
-The files a Consumer copies once from Agent-kit to set up a Factory and owns from then on: the factory config, the risk rules, the Callers, the code-owner lines and the ruleset; never a Kit-owned path.
+The files a Consumer copies once from Symloy to set up a Factory and owns from then on: the factory config, the risk rules, the Callers, the code-owner lines and the ruleset; never a Kit-owned path.
 _Avoid_: factory template, starter kit, scaffold
 
 **Slot**:
@@ -626,7 +626,7 @@ A money figure worked out from a run's **Token split** and the **Price list**; s
 _Avoid_: cost, spend, bill
 
 **Price list**:
-The per-model, per-kind token prices Agent-kit ships with each release, each provider's entries dated by when they were last checked against the provider's own published prices; a Consumer may override single entries. It feeds the **Estimated cost**, and the shipped list, without overrides, sets which models a run's model proxy accepts: none priced above the run's own.
+The per-model, per-kind token prices Symloy ships with each release, each provider's entries dated by when they were last checked against the provider's own published prices; a Consumer may override single entries. It feeds the **Estimated cost**, and the shipped list, without overrides, sets which models a run's model proxy accepts: none priced above the run's own.
 _Avoid_: pricing table, rate card
 
 **Rollout phase**:
@@ -722,7 +722,7 @@ _Avoid_: instructions, feedback
 ### Docs gate
 
 **Doc fact**:
-A fact that has one source in Agent-kit's code or config and also appears in its docs, such as a variable name, a protected path, an agent's tool limits or a Trigger label.
+A fact that has one source in Symloy's code or config and also appears in its docs, such as a variable name, a protected path, an agent's tool limits or a Trigger label.
 _Avoid_: doc constant, shared fact
 
 **Generated block**:

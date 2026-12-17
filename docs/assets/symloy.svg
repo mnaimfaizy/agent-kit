@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 1100" role="img" aria-labelledby="title">
+  <title id="title">Symloy — interwoven green and orange threads</title>
+  <style>
+    svg { fill: #004630; }
+    @media (prefers-color-scheme: dark) {
+      svg { fill: #75e4bb; }
+    }
+  </style>
+  <g transform="translate(186 20)">
+    <path d="M96 164h118v536H96zM256 82h118v618H256zM416 0h118v700H416z"/>
+    <path fill="#ff6000" d="M0 242h256v102H0zM374 164h160v114H374zM214 344h202v102H214zM534 344h96v102h-96zM0 446h96v62h160v104H0zM374 508h314v104H374z"/>
+  </g>
+  <g transform="translate(41 812) scale(.95 1)">
+    <path d="M167 46H57q-10 0-10 10v7q0 10 10 10h61q54 0 54 51v12q0 54-54 54H0v-26q0-19 19-19h96q10 0 10-10v-8q0-10-10-10H54Q0 117 0 65V53Q0 0 54 0h94q19 0 19 19Z"/>
+    <path transform="translate(190 0)" d="M0 42h47v83q0 12 12 12h49V42h47v156q0 52-53 52H8v-24q0-17 18-17h71q11 0 11-12v-16H49Q0 181 0 133Z"/>
+    <path d="M366 190V94q0-52 52-52h128q52 0 52 52v96h-47V99q0-12-12-12h-33v103h-47V87h-34q-12 0-12 12v91Z"/>
+    <path d="M618 0h47v134q0 11 11 11h6v45h-14q-50 0-50-50Z"/>
+    <path fill-rule="evenodd" d="M752 42h40q55 0 55 54v40q0 54-55 54h-40q-55 0-55-54V96q0-54 55-54Zm4 45q-12 0-12 12v34q0 12 12 12h32q12 0 12-12V99q0-12-12-12Z"/>
+    <path transform="translate(865 0)" d="M0 42h47v83q0 12 12 12h49V42h47v156q0 52-53 52H8v-24q0-17 18-17h71q11 0 11-12v-16H49Q0 181 0 133Z"/>
+  </g>
+</svg>

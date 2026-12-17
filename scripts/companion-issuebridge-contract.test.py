@@ -18,7 +18,7 @@ def test_readme_names_companion_with_copy_or_plugin_one_liner() -> None:
     assert COMPANION_NAME in data
     assert COMPANION_URL in data
     assert "copy from that repo or use its Claude plugin" in data
-    assert "not on the Agent-kit Release line" in data
+    assert "not on the Symloy Release line" in data
     assert "docs/issuebridge.md" in data
 
 
