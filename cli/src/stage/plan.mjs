@@ -114,12 +114,7 @@ export function invalid(data) {
   return null;
 }
 
-/**
- * Whether a plan result can be implemented, through the evaluator
- * the Factory shares. A result `invalid` refuses is never evaluated.
- * @param {Buffer} data
- * @param {Parameters<typeof evaluatePlan>[1]} [options]
- */
-export function evaluatePlanResult(data, options = {}) {
+/** The normal path's entry: the same evaluator the Factory calls, over a Stage result. */
+export function evaluatePlanResult(data, options) {
   return evaluatePlan(new TextDecoder("utf-8").decode(data), options);
 }

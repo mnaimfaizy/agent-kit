@@ -1,11 +1,10 @@
 // Reads a plan's text and says whether it can be implemented; both paths call
-// it. A plan is versioned (header names `plan_version`), legacy (no header, or
-// a header without a version: read as version 1, and replanned when it
-// declared no scope or names a sensitive path) or malformed. None throws.
+// it. It never throws: a plan it cannot read is a result that requires replanning.
 
 import { checkPlanHeader, parseHeaderBlock, PLAN_VERSION } from "../factory/checks/plan-header.mjs";
 import {
   DEFAULT_APPROVAL_REQUIRED_PATHS,
+  allPaths,
   evaluateEligibility,
   OUTCOMES,
   pathsTouching,
@@ -29,10 +28,8 @@ const replan = (reason, { legacy = false, errors = [], risk } = {}) => ({
  * @param {unknown} planText the plan's Markdown, header block included
  * @param {{ policy?: import("./eligibility.mjs").EligibilityPolicy, criteria?: string[], specPlan?: boolean, trusted?: boolean }} [options]
  */
-export function evaluatePlan(
-  planText,
-  { policy = {}, criteria = [], specPlan = false, trusted = false } = {},
-) {
+export function evaluatePlan(planText, options) {
+  const { policy, criteria = [], specPlan = false, trusted = false } = options ?? {};
   const block = parseHeaderBlock(typeof planText === "string" ? planText : "");
   if (!block.ok) {
     const none = /has no `agent-kit-plan` block/.test(block.error);
@@ -49,8 +46,10 @@ export function evaluatePlan(
   const header = checked.header;
   if (legacy) {
     const sensitive = pathsTouching(
-      policy.approvalRequiredPaths ?? DEFAULT_APPROVAL_REQUIRED_PATHS,
-      header.allowed_paths,
+      Array.isArray(policy?.approvalRequiredPaths)
+        ? policy.approvalRequiredPaths
+        : DEFAULT_APPROVAL_REQUIRED_PATHS,
+      allPaths(header),
     );
     if (sensitive.length) {
       return {

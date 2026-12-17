@@ -1,0 +1,18 @@
+{
+  "description": "A path that opens with a wildcard could reach a sensitive file.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": ["**/*.yml"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "approval_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

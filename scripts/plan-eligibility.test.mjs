@@ -76,3 +76,12 @@ test("an unreadable input never throws", () => {
     assert.equal(r.replan, true);
   }
 });
+
+test("a null options or policy never throws", () => {
+  const text = textOf({
+    header: JSON.parse(readFileSync(new URL("eligible.json", DIR), "utf8")).header,
+  });
+  assert.equal(evaluatePlan(text, null).outcome, "eligible");
+  assert.equal(evaluatePlan(text, { policy: null }).outcome, "eligible");
+  assert.equal(evaluatePlan(text, { policy: { forbiddenPaths: "x" } }).outcome, "eligible");
+});

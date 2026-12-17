@@ -13,7 +13,7 @@ export const OUTCOMES = Object.freeze([
   "ineligible",
 ]);
 
-/** Paths whose change needs a person's approval of the plan revision . */
+/** Paths whose change needs a person's approval of the plan revision. */
 export const DEFAULT_APPROVAL_REQUIRED_PATHS = Object.freeze([
   ".github/workflows/**",
   ".github/agent-runtime/**",
@@ -35,23 +35,40 @@ export const DEFAULT_FORBIDDEN_PATHS = Object.freeze([
  * @property {boolean} [approved] a trusted step has validated an approval of this plan revision
  */
 
-/** Whether an Allowed path, a file or a folder or a glob, names anything the glob covers. */
-function touches(glob, allowed) {
-  const folder = allowed.replace(/\/\*\*$/, "").replace(/\/$/, "");
-  return (
-    pathMatchesGlob(glob, allowed) ||
-    pathMatchesGlob(glob, folder) ||
-    pathMatchesGlob(glob, `${folder}/x`) ||
-    (allowed.endsWith("**") && pathMatchesGlob(allowed, glob.replace(/\*\*.*$/, "x")))
-  );
+const WILD = /[*?[{]/;
+const segs = (path) =>
+  String(path)
+    .toLowerCase()
+    .split("/")
+    .filter((x) => x !== "" && x !== ".");
+
+/**
+ * Whether an Allowed path could name a file the glob covers. An Allowed path
+ * may be a folder, so `.github` covers `.github/workflows/**`; one that opens
+ * with a wildcard could reach anywhere, so it counts for a path that needs
+ * approval but not for a forbidden one, which would refuse every wide plan.
+ */
+function touches(glob, allowed, { wideReachesAll }) {
+  const a = segs(allowed.replace(/\/\*\*$/, ""));
+  const g = segs(glob);
+  if (pathMatchesGlob(glob.toLowerCase(), String(allowed).toLowerCase())) return true;
+  const literal = a.findIndex((x) => WILD.test(x));
+  if (literal === 0) return wideReachesAll;
+  const prefix = literal === -1 ? a : a.slice(0, literal);
+  const lead = g.findIndex((x) => WILD.test(x));
+  const fixed = lead === -1 ? g : g.slice(0, lead);
+  const startsWith = (long, short) => short.every((x, i) => long[i] === x);
+  return startsWith(fixed, prefix) || (literal !== -1 && startsWith(prefix, fixed));
 }
 
 /** The paths of `paths` that any glob in `globs` covers, in order. */
-export function pathsTouching(globs, paths) {
-  return paths.filter((p) => globs.some((g) => touches(g, p)));
+export function pathsTouching(globs, paths, { wideReachesAll = true } = {}) {
+  return paths.filter((p) => globs.some((g) => touches(g, p, { wideReachesAll })));
 }
 
-const allPaths = (header) => [
+const listOr = (value, fallback) => (Array.isArray(value) ? value : fallback);
+
+export const allPaths = (header) => [
   ...(header.allowed_paths ?? []),
   ...(header.split ?? []).flatMap((s) => s.allowed_paths ?? []),
 ];
@@ -61,11 +78,18 @@ const allPaths = (header) => [
  * @param {EligibilityPolicy} [policy]
  * @returns {{ outcome: string, risk: string, reasons: string[], sensitivePaths: string[], forbiddenPaths: string[] }}
  */
-export function evaluateEligibility(header, policy = {}) {
+export function evaluateEligibility(header, rawPolicy) {
+  const policy = rawPolicy ?? {};
   const paths = allPaths(header);
-  const forbiddenPaths = pathsTouching(policy.forbiddenPaths ?? DEFAULT_FORBIDDEN_PATHS, paths);
+  const forbiddenPaths = pathsTouching(
+    listOr(policy.forbiddenPaths, DEFAULT_FORBIDDEN_PATHS),
+    paths,
+    {
+      wideReachesAll: false,
+    },
+  );
   const sensitivePaths = pathsTouching(
-    policy.approvalRequiredPaths ?? DEFAULT_APPROVAL_REQUIRED_PATHS,
+    listOr(policy.approvalRequiredPaths, DEFAULT_APPROVAL_REQUIRED_PATHS),
     paths,
   );
   const base = { risk: header.risk, sensitivePaths, forbiddenPaths };

@@ -1,0 +1,18 @@
+{
+  "description": "Case does not hide .git.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": [".GIT/config"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "ineligible",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}

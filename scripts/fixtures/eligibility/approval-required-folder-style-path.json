@@ -1,0 +1,18 @@
+{
+  "description": "A folder that holds a sensitive tree needs approval.",
+  "header": {
+    "plan_version": 1,
+    "risk": "low",
+    "risk_reason": "r",
+    "allowed_paths": [".github"],
+    "size": "s",
+    "qa": "none: x.",
+    "test_plan": []
+  },
+  "expect": {
+    "outcome": "approval_required",
+    "replan": false,
+    "legacy": false,
+    "risk": "low"
+  }
+}
