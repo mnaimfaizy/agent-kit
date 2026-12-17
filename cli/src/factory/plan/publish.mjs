@@ -19,6 +19,7 @@ import {
   renderPlanFailure,
   supersededBody,
 } from "./comment.mjs";
+import { evaluateFactoryPlan } from "../checks/eligibility.mjs";
 import { markedWithNoState } from "../labels/timeline.mjs";
 import { SPEC_LABEL } from "../sweep/states.mjs";
 import { parseRiskRules, riskTier } from "./risk.mjs";
@@ -70,6 +71,7 @@ export function checkStageResult(result, { criteria, specPlan = false }) {
  *   attempt: number,
  *   result: Uint8Array | null,
  *   log: (line: string) => void,
+ *   options?: { runUrl?: string },
  * }} deps `result` is the Stage result's bytes, or null when there is none
  * @returns {{ outcome: "published", n: number } | { outcome: "failed", reasons: string[] }}
  */
@@ -81,6 +83,7 @@ export function publishFactoryPlan({
   result,
   log,
   engineLogin = ENGINE_LOGIN,
+  options,
 }) {
   if (!PLAIN.test(claim)) throw new Error("the claim is not a plain value");
   if (!Number.isInteger(issue) || issue < 1) throw new Error("the issue is not a number");
@@ -138,12 +141,26 @@ export function publishFactoryPlan({
     ...(raisedBy.length ? { risk_raised_by: raisedBy } : {}),
   };
 
+  // The same evaluator the normal path asks: eligibility reads the planner's header, never the raised risk.
+  const evaluation = evaluateFactoryPlan(new TextDecoder().decode(result), {
+    criteria: specPlan ? [] : acceptanceCriteria(info.body),
+    specPlan,
+  });
+
   const comments = tracker.readComments(issue);
   const n = nextPlanNumber(comments, isEngine);
   const previous = latestPlan(comments, isEngine);
   let body;
   try {
-    body = renderPlanComment({ n, claim, header, prose: checked.prose });
+    body = renderPlanComment({
+      n,
+      claim,
+      header,
+      prose: checked.prose,
+      evaluation,
+      runUrl: options?.runUrl,
+      previousBody: comments.find((c) => c.id === previous?.commentId)?.body,
+    });
   } catch {
     // A plan too long for one comment is a plan that cannot be published: one failed Attempt.
     return failWith(["The plan is too long to publish as one comment."]);

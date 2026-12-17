@@ -5,13 +5,10 @@ import {
   DEFAULT_APPROVAL_REQUIRED_PATHS,
   allPaths,
   evaluateEligibility,
-  OUTCOMES,
   pathsTouching,
 } from "./eligibility.mjs";
 
-export { OUTCOMES };
-
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isPlanObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 const replan = (reason, { legacy = false, errors = [], risk } = {}) => ({
   outcome: "ineligible",
@@ -36,7 +33,7 @@ export function evaluatePlan(planText, options) {
       legacy: none,
     });
   }
-  if (!isObject(block.data)) return replan("header: must be an object");
+  if (!isPlanObject(block.data)) return replan("header: must be an object");
   const legacy = !("plan_version" in block.data);
   const candidate = legacy ? { plan_version: PLAN_VERSION, ...block.data } : block.data;
   const checked = checkPlanHeader(candidate, { criteria, specPlan, trusted });
