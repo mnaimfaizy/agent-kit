@@ -25,18 +25,30 @@ Both engines do this: the brief step of `agent-plan-reusable.yml` on the Workflo
 ## The plan comment
 
 ````text
-<!-- agent-kit-plan plan=2 claim=<nonce> -->**Plan 2**
-```agent-kit-plan
-{ the Plan header, as JSON }
-```
+<!-- agent-kit-plan plan=2 claim=<nonce> -->**Plan 2 · Approval required**
+**Next action** — Review `.github/workflows/x.yml` and reply `/agent approve 2` to resume.
+**Outcome** · **Scope** · **Risk tier** · **Recovery** · **Verification**   (one line each)
+<progress line>
 
-<the planner's prose>
-
+<details> Plan header: ```agent-kit-plan { the Plan header, as JSON } ``` </details>
+<details> Plan, diagnosis and alternatives: the planner's prose </details>
+<details> Earlier revisions: one line per earlier plan </details>
 ````
 
 - It is the existing planner marker plus `plan=<n>`, and `claim=<nonce>` ties it to the Attempt that made it.
 - `n` is one above the highest `n` among the `github-actions[bot]` plan comments on the issue. Only the highest `n` is read, and a comment by anyone else is no plan.
 - A new plan supersedes the previous comment: its first line becomes `<!-- agent-kit-plan plan=1 claim=… superseded_by=2 -->[Superseded by plan 2](<link>)`, and its header gains `superseded_by`. Marking the old comment is best effort; the new plan stands first.
+
+## The issue summary
+
+Both paths lead the plan comment with one **current summary**, from `cli/src/plan/summary.mjs`, over the answer of the shared evaluator. The first lines are what a maintainer decides on, readable without expanding anything: the heading (`Plan <n> · <outcome>`), **Next action**, **Outcome**, **Scope**, **Risk tier**, **Recovery** and **Verification**, then any **Decisions** (sensitive paths, questions, proposed sub-issues) and a link to the run. The Plan header, the planner's prose (diagnosis, alternatives, acceptance mapping) and a line per earlier revision are folded below.
+
+- **Outcome** and **Recovery** are the planner's own lines (`Outcome:` or `Recovery:` / `Rollback:`) in its prose; with none, Outcome is the prose's first paragraph and Recovery says it was not stated, for a person to assess at review.
+- **Next action** follows the outcome: apply `agent:implement` (eligible), review the sensitive paths and reply `/agent approve <n>` (approval or split), answer the questions and apply `agent:plan` again, or revise and plan again. Parsing `/agent approve` is separate work ([ADR 0064](../adr/0064-implementation-approval-resumes-one-plan-revision.md)); until it lands the command is shown but not read.
+- **Progress** is one line, `Plan · Approval · Implementation · Verification · Evidence · Review · Merge`, each `pending`, `waiting`, `running`, `done`, `failed` or `not needed`, with an optional GitHub link. A later Stage sets one with `node .github/agent-runtime/plan-comment.mjs progress --issue <n> --marker <marker> --stage <stage> --state <state> [--url <github url>]`; the line is kept to merge and starts again for a new plan revision.
+- **One summary.** On the Factory path each revision is its own numbered comment and the previous one becomes a link ("Superseded by plan n"), with its line kept under Earlier revisions. On the normal path a rerun edits the current comment in place; a questions result after a plan, or a plan after questions, is a new comment, because Implement reads the last one, and the plan it replaces becomes a link. A new questions-only result therefore blocks every older plan.
+- The normal path runs the evaluator from `.github/agent-runtime/plan-evaluate.mjs`, a file generated from the same modules (`node cli/src/factory/bundle.mjs`), so one plan gets one answer on both paths. The normal planner is asked for the Plan header by `.github/agent-pipeline/planner-header-prompt.md`; a plan with no header shows as not eligible and is planned again.
+- Triage labels follow the outcome on the normal path: [triage labels](../agents/triage-labels.md). The Factory sets none of them: its labels are the lifecycle labels ([labels](labels.md)).
 
 ## The Plan header
 
@@ -103,15 +115,16 @@ The Orchestrate engine reads the planner's header prompt, `.github/agent-factory
 
 ## Where it lives
 
-| Part                             | File                                                                                                 |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Plan header check                | `cli/src/factory/checks/plan-header.mjs`                                                             |
-| Risk rules                       | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`                        |
-| Plan comment, supersede, failure | `cli/src/factory/plan/comment.mjs`                                                                   |
-| The spec context                 | `.github/workflows/agent-plan-reusable.yml`, `cli/src/factory/run/pipelines.mjs`                     |
-| The trusted step                 | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs` |
-| The planner's header prompt      | `.github/agent-factory/planner-header-prompt.md`                                                     |
-| The sweep's move                 | `cli/src/factory/sweep/sweep-core.mjs`                                                               |
-| The Callers                      | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`                            |
+| Part                             | File                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Plan header check                | `cli/src/factory/checks/plan-header.mjs`                                                                          |
+| Risk rules                       | `cli/src/factory/plan/risk.mjs`, blueprint `examples/factory/risk-rules.json`                                     |
+| Plan comment, supersede, failure | `cli/src/factory/plan/comment.mjs`                                                                                |
+| The spec context                 | `.github/workflows/agent-plan-reusable.yml`, `cli/src/factory/run/pipelines.mjs`                                  |
+| The trusted step                 | `cli/src/factory/plan/publish.mjs` and `command.mjs`, bundled into `.github/agent-factory/sweep.mjs`              |
+| The issue summary, triage        | `cli/src/plan/summary.mjs`, `cli/src/plan/triage.mjs`; the normal path's `.github/agent-runtime/plan-comment.mjs` |
+| The planner's header prompt      | `.github/agent-factory/planner-header-prompt.md`                                                                  |
+| The sweep's move                 | `cli/src/factory/sweep/sweep-core.mjs`                                                                            |
+| The Callers                      | `examples/factory/factory-plan.yml`, `.github/workflows/factory-plan.yml`                                         |
 
-After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
+After you change a module, rebuild the bundles (`node cli/src/factory/bundle.mjs` writes `.github/agent-factory/sweep.mjs` and `.github/agent-runtime/plan-evaluate.mjs`); their freshness test fails until you do.

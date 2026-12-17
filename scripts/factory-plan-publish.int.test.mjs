@@ -127,7 +127,27 @@ test("a valid result is posted as plan 1, with the header as a fenced block", ()
   assert.equal(plan.claim, "c7");
   assert.equal(plan.data.risk, "low");
   assert.equal("risk_raised_by" in plan.data, false);
-  assert.match(write.body, /Write the page\.$/);
+  assert.match(write.body, /^<!-- agent-kit-plan v=1 plan=1 claim=c7 -->\*\*Plan 1 · Eligible\*\*/);
+  assert.match(write.body, /\*\*Next action\*\* — Apply `agent:implement`/);
+  assert.match(write.body, /Write the page\.\n\n<\/details>$/);
+});
+
+test("the comment's lead is the shared evaluator's answer, whatever the risk rules raise", () => {
+  const github = fakeGithub();
+  run(github, { result: resultOf({ ...HEADER, allowed_paths: [".github/workflows/ci.yml"] }) });
+  const body = posted(github)[0].body;
+  assert.match(body, /\*\*Plan 1 · Approval required\*\*/);
+  assert.match(body, /\*\*Risk tier\*\* — High\./);
+});
+
+test("the next plan folds the first into its earlier revisions and marks it superseded", () => {
+  const github = fakeGithub();
+  run(github);
+  run(github, { claim: "c8" });
+  const [, second] = posted(github);
+  assert.match(second.body, /<summary>Earlier revisions<\/summary>\n\n- Plan 1 · Eligible/);
+  assert.match(github.state.comments[0].body, /\[Superseded by plan 2\]/);
+  assert.ok(!github.state.comments[0].body.includes("**Next action**"));
 });
 
 test("the Risk tier is the higher of the planner's and the base branch's rules, and the raise is recorded", () => {
@@ -240,7 +260,7 @@ test("free text is published defused: no ping, no marker, capped", () => {
   });
   const body = posted(github)[0].body;
   assert.doesNotMatch(body, /@o|@t/);
-  assert.equal(body.match(/<!--/g).length, 1);
+  assert.equal(body.replace(/<!-- \/?agent-kit-progress -->/g, "").match(/<!--/g).length, 1);
   assert.ok(parsePlanComment(body).data.risk_reason.length <= 500);
 });
 

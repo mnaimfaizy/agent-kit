@@ -4,6 +4,7 @@
 exclude:
   # Generated bundle and generated Explainer Pages: fix their sources instead.
   - .github/agent-factory/sweep.mjs
+  - .github/agent-runtime/plan-evaluate.mjs
   - docs/explainers/**
 
 rules:

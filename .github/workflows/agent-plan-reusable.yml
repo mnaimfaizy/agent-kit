@@ -33,19 +33,23 @@ on:
         type: string
         default: "<!-- agent-kit-plan -->"
       needs_triage_label:
-        description: "Triage label removed after publishing a Verified plan or planner questions. Empty disables changes for this role."
+        description: "Triage label removed when the published result is an eligible plan, planner questions, an open clarification, or a plan that waits for a decision while the needs_decision role is set. Empty disables changes for this role."
         type: string
         default: "needs-triage"
       needs_info_label:
-        description: "Triage label added when the planner asks questions and removed when a Verified plan is published. Empty disables changes for this role."
+        description: "Triage label added when the planner asks questions, and removed when an eligible plan is published, or when a plan waits for an approval or a split while the needs_decision role is set. Empty disables changes for this role."
         type: string
         default: "needs-info"
       ready_for_agent_label:
-        description: "Triage label added when a Verified plan is published and removed when the planner asks questions. Empty disables changes for this role."
+        description: "Triage label added when the published plan is eligible for implementation, and removed when the planner asks questions, an open clarification is needed, the plan waits for an approval or a split decision, the plan must be redone, or only a person can do the work. Empty disables changes for this role."
         type: string
         default: "ready-for-agent"
+      needs_decision_label:
+        description: "Optional triage label added when a plan waits for a person's approval or a split decision, and removed when the plan becomes eligible, the planner asks questions, an open clarification is needed, or only a person can do the work. Empty (the default) leaves the role off, so a five-role setup keeps working. A Factory lifecycle label (`factory:*`) is refused."
+        type: string
+        default: ""
       ready_for_human_label:
-        description: "If this issue has this label, keep its triage labels as they are. Empty disables this protection."
+        description: "If this issue has this label, keep its triage labels as they are. It is also added when a plan names work only a person can do. Empty disables both."
         type: string
         default: "ready-for-human"
       wontfix_label:
@@ -68,7 +72,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's plan Stage (spec #500). Off by default. On, the planner also writes a Plan header, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
+        description: "The Factory's plan Stage (spec #500). Off by default. On, the planner is briefed with the Factory's header prompt, and the publish job posts the numbered plan comment (`plan=<n>`) for the Dispatcher's Claim from the Kit-owned bundle (`node .github/agent-factory/sweep.mjs plan-publish`), or a failure note when there is no valid plan."
         required: false
         type: boolean
         default: false
@@ -317,10 +321,12 @@ jobs:
           set -euo pipefail
           TRUSTED_SHA="$(git rev-parse --verify HEAD)"
           # Missing, the publish job could post nothing: fail before the agent.
-          if ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/plan-comment.mjs" 2>/dev/null; then
-            echo "::error title=Plan comment script missing::.github/agent-runtime/plan-comment.mjs is missing. Copy .github/agent-runtime/ from the same tag as the workflow pin."
-            exit 1
-          fi
+          for script in plan-comment.mjs plan-evaluate.mjs; do
+            if ! git cat-file -e "$TRUSTED_SHA:.github/agent-runtime/$script" 2>/dev/null; then
+              echo "::error title=Plan comment script missing::.github/agent-runtime/$script is missing. Copy .github/agent-runtime/ from the same tag as the workflow pin."
+              exit 1
+            fi
+          done
           # The Factory's publish step is Kit-owned and copied with the bundle.
           if [ "${FACTORY:-false}" = true ] && ! git cat-file -e "$TRUSTED_SHA:.github/agent-factory/sweep.mjs" 2>/dev/null; then
             echo "::error title=Factory plan step missing::.github/agent-factory/sweep.mjs is missing. Copy .github/agent-factory/ from the same tag as the workflow pin."
@@ -358,10 +364,13 @@ jobs:
             cat .github/agent-pipeline/planner-prompt.md
             echo
             if [ "${FACTORY:-false}" = true ]; then
-              # The Factory's plan also carries a Plan header, written as data.
+              # The Factory's header prompt asks for the same Plan header the normal path asks for.
               cat .github/agent-factory/planner-header-prompt.md
               echo
             else
+              # The normal path asks for the same header, so one plan gets one answer on both paths.
+              cat .github/agent-pipeline/planner-header-prompt.md
+              echo
               echo 'If you can make a usable plan, start with "## Agent plan" and write the plan below it.'
               echo 'If you need maintainer answers before you can make a usable plan, start with "## Agent plan: questions" and write the specific questions below it.'
               echo
@@ -655,6 +664,8 @@ jobs:
           FACTORY_ATTEMPT: ${{ inputs.factory_attempt }}
           NEEDS_TRIAGE: ${{ inputs.needs_triage_label }}
           NEEDS_INFO: ${{ inputs.needs_info_label }}
+          NEEDS_DECISION: ${{ inputs.needs_decision_label }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
           READY_FOR_HUMAN: ${{ inputs.ready_for_human_label }}
           WONTFIX: ${{ inputs.wontfix_label }}
@@ -669,7 +680,8 @@ jobs:
             node .github/agent-factory/sweep.mjs plan-publish --issue "$ISSUE" --claim "$FACTORY_CLAIM" --attempt "$FACTORY_ATTEMPT" --result "$OUT/plan.md"
           else
             node .github/agent-runtime/plan-comment.mjs publish --issue "$ISSUE" --marker "$MARKER" --result "$OUT/plan.md" \
-              "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--ready-for-agent=$READY_FOR_AGENT" \
+              "--needs-triage=$NEEDS_TRIAGE" "--needs-info=$NEEDS_INFO" "--needs-decision=$NEEDS_DECISION" \
+              "--ready-for-agent=$READY_FOR_AGENT" "--run-url=$RUN_URL" \
               "--ready-for-human=$READY_FOR_HUMAN" "--wontfix=$WONTFIX"
           fi
 

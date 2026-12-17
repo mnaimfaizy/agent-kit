@@ -17,6 +17,7 @@
 // and its header gains `superseded_by`.
 
 import { checkPlanHeader, parseHeaderBlock, untrustedText } from "../checks/plan-header.mjs";
+import { historyOf, renderSummary } from "../../plan/summary.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "../sweep/marker-version.mjs";
 
 /** The plan comment's marker, the existing planner marker with the plan number and the Claim it answers. */
@@ -50,18 +51,28 @@ export function neutralisedProse(prose) {
 }
 
 /**
- * The whole plan comment.
- * @param {{ n: number, claim: string, header: object, prose: string }} input a checked header
+ * The whole plan comment. With an `evaluation` (the shared evaluator's answer)
+ * it leads with the issue summary and folds the header and the prose; without
+ * one it is the bare form: the header, then the prose.
+ * @param {{ n: number, claim: string, header: object, prose: string, evaluation?: object, runUrl?: string, previousBody?: string }} input a checked header
  */
-export function renderPlanComment({ n, claim, header, prose }) {
-  const body = [
-    `${planMarker(n, claim, header.superseded_by)}**Plan ${n}**`,
-    "```agent-kit-plan",
-    headerJson(header),
-    "```",
-    "",
-    neutralisedProse(prose),
-  ].join("\n");
+export function renderPlanComment({ n, claim, header, prose, evaluation, runUrl, previousBody }) {
+  const marker = planMarker(n, claim, header.superseded_by);
+  const fenced = ["```agent-kit-plan", headerJson(header), "```"];
+  const safe = neutralisedProse(prose);
+  const lines = evaluation
+    ? [
+        `${marker}${renderSummary({
+          n,
+          evaluation: { ...evaluation, header },
+          prose: safe,
+          runUrl,
+          history: historyOf(previousBody),
+          headerBlock: fenced.join("\n"),
+        })}`,
+      ]
+    : [`${marker}**Plan ${n}**`, ...fenced, "", safe];
+  const body = lines.join("\n");
   if (body.length > PLAN_COMMENT_CAP) {
     throw new Error(`the plan comment would be over ${PLAN_COMMENT_CAP} characters`);
   }
@@ -146,7 +157,13 @@ export function supersededBody(body, newN, url) {
   if (!plan || plan.supersededBy !== null || plan.data === undefined) return null;
   const checked = checkPlanHeader(plan.data, { trusted: true });
   if (!checked.ok) return null;
-  const rest = text.slice(text.indexOf("\n") + 1);
+  // The summary's lead is current-plan text: the superseded comment keeps the header and prose, folded.
+  const afterMarker = text.slice(text.indexOf("\n") + 1);
+  const lead = afterMarker.search(/^<details>$/m);
+  const rest =
+    /^\*\*Plan \d+ · /.test(text.slice(text.indexOf("-->") + 3)) && lead > 0
+      ? afterMarker.slice(lead)
+      : afterMarker;
   const header = { ...checked.header, superseded_by: newN };
   const lines = rest.split("\n");
   const open = lines.findIndex((l) => l.startsWith("```agent-kit-plan"));

@@ -7,7 +7,8 @@ import { test } from "node:test";
 
 import { evaluateFactoryPlan } from "../cli/src/factory/checks/eligibility.mjs";
 import { pathsTouching } from "../cli/src/plan/eligibility.mjs";
-import { evaluatePlan, OUTCOMES } from "../cli/src/plan/evaluate.mjs";
+import { PLAN_OUTCOMES } from "../cli/src/plan/eligibility.mjs";
+import { evaluatePlan } from "../cli/src/plan/evaluate.mjs";
 import { pathMatchesGlob } from "../cli/src/factory/plan/risk.mjs";
 import { evaluatePlanResult } from "../cli/src/stage/plan.mjs";
 
@@ -48,7 +49,7 @@ for (const fixture of fixtures) {
 
 test("the fixtures cover all five outcomes, a malformed header and a legacy plan", () => {
   const seen = new Set(fixtures.map((f) => f.expect.outcome));
-  for (const outcome of OUTCOMES) assert.ok(seen.has(outcome), `no fixture for ${outcome}`);
+  for (const outcome of PLAN_OUTCOMES) assert.ok(seen.has(outcome), `no fixture for ${outcome}`);
   assert.ok(fixtures.some((f) => f.file.startsWith("malformed")));
   assert.ok(fixtures.some((f) => f.expect.sensitivePaths));
   assert.ok(fixtures.some((f) => f.expect.legacy));

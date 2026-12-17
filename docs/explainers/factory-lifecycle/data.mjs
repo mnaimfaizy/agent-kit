@@ -282,8 +282,8 @@ export const DATA = {
           caption: "Planner posts a plan comment with a machine-readable Plan header.",
           delta: [{ zone: "issue", key: "note", value: "plan 1 (Plan header)" }],
           refs: [
-            "cli/src/factory/plan/comment.mjs:56-69",
-            "cli/src/factory/plan/comment.mjs:96",
+            "cli/src/factory/plan/comment.mjs:59-80",
+            "cli/src/factory/plan/comment.mjs:107",
             SC + ":23",
             SC + ":1728-1730",
           ],
