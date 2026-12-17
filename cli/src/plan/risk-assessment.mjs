@@ -108,7 +108,8 @@ export function assessRisk(input) {
   const problems = [];
   const proposedOk = TIERS.includes(input.proposed);
   if (!proposedOk) problems.push("the proposed risk is not low, medium or high");
-  const proposed = proposedOk ? input.proposed : "high";
+  // An unreadable proposal is compared as `low`, so the raise to `high` is a named increase.
+  const proposed = proposedOk ? input.proposed : "low";
 
   const floor = floorOf({
     rulesText: input.rulesText,
@@ -132,7 +133,6 @@ export function assessRisk(input) {
   let tier = raises.reduce((top, r) => higher(top, r.tier), proposed);
   const automated = tier;
 
-  // A correction: anyone may raise, only an authorised maintainer lowers, with a reason, to the floor at the lowest.
   const corrections = [];
   const c = input.correction;
   const authorised =
@@ -199,6 +199,7 @@ export function assessRisk(input) {
   const personReasons = [];
   const claimed = input.recovery;
   // Anything but an explicit `false` counts as persistent: an unreadable answer fails closed.
+  const what = oneLine(String(input.persistence?.what ?? "")) || "a persistent effect";
   const persistent = input.persistence != null && input.persistence.persistent !== false;
   const hits = (input.irreversibleHits ?? []).map(oneLine).filter(Boolean);
   let reversible =
@@ -211,9 +212,7 @@ export function assessRisk(input) {
     // What a revert leaves behind is not undone by it, whatever the claim says.
     reversible = "no";
     why = [
-      persistent
-        ? `${oneLine(input.persistence.what ?? "a persistent effect")} stays after a revert`
-        : null,
+      persistent ? `${what} stays after a revert` : null,
       ...hits.map((h) => `it does an irreversible change: ${h}`),
     ]
       .filter(Boolean)
@@ -266,16 +265,16 @@ export function assessRisk(input) {
   return {
     tier,
     proposed,
+    proposalReadable: proposedOk,
     automated,
     floor: floor.tier,
     floorSources: floor.sources.map(({ by, tier: t }) => ({ by, tier: t })),
     raises,
     increase,
     failureModes: modes,
-    persistence: { persistent, what: persistent ? oneLine(input.persistence.what ?? "") : "" },
+    persistence: { persistent, what: persistent ? what : "" },
     recovery: { reversible, reason: why, steps },
     corrections,
-    // A correction never clears a floor's review.
     mandatoryReview: floor.sources.length > 0,
     needsPerson: personReasons.length > 0,
     personReasons,
@@ -295,7 +294,12 @@ const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 export function renderMergeRisk(a) {
   // A lowering still leads with the tier the rules gave, so the reader sees what was corrected.
   const lead = rank(a.tier) > rank(a.automated) ? a.tier : a.automated;
-  const lines = [`${cap(lead)} risk${a.proposed === lead ? "" : `, raised from ${a.proposed}`}.`];
+  const raisedFrom = a.proposalReadable
+    ? `, raised from ${a.proposed}`
+    : ", the proposed risk could not be read";
+  const lines = [
+    `${cap(lead)} risk${a.proposed === lead && a.proposalReadable ? "" : raisedFrom}.`,
+  ];
   for (const x of a.increase) lines.push(`- Raised to ${x.tier} by ${x.by}: ${x.reason}`);
   for (const m of a.failureModes) {
     lines.push(

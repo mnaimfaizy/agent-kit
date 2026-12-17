@@ -214,3 +214,11 @@ test("the guide lists every failure kind the module knows", () => {
   const guide = readFileSync(new URL("../docs/factory/risk.md", import.meta.url), "utf8");
   for (const kind of FAILURE_KINDS) assert.ok(guide.includes(`\`${kind}\``), kind);
 });
+
+test("a blank persistence description and an unreadable proposal still explain themselves", () => {
+  const blank = fixtures.find((f) => f.file === "persistent-blank-what").input;
+  assert.match(renderMergeRisk(run(blank)), /\*\*Reversible:\*\* no — a persistent effect stays/);
+  const bad = renderMergeRisk(run(fixtures.find((f) => f.file === "invalid-proposal").input));
+  assert.match(bad, /^High risk, the proposed risk could not be read\./);
+  assert.match(bad, /- Raised to high by proposal: /);
+});
