@@ -103,7 +103,7 @@ Tags up to `v1.0.0-alpha.10` have no `kit-owned-paths.txt`; for those, copy the 
 | `.github/agent-review-response/` | Review response (trusted script) and conflict resolution. Read from your default branch, so merge it there before the first round. The `pr` audit's verdict imports its `review-response.mjs`                                                                                                                                                                                   |
 | `.github/agent-factory/`         | the Factory (`factory: true` implement runs): the sweep bundle and the planner and builder prompts; the bundle also opens implement's draft PR from its `draft-pr` job. Read from your default branch                                                                                                                                                                           |
 
-For Plan, make sure `.github/agent-runtime/plan-comment.mjs` from the pinned tag is on your default branch before the first run. Both publishing routes use it.
+For Plan, make sure `.github/agent-runtime/plan-comment.mjs` and `.github/agent-runtime/plan-evaluate.mjs` from the pinned tag are on your default branch before the first run. Both publishing routes use them.
 
 Commit these files. Do **not** copy `.github/workflows/*-reusable.yml`; you reference those remotely.
 
