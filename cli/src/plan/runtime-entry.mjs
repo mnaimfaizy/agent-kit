@@ -2,6 +2,7 @@
 // bundle (.github/agent-runtime/plan-evaluate.mjs): the shared evaluator, the
 // summary and the triage mapping, so that publisher carries no copy of them.
 
+import { acceptanceCriteria } from "../factory/checks/plan-header.mjs";
 import { evaluateResultBytes } from "./summary-result.mjs";
 import {
   historyOf,
@@ -15,6 +16,7 @@ import {
 import { protectedLabels, refuseRoles, triageChange } from "./triage.mjs";
 
 export const planRuntime = Object.freeze({
+  acceptanceCriteria,
   evaluatePlanResult: evaluateResultBytes,
   historyOf,
   initialProgress,

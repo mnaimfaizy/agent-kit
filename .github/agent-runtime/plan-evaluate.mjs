@@ -793,14 +793,15 @@ function firstProseParagraph(prose) {
   return out.join(" ");
 }
 
-/** The text of a `Recovery` or `Outcome` line the planner wrote, as `**Recovery** — text` or `Recovery: text`. */
+/** The text of a `Recovery` or `Outcome` line the planner wrote, as `**Recovery** — text` or `Recovery: text`, outside any code fence. */
 function labelledLine(prose, names) {
+  const text = String(prose ?? "").replace(/^[ \t]*```[\s\S]*?^[ \t]*```[ \t]*$/gm, "");
   const re = new RegExp(
-    `^\\s*(?:[-*]\\s+)?(?:\\*\\*)?(?:${names})(?:\\*\\*)?\\s*(?:[:—-]|\\*\\*\\s*[:—-])\\s*(.+)$`,
+    `^[ \\t]*(?:[-*][ \\t]+)?(?:\\*\\*)?(?:${names})(?:\\*\\*)?[ \\t]*(?:[:\u2014]|-(?=[ \\t]))(?:\\*\\*)?[ \\t]*(\\S.*)$`,
     "im",
   );
-  const m = re.exec(String(prose ?? ""));
-  return m ? m[1].replace(/\*\*/g, "").trim() : "";
+  const m = re.exec(text);
+  return m ? summaryCap(m[1].replace(/\*\*/g, ""), 300) : "";
 }
 
 /** The next action for an outcome, in the words a maintainer acts on. */
@@ -939,7 +940,7 @@ function historyOf(previousBody) {
 
 /** The number of the summary body, or 0. */
 const revisionOf = (body) =>
-  Number(/^(?:<!--[^\n]*?-->)?\*\*Plan (\d+) ·/m.exec(String(body ?? ""))?.[1] ?? 0);
+  Number(/^(?:<!--[^\n]*?-->)?\*\*Plan (\d+)(?: ·|\*\*)/m.exec(String(body ?? ""))?.[1] ?? 0);
 
 /**
  * The plan summary.
@@ -1105,6 +1106,7 @@ const protectedLabels = (roles) =>
 // summary and the triage mapping, so that publisher carries no copy of them.
 
 export const planRuntime = Object.freeze({
+  acceptanceCriteria,
   evaluatePlanResult: evaluateResultBytes,
   historyOf,
   initialProgress,

@@ -121,6 +121,7 @@ function ownComments(comments, author, marker) {
     .filter((c) => c.kind);
 }
 
+const HUMAN_WORK = /^\*\*Next action\*\* — A person implements this work/m;
 const SUPERSEDED = "<!-- agent-kit-plan-superseded -->";
 
 /** The roles the labels inputs name; `ready-for-human` and `wontfix` also protect a person's choice. */
@@ -151,12 +152,11 @@ function publish(args) {
   const kind = asksQuestions ? "questions" : "plan";
   const roles = rolesOf(args);
   // A human-controlled label with no input still protects: the defaults the workflow passes.
-  const protectedNames = [
-    given(args, "ready-for-human", "ready-for-human"),
-    given(args, "wontfix", "wontfix"),
-  ]
-    .filter(Boolean)
-    .map(foldLabel);
+  const protectedRoles = {
+    "ready-for-human": given(args, "ready-for-human", "ready-for-human"),
+    wontfix: given(args, "wontfix", "wontfix"),
+  };
+  let protectedNames = planRuntime.protectedLabels(protectedRoles);
   const refused = planRuntime.refuseRoles(roles);
   if (refused) throw new Unpublishable(refused);
   const added = ["needs-triage", "needs-info", "needs-decision", "ready-for-agent"]
@@ -178,7 +178,11 @@ function publish(args) {
 
   // The same evaluator the Factory asks, over the same result.
   const bytes = Buffer.from(result);
-  const evaluation = asksQuestions ? null : planRuntime.evaluatePlanResult(bytes);
+  // The issue's own acceptance criteria, as the Factory reads them: each needs a test_plan entry.
+  const criteria = asksQuestions
+    ? []
+    : planRuntime.acceptanceCriteria(String(api(path)?.body ?? ""));
+  const evaluation = asksQuestions ? null : planRuntime.evaluatePlanResult(bytes, { criteria });
   let body;
   let change;
   let built;
@@ -208,13 +212,21 @@ function publish(args) {
     built = {
       n,
       evaluation,
-      prose: neutralised(prose),
+      prose: neutralised(prose).replace(/^([ \t]*)```agent-kit-plan/gm, "$1``` agent-kit-plan"),
       history: lastPlan ? planRuntime.historyOf(lastPlan.body) : [],
       runUrl: runUrl || undefined,
       headerBlock: headerBlock && evaluation.header ? neutralised(headerBlock) : undefined,
     };
     body = `${marker}\n\n${planRuntime.renderSummary(built)}`;
     change = planRuntime.triageChange(evaluation, roles);
+  }
+  // A ready-for-human the last plan's own summary asked for is the kit's, not a person's choice.
+  const kitMarkedHuman = Boolean(lastPlan && HUMAN_WORK.test(lastPlan.body)) && !asksQuestions;
+  if (kitMarkedHuman && roles["ready-for-human"]) {
+    protectedNames = protectedNames.filter((l) => l !== foldLabel(roles["ready-for-human"]));
+    if (!(evaluation && evaluation.outcome === "ineligible" && !evaluation.replan)) {
+      change = { ...change, remove: [...change.remove, roles["ready-for-human"]] };
+    }
   }
   if (body.length > CAPS.comment) {
     throw new Unpublishable(`the ${kind} comment would be over ${CAPS.comment} characters`);

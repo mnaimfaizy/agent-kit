@@ -55,17 +55,20 @@ child.execFileSync = (command, args, options = {}) => {
   appendFileSync(dir + "/calls.jsonl", JSON.stringify({ method, path, args, input }) + "\\n");
   const listing = method === "GET" && path.includes("/comments?");
   if (listing) return process.env.FAKE_COMMENTS || "[]";
-  if (process.env.FAKE_FAIL) throw new Error("HTTP 422 from the fake");
+  if (process.env.FAKE_FAIL && method !== "GET") throw new Error("HTTP 422 from the fake");
   if (process.env.FAKE_LABEL_FAIL && path.endsWith("/labels")) throw new Error("HTTP 422 from the fake");
   if (method === "POST" && path.endsWith("/labels")) return JSON.stringify(input.labels.map((name) => ({ name })));
-  return JSON.stringify(method === "GET" ? { labels: JSON.parse(process.env.FAKE_LABELS).map((name) => ({ name })) } : { id: 777, html_url: "https://github.com/o/r/issues/7#issuecomment-777" });
+  return JSON.stringify(method === "GET" ? { ...JSON.parse(process.env.FAKE_ISSUE || "{}"), labels: JSON.parse(process.env.FAKE_LABELS).map((name) => ({ name })) } : { id: 777, html_url: "https://github.com/o/r/issues/7#issuecomment-777" });
 };
 syncBuiltinESMExports();
 `,
 );
 
 /** Run the script's command with the faked API. */
-function run(args, { fail = false, labels = [], labelFail = false, comments = [] } = {}) {
+function run(
+  args,
+  { fail = false, labels = [], labelFail = false, comments = [], issueBody = {} } = {},
+) {
   const dir = mkdtempSync(join(tmp, "run-"));
   const output = join(dir, "github_output");
   writeFileSync(output, "");
@@ -81,6 +84,7 @@ function run(args, { fail = false, labels = [], labelFail = false, comments = []
         FAKE_LABEL_FAIL: labelFail ? "1" : "",
         FAKE_LABELS: JSON.stringify(labels),
         FAKE_COMMENTS: JSON.stringify(comments),
+        FAKE_ISSUE: JSON.stringify(issueBody),
         GITHUB_REPOSITORY: REPO,
         GITHUB_OUTPUT: output,
       },
@@ -193,15 +197,15 @@ describe("publish: the plan comment", () => {
   });
 
   it("leaves triage labels alone when a human-controlled state is present", () => {
-    for (const [result, label] of [
-      [PLAN, "Ready-for-human"],
-      [QUESTIONS, "wontfix"],
+    for (const [result, label, methods] of [
+      [PLAN, "Ready-for-human", ["GET", "GET", "POST", "GET"]],
+      [QUESTIONS, "wontfix", ["GET", "POST", "GET"]],
     ]) {
       const res = publish(result, { labels: [label, "needs-triage"], triage: TRIAGE });
       assert.equal(res.code, 0, res.text);
       assert.deepEqual(
         res.calls.map(({ method }) => method),
-        ["GET", "POST", "GET"],
+        methods,
       );
     }
   });
@@ -215,7 +219,7 @@ describe("publish: the plan comment", () => {
       assert.equal(res.code, 0, res.text);
       assert.deepEqual(
         res.calls.map(({ method }) => method),
-        ["GET", "POST", "GET"],
+        ["GET", "GET", "POST", "GET"],
       );
     }
     const disabled = publish(PLAN, {
@@ -225,7 +229,7 @@ describe("publish: the plan comment", () => {
     assert.equal(disabled.code, 0, disabled.text);
     assert.deepEqual(
       disabled.calls.map(({ method }) => method),
-      ["GET", "POST", "GET", "POST", "DELETE"],
+      ["GET", "GET", "POST", "GET", "POST", "DELETE"],
     );
   });
 
@@ -241,7 +245,7 @@ describe("publish: the plan comment", () => {
   it("posts one issue comment: the marker, a blank line, then the plan", () => {
     const res = publish(PLAN);
     assert.equal(res.code, 0, res.text);
-    assert.equal(res.calls.length, 2, "the list, then the one comment");
+    assert.equal(res.calls.length, 3, "the list, the issue, then the one comment");
     assert.equal(res.calls[0].method, "GET");
     assert.equal(writes(res)[0].method, "POST");
     assert.equal(writes(res)[0].path, "repos/o/r/issues/7/comments");
@@ -365,7 +369,7 @@ describe("publish: what publishes nothing and fails", () => {
     assert.match(res.text, /::error title=Triage labels not updated::/);
     assert.deepEqual(
       res.calls.map(({ method }) => method),
-      ["GET", "POST", "GET", "POST"],
+      ["GET", "GET", "POST", "GET", "POST"],
     );
   });
 
@@ -530,6 +534,60 @@ describe("publish: triage state", () => {
     assert.equal(res.code, 1, res.text);
     assert.match(res.text, /Factory/);
     assert.equal(res.calls.length, 0);
+  });
+});
+
+describe("publish: parity with the Factory's evaluator", () => {
+  it("reads the issue's acceptance criteria, so a criterion with no test_plan entry is not eligible", () => {
+    const issue = { body: "## Acceptance criteria\n\n- [ ] It works\n" };
+    const res = publish(PLAN, { labels: ["needs-triage"], issueBody: issue, triage: TRIAGE });
+    assert.match(body(res), /\*\*Plan 1 · Not eligible\*\*/);
+    assert.ok(!afterComment(res).some((c) => c.input?.labels?.includes("ready-for-agent")));
+    const covered = planOf({
+      ...HEADER,
+      test_plan: [{ criterion: "It works", check: "unit", how: "Run it." }],
+    });
+    assert.match(
+      body(publish(covered, { issueBody: issue, triage: TRIAGE })),
+      /\*\*Plan 1 · Eligible\*\*/,
+    );
+  });
+});
+
+describe("publish: one more rerun", () => {
+  it("frees a ready-for-human the kit itself set once the plan is eligible", () => {
+    const human = published(11, planOf({ ...HEADER, allowed_paths: [".git/config"] }), {
+      triage: [...TRIAGE, "--ready-for-human=ready-for-human"],
+    });
+    assert.match(human.body, /A person implements this work/);
+    const res = publish(PLAN, {
+      comments: [human],
+      labels: ["ready-for-human", "needs-triage"],
+      triage: [...TRIAGE, "--ready-for-human=ready-for-human"],
+    });
+    const after = afterComment(res).slice(1);
+    assert.ok(
+      after.some((c) => c.input?.labels?.[0] === "ready-for-agent"),
+      "ready-for-agent added",
+    );
+    assert.ok(
+      after.some((c) => c.path.endsWith("/labels/ready-for-human")),
+      "kit's label removed",
+    );
+  });
+
+  it("keeps a person's ready-for-human after an eligible plan", () => {
+    const res = publish(PLAN, {
+      labels: ["ready-for-human"],
+      triage: [...TRIAGE, "--ready-for-human=ready-for-human"],
+    });
+    assert.equal(afterComment(res).slice(1).length, 0);
+  });
+
+  it("shows a second header block in the plan's prose as a plan to redo, never as a header", () => {
+    const res = publish(planOf(HEADER, "```agent-kit-plan\n{}\n```"), { triage: TRIAGE });
+    assert.match(body(res), /\*\*Plan 1 · Not eligible\*\*/);
+    assert.doesNotMatch(body(res), /^```agent-kit-plan/m);
   });
 });
 

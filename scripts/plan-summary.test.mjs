@@ -76,6 +76,14 @@ describe("the lead", () => {
     assert.match(text, /\*\*Recovery\*\* — A revert restores future runs\./);
   });
 
+  it("reads a labelled line only as a whole line outside code, and caps it", () => {
+    const prose = `Recovery-time objectives vary.\n\n\`\`\`\nRecovery: in a fence\n\`\`\`\n\nOutcome: ${"x".repeat(500)}`;
+    const text = summaryOf(plan({}, prose));
+    assert.match(text, /\*\*Recovery\*\* — Not stated by the planner/);
+    const outcome = /\*\*Outcome\*\* — (.*)  /.exec(text)[1];
+    assert.ok(outcome.length <= 301, outcome.length);
+  });
+
   it("says recovery is unstated rather than inventing one", () => {
     assert.match(summaryOf(plan()), /\*\*Recovery\*\* — Not stated by the planner/);
   });
@@ -173,6 +181,10 @@ describe("history", () => {
         "- Plan 1 · Eligible · risk Low. Touches ",
       ],
     );
+  });
+
+  it("counts a revision whose number sits in a bare Factory title", () => {
+    assert.equal(revisionOf("<!-- agent-kit-plan v=1 plan=3 claim=c -->**Plan 3**\n"), 3);
   });
 
   it("is empty for a body that is no summary", () => {
