@@ -261,21 +261,16 @@
       "start": "export function renderBuildQuestions({ claim, attempt, plan, questions }) {",
       "end": "}"
     },
-    "cli/src/factory/build/pull-request.mjs:12-13": {
+    "cli/src/factory/build/pull-request.mjs:13-14": {
       "file": "cli/src/factory/build/pull-request.mjs",
       "start": "export const PR_TITLE_CAP = 200;",
       "end": "export const PR_BODY_CAP = 20_000;"
     },
-    "cli/src/factory/build/pull-request.mjs:13": {
+    "cli/src/factory/build/pull-request.mjs:14": {
       "file": "cli/src/factory/build/pull-request.mjs",
       "start": "export const PR_BODY_CAP = 20_000;"
     },
-    "cli/src/factory/build/pull-request.mjs:20-38": {
-      "file": "cli/src/factory/build/pull-request.mjs",
-      "start": "export function neutralisePullRequestText(text) {",
-      "end": "}"
-    },
-    "cli/src/factory/build/pull-request.mjs:57-91": {
+    "cli/src/factory/build/pull-request.mjs:24-35": {
       "file": "cli/src/factory/build/pull-request.mjs",
       "start": "export function factoryPullRequestText({ issue, result, rulings = [] }) {",
       "end": "}"
@@ -573,6 +568,11 @@
       "file": "cli/src/factory/snapshot/write.mjs",
       "start": "sweep: { number: num(sweep.number), at: str(sweep.at, 40) },",
       "end": "},"
+    },
+    "cli/src/pull-request/structured.mjs:53-71": {
+      "file": "cli/src/pull-request/structured.mjs",
+      "start": "export function neutralisePullRequestText(text) {",
+      "end": "}"
     },
     "cli/src/stage.mjs:960-962": {
       "file": "cli/src/stage.mjs",

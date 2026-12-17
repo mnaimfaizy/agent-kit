@@ -721,7 +721,7 @@ export const DATA = {
           caption:
             "Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.",
           delta: [{ zone: "publish", key: "bundle", value: "checked" }],
-          refs: [`${IP}:215-270`, `${RR}:818-917`],
+          refs: [`${IP}:209-264`, `${RR}:818-917`],
           detail: {
             shape:
               "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
@@ -734,7 +734,7 @@ export const DATA = {
           outcome: "ok",
           caption: "Push only if every check passes; else nothing is pushed.",
           delta: [{ zone: "publish", key: "push", value: "pushed, or nothing" }],
-          refs: [`${IP}:215-270`, `${WF}:1125-1152`],
+          refs: [`${IP}:209-264`, `${WF}:1125-1152`],
           detail: {
             shape:
               "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha <base> --branch <branch> --base-branch <base branch>",
@@ -916,13 +916,13 @@ export const DATA = {
       title: "Bundle checks",
       shape:
         "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; no commit message that closes an issue;\nlocal actions and every harness's instruction files and config\nadded to the protected paths; at most 100 MiB",
-      refs: [`${IP}:215-270`, `${IP}:25`, `${IP}:30-38`, `${RR}:818-917`],
+      refs: [`${IP}:209-264`, `${IP}:14`, `${IP}:17-25`, `${RR}:818-917`],
     },
     "publish:push": {
       title: "Push",
       shape:
         "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
-      refs: [`${IP}:215-270`, `${WF}:1125-1152`],
+      refs: [`${IP}:209-264`, `${WF}:1125-1152`],
     },
   },
   sandbox: {
@@ -1008,7 +1008,7 @@ export const MANIFEST = {
     modelProxyMaxInFlight: "cli/src/model-proxy/core.mjs:39 MAX_IN_FLIGHT",
     resourceLabel: "cli/src/deep-scan/docker-driver.mjs:143 LABEL",
     sandboxNamePrefix: "cli/src/deep-scan/docker-driver.mjs:292",
-    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:25 MAX_BUNDLE_BYTES",
+    publishBundleMaxBytes: ".github/agent-runtime/implement-publish.mjs:14 MAX_BUNDLE_BYTES",
     publishBundleMaxCommits:
       ".github/agent-review-response/review-response.mjs:53 MAX_ROUND_COMMITS",
   },
