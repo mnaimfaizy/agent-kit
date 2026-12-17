@@ -59,7 +59,8 @@ export function headerAllowedPaths(planText) {
     const children = (Array.isArray(header.split) ? header.split : []).flatMap((s) =>
       Array.isArray(s?.allowed_paths) ? s.allowed_paths.filter((p) => typeof p === "string") : [],
     );
-    return [...list, ...children];
+    // plan-comment.mjs puts a zero-width space after each `@`; a path never holds one.
+    return [...list, ...children].map((p) => p.replace(/@\u200b/g, "@"));
   } catch {
     return [];
   }

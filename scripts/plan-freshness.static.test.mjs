@@ -83,3 +83,16 @@ test("a split child's Allowed paths count as paths the plan names", async () => 
   const header = '{"allowed_paths":["a/**"],"split":[{"allowed_paths":["b/**"]}]}';
   assert.deepEqual(headerAllowedPaths(fence(header)), ["a/**", "b/**"]);
 });
+
+test("a scoped package path survives the zero-width space the plan comment puts after an @", async () => {
+  const { headerAllowedPaths, checkFreshness: carriedCheck } =
+    await import("../.github/agent-runtime/plan-freshness.mjs");
+  const allowedPaths = headerAllowedPaths(fence('{"allowed_paths":["packages/@​acme/ui/**"]}'));
+  assert.deepEqual(allowedPaths, ["packages/@acme/ui/**"]);
+  const result = carriedCheck({
+    allowedPaths,
+    requirementsChanged: false,
+    changedFiles: ["packages/@acme/ui/x.ts"],
+  });
+  assert.equal(result.fresh, false);
+});

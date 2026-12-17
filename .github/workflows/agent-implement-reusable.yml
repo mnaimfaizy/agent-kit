@@ -560,7 +560,7 @@ jobs:
         run: |
           set -euo pipefail
           # sweep.mjs is the pull request runner the draft-pr job opens through.
-          for file in agent-runtime/implement-branch.mjs agent-runtime/implement-publish.mjs agent-factory/sweep.mjs; do
+          for file in agent-runtime/implement-branch.mjs agent-runtime/implement-publish.mjs agent-runtime/plan-freshness.mjs agent-runtime/allowed-paths.mjs agent-factory/sweep.mjs; do
             if [ ! -f ".github/$file" ]; then
               echo "::error title=Missing kit files::.github/$file is missing; copy .github/${file%/*}/ from the same tag as the workflow pin."
               exit 1
@@ -606,6 +606,7 @@ jobs:
             add | [ .[] | select(.user.login == $author)
               | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") or startswith($marker))
             ] | last // empty | select(.body | startswith("<!-- agent-kit-plan-questions -->\n") | not) | .body
+            | gsub("@\u200b"; "@") | gsub("&lt;!--"; "<!--")
           ' > "$IN/verified-plan.md"
           echo "$COMMENTS" | jq -s -r --arg author "$TRUSTED_AUTHOR" --arg marker "$MARKER" '
             add | [ .[] | select(.user.login == $author)
@@ -630,7 +631,16 @@ jobs:
           if [ -n "$EDITED" ] && [[ "$EDITED" > "$PLAN_AT" ]]; then REQUIREMENTS=true; fi
           # The base as it was when the plan was posted. None found means the
           # plan cannot be compared, so it is stale.
-          PLAN_BASE="$(git rev-list -n 1 --first-parent --before="$PLAN_AT" "$BASE_SHA" || true)"
+          # The base may have moved since the checkout: fetch it, and a base that
+          # cannot be had is a run error, not a stale plan.
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            if ! git -c "http.${GITHUB_SERVER_URL}/.extraheader=$AUTH" fetch --quiet --no-tags origin "$BASE_SHA"; then
+              echo "::error title=Run error::The base commit could not be fetched, so the plan could not be compared with it. Re-run the job."
+              exit 1
+            fi
+          fi
+          PLAN_BASE="$(git rev-list -n 1 --first-parent --before="$PLAN_AT" "$BASE_SHA")"
           if [ -z "$PLAN_BASE" ]; then
             echo "::error title=Plan not fresh::The base as it was when the plan was posted cannot be found. Run the Plan Stage again."
             exit 1
@@ -638,10 +648,16 @@ jobs:
           git -c core.quotepath=off diff --name-only --no-renames "$PLAN_BASE" "$BASE_SHA" > "$IN/changed-files.txt"
           POLICY=false
           if ! git diff --quiet "$PLAN_BASE" "$BASE_SHA" -- .github/agent-kit; then POLICY=true; fi
-          if ! node .github/agent-runtime/plan-freshness.mjs --plan "$IN/verified-plan.md" \
+          # Exit 1 is a plan that is not fresh; any other code is the check failing to run.
+          RC=0
+          node .github/agent-runtime/plan-freshness.mjs --plan "$IN/verified-plan.md" \
             --changed-files "$IN/changed-files.txt" --requirements-changed "$REQUIREMENTS" --policy-changed "$POLICY" \
-            --paths-out "$IN/plan-allowed-paths.txt"; then
+            --paths-out "$IN/plan-allowed-paths.txt" || RC=$?
+          if [ "$RC" -eq 1 ]; then
             echo "::error title=Plan not fresh::The plan no longer matches the issue, the files it will change, or the policy. Run the Plan Stage again."
+            exit 1
+          elif [ "$RC" -ne 0 ]; then
+            echo "::error title=Run error::The freshness check did not run (exit $RC). Check the kit files in .github/agent-runtime/ and re-run the job."
             exit 1
           fi
           # Handed to the publish job as a job output, set before the agent starts,

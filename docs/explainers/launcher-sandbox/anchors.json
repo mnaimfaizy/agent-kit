@@ -29,15 +29,15 @@
       "start": "/** Refused along with the protected paths and workflow files. */",
       "end": "const HARNESS_NAMES = new Set("
     },
-    ".github/workflows/agent-implement-reusable.yml:1095-1122": {
-      "file": ".github/workflows/agent-implement-reusable.yml",
-      "start": "- name: Validate the bundle and push the branch",
-      "end": "--base-sha \"$BASE_SHA\" --branch \"$BRANCH\" --base-branch \"$BASE\" ${SCOPE[@]+\"${SCOPE[@]}\"}"
-    },
-    ".github/workflows/agent-implement-reusable.yml:998-1000": {
+    ".github/workflows/agent-implement-reusable.yml:1014-1016": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
       "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
+    },
+    ".github/workflows/agent-implement-reusable.yml:1111-1138": {
+      "file": ".github/workflows/agent-implement-reusable.yml",
+      "start": "- name: Validate the bundle and push the branch",
+      "end": "--base-sha \"$BASE_SHA\" --branch \"$BRANCH\" --base-branch \"$BASE\" ${SCOPE[@]+\"${SCOPE[@]}\"}"
     },
     "cli/src/deep-scan/credential.mjs:54-56": {
       "file": "cli/src/deep-scan/credential.mjs",

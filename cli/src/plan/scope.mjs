@@ -3,6 +3,7 @@
 // stopping before the edit; a violation is a submitted commit that touched a
 // path outside the scope. A violation is never an approved checkpoint, even
 // when a later commit puts the path back, because the commit exists.
+// Groundwork: no run calls it yet; the publish step refuses any path outside the scope.
 
 import { covers, isForbiddenPath } from "../factory/checks/allowed-paths.mjs";
 import { DEFAULT_FORBIDDEN_PATHS, pathsTouching } from "./eligibility.mjs";
