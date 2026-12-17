@@ -144,3 +144,77 @@ test("the failure note names its Claim, holds only defused text and is read back
   assert.equal(planFailureFor(comments, isEngine, "c5"), null);
   assert.equal(planFailureFor([{ ...comments[0], author: "mallory" }], isEngine, "c4"), null);
 });
+
+const evaluation = {
+  outcome: "approval_required",
+  replan: false,
+  sensitivePaths: [".github/workflows/x.yml"],
+};
+
+test("with the evaluator's answer, the comment leads with the summary and folds the header and prose", () => {
+  const text = renderPlanComment({
+    n: 2,
+    claim: "c9",
+    header: { ...header, allowed_paths: [".github/workflows/x.yml"] },
+    prose: "## Agent plan\n\nDo it.",
+    evaluation,
+    runUrl: "https://github.com/o/r/actions/runs/1",
+  });
+  const lines = text.split("\n");
+  assert.equal(
+    lines[0],
+    "<!-- agent-kit-plan v=1 plan=2 claim=c9 -->**Plan 2 · Approval required**  ",
+  );
+  assert.match(
+    lines[1],
+    /^\*\*Next action\*\* — Review `\.github\/workflows\/x\.yml` and reply `\/agent approve 2`/,
+  );
+  assert.ok(
+    text.indexOf("**Verification**") < text.indexOf("```agent-kit-plan"),
+    "the lead comes first",
+  );
+  assert.match(text, /\[Plan run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/1\)/);
+  const parsed = parsePlanComment(text);
+  assert.equal(parsed.n, 2);
+  assert.equal(parsed.data.allowed_paths[0], ".github/workflows/x.yml");
+  assert.equal(checkPlanHeader(parsed.data, { trusted: true }).ok, true);
+});
+
+test("a new plan folds the one it replaces into its earlier revisions", () => {
+  const one = renderPlanComment({
+    n: 1,
+    claim: "c1",
+    header,
+    prose: "## Agent plan\n\nA.",
+    evaluation: { outcome: "eligible" },
+  });
+  const two = renderPlanComment({
+    n: 2,
+    claim: "c2",
+    header,
+    prose: "## Agent plan\n\nB.",
+    evaluation,
+    previousBody: one,
+  });
+  assert.match(two, /<summary>Earlier revisions<\/summary>\n\n- Plan 1 · Eligible · risk Medium/);
+});
+
+test("a superseded summary drops its lead and keeps the header and prose", () => {
+  const one = renderPlanComment({
+    n: 1,
+    claim: "c1",
+    header,
+    prose: "## Agent plan\n\nA.",
+    evaluation: { outcome: "eligible" },
+  });
+  const marked = supersededBody(one, 2, "https://github.com/o/r/issues/1#issuecomment-2");
+  assert.ok(
+    marked.startsWith(
+      "<!-- agent-kit-plan v=1 plan=1 claim=c1 superseded_by=2 -->[Superseded by plan 2]",
+    ),
+  );
+  assert.ok(!marked.includes("**Next action**"), "the old next action is gone");
+  assert.match(marked, /"superseded_by": 2/);
+  assert.match(marked, /\n\nA\./);
+  assert.equal(parsePlanComment(marked).supersededBy, 2);
+});
