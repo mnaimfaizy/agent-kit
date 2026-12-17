@@ -1,7 +1,6 @@
 // Implementation eligibility: whether the agent can complete the proposed
 // work under the repository's permissions. The Risk tier is carried beside the
 // outcome and never read to compute it, so merge risk cannot block planning.
-// Both paths reach this one function through cli/src/plan/evaluate.mjs.
 
 import { pathMatchesGlob } from "../factory/plan/risk.mjs";
 
@@ -43,22 +42,37 @@ const segs = (path) =>
     .filter((x) => x !== "" && x !== ".");
 
 /**
- * Whether an Allowed path could name a file the glob covers. An Allowed path
- * may be a folder, so `.github` covers `.github/workflows/**`; one that opens
- * with a wildcard could reach anywhere, so it counts for a path that needs
- * approval but not for a forbidden one, which would refuse every wide plan.
+ * Whether the glob and an Allowed path could name one file. An Allowed path
+ * with no wildcard in its last segment may be a folder (`.github` covers
+ * `.github/workflows/**`). `*` and `?` stay in one segment; only `**` crosses
+ * folders. A leading `**` in an Allowed path could reach anywhere, which counts
+ * for a path needing approval but not for a forbidden one, or every wide plan
+ * would be refused. A folder does not reach what a leading `**` in the glob
+ * finds below it (`docs/**` is not refused for `**` + `/.env`).
  */
+function overlaps(g, a, folder, wide) {
+  if (g.length === 0) return true;
+  if (a.length === 0) return folder || g.every((x) => x === "**");
+  if (g[0] === "**")
+    return overlaps(g.slice(1), a, folder, wide) || overlaps(g, a.slice(1), false, wide);
+  if (a[0] === "**") {
+    return wide && (overlaps(g, a.slice(1), folder, wide) || overlaps(g.slice(1), a, folder, wide));
+  }
+  const gw = WILD.test(g[0]);
+  const aw = WILD.test(a[0]);
+  let same;
+  if (!gw && !aw) same = g[0] === a[0];
+  else if (gw && !aw) same = pathMatchesGlob(g[0], a[0]);
+  else if (!gw && aw) same = pathMatchesGlob(a[0], g[0]);
+  else same = pathMatchesGlob(g[0], a[0]) || pathMatchesGlob(a[0], g[0]);
+  return same && overlaps(g.slice(1), a.slice(1), folder, wide);
+}
+
 function touches(glob, allowed, { wideReachesAll }) {
-  const a = segs(allowed.replace(/\/\*\*$/, ""));
-  const g = segs(glob);
-  if (pathMatchesGlob(glob.toLowerCase(), String(allowed).toLowerCase())) return true;
-  const literal = a.findIndex((x) => WILD.test(x));
-  if (literal === 0) return wideReachesAll;
-  const prefix = literal === -1 ? a : a.slice(0, literal);
-  const lead = g.findIndex((x) => WILD.test(x));
-  const fixed = lead === -1 ? g : g.slice(0, lead);
-  const startsWith = (long, short) => short.every((x, i) => long[i] === x);
-  return startsWith(fixed, prefix) || (literal !== -1 && startsWith(prefix, fixed));
+  const raw = segs(allowed);
+  const folder = raw.at(-1) === "**" || !WILD.test(raw.at(-1) ?? "");
+  const a = raw.at(-1) === "**" ? raw.slice(0, -1) : raw;
+  return overlaps(segs(glob), a, folder, wideReachesAll);
 }
 
 /** The paths of `paths` that any glob in `globs` covers, in order. */
