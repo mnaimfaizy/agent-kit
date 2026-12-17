@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { assessRisk, renderMergeRisk } from "../cli/src/plan/risk-assessment.mjs";
+import { assessRisk, FAILURE_KINDS, renderMergeRisk } from "../cli/src/plan/risk-assessment.mjs";
 import { checkPullRequestBody, renderPullRequestBody } from "../cli/src/pull-request/body.mjs";
 
 const DIR = new URL("./fixtures/risk/", import.meta.url);
@@ -184,4 +184,31 @@ test("a lowered result's Merge risk leads with the tier the rules gave, then the
   );
   assert.match(text, /^High risk, raised from low\./);
   assert.match(text, /Corrected to medium by ada: rows are test data/);
+});
+
+test("a lowering back to the proposal still explains the raise its header names", () => {
+  const text = renderMergeRisk(
+    assessRisk({
+      ...base,
+      failureModes: [{ kind: "data", tier: "high", reason: "rows" }],
+      maintainers: ["ada"],
+      correction: { by: "ada", tier: "low", reason: "test data" },
+    }),
+  );
+  assert.match(text, /^High risk, raised from low\./);
+  assert.match(text, /- Raised to high by failure-mode:data: rows/);
+  assert.match(text, /- Corrected to low by ada: test data/);
+});
+
+test("a person's raise leads with the final tier and is printed once", () => {
+  const text = renderMergeRisk(
+    assessRisk({ ...base, correction: { by: "eve", tier: "high", reason: "scary" } }),
+  );
+  assert.match(text, /^High risk, raised from low\./);
+  assert.equal(text.match(/scary/g).length, 1);
+});
+
+test("the guide lists every failure kind the module knows", () => {
+  const guide = readFileSync(new URL("../docs/factory/risk.md", import.meta.url), "utf8");
+  for (const kind of FAILURE_KINDS) assert.ok(guide.includes(`\`${kind}\``), kind);
 });

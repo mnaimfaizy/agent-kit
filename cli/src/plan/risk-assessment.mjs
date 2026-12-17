@@ -1,9 +1,6 @@
-// Risk and recovery assessed on the real diff: the plan's proposed tier, the
-// repository's floors on the changed paths and the failure modes found are
-// combined, and automation can only raise the result. A person lowers it with
-// a reason, never below a floor. Recovery is judged apart from the tier, and an
-// unknown one needs a person. Pure: callers hand the rules text and findings in.
-// Contract suite: scripts/plan-risk-assessment.static.test.mjs.
+// Pure: callers hand the rules text, the changed paths and the findings in, so
+// the same inputs always give the same answer. Contract suite:
+// scripts/plan-risk-assessment.static.test.mjs.
 
 import { guardedTouched } from "../factory/gate/guarded.mjs";
 import {
@@ -122,7 +119,6 @@ export function assessRisk(input) {
   const { modes, problems: modeProblems } = modesOf(input.failureModes);
   problems.push(...modeProblems);
 
-  // Every source above the proposal is a raise, and each says why.
   const raises = [
     ...(proposedOk ? [] : [{ by: "proposal", tier: "high", reason: problems[0] }]),
     ...floor.sources.filter((s) => rank(s.tier) > rank(proposed)),
@@ -263,8 +259,10 @@ export function assessRisk(input) {
   }
   if (problems.length) personReasons.push(...problems);
 
-  const increase =
-    rank(tier) > rank(proposed) ? raises.filter((x) => rank(x.tier) > rank(proposed)) : [];
+  // The automated raises, whatever a person later did to the tier, so a header that says "raised" always has its reasons.
+  const increase = raises.filter(
+    (x) => rank(x.tier) > rank(proposed) && !x.by.startsWith("correction:"),
+  );
   return {
     tier,
     proposed,
@@ -295,9 +293,9 @@ const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
  * @param {ReturnType<typeof assessRisk>} a
  */
 export function renderMergeRisk(a) {
-  const lines = [
-    `${cap(a.automated)} risk${a.proposed === a.automated ? "" : `, raised from ${a.proposed}`}.`,
-  ];
+  // A lowering still leads with the tier the rules gave, so the reader sees what was corrected.
+  const lead = rank(a.tier) > rank(a.automated) ? a.tier : a.automated;
+  const lines = [`${cap(lead)} risk${a.proposed === lead ? "" : `, raised from ${a.proposed}`}.`];
   for (const x of a.increase) lines.push(`- Raised to ${x.tier} by ${x.by}: ${x.reason}`);
   for (const m of a.failureModes) {
     lines.push(
