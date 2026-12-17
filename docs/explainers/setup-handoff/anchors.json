@@ -6,22 +6,22 @@
       "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
       "end": "// See ADR 0026."
     },
-    ".github/workflows/agent-implement-reusable.yml:1002-1012": {
+    ".github/workflows/agent-implement-reusable.yml:1015-1025": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Hand over the Stage result and the bundle",
       "end": "retention-days: 3"
     },
-    ".github/workflows/agent-implement-reusable.yml:1014-1039": {
+    ".github/workflows/agent-implement-reusable.yml:1027-1052": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
       "end": "pr_url: ${{ steps.push.outputs.url }}"
     },
-    ".github/workflows/agent-implement-reusable.yml:1156-1165": {
+    ".github/workflows/agent-implement-reusable.yml:1169-1178": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "verify:",
       "end": "permissions:"
     },
-    ".github/workflows/agent-implement-reusable.yml:1301-1310": {
+    ".github/workflows/agent-implement-reusable.yml:1314-1323": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "draft-pr:",
       "end": "pull-requests: write"
@@ -41,41 +41,41 @@
       "start": "trigger_label:",
       "end": "default: \"agent:implement\""
     },
-    ".github/workflows/agent-implement-reusable.yml:671": {
+    ".github/workflows/agent-implement-reusable.yml:684": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "GH_TOKEN: ${{ github.token }}"
     },
-    ".github/workflows/agent-implement-reusable.yml:686-699": {
+    ".github/workflows/agent-implement-reusable.yml:699-712": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher's path (ADRs 0024 and 0025). This job reads GitHub and writes",
       "end": "packages: read"
     },
-    ".github/workflows/agent-implement-reusable.yml:686-708": {
+    ".github/workflows/agent-implement-reusable.yml:699-721": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher's path (ADRs 0024 and 0025). This job reads GitHub and writes",
       "end": "persist-credentials: false"
     },
-    ".github/workflows/agent-implement-reusable.yml:696-699": {
+    ".github/workflows/agent-implement-reusable.yml:709-712": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "permissions:",
       "end": "packages: read"
     },
-    ".github/workflows/agent-implement-reusable.yml:738-761": {
+    ".github/workflows/agent-implement-reusable.yml:751-774": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Extract verified plan only from trusted marker + author",
       "end": "printf '%s\\n' \"$PLAN\" > \"$RUNNER_TEMP/implement-in/verified-plan.md\""
     },
-    ".github/workflows/agent-implement-reusable.yml:763-811": {
+    ".github/workflows/agent-implement-reusable.yml:776-824": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Build the implement brief",
       "end": "} > \"$RUNNER_TEMP/implement-brief.md\""
     },
-    ".github/workflows/agent-implement-reusable.yml:772-773": {
+    ".github/workflows/agent-implement-reusable.yml:785-786": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "TITLE=\"$(gh issue view \"$ISSUE\" --repo \"$GITHUB_REPOSITORY\" --json title --jq .title)\"",
       "end": "BODY=\"$(gh issue view \"$ISSUE\" --repo \"$GITHUB_REPOSITORY\" --json body --jq '.body // \"\"')\""
     },
-    ".github/workflows/agent-implement-reusable.yml:792-800": {
+    ".github/workflows/agent-implement-reusable.yml:805-813": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "echo \"<untrusted_issue_context>\"",
       "end": "echo \"</untrusted_issue_context>\""
@@ -84,45 +84,45 @@
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "description: \"Caller-owned setup (toolchain, dependencies). Code the job runs: never build it from issue or PR text. On the Launcher's path it runs in `sandbox_image`, in a setup container of its own, before the network cut, with egress to `setup_registries` alone, and again before verify_commands; the workspace it leaves, with its dependency folders, and the `setup_paths` cross to the agent's fresh container, while system-wide installs and environment variables do not.\""
     },
-    ".github/workflows/agent-implement-reusable.yml:919-1000": {
+    ".github/workflows/agent-implement-reusable.yml:932-1013": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Run the implementer (agent-kit stage implement)",
       "end": "\"$AGENT_KIT\" stage implement \"${args[@]}\""
     },
-    ".github/workflows/agent-implement-reusable.yml:921-929": {
+    ".github/workflows/agent-implement-reusable.yml:934-942": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "env:",
       "end": "CURSOR_API_KEY: ${{ secrets.cursor_api_key }}"
     },
-    ".github/workflows/agent-implement-reusable.yml:957-959": {
+    ".github/workflows/agent-implement-reusable.yml:970-972": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The sandbox gets the base commit. The harness's instruction files",
       "end": "git checkout --quiet --detach \"$BASE_SHA\""
     },
-    ".github/workflows/agent-implement-reusable.yml:966-975": {
+    ".github/workflows/agent-implement-reusable.yml:979-988": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "args=(--harness \"$HARNESS\" --model \"$MODEL\" --trusted-ref \"$GITHUB_SHA\"",
       "end": "--setup-paths \"$SETUP_PATHS\")"
     },
-    ".github/workflows/agent-implement-reusable.yml:966-977": {
+    ".github/workflows/agent-implement-reusable.yml:979-990": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "args=(--harness \"$HARNESS\" --model \"$MODEL\" --trusted-ref \"$GITHUB_SHA\"",
       "end": "if [ -n \"$SANDBOX_IMAGE\" ]; then args+=(--sandbox-image \"$SANDBOX_IMAGE\"); fi"
     },
-    ".github/workflows/agent-implement-reusable.yml:967": {
+    ".github/workflows/agent-implement-reusable.yml:980": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "--brief \"$RUNNER_TEMP/implement-brief.md\""
     },
-    ".github/workflows/agent-implement-reusable.yml:968": {
+    ".github/workflows/agent-implement-reusable.yml:981": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "--input \"$RUNNER_TEMP/implement-in/verified-plan.md\""
     },
-    ".github/workflows/agent-implement-reusable.yml:971-975": {
+    ".github/workflows/agent-implement-reusable.yml:984-988": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# Caller code, as files: never on a command line or in this script.",
       "end": "--setup-paths \"$SETUP_PATHS\")"
     },
-    ".github/workflows/agent-implement-reusable.yml:974": {
+    ".github/workflows/agent-implement-reusable.yml:987": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "args+=(--setup-commands \"$RUNNER_TEMP/setup-commands.sh\" --setup-registries \"$SETUP_REGISTRIES\""
     },

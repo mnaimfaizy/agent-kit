@@ -560,7 +560,7 @@ jobs:
         run: |
           set -euo pipefail
           # sweep.mjs is the pull request runner the draft-pr job opens through.
-          for file in agent-runtime/implement-branch.mjs agent-runtime/implement-publish.mjs agent-runtime/plan-freshness.mjs agent-runtime/allowed-paths.mjs agent-factory/sweep.mjs; do
+          for file in agent-runtime/implement-branch.mjs agent-runtime/implement-publish.mjs agent-factory/sweep.mjs; do
             if [ ! -f ".github/$file" ]; then
               echo "::error title=Missing kit files::.github/$file is missing; copy .github/${file%/*}/ from the same tag as the workflow pin."
               exit 1
@@ -580,6 +580,19 @@ jobs:
           TRIGGER_LABEL: ${{ inputs.trigger_label }}
         shell: bash
         run: node .github/agent-runtime/implement-branch.mjs
+
+      - name: Check the freshness kit files
+        if: ${{ !inputs.factory && steps.path.outputs.launcher == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The freshness check and, through it, the publish job's scope check.
+          for file in agent-runtime/plan-freshness.mjs agent-runtime/allowed-paths.mjs; do
+            if [ ! -f ".github/$file" ]; then
+              echo "::error title=Missing kit files::.github/$file is missing; copy .github/${file%/*}/ from the same tag as the workflow pin."
+              exit 1
+            fi
+          done
 
       # Before the agent starts: the plan must still describe the work. A
       # changed requirement, a changed file the plan will change, a changed
