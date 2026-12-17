@@ -673,6 +673,22 @@ One effort to correct related failures on a single commit. Retrying a job on the
 **Inherited CI hold**:
 A temporary wait for a **CI incident** confirmed to affect a Factory task through its base branch. The task keeps its work and the inherited failure costs no **Attempt**.
 
+**CI recovery record**:
+The versioned (`version: 1`), provider-neutral record of one failed run: the run and its checks, one **Finding record** per problem, and the **CI recovery owner**. It holds no provider call and writes nothing. Defined in `cli/src/ci-recovery/contracts.mjs`; nothing in an installation reads it until a later ticket opts in.
+
+**Finding record**:
+One **Failure category** and **Failure origin** for one failed check, with its **Failure signature** and the observations behind them. An observation the contract does not know is kept as it came; an unrecognised category or origin becomes `unknown` and the raw value stays as an observation. Not a review **Finding**.
+_Avoid_: CI finding
+
+**CI recovery owner**:
+Who may act next on a failed run (an implementation, pull request, Orchestrate Delegation, Factory task, long-lived branch or **Corrective pull request**), read only from a trusted record, never from a branch name or an editable description.
+
+**CI recovery action**:
+What a decision says to do about a failure: monitor, notify, retry a job, investigate, suggest or repair code. A job retry leaves the head unchanged and a code repair changes it, so a pass after a retry is never recorded as a repair.
+
+**Head identity** and **Run attempt identity**:
+The stable keys for a commit (`repository@sha`) and for one attempt of a run (`provider:repository:runId:attempt`). A decision is keyed by run attempt and event, so replaying an event yields no second decision.
+
 **CI repair proposal**:
 A specific correction offered for review, together with the failure it addresses and the outcome of any verification.
 
