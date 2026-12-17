@@ -1,0 +1,28 @@
+{
+  "input": {
+    "proposed": "low",
+    "rules": {
+      "rules": [
+        { "id": "workflows", "tier": "high", "when": { "paths": [".github/**"] } },
+        { "id": "dependencies", "tier": "medium", "when": { "paths": ["**/package.json"] } },
+        { "id": "auth", "tier": "high", "when": { "paths": ["**/auth/**"] } }
+      ]
+    },
+    "paths": ["docs/a.md"],
+    "failureModes": [
+      {
+        "kind": "compatibility",
+        "tier": "medium",
+        "reason": "A script matching the old text fails",
+        "mitigation": "Check the exit status instead."
+      }
+    ],
+    "recovery": { "reversible": "yes", "reason": "a revert restores the text" }
+  },
+  "expect": {
+    "tier": "medium",
+    "raisedBy": ["failure-mode:compatibility"],
+    "reversible": "yes",
+    "mandatoryReview": false
+  }
+}

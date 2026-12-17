@@ -1,0 +1,9 @@
+{
+  "input": {
+    "proposed": "low",
+    "rules": null,
+    "paths": ["docs/a.md"],
+    "recovery": { "reversible": "yes", "reason": "a revert undoes it" }
+  },
+  "expect": { "tier": "high", "raisedBy": ["risk-rules-missing"], "mandatoryReview": true }
+}
