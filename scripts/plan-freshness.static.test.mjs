@@ -77,3 +77,9 @@ test("a plan with no readable scope names no Allowed path, so a fresh plan is re
     [],
   );
 });
+
+test("a split child's Allowed paths count as paths the plan names", async () => {
+  const { headerAllowedPaths } = await import("../.github/agent-runtime/plan-freshness.mjs");
+  const header = '{"allowed_paths":["a/**"],"split":[{"allowed_paths":["b/**"]}]}';
+  assert.deepEqual(headerAllowedPaths(fence(header)), ["a/**", "b/**"]);
+});

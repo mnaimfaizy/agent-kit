@@ -707,7 +707,7 @@ jobs:
           if [ -n "$EDITED" ] && [[ "$EDITED" > "$PLAN_AT" ]]; then REQUIREMENTS=true; fi
           # The base as it was when the plan was posted. None found means the
           # plan cannot be compared, so it is stale.
-          PLAN_BASE="$(git rev-list -n 1 --before="$PLAN_AT" "$BASE_SHA" || true)"
+          PLAN_BASE="$(git rev-list -n 1 --first-parent --before="$PLAN_AT" "$BASE_SHA" || true)"
           if [ -z "$PLAN_BASE" ]; then
             echo "::error title=Plan not fresh::The base as it was when the plan was posted cannot be found. Run the Plan Stage again."
             exit 1

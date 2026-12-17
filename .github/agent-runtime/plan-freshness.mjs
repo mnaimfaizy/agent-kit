@@ -52,8 +52,14 @@ export function headerAllowedPaths(planText) {
   const blocks = [...String(planText).replace(/\r\n?/g, "\n").matchAll(FENCE)];
   if (blocks.length !== 1) return [];
   try {
-    const list = JSON.parse(blocks[0][1])?.allowed_paths;
-    return Array.isArray(list) && list.every((p) => typeof p === "string") ? list : [];
+    const header = JSON.parse(blocks[0][1]);
+    const list = header?.allowed_paths;
+    if (!Array.isArray(list) || !list.every((p) => typeof p === "string")) return [];
+    // A split child's paths are work the plan names too.
+    const children = (Array.isArray(header.split) ? header.split : []).flatMap((s) =>
+      Array.isArray(s?.allowed_paths) ? s.allowed_paths.filter((p) => typeof p === "string") : [],
+    );
+    return [...list, ...children];
   } catch {
     return [];
   }
