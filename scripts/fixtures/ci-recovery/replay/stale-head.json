@@ -1,0 +1,27 @@
+{
+  "name": "stale-head",
+  "description": "The author pushes while a failure for the old head is still being handled: the old head is rejected and the new one decided.",
+  "engines": ["workflow", "orchestrate"],
+  "currentHead": "0123456789abcdef0123456789abcdef01234567",
+  "record": {
+    "version": 1,
+    "run": {
+      "provider": "github-actions",
+      "repository": "example/repo",
+      "runId": "9001",
+      "attempt": 1,
+      "workflow": "CI",
+      "head": { "sha": "0123456789abcdef0123456789abcdef01234567", "ref": "feature/x" },
+      "conclusion": "failure",
+      "checks": [{ "name": "Lint", "job": "lint", "conclusion": "failure" }]
+    },
+    "owner": { "kind": "pull-request", "id": "example/repo#12", "source": "trusted-record" },
+    "findings": [{ "id": "f1", "check": "Lint", "category": "lint", "origin": "introduced" }]
+  },
+  "events": [
+    { "id": "e1", "kind": "push", "head": "89abcdef0123456789abcdef0123456789abcdef" },
+    { "id": "e2", "kind": "failed", "head": "0123456789abcdef0123456789abcdef01234567" },
+    { "id": "e3", "kind": "failed", "head": "89abcdef0123456789abcdef0123456789abcdef" }
+  ],
+  "log": []
+}
