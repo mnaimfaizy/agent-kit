@@ -54,3 +54,15 @@ A Stage check has no nonce. The tracker therefore reads each status's `createdAt
 | Status times                                                                                     | `cli/src/factory/tracker/github.mjs`                         |
 | The findings section                                                                             | `cli/src/factory/build/findings.mjs`                         |
 | Fixtures                                                                                         | `scripts/fixtures/factory/sweep/`                            |
+
+## Recurring CI failures
+
+Nothing above reads this, and nothing in an installation calls it until a later ticket opts in. `cli/src/ci-recovery/correlate.mjs` recognises one CI failure across many pull requests so that one outage costs one investigation, not one per pull request.
+
+- A **signature** is a hash of the first failing lines of the sanitised evidence, with numbers, hashes, paths and times removed. A check's name never makes a match: evidence with no failing line has no signature. A named outage (a registry, a package mirror, a lost runner) is keyed by its kind and host.
+- The first sighting of a signature owes the investigation; each later one is suppressed under it. Every affected head still needs its own fresh verification: a match is a lead, not proof.
+- A signature expires 90 days after it was last seen (`DEFAULT_RETENTION_DAYS`), and the next sighting is investigated again.
+- A pass on retry is recorded apart and never counts toward a recurrence.
+- With a `threshold`, the failure opens one issue when that many heads have failed (`openRecurrenceIssue` in `cli/src/factory/tracker/recurrence.mjs` finds an open issue by its marker first). With no threshold it opens none. No test is ever quarantined.
+
+To revert: delete `correlate.mjs`, `recurrence.mjs` and their tests; no Attempt count or Claim uses them.
