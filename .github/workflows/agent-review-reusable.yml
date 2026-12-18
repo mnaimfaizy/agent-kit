@@ -701,7 +701,7 @@ jobs:
           git log --oneline "$BASE_SHA..$HEAD_SHA" > "$GITHUB_WORKSPACE/review-log.txt"
           PR_BODY=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')
           # The kit's own body names its issue as `Closes #N`, or `Related to #N` when the work is not complete.
-          ISSUE=$(printf '%s' "$PR_BODY" | grep -oiE '(close[sd]?|fixe[sd]?|resolve[sd]?|related to) #[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
+          ISSUE=$(printf '%s' "$PR_BODY" | grep -oiE '(close[sd]?|fixe[sd]?|resolve[sd]?) #[0-9]+|related to #[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
           if [ -z "${ISSUE:-}" ] && [ -n "${ISSUE_INPUT:-}" ]; then
             ISSUE="$ISSUE_INPUT"
           fi
