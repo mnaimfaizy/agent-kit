@@ -71,7 +71,7 @@ export const CREDENTIAL_VARS = Object.freeze([
 /** How a Claude subscription (OAuth) token starts; an API key starts sk-ant-api. */
 const OAUTH_TOKEN_PREFIX = "sk-ant-oat";
 /** How every Anthropic credential starts: no other provider's key does. */
-const ANTHROPIC_PREFIX = "sk-ant-";
+export const ANTHROPIC_PREFIX = "sk-ant-";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const OP_REF = /^op:\/\/[^/\s][^\r\n]*$/;
