@@ -215,8 +215,8 @@ jobs:
       # The commit the agent starts on: the active pull request's head when this run adds to
       # it, else the work an earlier run kept, else the base branch's (ADR 0064).
       base_sha: ${{ steps.name.outputs.start || steps.fresh.outputs.start || steps.base.outputs.sha }}
-      # The default branch's tip when the run began: the commit the implementation policy is read from, never the branch's.
-      policy_sha: ${{ steps.base.outputs.sha }}
+      # The default branch's tip when the run began: the commit the implementation policy is read from, never the base branch's or the pull request's.
+      policy_sha: ${{ steps.default.outputs.sha }}
       scope_mode: ${{ steps.policy.outputs.mode }}
       # Whether a grant for this plan revision and scope stood before the agent started.
       granted: ${{ steps.approval.outputs.granted }}
@@ -576,6 +576,21 @@ jobs:
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
+      # The policy comes from the repository's default branch, the one the plan comment and
+      # `/agent approve` read, whatever branch this run is based on.
+      - name: Read the default branch
+        id: default
+        if: steps.path.outputs.launcher == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Check the Launcher path's kit files
         if: steps.path.outputs.launcher == 'true'
         shell: bash
@@ -718,7 +733,7 @@ jobs:
         if: ${{ !inputs.factory && steps.path.outputs.launcher == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          POLICY_SHA: ${{ steps.base.outputs.sha }}
+          POLICY_SHA: ${{ steps.default.outputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1216,7 +1231,8 @@ jobs:
       # The policy is read here again from the same default-branch commit the approval was
       # checked against: the publish job trusts nothing the agent's job wrote. Only a policy
       # that allows sensitive changes and declares the App can push workflows asks for the
-      # workflows permission, so a Consumer whose App lacks it fails here, before any push.
+      # workflows permission, so a Consumer whose App lacks it fails here, before any push. A
+      # Factory build never asks: it publishes no sensitive path.
       - name: Read the trusted implementation policy
         id: policy
         if: ${{ !inputs.factory || steps.factory-check.outputs.ending == 'ok' }}
@@ -1254,7 +1270,7 @@ jobs:
           private-key: ${{ secrets.app_private_key }}
           permission-contents: write
           permission-pull-requests: write
-          permission-workflows: ${{ steps.policy.outputs.workflows == 'true' && 'write' || '' }}
+          permission-workflows: ${{ !inputs.factory && steps.policy.outputs.workflows == 'true' && 'write' || '' }}
 
       - name: Validate the bundle and push the branch
         id: push

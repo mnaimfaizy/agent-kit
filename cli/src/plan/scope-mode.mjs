@@ -123,28 +123,24 @@ export const isSafeChangedPath = (path) =>
 export function classifyPath(path, policy, match) {
   if (!isSafeChangedPath(path)) return "unsafe";
   const segments = path.split("/").map(foldName);
-  const at = (dir) => segments.indexOf(dir);
   // Any segment, not the last alone: a checkout that makes `.env` a folder still reads what is in it.
   if (segments.some((s) => s === ".git" || s === ".env" || s.startsWith(".env."))) return "refused";
   if (segments.some((s) => MODE_PRIVILEGED_FILES.has(s) || MODE_PRIVILEGED_DIRS.has(s)))
     return "refused";
-  const claude = at(".claude");
-  if (claude !== -1) {
-    const below = segments[claude + 1];
-    if (below === "settings.json" || below === "settings.local.json" || below === "hooks") {
-      return "refused";
-    }
-  }
-  const agents = at(".agents");
-  if (agents !== -1) {
-    const below = segments[agents + 1];
-    if (
-      below === "hooks.json" ||
-      below === "command-policy.mjs" ||
-      /^permissions.*\.json$/.test(below ?? "")
-    ) {
-      return "refused";
-    }
+  // Every occurrence, not the first: a nested `.claude/settings.json` is read by a checkout there too.
+  const refusedBelow = (dir, isRefused) =>
+    segments.some((s, i) => s === dir && isRefused(segments[i + 1] ?? ""));
+  if (
+    refusedBelow(
+      ".claude",
+      (b) => b === "settings.json" || b === "settings.local.json" || b === "hooks",
+    ) ||
+    refusedBelow(
+      ".agents",
+      (b) => b === "hooks.json" || b === "command-policy.mjs" || /^permissions.*\.json$/.test(b),
+    )
+  ) {
+    return "refused";
   }
   if (
     (segments[0] === ".github" && MODE_GITHUB_SENSITIVE.has(segments[1])) ||

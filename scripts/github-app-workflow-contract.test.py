@@ -147,7 +147,9 @@ def test_the_token_is_minted_only_in_the_trusted_publish_jobs(name: str) -> None
         if name == IMPLEMENT and job_name == "publish":
             # The one conditional key: workflows write is requested only when the trusted base
             # policy sets can_push_workflows, and is empty (so absent from the token) otherwise.
-            expected["permission-workflows"] = "${{ steps.policy.outputs.workflows == 'true' && 'write' || '' }}"
+            expected["permission-workflows"] = (
+                "${{ !inputs.factory && steps.policy.outputs.workflows == 'true' && 'write' || '' }}"
+            )
         assert mint["with"] == expected
         # A mint that fails stops the job: no fallback to the job token.
         assert "continue-on-error" not in mint

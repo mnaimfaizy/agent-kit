@@ -211,8 +211,8 @@ def test_the_token_is_minted_right_before_the_push_for_this_repository_alone() -
         "private-key": "${{ secrets.app_private_key }}",
         "permission-contents": "write",
         "permission-pull-requests": "write",
-        # Empty unless the trusted base policy sets can_push_workflows.
-        "permission-workflows": "${{ steps.policy.outputs.workflows == 'true' && 'write' || '' }}",
+        # Empty unless the trusted base policy sets can_push_workflows, and always empty for a Factory build.
+        "permission-workflows": "${{ !inputs.factory && steps.policy.outputs.workflows == 'true' && 'write' || '' }}",
     }
     assert "continue-on-error" not in mint
     for gated in (step("publish", MINT)["if"], step("publish", PUSH)["if"]):

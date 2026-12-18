@@ -467,8 +467,12 @@ POLICY_FILE = ".github/agent-kit/implementation.json"
 def test_the_policy_is_read_from_the_default_branch_tip_never_the_branch_the_run_builds_on() -> None:
     prepare = jobs()["prepare"]
     # `base_sha` is the pull request's head when a run reuses its branch: a policy read there is the branch's.
-    assert prepare["outputs"]["policy_sha"] == "${{ steps.base.outputs.sha }}"
-    assert "steps.base.outputs.sha" in step(prepare, POLICY_STEP)["env"]["POLICY_SHA"]
+    # Nor the input `base_branch`, which a Caller may point at a release branch: the plan comment and
+    # `/agent approve` read the repository's default branch, so this run must too.
+    assert prepare["outputs"]["policy_sha"] == "${{ steps.default.outputs.sha }}"
+    assert step(prepare, POLICY_STEP)["env"]["POLICY_SHA"] == "${{ steps.default.outputs.sha }}"
+    default = step(prepare, "Read the default branch")
+    assert "BASE" not in default["env"] and ".default_branch" in default["run"]
     assert step(prepare, "Check the plan's approval")["env"]["IMPLEMENTATION_POLICY_FILE"] == (
         "${{ steps.policy.outputs.file }}"
     )
@@ -485,7 +489,10 @@ def test_the_policy_is_read_from_the_default_branch_tip_never_the_branch_the_run
 
 def test_only_a_policy_that_allows_workflow_changes_asks_the_app_for_the_workflows_permission() -> None:
     mint = step(jobs()["publish"], "Mint the GitHub App token")
-    assert mint["with"]["permission-workflows"] == ("${{ steps.policy.outputs.workflows == 'true' && 'write' || '' }}")
+    # Never for a Factory build: it carries no grant, so it publishes no sensitive path.
+    assert mint["with"]["permission-workflows"] == (
+        "${{ !inputs.factory && steps.policy.outputs.workflows == 'true' && 'write' || '' }}"
+    )
     assert "workflows" not in step(jobs()["draft-pr"], "Mint the GitHub App token")["with"]
 
 

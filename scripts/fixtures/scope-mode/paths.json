@@ -65,7 +65,11 @@
     ".claude/hooks/pre.sh",
     ".agents/hooks.json",
     ".agents/command-policy.mjs",
-    ".agents/permissions.example.json"
+    ".agents/permissions.example.json",
+    ".claude/skills/x/.claude/settings.json",
+    "a/.claude/b/.claude/hooks/h.sh",
+    ".agents/skills/s/.agents/hooks.json",
+    ".agents/skills/s/.agents/command-policy.mjs"
   ],
   "unsafe": ["/etc/passwd", "../x", "a/../b", "a\\b", "a//b", "", "a/./b", "a\u0000b"]
 }
