@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { IDENTITY } from "../cli/src/stage/implement.mjs";
 
 const SCRIPT = fileURLToPath(
   new URL("../.github/agent-runtime/implement-publish.mjs", import.meta.url),
@@ -24,10 +25,10 @@ const folder = () => {
 };
 const ENV = {
   ...process.env,
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.invalid",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.invalid",
+  GIT_AUTHOR_NAME: IDENTITY.name,
+  GIT_AUTHOR_EMAIL: IDENTITY.email,
+  GIT_COMMITTER_NAME: IDENTITY.name,
+  GIT_COMMITTER_EMAIL: IDENTITY.email,
 };
 const git = (cwd, ...args) =>
   execFileSync("git", ["-C", cwd, "-c", "core.autocrlf=false", ...args], {

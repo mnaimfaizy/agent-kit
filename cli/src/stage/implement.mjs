@@ -181,6 +181,7 @@ export function briefPreamble(shape, inputs = [], { setup = false } = {}) {
     "```",
     "",
     "- Do not write `Closes #...` lines: the kit adds the one that links the issue. Nor write a closing keyword (close, fix or resolve) before an issue reference in a commit message: a round with one is refused and nothing is pushed.",
+    "- Commit with the git identity the repository is set to, and change neither author nor committer. Add no `Co-authored-by:` or `Signed-off-by:` line to a commit message: a round with a commit that differs or has one is refused and nothing is pushed.",
     `- At most ${MAX_RESULT_BYTES / 1024} KiB. A missing or invalid file, or no commit, fails the run and nothing is pushed.`,
     "",
     "-----",

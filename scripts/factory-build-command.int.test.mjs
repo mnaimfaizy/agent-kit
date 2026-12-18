@@ -14,6 +14,7 @@ import {
   runBuildCheck,
   runBuildPlan,
 } from "../cli/src/factory/build/command.mjs";
+import { IDENTITY } from "../cli/src/stage/implement.mjs";
 import { buildFailureFor, widerPathsRequestFor } from "../cli/src/factory/build/notes.mjs";
 import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 
@@ -61,8 +62,8 @@ function repoWith(files) {
     return r.stdout.trim();
   };
   run("init", "-q", "-b", "main");
-  run("config", "user.email", "t@example.test");
-  run("config", "user.name", "t");
+  run("config", "user.email", IDENTITY.email);
+  run("config", "user.name", IDENTITY.name);
   run("config", "commit.gpgsign", "false");
   writeFileSync(join(dir, "base.txt"), "base\n");
   run("add", ".");
@@ -236,8 +237,8 @@ function repoBuilt(build) {
     return r.stdout.trim();
   };
   run("init", "-q", "-b", "main");
-  run("config", "user.email", "t@example.test");
-  run("config", "user.name", "t");
+  run("config", "user.email", IDENTITY.email);
+  run("config", "user.name", IDENTITY.name);
   run("config", "commit.gpgsign", "false");
   run("config", "core.symlinks", "false");
   // As on Linux, where a builder can record a name Windows reserves.
@@ -626,3 +627,68 @@ test("a request for a fourth path stops before any push, whatever the bundle hol
   assert.match(r.note, /docs\/d\.md/);
   assert.match(r.note, /nothing was pushed/);
 });
+
+/** A commit with `-c` and `--author` settings, as an agent that set its own identity makes one. */
+const commitAs =
+  ({ config = [], author, message = "build" }) =>
+  (run, dir) => {
+    write(dir, "docs/a.md");
+    run("add", "-A");
+    run(
+      ...config.flatMap((c) => ["-c", c]),
+      "commit",
+      "-q",
+      ...(author ? ["--author", author] : []),
+      "-m",
+      message,
+    );
+  };
+
+const readKind = (repo, kind) =>
+  bundleChangedPaths({ git: sh(repo.work), bundle: repo.bundle, baseSha: repo.base, kind });
+
+for (const kind of ["build", "fix"]) {
+  test(`a ${kind} bundle whose author is not the Stage's identity is refused`, () => {
+    const repo = repoBuilt(commitAs({ author: "Someone Else <else@example.test>" }));
+    assert.throws(
+      () => readKind(repo, kind),
+      (e) => e.message === "a commit in the bundle is not the Stage's own author and committer",
+    );
+  });
+
+  test(`a ${kind} bundle whose committer is not the Stage's identity is refused`, () => {
+    for (const config of [["user.name=Someone Else"], ["user.email=else@example.test"]]) {
+      const repo = repoBuilt(commitAs({ config, author: `${IDENTITY.name} <${IDENTITY.email}>` }));
+      assert.throws(() => readKind(repo, kind), /not the Stage's own author and committer/);
+    }
+  });
+
+  test(`a ${kind} bundle with an attribution trailer is refused, in any case`, () => {
+    for (const trailer of [
+      "Co-Authored-By: Claude <noreply@anthropic.com>",
+      "co-authored-by: x <x@example.test>",
+      "SIGNED-OFF-BY: x <x@example.test>",
+      "Signed-off-by: x <x@example.test>",
+    ]) {
+      const repo = repoBuilt(commitAs({ message: `build\n\nbody\n\n${trailer}` }));
+      assert.throws(
+        () => readKind(repo, kind),
+        (e) => e.message === "a commit message in the bundle carries an attribution trailer",
+        trailer,
+      );
+    }
+  });
+
+  test(`a ${kind} bundle with the Stage's identity and no such trailer is accepted`, () => {
+    const repo = repoBuilt(commitAs({ message: "build\n\nReviewed-by: someone\nSee co-authors." }));
+    assert.equal(readKind(repo, kind).commits, 1);
+  });
+
+  test(`a ${kind} bundle's refusals quote no agent-written text`, () => {
+    const repo = repoBuilt(commitAs({ author: "Zed Marker <zed-marker@example.test>" }));
+    assert.throws(
+      () => readKind(repo, kind),
+      (e) => !/zed/i.test(e.message),
+    );
+  });
+}

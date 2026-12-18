@@ -5,6 +5,7 @@
 // through the driver (cli/src/stage/factory-live.mjs).
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,8 +25,10 @@ import {
 import {
   MAX_OUTBOX_FILE_BYTES,
   MAX_SNAPSHOT_BYTES,
+  prepareScript,
   sandboxBrief,
 } from "../cli/src/stage/build.mjs";
+import { IDENTITY } from "../cli/src/stage/implement.mjs";
 import {
   fakeTimers,
   makeRepo,
@@ -496,6 +499,10 @@ describe("agent-kit stage build", () => {
       execs.some((a) => a.includes("0:0") && /getent passwd 1000/.test(a.at(-1))),
       "uid 1000 got its home",
     );
+    const identity = execs.find((a) => /git config --global user\.name/.test(a.at(-1)));
+    assert.ok(identity, "the Stage set the sandbox's git identity before the agent");
+    assert.equal(identity[identity.indexOf("--user") + 1], "1000:1000");
+    assert.ok(execs.indexOf(identity) < execs.indexOf(agent));
   });
 
   it("refuses a root harness user, tears the sandbox down and never starts the agent", async () => {
@@ -640,5 +647,19 @@ ${res.err}`,
       docker.some((a) => a.includes("rm") && a.includes("--volumes")),
       "the sandbox is removed",
     );
+  });
+});
+
+describe("the build Stage's git identity", () => {
+  it("is the implement Stage's, so what the Chief of Staff commits passes the bundle check", () => {
+    const home = scratch();
+    const run = (...args) =>
+      spawnSync("git", args, { env: { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: "1" } });
+    const made = spawnSync("sh", ["-c", prepareScript()], {
+      env: { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: "1" },
+    });
+    assert.equal(made.status, 0, String(made.stderr));
+    assert.equal(run("config", "--global", "user.name").stdout.toString().trim(), IDENTITY.name);
+    assert.equal(run("config", "--global", "user.email").stdout.toString().trim(), IDENTITY.email);
   });
 });

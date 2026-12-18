@@ -57,6 +57,8 @@ const SETTINGS = {
     allow: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "TodoWrite"],
     deny: ["WebFetch", "WebSearch"],
   },
+  // Commit and pull request attribution off: no `Co-Authored-By:` trailer in an agent commit.
+  attribution: { commit: "", pr: "" },
 };
 
 /** What every plan holds, whatever the credential kind. */
