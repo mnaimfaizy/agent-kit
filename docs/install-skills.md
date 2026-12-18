@@ -106,7 +106,7 @@ Run it from the root of the repository the pull request belongs to. It reads `ad
 npx skills add mnaimfaizy/agent-kit#<tag> --skill fix-ci -g
 ```
 
-Run it from the root of a repository with a GitHub remote, on a branch, pull request or run URL whose check failed. It needs no config and changes, posts and retries nothing: it reads check metadata with `gh` and explains the cause, how sure it is, what it could not see and what to do next.
+Run it from the root of a repository with a GitHub remote, on a branch, pull request or run URL whose check failed. It needs no config. By default it changes, posts and retries nothing: it reads check metadata with `gh` and explains the cause, how sure it is, what it could not see and what to do next. Its suggest and correct modes are opt-in: only when you ask, it proposes a verified local patch, or applies one to your working tree. It never commits, posts or pushes.
 
 `resolve-merge-conflicts`:
 
