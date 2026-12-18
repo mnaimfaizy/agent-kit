@@ -7,6 +7,7 @@
 
 import { checkPullRequestBody } from "./body.mjs";
 import { PR_CONFIG_PATH, parsePullRequestConfig } from "./config.mjs";
+import { managedContents, readState, reconcileBody } from "./refresh.mjs";
 
 const PR_FULL_SHA = /^[0-9a-f]{40}$/;
 /** `owner/name` of a github.com remote; any other remote (a path, a mirror) names nothing here. */
@@ -84,6 +85,8 @@ function pushBranch(git, branch, forceWithLease) {
  * @param {string | null} input.config the config file's text, null when absent
  * @param {string} [input.head] a pushed branch's name
  * @param {string} [input.headRef] where git reads that branch's commit (default `origin/<head>`)
+ * @param {boolean} [input.replaceBody] on an update, send `body` whole. Without it, a body the kit
+ *   wrote (it has a state line) keeps the text a person added, and only its managed blocks change.
  * @param {boolean} [input.requireDraft] refuse to update a pull request that is ready for review
  * @param {boolean} [input.refresh] with `head`, fetch the base and that branch first. A
  *   workflow leaves it off: its checkout is fresh and holds no credential.
@@ -104,6 +107,7 @@ export function openPullRequest({
   reviewers = [],
   draft = false,
   requireDraft = false,
+  replaceBody = false,
   forceWithLease = false,
   refresh = false,
 }) {
@@ -180,8 +184,21 @@ export function openPullRequest({
       `pull request ${existing.number} is ready for review, but this work is not complete: convert it to a draft, then run again`,
     );
   }
+  let sent = body;
+  if (existing && !replaceBody && readState(existing.body) && readState(body)) {
+    sent = reconcileBody(existing.body, managedContents(body)).body;
+    const kept = checkPullRequestBody(sent);
+    if (kept.length) {
+      throw new PullRequestRefusal(
+        `the pull request's own text does not fit the body's shape (${kept.join("; ")}): fix it, or run again with --replace-body to send the new text whole`,
+      );
+    }
+  }
   const pull = existing
-    ? call(`repos/${repo}/pulls/${existing.number}`, { method: "PATCH", input: { title, body } })
+    ? call(`repos/${repo}/pulls/${existing.number}`, {
+        method: "PATCH",
+        input: { title, body: sent },
+      })
     : call(`repos/${repo}/pulls`, { input: { title, body, head: branch, base, draft } });
   if (labels.length) call(`repos/${repo}/issues/${pull.number}/labels`, { input: { labels } });
   if (reviewers.length) {

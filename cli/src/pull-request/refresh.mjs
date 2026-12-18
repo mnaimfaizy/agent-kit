@@ -171,6 +171,14 @@ const SECTION = /^ {0,3}##[ \t]+(.*?)[ \t]*$/;
 const KEEP_NOTE = (id) =>
   `<details><summary>Your edit to the ${id.replace(/-/g, " ")} block, kept by agent-kit</summary>`;
 
+/** The content of each managed block a body carries, by id (the first of each id). */
+export function managedContents(body) {
+  const out = {};
+  for (const part of split(body))
+    if (part.type === "block") out[part.id] = part.lines.join("\n").trim();
+  return out;
+}
+
 /**
  * Put the fresh managed blocks into `current`, a person's body, and keep every word
  * of theirs. `fresh` maps each id to its new content.

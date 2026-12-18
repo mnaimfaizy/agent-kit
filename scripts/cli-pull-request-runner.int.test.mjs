@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 
 import { main } from "../cli/src/cli.mjs";
 import { runOpenPr } from "../cli/src/pull-request/command.mjs";
+import { readState } from "../cli/src/pull-request/refresh.mjs";
+import { renderStageResult } from "../cli/src/pull-request/structured.mjs";
+import { normaliseStageResult } from "../cli/src/stage/result.mjs";
 
 const BODY = [
   "## Why\n\nw\n",
@@ -392,4 +395,168 @@ test("running again does not turn an unseen commit into a seen one", () => {
     repo.must("fetch", "-q", "origin");
   }
   assert.equal(repo.remoteHead(), theirs);
+});
+
+const kitBody = (head, extra = {}) =>
+  renderStageResult({
+    source: "orchestrate",
+    issue: 1,
+    result: normaliseStageResult({ version: 1, outcome: "complete", title: "t", changes: "c" }),
+    head,
+    riskTier: "low",
+    mergeRisk: "Low risk.\n\n**Reversible:** yes \u2014 a revert undoes it.",
+    ...extra,
+  }).body;
+
+test("updating a pull request the kit wrote keeps a person's words and refreshes its blocks", () => {
+  const repo = repository();
+  const old = kitBody("a".repeat(40)).replace("## Summary\n\n", "## Summary\n\nMy note.\n\n");
+  const gh = fakeGh({
+    existing: [{ number: 9, body: old, html_url: "https://github.com/o/r/pull/9" }],
+  });
+  const r = run(repo, [], { gh, body: kitBody(repo.head) });
+  assert.equal(r.code, 0, r.err);
+  const sent = gh.writes().at(-1).input.body;
+  assert.match(sent, /My note\./);
+  assert.equal(readState(sent).head, repo.head);
+});
+
+test("--replace-body sends the new text whole, and a body without a state line is replaced as before", () => {
+  const repo = repository();
+  const old = kitBody("a".repeat(40)).replace("## Summary\n\n", "## Summary\n\nMy note.\n\n");
+  const gh = fakeGh({
+    existing: [{ number: 9, body: old, html_url: "https://github.com/o/r/pull/9" }],
+  });
+  const fresh = kitBody(repo.head);
+  const r = run(repo, ["--replace-body"], { gh, body: fresh });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(gh.writes().at(-1).input.body, fresh);
+  const plain = fakeGh({
+    existing: [{ number: 9, body: BODY, html_url: "https://github.com/o/r/pull/9" }],
+  });
+  const again = run(repository(), [], { gh: plain });
+  assert.equal(plain.writes().at(-1).input.body, BODY);
+  assert.equal(again.code, 0);
+});
+
+test("a person's edit that breaks the body's shape stops the update and says how to go on", () => {
+  const repo = repository();
+  const old = `${kitBody("a".repeat(40))}\n## My section\n\nx\n`;
+  const gh = fakeGh({
+    existing: [{ number: 9, body: old, html_url: "https://github.com/o/r/pull/9" }],
+  });
+  const r = run(repo, [], { gh, body: kitBody(repo.head) });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /--replace-body/);
+  assert.equal(gh.writes().length, 0);
+});
+
+test("--refresh-pr takes a number, and nothing else is needed", () => {
+  const repo = repository();
+  const gh = fakeGh();
+  const out = [];
+  const err = [];
+  const code = runOpenPr({
+    gh: gh.gh,
+    git: repo.git,
+    env: { GITHUB_REPOSITORY: "o/r" },
+    args: ["--refresh-pr", "twelve"],
+    readFile: () => null,
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+  });
+  assert.equal(code, 2);
+  assert.match(err.join(), /not a pull request number/);
+  assert.equal(gh.calls.length, 0);
+});
+
+test("a Stage result opened with --evidence-file shows the records for the pushed head", () => {
+  const repo = repository({ push: true });
+  const record = JSON.parse(
+    readFileSync(new URL("./fixtures/evidence/records/verified.json", import.meta.url), "utf8"),
+  );
+  writeFileSync(
+    join(repo.work, "..", "result.json"),
+    JSON.stringify({ version: 1, outcome: "complete", title: "t", changes: "c" }),
+  );
+  writeFileSync(
+    join(repo.work, "..", "evidence.json"),
+    JSON.stringify({ records: [record], required: ["cli-output"] }),
+  );
+  const gh = fakeGh();
+  const reader = (path) => {
+    try {
+      return readFileSync(path);
+    } catch {
+      return null;
+    }
+  };
+  const err = [];
+  const code = runOpenPr({
+    gh: gh.gh,
+    git: repo.git,
+    env: { GITHUB_REPOSITORY: "o/r" },
+    args: [
+      "--result-file",
+      join(repo.work, "..", "result.json"),
+      "--evidence-file",
+      join(repo.work, "..", "evidence.json"),
+      "--issue",
+      "1",
+      "--merge-base",
+      repo.base,
+      "--base",
+      "main",
+      "--head",
+      "feat/x",
+    ],
+    readFile: reader,
+    out: () => {},
+    err: (l) => err.push(l),
+  });
+  assert.equal(code, 0, err.join());
+  const sent = gh.writes().at(-1).input.body;
+  const state = readState(sent);
+  assert.equal(state.head, repo.head);
+  assert.deepEqual(state.required, ["cli-output"]);
+  assert.equal(state.records.length, 1);
+  assert.match(sent, /Required and not yet met:\n\n- CLI output: outdated: taken on another head/);
+  // The temporary repository has no risk rules file, which the assessment reads as high.
+  assert.equal(state.risk, "high");
+});
+
+test("a malformed --evidence-file is a usage error and opens nothing", () => {
+  const repo = repository({ push: true });
+  writeFileSync(
+    join(repo.work, "..", "result.json"),
+    JSON.stringify({ version: 1, outcome: "complete", title: "t", changes: "c" }),
+  );
+  writeFileSync(join(repo.work, "..", "evidence.json"), "not json");
+  const gh = fakeGh();
+  const err = [];
+  const code = runOpenPr({
+    gh: gh.gh,
+    git: repo.git,
+    env: { GITHUB_REPOSITORY: "o/r" },
+    args: [
+      "--result-file",
+      join(repo.work, "..", "result.json"),
+      "--evidence-file",
+      join(repo.work, "..", "evidence.json"),
+      "--issue",
+      "1",
+      "--merge-base",
+      repo.base,
+      "--base",
+      "main",
+      "--head",
+      "feat/x",
+    ],
+    readFile: (p) => readFileSync(p),
+    out: () => {},
+    err: (l) => err.push(l),
+  });
+  assert.equal(code, 2);
+  assert.match(err.join(), /not JSON/);
+  assert.equal(gh.writes().length, 0);
 });
