@@ -212,8 +212,7 @@ export function repairSuppression(controls, incident, now) {
 const REASON_FOR = { first: ["maintenance"], reminder: ["maintenance", "snooze", "acknowledged"] };
 
 /**
- * Drop the planned notices the controls quiet. A recovery is never dropped. A dropped notice was never
- * delivered, so it does not count toward the reminder cap and is planned again once its control ends.
+ * Drop the planned notices the controls quiet.
  * @param {{ plan: { notices: object[], skipped: object[] }, ledger: object, controls: object, now: number }} input
  */
 export function filterNotices({ plan, ledger, controls, now }) {
@@ -291,23 +290,29 @@ export function monitoringHealth({
     .slice(0, MAX_LISTED)
     .map(clean);
 
+  const open = Object.values(ledger.incidents).filter((i) => i.status === "open");
+  const openByRef = new Map(open.map((i) => [incidentRef(i), i]));
   const failures = [];
   for (const [key, entry] of Object.entries(history.deliveries)) {
     if (!plain(entry) || entry.status !== "failed") continue;
-    const [ref, ...rest] = key.split("|");
+    const [ref, cycle, ...rest] = key.split("|");
+    // A failure on a recovered incident or an older cycle is never planned again, so it no longer matters.
+    const incident = openByRef.get(ref);
+    if (!incident || cycle !== `c${cycleOf(incident)}`) continue;
+    const exhausted = entry.attempts >= MAX_ATTEMPTS;
     failures.push({
       incident: clean(ref),
-      notice: clean(rest.slice(0, -1).join("|")),
+      notice: clean([cycle, ...rest.slice(0, -1)].join(" ")),
       channel: clean(entry.channel),
       attempts: Number.isInteger(entry.attempts) ? entry.attempts : 0,
-      exhausted: entry.attempts >= MAX_ATTEMPTS,
+      exhausted,
+      retrying: !exhausted && incident.issue !== undefined && now >= incident.notifyAt,
       at: entry.at,
       error: clean(entry.error),
     });
   }
   failures.sort((a, b) => a.at - b.at);
 
-  const open = Object.values(ledger.incidents).filter((i) => i.status === "open");
   const states = open.map((i) => controlState(controls, i, now));
   const status =
     problems.length > 0 ? "fail" : observation.stale || failures.length > 0 ? "warn" : "pass";
@@ -344,7 +349,7 @@ export function healthLines(health) {
   lines.push(`Notification failures: ${health.notificationFailureCount}`);
   for (const f of health.notificationFailures)
     lines.push(
-      `- ${f.channel} ${f.notice} on incident ${f.incident}: ${f.exhausted ? "gave up" : "will retry"} after ${f.attempts} attempt(s): ${f.error}`,
+      `- ${f.channel} ${f.notice} on incident ${f.incident}: ${f.exhausted ? "gave up" : f.retrying ? "will retry" : "waiting"} after ${f.attempts} attempt(s): ${f.error}`,
     );
   const i = health.incidents;
   lines.push(

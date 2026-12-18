@@ -537,3 +537,43 @@ test("health refuses a damaged ledger or history with its own error", () => {
       (e) => e instanceof Error && !(e instanceof TypeError),
     );
 });
+
+test("a delivery that failed before a recovery, or in an older cycle, is no longer reported", async () => {
+  const { ledger } = opened();
+  const bad = {
+    github: {
+      comment: async () => {
+        throw new Error("down");
+      },
+    },
+  };
+  const history = (
+    await deliverNotices(plan(ledger, emptyHistory(), T0).notices, bad, emptyHistory(), T0)
+  ).history;
+  const base = { history, controls: emptyControls(), lastObservation: { at: T0 + 30 * 24 * HOUR } };
+  const now = T0 + 30 * 24 * HOUR;
+  const healed = observe(ledger, ev({ conclusion: "success", at: T0 + HOUR })).ledger;
+  const after = monitoringHealth({ ...base, ledger: healed, now });
+  assert.equal(after.notificationFailureCount, 0);
+  assert.equal(after.status, "pass");
+  const reopened = observe(healed, ev({ at: now - HOUR })).ledger;
+  assert.equal(monitoringHealth({ ...base, ledger: reopened, now }).notificationFailureCount, 0);
+  const live = monitoringHealth({ ...base, ledger, now: T0 + MIN, lastObservation: { at: T0 } });
+  assert.equal(live.notificationFailureCount, 1);
+  assert.equal(live.notificationFailures[0].retrying, true);
+  const later = monitoringHealth({
+    ...base,
+    ledger,
+    now: T0 + 6 * MIN,
+    lastObservation: { at: T0 },
+  });
+  assert.equal(later.notificationFailures[0].retrying, true);
+  const noIssue = structuredClone(ledger);
+  delete Object.values(noIssue.incidents)[0].issue;
+  const waiting = monitoringHealth({ ...base, ledger: noIssue, now: T0 + 6 * MIN });
+  assert.equal(waiting.notificationFailures[0].retrying, false);
+  assert.match(
+    workflowSummary({ check: { conclusion: "failure" }, health: later }).markdown,
+    /c0 first on incident/,
+  );
+});

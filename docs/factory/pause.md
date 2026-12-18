@@ -81,17 +81,13 @@ The sweep pauses a task in the running state of such a Stage whose live Claim ha
 
 This is separate from pausing a task: it quiets the notices for a [CI incident](../../GLOSSARY.md), never the incident itself. `cli/src/ci-recovery/remind.mjs` is a library that nothing calls yet, so no installation changes until a later ticket wires it in.
 
-| Control            | Quiets                                           | Ends                                                       |
-| ------------------ | ------------------------------------------------ | ---------------------------------------------------------- |
-| Acknowledgement    | reminders                                        | when withdrawn, or when the incident recovers or reopens   |
-| Snooze             | reminders and automated repair, for one incident | at its end time; it has a limit and cannot be open-ended   |
-| Maintenance window | first notices, reminders and automated repair    | at its end time, or when cancelled; it must select a scope |
+An acknowledgement quiets reminders until it is withdrawn, or until the incident recovers or reopens. A snooze quiets reminders and pauses automated repair for one incident until its end time; it has a limit and cannot be open-ended. A maintenance window selects a branch, workflow or check, and quiets first notices and reminders and pauses automated repair until its end time or until it is cancelled.
 
 - A quieted notice is not delivered, so it does not use up the reminder cap, and it is planned again when its control ends.
 - A recovery is always announced, during a snooze, an acknowledgement or a maintenance window alike.
 - Failures during a maintenance window stay in the incident ledger; `failuresDuring` lists them.
 - None of them resolves an incident or grants permission to repair. Only a pass of the check on the branch's current tip ends an incident.
-- Monitoring health (the last observation, permission problems and failed deliveries) goes in the workflow summary and the `ci-recovery-health` doctor check. A failed delivery is a report, never an incident or a repair, and the check's own conclusion is passed through unchanged.
+- Monitoring health (the last observation, permission problems and failed deliveries of incidents that are still open) goes in the workflow summary and the `ci-recovery-health` doctor check. A failed delivery is a report, never an incident or a repair, and the check's own conclusion is passed through unchanged.
 - Whoever writes a control record must first check that the person may act; the library records the login and trusts the caller.
 
 ## The Kill switch drain
