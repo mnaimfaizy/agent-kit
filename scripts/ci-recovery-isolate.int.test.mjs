@@ -6,12 +6,8 @@ import { join } from "node:path";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
 import { dayOf, usage } from "../cli/src/ci-recovery/budget.mjs";
 import { fileStore, memoryStore } from "../cli/src/ci-recovery/budget-store.mjs";
-import {
-  planIsolation,
-  reconcileAbandoned,
-  runCommand,
-  runIsolated,
-} from "../cli/src/ci-recovery/isolate.mjs";
+import { planIsolation, reconcileAbandoned, runIsolated } from "../cli/src/ci-recovery/isolate.mjs";
+import { runCommand } from "./ci-recovery-isolate-exec.mjs";
 import { git, initFixtureRepo, withSandbox } from "./ci-recovery-replay.mjs";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
@@ -30,6 +26,7 @@ const run = (sandbox, store, plan, commands, extra = {}) =>
     cap: CAP,
     commands,
     startModel: startStubModel,
+    execute: runCommand,
     ...extra,
   });
 

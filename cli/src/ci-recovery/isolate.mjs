@@ -2,16 +2,12 @@
 // commands see a minimal environment and a sandbox directory, never the workflow's secrets.
 // See ADR 0066.
 
-import { spawn } from "node:child_process";
-
 import { LIVE_HARNESSES } from "../harness-live/harnesses.mjs";
 import { OPERATIONS, RECOVERY_LIMITS } from "./budget.mjs";
 import { reserveShared, settleShared } from "./budget-store.mjs";
 import { resolveModels } from "./policy.mjs";
 
 export const SUPPORTED_HARNESSES = Object.freeze(Object.keys(LIVE_HARNESSES));
-
-const MAX_OUTPUT = 16_000;
 
 // Only a harness's model proxy variable joins PATH: a named list keeps a new secret from
 // reaching the agent just because a workflow exported it.
@@ -121,49 +117,6 @@ export function gateCommand(command, { bisection = false } = {}) {
   return reason === null ? { allowed: true } : { allowed: false, reason };
 }
 
-/**
- * Run one command to its end or the deadline, killing its whole process group so nothing it
- * started outlives it.
- * @returns {Promise<{ status: "ok" | "timeout", code: number | null, output: string }>}
- */
-export function runCommand(command, { cwd, timeoutMs, env = commandEnv() }) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("sh", ["-c", command], {
-      cwd,
-      env,
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let output = "";
-    let timedOut = false;
-    const take = (chunk) => {
-      if (output.length < MAX_OUTPUT) output += chunk.toString("utf8");
-    };
-    child.stdout.on("data", take);
-    child.stderr.on("data", take);
-    const killGroup = (signal) => {
-      try {
-        process.kill(-child.pid, signal);
-      } catch {
-        // The group is already gone.
-      }
-    };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killGroup("SIGKILL");
-    }, timeoutMs);
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      killGroup("SIGKILL");
-      resolve({ status: timedOut ? "timeout" : "ok", code, output: output.slice(0, MAX_OUTPUT) });
-    });
-  });
-}
-
 const OUTCOME_OF = {
   done: "done",
   "turn-cap": "cancelled",
@@ -189,15 +142,15 @@ const modelRequest = (messages, tools) => ({
 /**
  * Reserve, run the agent under the plan's limits, and settle the reservation whatever the
  * run does: a run that fails after it started is charged in full unless usage was measured.
- * `commands` script the Stub model; `callModel` replaces how a turn reaches it.
+ * `commands` script the Stub model; `callModel` replaces how a turn reaches it. `execute(command, { cwd, timeoutMs })` runs one command and must kill everything it started at the deadline, answering `{ status: "ok" | "timeout", output }`: the caller owns process spawning, as the CLI spawns only through its injected runner.
  * @param {{
  *   plan: object, sandboxDir: string, store: object, id: string, nowMs: number, cap: number,
  *   factory?: object, commands: string[], timeoutMs?: number, maxTurns?: number,
- *   startModel: Function, callModel?: Function,
+ *   startModel: Function, execute: Function, callModel?: Function,
  * }} run
  */
 export async function runIsolated(run) {
-  const { plan, sandboxDir, store, id, nowMs, cap, factory, commands, startModel } = run;
+  const { plan, sandboxDir, store, id, nowMs, cap, factory, commands, startModel, execute } = run;
   if (plan.status !== "planned") return { status: "refused", reason: plan.reason, ran: false };
   const reserved = await reserveShared(store, {
     id,
@@ -273,7 +226,7 @@ export async function runIsolated(run) {
           });
           continue;
         }
-        const ran = await runCommand(use.input.command, {
+        const ran = await execute(use.input.command, {
           cwd: sandboxDir,
           timeoutMs: Math.max(1, deadline - Date.now()),
         });

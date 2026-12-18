@@ -35,7 +35,6 @@ test("the module does not touch the policy, the contracts or a publisher", () =>
     "./budget-store.mjs",
     "./budget.mjs",
     "./policy.mjs",
-    "node:child_process",
   ]);
 });
 
