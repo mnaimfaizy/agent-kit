@@ -14,6 +14,7 @@ import {
   createGithubTracker,
   parseReadResponse,
 } from "../cli/src/factory/tracker/github.mjs";
+import { openRecurrenceIssue } from "../cli/src/factory/tracker/recurrence.mjs";
 
 const ok = (stdout = "") => ({
   status: 0,
@@ -883,4 +884,52 @@ test("moving a state label adds the new one and removes the old; with no old one
   calls.length = 0;
   tracker.setState(7, null, "planning");
   assert.deepEqual(calls, ["api repos/o/r/issues/7/labels -X POST -f labels[]=factory:planning"]);
+});
+
+test("openRecurrenceIssue finds an open issue by its marker and otherwise opens exactly one", () => {
+  const MARKER = "<!-- ci-recovery:recurrence sig=v1-abc -->";
+  const run = (open) => {
+    const calls = [];
+    const gh = (args, input) => {
+      calls.push({ args: args.join(" "), input });
+      return args.includes("--slurp") ? ok([open]) : ok({ number: 90 });
+    };
+    return {
+      calls,
+      result: openRecurrenceIssue(
+        { gh, repo: "o/r" },
+        { marker: MARKER, title: "T", body: `${MARKER}\nB`, labels: ["ci"] },
+      ),
+    };
+  };
+  const found = run([
+    { number: 5, body: "unrelated" },
+    { number: 6, body: `x ${MARKER}`, pull_request: {} },
+    { number: 7, body: `x ${MARKER}` },
+  ]);
+  assert.deepEqual(found.result, { number: 7, created: false });
+  assert.equal(found.calls.length, 1);
+  const fresh = run([{ number: 5, body: "unrelated" }]);
+  assert.deepEqual(fresh.result, { number: 90, created: true });
+  assert.deepEqual(JSON.parse(fresh.calls[1].input), {
+    title: "T",
+    body: `${MARKER}\nB`,
+    labels: ["ci"],
+  });
+  assert.throws(
+    () => openRecurrenceIssue({ gh: () => ok(), repo: "o/r/x" }, { marker: MARKER }),
+    /owner\/name/,
+  );
+  assert.throws(
+    () =>
+      openRecurrenceIssue(
+        { gh: () => ({ status: 1, stdout: "", stderr: "HTTP 500" }), repo: "o/r" },
+        { marker: MARKER },
+      ),
+    /failed: HTTP 500/,
+  );
+});
+
+test("the recurrence issue is not an operation the sweep's bundle knows", () => {
+  assert.ok(!OPERATION_NAMES.includes("open-recurrence-issue"));
 });

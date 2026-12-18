@@ -1,0 +1,14 @@
+{
+  "outage": {
+    "check": "Tests (node 22)",
+    "log": "npm ci\nnpm error code ECONNRESET\nnpm error network request to https://registry.npmjs.org/left-pad failed, reason: read ECONNRESET\nnpm error network This is a problem related to network connectivity.\n"
+  },
+  "outageTwin": {
+    "check": "Tests (node 22)",
+    "log": "npm ci\nnpm error code ECONNRESET\nnpm error network request to https://registry.npmjs.org/right-pad failed, reason: read ECONNRESET\n"
+  },
+  "independent": {
+    "check": "Tests (node 20)",
+    "log": "node --test\nnot ok 14 - parses the tests config\n  AssertionError: expected 3 but got 4\n    at /work/repo/scripts/parse.test.mjs:41:9\n"
+  }
+}
