@@ -84,5 +84,13 @@ export function createGitHub(runner, { cwd, hostname = null } = {}) {
     };
   }
 
-  return { getJson, getLines, repoInfo };
+  /** The commit a branch points at now: the only result that may resolve a CI incident. */
+  function branchTip(repo, branch) {
+    const { object } = getJson(`repos/${checkRepoName(repo)}/git/ref/heads/${branch}`);
+    if (!/^[0-9a-f]{40}$/.test(object?.sha ?? ""))
+      throw new GhError(`no commit for branch ${JSON.stringify(branch)}`);
+    return object.sha;
+  }
+
+  return { getJson, getLines, repoInfo, branchTip };
 }
