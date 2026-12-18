@@ -541,3 +541,31 @@ test("route takes lifecycle events into the watch without a write", async () => 
   assert.equal(approved.state.prs[7].watch.ended.reason, "approved");
   assert.deepEqual(approved.writes, []);
 });
+
+test("inherited object names are never commands, labels or events", async () => {
+  for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+    assert.equal(parseRequest({ type: "comment", body: `/agent ${name}` }).command, "ignore");
+    assert.equal(parseRequest({ type: "label", action: "labeled", label: name }).command, "ignore");
+    const out = await route(
+      { ...base, state: emptyState(), event: { type: name, pr: 7, id: name } },
+      gh0(),
+    );
+    assert.equal(out.outcome, "ignored");
+  }
+});
+
+test("applyWrites reports what it made when a write fails", async () => {
+  const gh = gh0();
+  gh.updateComment = async () => {
+    throw new Error("403");
+  };
+  const writes = [
+    { action: "create", target: 7, body: "a" },
+    { action: "update", target: 9, body: "b" },
+  ];
+  const result = await applyWrites(writes, gh);
+  assert.deepEqual(result.done, [writes[0]]);
+  assert.equal(result.failed, writes[1]);
+  assert.equal(result.error, "403");
+  assert.equal(gh.log.length, 1);
+});

@@ -34,9 +34,11 @@ test("the guidance page, the docs map and the changelog name the router", () => 
   assert.equal(unreleased.split("\n").filter((l) => l.includes("ci-recovery/route.mjs")).length, 1);
 });
 
-test("the guidance page states only what the module exports", async () => {
-  const { WATCH_LIMITS, LABELS } = await import("../cli/src/ci-recovery/route.mjs");
-  const page = read("docs/review-response.md");
-  for (const label of Object.keys(LABELS)) assert.ok(page.includes(label));
-  assert.doesNotMatch(page, new RegExp(`\\b${WATCH_LIMITS.idleMs / 60000} minutes\\b`));
+test("the guidance page lists exactly the labels and commands the module defines", async () => {
+  const { LABELS, COMMENT_COMMANDS } = await import("../cli/src/ci-recovery/route.mjs");
+  const section = read("docs/review-response.md").split("## CI recovery requests")[1];
+  const labels = new Set(section.match(/agent:[a-z]+-ci/g));
+  assert.deepEqual([...labels].sort(), Object.keys(LABELS).sort());
+  const commands = new Set([...section.matchAll(/`\/agent ([a-z]+-ci)/g)].map((m) => m[1]));
+  assert.deepEqual([...commands].sort(), Object.keys(COMMENT_COMMANDS).sort());
 });

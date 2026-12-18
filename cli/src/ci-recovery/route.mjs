@@ -23,8 +23,10 @@ export const LABELS = Object.freeze({
   "agent:fix-ci": "fix",
   "agent:watch-ci": "watch",
 });
+// Inherited names such as `constructor` must never resolve to a command.
+const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
 const WATCH_LABEL = "agent:watch-ci";
-const COMMENT_COMMANDS = {
+export const COMMENT_COMMANDS = Object.freeze({
   "diagnose-ci": "diagnose",
   "fix-ci": "fix",
   "watch-ci": "watch",
@@ -33,7 +35,7 @@ const COMMENT_COMMANDS = {
   "status-ci": "status",
   "approve-ci": "approve",
   "reject-ci": "reject",
-};
+});
 const POLICY_ACTION = {
   diagnose: "investigate",
   suggest: "suggest",
@@ -63,7 +65,7 @@ export function parseRequest(event) {
         ? { command: "end-watch", reason: "label-removed" }
         : { command: "ignore" };
     }
-    const command = LABELS[event.label];
+    const command = own(LABELS, event.label);
     if (!command) return { command: "ignore" };
     return command === "watch"
       ? { command, mode: "suggest", durationMs: WATCH_LIMITS.defaultMs }
@@ -72,7 +74,7 @@ export function parseRequest(event) {
   if (event.type !== "comment") return { command: "ignore" };
   const line = /^\/agent[ \t]+(\S+)([^\n]*)$/m.exec(String(event.body ?? ""));
   if (!line) return { command: "ignore" };
-  const command = COMMENT_COMMANDS[line[1]];
+  const command = own(COMMENT_COMMANDS, line[1]);
   if (!command) return { command: "ignore" };
   const args = line[2].trim().split(/\s+/).filter(Boolean);
   const invalid = (reason) => ({ command: "invalid", reason });
@@ -200,7 +202,7 @@ export function recordEvent(state, { id, type, pr }, now) {
   if (type === "push" && (live === "active" || live === "paused")) {
     const after = prOf(next, pr);
     next = withPr(next, pr, { ...after, watch: { ...after.watch, lastActivityMs: now } });
-  } else if (ENDING_EVENTS[type]) next = endWatch(next, pr, ENDING_EVENTS[type], now);
+  } else if (own(ENDING_EVENTS, type)) next = endWatch(next, pr, own(ENDING_EVENTS, type), now);
   return { state: next, duplicate: false };
 }
 
@@ -352,15 +354,19 @@ async function planSummaries({ pr, issue, body }, gh) {
   return writes;
 }
 
-/** Carry out a plan through the injected `gh`, stopping at the first write that fails. */
+/** Carry out a plan in order, stopping at the first write that fails; `done` says what was made. */
 export async function applyWrites(writes, gh) {
   const done = [];
   for (const write of writes) {
-    if (write.action === "create") await gh.createComment(write.target, write.body);
-    else await gh.updateComment(write.target, write.body);
+    try {
+      if (write.action === "create") await gh.createComment(write.target, write.body);
+      else await gh.updateComment(write.target, write.body);
+    } catch (error) {
+      return { done, failed: write, error: error.message };
+    }
     done.push(write);
   }
-  return done;
+  return { done, failed: null, error: null };
 }
 
 /**
@@ -379,7 +385,7 @@ export async function route({ event, state, policy, records, now, options = {} }
     ...extra,
   });
   if (request.command === "ignore") {
-    if (event.type !== "push" && !ENDING_EVENTS[event.type])
+    if (event.type !== "push" && !own(ENDING_EVENTS, event.type))
       return { outcome: "ignored", reasons: [], state, writes: [] };
     const seen = recordEvent(state, { id: event.id, type: event.type, pr: event.pr }, now);
     return {
