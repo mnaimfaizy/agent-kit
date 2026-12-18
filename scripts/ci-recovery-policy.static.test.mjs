@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
   parsePolicy,
-  presetPolicy,
+  renderPreset,
   PRESET_NAMES,
   resolvePolicy,
 } from "../cli/src/ci-recovery/policy.mjs";
@@ -47,10 +47,7 @@ test("each preset example is the preset the code defines, so nothing drifts", ()
   for (const name of PRESET_NAMES) {
     const { policy, status } = parsePolicy(read(`../examples/ci-recovery-presets/${name}.yml`));
     assert.equal(status, "valid", name);
-    const expected = presetPolicy(name);
-    assert.deepEqual(policy.pull_requests, expected.pull_requests);
-    assert.deepEqual(policy.default_branch, expected.default_branch);
-    assert.deepEqual(policy.workflows, expected.workflows);
+    assert.deepEqual(policy, parsePolicy(renderPreset(name)).policy, name);
   }
 });
 

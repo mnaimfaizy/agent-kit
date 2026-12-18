@@ -246,7 +246,6 @@ export function presetPolicy(name, { workflows = ["CI"], defaultBranch = "main" 
   };
 }
 
-/** Render a preset as file text. */
 export function renderPreset(name, options) {
   const p = presetPolicy(name, options);
   return [
@@ -293,6 +292,11 @@ function widenings(base, head) {
     const was = base.branches.additional.find((e) => e.pattern === entry.pattern);
     if (!was) out.push(`branch ${entry.pattern} is added`);
     else up(BRANCH_MODES, was.mode, entry.mode, `branch ${entry.pattern} mode`);
+  }
+  for (const entry of base.branches.additional) {
+    if (!head.branches.additional.some((e) => e.pattern === entry.pattern)) {
+      out.push(`branch ${entry.pattern} rule is dropped`);
+    }
   }
   for (const job of head.jobs) {
     const was = base.jobs.find((j) => j.name === job.name);

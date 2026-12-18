@@ -375,3 +375,19 @@ test("dropping a job that opted out of recovery is a relaxation", () => {
   const { relaxations } = resolvePolicy({ base, head: BASE, repo, env: on }).proposal;
   assert.deepEqual(relaxations, ["job Slow rejoins recovery"]);
 });
+
+test("dropping a rule that narrows a branch, or the primary, is a relaxation", () => {
+  const narrow = (pattern) =>
+    BASE.replace(
+      "pull_requests:",
+      `    - pattern: "${pattern}"\n      mode: issue\npull_requests:`,
+    );
+  for (const pattern of ["release/1.x", "main"]) {
+    const base = narrow(pattern);
+    const r = resolvePolicy({ base, head: BASE, repo, env: on });
+    assert.deepEqual(r.proposal.relaxations, [`branch ${pattern} rule is dropped`]);
+    const target = { kind: "branch", name: pattern };
+    const repair = { action: "repair-code", workflow: "CI", target, change: small };
+    assert.equal(authorise(r, repair).allowed, false);
+  }
+});
