@@ -12,7 +12,7 @@ A finding count, a maximum severity and an F-heading count are held to the same 
 
 ## CI recovery evidence
 
-One collector, `collectEvidence` in `cli/src/ci-recovery/evidence.mjs`, serves normal, Orchestrate and Factory recovery ([ADR 0066](adr/0066-ci-recovery-separates-failure-evidence-from-repair-authority.md)). Nothing calls it yet, so no installation reads a log through it.
+One collector, `collectEvidence` in `cli/src/ci-recovery/evidence.mjs`, is the one collector for normal, Orchestrate and Factory recovery to call ([ADR 0066](adr/0066-ci-recovery-separates-failure-evidence-from-repair-authority.md)). Nothing calls it yet, so no installation reads a log through it.
 
 - **Metadata is the default.** The `metadata` mode holds check names, conclusions and links built only from the repository and numeric ids, and never reads a log. `sanitised` adds bounded excerpts for a model. `local-only` adds them only when the caller says the model environment is an approved local one.
 - **Excerpts are untrusted data.** They come only from failed steps of failed jobs, with terminal control sequences stripped, credentials redacted and instructions aimed at the agent withheld. `renderForModel` fences them as untrusted, and a log line cannot close the fence.

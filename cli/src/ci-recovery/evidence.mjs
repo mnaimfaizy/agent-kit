@@ -200,7 +200,7 @@ export function sanitiseStepLog(raw, limits = DEFAULT_LIMITS) {
   lines = lines.map((line) => {
     if (line.length <= limits.lineChars) return line;
     if (!truncated.includes("line-length")) truncated.push("line-length");
-    return `${line.slice(0, limits.lineChars)}…`;
+    return `${Array.from(line).slice(0, limits.lineChars).join("")}…`;
   });
   return { lines, withheld, truncated };
 }

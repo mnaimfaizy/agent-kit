@@ -244,6 +244,18 @@ test("the character limit cuts a line only after it was sanitised", () => {
   assert.deepEqual(sanitiseStepLog("e".repeat(40_000)), { excluded: "oversized-line" });
 });
 
+test("a cut never splits a surrogate pair into malformed text", () => {
+  const result = sanitiseStepLog(`error: ${"😀".repeat(30)}`, resolveLimits({ lineChars: 11 }));
+  assert.equal(result.lines[0], `error: ${"😀".repeat(4)}…`);
+  assert.deepEqual(result.truncated, ["line-length"]);
+});
+
+test("a line near the scan ceiling is sanitised in linear time", () => {
+  const started = performance.now();
+  sanitiseStepLog(`token=${"a=".repeat(7000)}\n${"x ".repeat(7000)}`);
+  assert.ok(performance.now() - started < 1000);
+});
+
 test("the step limit is reported with the number left out", () => {
   const steps = Array.from({ length: 8 }, (_, i) => failing(`error: s${i}`, `step ${i}`));
   const evidence = collectEvidence(observation(), {
