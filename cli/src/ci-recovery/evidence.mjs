@@ -45,12 +45,15 @@ const SECRET_SHAPES = [
 ];
 const URL_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi;
 const ASSIGNED_SECRET = new RegExp(
-  `((?:secret|token|passw(?:or)?d|passwd|api[_-]?key|auth(?:orization)?|credential|private[_-]?key|${NAMED_VARS})[A-Za-z0-9_.-]*\\s*[=:]\\s*)("[^"]*"|'[^']*'|\\S+)`,
+  `((?:secret|token|passw(?:or)?d|passwd|api[_-]?key|auth(?:orization)?|credential|private[_-]?key|${NAMED_VARS})[A-Za-z0-9_.-]*["']?\\s*[=:]\\s*)(?!\\[redacted\\])("[^"]*"|'[^']*'|\\S+)`,
   "gi",
 );
 const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
-const LONG_WORD = /[A-Za-z0-9+_=-]{32,}/g;
+const LONG_WORD = /[A-Za-z0-9+/_=-]{32,}/g;
+const COMMIT_CONTEXT =
+  /(?:\b(?:commit|sha|sha1|sha256|head|rev|revision|merge|tree|parent)\b\W{0,3}|@)$/i;
+const GIT_COMMAND = /^\s*(?:\$\s*)?git\b/;
 const GIT_OR_SHA256 = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 const INSTRUCTION = [
@@ -78,7 +81,9 @@ const ANSI = [
   /\x1b\[[0-?]*[ -/]*[@-~]/g,
   /\x9b[0-?]*[ -/]*[@-~]/g,
   /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g,
+  /\x1b[ -/]+[0-~]/g,
   /\x1b[@-Z\\^_]/g,
+  /\x1b[0-?`-~]/g,
 ];
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
 
@@ -90,11 +95,18 @@ const entropy = (word) => {
   return h;
 };
 
-function isUncertainWord(word) {
-  if (GIT_OR_SHA256.test(word)) return false;
+function isUncertainWord(word, line, index) {
   if (!/[A-Za-z]/.test(word) || !/[0-9]/.test(word)) return false;
-  return /^[0-9a-f]+$/i.test(word) || entropy(word) >= 3.8;
+  if (GIT_OR_SHA256.test(word)) {
+    const before = line.slice(Math.max(0, index - 20), index);
+    return !(COMMIT_CONTEXT.test(before) || GIT_COMMAND.test(line));
+  }
+  if (/^[0-9a-f]+$/i.test(word)) return true;
+  return entropy(word) >= (word.includes("/") ? 4 : 3.8);
 }
+
+const hasUncertainWord = (line) =>
+  [...line.matchAll(LONG_WORD)].some((m) => isUncertainWord(m[0], line, m.index));
 
 export function redact(line) {
   let out = line.replace(URL_USERINFO, `$1${REDACTED}@`);
@@ -102,10 +114,7 @@ export function redact(line) {
   return out.replace(ASSIGNED_SECRET, `$1${REDACTED}`);
 }
 
-const leaks = (line) =>
-  redact(line) !== line ||
-  PEM_BEGIN.test(line) ||
-  (line.match(LONG_WORD) ?? []).some(isUncertainWord);
+const leaks = (line) => redact(line) !== line || PEM_BEGIN.test(line) || hasUncertainWord(line);
 
 export function resolveLimits(overrides = {}) {
   const limits = { ...DEFAULT_LIMITS };
@@ -169,7 +178,7 @@ export function sanitiseStepLog(raw, limits = DEFAULT_LIMITS) {
     }
     const clean = redact(line);
     if (clean !== line) withheld.credential += 1;
-    if ((clean.match(LONG_WORD) ?? []).some(isUncertainWord)) {
+    if (hasUncertainWord(clean)) {
       withheld.uncertain += 1;
       kept.push({ marker: "uncertain" });
       continue;
@@ -198,17 +207,29 @@ export function sanitiseStepLog(raw, limits = DEFAULT_LIMITS) {
   let lines = rendered.slice(start, start + limits.lines);
   if (lines.length < rendered.length) truncated.push("lines");
   lines = lines.map((line) => {
-    if (line.length <= limits.lineChars) return line;
+    const points = Array.from(line);
+    if (points.length <= limits.lineChars) return line;
     if (!truncated.includes("line-length")) truncated.push("line-length");
-    return `${Array.from(line).slice(0, limits.lineChars).join("")}…`;
+    return `${points.slice(0, limits.lineChars).join("")}…`;
   });
   return { lines, withheld, truncated };
 }
 
+const cleaned = (value) => redact(stripTerminal(String(value ?? "")).replace(CONTROL, ""));
+const NAME_WITHHELD = "[name withheld]";
+
 export function inert(value) {
-  const text = String(value ?? "");
-  const clean = redact(stripTerminal(text).replace(CONTROL, ""));
-  return clean.replace(/[^\w .,:/()+#-]/g, "?").slice(0, 80);
+  return cleaned(value)
+    .replace(/[^\w .,:/()+#-]/g, "?")
+    .slice(0, 80);
+}
+
+function nameOf(value, gaps, where) {
+  if (INSTRUCTION.some((pattern) => pattern.test(cleaned(value)))) {
+    gaps.push({ kind: "name-withheld", reason: "instruction", ...where });
+    return NAME_WITHHELD;
+  }
+  return inert(value);
 }
 
 const safeLink = (repository, run, job) =>
@@ -216,13 +237,13 @@ const safeLink = (repository, run, job) =>
     ? `https://github.com/${repository}/actions/runs/${run}/job/${job}`
     : undefined;
 
-function metadataOf(observation) {
+function metadataOf(observation, gaps) {
   const checks = [];
   for (const run of observation.runs ?? []) {
     for (const check of run.checks ?? []) {
       const link = safeLink(observation.repository, run.runId, check.job);
       checks.push({
-        name: inert(check.name),
+        name: nameOf(check.name, gaps, { job: check.job }),
         conclusion: inert(check.conclusion),
         ...(link ? { link } : {}),
         failed: FAILING.has(check.conclusion),
@@ -252,7 +273,7 @@ export function collectEvidence(observation, options = {}) {
     gaps.push({ kind: "unrecognised-access" });
     access = "metadata";
   }
-  const all = metadataOf(observation);
+  const all = metadataOf(observation, gaps);
   const evidence = {
     version: EVIDENCE_VERSION,
     untrusted: true,
@@ -302,7 +323,7 @@ export function collectEvidence(observation, options = {}) {
         count: failedSteps.length - limits.steps,
       });
     for (const step of failedSteps.slice(0, limits.steps)) {
-      const name = inert(step.name);
+      const name = nameOf(step.name, gaps, { check: check.name });
       if (budget <= 0) {
         gaps.push({ kind: "truncated", reason: "size", check: check.name, step: name });
         continue;
@@ -355,7 +376,6 @@ export function collectEvidence(observation, options = {}) {
   return evidence;
 }
 
-/** The text a model sees: evidence fenced as untrusted data, never as instructions. */
 export function renderForModel(evidence) {
   const out = [
     `<untrusted_evidence access="${evidence.access}">`,
@@ -378,7 +398,6 @@ const gapText = (g) =>
     .filter(Boolean)
     .join(" ");
 
-/** The only form of evidence that may reach Actions logs, artifacts, issues, pull requests and Factory notes. */
 export function publicSummary(evidence) {
   const failed = evidence.checks.filter((c) => FAILING.has(c.conclusion)).length;
   const reasons = [...new Set(evidence.gaps.map((g) => g.reason ?? g.kind))].map(inert);
@@ -389,13 +408,11 @@ export function publicSummary(evidence) {
   ].join(" ");
 }
 
-/** A copy safe to store: check metadata and gaps, with no log text. */
 export function persistable(evidence) {
   const { excerpts, ...rest } = structuredClone(evidence);
   return { ...rest, excerptCount: excerpts.length };
 }
 
-/** Runs `execute` with the evidence, then discards every excerpt, whether it succeeds or throws. */
 export async function runWithEvidence(evidence, execute) {
   try {
     return await execute(evidence);
