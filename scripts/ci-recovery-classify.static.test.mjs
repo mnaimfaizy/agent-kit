@@ -54,5 +54,5 @@ test("nothing in the Factory sweep reads the classifier until a later ticket opt
     new URL("../cli/src/factory/sweep/sweep-core.mjs", import.meta.url),
     "utf8",
   );
-  assert.ok(!sweep.includes("ci-recovery"));
+  assert.ok(!sweep.includes("ci-recovery/classify"));
 });

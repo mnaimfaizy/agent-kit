@@ -64,10 +64,11 @@ test("one failing base result with the same signature is enough beside others th
 test("category comes from a trusted hint, then conclusion, then check name", () => {
   assert.equal(categorise({ check: "Lint", category: "security" }), "security");
   assert.equal(categorise({ check: "Lint", category: "nonsense" }), "lint");
-  assert.equal(categorise({ check: "Whatever", conclusion: "timed_out" }), "infrastructure");
+  assert.equal(categorise({ check: "Whatever", conclusion: "startup_failure" }), "infrastructure");
   assert.equal(categorise({ check: "Prettier check" }), "format");
   assert.equal(categorise({ check: "Contract tests" }), "contract");
   assert.equal(categorise({ check: "Deploy" }), "unknown");
+  assert.equal(categorise({ check: "Tests", conclusion: "timed_out" }), "test");
 });
 
 test("an infrastructure failure is external whatever the base says", () => {

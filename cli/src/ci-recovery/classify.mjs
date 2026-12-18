@@ -17,8 +17,7 @@ const EXTERNAL = new Set(["infrastructure", "permissions"]);
 export function categorise(failure) {
   if (CATEGORIES.includes(failure.category) && failure.category !== "unknown")
     return failure.category;
-  if (failure.conclusion === "timed_out" || failure.conclusion === "startup_failure")
-    return "infrastructure";
+  if (failure.conclusion === "startup_failure") return "infrastructure";
   const hit = NAME_CATEGORIES.find(([pattern]) => pattern.test(failure.check));
   return hit ? hit[1] : "unknown";
 }
