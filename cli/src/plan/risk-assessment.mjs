@@ -10,7 +10,7 @@ import {
   RULES_UNREADABLE,
 } from "../factory/plan/risk.mjs";
 
-export const TIERS = Object.freeze(["low", "medium", "high"]);
+export const ASSESSED_TIERS = Object.freeze(["low", "medium", "high"]);
 
 /** What a reviewer reassesses on a diff. */
 export const FAILURE_KINDS = Object.freeze([
@@ -24,8 +24,8 @@ export const FAILURE_KINDS = Object.freeze([
   "test-gap",
 ]);
 
-const rank = (tier) => TIERS.indexOf(tier);
-const higher = (a, b) => (rank(b) > rank(a) ? b : a);
+const rank = (tier) => ASSESSED_TIERS.indexOf(tier);
+const higherTier = (a, b) => (rank(b) > rank(a) ? b : a);
 const oneLineText = (text) => String(text).replace(/\s+/g, " ").trim();
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const login = (v) =>
@@ -58,7 +58,7 @@ function floorOf({ rulesText, paths, size, labels }) {
   } else if (guardedTouched(paths).length) {
     sources.push({ by: "guarded-path", tier: "high", reason: "the diff touches a Guarded path" });
   }
-  const tier = sources.reduce((top, s) => higher(top, s.tier), "low");
+  const tier = sources.reduce((top, s) => higherTier(top, s.tier), "low");
   return { tier, sources };
 }
 
@@ -71,7 +71,7 @@ function modesOf(failureModes) {
       mode !== null &&
       typeof mode === "object" &&
       FAILURE_KINDS.includes(mode.kind) &&
-      TIERS.includes(mode.tier) &&
+      ASSESSED_TIERS.includes(mode.tier) &&
       isText(mode.reason) &&
       (mode.mitigation === undefined || isText(mode.mitigation));
     if (!ok) {
@@ -106,7 +106,7 @@ function modesOf(failureModes) {
  */
 export function assessRisk(input) {
   const problems = [];
-  const proposedOk = TIERS.includes(input.proposed);
+  const proposedOk = ASSESSED_TIERS.includes(input.proposed);
   if (!proposedOk) problems.push("the proposed risk is not low, medium or high");
   // An unreadable proposal is compared as `low`, so the raise to `high` is a named increase.
   const proposed = proposedOk ? input.proposed : "low";
@@ -130,7 +130,7 @@ export function assessRisk(input) {
       ? [{ by: "failure-mode:malformed", tier: "high", reason: modeProblems[0] }]
       : []),
   ];
-  let tier = raises.reduce((top, r) => higher(top, r.tier), proposed);
+  let tier = raises.reduce((top, r) => higherTier(top, r.tier), proposed);
   const automated = tier;
 
   const corrections = [];
@@ -141,7 +141,7 @@ export function assessRisk(input) {
     Array.isArray(input.maintainers) &&
     input.maintainers.map(login).includes(login(c.by));
   if (c && c.tier !== undefined) {
-    if (!TIERS.includes(c.tier)) {
+    if (!ASSESSED_TIERS.includes(c.tier)) {
       corrections.push({
         what: "tier",
         applied: false,
@@ -176,7 +176,7 @@ export function assessRisk(input) {
         refused: "only an authorised maintainer may lower the risk",
       });
     } else {
-      const to = higher(c.tier, floor.tier);
+      const to = higherTier(c.tier, floor.tier);
       corrections.push({
         what: "tier",
         applied: true,
