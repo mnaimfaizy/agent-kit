@@ -28,6 +28,7 @@ import {
   NO_APP_MESSAGE,
   openThreads,
   parseWorkList,
+  refreshPullRequestText,
 } from "../.github/agent-runtime/review-response-publish.mjs";
 import { IDENTITY } from "../cli/src/stage/implement.mjs";
 
@@ -622,6 +623,53 @@ describe("Review response publish: the brief on the Launcher", () => {
     assert.throws(
       () => renderBrief(list, { pr: 7, headRef: "feature/x", skill, responseFile: "a b`" }),
       /unsafe/,
+    );
+  });
+});
+
+describe("refreshPullRequestText, after a Factory push", () => {
+  const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
+  const env = { GITHUB_REPOSITORY: "o/r", GH_TOKEN: "t" };
+  const exists = () => true;
+
+  it("finds the pull request by its branch and refreshes it with the bundle", () => {
+    const calls = [];
+    const run = (cmd, args) => {
+      calls.push([cmd, ...args]);
+      return cmd === "gh" ? ok(JSON.stringify([{ number: 12 }])) : ok();
+    };
+    const out = refreshPullRequestText({ headRef: "factory/7/attempt-1", env, run, exists });
+    assert.deepEqual(out, { refreshed: true });
+    assert.match(calls[0][2], /repos\/o\/r\/pulls\?state=open&head=o:factory%2F7%2Fattempt-1/);
+    assert.deepEqual(calls[1].slice(1), [
+      ".github/agent-factory/sweep.mjs",
+      "open-pr",
+      "--refresh-pr",
+      "12",
+    ]);
+  });
+
+  it("says why when it cannot, and never throws: the push is done", () => {
+    const none = () => ok("[]");
+    assert.match(refreshPullRequestText({ headRef: "b", env, run: none, exists }).why, /not found/);
+    assert.match(
+      refreshPullRequestText({ headRef: "b", env, run: none, exists: () => false }).why,
+      /not on the default branch/,
+    );
+    assert.match(
+      refreshPullRequestText({ headRef: "b", env: {}, run: none, exists }).why,
+      /repository/,
+    );
+    const refused = (cmd) =>
+      cmd === "gh" ? ok(JSON.stringify([{ number: 3 }])) : { status: 1, stdout: "", stderr: "x" };
+    assert.match(
+      refreshPullRequestText({ headRef: "b", env, run: refused, exists }).why,
+      /refused or failed/,
+    );
+    const garbage = () => ok("not json");
+    assert.equal(
+      refreshPullRequestText({ headRef: "b", env, run: garbage, exists }).refreshed,
+      false,
     );
   });
 });

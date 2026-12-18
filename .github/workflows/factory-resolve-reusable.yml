@@ -550,6 +550,24 @@ jobs:
             --claim "$CLAIM" --attempt "$ATTEMPT" --branch "$BRANCH" --head "$HEAD_SHA" \
             --base "$BASE_SHA" --commit "$COMMIT" --comment "$RUNNER_TEMP/resolve-comment.md"
 
+      # The text's evidence and risk belong to a head, and the push moved it: the kit's own
+      # blocks are written again for the new head, a person's text stays. A refresh that fails
+      # leaves text for the old head, which the merge gate holds on.
+      - name: Refresh the pull request text
+        if: steps.push.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.target.outputs.pr_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f .github/agent-factory/sweep.mjs ]; then
+            echo "::notice title=Pull request text not refreshed::.github/agent-factory/sweep.mjs is not on the default branch."
+            exit 0
+          fi
+          node .github/agent-factory/sweep.mjs open-pr --refresh-pr "$PR"
+
       # Nothing was pushed, and no push step ran to say so. The note is the
       # check's or the target's: the Decision Request, or why the run is a failed Attempt.
       - name: Note why nothing was pushed

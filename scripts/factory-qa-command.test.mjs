@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runQaCheck, runQaStart, runQaTarget } from "../cli/src/factory/qa/command.mjs";
+import { readState } from "../cli/src/pull-request/refresh.mjs";
+import { kitBody } from "./fixtures/factory/gate/kit-body.mjs";
 
 const REPO = "o/r";
 const HEAD = "a".repeat(40);
@@ -25,7 +27,10 @@ const pull = (attempt) => ({
 function run(fn, { args, gh, tracker, ghCalls = [] }) {
   const lines = { out: [], err: [], output: [] };
   const code = fn({
-    gh: (a) => (ghCalls.push(a), gh ? gh(a) : { status: 0, stdout: "{}", stderr: "" }),
+    gh: (a, input) => (
+      ghCalls.push(a),
+      gh ? gh(a, input) : { status: 0, stdout: "{}", stderr: "" }
+    ),
     env,
     args,
     out: (l) => lines.out.push(l),
@@ -82,10 +87,12 @@ const checkWith = (comments) =>
     tracker: { readComments: () => comments },
   });
 const written = (r) =>
-  r.ghCalls.map((a) => [
-    a.find((x) => x.startsWith("state="))?.slice(6),
-    a.find((x) => x.startsWith("description="))?.slice(12),
-  ]);
+  r.ghCalls
+    .filter((a) => a.some((x) => x.startsWith("state=")))
+    .map((a) => [
+      a.find((x) => x.startsWith("state="))?.slice(6),
+      a.find((x) => x.startsWith("description="))?.slice(12),
+    ]);
 
 test("qa-check turns the engine's QA Report into the Stage check", () => {
   const ok = checkWith([{ author: BOT, body: passed() }]);
@@ -142,4 +149,44 @@ test("qa-check fails when the status cannot be written, and refuses bad usage", 
   assert.match(r.err.join("\n"), /HTTP 403/);
   assert.equal(run(runQaCheck, { args: ["--pr", "11"] }).code, 2);
   assert.equal(run(runQaCheck, { args: ["--pr", "x", "--sha", HEAD] }).code, 2);
+});
+
+test("a QA result refreshes the pull request text for the head QA judged, and a refresh that fails does not fail the check", () => {
+  let body = kitBody({ head: "c".repeat(40), issue: 7 });
+  const gh = (args, input) => {
+    const path = args.find((a) => a.startsWith("repos/")) ?? "";
+    const ok = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: "" });
+    if (args.includes("PATCH")) {
+      body = JSON.parse(input).body;
+      return ok({});
+    }
+    if (path.includes("/contents/")) return { status: 1, stdout: "", stderr: "HTTP 404" };
+    if (path.includes("/files")) return ok([{ filename: "docs/a.md" }]);
+    if (path.includes("/pulls/11"))
+      return ok({
+        state: "open",
+        body,
+        head: { sha: HEAD },
+        base: { ref: "main" },
+        changed_files: 1,
+      });
+    return ok({});
+  };
+  const r = run(runQaCheck, {
+    args: ["--pr", "11", "--sha", HEAD],
+    tracker: { readComments: () => [{ author: BOT, body: passed() }] },
+    gh,
+  });
+  assert.equal(r.code, 0, r.err.join("\n"));
+  assert.equal(readState(body).head, HEAD);
+  const broken = run(runQaCheck, {
+    args: ["--pr", "11", "--sha", HEAD],
+    tracker: { readComments: () => [{ author: BOT, body: passed() }] },
+    gh: (args) =>
+      args.some((a) => String(a).includes("/pulls/11"))
+        ? { status: 1, stdout: "", stderr: "HTTP 500" }
+        : { status: 0, stdout: "{}", stderr: "" },
+  });
+  assert.equal(broken.code, 0);
+  assert.match(broken.out.join("\n"), /notice: the pull request text was not refreshed/);
 });
