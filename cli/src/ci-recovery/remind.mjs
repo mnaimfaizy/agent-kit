@@ -244,7 +244,8 @@ export function failuresDuring(ledger, controls) {
   for (const window of controls.maintenance) {
     for (const incident of Object.values(ledger.incidents)) {
       if (!covers(window, incident)) continue;
-      const failures = incident.failures.filter((f) => f.at >= window.from && f.at < window.until);
+      const end = Math.min(window.until, window.cancelledAt ?? Infinity);
+      const failures = incident.failures.filter((f) => f.at >= window.from && f.at < end);
       if (failures.length > 0)
         found.push({
           window: window.id,
@@ -278,6 +279,8 @@ export function monitoringHealth({
   permissionProblems = [],
   staleAfterMs = DEFAULT_STALE_MS,
 }) {
+  if (!plain(history?.deliveries) || !plain(ledger?.incidents))
+    throw new Error("monitoring health needs a ledger and a delivery history");
   const at = Number.isInteger(lastObservation?.at) ? lastObservation.at : undefined;
   const observation =
     at === undefined

@@ -509,3 +509,31 @@ test("a control keyed by a name that is a prototype property does not apply", ()
   assert.equal(activeAcknowledgement(controls, incident, T0), false);
   assert.equal(incidentRef(incident).length, 16);
 });
+
+test("failures after a window was cancelled are not listed as recorded during it", () => {
+  const { ledger } = opened();
+  const window = scheduleMaintenance(emptyControls(), {
+    id: "w",
+    by: "maintainer",
+    from: T0 - HOUR,
+    until: T0 + 5 * HOUR,
+    match: { branch: "main" },
+  });
+  const cancelled = cancelMaintenance(window, "w", "maintainer", T0);
+  assert.equal(failuresDuring(ledger, window).length, 1);
+  assert.equal(failuresDuring(ledger, cancelled).length, 0);
+});
+
+test("health refuses a damaged ledger or history with its own error", () => {
+  const base = { controls: emptyControls(), now: T0 };
+  for (const [ledger, history] of [
+    [null, emptyHistory()],
+    [emptyIncidents(), null],
+    [{ incidents: [] }, emptyHistory()],
+    [emptyIncidents(), { deliveries: [] }],
+  ])
+    assert.throws(
+      () => monitoringHealth({ ...base, ledger, history }),
+      (e) => e instanceof Error && !(e instanceof TypeError),
+    );
+});
