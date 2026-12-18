@@ -18,6 +18,7 @@ import {
   severityReply,
 } from "../.github/agent-runtime/review-threads.mjs";
 import {
+  AGENT_COMMIT_IDENTITY,
   buildWorkList,
   countResponseRounds,
   handoffDecision,
@@ -863,10 +864,10 @@ describe("Review responder round intake", () => {
       stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env,
-        GIT_AUTHOR_NAME: "t",
-        GIT_AUTHOR_EMAIL: "t@example.test",
-        GIT_COMMITTER_NAME: "t",
-        GIT_COMMITTER_EMAIL: "t@example.test",
+        GIT_AUTHOR_NAME: AGENT_COMMIT_IDENTITY.name,
+        GIT_AUTHOR_EMAIL: AGENT_COMMIT_IDENTITY.email,
+        GIT_COMMITTER_NAME: AGENT_COMMIT_IDENTITY.name,
+        GIT_COMMITTER_EMAIL: AGENT_COMMIT_IDENTITY.email,
       },
     }).trim();
 
@@ -997,6 +998,79 @@ describe("Review responder round intake", () => {
     t.after(() => rmSync(s.dir, { recursive: true, force: true }));
     s.commit("a.txt", "two\n", "fix the parser named in #12\n\nPrefixes #13 too");
     assert.doesNotThrow(() => s.receive());
+  });
+
+  /** A commit in the agent clone whose author and committer are set by `who`. */
+  const commitWith = (s, { author, committer, message = "fix" }) => {
+    const who = (kind, v) => ({
+      [`GIT_${kind}_NAME`]: v?.name ?? AGENT_COMMIT_IDENTITY.name,
+      [`GIT_${kind}_EMAIL`]: v?.email ?? AGENT_COMMIT_IDENTITY.email,
+    });
+    writeFileSync(join(s.agent, "a.txt"), `${message}\n`);
+    s.run(s.agent, "add", "a.txt");
+    execFileSync("git", ["commit", "-q", "-m", message], {
+      cwd: s.agent,
+      env: { ...process.env, ...who("AUTHOR", author), ...who("COMMITTER", committer) },
+    });
+  };
+  const other = { name: "Someone Else", email: "else@example.test" };
+
+  it("refuses a round with a commit whose author or committer is not the Stage's own", (t) => {
+    const cases = [
+      { author: other },
+      { author: { name: other.name, email: AGENT_COMMIT_IDENTITY.email } },
+      { author: { name: AGENT_COMMIT_IDENTITY.name, email: other.email } },
+      { committer: other },
+      { committer: { name: AGENT_COMMIT_IDENTITY.name, email: other.email } },
+    ];
+    for (const who of cases) {
+      const s = scratch();
+      t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+      commitWith(s, who);
+      assert.throws(
+        () => s.receive(),
+        (e) => e.message === "a commit in the round is not the Stage's own author and committer",
+        JSON.stringify(who),
+      );
+    }
+  });
+
+  it("refuses a round with a Co-authored-by or Signed-off-by trailer, in any case", (t) => {
+    for (const trailer of [
+      "Co-Authored-By: Claude <noreply@anthropic.com>",
+      "co-authored-by: x <x@example.test>",
+      "SIGNED-OFF-BY: x <x@example.test>",
+      "Signed-off-by: x <x@example.test>",
+    ]) {
+      const s = scratch();
+      t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+      commitWith(s, { message: `fix\n\nbody\n\n${trailer}` });
+      assert.throws(
+        () => s.receive(),
+        (e) => e.message === "a commit message in the round carries an attribution trailer",
+        trailer,
+      );
+    }
+  });
+
+  it("accepts a round with the Stage's identity, a free timestamp and no such trailer", (t) => {
+    const s = scratch();
+    t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+    commitWith(s, { message: "fix\n\nReviewed-by: someone" });
+    execFileSync(
+      "git",
+      ["commit", "-q", "--amend", "--no-edit", "--date", "2001-02-03T04:05:06+0530"],
+      {
+        cwd: s.agent,
+        env: {
+          ...process.env,
+          GIT_COMMITTER_DATE: "2002-03-04T05:06:07-0700",
+          GIT_COMMITTER_NAME: AGENT_COMMIT_IDENTITY.name,
+          GIT_COMMITTER_EMAIL: AGENT_COMMIT_IDENTITY.email,
+        },
+      },
+    );
+    assert.equal(s.receive().commits.length, 1);
   });
 
   it("refuses a merge, and history that does not sit on the start", (t) => {
@@ -1223,10 +1297,10 @@ describe("Review responder review fixes (PR #186)", () => {
 describe("Review responder round tip (PR #186)", () => {
   const env = {
     ...process.env,
-    GIT_AUTHOR_NAME: "t",
-    GIT_AUTHOR_EMAIL: "t@example.test",
-    GIT_COMMITTER_NAME: "t",
-    GIT_COMMITTER_EMAIL: "t@example.test",
+    GIT_AUTHOR_NAME: AGENT_COMMIT_IDENTITY.name,
+    GIT_AUTHOR_EMAIL: AGENT_COMMIT_IDENTITY.email,
+    GIT_COMMITTER_NAME: AGENT_COMMIT_IDENTITY.name,
+    GIT_COMMITTER_EMAIL: AGENT_COMMIT_IDENTITY.email,
   };
   const run = (cwd, ...args) =>
     execFileSync("git", args, {

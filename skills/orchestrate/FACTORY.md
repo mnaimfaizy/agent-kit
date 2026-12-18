@@ -68,6 +68,7 @@ Command output saved in your sandbox is **not** evidence: it dies with the sandb
 - Never push outside the plan's Allowed paths: the engine refuses the whole push. If the task cannot be finished inside them, end with `questions`.
 - Never write a mention, an issue reference or a closing keyword into a `pr` body expecting it to work: the engine makes them inert and adds its own `Closes #<issue>`.
 - Never put a closing keyword (close, fix or resolve) before an issue reference in a commit message: the engine refuses a bundle with one, and pushes nothing.
+- Never add a `Co-authored-by:` or `Signed-off-by:` line to a commit message, nor commit under another author or committer than the git identity the sandbox is set to: the engine refuses the bundle and pushes nothing.
 
 ## Ending
 
