@@ -90,3 +90,25 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 - QA counts 0 (reserved and spent) while it runs no agent, because its release writes `tokens=0`. When the QA Launcher run lands, `stageSpendsTokens` (`cli/src/factory/limits/limits.mjs`) returns true for QA and it reserves `limits.qa.tokens` again.
 - A day's release and Claim comments are read with one paginated REST read, plus one batched GraphQL read of the last editor of every edited Claim, made only when one exists; a repository with a very large number of comments in a day makes that read slow, not wrong.
 - `doctor`'s `factory-caps` check fails a per-run token cap above `budget.daily_tokens` ([doctor](doctor.md)); it does not read the `AGENT_KIT_FACTORY_DAILY_TOKENS` override. `factory setup` creates the control issue ([setup](setup.md)).
+
+## CI recovery
+
+[CI recovery](../design/ci-recovery.md) spends tokens from a repository-wide daily recovery cap of its own, on the same rule as above ([ADR 0073](../adr/0073-ci-recovery-reserves-tokens-before-starting-work.md)). Nothing reads it yet: no installation changes, and no automation starts, until a later ticket wires it in and a maintainer opts in.
+
+- **Reserve, then reconcile.** Before a model-assisted run starts, the whole maximum of its operation (the operations and their values are `RECOVERY_LIMITS` in `cli/src/ci-recovery/budget.mjs`, the table of ADR 0073) is reserved: `spent today + reserved + this run's maximum <= the cap`, decided by `budgetFits()` in `cli/src/factory/budget/budget.mjs`, the same rule as the Daily cap. A run owned by the Factory must also fit the Factory's own Daily cap, and either budget can refuse it.
+- **One winner for the last capacity.** A reservation is written only if the ledger is unchanged since it was read. The loser reads again, sees the winner and is refused.
+- **Measured usage replaces the reservation.** A run that reports no usage (an error, or a cancellation after it started) is charged its full reservation and counted as unknown. A run that never started is charged nothing. Measured usage above the reservation is charged as measured and flagged. Settling twice charges once.
+- **A lock a killed writer left behind.** The file store's lock records its writer's pid and time and is broken once it is older than 30 seconds. A refusal `ledger-locked` means a live writer holds it. If it persists, check the writer, then delete `<ledger>.lock` by hand.
+- **A UTC day.** A reservation belongs to the day it was made; the next UTC day starts empty.
+- **On exhaustion the model does not start.** The refusal names the budget that was out (`recovery-cap-exhausted`, `factory-budget-exhausted`, or an unreadable cap or ledger, a ledger lock another writer holds (`ledger-locked`) or a ledger that stayed contended (`ledger-contended`), none of which loosens the limit) and says deterministic monitoring, incident tracking and notifications continue. Reconsider after the day resets or a maintainer raises the cap.
+- **Every decision leaves an audit record**, even one that ran no model (`cli/src/ci-recovery/budget-audit.mjs`). It copies only allowlisted fields and withholds a value that is long, multi-line or shaped like a credential. Raw logs, evidence and finding bodies are never copied; the record lists only the names of the fields it dropped.
+- **Money is informational.** The estimate sits beside the measured tokens, is computed only in `budget-audit.mjs`, and says "no price" for a model the [Price list](prices.md) does not know. Enforcement never imports it.
+
+| Part                                 | File                                                                                                                    |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Reservation and reconciliation, pure | `cli/src/ci-recovery/budget.mjs`                                                                                        |
+| The ledger store and its one rule    | `cli/src/ci-recovery/budget-store.mjs`                                                                                  |
+| Audit record and estimated price     | `cli/src/ci-recovery/budget-audit.mjs`                                                                                  |
+| Tests                                | `scripts/ci-recovery-budget.test.mjs`, `.int.test.mjs`, `.static.test.mjs`, `scripts/ci-recovery-budget-audit.test.mjs` |
+
+To revert this slice, delete those files and this section. Nothing else imports them (`scripts/ci-recovery-budget.static.test.mjs` holds that), so the Factory's Daily cap, its limits and every installation are as before.
