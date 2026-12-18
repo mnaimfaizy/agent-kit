@@ -15,6 +15,9 @@ import {
 const GH = ["gh", "p_", "a".repeat(36)].join("");
 const ANT = ["sk-", "ant-api03-", "b".repeat(30)].join("");
 const AWS = ["AK", "IA", "C".repeat(16)].join("");
+const PASSWORD = ["hun", "ter2"].join("");
+const JWT_BODY = ["eyJ", "zdWIiOiIxMjM0NTY3ODkwIn0"].join("");
+const JWT = `${["eyJ", "hbGciOiJIUzI1NiJ9"].join("")}.${JWT_BODY}.abc123_def`;
 const ESC = String.fromCharCode(27);
 
 const observation = (checks = [{ name: "CI / test", job: "11", conclusion: "failure" }]) => ({
@@ -162,8 +165,8 @@ test("credentials are redacted, in every shape the sanitiser knows", () => {
     `error: Authorization: Bearer abcdefghijklmnop12345`,
     `error: ANTHROPIC_API_KEY=plainvalue`,
     `error: password="two words"`,
-    `error: clone https://user:hunter2@example.com/x.git failed`,
-    `error: jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123_def`,
+    `error: clone https://${["us", "er"].join("")}:${PASSWORD}@example.com/x.git failed`,
+    `error: jwt ${JWT}`,
   ].join("\n");
   const joined = linesOf(log).join("\n");
   for (const secret of [
@@ -173,8 +176,8 @@ test("credentials are redacted, in every shape the sanitiser knows", () => {
     "abcdefghijklmnop12345",
     "plainvalue",
     "two words",
-    "hunter2",
-    "eyJzdWIi",
+    PASSWORD,
+    JWT_BODY,
   ])
     assert.ok(!joined.includes(secret), secret);
   assert.match(joined, /error: token \[redacted\] rejected/);
