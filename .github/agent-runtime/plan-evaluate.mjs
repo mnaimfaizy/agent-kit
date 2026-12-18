@@ -560,6 +560,9 @@ const MODE_INSTRUCTION_FILES = new Set([
   "agents.override.md",
   "gemini.md",
   ".cursorrules",
+  ".windsurfrules",
+  ".clinerules",
+  "codeowners",
 ]);
 /** What the kit and the platform read under `.github/`: the rest of it is ordinary source. */
 const MODE_GITHUB_SENSITIVE = new Set([
@@ -572,6 +575,8 @@ const MODE_GITHUB_SENSITIVE = new Set([
   "agent-review-response",
   "security-audit",
   "codeowners",
+  "copilot-instructions.md",
+  "instructions",
 ]);
 const MODE_INSTRUCTION_DIRS = new Set([".claude", ".agents", ".agent", "_agent", "_agents"]);
 const MODE_PRIVILEGED_DIRS = new Set([".husky", ".codex", ".cursor", ".gemini", ".opencode"]);
@@ -638,7 +643,11 @@ function classifyPath(path, policy, match) {
   ) {
     return "sensitive";
   }
-  if (match && (policy?.extraSensitive ?? []).some((glob) => match(glob, path))) return "sensitive";
+  // Folded like the segments above, so `SECRETS/k` and `secrets./k` are one folder to the policy.
+  const folded = segments.join("/");
+  if (match && (policy?.extraSensitive ?? []).some((glob) => match(glob.toLowerCase(), folded))) {
+    return "sensitive";
+  }
   return "ordinary";
 }
 

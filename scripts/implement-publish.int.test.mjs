@@ -948,6 +948,16 @@ describe("implement publish: one active branch and a stop before extra scope", (
       assert.match(r.output, /^replan=ask$/m);
     });
 
+    it("asks a person too when a wildcard could stand for a sensitive folder", () => {
+      for (const glob of [".github/**", ".github/*/ci.yml", ".*/skills/**", "**/CLAUDE.md"]) {
+        const f = fixture(edit("src/app.js"));
+        const r = stop(f, { result: request([glob]) });
+        assert.match(r.output, /^replan=ask$/m, glob);
+      }
+      const f = fixture(edit("src/app.js"));
+      assert.match(stop(f, { result: request(["docs/*.md"]) }).output, /^replan=replan$/m);
+    });
+
     it("refuses a path no plan can allow", () => {
       const f = fixture(edit("src/app.js"));
       const r = stop(f, { result: request([".env"]) });

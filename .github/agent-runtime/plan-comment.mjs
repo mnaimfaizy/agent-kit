@@ -95,7 +95,6 @@ export function planComment(plan, marker) {
 /** The whole fenced Plan header block of a result, or "". */
 const HEADER_BLOCK = /^```agent-kit-plan[ \t]*\n[\s\S]*?\n```[ \t]*$/m;
 
-/** Every comment on the issue, oldest first. */
 /**
  * The default branch's implementation policy, from the file the workflow's trusted checkout holds.
  * No file, or none named, is restricted mode: a workflow that forgets it gets the safe default.
@@ -111,6 +110,7 @@ function readPolicyText() {
   }
 }
 
+/** Every comment on the issue, oldest first. */
 function listComments(path) {
   const all = [];
   for (let page = 1; ; page++) {

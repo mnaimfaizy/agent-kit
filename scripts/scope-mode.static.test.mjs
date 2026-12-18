@@ -401,3 +401,13 @@ test("publication: a policy extra is sensitive only where the policy says", () =
   assert.equal(publisher.scopeRefusal({ paths: ["infra/a.tf"], policy, match, ...granted }), null);
   assert.equal(publisher.scopeRefusal({ paths: ["docs/a.md"], policy, match }), null);
 });
+
+test("a policy's own paths match through the same case and trailing-dot fold as the built-in ones", () => {
+  const { policy } = resolvePolicy(
+    JSON.stringify({ version: 1, mode: "supervised", approval_required_paths: ["secrets/**"] }),
+  );
+  for (const path of ["secrets/k.txt", "SECRETS/k.txt", "secrets./k.txt", "Secrets/deep/k"]) {
+    assert.equal(classifyPath(path, policy, pathMatchesGlob), "sensitive", path);
+  }
+  assert.equal(classifyPath("secret/k.txt", policy, pathMatchesGlob), "ordinary");
+});

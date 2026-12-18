@@ -15,7 +15,7 @@
       "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
       "end": "// See ADR 0026."
     },
-    ".github/agent-runtime/implement-publish.mjs:1050-1089": {
+    ".github/agent-runtime/implement-publish.mjs:1070-1109": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "async function push({",
       "end": "output({ branch, sha: round.tip });"

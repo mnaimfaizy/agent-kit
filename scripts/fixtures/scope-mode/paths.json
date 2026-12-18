@@ -33,7 +33,13 @@
     "_agents/notes.md",
     ".GitHub/Workflows/ci.yml",
     ".github/CODEOWNERS",
-    ".github/agent-review-response/x.mjs"
+    ".github/agent-review-response/x.mjs",
+    "CODEOWNERS",
+    "docs/CODEOWNERS",
+    ".github/copilot-instructions.md",
+    ".github/instructions/a.md",
+    ".windsurfrules",
+    "app/.clinerules"
   ],
   "refused": [
     ".git/config",

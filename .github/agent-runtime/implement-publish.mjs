@@ -115,6 +115,9 @@ const MODE_INSTRUCTION_FILES = new Set([
   "agents.override.md",
   "gemini.md",
   ".cursorrules",
+  ".windsurfrules",
+  ".clinerules",
+  "codeowners",
 ]);
 /** What the kit and the platform read under `.github/`: the rest of it is ordinary source. */
 const MODE_GITHUB_SENSITIVE = new Set([
@@ -127,6 +130,8 @@ const MODE_GITHUB_SENSITIVE = new Set([
   "agent-review-response",
   "security-audit",
   "codeowners",
+  "copilot-instructions.md",
+  "instructions",
 ]);
 const MODE_INSTRUCTION_DIRS = new Set([".claude", ".agents", ".agent", "_agent", "_agents"]);
 const MODE_PRIVILEGED_DIRS = new Set([".husky", ".codex", ".cursor", ".gemini", ".opencode"]);
@@ -193,7 +198,11 @@ export function classifyPath(path, policy, match) {
   ) {
     return "sensitive";
   }
-  if (match && (policy?.extraSensitive ?? []).some((glob) => match(glob, path))) return "sensitive";
+  // Folded like the segments above, so `SECRETS/k` and `secrets./k` are one folder to the policy.
+  const folded = segments.join("/");
+  if (match && (policy?.extraSensitive ?? []).some((glob) => match(glob.toLowerCase(), folded))) {
+    return "sensitive";
+  }
   return "ordinary";
 }
 
@@ -957,7 +966,18 @@ async function stopForScope({
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  const sensitive = (path) => classifyPath(path, scope.policy, scope.match) !== "ordinary";
+  // A request names globs, which `classifyPath` reads as literal paths: a wildcard reaches
+  // every folder it could stand for, so one that could stand for a sensitive folder asks too.
+  const reachesSensitive = (glob) => {
+    const folders = SENSITIVE_PATHS.map((g) => g.replace(/\/\*\*$/, "").toLowerCase());
+    const segments = glob.toLowerCase().split("/");
+    const at = segments.findIndex((s) => /[*?[{]/.test(s));
+    if (at === -1) return false;
+    const before = segments.slice(0, at).join("/");
+    return folders.some((f) => before === "" || f === before || f.startsWith(`${before}/`));
+  };
+  const sensitive = (path) =>
+    classifyPath(path, scope.policy, scope.match) !== "ordinary" || reachesSensitive(path);
   const decision = decideScopeStop({
     requested: request.paths,
     isAllowed: (path) => allowed.some((glob) => covers(glob, path)),
