@@ -6,6 +6,16 @@ import { inspectPatch } from "./verify.mjs";
 
 // A command that never ends would hold both workspaces and the branch's one verifier.
 export const COMMAND_TIMEOUT_MS = 10 * 60_000;
+// Proof is a record the caller built from a run it read itself, tied to the starting commit;
+// free text could be copied from a log the repair influenced.
+const validProof = (p, start) =>
+  p !== null &&
+  typeof p === "object" &&
+  typeof p.kind === "string" &&
+  p.kind !== "" &&
+  (typeof p.runId === "string" || Number.isSafeInteger(p.runId)) &&
+  p.runId !== "" &&
+  p.sha === start;
 const SHA = /^[0-9a-f]{40}$/;
 
 // A named list keeps anything the proposal exported out of the verifier's commands.
@@ -15,7 +25,7 @@ export const verifyEnv = (path = process.env.PATH ?? "") => ({ PATH: path });
  * @param {{
  *   start: string, proposed: string, patch: string, allowedPaths: string[],
  *   restrictions?: { protectedPaths?: string[], maxFiles?: number, maxLines?: number },
- *   trusted: string[], reproduce: string[], broader: string[], equivalentProof?: string,
+ *   trusted: string[], reproduce: string[], broader: string[], equivalentProof?: { kind: string, runId: string | number, sha: string },
  *   diffOf: (start: string, proposed: string) => Promise<string>,
  *   workspaces: { create: (revision: string) => Promise<{ dir: string, dispose: () => Promise<void> }> },
  *   run: (command: string, options: { cwd: string, env: Record<string, string>, timeoutMs: number }) => Promise<{ status: "pass" | "fail" | "timeout" }>,
@@ -39,7 +49,11 @@ export async function verifyProposal(input) {
   const commands = [...reproduce, ...broader];
   if (commands.some((c) => typeof c !== "string" || !trusted.includes(c)))
     return refuse("untrusted-command");
-  if (reproduce.length === 0 && !input.equivalentProof) return refuse("no-reproduction");
+  if (reproduce.length === 0) {
+    const proof = input.equivalentProof;
+    if (!proof) return refuse("no-reproduction");
+    if (!validProof(proof, start)) return refuse("invalid-proof");
+  }
   if (broader.length === 0) return refuse("no-broader-checks");
 
   if ((await input.diffOf(start, proposed)) !== patch) return refuse("patch-mismatch");

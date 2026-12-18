@@ -140,11 +140,15 @@ const SUPPRESSION = [
   /\bexcept(\s+[\w.]+(\s+as\s+\w+)?)?:\s*pass\b/,
   /\bcontinue-on-error\b/,
   /\bset\s+\+e\b/,
+  /\.catch\(\s*(\(\s*\w*\s*\)|\w+)?\s*=>\s*(\{\s*\}|undefined|null|void 0)\s*\)/,
+  /\.catch\(\s*(async\s+)?function\s*\w*\s*\([^)]*\)\s*\{\s*\}\s*\)/,
 ];
+// A handler laid out over two added lines is as empty as one on a single line.
+const SUPPRESSION_ACROSS_LINES = [/\bexcept\b[^\n]*:\s*\n\s*pass\b/, /\bcatch\b[^\n]*\{\s*\n\s*\}/];
 const SKIP = [
-  /\b(it|test|describe|suite)\.(skip|todo|only)\b/,
+  /\b(it|test|describe|suite|t)\.(skip|todo|only)\w*/,
   /\b(xit|xdescribe|xtest)\s*\(/,
-  /\bskip\s*:\s*(true|["'`])/,
+  /\b(skip|todo|only)\s*:\s*(true|["'`])/,
   /@pytest\.mark\.(skip|xfail)|@unittest\.skip|\bpytest\.(skip|xfail)\s*\(/,
   /\bt\.(skip|todo)\s*\(/,
 ];
@@ -152,6 +156,9 @@ const EXCLUDES =
   /testPathIgnorePatterns|coveragePathIgnorePatterns|--deselect\b|--ignore[= ]|--exclude\b/;
 const RETRY =
   /\bretr(y|ies|yTimes)\b\s*[:=(]|--retries\b|--retry\b|rerun-failures|nick-fields\/retry|\bflaky\b/i;
+const COVERAGE_CONFIG =
+  /(^|\/)((jest|vitest)\.config\.[^/]+|\.nycrc[^/]*|\.c8rc[^/]*|\.coveragerc|pyproject\.toml|setup\.cfg|package\.json|\.?codecov\.ya?ml)$/;
+const COMMENT = /^\s*(\/\/|\/\*|\*|#)/;
 const THRESHOLD =
   /\b(fail[_-]under|min[_-]?coverage|threshold|lines|branches|functions|statements)\b["']?\s*[:=]\s*(\d+(?:\.\d+)?)/;
 
@@ -229,6 +236,12 @@ export function inspectPatch({
         if (patterns.some((re) => re.test(l.text))) note(rule, path, { line: l.line });
     };
     each(added, SUPPRESSION, "suppressed-error");
+    for (let i = 0; i + 1 < added.length; i += 1) {
+      if (added[i + 1].line !== added[i].line + 1) continue;
+      const pair = `${added[i].text}\n${added[i + 1].text}`;
+      if (SUPPRESSION_ACROSS_LINES.some((re) => re.test(pair)))
+        note("suppressed-error", path, { line: added[i].line });
+    }
     each(added, SKIP, "skipped-test");
     each(added, [EXCLUDES], "excluded-check");
     each(added, [RETRY], "retry-added");
@@ -242,13 +255,15 @@ export function inspectPatch({
 
     if (isTest) {
       const count = (list, re) => list.filter((l) => re.test(l.text)).length;
-      const gone = count(removed, ASSERTION);
-      const came = count(added, ASSERTION);
+      // A commented-out assertion no longer runs, so it must not count as one that was kept.
+      const live = (list) => list.filter((l) => !COMMENT.test(l.text));
+      const gone = count(live(removed), ASSERTION);
+      const came = count(live(added), ASSERTION);
       if (gone > came) note("assertion-removed", path);
       else if (gone > 0) note("expectation-changed", path);
       if (count(removed, TEST_DECLARATION) > count(added, TEST_DECLARATION))
         note("test-removed", path);
-    } else {
+    } else if (paths.some((p) => COVERAGE_CONFIG.test(p))) {
       const was = new Map();
       for (const l of removed) {
         const m = THRESHOLD.exec(l.text);

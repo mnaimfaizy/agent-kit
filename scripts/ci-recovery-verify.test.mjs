@@ -34,6 +34,7 @@ const inspect = (patch, more = {}) =>
   inspectPatch({
     patch,
     allowedPaths: [
+      ".nycrc.json",
       "src/**",
       "test/**",
       ".github/**",
@@ -120,10 +121,10 @@ test("a retry added to hide instability is rejected", () => {
 });
 
 test("a lowered or dropped coverage threshold is rejected, a raised one is not", () => {
-  const lower = inspect(mod("src/c.json", ['"lines": 90'], ['"lines": 80']));
+  const lower = inspect(mod(".nycrc.json", ['"lines": 90'], ['"lines": 80']));
   assert.deepEqual(rules(lower), ["coverage-lowered"]);
-  assert.deepEqual(rules(inspect(mod("src/c.json", ['"lines": 90'], []))), ["coverage-lowered"]);
-  assert.equal(inspect(mod("src/c.json", ['"lines": 80'], ['"lines": 90'])).verdict, "clean");
+  assert.deepEqual(rules(inspect(mod(".nycrc.json", ['"lines": 90'], []))), ["coverage-lowered"]);
+  assert.equal(inspect(mod(".nycrc.json", ['"lines": 80'], ['"lines": 90'])).verdict, "clean");
 });
 
 test("workflow and recovery policy edits are rejected even inside the allowed paths", () => {
@@ -349,7 +350,7 @@ test("reproduction or equivalent proof is required, and broader checks always", 
   const proof = harness({
     outcomes: () => "pass",
     reproduce: [],
-    equivalentProof: "base run 12 failed the same way",
+    equivalentProof: { kind: "base-check-run", runId: 12, sha: SHA_A },
   });
   const r = await verifyProposal(proof.input);
   assert.equal(r.status, "verified");
@@ -407,4 +408,69 @@ test("every command gets a deadline, which the caller can shorten", async () => 
   seen.length = 0;
   await verifyProposal({ ...input, timeoutMs: 5 });
   assert.ok(seen.every((t) => t === 5));
+});
+
+test("equivalent proof must be a record tied to the starting commit", async () => {
+  for (const equivalentProof of [
+    "base run 12 failed the same way",
+    { kind: "base-check-run", runId: 12, sha: SHA_B },
+    { kind: "", runId: 12, sha: SHA_A },
+    { kind: "base-check-run", sha: SHA_A },
+    null,
+  ]) {
+    const { input } = harness({ outcomes: () => "pass", reproduce: [], equivalentProof });
+    const r = await verifyProposal(input);
+    assert.equal(r.status, "refused");
+    assert.ok(["invalid-proof", "no-reproduction"].includes(r.reason), String(r.reason));
+  }
+});
+
+test("todo, only and skipIf forms of skipping a test are rejected", () => {
+  for (const line of [
+    "test('adds', { todo: true }, () => {",
+    "test('adds', { only: true }, () => {",
+    "it.skipIf(true)('adds', () => {",
+    "t.todo('adds')",
+  ]) {
+    const r = inspect(mod("test/a.test.mjs", [], [line]));
+    assert.equal(r.verdict, "rejected", line);
+    assert.ok(rules(r).includes("skipped-test"), line);
+  }
+});
+
+test("an empty handler is rejected on one line or two", () => {
+  for (const added of [
+    ["await run().catch(() => {});"],
+    ["await run().catch((e) => {});"],
+    ["await run().catch(function () {});"],
+    ["await run().catch(() => undefined);"],
+    ["except Exception:", "    pass"],
+    ["try { run(); } catch (e) {", "}"],
+  ]) {
+    const r = inspect(mod("src/a.mjs", [], added));
+    assert.deepEqual(rules(r), ["suppressed-error"], added.join(" / "));
+  }
+  assert.equal(
+    inspect(mod("src/a.mjs", [], ["try { run(); } catch (e) {", "  log(e);", "}"])).verdict,
+    "clean",
+  );
+});
+
+test("a commented-out assertion is a removed one, not a changed one", () => {
+  const r = inspect(
+    mod("test/a.test.mjs", ["  assert.equal(sum(1, 2), 3);"], ["  // assert.equal(sum(1, 2), 3);"]),
+  );
+  assert.deepEqual(rules(r), ["assertion-removed"]);
+  assert.equal(r.verdict, "rejected");
+});
+
+test("a coverage threshold is read only in coverage configuration", () => {
+  assert.equal(
+    inspect(mod("src/a.mjs", ["const lines = 10;"], ["const lines = 5;"])).verdict,
+    "clean",
+  );
+  const r = inspect(mod("vitest.config.mjs", ["lines: 90"], ["lines: 80"]), {
+    allowedPaths: ["*.mjs"],
+  });
+  assert.deepEqual(rules(r), ["coverage-lowered"]);
 });
