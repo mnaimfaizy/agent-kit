@@ -470,70 +470,70 @@
       "start": "// The Stage is over: no route out is left open while anything comes out.",
       "end": ");"
     },
-    "cli/src/stage/implement.mjs:103-120": {
+    "cli/src/stage/implement.mjs:104-121": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export function seedScript(commit) {",
       "end": "}"
     },
-    "cli/src/stage/implement.mjs:127-135": {
+    "cli/src/stage/implement.mjs:128-136": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export function bundleScript(commit) {",
       "end": "}"
     },
-    "cli/src/stage/implement.mjs:150-189": {
+    "cli/src/stage/implement.mjs:151-190": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export function briefPreamble(shape, inputs = [], { setup = false } = {}) {",
       "end": "}"
     },
-    "cli/src/stage/implement.mjs:156-158": {
+    "cli/src/stage/implement.mjs:157-159": {
       "file": "cli/src/stage/implement.mjs",
       "start": "\"You are implementing a plan inside a closed, disposable sandbox. \" +",
       "end": "\", and the harness's own web and server-side tools are off. You hold no GitHub credential: you push nothing, open no pull request and post no comment. Trusted steps do all of that after you finish, from your commits and your result file.\","
     },
-    "cli/src/stage/implement.mjs:164": {
+    "cli/src/stage/implement.mjs:165": {
       "file": "cli/src/stage/implement.mjs",
       "start": "`- Commit your work with \\`git commit\\`, in at most ${MAX_COMMITS} commits and without merges, in a straight line on top of the commit you were given. Only committed changes leave the sandbox.`,"
     },
-    "cli/src/stage/implement.mjs:172-183": {
+    "cli/src/stage/implement.mjs:173-184": {
       "file": "cli/src/stage/implement.mjs",
       "start": "`Write it to \\`${RESULT_PATH}\\`: one JSON object with exactly these two keys, and no Markdown around it:`,",
       "end": "`- At most ${MAX_RESULT_BYTES / 1024} KiB. A missing or invalid file, or no commit, fails the run and nothing is pushed.`,"
     },
-    "cli/src/stage/implement.mjs:197-218": {
+    "cli/src/stage/implement.mjs:200-202": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export function invalid(data) {",
       "end": "}"
     },
-    "cli/src/stage/implement.mjs:21-25": {
+    "cli/src/stage/implement.mjs:22-26": {
       "file": "cli/src/stage/implement.mjs",
       "start": "/** The folder the brief, the prompt and the trusted step's files go in. */",
       "end": "export const PROMPT_PATH = `${IN_DIR}/prompt.md`;"
     },
-    "cli/src/stage/implement.mjs:25": {
+    "cli/src/stage/implement.mjs:26": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export const PROMPT_PATH = `${IN_DIR}/prompt.md`;"
     },
-    "cli/src/stage/implement.mjs:27": {
+    "cli/src/stage/implement.mjs:28": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export const RESULT_PATH = \"/agent-kit/out/implement.json\";"
     },
-    "cli/src/stage/implement.mjs:29": {
+    "cli/src/stage/implement.mjs:30": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export const BUNDLE_PATH = \"/agent-kit/out/branch.bundle\";"
     },
-    "cli/src/stage/implement.mjs:38": {
+    "cli/src/stage/implement.mjs:39": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export const MAX_RESULT_BYTES = 64 * 1024;"
     },
-    "cli/src/stage/implement.mjs:42": {
+    "cli/src/stage/implement.mjs:43": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;"
     },
-    "cli/src/stage/implement.mjs:55": {
+    "cli/src/stage/implement.mjs:56": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export const TAKES_SANDBOX = true;"
     },
-    "cli/src/stage/implement.mjs:71": {
+    "cli/src/stage/implement.mjs:72": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export const PROMPT = `Read the implement brief at ${BRIEF_PATH} and follow it exactly. Commit your work with git in ${WORKSPACE} and write the pull request's title and body as JSON to the result path the brief names.\\n`;"
     },

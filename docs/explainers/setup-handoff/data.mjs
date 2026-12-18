@@ -235,7 +235,7 @@ const MATRIX = {
         ["✓", "the read-only job token, in its other steps", [`${WFI}:744-747`, `${WFI}:697`]],
         ["✕", "refused if GH_TOKEN or GITHUB_TOKEN is set", [`${S}:461-462`, `${S}:605-614`]],
         ["✕", "the Launcher holds none to pass on", [`${S}:461-462`]],
-        ["✕", "the brief: you hold no GitHub credential", [`${S}:461-462`, `${IM}:156-158`]],
+        ["✕", "the brief: you hold no GitHub credential", [`${S}:461-462`, `${IM}:157-159`]],
       ],
     },
   ],
@@ -446,7 +446,7 @@ export const DATA = {
           msg: "base.pack",
           caption: "Make a git repository holding the checkout's commit alone.",
           delta: [{ zone: "setup", key: "git", value: "from the commit" }],
-          refs: [`${S}:792`, `${S}:1218-1242`, `${IM}:103-120`],
+          refs: [`${S}:792`, `${S}:1218-1242`, `${IM}:104-121`],
           detail: {
             shape:
               "set -e\ncd /workspace\ngit init -q\n…\ngit index-pack --stdin < <pack>\nprintf '%s\\n' <commit> > .git/shallow\ngit update-ref refs/heads/<branch> <commit>\ngit symbolic-ref HEAD refs/heads/<branch>\ngit read-tree HEAD\n…",
@@ -712,7 +712,7 @@ export const DATA = {
             { zone: "agent", key: "in", value: "brief · prompt · plan" },
             { zone: "agent", key: "status", value: "ready" },
           ],
-          refs: [`${S}:912-924`, `${IM}:21-25`, `${IM}:71`, `${IM}:150-189`],
+          refs: [`${S}:912-924`, `${IM}:22-26`, `${IM}:72`, `${IM}:151-190`],
           detail: {
             shape: `/agent-kit/in/brief.md          the Launcher's preamble, then the launch job's brief
 ${IMPL.promptPath}         one line: Read the implement brief at /agent-kit/in/brief.md
@@ -767,7 +767,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
             { zone: "agent", key: "claude", value: "done" },
             { zone: "agent", key: "out", value: "implement.json" },
           ],
-          refs: [`${IM}:71`, `${IM}:164`, `${IM}:172-183`, `${IM}:27`],
+          refs: [`${IM}:72`, `${IM}:165`, `${IM}:173-184`, `${IM}:28`],
           detail: {
             shape: `${IMPL.resultPath}:
 {
@@ -804,7 +804,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
           msg: "implement.json",
           caption: `Copy the result out: one JSON object, title and body, at most ${KIB} KiB.`,
           delta: [{ zone: "launcher", key: "outputs", value: "implement.json" }],
-          refs: [`${S}:1067-1091`, `${IM}:27`, `${IM}:38`, `${IM}:197-218`],
+          refs: [`${S}:1067-1091`, `${IM}:28`, `${IM}:39`, `${IM}:200-202`],
           detail: {
             note: "Missing, not JSON, over the cap or another shape: the run fails and nothing is written.",
           },
@@ -819,7 +819,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
             { zone: "agent", key: "out", value: "implement.json + branch.bundle" },
             { zone: "launcher", key: "outputs", value: "implement.json + branch.bundle" },
           ],
-          refs: [`${S}:1092-1094`, `${S}:1248-1272`, `${IM}:29`, `${IM}:42`, `${IM}:127-135`],
+          refs: [`${S}:1092-1094`, `${S}:1248-1272`, `${IM}:30`, `${IM}:43`, `${IM}:128-136`],
           detail: {
             shape:
               "cd /workspace\n[ HEAD != <base> ] || exit 4        no commit: the run fails\ngit -c core.hooksPath=/dev/null bundle create /agent-kit/out/branch.bundle ^<base> HEAD",
@@ -946,7 +946,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
         " KiB\nbranch.bundle    the agent's commits on the base, at most " +
         MIB +
         " MiB\nwritten on the runner; nothing filed, posted or pushed",
-      refs: [`${S}:1067-1121`, `${IM}:38`, `${IM}:42`],
+      refs: [`${S}:1067-1121`, `${IM}:39`, `${IM}:43`],
     },
     "setup:never": {
       title: "What the setup container never holds",
@@ -958,7 +958,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "/agent-kit/in",
       shape:
         "brief.md          the Launcher's preamble + the launch job's brief\nprompt.md         one line, the harness's stdin\nverified-plan.md  the --input file",
-      refs: [`${S}:912-924`, `${IM}:21-25`],
+      refs: [`${S}:912-924`, `${IM}:22-26`],
     },
     "agent:claude": {
       title: "Claude Code",
@@ -969,13 +969,13 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
     "agent:out": {
       title: "/agent-kit/out",
       shape: `${IMPL.resultPath}  written by the agent\n/agent-kit/out/branch.bundle  made by the Launcher's script after the agent`,
-      refs: [`${IM}:27`, `${IM}:29`, `${IM}:127-135`],
+      refs: [`${IM}:28`, `${IM}:30`, `${IM}:128-136`],
     },
     "launcher:commit": {
       title: "The checkout's copy",
       shape:
         "the checkout's commit: implement's base, or the Review response's pull request head\nworkspace.tar: that commit's tracked files; harness config left out,\n  instruction files taken from the trusted commit (--trusted-ref)\nbase.pack: the checkout's commit alone, unpacked by the seed script",
-      refs: [`${S}:488-514`, `${WS}:177-217`, `${IM}:103-120`, `${RR}:115`],
+      refs: [`${S}:488-514`, `${WS}:177-217`, `${IM}:104-121`, `${RR}:115`],
     },
     "launcher:archive": {
       title: "The setup archive (setup.tar)",
@@ -1028,7 +1028,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
     "agent:git": {
       title: "The agent's .git/",
       shape: "made again from the checkout's commit by the same seed script",
-      refs: [`${S}:819`, `${IM}:103-120`],
+      refs: [`${S}:819`, `${IM}:104-121`],
     },
     "agent:paths": {
       title: "Declared paths",
@@ -1187,10 +1187,10 @@ export const MANIFEST = {
     setupShell: "cli/src/stage/implement/sandbox.mjs:170",
     setupLogTailBytes: "cli/src/stage/implement/sandbox.mjs:20 MAX_LOG_BYTES",
     setupPathPattern: "cli/src/stage/implement/carry.mjs:10 PATH",
-    implementResultMaxBytes: "cli/src/stage/implement.mjs:38 MAX_RESULT_BYTES",
-    implementBundleMaxBytes: "cli/src/stage/implement.mjs:42 MAX_BUNDLE_BYTES",
-    implementResultPath: "cli/src/stage/implement.mjs:27 RESULT_PATH",
-    implementPromptPath: "cli/src/stage/implement.mjs:25 PROMPT_PATH",
+    implementResultMaxBytes: "cli/src/stage/implement.mjs:39 MAX_RESULT_BYTES",
+    implementBundleMaxBytes: "cli/src/stage/implement.mjs:43 MAX_BUNDLE_BYTES",
+    implementResultPath: "cli/src/stage/implement.mjs:28 RESULT_PATH",
+    implementPromptPath: "cli/src/stage/implement.mjs:26 PROMPT_PATH",
     claudeCodeWebTools: "cli/src/harness/claude-code.mjs:51 WEB_TOOLS",
     claudeCodeTools: "cli/src/harness/claude-code.mjs:41 TOOLS",
     claudeCodeInstructionFiles: "cli/src/harness/claude-code.mjs:224-231 instructionFiles",

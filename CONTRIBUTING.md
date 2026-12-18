@@ -308,7 +308,7 @@ node cli/bin/agent-kit.mjs pr open --title "<title>" --body-file <path> --merge-
 `<sha>` is what the second command prints. The Kit-owned runner pushes the branch and opens its pull request, or updates the one already open for it. It refuses:
 
 - a merge base that is not the branch's;
-- a body without the [template](.github/pull_request_template.md)'s sections in order: Why, Summary, Changes, Issues, optionally Decisions, Test plan, Merge risk;
+- a body without the [template](.github/pull_request_template.md)'s sections in order: Why, Summary, Changes, optionally Evidence (Before and After), Issues, optionally Decisions, Test plan, Merge risk;
 - a Merge risk section that does not end with `**Reversible:** yes|no — <reason>`;
 - a `--label` that [.github/agent-kit/pull-request.yml](.github/agent-kit/pull-request.yml) does not list.
 

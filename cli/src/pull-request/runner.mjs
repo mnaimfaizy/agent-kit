@@ -84,6 +84,7 @@ function pushBranch(git, branch, forceWithLease) {
  * @param {string | null} input.config the config file's text, null when absent
  * @param {string} [input.head] a pushed branch's name
  * @param {string} [input.headRef] where git reads that branch's commit (default `origin/<head>`)
+ * @param {boolean} [input.requireDraft] refuse to update a pull request that is ready for review
  * @param {boolean} [input.refresh] with `head`, fetch the base and that branch first. A
  *   workflow leaves it off: its checkout is fresh and holds no credential.
  * @returns {{ number: number, url: string, created: boolean }}
@@ -102,6 +103,7 @@ export function openPullRequest({
   labels = [],
   reviewers = [],
   draft = false,
+  requireDraft = false,
   forceWithLease = false,
   refresh = false,
 }) {
@@ -172,6 +174,12 @@ export function openPullRequest({
   };
   const query = `head=${encodeURIComponent(`${repo.split("/")[0]}:${branch}`)}&base=${encodeURIComponent(base)}`;
   const [existing] = call(`repos/${repo}/pulls?state=open&${query}`) ?? [];
+  // A PATCH cannot make a ready pull request a draft, so the text would claim work that is not complete on a pull request that can be merged.
+  if (existing && requireDraft && existing.draft === false) {
+    throw new PullRequestRefusal(
+      `pull request ${existing.number} is ready for review, but this work is not complete: convert it to a draft, then run again`,
+    );
+  }
   const pull = existing
     ? call(`repos/${repo}/pulls/${existing.number}`, { method: "PATCH", input: { title, body } })
     : call(`repos/${repo}/pulls`, { input: { title, body, head: branch, base, draft } });

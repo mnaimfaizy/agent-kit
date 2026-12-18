@@ -140,7 +140,7 @@ def test_docs_capture_contract_surface() -> None:
 
 def test_implementer_pr_links_the_issue_for_review() -> None:
     # Review finds the Verified plan only via "Closes/Fixes/Resolves #N" in the PR body.
-    assert "`Closes #${issue}`" in read(ROOT / ".github" / "agent-runtime" / "implement-publish.mjs")
+    assert "`Closes #${issue}`" in read(ROOT / "cli" / "src" / "pull-request" / "structured.mjs")
     assert "(close[sd]?|fixe[sd]?|resolve[sd]?) #[0-9]+" in read(REVIEW_WORKFLOW)
 
 

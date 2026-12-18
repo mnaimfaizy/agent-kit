@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "run": {
+    "provider": "github-actions",
+    "repository": "example/repo",
+    "runId": "9001",
+    "attempt": 2,
+    "workflow": "CI",
+    "head": { "sha": "0123456789abcdef0123456789abcdef01234567", "ref": "feature/x" },
+    "conclusion": "failure",
+    "checks": [
+      { "name": "Tests", "job": "tests", "conclusion": "failure" },
+      { "name": "Lint", "job": "lint", "conclusion": "failure" },
+      { "name": "Install browsers", "job": "browsers", "conclusion": "failure" }
+    ]
+  },
+  "owner": { "kind": "pull-request", "id": "example/repo#12", "source": "trusted-record" },
+  "findings": [
+    {
+      "id": "f1",
+      "check": "Tests",
+      "category": "contract",
+      "origin": "inherited",
+      "signature": "parser-contract",
+      "observations": [{ "kind": "base-run", "value": "same failure on main" }]
+    },
+    { "id": "f2", "check": "Lint", "category": "lint", "origin": "introduced", "observations": [] },
+    {
+      "id": "f3",
+      "check": "Install browsers",
+      "category": "infrastructure",
+      "origin": "external",
+      "observations": [{ "kind": "registry-status", "value": "503" }]
+    }
+  ]
+}
