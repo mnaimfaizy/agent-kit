@@ -109,6 +109,9 @@ export function observe(ledger, event, options = {}) {
     return { ledger: put(incident), incident, actions: [] };
   }
 
+  // A rerun on an old commit says nothing about the tip that already passed.
+  if (prior?.status === "resolved" && sha !== tip) return noop(ledger, "not-current-tip");
+
   if (prior?.status === "resolved" && at - prior.resolvedAt <= recurrenceDays * DAY_MS) {
     const severity = severityOf(event, options);
     const incident = {
@@ -118,6 +121,8 @@ export function observe(ledger, event, options = {}) {
       lastSeen: at,
       tip,
       reopened: (prior.reopened ?? 0) + 1,
+      // An incident that cleared before any issue opened waits out its grace again, at its new severity.
+      ...(prior.issue === undefined ? { notifyAt: at + graceFor(severity, options) } : {}),
       failures: [...prior.failures, failure],
     };
     delete incident.resolution;

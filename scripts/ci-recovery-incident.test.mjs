@@ -273,3 +273,24 @@ test("branchTip reads the ref with GET only and refuses a malformed answer", () 
   }));
   assert.throws(() => bad.branchTip("o/r", "main"), /no commit/);
 });
+
+test("a rerun failure on an old commit cannot reopen an incident the tip has resolved", () => {
+  const l = run(emptyIncidents(), [ev(), ev({ conclusion: "success", at: T0 + MIN })]);
+  const r = observe(l, ev({ at: T0 + 2 * MIN, tip: "d".repeat(40) }));
+  assert.equal(r.ignored, "not-current-tip");
+  assert.equal(open(r.ledger).length, 0);
+  assert.deepEqual(r.actions, []);
+});
+
+test("a reopen with no issue waits its grace again at the new severity", () => {
+  const l = run(emptyIncidents(), [ev(), ev({ conclusion: "success", at: T0 + MIN })]);
+  const at = T0 + 10 * MIN;
+  const medium = observe(l, ev({ at })).incident;
+  assert.equal(medium.notifyAt, at + 5 * MIN);
+  assert.deepEqual(dueForIssue(observe(l, ev({ at })).ledger, at + MIN), []);
+  const high = observe(l, ev({ at, severity: "high" })).incident;
+  assert.equal(high.notifyAt, at);
+  assert.equal(high.severity, "high");
+  const cleared = run(observe(l, ev({ at })).ledger, [ev({ conclusion: "success", at: at + MIN })]);
+  assert.deepEqual(dueForIssue(cleared, at + DAY), []);
+});
