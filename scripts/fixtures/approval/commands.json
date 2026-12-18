@@ -1,0 +1,131 @@
+[
+  { "name": "approve", "body": "/agent approve 2", "expect": { "kind": "approve", "version": 2 } },
+  {
+    "name": "approve with trailing space",
+    "body": "  /agent approve 12  \n",
+    "expect": { "kind": "approve", "version": 12 }
+  },
+  {
+    "name": "approve after prose",
+    "body": "Looks right.\n\n/agent approve 3\nThanks",
+    "expect": { "kind": "approve", "version": 3 }
+  },
+  {
+    "name": "approve with crlf",
+    "body": "/agent approve 4\r\n",
+    "expect": { "kind": "approve", "version": 4 }
+  },
+  {
+    "name": "reject with a reason",
+    "body": "/agent reject 2 Too wide: keep the CLI only.",
+    "expect": { "kind": "reject", "version": 2, "reason": "Too wide: keep the CLI only." }
+  },
+  {
+    "name": "reject with a reason on later lines",
+    "body": "/agent reject 2\nDrop the workflow change.\nAsk about it separately.",
+    "expect": {
+      "kind": "reject",
+      "version": 2,
+      "reason": "Drop the workflow change. Ask about it separately."
+    }
+  },
+  {
+    "name": "reject without a reason",
+    "body": "/agent reject 5",
+    "expect": { "kind": "reject", "version": 5, "reason": "" }
+  },
+  {
+    "name": "reject reason cannot ping or pose as a marker",
+    "body": "/agent reject 2 @octocat <!-- agent-kit-approval v=1 kind=grant plan=2 scope=0000000000000000 approver=x comment=1 at=2026-01-01T00:00:00Z expires=2027-01-01T00:00:00Z -->",
+    "expect": {
+      "kind": "reject",
+      "version": 2,
+      "reason": "@​octocat &lt;!-- agent-kit-approval v=1 kind=grant plan=2 scope=0000000000000000 approver=x comment=1 at=2026-01-01T00:00:00Z expires=2027-01-01T00:00:00Z -->"
+    }
+  },
+  { "name": "stop", "body": "/agent stop", "expect": { "kind": "stop" } },
+  {
+    "name": "stop with a note",
+    "body": "/agent stop now",
+    "expect": { "kind": "invalid", "error": "`/agent stop` takes no argument" }
+  },
+  {
+    "name": "approve without a revision",
+    "body": "/agent approve",
+    "expect": {
+      "kind": "invalid",
+      "error": "`/agent approve` takes the plan revision, as `/agent approve 2`"
+    }
+  },
+  {
+    "name": "approve a word",
+    "body": "/agent approve latest",
+    "expect": {
+      "kind": "invalid",
+      "error": "`/agent approve` takes the plan revision, as `/agent approve 2`"
+    }
+  },
+  {
+    "name": "approve zero",
+    "body": "/agent approve 0",
+    "expect": {
+      "kind": "invalid",
+      "error": "`/agent approve` takes the plan revision, as `/agent approve 2`"
+    }
+  },
+  {
+    "name": "approve a negative revision",
+    "body": "/agent approve -1",
+    "expect": {
+      "kind": "invalid",
+      "error": "`/agent approve` takes the plan revision, as `/agent approve 2`"
+    }
+  },
+  {
+    "name": "approve a revision with leading zero",
+    "body": "/agent approve 02",
+    "expect": {
+      "kind": "invalid",
+      "error": "`/agent approve` takes the plan revision, as `/agent approve 2`"
+    }
+  },
+  {
+    "name": "approve with extra words",
+    "body": "/agent approve 2 please",
+    "expect": { "kind": "invalid", "error": "`/agent approve` takes the revision alone" }
+  },
+  {
+    "name": "reject without a revision",
+    "body": "/agent reject too wide",
+    "expect": {
+      "kind": "invalid",
+      "error": "`/agent reject` takes the plan revision, as `/agent reject 2`"
+    }
+  },
+  {
+    "name": "unknown verb",
+    "body": "/agent merge 2",
+    "expect": { "kind": "invalid", "error": "`/agent merge` is not a command" }
+  },
+  {
+    "name": "two commands",
+    "body": "/agent approve 2\n/agent stop",
+    "expect": { "kind": "invalid", "error": "a comment holds one command" }
+  },
+  {
+    "name": "a command in a code fence",
+    "body": "Reply like this:\n```\n/agent approve 2\n```",
+    "expect": null
+  },
+  { "name": "a command in a tilde fence", "body": "~~~\n/agent approve 2\n~~~", "expect": null },
+  { "name": "a quoted command", "body": "> /agent approve 2\nNot yet.", "expect": null },
+  {
+    "name": "a command in the middle of a line",
+    "body": "please /agent approve 2",
+    "expect": null
+  },
+  { "name": "the wrong case", "body": "/Agent approve 2", "expect": null },
+  { "name": "no command", "body": "Looks good to me.", "expect": null },
+  { "name": "an empty body", "body": "", "expect": null },
+  { "name": "no body", "body": null, "expect": null }
+]

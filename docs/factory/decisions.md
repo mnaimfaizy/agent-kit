@@ -126,6 +126,18 @@ At the swap, the sweep reads the latest request:
 
 **A re-queue resets the Attempt count.** Only Claims written after the latest request count as failed Attempts, so a task that failed twice before it asked has all its Attempts again.
 
+## Approving with a command
+
+A write user's `/agent approve <n>` is the yes to a request whose first question is the plan's approval (kind `approval`, which includes a Spec plan's breakdown), and `/agent reject <n> <reason>` is its no, with `Rejected: <reason>` as the answer the next plan's brief carries. `<n>` must be the plan the request names: an older or newer revision answers nothing. A command older than seven days answers nothing (`readAnswers` takes `lifetime` for another number of days). A request that asks the planner's questions, drafted criteria, a retry, a security change, a conflict or the other kinds is answered only by `A<n>:`, and when an approval is asked beside drafted criteria the command answers Q1 and `A2:` is still needed. A later `A1:` or command replaces an earlier one, and legacy `A<n>:` answers work as before.
+
+**The Dispatcher acts on the command.** The sweep reads the replies of a task in `factory:needs-decision`, and of any task with a command comment, from people with write access.
+
+- **Approve.** A task waiting for an approval of the plan the request names moves straight to `factory:planned` on its next sweep, with no swap to `factory:queued`. A split plan is split once, as `A1: yes` does ([split](split.md)). It waits instead when the task is `factory:paused`, has no `ready-for-agent` (unless it is a Spec plan), is a sub-issue whose plan splits again, or when a `/agent stop` is newer than the approval. The move takes no Slot and spends nothing: the build that follows is admitted by the Slots, `max_running` and the [Daily cap](budget.md) like any other, so a spent budget leaves the task planned and not started.
+- **Reject.** The reason is the answer the next plan's brief carries, and the task waits: the re-queue still plans again, as for any "no".
+- **Stop.** A `/agent stop` after the latest request cancels the Stage that is running, releases its Claim `stopped` (no Attempt), posts one request (kind `attempts`: a yes plans again and approves nothing) and moves the task to `factory:needs-decision`. That request is newer than the stop, so a stop is acted on once. The work done so far stays.
+
+A command still needs the person's write access as the sweep reads it (`readWriters`); an `A<n>:` answer in `factory:needs-decision` still waits for the swap, as before. A split approved this way goes through the [same split path](split.md) as `A1: yes`, which makes each child and edge once.
+
 ## How the answers reach the plan
 
 The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-answers --issue <n>` when its `factory` input is on, and adds what it prints after the fenced issue text. It prints the latest request's questions each with its `A<n>:`, in an `<untrusted_decision_answers>` block that the planner is told to treat as data, or nothing when the task has no answered request. A failed read of write access fails the step, so an answer is never dropped quietly. With `factory` off the step is not run, and the brief is the same as before.
@@ -136,6 +148,8 @@ The plan reusable's brief step runs `node .github/agent-factory/sweep.mjs plan-a
 - **A person who edits the engine's request** (an admin can) changes what the sweep reads of the questions. A comment last edited by anyone else is void ([ADR 0038](../adr/0038-label-ownership-is-enforced-by-reconciling-against-evidence.md)): the engine's request is read as not there, and an `A<n>:` reply edited by someone other than its author is not read ([labels](labels.md#evidence-that-someone-else-edited-is-void)).
 - **A split is not asked about.** A plan with a `split` and no questions or approval is turned into queued sub-issues ([a plan that splits](split.md)). A sub-issue of a spec is the exception: its split, or its own `factory:spec` label, asks the [one-level request](split.md#one-level-only). A [Spec plan](split.md#a-spec-plan) is the other: it is always asked, because its split is the whole plan.
 - **Only the plan, the security and resolve Stages, exhausted Attempts, the resolution limit and a failed review no round can answer ask** with this renderer. A closed pull request and the other ways a task reaches `factory:needs-decision` leave their own note and no request, so `A<n>:` answers for them are not read.
+- **A Factory command is judged by write access alone.** `readAnswers` binds a command to the plan number the request names, and holds no scope digest, maintainer rule or approver list: the Factory's requests are asked by risk tier, not by sensitive path.
+- **A rejection does not re-queue.** The sweep resumes a task on an approval but plans again on a rejection only at the swap to `factory:queued`.
 - **The collaborators read** needs the job token to see a login's permission. The fake-`gh` suites test its shape only: try a re-queue once on a scratch repository before relying on it.
 
 - **Criteria are asked once.** After a request that asked for drafted criteria, later plans of the task do not ask again, whatever the answer was; the answer then reaches the planner's brief.

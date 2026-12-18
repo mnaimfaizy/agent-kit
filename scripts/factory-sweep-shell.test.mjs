@@ -3,6 +3,7 @@
 // writes nothing while the Kill switch is off, and stops an issue's chain on a
 // failed action.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
@@ -1232,4 +1233,41 @@ test("a task outside review and checks reads no report", () => {
   tracker.statuses[HELD_HEAD] = failedReview();
   sweepOnce(tracker, fakeEngine());
   assert.equal(tracker.calls.filter((c) => c[0] === "readComments").length, 0);
+});
+
+const commandFixture = (name) =>
+  JSON.parse(
+    readFileSync(new URL(`./fixtures/factory/sweep/${name}.json`, import.meta.url), "utf8"),
+  ).read.issues[0];
+
+test("a task that waits for a decision has its commenters' write access read, and `/agent approve` moves it to planned", () => {
+  const { writers, ...issue } = commandFixture(
+    "needs-decision-approve-command-goes-straight-to-planned",
+  );
+  const tracker = fakeTracker([issue]);
+  tracker.readWriters = (logins) => {
+    tracker.calls.push(["readWriters", logins]);
+    return logins.filter((l) => l === "maintainer");
+  };
+  const { results } = sweepOnce(tracker, fakeEngine());
+  assert.ok(results.every((r) => r.status === "done"));
+  assert.deepEqual(
+    tracker.calls.filter((c) => c[0] === "readWriters"),
+    [["readWriters", ["maintainer"]]],
+  );
+  const labels = tracker.state.get(7).labels;
+  assert.ok(labels.includes("factory:planned") && !labels.includes("factory:needs-decision"));
+});
+
+test("a reader's `/agent approve` leaves the task waiting", () => {
+  const { writers, ...issue } = commandFixture(
+    "needs-decision-approve-command-goes-straight-to-planned",
+  );
+  issue.comments = issue.comments.map((c) =>
+    c.author === "maintainer" ? { ...c, author: "reader" } : c,
+  );
+  const tracker = fakeTracker([issue]);
+  tracker.readWriters = () => [];
+  sweepOnce(tracker, fakeEngine());
+  assert.ok(tracker.state.get(7).labels.includes("factory:needs-decision"));
 });

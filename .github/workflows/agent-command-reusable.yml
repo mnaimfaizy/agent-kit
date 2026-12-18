@@ -1,0 +1,101 @@
+name: agent-command-reusable
+
+# Human decisions on a plan, from issue comments: `/agent approve <n>`, `/agent reject <n>
+# <reason>` and `/agent stop` (docs/plan-implement-review.md, Approving a plan). A trusted job
+# from the default branch reads the comment as data, checks the commenter's current permission
+# and the plan's revision and scope, and writes one record comment. It never runs an agent and
+# never holds a write credential beyond issue comments. A split approval creates the displayed
+# sub-issues. The `resume` output says whether the Caller starts the normal implement workflow.
+
+on:
+  workflow_call:
+    inputs:
+      kill_switch:
+        description: "If true, skip this run."
+        required: false
+        type: boolean
+        default: false
+      planner_marker:
+        description: "Trusted marker for plan comments."
+        required: false
+        type: string
+        default: "<!-- agent-kit-plan -->"
+      trusted_plan_author:
+        description: "Expected author login for trusted plan comments."
+        required: false
+        type: string
+        default: "github-actions[bot]"
+      approval_lifetime_days:
+        description: "Days a grant stays valid: a whole number from 1 to 90. Anything else means 7."
+        required: false
+        type: string
+        default: "7"
+      approvers:
+        description: "Optional JSON array of logins that may approve a plan with sensitive paths beyond maintainers and administrators. They still need write access."
+        required: false
+        type: string
+        default: "[]"
+      approver_teams:
+        description: "Optional JSON array of `org/team-slug` whose members may approve, as `approvers`. The job token can read a team only where the organisation lets it: otherwise name users."
+        required: false
+        type: string
+        default: "[]"
+    outputs:
+      resume:
+        description: "`true` when a valid approval of an ordinary plan was recorded and the Caller should start the implement workflow for `issue`."
+        value: ${{ jobs.command.outputs.resume }}
+      issue:
+        description: "The issue the command was for."
+        value: ${{ jobs.command.outputs.issue }}
+      decision:
+        description: "`grant`, `reject`, `stop`, `refuse` or `ignore`."
+        value: ${{ jobs.command.outputs.decision }}
+
+permissions:
+  contents: read
+
+# One command at a time per issue, so two approvals cannot both pass the repeat check.
+concurrency:
+  group: agent-kit-command-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  command:
+    if: ${{ !inputs.kill_switch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      resume: ${{ steps.handle.outputs.resume }}
+      issue: ${{ steps.handle.outputs.issue }}
+      decision: ${{ steps.handle.outputs.decision }}
+    steps:
+      # An issue_comment run holds the default branch's latest commit: trusted code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the kit files
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in agent-runtime/agent-command.mjs agent-runtime/plan-evaluate.mjs; do
+            if [ ! -f ".github/$file" ]; then
+              echo "::error title=Missing kit files::.github/$file is missing; copy .github/${file%/*}/ from the same tag as the workflow pin."
+              exit 1
+            fi
+          done
+
+      - name: Handle the command
+        id: handle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLANNER_MARKER: ${{ inputs.planner_marker }}
+          TRUSTED_PLAN_AUTHOR: ${{ inputs.trusted_plan_author }}
+          APPROVAL_LIFETIME_DAYS: ${{ inputs.approval_lifetime_days }}
+          APPROVERS: ${{ inputs.approvers }}
+          APPROVER_TEAMS: ${{ inputs.approver_teams }}
+        shell: bash
+        run: node .github/agent-runtime/agent-command.mjs handle
