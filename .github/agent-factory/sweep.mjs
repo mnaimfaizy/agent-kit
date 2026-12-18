@@ -28,7 +28,6 @@ const AGENT_COMMAND_LINE = /^[ \t]*\/agent[ \t]+(\S+)[ \t]*(.*)$/;
 const REVISION_NUMBER = /^[1-9][0-9]{0,5}$/;
 const APPROVAL_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,58})(?:\[bot\])?$/;
 const SCOPE_DIGEST = /^[0-9a-f]{16}$/;
-const LOGIN_SPACE = /[\s​]+/g;
 
 /** Agent or person text as one safe line: no control characters, mention, tag or marker. */
 const approvalText = (text, cap) => {
@@ -176,7 +175,7 @@ function parseRecord(body) {
   };
 }
 
-const lowerLogin = (s) => String(s ?? "").toLowerCase();
+const lowered = (s) => String(s ?? "").toLowerCase();
 
 /**
  * Whether `login` may approve now. Write access or more is always needed. Sensitive scope also
@@ -188,11 +187,11 @@ const lowerLogin = (s) => String(s ?? "").toLowerCase();
 function mayApprove(actor, { sensitive }) {
   if (actor.automation || /\[bot\]$/i.test(String(actor.login)))
     return { ok: false, code: "automation" };
-  if (!WRITE_PERMISSIONS.includes(lowerLogin(actor.permission)))
+  if (!WRITE_PERMISSIONS.includes(lowered(actor.permission)))
     return { ok: false, code: "unauthorised" };
   if (
     sensitive &&
-    !MAINTAINER_PERMISSIONS.includes(lowerLogin(actor.permission)) &&
+    !MAINTAINER_PERMISSIONS.includes(lowered(actor.permission)) &&
     actor.named !== true
   ) {
     return { ok: false, code: "sensitive-unauthorised" };
@@ -319,12 +318,18 @@ function decideCommand({ command, plan, actor, records, comment, now, lifetimeDa
   return { decision: "grant", split: splits, record: { kind: "grant", ...base, expires } };
 }
 
-/** `alice` / `bob`: every login, whitespace and zero-width characters out, lowerLogin case, no empty. */
-const normalisedLogins = (list) => [
-  ...new Set(
-    (list ?? []).map((l) => lowerLogin(String(l).replace(LOGIN_SPACE, ""))).filter(Boolean),
-  ),
-];
+/**
+ * Why a plan must not go on whatever its grants say: its revision was rejected, or someone
+ * stopped the issue after the plan was written (`since`, in milliseconds). A newer plan or a later grant lifts a stop.
+ * @returns {"rejected" | "stopped" | null}
+ */
+function haltedBy(records, { revision, since }) {
+  const list = records.filter(Boolean);
+  if (list.some((r) => r.kind === "reject" && r.plan === revision)) return "rejected";
+  const stop = list.findLast((r) => r.kind === "stop" && r.at >= since);
+  const lifted = stop && list.some((r) => r.kind === "grant" && r.comment > stop.comment);
+  return stop && !lifted ? "stopped" : null;
+}
 
 // ---- cli/src/factory/checks/plan-header.mjs
 // The Plan header check (spec #500, Contracts; ADR 0034): a pure function from

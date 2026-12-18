@@ -53,6 +53,8 @@ export function fakeGithub({
       if (!members.includes(decodeURIComponent(m[3]))) throw new Error("HTTP 404");
       return JSON.stringify({ state: "active" });
     }
+    if (method === "GET" && path === `${base}issues`)
+      return JSON.stringify(paged(state.issues, query));
     if (method === "POST" && path === `${base}issues`) {
       const made = {
         number: state.next++,

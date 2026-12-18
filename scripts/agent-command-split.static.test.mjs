@@ -169,3 +169,25 @@ test("a stale split approval creates nothing", () => {
   assert.equal(approve(w, 809, 1).code, "stale");
   assert.equal(created(w).length, 0);
 });
+
+test("a child made but never linked is found again and linked, not made twice", () => {
+  const w = world();
+  const original = w.gh;
+  let linked = 0;
+  w.gh = (args, input) => {
+    if (
+      args.some((a) => String(a).endsWith("/issues/7/sub_issues")) &&
+      args.includes("POST") &&
+      ++linked === 1
+    ) {
+      throw new Error("HTTP 502 from the fake");
+    }
+    return original(args, input);
+  };
+  assert.throws(() => approve(w, 820), /502/);
+  assert.equal(w.state.issues.length, 1);
+  w.gh = original;
+  approve(w, 820);
+  assert.equal(w.state.issues.length, 3);
+  assert.equal(w.state.subIssues.get(7).length, 3);
+});

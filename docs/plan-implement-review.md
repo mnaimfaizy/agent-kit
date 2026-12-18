@@ -85,7 +85,7 @@ The command must start its own line, outside a code fence and a quote. A malform
 - a revision that was **rejected**, which stays rejected even after a stop: replan it;
 - a plan that needs no approval, or cannot be approved as it is (open questions, `ineligible`).
 
-A newer plan, a changed scope, a rejection, a stop and a lost permission each end the grant. A record someone types by hand is void: only the engine's comments count.
+The implement run also stops any plan, approval or not, whose revision was rejected or that was stopped after it was written; a newer plan, or a later approval, lifts a stop. A newer plan, a changed scope, a rejection, a stop and a lost permission each end the grant. A record someone types by hand is void: only the engine's comments count.
 
 **Resuming.** For the normal path, a recorded approval of an ordinary plan sets the handler's `resume` output, and the caller then starts the implement workflow for the issue with no second trigger and no label. It runs under the same switches and allowlist as the label trigger. A task of the Factory records the grant and leaves the rest to the Dispatcher ([Decision Requests](factory/decisions.md#approving-with-a-command)).
 

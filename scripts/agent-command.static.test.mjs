@@ -211,6 +211,7 @@ test("a stakeholder's rejection or stop is refused", () => {
 
 test("stop ends every grant and preserves the work", () => {
   const w = world();
+  w.fake.state.comments[0].updated_at = new Date(T0 - DAY).toISOString();
   w.handle(925, "/agent approve 2");
   const out = w.handle(926, "/agent stop", { login: "wes" }, T0 + DAY);
   assert.deepEqual(out, { resume: false, issue: 7, decision: "stop" });
@@ -245,7 +246,10 @@ test("a Factory task records the grant and leaves the resume to the Dispatcher",
   assert.equal(out.resume, false);
   assert.equal(out.decision, "grant");
   assert.match(w.posted().at(-1).body.body, /kind=grant plan=2/);
-  assert.match(w.posted().at(-1).body.body, /The Dispatcher resumes the task/);
+  assert.match(
+    w.posted().at(-1).body.body,
+    /the Dispatcher reads this approval when the task is re-queued/,
+  );
 });
 
 test("comments that are not commands cost no API call", () => {
@@ -279,4 +283,24 @@ test("a change in the approver's authority prevents reuse", () => {
   const out = checkGrant({ env: ENV, issue: 7, gh: demoted.gh, now: T0 + DAY });
   assert.equal(out.ok, false);
   assert.match(out.text, /authority-changed/);
+});
+
+test("a rejection or a stop holds even a plan that needs no approval, until a newer plan", () => {
+  const planAt = new Date(T0 - DAY).toISOString();
+  const w = world(BASE, { n: 2 });
+  w.fake.state.comments[0].updated_at = planAt;
+  assert.equal(w.check(T0).ok, true);
+  w.handle(970, "/agent stop", undefined, T0);
+  const stopped = w.check(T0 + 1);
+  assert.equal(stopped.ok, false);
+  assert.match(stopped.text, /stopped/);
+  w.fake.state.comments.push({
+    id: 3100,
+    user: { login: "github-actions[bot]" },
+    body: planComment(BASE, 3),
+    updated_at: new Date(T0 + DAY).toISOString(),
+  });
+  assert.equal(w.check(T0 + 2 * DAY).ok, true, "a plan written after the stop stands on its own");
+  w.handle(971, "/agent reject 3 no", undefined, T0 + 2 * DAY);
+  assert.match(w.check(T0 + 3 * DAY).text, /rejected/);
 });

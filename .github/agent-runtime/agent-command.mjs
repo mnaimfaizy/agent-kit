@@ -27,7 +27,6 @@ const AGENT_COMMAND_LINE = /^[ \t]*\/agent[ \t]+(\S+)[ \t]*(.*)$/;
 const REVISION_NUMBER = /^[1-9][0-9]{0,5}$/;
 const APPROVAL_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,58})(?:\[bot\])?$/;
 const SCOPE_DIGEST = /^[0-9a-f]{16}$/;
-const LOGIN_SPACE = /[\s​]+/g;
 
 /** Agent or person text as one safe line: no control characters, mention, tag or marker. */
 const approvalText = (text, cap) => {
@@ -175,7 +174,7 @@ export function parseRecord(body) {
   };
 }
 
-const lowerLogin = (s) => String(s ?? "").toLowerCase();
+const lowered = (s) => String(s ?? "").toLowerCase();
 
 /**
  * Whether `login` may approve now. Write access or more is always needed. Sensitive scope also
@@ -187,11 +186,11 @@ const lowerLogin = (s) => String(s ?? "").toLowerCase();
 export function mayApprove(actor, { sensitive }) {
   if (actor.automation || /\[bot\]$/i.test(String(actor.login)))
     return { ok: false, code: "automation" };
-  if (!WRITE_PERMISSIONS.includes(lowerLogin(actor.permission)))
+  if (!WRITE_PERMISSIONS.includes(lowered(actor.permission)))
     return { ok: false, code: "unauthorised" };
   if (
     sensitive &&
-    !MAINTAINER_PERMISSIONS.includes(lowerLogin(actor.permission)) &&
+    !MAINTAINER_PERMISSIONS.includes(lowered(actor.permission)) &&
     actor.named !== true
   ) {
     return { ok: false, code: "sensitive-unauthorised" };
@@ -318,12 +317,18 @@ export function decideCommand({ command, plan, actor, records, comment, now, lif
   return { decision: "grant", split: splits, record: { kind: "grant", ...base, expires } };
 }
 
-/** `alice` / `bob`: every login, whitespace and zero-width characters out, lowerLogin case, no empty. */
-export const normalisedLogins = (list) => [
-  ...new Set(
-    (list ?? []).map((l) => lowerLogin(String(l).replace(LOGIN_SPACE, ""))).filter(Boolean),
-  ),
-];
+/**
+ * Why a plan must not go on whatever its grants say: its revision was rejected, or someone
+ * stopped the issue after the plan was written (`since`, in milliseconds). A newer plan or a later grant lifts a stop.
+ * @returns {"rejected" | "stopped" | null}
+ */
+export function haltedBy(records, { revision, since }) {
+  const list = records.filter(Boolean);
+  if (list.some((r) => r.kind === "reject" && r.plan === revision)) return "rejected";
+  const stop = list.findLast((r) => r.kind === "stop" && r.at >= since);
+  const lifted = stop && list.some((r) => r.kind === "grant" && r.comment > stop.comment);
+  return stop && !lifted ? "stopped" : null;
+}
 
 const ENGINE_LOGIN = "github-actions[bot]";
 const PLAN_MARKER = "<!-- agent-kit-plan -->";
@@ -434,7 +439,17 @@ function sub(api, repo, parent) {
  */
 export function createChildren({ api, repo, parent, revision, split, comments, engine }) {
   const existing = new Map();
-  for (const item of sub(api, repo, parent)) {
+  const recent = (() => {
+    try {
+      return listAll(
+        api,
+        `repos/${repo}/issues?state=all&creator=${encodeURIComponent(engine)}&sort=created&direction=desc`,
+      ).slice(0, 300);
+    } catch {
+      return [];
+    }
+  })();
+  for (const item of [...sub(api, repo, parent), ...recent]) {
     const m = SPLIT_CHILD.exec(String(item.body ?? ""));
     if (
       m &&
@@ -445,9 +460,17 @@ export function createChildren({ api, repo, parent, revision, split, comments, e
       existing.set(Number(m[3]), { number: item.number, id: item.id });
     }
   }
+  const attach = (child) => {
+    try {
+      api(`repos/${repo}/issues/${parent}/sub_issues`, "POST", { sub_issue_id: child.id });
+    } catch (error) {
+      if (!/already|duplicate|one parent/i.test(String(error.stderr ?? error.message))) throw error;
+    }
+  };
   const made = [];
   split.forEach((entry, index) => {
     if (existing.has(index)) {
+      attach(existing.get(index));
       made.push(existing.get(index));
       return;
     }
@@ -459,11 +482,7 @@ export function createChildren({ api, repo, parent, revision, split, comments, e
       title: approvalText(entry.title, 200),
       body,
     });
-    try {
-      api(`repos/${repo}/issues/${parent}/sub_issues`, "POST", { sub_issue_id: created.id });
-    } catch (error) {
-      if (!/already|duplicate|one parent/i.test(String(error.stderr ?? error.message))) throw error;
-    }
+    attach(created);
     made.push({ number: created.number, id: created.id });
     existing.set(index, made.at(-1));
   });
@@ -607,7 +626,7 @@ export function run({ env, event, gh = defaultGh, now = Date.now() }) {
       result.record,
       result.split
         ? `Plan ${plan.revision} is approved as a split by @\u200b${login}, until ${when(result.record.expires)}. It authorises the displayed sub-issues and nothing else.`
-        : `Plan ${plan.revision} is approved by @\u200b${login} until ${when(result.record.expires)}, for the scope it shows and no other.${factory ? " The Dispatcher resumes the task under its own limits." : " Implementation starts from this approval."}`,
+        : `Plan ${plan.revision} is approved by @\u200b${login} until ${when(result.record.expires)}, for the scope it shows and no other.${factory ? " It is a Factory task: the Dispatcher reads this approval when the task is re-queued." : " Implementation starts from this approval."}`,
     ),
   );
   if (result.split) return done();
@@ -630,16 +649,29 @@ export function checkGrant({ env, issue, gh = defaultGh, now = Date.now() }) {
     marker: env.PLANNER_MARKER || PLAN_MARKER,
   });
   if (!plan) return { ok: true, text: "no current plan to check; the freshness check decides" };
-  if (plan.outcome !== "approval_required") return { ok: true, text: "no approval needed" };
   const records = comments
     .filter((c) => same(c.user?.login, engine))
     .map((c) => parseRecord(c.body))
     .filter(Boolean);
+  const halted = haltedBy(records, {
+    revision: plan.revision,
+    since: Date.parse(plan.comment.updated_at ?? plan.comment.created_at ?? "") || 0,
+  });
+  if (halted) {
+    return {
+      ok: false,
+      text: `Plan ${plan.revision} is ${halted}. Apply \`agent:plan\` to plan again${halted === "stopped" ? " or approve the current plan" : ""}.`,
+    };
+  }
+  if (plan.outcome !== "approval_required") return { ok: true, text: "no approval needed" };
   const settings = { approvers: readList(env.APPROVERS), teams: readList(env.APPROVER_TEAMS) };
   const standing = standingGrant(records, plan, {
     now,
     authority: (login) =>
-      mayApprove({ login, ...authorityOf(api, repo, login, settings) }, { sensitive: true }).ok,
+      mayApprove(
+        { login, ...authorityOf(api, repo, login, settings) },
+        { sensitive: plan.sensitive },
+      ).ok,
   });
   return standing.ok
     ? {
