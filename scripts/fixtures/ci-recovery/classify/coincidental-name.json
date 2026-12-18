@@ -1,0 +1,25 @@
+{
+  "name": "the same check name failing for a different reason on the base",
+  "pr": [{ "id": "f1", "check": "CI / Tests", "signature": "assert-in-new-module" }],
+  "base": {
+    "status": "available",
+    "tip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "results": [
+      {
+        "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "check": "CI / Tests",
+        "conclusion": "failure",
+        "signature": "registry-503"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "id": "f1",
+      "category": "test",
+      "origin": "introduced",
+      "destination": "pull-request",
+      "spendsAttempt": true
+    }
+  ]
+}
