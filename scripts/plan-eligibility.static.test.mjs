@@ -72,7 +72,7 @@ test("a Spec plan is a split on the Factory path", () => {
 
 test("a policy's own approval-required paths replace the defaults", () => {
   const header = JSON.parse(readFileSync(new URL("eligible.json", DIR), "utf8")).header;
-  const policy = { approvalRequiredPaths: ["docs/**"] };
+  const policy = { mode: "supervised", approvalRequiredPaths: ["docs/**"] };
   assert.equal(evaluatePlan(textOf({ header }), { policy }).outcome, "approval_required");
 });
 

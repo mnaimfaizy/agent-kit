@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "mode": "supervised",
+  "can_push_workflows": true
+}

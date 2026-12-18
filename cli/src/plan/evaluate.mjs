@@ -7,6 +7,7 @@ import {
   evaluateEligibility,
   pathsTouching,
 } from "./eligibility.mjs";
+import { resolvePolicy } from "./scope-mode.mjs";
 
 const isPlanObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -22,10 +23,22 @@ const replan = (reason, { legacy = false, errors = [], risk } = {}) => ({
 
 /**
  * @param {unknown} planText the plan's Markdown, header block included
- * @param {{ policy?: import("./eligibility.mjs").EligibilityPolicy, criteria?: string[], specPlan?: boolean, trusted?: boolean }} [options]
+ * @param {{ policy?: import("./eligibility.mjs").EligibilityPolicy, policyText?: string | null, criteria?: string[], specPlan?: boolean, trusted?: boolean }} [options]
+ *   `policyText` is the trusted base's policy file (cli/src/plan/scope-mode.mjs), `null` when the
+ *   file does not exist, which is restricted mode. A file that is not valid refuses the plan.
  */
 export function evaluatePlan(planText, options) {
-  const { policy, criteria = [], specPlan = false, trusted = false } = options ?? {};
+  const { criteria = [], specPlan = false, trusted = false, policyText } = options ?? {};
+  let policy = options?.policy;
+  if (policyText !== undefined) {
+    const read = resolvePolicy(policyText);
+    if (!read.ok) return replan("the implementation policy is refused", { errors: read.errors });
+    policy = { ...policy, ...read.policy, approved: policy?.approved };
+  } else if (policy?.mode === undefined) {
+    // A caller that has not read the trusted policy only describes the plan, and keeps the answer
+    // it always gave: approval, not refusal. Each caller that gates work passes `policyText`.
+    policy = { ...policy, mode: "supervised", canPushWorkflows: true };
+  }
   const block = parseHeaderBlock(typeof planText === "string" ? planText : "");
   if (!block.ok) {
     const none = /has no `agent-kit-plan` block/.test(block.error);
@@ -60,5 +73,11 @@ export function evaluatePlan(planText, options) {
       };
     }
   }
-  return { ...evaluateEligibility(header, policy), replan: false, legacy, header };
+  return {
+    ...evaluateEligibility(header, policy),
+    identity: policy?.identity,
+    replan: false,
+    legacy,
+    header,
+  };
 }

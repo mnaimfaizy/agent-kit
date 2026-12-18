@@ -15,5 +15,9 @@
     "legacy": false,
     "risk": "low",
     "sensitivePaths": ["**", "**/*"]
+  },
+  "policy": {
+    "mode": "supervised",
+    "canPushWorkflows": true
   }
 }
