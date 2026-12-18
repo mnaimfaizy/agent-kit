@@ -80,7 +80,8 @@ models:
 
 harness: claude-code-desktop
 
-# Both verified harnesses: Claude Code Desktop first, Antigravity (flash) as fallback.
+# Claude Code Desktop first, Antigravity (flash) as fallback, then Cursor
+# (`agent -p`, Support Level `tried`) on grok-4.7-high.
 # `review` is left unset so code review stays in-brief on the builder's harness.
 executors:
   analysis:
@@ -90,6 +91,8 @@ executors:
         model: claude-sonnet-5-5
       - harness: antigravity
         model: flash
+      - harness: cursor
+        model: grok-4.7-high
   build:
     spread: first
     entries:
@@ -97,6 +100,8 @@ executors:
         model: claude-sonnet-5-5
       - harness: antigravity
         model: flash
+      - harness: cursor
+        model: grok-4.7-high
   qa:
     spread: first
     entries:
@@ -104,6 +109,8 @@ executors:
         model: claude-sonnet-5-5
       - harness: antigravity
         model: flash
+      - harness: cursor
+        model: grok-4.7-high
 
 limits:
   building: 3
