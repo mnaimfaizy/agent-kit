@@ -7,7 +7,7 @@ Why the skill is shaped the way it is. It carries this file so its rules keep th
 The skill answers one question: _why did this CI result fail, how sure are we, and what should a person do next?_
 
 - **Portable.** The scripts import only Node built-ins and each other. It needs a GitHub remote and `gh`, nothing else: no Factory, no policy file.
-- **Not a repair.** Repair needs a trusted policy, a scope and a budget, which a hosted workflow holds. This skill is the part that is safe anywhere.
+- **Not unattended repair.** Hosted repair needs a trusted policy, a scope and a budget, which a hosted workflow holds. This skill diagnoses anywhere, and corrects only on a person's explicit request.
 - **Not the monitor.** Watching runs and tracking incidents are separate; this runs when someone asks.
 
 ## Diagnosis only
@@ -29,3 +29,15 @@ A fork's job and step names are chosen by its author, and its logs and secrets a
 ## The agent's words are escaped
 
 The comment is rendered by a script: free text cannot add a marker, mention anyone or render an image whose URL GitHub fetches.
+
+## Suggest and correct are opt-in and local
+
+Nothing about diagnosis changes: `diagnose.mjs` and `report.mjs` stay write-free, and a copy of this skill does nothing new until someone runs `correct.mjs`.
+
+- **Three steps, one scratch checkout.** Reproduction, correction and verification run in a detached worktree of `HEAD` under `--dir`, removed afterwards (a stale one is pruned on the next run). A person's uncommitted edits are neither tested nor changed, and the proposal says so in `verifiedOn`.
+- **No reproduction, no correction.** A check that passes on `HEAD` ends the run as `unreproducible`; the fix command never runs.
+- **The patch is judged before it runs.** `rules.mjs` rejects what weakens verification or widens scope and asks about what changes an expectation. It is this skill's own, smaller rule set: a Portable skill imports only Node built-ins, so it cannot share the hosted verifier's code. A hosted recovery applies that verifier on top.
+- **Approval is for one patch.** `--approve` takes the SHA-256 of the exact patch, so a changed patch needs a new approval, and no approval overrides a rejection.
+- **The status is the one observed.** `proposal.json` records each command's exit code. A patch whose checks still fail is `unverified` and is not applied.
+- **One write, last.** `correct` applies a verified, in-scope patch with `git apply` and only if no file in it has uncommitted edits. It never stages, commits, stashes or pushes. Publication stays with a person or trusted infrastructure.
+- **Commands get no tokens.** They run with `PATH`, `HOME` and `CI` only, so a repository script cannot read the person's credentials. They still run with the person's file and network access: only run commands from the repository's own instructions.
