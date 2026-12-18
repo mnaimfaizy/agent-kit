@@ -4263,10 +4263,6 @@ function priorAttemptBranches(branches, issue, attempt) {
     .sort((a, b) => b.attempt - a.attempt);
 }
 
-/** The newest of those branches, or null when no earlier Attempt left one. */
-const latestAttemptBranch = (branches, issue, attempt) =>
-  priorAttemptBranches(branches, issue, attempt)[0] ?? null;
-
 // ---- cli/src/factory/plan/risk.mjs
 // The risk rules (spec #500, Contracts): `{ id, tier, when: paths | size | label }`,
 // read from the base branch alone. The Risk tier of a plan is the higher of the

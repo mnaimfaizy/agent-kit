@@ -50,7 +50,3 @@ export function priorAttemptBranches(branches, issue, attempt) {
     .map(([branch, n]) => ({ branch, attempt: n }))
     .sort((a, b) => b.attempt - a.attempt);
 }
-
-/** The newest of those branches, or null when no earlier Attempt left one. */
-export const latestAttemptBranch = (branches, issue, attempt) =>
-  priorAttemptBranches(branches, issue, attempt)[0] ?? null;
