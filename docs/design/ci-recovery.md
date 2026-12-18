@@ -184,6 +184,26 @@ Follow [ADR 0060](../adr/0060-tests-are-written-in-node-and-python-suites-move-b
 - Run matching Factory fixtures on both engines. An inherited failure costs no Attempt. A correction that introduces a regression stops automatic repair. Exhausted budgets preserve monitoring.
 - Test one incident across multiple commits, two distinct incidents on one branch, a stale green result and a corrective pull request that passes before the branch does. Only the relevant current result closes the incident.
 
+## Replay fixtures and the disposable Consumer
+
+The replay harness (`scripts/ci-recovery-replay.mjs`) feeds recorded events through the shared records and decides each with a small test policy. It does not run either Factory engine's decision path; matching engine fixtures belong to the tickets that build them. Each scenario lives in `scripts/fixtures/ci-recovery/replay/`. Fixtures hold placeholders for credentials and the harness builds token-shaped strings at run time. Writes happen only in a sandbox the harness creates and removes, on a branch that is not the default. The Stub model drives unattended agent paths, whose commands run with a minimal environment holding only `PATH`.
+
+Live runs are separate. `scripts/ci-recovery-replay-live.mjs` is not a test file, so `npm test` never finds it, and it does nothing unless `AGENT_KIT_CI_RECOVERY_REPLAY_LIVE=1` is set. It then takes `<owner/repo> <branch> <default-branch>` and `CONSUMER_DISPOSABLE=yes`, and refuses a missing argument, any repository named `agent-kit` (a fork included), a branch equal to the default branch and a Consumer not marked disposable. For example:
+
+```bash
+AGENT_KIT_CI_RECOVERY_REPLAY_LIVE=1 CONSUMER_DISPOSABLE=yes node scripts/ci-recovery-replay-live.mjs example/rehearsal rehearsal/1 main
+```
+
+To rehearse permissions, event delivery, retries and publication:
+
+1. Create a throwaway repository, never a fork or branch of Agent-kit, and copy the workflows under test into it.
+2. Leave `AGENT_KIT_CI_MONITORING_ENABLED` and `AGENT_KIT_CI_RECOVERY_ENABLED` unset until a step needs them, and set each only on that repository.
+3. Give the repository its own tokens with the least permission the step needs. Never copy an Agent-kit secret.
+4. Break a check on a branch of the repository, deliver the event twice, push during the run and request a retry. Compare the outcome with the matching replay scenario.
+5. Delete the repository, or revoke its tokens, when done. Nothing in Agent-kit changes.
+
+To revert this slice, remove the harness, its fixtures and this section. Nothing else reads them, no installation changes and no automation is enabled.
+
 ## Promote and roll back
 
 Follow the [Factory rollout precedent](../factory/rollout.md). A maintainer explicitly approves each change in autonomy. Phases describe combinations of settings. They do not grant permissions.

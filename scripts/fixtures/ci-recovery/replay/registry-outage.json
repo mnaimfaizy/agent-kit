@@ -1,0 +1,32 @@
+{
+  "name": "registry-outage",
+  "description": "Only a registry outage fails: its job is retried once on the same head, then the failure is investigated.",
+  "currentHead": "0123456789abcdef0123456789abcdef01234567",
+  "record": {
+    "version": 1,
+    "run": {
+      "provider": "github-actions",
+      "repository": "example/repo",
+      "runId": "9001",
+      "attempt": 1,
+      "workflow": "CI",
+      "head": { "sha": "0123456789abcdef0123456789abcdef01234567", "ref": "feature/x" },
+      "conclusion": "failure",
+      "checks": [{ "name": "Install browsers", "job": "browsers", "conclusion": "failure" }]
+    },
+    "owner": { "kind": "pull-request", "id": "example/repo#12", "source": "trusted-record" },
+    "findings": [
+      {
+        "id": "f1",
+        "check": "Install browsers",
+        "category": "infrastructure",
+        "origin": "external"
+      }
+    ]
+  },
+  "events": [
+    { "id": "e1", "kind": "failed", "head": "0123456789abcdef0123456789abcdef01234567" },
+    { "id": "e2", "kind": "failed", "head": "0123456789abcdef0123456789abcdef01234567" }
+  ],
+  "log": ["error: registry returned 503"]
+}
