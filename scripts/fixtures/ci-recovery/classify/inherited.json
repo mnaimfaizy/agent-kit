@@ -1,0 +1,25 @@
+{
+  "name": "an inherited test failure",
+  "pr": [{ "id": "f1", "check": "CI / Contract tests", "signature": "parser-contract" }],
+  "base": {
+    "status": "available",
+    "tip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "results": [
+      {
+        "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "check": "CI / Contract tests",
+        "conclusion": "failure",
+        "signature": "parser-contract"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "id": "f1",
+      "category": "contract",
+      "origin": "inherited",
+      "destination": "incident-tracking",
+      "spendsAttempt": false
+    }
+  ]
+}
