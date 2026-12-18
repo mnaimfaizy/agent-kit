@@ -99,12 +99,12 @@ describe("freshness", () => {
     });
     assert.deepEqual(out.failed, [{ id: "cli-1", why: "a tool is missing: chromium" }]);
     const [r] = out.records;
-    assert.equal(r.status, "unavailable");
+    assert.equal(r.status, "partial");
     assert.deepEqual(r.missingTools, ["chromium"]);
     assert.equal(evidenceFreshness(r, NEW), "outdated");
   });
 
-  it("keeps a record pending, and outdated, when the capture fails or throws", () => {
+  it("keeps a record partial, with its Before, and outdated, when the capture fails or throws", () => {
     for (const recapture of [
       () => ({ failed: "the command was stopped before it exited" }),
       () => {
@@ -113,10 +113,27 @@ describe("freshness", () => {
       () => undefined,
     ]) {
       const out = refreshEvidence({ records: [records.verified], head: NEW, recapture });
-      assert.equal(out.records[0].status, "pending");
+      assert.equal(out.records[0].status, "partial");
+      assert.equal(out.records[0].storage.type, "local-only");
       assert.equal(evidenceFreshness(out.records[0], NEW), "outdated");
       assert.doesNotMatch(JSON.stringify(out), /secret detail/);
     }
+  });
+
+  it("retakes a record whose earlier retake failed, back to verified, and drops the storage it had", () => {
+    const stored = { ...records["verified-artifact"] };
+    const failed = refreshEvidence({
+      records: [stored],
+      head: NEW,
+      recapture: () => ({ missingTool: "chromium" }),
+    }).records;
+    assert.equal(failed[0].storage.type, "local-only");
+    const again = refreshEvidence({
+      records: failed,
+      head: NEW,
+      recapture: () => ({ observation: { file: "qa-report-pr-7/s1.png", sha256: "c".repeat(64) } }),
+    });
+    assert.equal(again.records[0].status, "verified");
   });
 
   it("reports a capture of the wrong shape and keeps the record, instead of stopping the refresh", () => {

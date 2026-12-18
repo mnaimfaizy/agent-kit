@@ -5,24 +5,14 @@
 // store the policy left incomplete, keeps the record local-only and says why.
 // Contract suite: scripts/evidence-storage.static.test.mjs.
 
-import { LOCAL_STORAGE } from "./record.mjs";
+import { LOCAL_STORAGE, evidenceStorageProblem } from "./record.mjs";
 
 const evidenceVisibilityAccess = (visibility) => {
   const seen = String(visibility ?? "").toUpperCase();
   return seen === "PRIVATE" ? "repository" : seen === "INTERNAL" ? "organization" : "public";
 };
 
-/**
- * @param {object} input
- * @param {import("./policy.mjs").DEFAULT_EVIDENCE_POLICY} input.policy
- * @param {string[]} input.files the working-folder paths the record would upload
- * @param {{accepted: {file: string}[], refused: {file: string, why: string}[]} | null} input.verdict
- *   the result of Manual QA's `evidenceUpload` for those files; null when no check ran
- * @param {string | null} [input.ref] https location of the stored set
- * @param {string | null} [input.visibility] the repository's: PUBLIC, PRIVATE or INTERNAL
- * @returns {{ storage: object, refused: {file: string | null, why: string}[] }}
- */
-export function decideStorage({ policy, files, verdict, ref = null, visibility = null }) {
+function decideStorageUnchecked({ policy, files, verdict, ref = null, visibility = null }) {
   const local = (refused) => ({ storage: LOCAL_STORAGE, refused });
   const type = policy.storage;
   if (type === "local-only") return local([]);
@@ -40,7 +30,6 @@ export function decideStorage({ policy, files, verdict, ref = null, visibility =
           why: "the upload check did not accept it",
         },
     );
-  // A comparison half stored would show one side; all of it goes, or none.
   if (refused.length) return local(refused);
 
   let url;
@@ -91,5 +80,25 @@ export function decideStorage({ policy, files, verdict, ref = null, visibility =
       retention: policy.consumer.retention,
     },
     refused: [],
+  };
+}
+
+/**
+ * @param {object} input
+ * @param {import("./policy.mjs").DEFAULT_EVIDENCE_POLICY} input.policy
+ * @param {string[]} input.files the working-folder paths the record would upload
+ * @param {{accepted: {file: string}[], refused: {file: string, why: string}[]} | null} input.verdict
+ *   the result of Manual QA's `evidenceUpload` for those files; null when no check ran
+ * @param {string | null} [input.ref] https location of the stored set
+ * @param {string | null} [input.visibility] the repository's: PUBLIC, PRIVATE or INTERNAL
+ * @returns {{ storage: object, refused: {file: string | null, why: string}[] }}
+ */
+export function decideStorage(input) {
+  const out = decideStorageUnchecked(input);
+  const bad = evidenceStorageProblem(out.storage);
+  if (!bad) return out;
+  return {
+    storage: LOCAL_STORAGE,
+    refused: [{ file: null, why: `the stored set's location cannot be recorded: ${bad}` }],
   };
 }

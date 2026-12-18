@@ -2,7 +2,6 @@
 // each taken on a named revision, with its status, where it is stored, who can
 // open it and how long it lasts. Pure data; nothing here reads a file or the
 // network. Contract suite: scripts/evidence-record.static.test.mjs.
-//
 
 import { EVIDENCE_STATUSES } from "../stage/result.mjs";
 
@@ -66,7 +65,7 @@ function evidenceObservationProblem(kind, o) {
   return null;
 }
 
-function evidenceStorageProblem(s) {
+export function evidenceStorageProblem(s) {
   if (!evidenceIsObject(s)) return "has no storage";
   if (!evidenceOnlyKeys(s, ["type", "ref", "access", "retention"]))
     return "has a storage key it does not define";

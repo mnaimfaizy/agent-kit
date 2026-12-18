@@ -1,6 +1,5 @@
 // The comparison of a Before and an After, per kind, and the status the two
 // observations add up to. Pure. Contract suite: scripts/evidence-record.static.test.mjs.
-//
 
 import {
   EVIDENCE_RECORD_VERSION,

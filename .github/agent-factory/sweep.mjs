@@ -4740,7 +4740,6 @@ function parseStageResult(data) {
 // each taken on a named revision, with its status, where it is stored, who can
 // open it and how long it lasts. Pure data; nothing here reads a file or the
 // network. Contract suite: scripts/evidence-record.static.test.mjs.
-//
 
 const EVIDENCE_RECORD_VERSION = 1;
 const EVIDENCE_KINDS = Object.freeze(["cli-output", "web-still", "mobile-still"]);
@@ -4920,7 +4919,6 @@ const LOCAL_STORAGE = Object.freeze({
 // ---- cli/src/evidence/compare.mjs
 // The comparison of a Before and an After, per kind, and the status the two
 // observations add up to. Pure. Contract suite: scripts/evidence-record.static.test.mjs.
-//
 
 // eslint-disable-next-line no-control-regex
 const CLI_OUTPUT_ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
@@ -5070,11 +5068,11 @@ function refreshEvidence({ records, head, recapture }) {
       return buildEvidenceRecord({
         id: record.id,
         kind: record.kind,
-        base: { revision: record.base.revision },
+        base: record.base,
         head: { revision: record.head.revision },
         missingTools: missing,
         reason: `could not be taken again on ${head.slice(0, 7)}: ${why}`,
-        storage: record.storage,
+        storage: LOCAL_STORAGE,
       });
     }
     try {

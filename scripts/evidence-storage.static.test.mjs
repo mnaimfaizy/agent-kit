@@ -278,6 +278,16 @@ describe("storage", () => {
       );
   });
 
+  it("keeps a record local when the location is a URL the record cannot hold", () => {
+    const files = [f("s1-storyboard.png")];
+    const verdict = check(files);
+    for (const ref of ["https://h.example/a|b", `https://h.example/${"a".repeat(600)}`]) {
+      const got = decideStorage({ policy: policy({ storage: "github" }), files, verdict, ref });
+      assert.equal(got.storage.type, "local-only", ref.slice(0, 30));
+      assert.match(got.refused[0].why, /cannot be recorded/);
+    }
+  });
+
   it("stores an artifact with its access and retention days from the policy", () => {
     const verdict = check([f("s1-storyboard.png")]);
     const got = decideStorage({

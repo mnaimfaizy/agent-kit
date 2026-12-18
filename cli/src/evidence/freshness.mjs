@@ -47,11 +47,11 @@ export function refreshEvidence({ records, head, recapture }) {
       return buildEvidenceRecord({
         id: record.id,
         kind: record.kind,
-        base: { revision: record.base.revision },
+        base: record.base,
         head: { revision: record.head.revision },
         missingTools: missing,
         reason: `could not be taken again on ${head.slice(0, 7)}: ${why}`,
-        storage: record.storage,
+        storage: LOCAL_STORAGE,
       });
     }
     try {
