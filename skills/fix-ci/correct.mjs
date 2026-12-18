@@ -9,8 +9,17 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectPatch } from "./rules.mjs";
 
@@ -76,9 +85,20 @@ export function uncommittedPaths(repo) {
   return paths;
 }
 
+// A command's words that name a file in the checkout are the files the check runs.
+function runnerFilesOf(root, checks) {
+  const names = checks.flatMap((c) => c.split(/\s+/).map((w) => w.replace(/^["']|["']$/g, "")));
+  return names
+    .filter((n) => {
+      const path = join(root, n);
+      return n !== "" && !n.startsWith("-") && existsSync(path) && statSync(path).isFile();
+    })
+    .map((n) => relative(root, join(root, n)).split(sep).join("/"));
+}
+
 function resetScratch(scratch) {
   mustGit(scratch, "reset", "-q", "--hard", "HEAD");
-  mustGit(scratch, "clean", "-fdq");
+  mustGit(scratch, "clean", "-fdxq");
 }
 
 function applyPatch(cwd, file, ...extra) {
@@ -128,10 +148,12 @@ export function correct(options) {
     return result;
   };
 
+  // The patch is read before the folder is cleared, because it may be a proposal.patch from this folder.
+  const given = patchFile === undefined ? undefined : readFileSync(resolve(patchFile), "utf8");
   // A result from an earlier run in this folder would read as this run's.
   for (const name of ["proposal.json", "proposal.patch"]) rmSync(join(out, name), { force: true });
-  const scratch = join(out, "scratch");
-  rmSync(scratch, { recursive: true, force: true });
+  // A folder this run creates is the only one it ever removes, whatever --dir already holds.
+  const scratch = mkdtempSync(join(out, ".fix-ci-scratch-"));
   mustGit(top, "worktree", "prune");
   mustGit(top, "worktree", "add", "--detach", "-q", scratch, head);
   try {
@@ -145,8 +167,8 @@ export function correct(options) {
 
     resetScratch(scratch);
     let patch;
-    if (patchFile !== undefined) {
-      patch = readFileSync(resolve(patchFile), "utf8");
+    if (given !== undefined) {
+      patch = given;
     } else {
       const fix = runCommand(scratch, fixCommand, timeout);
       if (fix.exit !== 0)
@@ -162,7 +184,11 @@ export function correct(options) {
     writeFileSync(patchPath, patch);
     const digest = digestOf(patch);
     const scoped = allow.length > 0;
-    const inspection = inspectPatch({ patch, allowedPaths: scoped ? allow : ["**"] });
+    const inspection = inspectPatch({
+      patch,
+      allowedPaths: scoped ? allow : ["**"],
+      runnerFiles: runnerFilesOf(scratch, checks),
+    });
     result.digest = digest;
     result.findings = inspection.findings;
     result.verdict = inspection.verdict;
@@ -175,6 +201,8 @@ export function correct(options) {
     result.verification = checks.map((c) => runCommand(scratch, c, timeout));
     if (!result.verification.every((r) => r.exit === 0)) return finish("unverified");
 
+    if (inspection.verdict === "needs-approval" && mode === "suggest")
+      return finish("needs-approval", { reason: "a person must approve this exact patch first" });
     if (mode === "suggest") return finish("proposed");
     if (!scoped)
       return finish("no-scope", {

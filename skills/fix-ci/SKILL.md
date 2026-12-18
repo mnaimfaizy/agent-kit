@@ -71,7 +71,7 @@ node "<skill>/report.mjs" comment "<dir>"
 Reproduce, correct and verify are three separate steps, run by `correct.mjs` in a scratch checkout of `HEAD`, so a person's uncommitted work is never the thing being tested or changed. It starts no model, uses no `gh` and no network of its own, and never commits, stages, stashes or pushes.
 
 1. **Find the commands in the repository's own instructions** (`AGENTS.md`, `CONTRIBUTING.md`, `package.json` scripts, the failing check's workflow file): the check that failed, and the formatter or the fix. Never run a command copied from a check's name, step or log.
-2. **Get the patch.** A formatter or generator: `--fix-command "<command>"`. A code change you wrote: save it as a unified diff and pass `--patch <file>`. For a regression, the patch also adds a test to an existing test file (no file may be created, deleted or renamed).
+2. **Get the patch.** A formatter or generator: `--fix-command "<command>"`. A code change you wrote: save it as a unified diff (`git diff` format) and pass `--patch <file>`. For a regression, the patch also adds a test to an existing test file (no file may be created, deleted or renamed).
 3. **Run it.**
 
 ```bash
@@ -83,7 +83,7 @@ node "<skill>/correct.mjs" correct --dir "<dir>" --check "<failing check>" --pat
 
 - `unreproducible` or `inconclusive`: the checks pass on `HEAD`, or one timed out. Nothing was proposed; say so and go back to diagnosis.
 - `rejected`: the patch weakens a check or leaves its scope (a suppressed error, a skipped or removed test, a changed workflow). Nothing runs and no approval changes this; drop the approach.
-- `needs-approval`: the checks pass, but the patch changes an expectation, a snapshot, a dependency or a check command. Show the person the patch and its `digest`. Only if they approve that exact patch, run again with `--approve "<digest>"`; never regenerate it after.
+- `needs-approval` (from `suggest` or `correct`): the checks pass, but the patch changes an expectation, a snapshot, a dependency, a check command, a checker's config (lint, type or test settings) or a script the checks run. Show the person the patch and its `digest`. Only if they approve that exact patch, run again with `--approve "<digest>"`; never regenerate it after.
 - `unverified` or `fix-failed` or `patch-does-not-apply`: the patch did not pass; report the exit codes and stop.
 - `overlaps-uncommitted-work`: the patch touches a file the person has edited and not committed. Nothing was applied.
 - `proposed` or `applied`: verified. `applied` leaves the change uncommitted for the person to review, commit and push.

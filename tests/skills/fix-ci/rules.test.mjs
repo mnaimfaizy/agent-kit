@@ -45,6 +45,10 @@ test("each rejecting rule has a patch that trips it", () => {
       diff("src/a.sh", [], ["make test || true"]),
       diff("src/a.sh", [], ["set +e"]),
       diff("src/a.mjs", [], ["f().catch(() => {", "})"]),
+      diff("src/a.mjs", [], ["try { f(); } catch (e) {", "  // ignore", "}"]),
+      diff("src/a.mjs", [], ["try { f(); } catch (e) {", "", "}"]),
+      diff("src/a.mjs", [], ["try { f(); } catch (e) { /* ignore */ }"]),
+      diff("src/a.py", [], ["except ValueError:  # nothing to do", "    # ignore", "", "    pass"]),
     ],
     "skipped-test": [
       diff("tests/a.test.mjs", [], ['test.skip("x", () => {});']),
@@ -146,4 +150,56 @@ test("a patch that only grows a test file is additive", () => {
   assert.equal(inspectPatch({ patch, allowedPaths: ["**"] }).additiveTest, true);
   const edit = diff("tests/a.test.mjs", ["assert.ok(b);"], ['test("more", () => {']);
   assert.equal(inspectPatch({ patch: edit, allowedPaths: ["**"] }).additiveTest, false);
+});
+
+test("a change to checker or runner config asks for approval", () => {
+  for (const path of [
+    "eslint.config.js",
+    ".eslintrc.json",
+    "tsconfig.json",
+    "tsconfig.build.json",
+    "pyproject.toml",
+    ".prettierignore",
+    ".mocharc.yml",
+    "ruff.toml",
+    "pytest.ini",
+    "web/vitest.config.ts",
+    ".pre-commit-config.yaml",
+    "Makefile",
+  ])
+    assert.deepEqual(
+      rules(diff(path, ['"strict": true'], ['"strict": false'])),
+      ["check-command-change"],
+      path,
+    );
+  assert.deepEqual(rules(diff("src/eslint.config.js.bak", ["a"], ["b"])), []);
+});
+
+test("a script the checks run asks for approval, a test file the checks run does not by that rule", () => {
+  const scripted = (patch) =>
+    inspectPatch({ patch, allowedPaths: ["**"], runnerFiles: ["scripts/lint.mjs"] });
+  assert.deepEqual(
+    scripted(diff("scripts/lint.mjs", ["a"], ["b"])).findings.map((f) => f.rule),
+    ["check-command-change"],
+  );
+  const testFile = inspectPatch({
+    patch: diff("tests/a.test.mjs", [], ['test("more", () => {', "});"]),
+    allowedPaths: ["**"],
+    runnerFiles: ["tests/a.test.mjs"],
+  });
+  assert.equal(testFile.verdict, "clean");
+});
+
+test("a diff -u patch without git headers is read, and a removed line that looks like a header is not", () => {
+  const plain = "--- a/src/a.mjs\t2026-01-01\n+++ b/src/a.mjs\t2026-01-02\n@@ -1 +1 @@\n-a\n+b\n";
+  const found = inspectPatch({ patch: plain, allowedPaths: ["src/**"] });
+  assert.equal(found.verdict, "clean");
+  assert.deepEqual(found.files, ["src/a.mjs"]);
+  const two = `${plain}--- a/src/b.mjs\n+++ b/src/b.mjs\n@@ -1 +1 @@\n--- a note\n+b\n`;
+  assert.deepEqual(inspectPatch({ patch: two, allowedPaths: ["src/**"] }).files, [
+    "src/a.mjs",
+    "src/b.mjs",
+  ]);
+  const created = "--- /dev/null\n+++ b/src/new.mjs\n@@ -0,0 +1 @@\n+x\n";
+  assert.ok(rules(created).includes("file-created"));
 });

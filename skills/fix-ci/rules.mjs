@@ -1,5 +1,4 @@
 // Judges a proposed correction before any check runs. Pure: it gets the patch text and the scope.
-// This is the skill's own, smaller set of rules; a hosted recovery applies the trusted verifier on top.
 
 export const REJECT = "reject";
 export const APPROVAL = "approval";
@@ -42,8 +41,32 @@ export function parsePatch(patch) {
   let file = null;
   let line = 0;
   let inHunk = false;
-  for (const raw of String(patch).split("\n")) {
-    const text = raw.replace(/\r$/, "");
+  const lines = String(patch)
+    .split("\n")
+    .map((raw) => raw.replace(/\r$/, ""));
+  for (const [n, text] of lines.entries()) {
+    // A `diff -u` patch has no `diff --git` line; a removed line that starts with `-- ` is told apart by the `+++` and `@@` lines after it.
+    const plainHeader =
+      text.startsWith("--- ") &&
+      lines[n + 1]?.startsWith("+++ ") &&
+      lines[n + 2]?.startsWith("@@") &&
+      (file === null || inHunk);
+    if (plainHeader) {
+      const named = (header) => stripPrefix(header.slice(4).split("\t")[0]);
+      const oldPath = named(text);
+      const newPath = named(lines[n + 1]);
+      file = {
+        oldPath,
+        newPath,
+        status: oldPath === null ? "added" : newPath === null ? "deleted" : "modified",
+        binary: false,
+        added: [],
+        removed: [],
+      };
+      files.push(file);
+      inHunk = false;
+      continue;
+    }
     if (text.startsWith("diff --git ")) {
       const rest = text.slice("diff --git ".length);
       const at = rest.indexOf(" b/");
@@ -69,8 +92,10 @@ export function parsePatch(patch) {
       } else if (text.startsWith("rename to ")) file.newPath = unquote(text.slice(10));
       else if (text.startsWith("Binary files") || text.startsWith("GIT binary patch"))
         file.binary = true;
-      else if (text.startsWith("--- ")) file.oldPath = stripPrefix(text.slice(4)) ?? file.oldPath;
-      else if (text.startsWith("+++ ")) file.newPath = stripPrefix(text.slice(4)) ?? file.newPath;
+      else if (text.startsWith("--- "))
+        file.oldPath = stripPrefix(text.slice(4).split("\t")[0]) ?? file.oldPath;
+      else if (text.startsWith("+++ "))
+        file.newPath = stripPrefix(text.slice(4).split("\t")[0]) ?? file.newPath;
     }
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(text);
     if (hunk) {
@@ -136,6 +161,30 @@ const MANIFESTS = new Set([
 ]);
 const DEPENDENCY_LINE =
   /^\s*"?[@A-Za-z0-9_./-]+"?\s*(?::\s*"[~^<>=*\d]|(==|>=|<=|~=|!=|===|<|>|~)\s*\d)/;
+const CHECKER_CONFIG = new RegExp(
+  [
+    String.raw`eslint\.config\.[cm]?[jt]s`,
+    String.raw`\.eslintrc(\.[a-z]+)?`,
+    String.raw`\.eslintignore`,
+    String.raw`(tsconfig|jsconfig)[^/]*\.json`,
+    String.raw`\.prettierrc(\.[a-z]+)?`,
+    String.raw`prettier\.config\.[cm]?[jt]s`,
+    String.raw`\.prettierignore`,
+    String.raw`\.mocharc(\.[a-z]+)?`,
+    String.raw`(jest|vitest|playwright|biome)\.config\.[^/]+`,
+    String.raw`biome\.jsonc?`,
+    String.raw`\.?ruff\.toml`,
+    String.raw`(\.mypy\.ini|mypy\.ini|pytest\.ini|tox\.ini|setup\.cfg|\.flake8|\.pylintrc|noxfile\.py)`,
+    String.raw`pyproject\.toml`,
+    String.raw`\.pre-commit-config\.ya?ml`,
+    String.raw`\.golangci\.[a-z]+`,
+    String.raw`(GNU)?[Mm]akefile`,
+    String.raw`\.stylelintrc(\.[a-z]+)?`,
+  ]
+    .map((p) => `(?:${p})`)
+    .join("|")
+    .replace(/^/, "^(?:") + ")$",
+);
 const CHECK_SCRIPT = /"(pre|post)?(test|lint|check|build|verify|format)[^"]*"\s*:/;
 
 const ASSERTION =
@@ -145,7 +194,7 @@ const TEST_DECLARATION =
 const TRIVIAL_ASSERTION =
   /\bassert(\.ok)?\(\s*(true|1)\s*[,)]|\bexpect\(\s*true\s*\)\.(toBe|toEqual)\(\s*true|\bassert\.(equal|strictEqual|deepEqual|deepStrictEqual)\(\s*([\w.]+)\s*,\s*\5\s*[,)]|^\s*assert\s+(True|1)\s*$/;
 const SUPPRESSION = [
-  /\bcatch\s*(\([^)]*\))?\s*\{\s*\}/,
+  /\bcatch\s*(\([^)]*\))?\s*\{\s*(\/\*[^*]*\*\/\s*)?\}/,
   /\|\|\s*(true|:)\s*($|[;)&|])/,
   /eslint-disable|@ts-(ignore|expect-error|nocheck)|#\s*noqa|#\s*type:\s*ignore|#\s*pylint:\s*disable|#\s*nosec|istanbul ignore|c8 ignore|pragma:\s*no cover/,
   /\bexcept(\s+[\w.]+(\s+as\s+\w+)?)?:\s*pass\b/,
@@ -174,6 +223,18 @@ const COMMENT = /^\s*(\/\/|\/\*|\*|#)/;
 const THRESHOLD =
   /\b(fail[_-]under|min[_-]?coverage|threshold|lines|branches|functions|statements)\b["']?\s*[:=]\s*(\d+(?:\.\d+)?)/;
 
+const trailingComment = (text) => text.replace(/\s*(\/\/|#).*$/, "");
+
+function contiguousRuns(added) {
+  const runs = [];
+  for (const l of added) {
+    const run = runs.at(-1);
+    if (run && run.at(-1).line + 1 === l.line) run.push(l);
+    else runs.push([l]);
+  }
+  return runs;
+}
+
 // A line that moved or was reflowed leaves the file's checks as they were, so only what one side
 // holds that the other does not is judged.
 function cancel(removed, added) {
@@ -195,13 +256,15 @@ function dependencyChange(file, path) {
 }
 
 /**
- * Without `allowedPaths` nothing is in scope, so the result is rejected and the skill can only suggest.
- * @param {{ patch: string, allowedPaths?: string[], maxFiles?: number, maxLines?: number }} input
+ * Without `allowedPaths` nothing is in scope.
+ * `runnerFiles` are the files the checks run; a non-test one changing asks for approval.
+ * @param {{ patch: string, allowedPaths?: string[], runnerFiles?: string[], maxFiles?: number, maxLines?: number }} input
  * @returns {{ verdict: "rejected" | "needs-approval" | "clean", findings: object[], files: string[], lines: number, additiveTest: boolean }}
  */
 export function inspectPatch({
   patch,
   allowedPaths = [],
+  runnerFiles = [],
   maxFiles = MAX_FILES,
   maxLines = MAX_LINES,
 }) {
@@ -241,19 +304,25 @@ export function inspectPatch({
         if (patterns.some((re) => re.test(l.text))) note(rule, path, { line: l.line });
     };
     each(added, SUPPRESSION, "suppressed-error");
-    for (let i = 0; i + 1 < added.length; i += 1) {
-      if (added[i + 1].line !== added[i].line + 1) continue;
-      const pair = `${added[i].text}\n${added[i + 1].text}`;
-      if (SUPPRESSION_ACROSS_LINES.some((re) => re.test(pair)))
-        note("suppressed-error", path, { line: added[i].line });
+    for (const run of contiguousRuns(added)) {
+      // A comment or a blank line inside a handler leaves it as empty as no line at all.
+      const code = run.filter((l) => l.text.trim() !== "" && !COMMENT.test(l.text));
+      for (let i = 0; i + 1 < code.length; i += 1) {
+        const pair = `${trailingComment(code[i].text)}\n${trailingComment(code[i + 1].text)}`;
+        if (SUPPRESSION_ACROSS_LINES.some((re) => re.test(pair)))
+          note("suppressed-error", path, { line: code[i].line });
+      }
     }
     each(added, SKIP, "skipped-test");
     each(added, [EXCLUDES], "excluded-check");
     each(added, [RETRY], "retry-added");
     if (isTest) each(added, [TRIVIAL_ASSERTION], "weakened-assertion");
+    // Turning a rule off or loosening a compiler option passes the check without fixing anything.
     if (
-      baseName(path) === "package.json" &&
-      [...added, ...removed].some((l) => CHECK_SCRIPT.test(l.text))
+      (baseName(path) === "package.json" &&
+        [...added, ...removed].some((l) => CHECK_SCRIPT.test(l.text))) ||
+      paths.some((p) => CHECKER_CONFIG.test(baseName(p))) ||
+      (!isTest && paths.some((p) => runnerFiles.includes(p)))
     )
       note("check-command-change", path);
 

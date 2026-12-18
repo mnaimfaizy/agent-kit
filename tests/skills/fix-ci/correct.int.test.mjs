@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { git, makeWorld } from "./repo.mjs";
@@ -335,14 +335,84 @@ test("a check runs without the person's tokens and a hung check is inconclusive"
   assert.equal(hung.json.reproduction[0].timedOut, true);
 });
 
-test("a stale scratch checkout from a crashed run does not block the next run", posix, (t) => {
+test("a worktree left by a crashed run does not block the next run", posix, (t) => {
   const world = makeWorld(t);
   commit(world, { ...FORMATTER, ...OTHER });
-  git(world.repo, "worktree", "add", "--detach", "-q", join(world.dir, "scratch"), "HEAD");
+  mkdirSync(world.dir, { recursive: true });
+  git(world.repo, "worktree", "add", "--detach", "-q", join(world.dir, "crashed"), "HEAD");
   const args = ["--check", CHECK_FORMAT, "--fix-command", "node format.mjs", "--allow", "src/**"];
   assert.equal(base(world, "suggest", ...args).json.outcome, "proposed");
-  assert.equal(git(world.repo, "worktree", "list").split("\n").length, 1);
 });
+
+test("it removes only the folder it made, never one --dir already holds", posix, (t) => {
+  const world = makeWorld(t);
+  commit(world, { ...FORMATTER, ...OTHER });
+  mkdirSync(join(world.dir, "scratch"), { recursive: true });
+  writeFileSync(join(world.dir, "scratch", "mine.txt"), "keep\n");
+  const args = ["--check", CHECK_FORMAT, "--fix-command", "node format.mjs", "--allow", "src/**"];
+  assert.equal(base(world, "suggest", ...args).json.outcome, "proposed");
+  assert.equal(readFileSync(join(world.dir, "scratch", "mine.txt"), "utf8"), "keep\n");
+  assert.deepEqual(
+    readdirSync(world.dir).filter((n) => n.startsWith(".fix-ci-scratch-")),
+    [],
+  );
+});
+
+test("verification does not see an ignored file the patch does not carry", posix, (t) => {
+  const world = makeWorld(t);
+  commit(world, {
+    ...FORMATTER,
+    ...OTHER,
+    ".gitignore": "gen/\n",
+    "gate.mjs":
+      'import { existsSync } from "node:fs";\nprocess.exit(existsSync("gen/ok") ? 0 : 1);\n',
+  });
+  const result = base(
+    world,
+    "suggest",
+    "--check",
+    "node gate.mjs",
+    "--fix-command",
+    "mkdir -p gen && touch gen/ok && printf 'x\\n' >> src/a.mjs",
+    "--allow",
+    "src/**",
+  );
+  assert.equal(result.json.outcome, "unverified");
+});
+
+test("a patch from the previous proposal can be passed back in", posix, (t) => {
+  const world = makeWorld(t);
+  commit(world, { ...FORMATTER, ...OTHER });
+  const args = ["--check", CHECK_FORMAT, "--allow", "src/**"];
+  assert.equal(
+    base(world, "suggest", ...args, "--fix-command", "node format.mjs").json.outcome,
+    "proposed",
+  );
+  const again = base(world, "correct", ...args, "--patch", join(world.dir, "proposal.patch"));
+  assert.equal(again.json.outcome, "applied");
+});
+
+test(
+  "a suggestion that needs approval says so, and weakening a script the check runs needs it too",
+  posix,
+  (t) => {
+    const world = makeWorld(t);
+    commit(world, { ...FORMATTER, ...OTHER });
+    const patch = patchOf(world, { "check-format.mjs": "process.exit(0);\n" });
+    const args = ["--check", CHECK_FORMAT, "--patch", patch, "--allow", "**"];
+    const suggested = base(world, "suggest", ...args);
+    assert.equal(suggested.json.outcome, "needs-approval");
+    assert.deepEqual(
+      suggested.json.findings.map((f) => f.rule),
+      ["check-command-change"],
+    );
+    assert.equal(base(world, "correct", ...args).json.outcome, "needs-approval");
+    assert.equal(
+      readFileSync(join(world.repo, "check-format.mjs"), "utf8").includes("readFileSync"),
+      true,
+    );
+  },
+);
 
 test("it refuses what it cannot do safely", posix, (t) => {
   const world = makeWorld(t);

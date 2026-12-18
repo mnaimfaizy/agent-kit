@@ -34,7 +34,7 @@ The comment is rendered by a script: free text cannot add a marker, mention anyo
 
 Nothing about diagnosis changes: `diagnose.mjs` and `report.mjs` stay write-free, and a copy of this skill does nothing new until someone runs `correct.mjs`.
 
-- **Three steps, one scratch checkout.** Reproduction, correction and verification run in a detached worktree of `HEAD` under `--dir`, removed afterwards (a stale one is pruned on the next run). A person's uncommitted edits are neither tested nor changed, and the proposal says so in `verifiedOn`.
+- **Three steps, one scratch checkout.** Reproduction, correction and verification run in a detached worktree of `HEAD` under `--dir`, in a folder the run creates and is the only one it removes, with ignored files cleared between steps so verification sees only what the patch carries. A person's uncommitted edits are neither tested nor changed, and the proposal says so in `verifiedOn`.
 - **No reproduction, no correction.** A check that passes on `HEAD` ends the run as `unreproducible`; the fix command never runs.
 - **The patch is judged before it runs.** `rules.mjs` rejects what weakens verification or widens scope and asks about what changes an expectation. It is this skill's own, smaller rule set: a Portable skill imports only Node built-ins, so it cannot share the hosted verifier's code. A hosted recovery applies that verifier on top.
 - **Approval is for one patch.** `--approve` takes the SHA-256 of the exact patch, so a changed patch needs a new approval, and no approval overrides a rejection.
