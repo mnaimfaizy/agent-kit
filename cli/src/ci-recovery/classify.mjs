@@ -1,16 +1,14 @@
-// Judges category and origin separately for each failed check. A matching signature on the base is
-// a lead; only the same check failing the same way at the current base tip proves inheritance.
 import { CATEGORIES } from "./contracts.mjs";
 
 const FAILING = new Set(["failure", "timed_out", "startup_failure"]);
 const NAME_CATEGORIES = [
-  [/format|prettier/i, "format"],
-  [/lint|eslint|ruff/i, "lint"],
-  [/type|tsc|mypy/i, "type"],
-  [/build|compile/i, "build"],
-  [/contract/i, "contract"],
-  [/test/i, "test"],
-  [/doc/i, "documentation"],
+  [/\b(format(ting)?|prettier)\b/i, "format"],
+  [/\b(lint(ing)?|eslint|ruff)\b/i, "lint"],
+  [/\b(types?|typecheck|tsc|mypy)\b/i, "type"],
+  [/\b(build|compile)s?\b/i, "build"],
+  [/\bcontracts?\b/i, "contract"],
+  [/\btests?\b/i, "test"],
+  [/\b(docs?|documentation)\b/i, "documentation"],
 ];
 const EXTERNAL = new Set(["infrastructure", "permissions"]);
 
@@ -80,9 +78,11 @@ export function classify({ failures, base }) {
   const routes = [];
   for (const failure of failures) {
     const category = categorise(failure);
-    const { origin, observations } = EXTERNAL.has(category)
-      ? verdict("external", obs("category-external", category))
-      : originAgainstBase(failure, base);
+    const judged = originAgainstBase(failure, base);
+    const { origin, observations } =
+      EXTERNAL.has(category) && judged.origin !== "introduced"
+        ? verdict("external", obs("category-external", category), ...judged.observations)
+        : judged;
     const finding = { id: failure.id, check: failure.check, category, origin };
     if (failure.signature !== undefined) finding.signature = failure.signature;
     finding.observations = observations;

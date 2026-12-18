@@ -71,12 +71,43 @@ test("category comes from a trusted hint, then conclusion, then check name", () 
   assert.equal(categorise({ check: "Tests", conclusion: "timed_out" }), "test");
 });
 
-test("an infrastructure failure is external whatever the base says", () => {
+test("an infrastructure failure is external unless the base passes the same check", () => {
+  const failure = { id: "f1", check: "Install", category: "infrastructure" };
+  assert.equal(one(failure, base(at("Install", "failure"))).origin, "external");
+  assert.equal(one(failure, undefined).origin, "external");
+  assert.equal(one(failure, base(at("Install", "success"))).origin, "introduced");
+});
+
+test("a pull request that drops a permission is introduced, not external", () => {
   const f = one(
-    { id: "f1", check: "Install", category: "infrastructure" },
-    base(at("Install", "success")),
+    { id: "f1", check: "Deploy", category: "permissions" },
+    base(at("Deploy", "success")),
   );
-  assert.equal(f.origin, "external");
+  assert.equal(f.origin, "introduced");
+  const r = classify({
+    failures: [{ id: "f1", check: "Deploy", category: "permissions" }],
+    base: base(at("Deploy", "success")),
+  });
+  assert.equal(r.routes[0].destination, "pull-request");
+});
+
+test("a startup failure on the pull request is introduced when the base starts", () => {
+  const f = one(
+    { id: "f1", check: "Tests", conclusion: "startup_failure" },
+    base(at("Tests", "success")),
+  );
+  assert.equal(f.category, "infrastructure");
+  assert.equal(f.origin, "introduced");
+});
+
+test("a check name matches whole words only", () => {
+  assert.equal(categorise({ check: "Docker image" }), "unknown");
+  assert.equal(categorise({ check: "CI / Docker build" }), "build");
+  assert.equal(categorise({ check: "Prototype" }), "unknown");
+  assert.equal(categorise({ check: "Type check" }), "type");
+  assert.equal(categorise({ check: "Docs" }), "documentation");
+  assert.equal(categorise({ check: "unit-tests" }), "test");
+  assert.equal(categorise({ check: "Latest" }), "unknown");
 });
 
 test("the findings are a valid contract record", () => {
