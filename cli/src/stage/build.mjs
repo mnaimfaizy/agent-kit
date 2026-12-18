@@ -77,7 +77,6 @@ export function sandboxBrief(brief, { snapshotDir, outboxDir }) {
 
 export const PROMPT = `Read the brief at ${BRIEF_PATH} and follow it exactly. Your Snapshot is ${SNAPSHOT_PATH} (read-only); write your Outbox entries to ${OUTBOX_PATH}.\n`;
 
-/** What `prepareScript` could not do. */
 export const PREPARE_FAILED = "FAILED  the sandbox's git identity could not be set.";
 
 /**

@@ -584,12 +584,12 @@
       "start": "// What the factory-mode Chief of Staff is as a Stage (ADR 0039): the build Stage's",
       "end": "// the result, and the engine checks it."
     },
-    "cli/src/stage/build.mjs:103-109": {
+    "cli/src/stage/build.mjs:102-108": {
       "file": "cli/src/stage/build.mjs",
       "start": "\"You are the Chief of Staff in factory mode, inside a closed, disposable sandbox. \" +",
       "end": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
     },
-    "cli/src/stage/build.mjs:109": {
+    "cli/src/stage/build.mjs:108": {
       "file": "cli/src/stage/build.mjs",
       "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
     },

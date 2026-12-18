@@ -66,7 +66,7 @@ export const DATA = {
       label: "Chief of Staff",
       role: "sandbox · no credential",
       sandbox: true,
-      refs: [SB + ":29-33", SB + ":103-109"],
+      refs: [SB + ":29-33", SB + ":102-108"],
     },
     {
       id: "deleg",
@@ -631,7 +631,7 @@ export const DATA = {
           actor: "chief",
           caption: "Verifies d1, puts a bundle in the Outbox, then writes the push entry.",
           delta: [{ zone: "chief", key: "outbox", value: "+ work.bundle, 003-push.json" }],
-          refs: [CK + ":47", SB + ":109", FM + ":43"],
+          refs: [CK + ":47", SB + ":108", FM + ":43"],
           detail: {
             shape:
               '{\n  "kind": "push",\n  "bundle": "work.bundle",\n  "base": "' +
@@ -1141,7 +1141,7 @@ export const DATA = {
     "chief:status": {
       title: "The Chief of Staff",
       shape: "/orchestrate --factory, in a Launcher sandbox with no GitHub credential",
-      refs: [FB + ":48-54", SB + ":103-109"],
+      refs: [FB + ":48-54", SB + ":102-108"],
     },
     "chief:snapshot": {
       title: "/agent-kit/snapshot",

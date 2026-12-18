@@ -1400,7 +1400,7 @@ the bundle cannot be read as git objects, or changes no file;
 a path is outside the plan's Allowed paths (&quot;the push changes &lt;n&gt; path(s) outside the plan's Allowed paths: …&quot;)
 after the check: the bundle's tip is not the named head, or git refuses the push (the engine records it as a refusal)</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:47</code>, <code>cli/src/stage/build.mjs:109</code>, <code>skills/orchestrate/FACTORY.md:43</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/outbox/check.mjs:47</code>, <code>cli/src/stage/build.mjs:108</code>, <code>skills/orchestrate/FACTORY.md:43</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="push-5">
@@ -1913,8 +1913,8 @@ a new one only when the Snapshot's digest changed</pre><p class="refs">Refs: <co
             <dd><strong>Delivered Outbox files</strong> <span class="muted">(delivered)</span><pre class="shape">written once into the engine's outbox/ folder by rename, never replaced
 left out of every later read, so the caps count only what is still to come</pre><p class="refs">Refs: <code>cli/src/stage/factory-live.mjs:226-240</code></p></dd>
             <dt>Chief of Staff <span class="muted">(sandbox · no credential)</span></dt>
-            <dd><p class="refs">Refs: <code>cli/src/stage/build.mjs:29-33</code>, <code>cli/src/stage/build.mjs:103-109</code></p></dd>
-            <dd><strong>The Chief of Staff</strong> <span class="muted">(agent)</span><pre class="shape">/orchestrate --factory, in a Launcher sandbox with no GitHub credential</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:48-54</code>, <code>cli/src/stage/build.mjs:103-109</code></p></dd>
+            <dd><p class="refs">Refs: <code>cli/src/stage/build.mjs:29-33</code>, <code>cli/src/stage/build.mjs:102-108</code></p></dd>
+            <dd><strong>The Chief of Staff</strong> <span class="muted">(agent)</span><pre class="shape">/orchestrate --factory, in a Launcher sandbox with no GitHub credential</pre><p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:48-54</code>, <code>cli/src/stage/build.mjs:102-108</code></p></dd>
             <dd><strong>/agent-kit/snapshot</strong> <span class="muted">(/agent-kit/snapshot)</span><pre class="shape">a link to the newest generation, read-only; held only because the harness is not root</pre><p class="refs">Refs: <code>cli/src/stage/build.mjs:29-33</code>, <code>cli/src/stage.mjs:960-962</code></p></dd>
             <dd><strong>snapshot.json (vouched)</strong> <span class="muted">(snapshot.json ■ vouched)</span><pre class="shape">the facts the engine vouches for: ids, numbers, states, the plan header, checks, refusals, Rulings</pre><p class="refs">Refs: <code>cli/src/factory/snapshot/write.mjs:91-142</code></p></dd>
             <dd><strong>untrusted/*.md (untrusted)</strong> <span class="muted">(untrusted/*.md ⚠ untrusted)</span><pre class="shape">every text a person or an agent wrote, each in a fence that says it is data</pre><p class="refs">Refs: <code>cli/src/factory/snapshot/write.mjs:36-52</code>, <code>cli/src/factory/snapshot/write.mjs:144-177</code></p></dd>
@@ -1976,7 +1976,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "sandbox": true,
    "refs": [
     "cli/src/stage/build.mjs:29-33",
-    "cli/src/stage/build.mjs:103-109"
+    "cli/src/stage/build.mjs:102-108"
    ]
   },
   {
@@ -2911,7 +2911,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
      ],
      "refs": [
       "cli/src/factory/outbox/check.mjs:47",
-      "cli/src/stage/build.mjs:109",
+      "cli/src/stage/build.mjs:108",
       "skills/orchestrate/FACTORY.md:43"
      ],
      "detail": {
@@ -3675,7 +3675,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "shape": "/orchestrate --factory, in a Launcher sandbox with no GitHub credential",
    "refs": [
     "cli/src/factory/build/factory.mjs:48-54",
-    "cli/src/stage/build.mjs:103-109"
+    "cli/src/stage/build.mjs:102-108"
    ]
   },
   "chief:snapshot": {
@@ -4365,12 +4365,12 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "start": "// What the factory-mode Chief of Staff is as a Stage (ADR 0039): the build Stage's",
    "end": "// the result, and the engine checks it."
   },
-  "cli/src/stage/build.mjs:103-109": {
+  "cli/src/stage/build.mjs:102-108": {
    "file": "cli/src/stage/build.mjs",
    "start": "\"You are the Chief of Staff in factory mode, inside a closed, disposable sandbox. \" +",
    "end": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
   },
-  "cli/src/stage/build.mjs:109": {
+  "cli/src/stage/build.mjs:108": {
    "file": "cli/src/stage/build.mjs",
    "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
   },
