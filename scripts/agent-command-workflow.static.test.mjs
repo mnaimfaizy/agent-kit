@@ -86,7 +86,7 @@ test("the handler judges a plan by the default branch's policy file, and the imp
   );
   // The checkout is the default branch's latest commit: nothing the comment names reaches the path.
   assert.doesNotMatch(reusable, /ref:/);
-  assert.match(implement, /policy_sha: \$\{\{ steps\.base\.outputs\.sha \}\}/);
+  assert.match(implement, /policy_sha: \$\{\{ steps\.default\.outputs\.sha \}\}/);
   assert.match(
     implement,
     /IMPLEMENTATION_POLICY_FILE: \$\{\{ steps\.policy\.outputs\.file \}\}\n\s+shell: bash\n\s+run: \|\n\s+set -euo pipefail\n\s+RC=0\n\s+node \.github\/agent-runtime\/agent-command\.mjs check-grant/,
