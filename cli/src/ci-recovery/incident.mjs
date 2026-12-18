@@ -9,9 +9,6 @@ export const SEVERITIES = Object.freeze(["critical", "high", "medium", "low"]);
 export const MODES = Object.freeze(["off", "notify", "issue"]);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Never carried by an incident issue: intake takes only issues that are ready for an agent.
-const INTAKE_LABELS = /^(?:ready-for-agent|factory:.*)$/;
-
 export const INCIDENT_MARKER = (id) => `<!-- ci-recovery:incident id=${id} -->`;
 
 export const emptyIncidents = () => ({ version: INCIDENT_VERSION, incidents: {} });
@@ -212,7 +209,6 @@ export function dueForIssue(ledger, now, { mode = "issue" } = {}) {
 }
 
 export function incidentIssue(incident) {
-  const labels = [INCIDENT_LABEL].filter((l) => !INTAKE_LABELS.test(l));
   return {
     marker: INCIDENT_MARKER(incident.id),
     title: `CI incident on ${incident.branch}: ${incident.check} (${incident.workflow})`,
@@ -225,7 +221,8 @@ export function incidentIssue(incident) {
         : "No other incident is open for this check.",
       "Closing this issue does not resolve the incident: it stays open until the check passes on the branch's current tip.",
     ].join("\n\n"),
-    labels,
+    // Intake takes only issues labelled ready-for-agent, which an incident issue never carries.
+    labels: [INCIDENT_LABEL],
   };
 }
 
