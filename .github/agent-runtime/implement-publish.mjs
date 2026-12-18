@@ -388,6 +388,14 @@ export function recheckAttempt(input) {
   };
 }
 
+/**
+ * Where the validated work of a run that stopped for more scope is kept: a branch outside every
+ * pull request, one per issue, so the revised plan's run finds it under any branch name. A
+ * branch, because a run's checkout fetches branches alone.
+ * @param {number | string} issue
+ */
+export const checkpointRef = (issue) => `refs/heads/agent-kit/checkpoints/issue-${issue}`;
+
 function git(args, env) {
   return execFileSync("git", args, {
     encoding: "utf8",
@@ -468,9 +476,6 @@ export function widerPathsRequest(value) {
   if (!isText(data.reason)) return { error: "its reason is empty" };
   return { paths: [...new Set(data.paths)] };
 }
-
-/** Where the validated work of a stopped run is kept: a ref no branch listing shows. */
-export const checkpointRef = (branch) => `refs/agent-kit/checkpoints/${branch}`;
 
 const slugOf = () => process.env.GITHUB_REPOSITORY ?? "";
 
@@ -554,10 +559,13 @@ async function receive({ bundle, baseSha, allowedPaths }) {
  * (never a branch, and never work that failed one), and the run says whether the plan is revised
  * on its own or a person is asked. It always ends the job, so no later job runs.
  */
-async function stopForScope({ request, bundle, baseSha, branch, allowedPaths, issue, limit }) {
+async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit }) {
   if (request.error) throw new Error(`the wider-paths request is not readable: ${request.error}`);
   if (allowedPaths === undefined) {
     throw new Error("the plan names no Allowed paths to compare the request with");
+  }
+  if (!/^[1-9][0-9]*$/.test(issue ?? "")) {
+    throw new Error("the issue the checkpoint is kept for is not named");
   }
   const { covers, checkAllowedPaths } = await import("./allowed-paths.mjs");
   const allowed = readFileSync(allowedPaths, "utf8")
@@ -582,7 +590,7 @@ async function stopForScope({ request, bundle, baseSha, branch, allowedPaths, is
   if (existsSync(bundle)) {
     try {
       const round = await receive({ bundle, baseSha, allowedPaths });
-      const ref = checkpointRef(branch);
+      const ref = checkpointRef(issue);
       // A private ref of the kit's: replaced only when it still holds what was read.
       const held = remoteHead(ref);
       git(
@@ -613,6 +621,43 @@ async function stopForScope({ request, bundle, baseSha, branch, allowedPaths, is
   );
 }
 
+/**
+ * The saved work a new branch starts on, read again: the commits between the base branch and
+ * the commit the run started on, which a run that restored a checkpoint inherits and the bundle
+ * does not carry. They face the checks the bundle's commits do, against the plan as it is now.
+ */
+async function checkInherited({ baseSha, baseBranch, allowedPaths }) {
+  let paths;
+  try {
+    const shas = git(["rev-list", "--reverse", `refs/remotes/origin/${baseBranch}..${baseSha}`])
+      .split("\n")
+      .filter(Boolean);
+    paths = shas.flatMap((sha) =>
+      git(["diff-tree", "-r", "-z", "--no-renames", "--no-commit-id", "--name-only", "--root", sha])
+        .split("\0")
+        .filter(Boolean),
+    );
+  } catch {
+    throw new Error("the saved work this run started on could not be read");
+  }
+  if (paths.length === 0) return;
+  if (paths.some(isHarnessPath) || paths.some((p) => p.startsWith(LOCAL_ACTIONS))) {
+    throw new Error("the saved work this run started on touches a protected path");
+  }
+  if (allowedPaths !== undefined) {
+    const { checkAllowedPaths } = await import("./allowed-paths.mjs");
+    const allowed = readFileSync(allowedPaths, "utf8")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!checkAllowedPaths({ allowedPaths: allowed, changedPaths: paths }).ok) {
+      throw new Error(
+        "the saved work this run started on changes a path the plan does not allow: restart from the plan",
+      );
+    }
+  }
+}
+
 async function push({
   bundle,
   result,
@@ -627,12 +672,13 @@ async function push({
   checkBranch(branch, baseBranch);
   const request = widerPathsRequest(parsed);
   if (request) {
-    await stopForScope({ request, bundle, baseSha, branch, allowedPaths, issue, limit });
+    await stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit });
   }
   const round = await receive({ bundle, baseSha, allowedPaths });
   const ref = `refs/heads/${branch}`;
   const head = remoteHead(ref);
   if (head === null) {
+    await checkInherited({ baseSha, baseBranch, allowedPaths });
     // An empty expected value: the push creates the branch or does nothing.
     git(
       ["push", "--quiet", `--force-with-lease=${ref}:`, "origin", `${round.tip}:${ref}`],

@@ -4,8 +4,17 @@
 // and the issue's own text reaches it only as plain words.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { branchName, chooseBranch } from "../.github/agent-runtime/implement-branch.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  branchName,
+  chooseBranch,
+  restorePoint,
+} from "../.github/agent-runtime/implement-branch.mjs";
 
 const name = (over = {}) =>
   branchName({
@@ -158,5 +167,159 @@ describe("the branch of an issue with an active pull request", () => {
     const fork = pull({ head: { ref: "x", sha: HEAD, repo: { full_name: "fork/repo" } } });
     assert.throws(() => choose({ pulls: [fork] }), /not the kit's/);
     assert.equal(choose({ pulls: [pull({ body: null })] }).reused, false);
+  });
+});
+
+describe("recovering the work a stopped run kept", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "agent-kit-implement-branch-"));
+  after(() => rmSync(tmp, { recursive: true, force: true }));
+  const run = (cwd, ...args) =>
+    execFileSync("git", ["-C", cwd, ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@x.invalid",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@x.invalid",
+      },
+    }).trim();
+  let n = 0;
+
+  /** A clone whose origin has `main` and, when `saved` lists commits, the issue's checkpoint branch. */
+  function checkout(saved = []) {
+    const origin = join(tmp, `o${n}`);
+    const clone = join(tmp, `c${n++}`);
+    mkdirSync(origin);
+    run(origin, "init", "-q", "--bare", "-b", "main");
+    const seed = `${clone}-seed`;
+    mkdirSync(seed);
+    run(seed, "init", "-q", "-b", "main");
+    writeFileSync(join(seed, "base.txt"), "base\n");
+    run(seed, "add", "-A");
+    run(seed, "commit", "-qm", "base");
+    run(seed, "push", "-q", origin, "main");
+    for (const files of saved) {
+      for (const [path, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(seed, path)), { recursive: true });
+        writeFileSync(join(seed, path), text);
+      }
+      run(seed, "add", "-A");
+      run(seed, "commit", "-qm", "saved");
+    }
+    if (saved.length)
+      run(seed, "push", "-q", origin, "HEAD:refs/heads/agent-kit/checkpoints/issue-7");
+    run(tmp, "clone", "-q", origin, clone);
+    return clone;
+  }
+  const point = (clone, over = {}) =>
+    restorePoint({
+      git: (args) => run(clone, ...args),
+      issue: "7",
+      base: "main",
+      allowed: ["docs/**", "src/c.mjs"],
+      covers: (glob, path) =>
+        glob.endsWith("/**") ? path.startsWith(glob.slice(0, -2)) : glob === path,
+      isForbidden: (path) => path === ".env",
+      ...over,
+    });
+
+  it("starts on the saved work when the revised plan still allows every commit", () => {
+    const clone = checkout([{ "docs/a.md": "a\n" }, { "src/c.mjs": "c\n" }]);
+    const found = point(clone);
+    assert.equal(found.action, "restore");
+    assert.equal(found.start, run(clone, "rev-parse", "origin/agent-kit/checkpoints/issue-7"));
+  });
+
+  it("starts from the plan when no checkpoint was kept", () => {
+    const found = point(checkout());
+    assert.equal(found.action, "start");
+    assert.equal(found.start, undefined);
+  });
+
+  it("restarts from the revised plan when it no longer allows a commit, even one a later commit undid", () => {
+    const clone = checkout([{ "docs/a.md": "a\n" }, { "other/x.js": "x\n" }]);
+    const found = point(clone);
+    assert.equal(found.action, "restart");
+    assert.equal(found.start, undefined);
+    assert.match(found.reasons[0], /does not allow/);
+  });
+
+  it("restarts from the plan for a checkpoint that holds nothing the base lacks", () => {
+    const clone = checkout();
+    run(clone, "push", "-q", "origin", "HEAD:refs/heads/agent-kit/checkpoints/issue-7");
+    run(clone, "fetch", "-q", "origin");
+    const found = point(clone);
+    assert.equal(found.action, "restart");
+    assert.match(found.reasons[0], /holds no work/);
+  });
+
+  it("restarts from the plan for a forbidden path and for a link", () => {
+    assert.equal(point(checkout([{ ".env": "x\n" }]), { allowed: ["**"] }).action, "restart");
+    const clone = checkout([{ "docs/a.md": "a\n" }]);
+    // A symbolic link, committed in the checkpoint on origin.
+    const seed = `${clone}-seed`;
+    symlinkSync("docs/a.md", join(seed, "docs/link.md"));
+    run(seed, "add", "-A");
+    run(seed, "commit", "-qm", "link");
+    run(
+      seed,
+      "push",
+      "-q",
+      "-f",
+      run(clone, "remote", "get-url", "origin"),
+      "HEAD:refs/heads/agent-kit/checkpoints/issue-7",
+    );
+    run(clone, "fetch", "-q", "origin");
+    assert.match(point(clone).reasons[0], /link/);
+  });
+
+  it("restarts from the plan for a checkpoint with a merge in it", () => {
+    const clone = checkout([{ "docs/a.md": "a\n" }]);
+    const seed = `${clone}-seed`;
+    run(seed, "checkout", "-q", "-b", "side", "main");
+    mkdirSync(join(seed, "docs"), { recursive: true });
+    writeFileSync(join(seed, "docs/side.txt"), "s\n");
+    run(seed, "add", "-A");
+    run(seed, "commit", "-qm", "side");
+    run(seed, "checkout", "-q", "-");
+    run(seed, "merge", "-q", "--no-ff", "-m", "merge", "side");
+    run(
+      seed,
+      "push",
+      "-q",
+      "-f",
+      run(clone, "remote", "get-url", "origin"),
+      "HEAD:refs/heads/agent-kit/checkpoints/issue-7",
+    );
+    run(clone, "fetch", "-q", "origin");
+    assert.match(point(clone).reasons[0], /straight line/);
+  });
+
+  it("is a command that writes the start for the next job, and nothing when there is none", () => {
+    const clone = checkout([{ "docs/a.md": "a\n" }]);
+    const paths = join(tmp, "paths.txt");
+    writeFileSync(paths, "docs/**\n");
+    const output = join(tmp, "output");
+    writeFileSync(output, "");
+    const script = fileURLToPath(
+      new URL("../.github/agent-runtime/implement-branch.mjs", import.meta.url),
+    );
+    const go = (file) =>
+      spawnSync(process.execPath, [script, "recover", "--paths", file], {
+        cwd: clone,
+        encoding: "utf8",
+        env: { ...process.env, ISSUE: "7", BASE_BRANCH: "main", GITHUB_OUTPUT: output },
+      });
+    assert.equal(go(paths).status, 0);
+    assert.equal(
+      readFileSync(output, "utf8"),
+      `start=${run(clone, "rev-parse", "origin/agent-kit/checkpoints/issue-7")}\n`,
+    );
+    writeFileSync(output, "");
+    writeFileSync(paths, "src/**\n");
+    assert.equal(go(paths).status, 0);
+    assert.equal(readFileSync(output, "utf8"), "");
+    assert.equal(go(join(tmp, "missing.txt")).status, 1);
   });
 });

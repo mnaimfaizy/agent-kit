@@ -18,6 +18,7 @@ const FUNCTIONS = [
   "planRecovery",
   "humanCommits",
   "recheckAttempt",
+  "checkpointRef",
 ];
 const copies = { "implement-branch.mjs": branch };
 // implement-publish.mjs holds the same functions without exporting them all, so its source is read.
@@ -32,8 +33,8 @@ function declaration(source, name) {
   const start = source.search(new RegExp(`^export (?:function|const) ${name}\\b`, "m"));
   assert.notEqual(start, -1, `${name} is not declared`);
   const rest = source.slice(start);
-  const end = rest.search(/\n}\n|;\n/);
-  return rest.slice(0, end + 3);
+  const end = (rest.startsWith("export function") ? /\n}\n/ : /;\n/).exec(rest);
+  return rest.slice(0, end.index + end[0].length);
 }
 
 /** What a fixture's input becomes: the lists of paths turn into the predicates the callers pass. */

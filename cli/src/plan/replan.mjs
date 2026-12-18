@@ -220,3 +220,11 @@ export function recheckAttempt(input) {
     reasons,
   };
 }
+
+/**
+ * Where the validated work of a run that stopped for more scope is kept: a branch outside every
+ * pull request, one per issue, so the revised plan's run finds it under any branch name. A
+ * branch, because a run's checkout fetches branches alone.
+ * @param {number | string} issue
+ */
+export const checkpointRef = (issue) => `refs/heads/agent-kit/checkpoints/issue-${issue}`;

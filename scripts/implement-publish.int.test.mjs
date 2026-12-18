@@ -656,12 +656,12 @@ describe("implement publish: one active branch and a stop before extra scope", (
     );
   const checkpoint = (f) => {
     try {
-      return git(f.origin, "rev-parse", `refs/agent-kit/checkpoints/${BRANCH}`);
+      return git(f.origin, "rev-parse", `refs/heads/agent-kit/checkpoints/issue-7`);
     } catch {
       return null;
     }
   };
-  const noBranch = (f) => assert.equal(branches(f.origin).includes(BRANCH), false);
+  const noBranch = (f) => assert.equal(branches(f.origin).split("\n").includes(BRANCH), false);
 
   describe("a request for a fourth path", () => {
     it("stops before the push, keeps the validated work and asks for a replan", () => {
@@ -679,10 +679,13 @@ describe("implement publish: one active branch and a stop before extra scope", (
       assert.match(r.output, new RegExp(`^checkpoint=${checkpoint(f)}$`, "m"));
     });
 
-    it("never opens a branch listing for the checkpoint", () => {
+    it("keeps the checkpoint on a branch of its own, never the run's branch", () => {
       const f = fixture(edit("src/app.js"));
       stop(f, { result: request(["src/fourth.js"]) });
-      assert.equal(branches(f.origin), "main");
+      assert.deepEqual(branches(f.origin).split("\n").sort(), [
+        "agent-kit/checkpoints/issue-7",
+        "main",
+      ]);
     });
 
     it("names no path of the agent's in what it prints", () => {
@@ -849,6 +852,72 @@ describe("implement publish: one active branch and a stop before extra scope", (
       assert.equal(r.code, 1, r.text);
       assert.notEqual(checkpoint(f), first);
       assert.equal(checkpoint(f), git(f.agent, "rev-parse", "HEAD"));
+    });
+  });
+
+  describe("building on a recovered checkpoint", () => {
+    /** A run that stopped and kept its work, then the next run's bundle on top of that checkpoint. */
+    function recovered() {
+      const f = fixture(edit("src/app.js"));
+      stop(f, { result: request(["src/fourth.js"]) });
+      const saved = checkpoint(f);
+      git(f.trusted, "fetch", "-q", "origin");
+      edit("docs/a.md", "next\n")(f.agent);
+      const bundle = join(folder(), "next.bundle");
+      git(f.agent, "bundle", "create", "-q", bundle, `^${saved}`, "HEAD");
+      return { ...f, saved, bundle };
+    }
+    const resume = (f, paths = [...ALLOWED, "src/fourth.js"]) =>
+      run(
+        [
+          "push",
+          "--bundle",
+          f.bundle,
+          "--result",
+          resultFile(),
+          "--base-sha",
+          f.saved,
+          "--branch",
+          BRANCH,
+          "--base-branch",
+          "main",
+          "--allowed-paths",
+          allowedFile(paths),
+          "--issue",
+          "7",
+        ],
+        { cwd: f.trusted },
+      );
+
+    it("opens the issue's branch on the saved work and the new commits", () => {
+      const f = recovered();
+      const r = resume(f);
+      assert.equal(r.code, 0, r.text);
+      assert.equal(git(f.origin, "rev-parse", BRANCH), git(f.agent, "rev-parse", "HEAD"));
+      assert.equal(git(f.origin, "rev-list", "--count", `main..${BRANCH}`), "2");
+    });
+
+    it("reads the saved work again against the revised plan, and refuses what it no longer allows", () => {
+      const f = recovered();
+      const r = resume(f, ["docs/**"]);
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, /does not allow: restart from the plan/);
+      assert.equal(branches(f.origin).split("\n").includes(BRANCH), false);
+    });
+
+    it("refuses saved work that touches a protected path", () => {
+      const f = fixture(edit("src/app.js"));
+      git(f.agent, "checkout", "-q", "-b", "saved");
+      edit(".codex/config.toml", "mine\n")(f.agent);
+      git(f.agent, "push", "-q", f.origin, "HEAD:refs/heads/agent-kit/checkpoints/issue-7");
+      const saved = git(f.agent, "rev-parse", "HEAD");
+      git(f.trusted, "fetch", "-q", "origin");
+      edit("docs/a.md", "next\n")(f.agent);
+      const bundle = join(folder(), "next.bundle");
+      git(f.agent, "bundle", "create", "-q", bundle, `^${saved}`, "HEAD");
+      const r = resume({ ...f, saved, bundle });
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, /protected path/);
     });
   });
 

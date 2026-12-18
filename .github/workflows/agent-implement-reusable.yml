@@ -208,8 +208,8 @@ jobs:
       sandbox_image: ${{ steps.image.outputs.image }}
       launcher: ${{ steps.path.outputs.launcher }}
       # The commit the agent starts on: the active pull request's head when this run adds to
-      # it (ADR 0064), else the base branch's.
-      base_sha: ${{ steps.name.outputs.start || steps.base.outputs.sha }}
+      # it, else the work an earlier run kept, else the base branch's (ADR 0064).
+      base_sha: ${{ steps.name.outputs.start || steps.fresh.outputs.start || steps.base.outputs.sha }}
       branch: ${{ steps.name.outputs.branch }}
       branch_prefix: ${{ steps.branching.outputs.prefix }}
       comment_id: ${{ steps.status.outputs.comment_id }}
@@ -622,6 +622,8 @@ jobs:
           BASE_SHA: ${{ steps.base.outputs.sha }}
           TRUSTED_AUTHOR: ${{ inputs.trusted_plan_author }}
           MARKER: ${{ inputs.planner_marker }}
+          REUSED: ${{ steps.name.outputs.reused }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
         shell: bash
         run: |
           set -euo pipefail
@@ -691,6 +693,11 @@ jobs:
           # Handed to the publish job as a job output, set before the agent starts,
           # so nothing the agent does can change what its commits are checked against.
           echo "plan_paths=$(base64 -w0 "$IN/plan-allowed-paths.txt")" >> "$GITHUB_OUTPUT"
+          # With no active pull request to add to, the work a run kept when it stopped for more
+          # scope is the start, if the revised plan still allows every commit of it.
+          if [ "$REUSED" != true ]; then
+            node .github/agent-runtime/implement-branch.mjs recover --paths "$IN/plan-allowed-paths.txt"
+          fi
 
       # A plan that changes sensitive paths runs only under a grant for this revision and scope,
       # unexpired, whose approver still holds the authority. A plan that needs none passes.

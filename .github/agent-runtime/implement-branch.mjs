@@ -8,7 +8,7 @@
 // See ADR 0026.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const NAME = /^[a-zA-Z0-9@_][a-zA-Z0-9/_.#+,@()-]*$/;
@@ -293,6 +293,84 @@ export function recheckAttempt(input) {
   };
 }
 
+/**
+ * Where the validated work of a run that stopped for more scope is kept: a branch outside every
+ * pull request, one per issue, so the revised plan's run finds it under any branch name. A
+ * branch, because a run's checkout fetches branches alone.
+ * @param {number | string} issue
+ */
+export const checkpointRef = (issue) => `refs/heads/agent-kit/checkpoints/issue-${issue}`;
+
+/**
+ * The saved work a new run starts on when the issue has no active branch: the checkpoint a run
+ * kept when it stopped for more scope, read from the checkout's own refs. Each commit on it is read again against the plan as it
+ * is now, so work the revised plan no longer allows (or a commit that is no straight line, or
+ * adds a link or a submodule) is not built on: the run restarts from the plan instead. A
+ * checkpoint that cannot be read is no checkpoint.
+ * @param {{
+ *   git: (args: string[]) => string, issue: string, base: string, allowed: string[],
+ *   covers: (glob: string, path: string) => boolean, isForbidden: (path: string) => boolean,
+ * }} input
+ * @returns {{ action: string, preserve: string[], conflicts: string[], reasons: string[], start?: string }}
+ */
+export function restorePoint({ git, issue, base, allowed, covers, isForbidden }) {
+  const none = planRecovery({ checkpoint: null, branch: null, humans: [], workPaths: [] });
+  let tip;
+  try {
+    // The checkout fetched every branch, the checkpoint's among them.
+    const ref = checkpointRef(issue).replace("refs/heads/", "refs/remotes/origin/");
+    tip = git(["rev-parse", "--verify", `${ref}^{commit}`]).trim();
+  } catch {
+    return none;
+  }
+  const restart = (reason) => ({
+    ...planRecovery({
+      checkpoint: null,
+      branch: { head: tip, holdsCheckpoint: false },
+      humans: [],
+      workPaths: [],
+    }),
+    reasons: [reason],
+  });
+  try {
+    const lines = git(["rev-list", "--reverse", "--parents", `refs/remotes/origin/${base}..${tip}`])
+      .split("\n")
+      .filter(Boolean);
+    if (lines.length === 0) return restart("the checkpoint holds no work the base lacks");
+    let previous = null;
+    for (const line of lines) {
+      const [sha, ...parents] = line.split(" ");
+      if (parents.length !== 1 || (previous !== null && parents[0] !== previous)) {
+        return restart("the checkpoint is not a straight line of commits");
+      }
+      const fields = git([
+        "diff-tree",
+        "-r",
+        "-z",
+        "--no-renames",
+        "--no-commit-id",
+        "--root",
+        sha,
+      ]).split("\0");
+      for (let at = 0; at + 1 < fields.length; at += 2) {
+        const mode = fields[at].split(" ")[1];
+        const path = fields[at + 1];
+        if (mode === "120000" || mode === "160000") return restart("the checkpoint adds a link");
+        if (isForbidden(path) || !allowed.some((glob) => covers(glob, path))) {
+          return restart("the checkpoint changes a path the revised plan does not allow");
+        }
+      }
+      previous = sha;
+    }
+    return {
+      ...planRecovery({ checkpoint: { sha: tip }, branch: null, humans: [], workPaths: [] }),
+      start: tip,
+    };
+  } catch {
+    return restart("the checkpoint could not be read");
+  }
+}
+
 const gh = (path, flags = []) =>
   JSON.parse(
     execFileSync("gh", ["api", ...flags, path], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }),
@@ -370,6 +448,35 @@ export function chooseBranch({ env, api, apiAll, now = new Date() }) {
   return { name, reused: false, duplicates: [] };
 }
 
+/** `recover --paths <file>`: the checkpoint to start on, if the revised plan still allows it. */
+async function recover(args) {
+  const env = process.env;
+  const file = args[args.indexOf("--paths") + 1];
+  if (!file) throw new Error("recover takes --paths <the plan's Allowed paths>");
+  const issue = env.ISSUE ?? "";
+  if (!/^[1-9][0-9]*$/.test(issue)) throw new Error("the issue number is not valid");
+  const { covers, checkAllowedPaths } = await import("./allowed-paths.mjs");
+  const allowed = readFileSync(file, "utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const found = restorePoint({
+    git: (args) =>
+      execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }),
+    issue,
+    base: env.BASE_BRANCH ?? "",
+    allowed,
+    covers,
+    isForbidden: (path) => !checkAllowedPaths({ allowedPaths: ["**"], changedPaths: [path] }).ok,
+  });
+  console.log(
+    found.start
+      ? `The saved work of an earlier run is the start: ${found.start}`
+      : `No saved work is used${found.reasons.length ? `: ${found.reasons[0]}` : ""}.`,
+  );
+  if (found.start && env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `start=${found.start}\n`);
+}
+
 function main() {
   const env = process.env;
   const chosen = chooseBranch({ env, api, apiAll });
@@ -390,9 +497,11 @@ function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    main();
+    if (process.argv[2] === "recover") await recover(process.argv.slice(3));
+    else main();
   } catch (e) {
-    console.error(`::error title=Branch name::${String(e.message).split("\n")[0]}.`);
+    const title = process.argv[2] === "recover" ? "Saved work" : "Branch name";
+    console.error(`::error title=${title}::${String(e.message).split("\n")[0]}.`);
     process.exitCode = 1;
   }
 }
