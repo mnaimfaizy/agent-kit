@@ -1,6 +1,7 @@
 // The shared daily recovery cap: the Factory's reservation model over a ledger this module owns,
-// so one outage cannot start model work on many pull requests past the day's budget. Pure: no IO, no clock, no price. Tokens only; money is estimated
-// apart, in budget-audit.mjs, so enforcement cannot read a price.
+// so one outage cannot start model work on many pull requests past the day's budget. Pure: no IO,
+// no clock, no price. Tokens only; money is estimated apart, in budget-audit.mjs, so enforcement
+// cannot read a price.
 
 import { budgetFits } from "../factory/budget/budget.mjs";
 

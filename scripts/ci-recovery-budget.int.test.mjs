@@ -154,3 +154,10 @@ test("on exhaustion the Stub model is never contacted, monitoring continues and 
     [false, "continues", ["recovery-cap-exhausted"]],
   );
 });
+
+test("a caller's mistake is thrown, not hidden as an unreadable ledger", async () => {
+  await assert.rejects(
+    reserveShared(memoryStore(), request("a", "bisect-everything")),
+    /operation must be/,
+  );
+});

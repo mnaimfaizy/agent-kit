@@ -79,11 +79,22 @@ export function fileStore(path) {
   };
 }
 
+class LedgerError extends Error {}
+
+const viaStore = async (call) => {
+  try {
+    return await call();
+  } catch (error) {
+    throw new LedgerError(error.message, { cause: error });
+  }
+};
+
 async function transact(store, change, tries = 50) {
   for (let i = 0; i < tries; i += 1) {
-    const { version, ledger } = await store.read();
+    const { version, ledger } = await viaStore(() => store.read());
     const out = change(ledger);
-    if (out.ledger === ledger || (await store.write(version, out.ledger))) return out;
+    if (out.ledger === ledger || (await viaStore(() => store.write(version, out.ledger))))
+      return out;
   }
   throw new Error("the recovery ledger stayed contended");
 }
@@ -96,7 +107,7 @@ export async function reserveShared(store, request) {
   try {
     return (await transact(store, (ledger) => reserve(ledger, request))).result;
   } catch (error) {
-    if (error.message.startsWith("the recovery ledger stayed")) throw error;
+    if (!(error instanceof LedgerError)) throw error;
     return {
       status: "refused",
       reason: "ledger-unreadable",
