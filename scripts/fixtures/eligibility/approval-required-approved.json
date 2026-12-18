@@ -10,6 +10,8 @@
     "test_plan": []
   },
   "policy": {
+    "mode": "supervised",
+    "canPushWorkflows": true,
     "approved": true
   },
   "expect": {

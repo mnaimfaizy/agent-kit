@@ -237,6 +237,14 @@ _Avoid_: regression, new finding, PR finding
 A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request.
 _Avoid_: old finding, base finding
 
+**Scope mode**:
+How far an implementation run may reach, read from the **Implementation policy** on the default branch: `restricted` (the default) refuses every sensitive path, `supervised` publishes one under an **Implementation approval** that stood before the agent started, and `custom` does the same but only inside the policy's `scope_paths`. No mode permits secrets, `.git` or what runs on checkout.
+_Avoid_: permission level, trust level
+
+**Implementation policy**:
+The file `.github/agent-kit/implementation.json`, read from the default branch's tip and never from the branch a plan changes, so a diff cannot approve its own policy. An absent file means `restricted`; an invalid one refuses every plan.
+_Avoid_: scope config, approval file
+
 **Fix pass**:
 The security Stage's second pass on a pull request, which turns its own Introduced findings into a patch for that same pull request; only the patch leaves the sandbox.
 _Avoid_: auto-fix, remediation, security fix Stage

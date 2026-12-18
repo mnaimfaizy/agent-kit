@@ -64,10 +64,22 @@ syncBuiltinESMExports();
 `,
 );
 
+/** The default branch's policy the plan comment is judged by: supervised, so sensitive paths ask for approval. */
+const SUPERVISED_POLICY = fileURLToPath(
+  new URL("./fixtures/scope-mode/supervised-policy.json", import.meta.url),
+);
+
 /** Run the script's command with the faked API. */
 function run(
   args,
-  { fail = false, labels = [], labelFail = false, comments = [], issueBody = {} } = {},
+  {
+    fail = false,
+    labels = [],
+    labelFail = false,
+    comments = [],
+    issueBody = {},
+    policy = SUPERVISED_POLICY,
+  } = {},
 ) {
   const dir = mkdtempSync(join(tmp, "run-"));
   const output = join(dir, "github_output");
@@ -87,6 +99,7 @@ function run(
         FAKE_ISSUE: JSON.stringify(issueBody),
         GITHUB_REPOSITORY: REPO,
         GITHUB_OUTPUT: output,
+        IMPLEMENTATION_POLICY_FILE: policy,
       },
     },
   );
@@ -728,6 +741,39 @@ describe("status: the run's one comment", () => {
       const res = status(args);
       assert.equal(res.code, 1, res.text);
       assert.equal(res.calls.length, 0);
+    }
+  });
+});
+
+describe("publish: the plan comment is judged by the default branch's policy", () => {
+  const bad = join(tmp, "bad-policy.json");
+  writeFileSync(bad, '{"version":1,"mode":"autonomous"}');
+  const noPush = join(tmp, "no-push-policy.json");
+  writeFileSync(noPush, '{"version":1,"mode":"supervised"}');
+
+  it("says a sensitive plan is not eligible when no policy file exists, and why", () => {
+    for (const policy of ["", join(tmp, "missing.json")]) {
+      const res = publish(WORKFLOW_PLAN, { triage: TRIAGE, policy });
+      assert.equal(res.code, 0, res.text);
+      assert.match(body(res), /\*\*Plan 1 · Not eligible\*\*/);
+      assert.match(body(res), /restricted mode cannot change: \.github\/workflows\/x\.yml/);
+    }
+  });
+
+  it("says so when a supervised policy cannot publish workflows", () => {
+    const res = publish(WORKFLOW_PLAN, { triage: TRIAGE, policy: noPush });
+    assert.match(body(res), /the platform cannot publish workflow changes/);
+  });
+
+  it("refuses every plan while the policy file is not valid", () => {
+    const res = publish(PLAN, { triage: TRIAGE, policy: bad });
+    assert.equal(res.code, 0, res.text);
+    assert.match(body(res), /Not eligible/);
+  });
+
+  it("leaves ordinary source eligible in every mode", () => {
+    for (const policy of ["", SUPERVISED_POLICY]) {
+      assert.match(body(publish(PLAN, { triage: TRIAGE, policy })), /\*\*Plan 1 · Eligible\*\*/);
     }
   });
 });

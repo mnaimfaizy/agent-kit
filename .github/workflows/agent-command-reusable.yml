@@ -97,5 +97,7 @@ jobs:
           APPROVAL_LIFETIME_DAYS: ${{ inputs.approval_lifetime_days }}
           APPROVERS: ${{ inputs.approvers }}
           APPROVER_TEAMS: ${{ inputs.approver_teams }}
+          # The default branch's own file, from the checkout above: a plan is judged by the policy in force, never one it proposes.
+          IMPLEMENTATION_POLICY_FILE: .github/agent-kit/implementation.json
         shell: bash
         run: node .github/agent-runtime/agent-command.mjs handle

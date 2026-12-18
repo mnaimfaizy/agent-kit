@@ -3,12 +3,16 @@
 // way finishes without duplicates. The children get no label and no approval.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { run } from "../.github/agent-runtime/agent-command.mjs";
 import { planRuntime } from "../.github/agent-runtime/plan-evaluate.mjs";
 import { parseChildMarker } from "../cli/src/factory/sweep/split.mjs";
 import { fakeGithub } from "./fixtures/approval/fake-github.mjs";
 
+const POLICY_FILE = fileURLToPath(
+  new URL("./fixtures/scope-mode/supervised-policy.json", import.meta.url),
+);
 const MARKER = "<!-- agent-kit-plan -->";
 const T0 = Date.parse("2026-12-01T00:00:00Z");
 const HEADER = {
@@ -38,7 +42,7 @@ const planComment = (header, n) => {
 };
 const approve = (fake, id, version = 2, login = "wes") =>
   run({
-    env: { GITHUB_REPOSITORY: "o/r" },
+    env: { GITHUB_REPOSITORY: "o/r", IMPLEMENTATION_POLICY_FILE: POLICY_FILE },
     event: {
       action: "created",
       issue: { number: 7, labels: [] },
