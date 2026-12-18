@@ -11,6 +11,7 @@
 // result again and validates the bundle's commits before anything is pushed.
 
 import { routeSentence } from "./egress-route.mjs";
+import { invalidStageResult } from "./result.mjs";
 
 /** The Stage as `cli/harnesses.json` and the settings name it. */
 export const STAGE = "implement";
@@ -190,29 +191,12 @@ export function briefPreamble(shape, inputs = [], { setup = false } = {}) {
 
 /**
  * Why `data` is no Stage result, or null when it is one. The reason is the
- * kit's own words alone: nothing of the agent's goes into it.
+ * kit's own words alone: nothing of the agent's goes into it. Both shapes are
+ * read (cli/src/stage/result.mjs), though the brief still asks for the
+ * legacy one: a producer moves only once every reader is deployed.
  * @param {Buffer} data
  * @returns {string | null}
  */
 export function invalid(data) {
-  if (data.length > MAX_RESULT_BYTES) {
-    return `the file there is over the size cap of ${MAX_RESULT_BYTES / 1024} KiB`;
-  }
-  let value;
-  try {
-    value = JSON.parse(data.toString("utf8"));
-  } catch {
-    return "the file there is not JSON";
-  }
-  const isText = (v) => typeof v === "string" && v.trim() !== "";
-  const shaped =
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    Object.keys(value).sort().join(",") === "body,title" &&
-    isText(value.title) &&
-    isText(value.body);
-  return shaped
-    ? null
-    : "the file there does not match the implement result's schema: one object with the keys title and body, each non-empty text";
+  return invalidStageResult(data);
 }

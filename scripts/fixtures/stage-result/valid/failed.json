@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "outcome": "failed",
+  "title": "The build step failed",
+  "diagnostic": "The build step exited 2 after the third commit."
+}
