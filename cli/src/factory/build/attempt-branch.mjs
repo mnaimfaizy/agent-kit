@@ -28,3 +28,25 @@ export const isAttemptBranch = (branch, issue) => attemptOfBranch(branch, issue)
 
 /** Whether `branch` is any task's build Attempt's branch (a CLI argument check, no task known). */
 export const isAnyAttemptBranch = (branch) => attemptIn(ANY_TASK, branch) !== null;
+
+/**
+ * The earlier Attempts' branches of task `issue` among `branches`, newest first: each one's
+ * Attempt number is lower than `attempt`. A build Attempt that adds to an active pull request
+ * keeps these as its history (the branches are never deleted); anything that is not a branch
+ * of this task's, a later Attempt's or a malformed name is left out.
+ * @param {unknown} branches
+ * @param {number | string | undefined} issue
+ * @param {number} attempt
+ * @returns {{ branch: string, attempt: number }[]}
+ */
+export function priorAttemptBranches(branches, issue, attempt) {
+  if (!Array.isArray(branches) || !Number.isInteger(attempt) || attempt < 1) return [];
+  const found = new Map();
+  for (const branch of branches) {
+    const n = attemptOfBranch(branch, issue);
+    if (n !== null && n < attempt) found.set(branch, n);
+  }
+  return [...found]
+    .map(([branch, n]) => ({ branch, attempt: n }))
+    .sort((a, b) => b.attempt - a.attempt);
+}
