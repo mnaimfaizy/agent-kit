@@ -36,7 +36,7 @@ import { invalidStageResult, normaliseStageResult } from "../../stage/result.mjs
 import { priorAttemptBranches } from "./attempt-branch.mjs";
 
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
-import { closesAnIssue, refusedBundlePath } from "../checks/bundle-paths.mjs";
+import { agentCommitRefusal, closesAnIssue, refusedBundlePath } from "../checks/bundle-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { latestPlan } from "../plan/comment.mjs";
@@ -150,7 +150,10 @@ export function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
  * every commit's paths, renames off, so a rename lists both ends. It throws
  * unless the bundle is a straight line of single-parent commits on `baseSha`
  * (a merge commit's own changes would list no path) with no symlink or
- * submodule, and no commit message that closes an issue. A `build` bundle
+ * submodule, and no commit message that closes an issue or carries a
+ * `Co-authored-by:` or `Signed-off-by:` trailer, and no commit whose author or
+ * committer is not the Stage's fixed identity (checks/bundle-paths.mjs), for
+ * either kind. A `build` bundle
  * must also have no path checks/bundle-paths.mjs
  * refuses. A security Fix pass patch (`fix`) is not held to that here: a patch
  * on a protected path is posted as review suggestions for a person, and is
@@ -226,6 +229,13 @@ export function bundleChangedPaths({ git, bundle, baseSha, kind }) {
     const raw = run(["cat-file", "commit", sha]);
     if (closesAnIssue(raw.slice(raw.indexOf("\n\n") + 2))) {
       throw new Error("a commit message in the bundle closes an issue");
+    }
+    const refusal = agentCommitRefusal(raw);
+    if (refusal === "identity") {
+      throw new Error("a commit in the bundle is not the Stage's own author and committer");
+    }
+    if (refusal === "trailer") {
+      throw new Error("a commit message in the bundle carries an attribution trailer");
     }
     previous = sha;
   }

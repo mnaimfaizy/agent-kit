@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createBuildHost } from "../cli/src/factory/build/host.mjs";
+import { IDENTITY } from "../cli/src/stage/implement.mjs";
 
 function setup({
   pulls = [],
@@ -28,6 +29,14 @@ function setup({
     gitCalls.push({ args, opts });
     if (args.includes("rev-parse")) return { status: 0, stdout: `${"2".repeat(40)}\n`, stderr: "" };
     if (args[0] === "merge-base") return { status: 0, stdout: `${mergeBase}\n`, stderr: "" };
+    if (args.includes("cat-file") && args.includes("commit")) {
+      const who = `${IDENTITY.name} <${IDENTITY.email}> 1700000000 +0000`;
+      return {
+        status: 0,
+        stdout: `tree ${"0".repeat(40)}\nauthor ${who}\ncommitter ${who}\n\nbuild\n`,
+        stderr: "",
+      };
+    }
     if (args.includes("cat-file")) return { status: 0, stdout: "", stderr: "" };
     if (args.includes("rev-list"))
       return { status: 0, stdout: `${"2".repeat(40)} ${"1".repeat(40)}\n`, stderr: "" };

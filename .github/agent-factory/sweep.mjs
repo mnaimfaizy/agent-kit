@@ -4586,6 +4586,44 @@ const closesAnIssue = (message) =>
     String(message),
   );
 
+/**
+ * The one author and committer an agent's commit may have: the implement Stage's `IDENTITY`
+ * (cli/src/stage/implement.mjs), which the Factory build and the security Fix pass commit as
+ * too. scripts/factory-bundle-paths.test.mjs holds the copies equal.
+ */
+const AGENT_COMMIT_IDENTITY = Object.freeze({
+  name: "github-actions[bot]",
+  email: "41898282+github-actions[bot]@users.noreply.github.com",
+});
+
+/**
+ * Why a commit, read raw with `git cat-file commit`, is not the Stage's own, or null when it
+ * is: `identity` when its author or committer, name and email, is not `identity` (timestamp
+ * and zone are free; a header that does not parse counts as not matching), `trailer` when the
+ * message has a `Co-authored-by:` or `Signed-off-by:` line in any case. The kit adds neither
+ * trailer, so any is refused rather than stripped, which would change the sha.
+ * The review-response publish step's `agentCommitRefusal` holds the same rule.
+ */
+function agentCommitRefusal(raw, identity = AGENT_COMMIT_IDENTITY) {
+  const text = String(raw);
+  const end = text.indexOf("\n\n");
+  const header = end < 0 ? text : text.slice(0, end);
+  const message = end < 0 ? "" : text.slice(end + 2);
+  const seen = { author: [], committer: [] };
+  for (const line of header.split("\n")) {
+    const found = /^(author|committer) ([^<>\n]*) <([^<>\n]*)> \d+ [+-]\d{4}$/.exec(line);
+    if (found) seen[found[1]].push([found[2], found[3]]);
+    else if (/^(?:author|committer) /.test(line)) return "identity";
+  }
+  for (const role of ["author", "committer"]) {
+    const [only, ...rest] = seen[role];
+    if (rest.length > 0 || !only || only[0] !== identity.name || only[1] !== identity.email) {
+      return "identity";
+    }
+  }
+  return /^[ \t]*(?:co-authored-by|signed-off-by)[ \t]*:/im.test(message) ? "trailer" : null;
+}
+
 /** Why a bundle's commit may not touch `path`, or null when it may. */
 function refusedBundlePath(path) {
   if (isProtected(path)) return "the bundle touches a protected path";
@@ -6708,7 +6746,10 @@ function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
  * every commit's paths, renames off, so a rename lists both ends. It throws
  * unless the bundle is a straight line of single-parent commits on `baseSha`
  * (a merge commit's own changes would list no path) with no symlink or
- * submodule, and no commit message that closes an issue. A `build` bundle
+ * submodule, and no commit message that closes an issue or carries a
+ * `Co-authored-by:` or `Signed-off-by:` trailer, and no commit whose author or
+ * committer is not the Stage's fixed identity (checks/bundle-paths.mjs), for
+ * either kind. A `build` bundle
  * must also have no path checks/bundle-paths.mjs
  * refuses. A security Fix pass patch (`fix`) is not held to that here: a patch
  * on a protected path is posted as review suggestions for a person, and is
@@ -6784,6 +6825,13 @@ function bundleChangedPaths({ git, bundle, baseSha, kind }) {
     const raw = run(["cat-file", "commit", sha]);
     if (closesAnIssue(raw.slice(raw.indexOf("\n\n") + 2))) {
       throw new Error("a commit message in the bundle closes an issue");
+    }
+    const refusal = agentCommitRefusal(raw);
+    if (refusal === "identity") {
+      throw new Error("a commit in the bundle is not the Stage's own author and committer");
+    }
+    if (refusal === "trailer") {
+      throw new Error("a commit message in the bundle carries an attribution trailer");
     }
     previous = sha;
   }

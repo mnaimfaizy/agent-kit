@@ -246,6 +246,44 @@ export const closesAnIssue = (message) =>
   );
 
 /**
+ * The one author and committer an agent's commit may have: the implement Stage's `IDENTITY`
+ * (cli/src/stage/implement.mjs), which the Factory build and the security Fix pass commit as
+ * too. scripts/factory-bundle-paths.test.mjs holds the copies equal.
+ */
+export const AGENT_COMMIT_IDENTITY = Object.freeze({
+  name: "github-actions[bot]",
+  email: "41898282+github-actions[bot]@users.noreply.github.com",
+});
+
+/**
+ * Why a commit, read raw with `git cat-file commit`, is not the Stage's own, or null when it
+ * is: `identity` when its author or committer, name and email, is not `identity` (timestamp
+ * and zone are free; a header that does not parse counts as not matching), `trailer` when the
+ * message has a `Co-authored-by:` or `Signed-off-by:` line in any case. The kit adds neither
+ * trailer, so any is refused rather than stripped, which would change the sha.
+ * cli/src/factory/checks/bundle-paths.mjs holds the same rule.
+ */
+export function agentCommitRefusal(raw, identity = AGENT_COMMIT_IDENTITY) {
+  const text = String(raw);
+  const end = text.indexOf("\n\n");
+  const header = end < 0 ? text : text.slice(0, end);
+  const message = end < 0 ? "" : text.slice(end + 2);
+  const seen = { author: [], committer: [] };
+  for (const line of header.split("\n")) {
+    const found = /^(author|committer) ([^<>\n]*) <([^<>\n]*)> \d+ [+-]\d{4}$/.exec(line);
+    if (found) seen[found[1]].push([found[2], found[3]]);
+    else if (/^(?:author|committer) /.test(line)) return "identity";
+  }
+  for (const role of ["author", "committer"]) {
+    const [only, ...rest] = seen[role];
+    if (rest.length > 0 || !only || only[0] !== identity.name || only[1] !== identity.email) {
+      return "identity";
+    }
+  }
+  return /^[ \t]*(?:co-authored-by|signed-off-by)[ \t]*:/im.test(message) ? "trailer" : null;
+}
+
+/**
  * Paths that are harmless in a Linux object store and dangerous in a checkout
  * elsewhere. A round's commits land on a branch that Windows users clone, so a
  * path only some filesystems can tell from `.git`, or that names a drive or an
@@ -823,10 +861,17 @@ function git(cwd, args) {
  * straight line of at most MAX_ROUND_COMMITS non-merge commits on top of
  * `start` that add no symlink or submodule, touch no protected or workflow
  * path, and no path unsafe to check out elsewhere, and whose messages close no
- * issue. Returns each accepted
+ * issue and carry no `Co-authored-by:` or `Signed-off-by:` trailer, and whose
+ * author and committer are `identity`, the Stage's own. Returns each accepted
  * commit with the paths it touched, oldest first.
  */
-export function receiveRound({ cwd, bundle, start, extraProtected = [] }) {
+export function receiveRound({
+  cwd,
+  bundle,
+  start,
+  extraProtected = [],
+  identity = AGENT_COMMIT_IDENTITY,
+}) {
   if (!/^[0-9a-f]{40}$/.test(start)) throw new Error("start is not a sha");
   git(cwd, ["cat-file", "-e", `${start}^{commit}`]);
   if (!readFileSync(bundle).subarray(0, 16).toString().startsWith("# v2 git bundle\n")) {
@@ -909,6 +954,13 @@ export function receiveRound({ cwd, bundle, start, extraProtected = [] }) {
     const raw = git(cwd, ["cat-file", "commit", sha]);
     if (closesAnIssue(raw.slice(raw.indexOf("\n\n") + 2))) {
       throw new Error("a commit message in the round closes an issue");
+    }
+    const refusal = agentCommitRefusal(raw, identity);
+    if (refusal === "identity") {
+      throw new Error("a commit in the round is not the Stage's own author and committer");
+    }
+    if (refusal === "trailer") {
+      throw new Error("a commit message in the round carries an attribution trailer");
     }
     commits.push({ sha, paths });
     previous = sha;
