@@ -449,3 +449,20 @@ test("monitoring off the ledger: an empty ledger plans nothing", () => {
   });
   assert.deepEqual(plan, { notices: [], skipped: [] });
 });
+
+test("a failed reminder channel is retried as the same reminder, not skipped as not due", async () => {
+  const { ledger } = opened({ severity: "critical" });
+  const cfg = config({ webhook: true });
+  const sent = await run({ ledger, config: cfg, now: T0 }, fakes());
+  const failing = await run(
+    { ledger, config: cfg, now: T0 + 30 * MIN },
+    fakes({ webhook: "down" }),
+    sent.history,
+  );
+  assert.equal(failing.notices[0].kind, "reminder");
+  const t = fakes();
+  const retried = await run({ ledger, config: cfg, now: T0 + 36 * MIN }, t, failing.history);
+  assert.equal(retried.notices[0].key, failing.notices[0].key);
+  assert.equal(t.calls.github.length, 0);
+  assert.equal(t.calls.webhook.length, 1);
+});
