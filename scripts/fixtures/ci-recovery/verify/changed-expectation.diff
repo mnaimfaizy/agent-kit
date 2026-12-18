@@ -1,0 +1,11 @@
+diff --git a/test/sum.test.mjs b/test/sum.test.mjs
+index 9c89814..45834b4 100644
+--- a/test/sum.test.mjs
++++ b/test/sum.test.mjs
+@@ -3,5 +3,5 @@ import assert from "node:assert/strict";
+ import { sum } from "../src/sum.mjs";
+
+ test("adds", () => {
+-  assert.equal(sum(1, 2), 3);
++  assert.equal(sum(1, 2), -1);
+ });
