@@ -399,3 +399,11 @@ test("an invalid proposal is reported, not simulated as allowed", () => {
   assert.equal(out.policyStatus, "invalid");
   assert.equal(out.runs[0].checks[0].verdicts.suggest.allowed, false);
 });
+
+test("a job id that hides itself from the reader excludes the whole workflow", () => {
+  const body =
+    "name: W\non: push\njobs:\n  __proto__:\n    runs-on: x\n    steps:\n      - run: npm publish\n  c:\n    runs-on: x\n";
+  const w = one(body);
+  assert.equal(w.status, "excluded");
+  assert.equal(w.reasons[0].code, "unreadable");
+});

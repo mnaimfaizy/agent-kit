@@ -203,6 +203,10 @@ export function discover(files) {
     const reasons = workflowReasons(doc, events, file.path);
     if (name.includes("${{")) reasons.push(reason("unreadable", "its name is an expression"));
     const jobs = analyseJobs(doc);
+    // The reader assigns a `__proto__` key as a prototype, which hides that job entirely.
+    if (isMapping(doc.jobs) && Object.getPrototypeOf(doc.jobs) !== Object.prototype) {
+      reasons.push(reason("unreadable", "a job id would hide that job from discovery"));
+    }
     if ([name, ...jobs.map((j) => j.name)].some((n) => UNWRITABLE.test(n))) {
       reasons.push(reason("unreadable", "a name holds a character a policy file cannot carry"));
     }
