@@ -1,0 +1,16 @@
+{
+  "note": "blocked work holds",
+  "facts": {
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "blocked",
+      "risk": "low",
+      "required": [],
+      "records": []
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["blocked work: a person decides"]
+  }
+}

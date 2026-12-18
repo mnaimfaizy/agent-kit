@@ -24,6 +24,7 @@ import { gateMode } from "../cli/src/factory/gate/gate-core.mjs";
 import { attachTrip } from "../cli/src/factory/gate/trip-reads.mjs";
 import { parseTripComment, renderTripComment, tripState } from "../cli/src/factory/gate/trip.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { kitBody } from "./fixtures/factory/gate/kit-body.mjs";
 
 const BOT = "github-actions[bot]";
 const isEngine = (l) => String(l).replace(/\[bot\]$/, "") === "github-actions";
@@ -342,7 +343,11 @@ function shellTracker({ comments = [], number = 3, writers = ["maintainer"] } = 
     stored,
     readState: () => ({ issues: [structuredClone(issue)], truncated: [] }),
     readHeadStatuses: () => structuredClone(sweepFixture.read.statuses),
-    readPull: () => structuredClone(gate.pull),
+    readPull: () => ({
+      ...structuredClone(gate.pull),
+      draft: false,
+      body: kitBody({ head: gate.pull.head }),
+    }),
     readComments: () => structuredClone(stored),
     readFile: () => gate.rulesText,
     readCompare: () => ({ aheadBy: 1, behindBy: 0, files: [] }),

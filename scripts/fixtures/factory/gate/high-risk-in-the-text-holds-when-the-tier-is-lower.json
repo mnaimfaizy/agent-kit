@@ -1,0 +1,16 @@
+{
+  "note": "high risk recorded in the text holds even when the gate's tier is lower",
+  "facts": {
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "complete",
+      "risk": "high",
+      "required": [],
+      "records": []
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["risk high in the pull request text"]
+  }
+}

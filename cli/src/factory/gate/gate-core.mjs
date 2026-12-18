@@ -11,6 +11,7 @@ import { QA_CONTEXT } from "../checks/qa.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
+import { unmetEvidence } from "../../pull-request/refresh.mjs";
 import { parseRiskRules, riskTier } from "../plan/risk.mjs";
 import { guardedTouched } from "./guarded.mjs";
 
@@ -112,6 +113,45 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
   return { tier, reasons };
 }
 
+/**
+ * What the pull request itself says holds a merge: a draft, work that is not
+ * complete, text written for another head, required evidence not met on this
+ * head, and a Risk tier above the one the text records. An unreadable draft
+ * flag or text holds too. Every one is a person's call, on either engine.
+ * `carriedFrom` is the head the gate updated the branch from: text written for
+ * it still stands, because the update brought in none of the pull request's files.
+ * @param {{ draft: boolean | null | undefined, text: object | null | undefined, head: string, carriedFrom: string | null, tier: string }} input
+ * @returns {string[]}
+ */
+export function pullTextHolds({ draft, text, head, carriedFrom, tier }) {
+  const reasons = [];
+  if (draft === true) reasons.push("draft pull request");
+  else if (!known(draft)) reasons.push("draft state unreadable");
+  if (!text) {
+    reasons.push("pull request text unreadable: no agent-kit state line");
+    return reasons;
+  }
+  const stale = text.head !== head && !(carriedFrom && text.head === carriedFrom);
+  if (stale) reasons.push(`pull request text is for ${text.head.slice(0, 7)}, not this head`);
+  if (text.outcome !== "complete") reasons.push(`${text.outcome} work: a person decides`);
+  const unmet = unmetEvidence({
+    required: text.required,
+    records: text.records,
+    head: stale ? head : text.head,
+  });
+  if (unmet.length) {
+    reasons.push(
+      `required evidence not met: ${unmet.map((u) => `${u.kind} (${u.why})`).join(", ")}`,
+    );
+  }
+  if (text.risk === "unknown") reasons.push("Merge risk was not assessed");
+  else if (rank(tier) > rank(text.risk))
+    reasons.push(`risk rose to ${tier} since the text was written`);
+  else if (text.risk === "high" && tier !== "high")
+    reasons.push("risk high in the pull request text");
+  return reasons;
+}
+
 // Decisions:
 //   { decision: "merge", head }        every fact holds (acted on only in `on`: the sweep dispatches factory-merge)
 //   { decision: "update" }             only the branch being behind stands in the way
@@ -137,6 +177,8 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
  *   paused?: boolean,
  *   mergeTaken?: boolean,
  *   pull: { state: string, head: string } | null | undefined,
+ *   draft: boolean | null | undefined,
+ *   text: { head: string, outcome: string, risk: string, required: string[], records: object[] } | null | undefined,
  *   isEngine: (login: string) => boolean,
  *   statuses: object[] | null | undefined,
  *   carriedFrom?: string | null,
@@ -166,6 +208,15 @@ export function decideGate(facts) {
     lines: facts.lines,
     labels,
   });
+  // The text records what the diff and the rules give, not the plan's estimate or a person's label.
+  const diffTier = facts.plan
+    ? gateTier({
+        plan: { ...facts.plan, risk: "low" },
+        rulesText: facts.rulesText,
+        files: facts.files,
+        lines: facts.lines,
+      }).tier
+    : tier;
   const base = { tier, tierReasons, mode, ...(acting.why ? { tripped: acting.why } : {}) };
   if (pull?.state === "MERGED") return { ...base, decision: "merged" };
   const hold = (reasons) => ({ ...base, decision: "hold", reasons });
@@ -197,6 +248,16 @@ export function decideGate(facts) {
   if (stripCarried(security.description, carriedFrom) !== "passed") {
     reasons.push("security not passed");
   }
+
+  reasons.push(
+    ...pullTextHolds({
+      draft: facts.draft,
+      text: facts.text,
+      head,
+      carriedFrom,
+      tier: diffTier,
+    }),
+  );
 
   if (!known(facts.required)) reasons.push("required CI unreadable");
   else if (facts.required.length === 0) reasons.push("no required CI in the ruleset");
