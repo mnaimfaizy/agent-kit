@@ -29,12 +29,12 @@
       "start": "async function push({",
       "end": "output({ branch, sha: round.tip });"
     },
-    ".github/workflows/agent-implement-reusable.yml:1074-1076": {
+    ".github/workflows/agent-implement-reusable.yml:1076-1078": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
       "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
     },
-    ".github/workflows/agent-implement-reusable.yml:1174-1203": {
+    ".github/workflows/agent-implement-reusable.yml:1176-1205": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Validate the bundle and push the branch",
       "end": "--base-sha \"$BASE_SHA\" --branch \"$BRANCH\" --base-branch \"$BASE\" --issue \"$ISSUE\" ${SCOPE[@]+\"${SCOPE[@]}\"}"

@@ -76,7 +76,7 @@ export const DATA = {
       role: "other job",
       kind: "outside",
       rows: 2,
-      refs: [`${IP}:1-8`, `${WF}:1074-1076`],
+      refs: [`${IP}:1-8`, `${WF}:1076-1078`],
     },
   ],
   edges: [
@@ -708,7 +708,7 @@ export const DATA = {
           msg: "artifacts",
           caption: "Result and bundle handed to a job where no agent ran.",
           delta: [{ zone: "publish", key: "bundle", value: "received as data" }],
-          refs: [`${WF}:1074-1076`],
+          refs: [`${WF}:1076-1078`],
           detail: {
             shape:
               "upload-artifact: implement.json, branch.bundle\npublish job (needs: launch) downloads them",
@@ -734,7 +734,7 @@ export const DATA = {
           outcome: "ok",
           caption: "Push only if every check passes; else nothing is pushed.",
           delta: [{ zone: "publish", key: "push", value: "pushed, or nothing" }],
-          refs: [`${IP}:661-696`, `${WF}:1174-1203`],
+          refs: [`${IP}:661-696`, `${WF}:1176-1205`],
           detail: {
             shape:
               "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha <base> --branch <branch> --base-branch <base branch>",
@@ -922,7 +922,7 @@ export const DATA = {
       title: "Push",
       shape:
         "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
-      refs: [`${IP}:661-696`, `${WF}:1174-1203`],
+      refs: [`${IP}:661-696`, `${WF}:1176-1205`],
     },
   },
   sandbox: {
