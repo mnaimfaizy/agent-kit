@@ -78,3 +78,17 @@ test("both workflows take the same approver settings", () => {
     assert.match(implement, new RegExp(`      ${name}:\\n`));
   }
 });
+
+test("the handler judges a plan by the default branch's policy file, and the implement run by its tip", () => {
+  assert.match(
+    reusable,
+    /IMPLEMENTATION_POLICY_FILE: \.github\/agent-kit\/implementation\.json\n\s+shell: bash\n\s+run: node \.github\/agent-runtime\/agent-command\.mjs handle/,
+  );
+  // The checkout is the default branch's latest commit: nothing the comment names reaches the path.
+  assert.doesNotMatch(reusable, /ref:/);
+  assert.match(implement, /policy_sha: \$\{\{ steps\.base\.outputs\.sha \}\}/);
+  assert.match(
+    implement,
+    /IMPLEMENTATION_POLICY_FILE: \$\{\{ steps\.policy\.outputs\.file \}\}\n\s+shell: bash\n\s+run: \|\n\s+set -euo pipefail\n\s+RC=0\n\s+node \.github\/agent-runtime\/agent-command\.mjs check-grant/,
+  );
+});
