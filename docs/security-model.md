@@ -32,6 +32,18 @@ One collector, `collectEvidence` in `cli/src/ci-recovery/evidence.mjs`, is the o
 
 To revert this slice, delete `cli/src/ci-recovery/isolate.mjs`, everything matching `scripts/ci-recovery-isolate*` and this section. Only those files import the module (`scripts/ci-recovery-isolate.static.test.mjs` holds that), so every installation is as before.
 
+## CI recovery notifications
+
+`cli/src/ci-recovery/notify.mjs` plans the notices for a CI incident and hands each to a GitHub writer and an optional webhook transport that the caller passes in ([ADR 0070](adr/0070-ci-incident-notifications-are-independent-of-verification.md)). Nothing calls it yet, so no installation sends a notice and no automation starts.
+
+- **No credential, no URL.** The module holds neither: the caller's transports own them, and the module makes no network call. A transport error is cleaned (a URL is dropped, then `inert` from the evidence sanitiser) before it is kept, so a failure never stores a webhook address or a token.
+- **Text passes the sanitiser.** Branch, workflow and check names reach a comment or payload only through `inert`, which redacts credential shapes and removes `@`, so a name cannot mention anyone; a name that carries an instruction is withheld. Neither carries a log line or an excerpt. The delivery history names an incident by a hash, not by its id.
+- **Owners come from configuration.** An explicit route (branch, workflow, failure category; the most specific wins, the earlier on a tie) comes first, then CODEOWNERS when enabled and every changed file has an owner, then the configured fallback. With none, the notice names nobody. Mentioning everyone needs `mentions.broad`.
+- **An author is mentioned only with support.** `mentions.authors` must be on, and the attribution must say the first failing commit introduced the failure, for a login that is a person, not a bot or an address.
+- **Delivery is independent and repeats.** Each channel keeps its own progress: a failed one is retried after a wait, up to a cap of attempts, and then reported as exhausted, while the other channel and later reminders carry on. Reminders follow the severity interval and stop at a cap. A recovery notice is sent once, and only after the incident was announced.
+
+To revert this slice, delete `cli/src/ci-recovery/notify.mjs`, everything matching `scripts/ci-recovery-notify*` and `scripts/fixtures/ci-recovery/notify/`, and this section. Only those files import the module (`scripts/ci-recovery-notify.static.test.mjs` holds that), so every installation is as before.
+
 ## Agent text on GitHub
 
 Every publisher of agent-written text (the plan comment, review threads and replies, the Review responder's replies, the implementer's draft pull request, the conflict resolver's comment, the Factory's comments and its build pull request, and the report in the draft advisory that the security audit or the Factory's security Stage files) makes it inert before posting: no `@` mention notifies anyone, no HTML comment can pass for one of the kit's markers, and no Markdown image or HTML tag renders. GitHub fetches an image's URL for whoever views the page, outside any sandbox, so an image the agent wrote could carry private code or an unreleased finding to a host the agent chose. Some workflows stage a publisher's script alone, so each keeps the rules in its own file, and `scripts/agent-text.test.mjs` runs every publisher over the same hostile inputs and holds each copy equal. The draft advisory's session transcript and CLI log are kept as written, inside a code fence no line of them can close.
