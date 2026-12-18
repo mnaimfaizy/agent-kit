@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 
 import { CATEGORIES } from "./contracts.mjs";
-import { inert } from "./evidence.mjs";
+import { inert, sanitiseStepLog } from "./evidence.mjs";
 
 export const NOTIFY_VERSION = 1;
 export const KINDS = Object.freeze(["first", "reminder", "recovery"]);
@@ -13,7 +13,6 @@ export const BROAD_NAMES = Object.freeze(["here", "channel", "everyone", "all"])
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
-// A severe incident is reminded sooner; a Consumer may override a level.
 export const REMINDER_MS = Object.freeze({
   critical: 30 * MINUTE,
   high: 2 * HOUR,
@@ -22,6 +21,7 @@ export const REMINDER_MS = Object.freeze({
 });
 export const DEFAULT_MAX_REMINDERS = 3;
 export const RETRY_MS = 5 * MINUTE;
+export const MAX_ATTEMPTS = 5;
 
 const USER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const TEAM = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
@@ -34,7 +34,13 @@ export const emptyHistory = () => ({ version: NOTIFY_VERSION, deliveries: {} });
 
 export function parseHistory(input) {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
-  if (!raw || raw.version !== NOTIFY_VERSION || typeof raw.deliveries !== "object")
+  if (
+    !raw ||
+    raw.version !== NOTIFY_VERSION ||
+    typeof raw.deliveries !== "object" ||
+    raw.deliveries === null ||
+    Array.isArray(raw.deliveries)
+  )
     throw new Error("unsupported delivery history");
   return raw;
 }
@@ -110,20 +116,30 @@ export function parseNotifyConfig(raw = {}) {
   };
 }
 
+const WILD = /[*?]/;
+const piece = (seg) =>
+  [...seg]
+    .map((ch) =>
+      ch === "*" ? "[^/]*" : ch === "?" ? "[^/]" : ch.replace(/[.+^${}()|[\]\\]/g, "\\$&"),
+    )
+    .join("");
+
+// Follows GitHub: a name with a slash is anchored to the root, a trailing wildcard stays in its directory,
+// and only a literal name owns what is beneath it.
 function globToRegExp(pattern) {
-  const anchored = pattern.startsWith("/") || pattern.slice(0, -1).includes("/");
-  let body = "";
-  const text = pattern.replace(/^\//, "");
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "*" && text[i + 1] === "*") {
-      body += ".*";
-      i++;
-    } else if (ch === "*") body += "[^/]*";
-    else if (ch === "?") body += "[^/]";
-    else body += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  const tail = pattern.endsWith("/") ? ".*" : "(?:/.*)?";
+  const dirOnly = pattern.endsWith("/");
+  const segs = pattern.replace(/^\//, "").replace(/\/$/, "").split("/");
+  const anchored = pattern.startsWith("/") || segs.length > 1;
+  const last = segs.length - 1;
+  const body = segs
+    .map((seg, i) => {
+      if (seg === "**") return i === last ? ".*" : "(?:[^/]+/)*";
+      return piece(seg) + (i === last ? "" : "/");
+    })
+    .join("");
+  let tail = "(?:/.*)?";
+  if (dirOnly) tail = "/.*";
+  else if (segs[last] === "**" || WILD.test(segs[last])) tail = "";
   return new RegExp(`^${anchored ? "" : "(?:.*/)?"}${body}${tail}$`);
 }
 
@@ -162,10 +178,6 @@ const split = (owners) => ({
   teams: owners.filter((o) => o.includes("/")),
 });
 
-/**
- * Explicit route first (the one naming the most fields; the earlier wins a tie), then CODEOWNERS when
- * enabled and the changed files are known, then the repository fallback.
- */
 export function resolveRecipients(incident, context, config, codeowners = []) {
   let best;
   for (const route of config.routes) {
@@ -183,19 +195,23 @@ export function resolveRecipients(incident, context, config, codeowners = []) {
   return { users: [], teams: [], source: "none", webhook: true };
 }
 
-/** An author is named only when the first failing commit is known to have introduced the failure. */
-export function supportedAuthor(incident, attribution, config) {
+export function supportedAuthor(firstSha, attribution, config) {
   if (!config.mentions.authors) return { reason: "authors-not-enabled" };
   if (!attribution) return { reason: "no-attribution" };
   const { login, sha, origin } = attribution;
   if (origin !== "introduced") return { reason: "not-introduced" };
-  if (sha !== incident.failures[0]?.sha) return { reason: "not-first-failing-commit" };
+  if (sha !== firstSha) return { reason: "not-first-failing-commit" };
   if (typeof login !== "string" || !USER.test(login) || /bot$/i.test(login))
     return { reason: "not-a-person" };
   return { login };
 }
 
-const clean = (value) => inert(value);
+const NAME_WITHHELD = "[name withheld]";
+// A name is untrusted text that agents read on the incident issue, so one that carries an instruction is dropped.
+const clean = (value) => {
+  const read = sanitiseStepLog(String(value ?? ""));
+  return "excluded" in read || read.withheld.instruction > 0 ? NAME_WITHHELD : inert(value);
+};
 
 // The history and its logs name an incident by hash: its id is built from branch and check names.
 export const incidentRef = (incident) =>
@@ -204,15 +220,41 @@ export const noticeKey = (incident, cycle, kind, seq = 0) =>
   `${incidentRef(incident)}|c${cycle}|${kind}${seq ? `#${seq}` : ""}`;
 const mention = (who) => [...who.users, ...who.teams].map((n) => `@${n}`);
 
+const CHANNELS = ["github", "webhook"];
+const entriesOf = (history, key) =>
+  CHANNELS.map((channel) => own(history.deliveries, `${key}|${channel}`)).filter(Boolean);
+const exhausted = (entry) => entry.status === "failed" && entry.attempts >= MAX_ATTEMPTS;
+
+// A notice is issued once one channel sent it or every attempt on it ran out, so a dead transport
+// cannot hold back the next reminder.
+function issuedAt(history, key) {
+  const entries = entriesOf(history, key);
+  const sent = entries.filter((e) => e.status === "sent");
+  if (sent.length > 0) return Math.min(...sent.map((e) => e.at));
+  if (entries.length > 0 && entries.every(exhausted)) return Math.min(...entries.map((e) => e.at));
+  return undefined;
+}
+
+// A reopen keeps the old failures, so a cycle starts after the count its predecessor's recovery recorded.
+function cycleFailures(incident, history) {
+  for (let cycle = (incident.reopened ?? 0) - 1; cycle >= 0; cycle--) {
+    const done = entriesOf(history, noticeKey(incident, cycle, "recovery")).find(
+      (e) => e.status === "sent" && Number.isInteger(e.failures),
+    );
+    if (done) return incident.failures.slice(done.failures);
+  }
+  return incident.failures;
+}
+
 const duration = (ms) => {
   const minutes = Math.max(0, Math.round(ms / MINUTE));
   return minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`;
 };
 
-function recoveryFacts(incident, context) {
+function recoveryFacts(incident, failures, context) {
   const sha = incident.resolution?.sha;
   return {
-    duration: duration(incident.resolvedAt - incident.openedAt),
+    duration: duration(incident.resolvedAt - (failures[0]?.at ?? incident.openedAt)),
     sha: typeof sha === "string" && HEX.test(sha) ? sha : undefined,
     cause: CAUSES.includes(context.cause) ? context.cause : "unknown",
     commits: (Array.isArray(context.commits) ? context.commits : [])
@@ -222,19 +264,18 @@ function recoveryFacts(incident, context) {
   };
 }
 
-function summaryOf(kind, incident, facts) {
+function summaryOf(kind, incident, failures, facts) {
   const where = `${clean(incident.check)} (${clean(incident.workflow)}) on ${clean(incident.branch)}`;
   if (kind === "recovery")
     return `Recovered: ${where} after ${facts.duration}. Cause: ${facts.cause}.${
       facts.sha ? ` Verified by a pass on ${facts.sha}.` : ""
     }${facts.commits.length ? ` Commits: ${facts.commits.join(", ")}.` : ""}`;
   const label = kind === "first" ? "Failing" : "Still failing";
-  return `${label}: ${where}, severity ${clean(incident.severity)}, ${incident.failures.length} failing commit(s).`;
+  return `${label}: ${where}, severity ${clean(incident.severity)}, ${failures.length} failing commit(s).`;
 }
 
 /**
- * Plan the notices that are due now. Returns notices to deliver and the reasons nothing else is due;
- * nothing is sent here.
+ * Plan the notices that are due now. Nothing is sent here.
  * @param {{ ledger: object, history: object, config: object, now: number, codeowners?: object[],
  *   context?: Record<string, { category?: string, files?: string[], attribution?: object, cause?: string, commits?: string[] }> }} input
  */
@@ -245,122 +286,114 @@ export function planNotices({ ledger, history, config, now, codeowners = [], con
   for (const incident of incidents) {
     const ctx = own(context, incident.id) ?? {};
     const cycle = incident.reopened ?? 0;
-    const base = (kind, seq = 0) => noticeKey(incident, cycle, kind, seq);
-    const sentAt = (key) =>
-      ["github", "webhook"]
-        .map((channel) => own(history.deliveries, `${key}|${channel}`))
-        .filter((d) => d?.status === "sent")
-        .map((d) => d.at);
-    const failed = (key) =>
-      ["github", "webhook"].some(
-        (channel) => own(history.deliveries, `${key}|${channel}`)?.status === "failed",
-      );
-    const first = sentAt(base("first"));
-    let kind;
-    let seq = 0;
+    const ref = incidentRef(incident);
+    const keyOf = (kind, seq = 0) => noticeKey(incident, cycle, kind, seq);
+    const max = config.reminders.max;
+    const due = [];
+    const mark = skipped.length;
+    const wait = (reason) => skipped.push({ id: ref, reason });
+
     if (incident.status === "resolved") {
-      if (first.length === 0) {
-        skipped.push({ id: incidentRef(incident), reason: "never-notified" });
-        continue;
-      }
-      kind = "recovery";
-    } else if (now < incident.notifyAt) {
-      skipped.push({ id: incidentRef(incident), reason: "grace" });
-      continue;
-    } else if (first.length === 0 || failed(base("first"))) kind = "first";
+      if (issuedAt(history, keyOf("first")) === undefined) wait("never-notified");
+      else due.push({ kind: "recovery", seq: 0 });
+    } else if (now < incident.notifyAt) wait("grace");
     else {
-      let sent = 0;
-      let last = Math.min(...first);
-      let retry = 0;
-      for (let n = 1; n <= config.reminders.max; n++) {
-        const key = base("reminder", n);
-        if (failed(key)) {
-          retry = n;
-          break;
+      const retrying = [{ kind: "first", seq: 0 }];
+      for (let n = 1; n <= max; n++) retrying.push({ kind: "reminder", seq: n });
+      for (const item of retrying)
+        if (entriesOf(history, keyOf(item.kind, item.seq)).some((e) => e.status === "failed"))
+          due.push(item);
+      const firstAt = issuedAt(history, keyOf("first"));
+      let next;
+      if (firstAt === undefined) next = { kind: "first", seq: 0 };
+      else {
+        let sent = 0;
+        let last = firstAt;
+        for (let n = 1; n <= max; n++) {
+          const at = issuedAt(history, keyOf("reminder", n));
+          if (at === undefined) break;
+          sent = n;
+          last = at;
         }
-        const at = sentAt(key);
-        if (at.length === 0) break;
-        sent = n;
-        last = Math.min(...at);
+        const interval = own(config.reminders.intervalMs, incident.severity) ?? REMINDER_MS.medium;
+        if (sent >= max) wait("reminders-capped");
+        else if (now < last + interval) wait("not-due");
+        else next = { kind: "reminder", seq: sent + 1 };
       }
-      const interval = own(config.reminders.intervalMs, incident.severity) ?? REMINDER_MS.medium;
-      if (!retry) {
-        if (sent >= config.reminders.max) {
-          skipped.push({ id: incidentRef(incident), reason: "reminders-capped" });
-          continue;
-        }
-        if (now < last + interval) {
-          skipped.push({ id: incidentRef(incident), reason: "not-due" });
-          continue;
-        }
-      }
-      kind = "reminder";
-      seq = retry || sent + 1;
+      if (next && !due.some((d) => d.kind === next.kind && d.seq === next.seq)) due.push(next);
     }
 
-    const key = base(kind, seq);
+    const failures = cycleFailures(incident, history);
     const who = resolveRecipients(incident, ctx, config, codeowners);
-    const author = kind === "first" ? supportedAuthor(incident, ctx.attribution, config) : {};
-    const facts = kind === "recovery" ? recoveryFacts(incident, ctx) : undefined;
-    const summary = summaryOf(kind, incident, facts);
-    const channels = [];
-    const todo = (channel) => {
-      const prior = own(history.deliveries, `${key}|${channel}`);
-      if (prior?.status === "sent") return false;
-      return !(prior && now < prior.at + RETRY_MS);
-    };
-
-    if (incident.issue === undefined)
-      skipped.push({ id: incidentRef(incident), reason: "no-issue", channel: "github" });
-    else if (todo("github")) {
-      const mentions = [...mention(who), ...(author.login ? [`@${author.login}`] : [])];
-      channels.push({
-        channel: "github",
-        key: `${key}|github`,
-        issue: incident.issue,
-        body: [
-          `<!-- ci-recovery:notice ${clean(key)} -->`,
-          summary,
-          mentions.length
-            ? `Notifying: ${mentions.join(" ")}`
-            : "No owner is configured for this incident.",
-          "Closing the issue or acknowledging this notice does not resolve the incident: it ends when the check passes on the branch's current tip.",
-        ].join("\n\n"),
-      });
-    }
-    if (config.webhook && who.webhook && todo("webhook"))
-      channels.push({
-        channel: "webhook",
-        key: `${key}|webhook`,
-        payload: {
-          version: NOTIFY_VERSION,
-          kind,
-          incident: {
-            ref: incidentRef(incident),
-            branch: clean(incident.branch),
-            workflow: clean(incident.workflow),
-            check: clean(incident.check),
-            severity: clean(incident.severity),
-            status: incident.status,
+    for (const { kind, seq } of due) {
+      const key = keyOf(kind, seq);
+      const author =
+        kind === "first" ? supportedAuthor(failures[0]?.sha, ctx.attribution, config) : {};
+      const facts = kind === "recovery" ? recoveryFacts(incident, failures, ctx) : undefined;
+      const summary = summaryOf(kind, incident, failures, facts);
+      const todo = (channel) => {
+        const prior = own(history.deliveries, `${key}|${channel}`);
+        if (!prior) return true;
+        if (prior.status === "sent") return false;
+        if (exhausted(prior)) {
+          skipped.push({ id: ref, reason: "delivery-exhausted", channel });
+          return false;
+        }
+        return now >= prior.at + RETRY_MS;
+      };
+      const channels = [];
+      if (incident.issue === undefined)
+        skipped.push({ id: ref, reason: "no-issue", channel: "github" });
+      else if (todo("github")) {
+        const mentions = [...mention(who), ...(author.login ? [`@${author.login}`] : [])];
+        channels.push({
+          channel: "github",
+          key: `${key}|github`,
+          issue: incident.issue,
+          body: [
+            `<!-- ci-recovery:notice ${clean(key)} -->`,
+            summary,
+            mentions.length
+              ? `Notifying: ${mentions.join(" ")}`
+              : "No owner is configured for this incident.",
+            "Closing the issue or acknowledging this notice does not resolve the incident: it ends when the check passes on the branch's current tip.",
+          ].join("\n\n"),
+        });
+      }
+      if (config.webhook && who.webhook && todo("webhook"))
+        channels.push({
+          channel: "webhook",
+          key: `${key}|webhook`,
+          payload: {
+            version: NOTIFY_VERSION,
+            kind,
+            incident: {
+              ref,
+              branch: clean(incident.branch),
+              workflow: clean(incident.workflow),
+              check: clean(incident.check),
+              severity: clean(incident.severity),
+              status: incident.status,
+            },
+            recipients: { users: who.users, teams: who.teams },
+            summary,
           },
-          recipients: { users: who.users, teams: who.teams },
-          summary,
-        },
+        });
+      if (channels.length === 0) continue;
+      notices.push({
+        key,
+        kind,
+        incident: ref,
+        severity: incident.severity,
+        source: who.source,
+        failures: incident.failures.length,
+        ...(author.reason ? { authorSkipped: author.reason } : {}),
+        ...(who.source === "none" ? { problem: "no-owner" } : {}),
+        channels,
       });
-    if (channels.length === 0) {
-      skipped.push({ id: incidentRef(incident), reason: "delivered-or-waiting" });
-      continue;
     }
-    notices.push({
-      key,
-      kind,
-      incident: incidentRef(incident),
-      severity: incident.severity,
-      source: who.source,
-      ...(author.reason ? { authorSkipped: author.reason } : {}),
-      ...(who.source === "none" ? { problem: "no-owner" } : {}),
-      channels,
-    });
+    if (skipped.length === mark && !notices.some((n) => n.incident === ref))
+      wait("delivered-or-waiting");
   }
   return { notices, skipped };
 }
@@ -370,9 +403,8 @@ export const deliveryError = (error) =>
   inert(String(error?.message ?? error).replace(/\b[a-z][a-z0-9+.-]*:\/\/\S*/gi, "(url)"));
 
 /**
- * Hand each planned channel to its transport and record the outcome. One channel failing never stops
- * another, and a failed one is tried again after `RETRY_MS`. The history keeps a cleaned reason, never
- * the body, the payload or the transport's own text.
+ * Hand each planned channel to its transport and record the outcome. The history keeps a cleaned reason,
+ * never the body, the payload or the transport's own text.
  * @param {{ github?: { comment: (issue: number, body: string) => Promise<unknown> },
  *   webhook?: { send: (payload: object) => Promise<unknown> } }} transports
  */
@@ -395,19 +427,14 @@ export async function deliverNotices(notices, transports, history, now) {
         continue;
       }
       const attempts = (own(deliveries, item.key)?.attempts ?? 0) + 1;
+      const record = { at: now, attempts, channel: item.channel, failures: notice.failures };
       try {
         await send();
-        deliveries[item.key] = { status: "sent", at: now, attempts, channel: item.channel };
+        deliveries[item.key] = { ...record, status: "sent" };
         results.push({ key: item.key, channel: item.channel, status: "sent" });
       } catch (error) {
         const reason = deliveryError(error);
-        deliveries[item.key] = {
-          status: "failed",
-          at: now,
-          attempts,
-          channel: item.channel,
-          error: reason,
-        };
+        deliveries[item.key] = { ...record, status: "failed", error: reason };
         results.push({ key: item.key, channel: item.channel, status: "failed", error: reason });
       }
     }
