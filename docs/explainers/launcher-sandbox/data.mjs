@@ -721,10 +721,10 @@ export const DATA = {
           caption:
             "Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.",
           delta: [{ zone: "publish", key: "bundle", value: "checked" }],
-          refs: [`${IP}:666-702`, `${RR}:818-917`],
+          refs: [`${IP}:666-702`, `${RR}:856-969`],
           detail: {
             shape:
-              "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
+              "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no workflow file, no protected path, no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference, or a Co-authored-by or Signed-off-by trailer\n  • author and committer are the Stage's fixed identity\n  • local actions and every harness's instruction files and config\n    added to the protected paths",
             note: "The bundle is at most 100 MiB.",
           },
         },
@@ -915,8 +915,8 @@ export const DATA = {
     "publish:bundle": {
       title: "Bundle checks",
       shape:
-        "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; no commit message that closes an issue;\nlocal actions and every harness's instruction files and config\nadded to the protected paths; at most 100 MiB",
-      refs: [`${IP}:666-702`, `${IP}:17`, `${IP}:20-28`, `${RR}:818-917`],
+        "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no workflow file; no protected path;\nno path unsafe to check out; no commit message that closes an issue or carries an attribution trailer;\nno author or committer but the Stage's fixed identity;\nlocal actions and every harness's instruction files and config\nadded to the protected paths; at most 100 MiB",
+      refs: [`${IP}:666-702`, `${IP}:17`, `${IP}:20-28`, `${RR}:856-969`],
     },
     "publish:push": {
       title: "Push",

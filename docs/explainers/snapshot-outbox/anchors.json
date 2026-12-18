@@ -1,7 +1,7 @@
 {
   "note": "The text each cited line must have. Checked by scripts/explainer-snapshot-outbox.static.test.mjs; see README.md.",
   "anchors": {
-    "cli/src/factory/build/command.mjs:161-234": {
+    "cli/src/factory/build/command.mjs:164-199": {
       "file": "cli/src/factory/build/command.mjs",
       "start": "export function bundleChangedPaths({ git, bundle, baseSha, kind }) {",
       "end": "}"
@@ -584,37 +584,37 @@
       "start": "// What the factory-mode Chief of Staff is as a Stage (ADR 0039): the build Stage's",
       "end": "// the result, and the engine checks it."
     },
-    "cli/src/stage/build.mjs:28-32": {
-      "file": "cli/src/stage/build.mjs",
-      "start": "export const SNAPSHOT_PATH = \"/agent-kit/snapshot\";",
-      "end": "export const OUTBOX_PATH = \"/agent-kit/outbox\";"
-    },
-    "cli/src/stage/build.mjs:39": {
-      "file": "cli/src/stage/build.mjs",
-      "start": "export const MAX_OUTBOX_FILE_BYTES = 100 * 1024 * 1024;"
-    },
-    "cli/src/stage/build.mjs:39-40": {
-      "file": "cli/src/stage/build.mjs",
-      "start": "export const MAX_OUTBOX_FILE_BYTES = 100 * 1024 * 1024;",
-      "end": "export const MAX_OUTBOX_BYTES = 256 * 1024 * 1024;"
-    },
-    "cli/src/stage/build.mjs:42-44": {
-      "file": "cli/src/stage/build.mjs",
-      "start": "export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;",
-      "end": "export const MAX_SNAPSHOT_BUNDLES_BYTES = 256 * 1024 * 1024;"
-    },
-    "cli/src/stage/build.mjs:46": {
-      "file": "cli/src/stage/build.mjs",
-      "start": "export const PUMP_MS = 2_000;"
-    },
-    "cli/src/stage/build.mjs:86-92": {
+    "cli/src/stage/build.mjs:103-109": {
       "file": "cli/src/stage/build.mjs",
       "start": "\"You are the Chief of Staff in factory mode, inside a closed, disposable sandbox. \" +",
       "end": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
     },
-    "cli/src/stage/build.mjs:92": {
+    "cli/src/stage/build.mjs:109": {
       "file": "cli/src/stage/build.mjs",
       "start": "`- Your Outbox: \\`${OUTBOX_PATH}\\`, writable. The engine reads each file as soon as it is whole, so write a bundle before the entry that names it.`,"
+    },
+    "cli/src/stage/build.mjs:29-33": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const SNAPSHOT_PATH = \"/agent-kit/snapshot\";",
+      "end": "export const OUTBOX_PATH = \"/agent-kit/outbox\";"
+    },
+    "cli/src/stage/build.mjs:40": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const MAX_OUTBOX_FILE_BYTES = 100 * 1024 * 1024;"
+    },
+    "cli/src/stage/build.mjs:40-41": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const MAX_OUTBOX_FILE_BYTES = 100 * 1024 * 1024;",
+      "end": "export const MAX_OUTBOX_BYTES = 256 * 1024 * 1024;"
+    },
+    "cli/src/stage/build.mjs:43-45": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;",
+      "end": "export const MAX_SNAPSHOT_BUNDLES_BYTES = 256 * 1024 * 1024;"
+    },
+    "cli/src/stage/build.mjs:47": {
+      "file": "cli/src/stage/build.mjs",
+      "start": "export const PUMP_MS = 2_000;"
     },
     "cli/src/stage/factory-live.mjs:110-112": {
       "file": "cli/src/stage/factory-live.mjs",

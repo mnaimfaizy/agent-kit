@@ -66,7 +66,7 @@ export const DATA = {
       label: "Chief of Staff",
       role: "sandbox · no credential",
       sandbox: true,
-      refs: [SB + ":28-32", SB + ":86-92"],
+      refs: [SB + ":29-33", SB + ":103-109"],
     },
     {
       id: "deleg",
@@ -319,7 +319,7 @@ export const DATA = {
             { zone: "chief", key: "snapshot", value: "gen 2 · read-only" },
             { zone: "chief", key: "facts", value: "sweep 2" },
           ],
-          refs: [SB + ":46", LV + ":181-182", LV + ":189-192"],
+          refs: [SB + ":47", LV + ":181-182", LV + ":189-192"],
           detail: {
             shape:
               "digest of every file\nsame digest → nothing copied\nnew digest  → generation + 1, copied in read-only, link swapped",
@@ -561,7 +561,7 @@ export const DATA = {
           caption: "A file over 100 MiB never leaves; only the engine's log says so.",
           derived: true,
           delta: [],
-          refs: [SB + ":39", LV + ":125-127", LV + ":163-167", LV + ":212-224"],
+          refs: [SB + ":40", LV + ":125-127", LV + ":163-167", LV + ":212-224"],
           detail: {
             shape:
               "Live link: Outbox entries refused, over the Outbox cap (104857600 bytes a file, 268435456 in all): <names>; the engine reads what has come out.",
@@ -631,7 +631,7 @@ export const DATA = {
           actor: "chief",
           caption: "Verifies d1, puts a bundle in the Outbox, then writes the push entry.",
           delta: [{ zone: "chief", key: "outbox", value: "+ work.bundle, 003-push.json" }],
-          refs: [CK + ":47", SB + ":92", FM + ":43"],
+          refs: [CK + ":47", SB + ":109", FM + ":43"],
           detail: {
             shape:
               '{\n  "kind": "push",\n  "bundle": "work.bundle",\n  "base": "' +
@@ -674,10 +674,10 @@ export const DATA = {
           caption:
             "Bundle read as git objects: fsck strict, straight line, no refused path, no closing keyword.",
           delta: [{ zone: "engine", key: "seen", value: "001 … 003" }],
-          refs: [FB + ":318-323", BC + ":161-234"],
+          refs: [FB + ":318-323", BC + ":164-199"],
           detail: {
             shape:
-              "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  <bundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\nrev-list --parents: one parent each, on the base → else refused (no merge)\ngit diff-tree per commit, raw, renames off → the changed paths\nsymlink, submodule, protected or unportable path → refused\ncommit message with a closing keyword before an issue reference → refused",
+              "git fetch with fetch.fsckObjects and the tree-entry checks raised to errors\n  <bundle> +HEAD:refs/agent-factory/build\ntip equal to base → refused (no new commit)\nrev-list --parents: one parent each, on the base → else refused (no merge)\ngit diff-tree per commit, raw, renames off → the changed paths\nsymlink, submodule, protected or unportable path → refused\ncommit message with a closing keyword before an issue reference, or a Co-authored-by / Signed-off-by trailer → refused\ncommit author or committer not the Stage's fixed identity → refused",
           },
         },
         {
@@ -1141,13 +1141,13 @@ export const DATA = {
     "chief:status": {
       title: "The Chief of Staff",
       shape: "/orchestrate --factory, in a Launcher sandbox with no GitHub credential",
-      refs: [FB + ":48-54", SB + ":86-92"],
+      refs: [FB + ":48-54", SB + ":103-109"],
     },
     "chief:snapshot": {
       title: "/agent-kit/snapshot",
       shape:
         "a link to the newest generation, read-only; held only because the harness is not root",
-      refs: [SB + ":28-32", STG + ":960-962"],
+      refs: [SB + ":29-33", STG + ":960-962"],
     },
     "chief:facts": {
       title: "snapshot.json (vouched)",
@@ -1163,7 +1163,7 @@ export const DATA = {
     "chief:outbox": {
       title: "/agent-kit/outbox",
       shape: "writable; one JSON file per entry, named <sequence>-<kind>.json; bundles beside them",
-      refs: [SB + ":28-32", FB + ":52"],
+      refs: [SB + ":29-33", FB + ":52"],
     },
     "deleg:d1": {
       title: "Delegation d1",
