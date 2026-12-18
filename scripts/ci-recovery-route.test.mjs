@@ -517,3 +517,27 @@ test("mergeIssueSummary appends once and replaces only its own block", () => {
   const broken = "x <!-- ci-recovery:begin --> y <!-- ci-recovery:begin --> z";
   assert.equal(mergeIssueSummary(broken, "C").match(/ci-recovery:end/g).length, 1);
 });
+
+test("route takes lifecycle events into the watch without a write", async () => {
+  const { state } = await route(
+    { ...base, event: comment("/agent watch-ci 8h"), state: emptyState() },
+    gh0(),
+  );
+  const push = await route(
+    { ...base, state, now: T0 + 50 * MIN, event: { type: "push", pr: 7, id: "p1" } },
+    gh0(),
+  );
+  assert.equal(push.outcome, "recorded");
+  assert.equal(watchStatus(push.state, 7, T0 + 109 * MIN), "active");
+  const dup = await route(
+    { ...base, state: push.state, event: { type: "push", pr: 7, id: "p1" } },
+    gh0(),
+  );
+  assert.equal(dup.outcome, "duplicate");
+  const approved = await route(
+    { ...base, state: push.state, event: { type: "approved", pr: 7, id: "a1" } },
+    gh0(),
+  );
+  assert.equal(approved.state.prs[7].watch.ended.reason, "approved");
+  assert.deepEqual(approved.writes, []);
+});

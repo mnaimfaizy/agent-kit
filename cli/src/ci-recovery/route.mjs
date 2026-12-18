@@ -378,7 +378,17 @@ export async function route({ event, state, policy, records, now, options = {} }
     needsMaintainer: false,
     ...extra,
   });
-  if (request.command === "ignore") return { outcome: "ignored", reasons: [], state, writes: [] };
+  if (request.command === "ignore") {
+    if (event.type !== "push" && !ENDING_EVENTS[event.type])
+      return { outcome: "ignored", reasons: [], state, writes: [] };
+    const seen = recordEvent(state, { id: event.id, type: event.type, pr: event.pr }, now);
+    return {
+      outcome: seen.duplicate ? "duplicate" : "recorded",
+      reasons: [],
+      state: seen.state,
+      writes: [],
+    };
+  }
 
   const pr = event.pr;
   const recorded = recordEvent(
