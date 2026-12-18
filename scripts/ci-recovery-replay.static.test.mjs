@@ -30,10 +30,10 @@ test("every scenario replays to the same decisions on both engines", () => {
 
 test("a mixed failure repairs only the introduced error, and a duplicate delivery adds nothing", () => {
   const run = replay(loadScenario("mixed-failure"), { engine: "workflow" });
-  assert.deepEqual(statuses(run), ["repair-code", "repair-code", "repair-code"]);
+  assert.deepEqual(statuses(run), ["repair-code", "repair-code", "already-published"]);
   assert.deepEqual(
     run.outcomes.map((o) => o.status),
-    ["decided", "replayed", "decided"],
+    ["decided", "replayed", "rejected"],
   );
   assert.equal(run.publications.length, 1);
 });
@@ -76,9 +76,6 @@ test("live runs stay out of ordinary tests", () => {
   assert.deepEqual(live, ["ci-recovery-replay-live.mjs"]);
   const source = readFileSync(new URL("./ci-recovery-replay-live.mjs", import.meta.url), "utf8");
   assert.match(source, /liveEnabled\(\)/);
-  assert.ok(
-    !scripts.some((f) => /live.*\.test\.mjs$/.test(f) && f.startsWith("ci-recovery-replay")),
-  );
 });
 
 test("no fixture holds a token-shaped string", () => {

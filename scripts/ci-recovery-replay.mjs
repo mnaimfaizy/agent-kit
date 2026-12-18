@@ -151,6 +151,7 @@ export function replay(scenario, { engine }) {
   let ledger = emptyLedger();
   let writer = null;
   const retried = new Set();
+  const decidedIds = new Set();
   const outcomes = [];
   const publications = [];
   for (const event of scenario.events) {
@@ -178,9 +179,18 @@ export function replay(scenario, { engine }) {
       if (WRITE_ACTIONS.has(action.kind) && writer) {
         out.status = "rejected";
         out.reason = "writer-busy";
+      } else if (
+        action.patchDigest &&
+        publications.includes(action.patchDigest) &&
+        !decidedIds.has(event.id)
+      ) {
+        // A new event for an already published digest must not publish it again.
+        out.status = "rejected";
+        out.reason = "already-published";
       } else {
         const result = decide(ledger, { id: event.id, run }, action);
         ledger = result.ledger;
+        decidedIds.add(event.id);
         out.status = result.replay ? "replayed" : "decided";
         out.action = result.decision.action.kind;
         const first = !result.replay;
@@ -190,8 +200,7 @@ export function replay(scenario, { engine }) {
     }
     outcomes.push(out);
   }
-  // A duplicate delivery decides nothing new, so one digest can publish once.
-  return { engine, outcomes, publications: [...new Set(publications)], current };
+  return { engine, outcomes, publications, current };
 }
 
 export function replayOnEngines(scenario) {
