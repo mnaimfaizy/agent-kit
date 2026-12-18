@@ -55,6 +55,16 @@ on:
         required: false
         type: string
         default: "<!-- agent-kit-plan -->"
+      approvers:
+        description: "Optional JSON array of logins that may approve a plan with sensitive paths beyond maintainers and administrators, for the grant check of a plan that needs approval. They still need write access. Keep it equal to the Caller of agent-command-reusable.yml."
+        required: false
+        type: string
+        default: "[]"
+      approver_teams:
+        description: "Optional JSON array of `org/team-slug` whose members may approve, as `approvers`. The job token can read a team only where the organisation lets it: otherwise name users."
+        required: false
+        type: string
+        default: "[]"
       trusted_plan_author:
         description: "Expected author login for trusted plan comments."
         required: false
@@ -587,7 +597,7 @@ jobs:
         run: |
           set -euo pipefail
           # The freshness check and, through it, the publish job's scope check.
-          for file in agent-runtime/plan-freshness.mjs agent-runtime/allowed-paths.mjs; do
+          for file in agent-runtime/plan-freshness.mjs agent-runtime/allowed-paths.mjs agent-runtime/agent-command.mjs agent-runtime/plan-evaluate.mjs; do
             if [ ! -f ".github/$file" ]; then
               echo "::error title=Missing kit files::.github/$file is missing; copy .github/${file%/*}/ from the same tag as the workflow pin."
               exit 1
@@ -677,6 +687,30 @@ jobs:
           # Handed to the publish job as a job output, set before the agent starts,
           # so nothing the agent does can change what its commits are checked against.
           echo "plan_paths=$(base64 -w0 "$IN/plan-allowed-paths.txt")" >> "$GITHUB_OUTPUT"
+
+      # A plan that changes sensitive paths runs only under a grant for this revision and scope,
+      # unexpired, whose approver still holds the authority. A plan that needs none passes.
+      - name: Check the plan's approval
+        id: approval
+        if: ${{ !inputs.factory && steps.path.outputs.launcher == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          TRUSTED_PLAN_AUTHOR: ${{ inputs.trusted_plan_author }}
+          PLANNER_MARKER: ${{ inputs.planner_marker }}
+          APPROVERS: ${{ inputs.approvers }}
+          APPROVER_TEAMS: ${{ inputs.approver_teams }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RC=0
+          node .github/agent-runtime/agent-command.mjs check-grant --issue "$ISSUE" || RC=$?
+          if [ "$RC" -eq 1 ]; then
+            exit 1
+          elif [ "$RC" -ne 0 ]; then
+            echo "::error title=Run error::The approval check did not run (exit $RC). Check the kit files in .github/agent-runtime/ and re-run the job."
+            exit 1
+          fi
 
       - name: Post the status comment
         id: status

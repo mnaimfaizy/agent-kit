@@ -1,0 +1,25 @@
+version: 1
+workflows:
+  - CI
+  - Release checks
+  - Deploy
+branches:
+  default: main
+  additional:
+    - pattern: "release/*"
+      mode: draft-pr
+pull_requests:
+  mode: repair
+  forks: "suggest"
+default_branch:
+  mode: draft-pr
+jobs:
+  - name: Tests
+    retry: true
+  - name: Slow e2e
+    recover: true
+evidence:
+  access: excerpts
+restrictions:
+  max_files: 50
+  max_lines: 5000

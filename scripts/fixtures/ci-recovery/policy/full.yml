@@ -1,0 +1,26 @@
+version: 1
+workflows:
+  - CI
+  - Release checks
+branches:
+  default: main
+  additional:
+    - pattern: "release/*"
+      mode: diagnose
+pull_requests:
+  mode: repair
+  forks: "suggest"
+default_branch:
+  mode: suggest
+jobs:
+  - name: Tests
+    retry: true
+  - name: Slow e2e
+    recover: false
+evidence:
+  access: metadata
+restrictions:
+  protected_paths:
+    - "db/migrations/**"
+  max_files: 3
+  max_lines: 80

@@ -11,6 +11,7 @@ import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
 import { attemptOfBranch } from "../build/attempt-branch.mjs";
 import { parseReviewHeader, REVIEW_CONTEXT } from "../checks/review.mjs";
 import { securityNotes } from "../checks/security.mjs";
+import { parseAgentCommand } from "../../plan/approval.mjs";
 import { latestDecisionRequest } from "../decision/answers.mjs";
 import { conflictEvent, renderRunEvent } from "../records/event.mjs";
 import { attachGateFacts } from "../gate/reads.mjs";
@@ -534,7 +535,8 @@ function attachSpecParents(read, tracker, engine, log) {
 /**
  * Who has write access, for each queued issue that holds a Decision Request:
  * the sweep counts a reply only from them. A queued issue is the one a person
- * just re-queued, so it is the only one whose replies are judged. A failed
+ * just re-queued, so its replies are judged; so are those of a task that waits for a
+ * decision or has a command comment, which `/agent approve` and `/agent stop` act on. A failed
  * read leaves `writers` unset, which the core reads as "cannot judge yet".
  */
 function attachWriters(read, tracker, engine, log) {
@@ -542,7 +544,12 @@ function attachWriters(read, tracker, engine, log) {
     lower(login).replace(/\[bot\]$/, "") === lower(engine.identity).replace(/\[bot\]$/, "");
   const cache = new Map();
   for (const issue of read.issues ?? []) {
-    if (!(issue.labels ?? []).includes("factory:queued")) continue;
+    const labels = issue.labels ?? [];
+    const waiting = labels.includes("factory:queued") || labels.includes("factory:needs-decision");
+    const commanded = (issue.comments ?? []).some(
+      (c) => !isEngine(c.author) && parseAgentCommand(c.body) !== null,
+    );
+    if (!waiting && !commanded) continue;
     if (!latestDecisionRequest(issue.comments, isEngine)) continue;
     const logins = [
       ...new Set((issue.comments ?? []).map((c) => c.author).filter((a) => a && !isEngine(a))),

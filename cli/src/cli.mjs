@@ -138,11 +138,15 @@ Options for doctor:
 On the Orchestrate engine doctor also checks the PAT's reach and reads, through
 AGENT_KIT_GITHUB_TOKEN where it holds a literal (not an op:// reference).
 
-Options for pr open (--title, --body-file and --merge-base are required):
+Options for pr open (--merge-base, and --title and --body-file or --result-file and --issue):
   --title <text>          The pull request's title.
   --body-file <path>      The body, with the sections of the one pull request
                           shape in order (see cli/README.md), ending with
                           **Reversible:** yes|no — <reason>.
+  --result-file <path>    A Stage result to render in place of --body-file,
+                          with --issue <n>; --source local|orchestrate and
+                          --verified passed|none|unknown. Only a complete
+                          outcome closes the issue; others open a draft.
   --merge-base <sha>      The full SHA git merge-base origin/<base> HEAD prints.
   --base <branch>         The base branch (default: origin's HEAD, else main).
   --label <name>          A label on the allowlist (repeatable).

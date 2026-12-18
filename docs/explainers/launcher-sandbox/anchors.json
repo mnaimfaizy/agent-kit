@@ -15,26 +15,26 @@
       "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
       "end": "// See ADR 0026."
     },
-    ".github/agent-runtime/implement-publish.mjs:215-270": {
-      "file": ".github/agent-runtime/implement-publish.mjs",
-      "start": "async function push({ bundle, result, baseSha, branch, baseBranch, allowedPaths }) {",
-      "end": "output({ branch, sha: round.tip });"
-    },
-    ".github/agent-runtime/implement-publish.mjs:25": {
+    ".github/agent-runtime/implement-publish.mjs:14": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;"
     },
-    ".github/agent-runtime/implement-publish.mjs:30-38": {
+    ".github/agent-runtime/implement-publish.mjs:17-25": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "/** Refused along with the protected paths and workflow files. */",
       "end": "const HARNESS_NAMES = new Set("
     },
-    ".github/workflows/agent-implement-reusable.yml:1028-1030": {
+    ".github/agent-runtime/implement-publish.mjs:209-264": {
+      "file": ".github/agent-runtime/implement-publish.mjs",
+      "start": "async function push({ bundle, result, baseSha, branch, baseBranch, allowedPaths }) {",
+      "end": "output({ branch, sha: round.tip });"
+    },
+    ".github/workflows/agent-implement-reusable.yml:1062-1064": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
       "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
     },
-    ".github/workflows/agent-implement-reusable.yml:1125-1152": {
+    ".github/workflows/agent-implement-reusable.yml:1159-1186": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Validate the bundle and push the branch",
       "end": "--base-sha \"$BASE_SHA\" --branch \"$BRANCH\" --base-branch \"$BASE\" ${SCOPE[@]+\"${SCOPE[@]}\"}"

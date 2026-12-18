@@ -16,9 +16,21 @@ order.
 
 <!-- Grouped by area, written from the diff. -->
 
+## Evidence
+
+<!-- Compare behaviour before and after the change, each at its own revision: command output, a failing and passing reproduction, comparable measurements, an excerpt for docs. Say why a comparison is unavailable or does not apply. -->
+
+### Before
+
+<!-- The base revision (short SHA) and what it showed. -->
+
+### After
+
+<!-- The head revision (short SHA) and what it showed. -->
+
 ## Issues
 
-<!-- Closes #123 -->
+<!-- Closes #123 for complete work. Partial, blocked or failed work: `Related to #123`, no closing keyword, and what is still outstanding. -->
 
 ## Decisions
 
