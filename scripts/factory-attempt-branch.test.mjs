@@ -1,6 +1,7 @@
 // The one attempt-branch matcher: `factory/<issue>/attempt-<n>`, both numbers `[1-9][0-9]*`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { priorAttemptBranches } from "../cli/src/factory/build/attempt-branch.mjs";
 import {
   attemptOfBranch,
   isAnyAttemptBranch,
@@ -34,4 +35,26 @@ test("a missing or malformed issue refuses every branch, so a guard fails closed
     assert.equal(isAttemptBranch("factory/7/attempt-1", issue), false, String(issue));
     assert.equal(isAttemptBranch("factory/0/attempt-1", issue), false, String(issue));
   }
+});
+
+test("the earlier Attempts' branches of the task are found, newest first", () => {
+  const branches = [
+    "factory/7/attempt-1",
+    "factory/7/attempt-3",
+    "factory/7/attempt-2",
+    "factory/7/attempt-4",
+    "factory/8/attempt-1",
+    "factory/7/attempt-02",
+    "claude/issue-7-x",
+    "factory/7/attempt-3",
+  ];
+  assert.deepEqual(priorAttemptBranches(branches, 7, 4), [
+    { branch: "factory/7/attempt-3", attempt: 3 },
+    { branch: "factory/7/attempt-2", attempt: 2 },
+    { branch: "factory/7/attempt-1", attempt: 1 },
+  ]);
+});
+
+test("a first Attempt, a bad Attempt number or a bad list has no earlier branch", () => {
+  assert.deepEqual(priorAttemptBranches(["factory/7/attempt-1"], 7, 1), []);
 });

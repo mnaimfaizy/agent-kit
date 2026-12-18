@@ -553,3 +553,76 @@ test("build-plan hands the Attempt after red CI the engine's ci-failed note, nam
   );
   assert.doesNotMatch(out, /factory:ci-failed/, "the marker itself is not carried");
 });
+
+const V1 = {
+  complete: {
+    version: 1,
+    outcome: "complete",
+    title: "Add the page",
+    changes: "It adds the page.",
+  },
+  partial: {
+    version: 1,
+    outcome: "partial",
+    title: "Add part of the page",
+    changes: "The first half.",
+    outstanding: ["The second half."],
+  },
+  blocked: {
+    version: 1,
+    outcome: "blocked",
+    title: "Blocked",
+    outstanding: ["The API is missing."],
+  },
+  failed: { version: 1, outcome: "failed", title: "Failed", diagnostic: "Exit 2." },
+};
+
+test("a version 1 Stage result of complete or partial work passes the check", () => {
+  for (const name of ["complete", "partial"]) {
+    const r = check({ files: { "docs/a.md": "a\n" }, result: V1[name] });
+    assert.equal(r.code, 0, `${name}: ${r.errs.join("\n")}`);
+    assert.deepEqual(r.outputs, ["ending=ok"]);
+  }
+});
+
+test("a version 1 result that says the work is blocked or failed is one failed Attempt", () => {
+  for (const name of ["blocked", "failed"]) {
+    const r = check({ files: { "docs/a.md": "a\n" }, result: V1[name] });
+    assert.equal(r.code, 1, name);
+    assert.ok(r.outputs.includes("ending=failed"));
+    assert.match(r.note, new RegExp(`reported its work as ${name}`));
+    assert.doesNotMatch(r.note, /API is missing|Exit 2/);
+  }
+});
+
+test("a version 1 result the schema refuses is a failed Attempt that names the schema's reason", () => {
+  for (const bad of [
+    { ...V1.complete, outcome: "done" },
+    { ...V1.partial, outstanding: [] },
+    { ...V1.complete, surprise: "key" },
+    { version: 2, outcome: "complete", title: "t", changes: "c" },
+  ]) {
+    const r = check({ files: { "docs/a.md": "a\n" }, result: bad });
+    assert.equal(r.code, 1, JSON.stringify(bad));
+    assert.match(r.note, /the implementer's result is refused: the file there does not match/);
+  }
+});
+
+test("a version 1 result cannot be a wider-paths request: the request is the legacy shape", () => {
+  const r = check({ files: {}, result: { ...V1.complete, title: "wider-paths: more" } });
+  assert.equal(r.code, 1);
+  assert.ok(r.outputs.includes("ending=failed"));
+});
+
+test("a request for a fourth path stops before any push, whatever the bundle holds", () => {
+  const four = ["docs/a.md", "docs/b.md", "docs/c.md"];
+  const result = {
+    title: "wider-paths: a fourth file",
+    body: '```agent-kit-wider-paths\n{"paths":["docs/d.md"],"reason":"It links to d."}\n```\n',
+  };
+  const r = check({ allowed: four, files: { "docs/a.md": "a\n" }, result });
+  assert.equal(r.code, 0, r.errs.join("\n"));
+  assert.ok(r.outputs.includes("ending=wider-paths"));
+  assert.match(r.note, /docs\/d\.md/);
+  assert.match(r.note, /nothing was pushed/);
+});

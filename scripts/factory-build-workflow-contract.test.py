@@ -467,10 +467,12 @@ def run_brief(factory: str) -> str:
         return (root / "temp" / "implement-brief.md").read_text(encoding="utf-8")
 
 
-def test_the_brief_names_the_allowed_paths_and_the_wider_paths_ending_only_for_the_factory() -> None:
+def test_the_brief_names_the_allowed_paths_only_for_the_factory_and_the_wider_paths_ending_on_both_paths() -> None:
     assert step("launch", BRIEF)["env"]["FACTORY"] == "${{ inputs.factory }}"
     plain = run_brief("false")
-    assert "Allowed paths" not in plain and "wider-paths" not in plain
+    # The normal path's plan carries its own paths, so only the Factory gets the section; both are told the request.
+    assert "Allowed paths" not in plain and "## Allowed paths (Factory build)" not in plain
+    assert "agent-kit-wider-paths" in plain and "wider-paths:" in plain
     factory = run_brief("true")
     assert "## Allowed paths (Factory build)" in factory
     assert "- docs/**" in factory and "- README.md" in factory
