@@ -39,7 +39,8 @@ const BUILD_PUSH = /build-push-action(?:@|$)/i;
 // A policy file quotes names with JSON rules its reader only half undoes.
 const UNWRITABLE = /[\\\u0000-\u001f]/;
 const text = (value) => (typeof value === "string" ? value : "");
-const isTrue = (value) => /^true$/i.test(String(value ?? "").trim());
+// An expression may be true at run time, so only a literal false is a build.
+const mayPush = (value) => value !== undefined && !/^false$/i.test(String(value).trim());
 
 function eventNames(on) {
   if (Array.isArray(on)) return on.map((v) => String(v));
@@ -62,7 +63,7 @@ function sideEffect(step) {
     return "a publishing or deploying command";
   const uses = text(step.uses);
   if (SIDE_EFFECT_USES.test(uses)) return `the publishing action ${uses}`;
-  if (BUILD_PUSH.test(uses) && isMapping(step.with) && isTrue(step.with.push)) {
+  if (BUILD_PUSH.test(uses) && isMapping(step.with) && mayPush(step.with.push)) {
     return "an image push";
   }
   return null;
@@ -153,6 +154,11 @@ function analyseJobs(doc) {
   return entries.map((entry) => ({
     id: entry.id,
     name: entry.name,
+    // The Actions name differs from the YAML name for these, so a policy entry would never match.
+    nameVaries:
+      entry.job.strategy !== undefined ||
+      typeof entry.job.uses === "string" ||
+      entry.name.includes("${{"),
     recover: reasons.get(entry.id).length === 0,
     reasons: reasons.get(entry.id),
   }));
@@ -228,6 +234,16 @@ export function discover(files) {
         ]
       : w.reasons;
     const recoverable = w.jobs.some((j) => j.recover);
+    for (const j of w.jobs) {
+      if (!j.recover && j.nameVaries) {
+        reasons.push(
+          reason(
+            "unmatchable-job-name",
+            `excluded job "${j.name}" has a matrix, an expression name or a called workflow, so no policy entry can name it`,
+          ),
+        );
+      }
+    }
     if (reasons.length === 0 && !recoverable) {
       reasons.push(reason("no-recoverable-job", "every job is excluded"));
     }

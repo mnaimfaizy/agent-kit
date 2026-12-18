@@ -407,3 +407,36 @@ test("a job id that hides itself from the reader excludes the whole workflow", (
   assert.equal(w.status, "excluded");
   assert.equal(w.reasons[0].code, "unreadable");
 });
+
+test("an image push is excluded unless push is a literal false, an expression included", () => {
+  const body = (withBlock) =>
+    `name: W\non: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: docker/build-push-action@v6\n${withBlock}`;
+  const push = (v) => `        with:\n          push: ${v}\n`;
+  const recover = (b) => job(one(b), "a").recover;
+  assert.equal(recover(body(push("true"))), false);
+  assert.equal(recover(body(push("${{ github.event_name != 'pull_request' }}"))), false);
+  assert.equal(recover(body(push("false"))), true);
+  assert.equal(recover(body("")), true);
+});
+
+test("an excluded job whose runtime name varies excludes the workflow", () => {
+  const head = "name: W\non: push\njobs:\n";
+  const cases = {
+    matrix: `${head}  publish:\n    strategy:\n      matrix:\n        pkg: [a, b]\n    runs-on: x\n    steps:\n      - run: npm publish\n`,
+    expression: `${head}  publish:\n    name: Publish \${{ matrix.pkg }}\n    runs-on: x\n    steps:\n      - run: npm publish\n`,
+    called: `${head}  publish:\n    uses: ./.github/workflows/p.yml\n`,
+    dependant: `${head}  publish:\n    runs-on: x\n    steps:\n      - run: npm publish\n  after:\n    needs: publish\n    strategy:\n      matrix:\n        n: [1]\n    runs-on: x\n`,
+  };
+  for (const [what, text] of Object.entries(cases)) {
+    const w = one(`${text}  ok:\n    runs-on: x\n`);
+    assert.equal(w.status, "excluded", what);
+    assert.ok(
+      w.reasons.some((r) => r.code === "unmatchable-job-name"),
+      what,
+    );
+  }
+  const fine = one(
+    `${head}  test:\n    strategy:\n      matrix:\n        n: [1]\n    runs-on: x\n  publish:\n    runs-on: x\n    steps:\n      - run: npm publish\n`,
+  );
+  assert.equal(fine.status, "recommended");
+});
