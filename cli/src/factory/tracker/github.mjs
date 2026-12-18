@@ -240,8 +240,9 @@ export function createGithubTracker({ gh, repo }) {
     /**
      * What the merge gate reads of one pull request: its state (`MERGED` when a
      * person merged it), head, base branch, every changed path (a rename counts
-     * both names), the changed lines and whether GitHub can merge it cleanly
-     * (`true`, `false`, or `null` while GitHub still works it out). A diff cut
+     * both names), the changed lines, whether it is a draft, its body text and
+     * whether GitHub can merge it cleanly (`true`, `false`, or `null` while
+     * GitHub still works it out). A diff cut
      * short by GitHub's limit throws, so a partial diff is never judged.
      */
     readPull(number) {
@@ -261,6 +262,8 @@ export function createGithubTracker({ gh, repo }) {
         state: d.merged ? "MERGED" : d.state === "open" ? "OPEN" : "CLOSED",
         head: d.head?.sha,
         base: d.base?.ref,
+        draft: typeof d.draft === "boolean" ? d.draft : null,
+        body: typeof d.body === "string" ? d.body : d.body === null ? "" : null,
         mergeable: d.mergeable === true || d.mergeable === false ? d.mergeable : null,
         files: [
           ...new Set(files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean))),

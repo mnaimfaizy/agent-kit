@@ -542,7 +542,7 @@ const reference = [
     "how fresh is what the Chief of Staff reads?",
     `          <ul>
             <li>The engine's sweep (the Dispatcher's poll) runs every 60 s by default, and every 30 s at the least. It does not drive the Snapshot. ${refs([RC + ":49-50"])}</li>
-            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. ${refs([FB + ":39", FB + ":463-470", PL + ":1010-1015"])}</li>
+            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. ${refs([FB + ":39", FB + ":463-470", PL + ":1036-1041"])}</li>
             <li>${c("snapshot.json")}'s ${c("sweep.number")} counts Snapshot writes: the first before the launch, then one after each build pump. ${refs([FB + ":165-195", FB + ":424"])}</li>
             <li>Each write re-reads the pull request, its checks and its threads; the issue, the plan, the base and the findings are read once, when the Stage starts. ${refs([FB + ":130-137", FB + ":165-195"])}</li>
             <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. ${refs([SB + ":47", LV + ":243-256"])}</li>
@@ -621,8 +621,8 @@ ${kinds}
     "What the engine adds to the pull request",
     "which part of the pull request can the Chief of Staff's text not forge?",
     `          <ul>
-            <li>${c("Closes #<issue>")} goes under Issues, and the Rulings block under Decisions; both are the engine's. ${refs([PR + ":24-35"])}</li>
-            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, ${c("<!--")}, images and HTML tags), and the body is quoted. ${refs(["cli/src/pull-request/structured.mjs:55-73", PR + ":24-35"])}</li>
+            <li>${c("Closes #<issue>")} goes under Issues, and the Rulings block under Decisions; both are the engine's. ${refs([PR + ":27-48"])}</li>
+            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, ${c("<!--")}, images and HTML tags), and the body is quoted. ${refs(["cli/src/pull-request/structured.mjs:55-73", PR + ":27-48"])}</li>
             <li>The title is cut at 200 characters and the body at 20,000. ${refs([PR + ":13-14"])}</li>
             <li>A body cap of 20,000 has three scopes: the pull request body in the Snapshot, a ${c("pr")} entry's body, and the builder's text the engine quotes. ${refs([WR + ":24", CK + ":33", PR + ":14"])}</li>
             <li>The engine opens the pull request only once a push was accepted. ${refs([FB + ":409-413"])}</li>

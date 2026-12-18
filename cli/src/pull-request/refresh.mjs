@@ -13,7 +13,7 @@ import { renderRevisionEvidence } from "../evidence/render.mjs";
 import { evidenceFreshness } from "../evidence/freshness.mjs";
 
 export const MANAGED_IDS = Object.freeze(["revision-evidence", "merge-risk"]);
-export const OUTCOMES = Object.freeze(["complete", "partial", "blocked", "failed"]);
+export const STATE_OUTCOMES = Object.freeze(["complete", "partial", "blocked", "failed"]);
 export const RISK_VALUES = Object.freeze(["low", "medium", "high", "unknown"]);
 /** The most base64 text of records a body carries; past it the records are left out and the state says so. */
 export const RECORDS_CAP = 24_000;
@@ -43,7 +43,7 @@ export function managedBlock(id, content) {
  */
 export function stateLine({ head, outcome, risk, required, records }) {
   if (!SHA.test(head ?? "")) throw new Error("the state head is not a full revision");
-  if (!OUTCOMES.includes(outcome)) throw new Error("the state outcome is not known");
+  if (!STATE_OUTCOMES.includes(outcome)) throw new Error("the state outcome is not known");
   if (!RISK_VALUES.includes(risk))
     throw new Error("the state risk is not low, medium, high or unknown");
   for (const record of records) {
@@ -71,7 +71,7 @@ export function readState(body) {
   const m = STATE.exec(lines[0]);
   if (!m) return null;
   const [, head, outcome, risk, required, encoded] = m;
-  if (!OUTCOMES.includes(outcome) || !RISK_VALUES.includes(risk)) return null;
+  if (!STATE_OUTCOMES.includes(outcome) || !RISK_VALUES.includes(risk)) return null;
   let records = [];
   if (encoded) {
     try {

@@ -32,7 +32,7 @@ const tracker = (answer) => {
 };
 const H = "a".repeat(40);
 
-test("readPull gives the state, head, base, every changed path and the lines", () => {
+test("readPull gives the state, head, base, draft flag, body, every changed path and the lines", () => {
   const { t } = tracker((cmd) =>
     /files/.test(cmd)
       ? out([[{ filename: "a.md" }, { filename: "b.md", previous_filename: "old.md" }]])
@@ -42,6 +42,8 @@ test("readPull gives the state, head, base, every changed path and the lines", (
           merged: false,
           head: { sha: H },
           base: { ref: "main" },
+          draft: true,
+          body: "the body",
           mergeable: null,
           changed_files: 2,
           additions: 4,
@@ -53,10 +55,32 @@ test("readPull gives the state, head, base, every changed path and the lines", (
     state: "OPEN",
     head: H,
     base: "main",
+    draft: true,
+    body: "the body",
     mergeable: null,
     files: ["a.md", "b.md", "old.md"],
     lines: 7,
   });
+});
+
+test("a draft flag or body GitHub did not send reads as unknown, and an empty body as empty", () => {
+  const { t } = tracker((cmd) =>
+    /files/.test(cmd)
+      ? out([[]])
+      : out({
+          number: 9,
+          state: "open",
+          merged: false,
+          head: { sha: H },
+          base: { ref: "main" },
+          body: null,
+          mergeable: true,
+          changed_files: 0,
+        }),
+  );
+  const pull = t.readPull(9);
+  assert.equal(pull.draft, null);
+  assert.equal(pull.body, "");
 });
 
 test("a pull request merged by a person reads MERGED, and a diff cut short throws", () => {

@@ -7,6 +7,7 @@
 
 import { checkPullRequestBody } from "./body.mjs";
 import { PR_CONFIG_PATH, parsePullRequestConfig } from "./config.mjs";
+import { assessFromGit, assessInto } from "./refresh-assess.mjs";
 import { managedContents, readState, reconcileBody } from "./refresh.mjs";
 
 const PR_FULL_SHA = /^[0-9a-f]{40}$/;
@@ -25,6 +26,15 @@ export class PullRequestRefusal extends Error {
 function must(result, what) {
   if (result.status !== 0) throw new PullRequestRefusal(`${what} failed`, result.stderr);
   return result.stdout.trim();
+}
+
+/** Writes a pull request's body, and nothing else of it. */
+export function patchPullBody({ gh, repo, number, body }) {
+  const result = gh(
+    ["api", "-X", "PATCH", `repos/${repo}/pulls/${Number(number)}`, "--input", "-"],
+    JSON.stringify({ body }),
+  );
+  must(result, "gh api pulls");
 }
 
 /** Whether `commit` is in anything the local branch has pointed at, by its reflog. */
@@ -167,6 +177,8 @@ export function openPullRequest({
     throw new PullRequestRefusal(`there is no commit between "${base}" and "${branch}"`);
   }
   if (!head) pushBranch(git, branch, forceWithLease);
+  // The runner reads the diff itself, so every body the kit wrote carries the tier it gives.
+  const stated = assessInto(body, assessFromGit({ git, base, mergeBase: computed, from }));
 
   const call = (path, { method, input } = {}) => {
     const args = ["api", ...(method ? ["-X", method] : []), path];
@@ -184,9 +196,9 @@ export function openPullRequest({
       `pull request ${existing.number} is ready for review, but this work is not complete: convert it to a draft, then run again`,
     );
   }
-  let sent = body;
-  if (existing && !replaceBody && readState(existing.body) && readState(body)) {
-    sent = reconcileBody(existing.body, managedContents(body)).body;
+  let sent = stated;
+  if (existing && !replaceBody && readState(existing.body) && readState(stated)) {
+    sent = reconcileBody(existing.body, managedContents(stated)).body;
     const kept = checkPullRequestBody(sent);
     if (kept.length) {
       throw new PullRequestRefusal(
@@ -199,7 +211,7 @@ export function openPullRequest({
         method: "PATCH",
         input: { title, body: sent },
       })
-    : call(`repos/${repo}/pulls`, { input: { title, body, head: branch, base, draft } });
+    : call(`repos/${repo}/pulls`, { input: { title, body: stated, head: branch, base, draft } });
   if (labels.length) call(`repos/${repo}/issues/${pull.number}/labels`, { input: { labels } });
   if (reviewers.length) {
     call(`repos/${repo}/pulls/${pull.number}/requested_reviewers`, { input: { reviewers } });

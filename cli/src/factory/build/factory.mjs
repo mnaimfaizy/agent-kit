@@ -246,6 +246,7 @@ export function createFactoryBuild({ commands, makeHost, step, pumpMs = BUILD_PU
         issue: issueNumber,
         result: { title, body },
         rulings: state.rulings,
+        head: state.pushedHead ?? undefined,
       });
       state.pullText = { title, body };
       // The body on GitHub may lack a Ruling while a write is held back, so no head verifies until

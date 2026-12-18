@@ -14,6 +14,10 @@ The review Stage judges every new head of a task's pull request, and its result 
    - **`check`** runs whatever `review` did. It reads the report this run posted, written by the engine's identity, and writes the Stage check from its strict header.
 3. Every new head starts with no Stage check, because a status belongs to one commit. A fix push is reviewed again, and so is a head that moved while a review ran: the sweep reads the status of the pull request's current head, which has none. A head the [security Stage pushed](security.md#when-the-audit-writes-a-fix), and any later head on top of it, is reviewed again too: the task stays in `factory:checking`, the review runs there beside QA and security, and a `failure` of the review alone is answered as in `factory:reviewing` (a round, or a request for a person), while a QA or security failure sends it back to `factory:building`.
 
+### What the review checks on its own
+
+The reviewer does not take the pull request's text on trust. Its brief carries six checks, written once in `REVIEW_INDEPENDENT_RULES` and held word for word in `agent-review-reusable.yml`: the **current diff**, the **acceptance** the issue or Verified plan states, the **scope** (Allowed paths), the **evidence** the change owes, the **recovery** line, and the **risk**. Where the pull request's text says one thing and the diff another, the diff wins and the difference is a finding. On the Orchestrate engine the brief also holds a `<kit_checks>` section the kit computed beforehand (`independent.mjs`): text written for another head, required evidence missing or outdated, files outside the Allowed paths, a Risk tier above the one the text records, and a recovery line that is missing. The reusable workflow carries the instruction text alone. The review reads the issue from `Closes`, `Fixes`, `Resolves` or `Related to #<issue>`, the words the renderer writes for a complete and a partial change.
+
 The jobs that write the status hold `statuses: write` and run no agent. The reusable gains no permission, so a Caller that does not use the Factory grants nothing new.
 
 ## The strict header

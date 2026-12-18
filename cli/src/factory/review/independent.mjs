@@ -6,7 +6,7 @@
 // against the diff; a line marked `finding` is blocking unless the diff shows
 // it wrong. Pure. Contract suite: scripts/factory-review-independent.static.test.mjs.
 
-import { assessChange } from "../../pull-request/refresh-run.mjs";
+import { assessChange } from "../../pull-request/refresh-assess.mjs";
 import { readState, unmetEvidence } from "../../pull-request/refresh.mjs";
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";

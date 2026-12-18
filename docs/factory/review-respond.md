@@ -35,6 +35,10 @@ The first two cases are found only for a task already in `factory:review-respond
 
 **The missing Caller.** A Consumer who upgraded the bundle without the Caller keeps working. The first failed review dispatches the Stage, gets the 404 and leaves one notice on the issue that says the Caller is not installed and where the kit ships it. The sweep reads that notice by its marker: the round is rebuilt the next sweep, and the task is rebuilt from then on, until a Decision Request is answered and the task re-queued, without dispatching again, so the notice is posted once until the task is re-queued, and a task re-queued with the Caller still missing gets one more. Another task tries the Caller afresh.
 
+## The pull request text after a push
+
+A round that pushes changes the head, so the text written for the old head is stale and [the merge gate](merge-gate.md#what-the-pull-request-says) would hold on it. After the push, the publish step refreshes the kit's managed blocks for the new head (`agent-kit pr open --refresh-pr`, [refreshing](build.md#refreshing-the-text)): each evidence record is marked outdated, the Risk tier is reassessed from the new diff and never lowered, and what a person wrote stays. A refresh that fails leaves a note and does not fail the round; a person runs the same command to recover.
+
 ## Attempts
 
 Rounds share `max_attempts` with the builds and reviews of the task ([Attempts](attempts.md)). A failed review is one Attempt, whichever way it is answered, so each round counts one. A round that then ends without a head counts one more:

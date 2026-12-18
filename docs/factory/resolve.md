@@ -46,6 +46,8 @@ On the Workflow engine the `factory-resolve` Caller wraps `factory-resolve-reusa
 | The Claim expired                                                          | Cancels the run and releases the Claim `expired`. With the head already pushed, back to `factory:planned`.                                                                                                                  |
 | The head merges cleanly again (a person fixed it)                          | Moves to `factory:reviewing`.                                                                                                                                                                                               |
 
+After a push, the resolve workflow refreshes the pull request's managed blocks for the resolved head ([refreshing](build.md#refreshing-the-text)): the merge brought in the base's files, so the diff, its Risk tier and the standing of each evidence record may have changed. The step does not fail the run; if it fails, [the merge gate](merge-gate.md#what-the-pull-request-says) holds on the old text until `agent-kit pr open --refresh-pr <number>` runs.
+
 One Claim covers both the run and the CI on the pushed head. If your CI is slow, raise `limits.resolve.minutes`: a resolution whose CI has not answered when the Claim expires is built again.
 
 Every failure is **one failed [Attempt](attempts.md)**, counted with the task's other failures against `max_attempts`.

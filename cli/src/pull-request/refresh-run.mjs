@@ -4,42 +4,14 @@
 // own. Contract suite: scripts/cli-pull-request-refresh.int.test.mjs.
 // See ADR 0063.
 
-import { assessRisk, renderMergeRisk } from "../plan/risk-assessment.mjs";
 import { checkPullRequestBody, PR_SECTIONS } from "./body.mjs";
+import { assessChange, REVERSIBLE, RISK_RULES_PATH } from "./refresh-assess.mjs";
 import { readState, refreshBody } from "./refresh.mjs";
+import { patchPullBody } from "./runner.mjs";
 import { EVIDENCE_TEXT } from "./structured.mjs";
 
-export const RISK_RULES_PATH = ".github/factory/risk-rules.json";
-const REVERSIBLE = /^\*\*Reversible:\*\* (?:yes|no) — \S.*$/m;
-const SIZE_LARGE_LINES = 400;
-
-/**
- * The Merge risk text and tier for a diff: the repository's rules on the real
- * paths, a Guarded path, and a diff over 400 lines. The recovery line is the
- * caller's own (what the body already says), because a revert's effect cannot
- * be read from a diff.
- * @param {{ proposed: string, rulesText: string | null, paths: string[] | null, lines: number | null, reversibleLine: string | null }} input
- */
-export function assessChange({ proposed, rulesText, paths, lines, reversibleLine }) {
-  const assessment = assessRisk({
-    proposed: ["low", "medium", "high"].includes(proposed) ? proposed : "low",
-    rulesText,
-    paths,
-    size: lines !== null && lines > SIZE_LARGE_LINES ? "l" : undefined,
-    recovery: { reversible: "unknown" },
-  });
-  const text = renderMergeRisk(assessment);
-  const kept = reversibleLine && REVERSIBLE.test(reversibleLine) ? reversibleLine : null;
-  const body = kept ? text.replace(/\n\n\*\*Reversible:\*\*.*$/s, `\n\n${kept}`) : text;
-  return { tier: assessment.tier, text: body };
-}
-
-function api(gh, path, input) {
-  const args = ["api", ...(input ? ["-X", "PATCH"] : []), path];
-  const result = gh(
-    input ? [...args, "--input", "-"] : args,
-    input ? JSON.stringify(input) : undefined,
-  );
+function api(gh, path) {
+  const result = gh(["api", path]);
   if (result.status !== 0)
     throw new Error(
       `gh api ${path.split("?")[0]} failed: ${String(result.stderr).trim().slice(0, 200)}`,
@@ -133,6 +105,6 @@ export function refreshPullRequest({ gh, repo, number }) {
   if (refreshed.body === pull.body.replace(/\r\n?/g, "\n").replace(/\n*$/, "\n")) {
     return { result: "unchanged", notes: refreshed.notes, head, tier: risk.tier };
   }
-  api(gh, `repos/${repo}/pulls/${Number(number)}`, { body: refreshed.body });
+  patchPullBody({ gh, repo, number, body: refreshed.body });
   return { result: "refreshed", notes: refreshed.notes, head, tier: risk.tier };
 }

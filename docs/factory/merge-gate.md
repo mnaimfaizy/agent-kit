@@ -14,14 +14,14 @@ The merge gate decides, for each `factory:ready-to-merge` task, what it would do
 
 `cli/src/factory/gate/gate-core.mjs` is a pure function from facts to one decision. Its suite is `scripts/factory-gate-core.static.test.mjs`, one fixture per fact holding and failing (`scripts/fixtures/factory/gate/`).
 
-| Decision           | When                                                                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `merge <head>`     | Every fact holds. In `shadow` the comment says "would merge"; in `on` the sweep dispatches `factory-merge`, at most one per sweep. |
-| `update`           | The only thing in the way is that the branch is behind the base, with no conflict (`shadow` and `on`).                             |
-| `resolve`          | The head conflicts with the base, and nothing else holds that a resolution cannot change ([below](#a-conflicted-head)).            |
-| `hold <reasons>`   | At least one fact fails, or cannot be read.                                                                                        |
-| `back to checking` | The head has no passing QA and security check by the engine: the head moved.                                                       |
-| `merged`           | A person merged the pull request: the task is recorded as `merged`.                                                                |
+| Decision           | When                                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `merge <head>`     | Every fact holds. In `shadow` the comment says "would merge"; in `on` the sweep dispatches `factory-merge`, at most one per sweep.           |
+| `update`           | The only thing in the way is that the branch is behind the base, with no conflict (`shadow` and `on`).                                       |
+| `resolve`          | The head conflicts with the base, and nothing else holds that a resolution cannot change ([below](#a-conflicted-head)).                      |
+| `hold <reasons>`   | At least one fact fails, or cannot be read, including a [draft, unfinished work, stale text or unmet evidence](#what-the-pull-request-says). |
+| `back to checking` | The head has no passing QA and security check by the engine: the head moved.                                                                 |
+| `merged`           | A person merged the pull request: the task is recorded as `merged`.                                                                          |
 
 The facts, each read for the exact head:
 
@@ -30,9 +30,29 @@ The facts, each read for the exact head:
 - required CI from the ruleset: every required status context (a `factory/*` one is never counted) is `success` on the head. A ruleset that requires none holds, since there is then no CI fact to rest on.
 - base green: the base branch tip's checks all succeed.
 - the diff inside the plan's Allowed paths, and touching no **Guarded path** ([below](#guarded-paths)), judged on the base copy of the rules and config.
+- the pull request itself ([below](#what-the-pull-request-says)): not a draft, complete work, text written for this head, required evidence verified on this head, and no Risk tier above the one the text records.
 - not paused, the Kill switch on, and the head up to date with the base.
 
 A fact the shell cannot read (a failed read, a diff GitHub cut short, a mergeability GitHub is still computing) arrives as unknown and **holds**: the gate fails closed. A paused task is frozen by the sweep before the gate is reached, as every Stage is. A drained Factory (a Kill switch that is not exactly `true`) holds every decision: no gate comment, no update, no merge ([pausing](pause.md)).
+
+### What the pull request says
+
+The gate reads two more facts from the pull request, on both engines: whether it is a **draft**, and the **state line** in its body, one HTML comment the kit's shared renderer writes ([the pull request](build.md#the-pull-request)). The state line names the head the text was written for, how the work ended, the Risk tier the diff gave, the evidence kinds the change owes and the records that show them. Each of these holds, and only a person decides past it:
+
+| Reason                                                                              | When                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `draft pull request`                                                                | The pull request is a draft. A partial, blocked or failed run opens as a draft.                                                                                                                                                                                                                                                   |
+| `partial work: a person decides` (also `blocked`, `failed`)                         | The state line says the work did not complete.                                                                                                                                                                                                                                                                                    |
+| `pull request text is for <sha7>, not this head`                                    | The head moved since the text was written. A review fix, a conflict resolution and a QA result refresh it; a push by a person does not, so refresh it with `agent-kit pr open --refresh-pr <number>` (below). A head the gate itself updated from keeps its text, because the update brought in none of the pull request's files. |
+| `required evidence not met: <kind> (<why>)`                                         | A kind the change owes has no record, only a record that is not verified, or a verified record taken on another head ([evidence](qa.md#revision-evidence)).                                                                                                                                                                       |
+| `Merge risk was not assessed`                                                       | The state line carries no tier.                                                                                                                                                                                                                                                                                                   |
+| `risk rose to <tier> since the text was written`                                    | The diff and the rules now give a higher tier than the text records. Refresh the text, so a reader sees why.                                                                                                                                                                                                                      |
+| `risk high in the pull request text`                                                | The text records `high` while the gate's own tier is lower.                                                                                                                                                                                                                                                                       |
+| `draft state unreadable` or `pull request text unreadable: no agent-kit state line` | The shell could not read the draft flag, or the body has no readable state line (a body a person wrote, a state line a person edited, or a pull request opened before this check).                                                                                                                                                |
+
+A `high` tier is never an auto tier, so a high-risk pull request is held in `shadow` and `on` as `tier high` whatever `auto_tiers` says, and a person reviews and merges it. These holds apply in every mode, so the comment in `off` and `shadow` lists them too; no mode merges while one holds, and none of them changes what `off`, `shadow` and `on` do when nothing holds. The same decision runs in the sweep of both engines ([the engine](engine.md#the-merge-gate-on-both-engines)).
+
+To recover from a hold on the text, refresh it for the current head: `agent-kit pr open --refresh-pr <number>` (or `node .github/agent-factory/sweep.mjs open-pr --refresh-pr <number>` in a workflow). It rewrites only the kit's blocks, [keeps what a person wrote](build.md#refreshing-the-text), and refuses, writing nothing, on a body it did not write. A draft is marked ready by a person, after the text says what is left.
 
 ### Guarded paths
 

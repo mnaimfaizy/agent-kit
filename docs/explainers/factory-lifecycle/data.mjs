@@ -94,7 +94,7 @@ export const DATA = {
       id: "gate",
       label: "Merge gate",
       role: "ready-to-merge only",
-      refs: [GC + ":116-124", GC + ":34"],
+      refs: [GC + ":156-164", GC + ":35"],
     },
   ],
   edges: [
@@ -868,7 +868,7 @@ export const DATA = {
           msg: "run gate on <sha>",
           caption: "Sweep runs the gate on the PR's exact head.",
           delta: [],
-          refs: [GT + ":34-42"],
+          refs: [GT + ":35-43"],
           detail: {
             shape: "gateActions({ issue, pull, read, cfg, … }) → decideGate(facts) → actions",
           },
@@ -879,7 +879,7 @@ export const DATA = {
           actor: "dispatcher",
           caption: "Risk tier: highest of plan, risk rules, risk: label; Guarded path → high.",
           delta: [{ zone: "gate", key: "tier", value: "low" }],
-          refs: [GC + ":83-113"],
+          refs: [GC + ":84-114"],
           detail: {
             shape:
               "gateTier({ plan, rulesText, files, lines, labels }) → { tier, reasons }\nunreadable plan, diff or size → high; Guarded path → high",
@@ -892,7 +892,7 @@ export const DATA = {
           actor: "dispatcher",
           caption: "All facts hold; mode is shadow, so decision is comment-only.",
           delta: [{ zone: "gate", key: "decision", value: "merge (shadow)" }],
-          refs: [GC + ":47-59", GT + ":41-42", CFG + ":52"],
+          refs: [GC + ":48-60", GT + ":42-43", CFG + ":52"],
           detail: {
             shape:
               '{ decision: "merge", head, tier: "low", mode: "shadow" }\nmerge → gate-comment, then in `on` a merge action; in `shadow` the comment alone ("would merge")',
@@ -906,7 +906,7 @@ export const DATA = {
           msg: "gate comment: would merge",
           caption: "Gate comment says it would merge; nothing is merged.",
           delta: [{ zone: "pr", key: "state", value: "open · gate comment" }],
-          refs: [GT + ":41-42", GT + ":193-196", "cli/src/factory/gate/comment.mjs:55"],
+          refs: [GT + ":42-43", GT + ":196-199", "cli/src/factory/gate/comment.mjs:55"],
           detail: {
             shape:
               'const merges = decision.decision === "merge" && decision.mode === "on";\nif (merges) actions.push({ type: "merge", … });   // not in shadow\ncomment line in shadow: "Would merge at <sha>."',
@@ -923,7 +923,7 @@ export const DATA = {
             { zone: "pr", key: "state", value: "MERGED" },
             { zone: "person", key: "move", value: "merge the PR" },
           ],
-          refs: [GC + ":170", MV + ":6-7"],
+          refs: [GC + ":221", MV + ":6-7"],
           detail: {
             shape: "pull request state: OPEN → MERGED",
             note:
@@ -940,7 +940,7 @@ export const DATA = {
           msg: "set-state merged",
           caption: "Gate sees it merged: ready-to-merge → merged.",
           delta: [{ zone: "issue", key: "state", value: "factory:merged" }],
-          refs: [GT + ":36", GT + ":64-70"],
+          refs: [GT + ":37", GT + ":65-71"],
           detail: {
             shape:
               '{ type: "set-state", issue, from: "ready-to-merge", to: "merged", reason: "merged-by-a-person" }',
@@ -1052,7 +1052,7 @@ export const DATA = {
             { zone: "pr", key: "state", value: "MERGED by a person" },
             { zone: "person", key: "move", value: "merge config PR" },
           ],
-          refs: [GU + ":11-26", GC + ":110", GC + ":228", GC + ":64-68"],
+          refs: [GU + ":11-26", GC + ":111", GC + ":289", GC + ":65-69"],
           detail: {
             shape:
               '.github/factory/config.json\n  "merge": { "mode": "on", "auto_tiers": ["low"] }',
@@ -1068,7 +1068,7 @@ export const DATA = {
             { zone: "gate", key: "mode", value: "on" },
             { zone: "gate", key: "phase", value: "3 (configured)" },
           ],
-          refs: [GC + ":47-59", GT + ":193-196", GC + ":36"],
+          refs: [GC + ":48-60", GT + ":196-199", GC + ":37"],
           detail: {
             shape:
               'gateMode("on", { state: "none" }) → { mode: "on" }\nmerge decision in on → gate comment, then a merge action (factory-merge)',
@@ -1106,7 +1106,7 @@ export const DATA = {
             { zone: "gate", key: "mode", value: "on (acting shadow: tripped)" },
             { zone: "gate", key: "phase", value: "3 (configured), acting as 2" },
           ],
-          refs: [GC + ":47-59", TR + ":8-11", TR + ":76-86"],
+          refs: [GC + ":48-60", TR + ":8-11", TR + ":76-86"],
           detail: {
             shape:
               'gateMode("on", { state: "tripped" }) → { mode: "shadow", why: "tripped" }\ncleared only by a person with write access editing state=tripped to state=cleared,\nand on returns only once the shadow bar is met again, counted from the trip',
@@ -1159,7 +1159,7 @@ export const DATA = {
       ],
       correct: 1,
       why: "agent-kit's config sets merge.mode to shadow; only on dispatches a merge.",
-      refs: [CFG + ":52", GT + ":193"],
+      refs: [CFG + ":52", GT + ":196"],
     },
     {
       id: "cp-report",
@@ -1263,7 +1263,7 @@ export const DATA = {
       title: "Trip marker",
       shape:
         "<!-- factory:trip v=1 at=<ISO> state=(tripped|cleared) -->\nwritten by the engine on the control issue; cleared by a person with write access\nread only when merge.mode is on; while tripped, on acts as shadow",
-      refs: [TR + ":6", TR + ":20-22", TR + ":76-86", SH + ":145-146", GC + ":47-59"],
+      refs: [TR + ":6", TR + ":20-22", TR + ":76-86", SH + ":145-146", GC + ":48-60"],
     },
     "control:budget": {
       title: "Daily cap notices",
@@ -1303,7 +1303,7 @@ export const DATA = {
     "pr:state": {
       title: "Pull request state",
       shape: "open → MERGED; in shadow a person merges",
-      refs: [GC + ":170", CFG + ":52"],
+      refs: [GC + ":221", CFG + ":52"],
     },
     "stage:stage": {
       title: "Stage job",
@@ -1315,7 +1315,7 @@ export const DATA = {
       title: "Gate mode",
       shape:
         "off | shadow | on\nagent-kit: shadow (decides and comments, never merges)\non acts as shadow while tripped, while the trip is unreadable,\nor until the shadow bar is met again since the trip",
-      refs: [GC + ":34", CFG + ":52", GT + ":41-42", GC + ":47-59"],
+      refs: [GC + ":35", CFG + ":52", GT + ":42-43", GC + ":48-60"],
     },
     "gate:phase": {
       title: "Config phase (page reading)",
@@ -1327,14 +1327,14 @@ export const DATA = {
       title: "Risk tier",
       shape:
         "highest of: the plan's tier, the risk rules on the final diff, a risk:<tier> label\nGuarded path, or an unreadable plan, diff or size → high",
-      refs: [GC + ":83-113"],
+      refs: [GC + ":84-114"],
     },
     "gate:decision": {
       title: "Gate comment",
       shape:
         'decision: merge | update | hold | back-to-checking | merged\ncarries tier and reasons, and the mode it acted in\nshadow: "Would merge at <sha>."  tier only: "Held: tier <t> only (would merge at <sha>)."',
       refs: [
-        GC + ":115-129",
+        GC + ":155-169",
         "cli/src/factory/gate/comment.mjs:55",
         "cli/src/factory/gate/comment.mjs:66",
       ],

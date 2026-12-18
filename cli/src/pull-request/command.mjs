@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { PR_CONFIG_PATH } from "./config.mjs";
-import { assessChange, refreshPullRequest, RISK_RULES_PATH } from "./refresh-run.mjs";
+import { refreshPullRequest } from "./refresh-run.mjs";
 import { openPullRequest, PullRequestRefusal } from "./runner.mjs";
 import { PR_SOURCES, renderStageResult } from "./structured.mjs";
 import { parseStageResult } from "../stage/result.mjs";
@@ -60,35 +60,11 @@ export function runOpenPr({ args, ...io }) {
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
-/** The head the text is written for, the Risk tier the diff gives, and the Merge risk that says so. Any read that fails leaves the text unassessed. */
+/** The head the text is written for, when git can read it. */
 function changeFacts({ git, values }) {
-  const from = values.head ? `refs/remotes/origin/${values.head}` : "HEAD";
-  const rev = git(["rev-parse", from]);
+  const rev = git(["rev-parse", values.head ? `refs/remotes/origin/${values.head}` : "HEAD"]);
   const head = rev.status === 0 && FULL_SHA.test(rev.stdout.trim()) ? rev.stdout.trim() : undefined;
-  if (!head) return {};
-  const base = values.base ?? "main";
-  const names = git(["diff", "--name-only", "--no-renames", `${values["merge-base"]}..${head}`]);
-  const stat = git(["diff", "--numstat", `${values["merge-base"]}..${head}`]);
-  const rules = git(["show", `refs/remotes/origin/${base}:${RISK_RULES_PATH}`]);
-  const paths = names.status === 0 ? names.stdout.split("\n").filter(Boolean) : null;
-  const lines =
-    stat.status === 0
-      ? stat.stdout
-          .split("\n")
-          .filter(Boolean)
-          .reduce(
-            (n, row) => n + (Number(row.split("\t")[0]) || 0) + (Number(row.split("\t")[1]) || 0),
-            0,
-          )
-      : null;
-  const risk = assessChange({
-    proposed: "low",
-    rulesText: rules.status === 0 ? rules.stdout : null,
-    paths,
-    lines,
-    reversibleLine: null,
-  });
-  return { head, riskTier: risk.tier, mergeRisk: risk.text };
+  return head ? { head } : {};
 }
 
 /** The evidence file: `{ "records": [...], "required": ["cli-output"] }`, read as data and checked by the renderer. */

@@ -270,9 +270,9 @@
       "file": "cli/src/factory/build/pull-request.mjs",
       "start": "export const PR_BODY_CAP = 20_000;"
     },
-    "cli/src/factory/build/pull-request.mjs:24-35": {
+    "cli/src/factory/build/pull-request.mjs:27-48": {
       "file": "cli/src/factory/build/pull-request.mjs",
-      "start": "export function factoryPullRequestText({ issue, result, rulings = [] }) {",
+      "start": "export function factoryPullRequestText({",
       "end": "}"
     },
     "cli/src/factory/checks/allowed-paths.mjs:40-53": {
@@ -489,7 +489,7 @@
       "start": "export const DEFAULT_POLL_MS = 60_000;",
       "end": "export const MIN_POLL_MS = 30_000;"
     },
-    "cli/src/factory/run/pipelines.mjs:1010-1015": {
+    "cli/src/factory/run/pipelines.mjs:1036-1041": {
       "file": "cli/src/factory/run/pipelines.mjs",
       "start": "build: createFactoryBuild({",
       "end": "}),"
