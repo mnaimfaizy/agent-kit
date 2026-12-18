@@ -2,8 +2,10 @@
 // is a lead, never proof: another head's failure can share a signature and still have its own cause.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+
+import { inert } from "./evidence.mjs";
 
 export const CORRELATION_VERSION = 1;
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -48,8 +50,8 @@ export function detectOutage(lines) {
 const normalise = (line) =>
   line
     .toLowerCase()
-    .replace(/\b[0-9a-f]{7,64}\b/g, "<hex>")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "<id>")
+    .replace(/\b[0-9a-f]{7,64}\b/g, "<hex>")
     .replace(/\d{4}-\d{2}-\d{2}t?[\d:.]*z?/g, "<time>")
     .replace(/(?:\/[\w.@-]+){3,}/g, "<path>")
     .replace(/\d+/g, "<n>")
@@ -59,14 +61,28 @@ const normalise = (line) =>
 
 const digest = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
+// A step's closing lines say that it failed, not why, so they would join unrelated failures.
+const BOILERPLATE = [
+  /^##\[error\]Process completed with exit code \d+/i,
+  /^npm (?:ERR!|error) (?:code ELIFECYCLE|errno\b|path\b|command\b|A complete log)/i,
+  /^npm (?:ERR!|error) Lifecycle script/i,
+  /^(?:error )?Command failed with exit code \d+/i,
+  /^make: \*\*\*.*Error \d+/i,
+];
+
 /**
- * A bounded signature from sanitised evidence only, or undefined when it holds no failing excerpt:
- * a check's name alone names no failure, so two checks that merely look alike never match.
- * @param {{ excerpts?: { lines: string[] }[] }} evidence the sanitised `collectEvidence` result
+ * A bounded signature from sanitised evidence only, or undefined when the check has no failing
+ * excerpt of its own: a name alone names no failure, and another check's excerpt is not this one's.
+ * An outage is keyed by kind and host so it joins every repository; any other failure is keyed by
+ * its repository and check as well, since the same words in another place are only a lead.
+ * @param {{ excerpts?: { check?: string, lines: string[] }[] }} evidence the sanitised `collectEvidence` result
+ * @param {{ check?: string, repository?: string }} [scope] the check the failure belongs to
  * @returns {{ signature: string, outage?: { kind: string, host?: string } } | undefined}
  */
-export function signatureOf(evidence) {
+export function signatureOf(evidence, scope = {}) {
+  const own = scope.check === undefined ? undefined : inert(scope.check);
   const lines = (evidence?.excerpts ?? [])
+    .filter((e) => own === undefined || e.check === own)
     .flatMap((e) => e.lines)
     .filter((l) => typeof l === "string" && !WITHHELD.test(l));
   const outage = detectOutage(lines);
@@ -74,9 +90,14 @@ export function signatureOf(evidence) {
     const key = `outage:${outage.kind}:${outage.host ?? ""}`;
     return { signature: `v${CORRELATION_VERSION}-${digest(key)}`, outage };
   }
-  const errors = lines.filter((l) => ERROR_LINE.test(l)).slice(0, SIGNATURE_LINES);
+  const errors = lines
+    .filter((l) => ERROR_LINE.test(l) && !BOILERPLATE.some((b) => b.test(l.trim())))
+    .slice(0, SIGNATURE_LINES);
   if (errors.length === 0) return undefined;
-  return { signature: `v${CORRELATION_VERSION}-${digest(errors.map(normalise).join("\n"))}` };
+  const where = `${scope.repository ?? ""}\n${normalise(own ?? "").replace(/<n>/g, "")}`;
+  return {
+    signature: `v${CORRELATION_VERSION}-${digest(`${where}\n${errors.map(normalise).join("\n")}`)}`,
+  };
 }
 
 export const emptyCorrelation = () => ({ version: CORRELATION_VERSION, signatures: {} });
@@ -129,7 +150,10 @@ export function recordFailure(ledger, observation, options = {}) {
   const { now, retentionDays = DEFAULT_RETENTION_DAYS } = options;
   const at = stamp(now);
   const live = expire(ledger, at, retentionDays);
-  const found = signatureOf(observation.evidence);
+  const found = signatureOf(observation.evidence, {
+    check: observation.check,
+    repository: observation.repository,
+  });
   if (!found)
     return {
       ledger: live,
@@ -217,8 +241,9 @@ export function recurrenceIssue(ledger, signature, { threshold } = {}) {
   if (!Number.isInteger(threshold) || threshold < 1)
     throw new Error("threshold must be a positive integer");
   const entry = ledger.signatures[signature];
-  if (!entry || entry.issue !== undefined || entry.failures.length < threshold) return undefined;
+  if (!entry || entry.issue !== undefined) return undefined;
   const heads = new Set(entry.failures.map((f) => `${f.repository}@${f.head}`)).size;
+  if (heads < threshold) return undefined;
   return {
     title: `CI failure recurring: ${entry.outage ? `${entry.outage.kind} outage` : `signature ${signature}`}`,
     body: [
@@ -272,4 +297,62 @@ export function saveCorrelation(path, ledger) {
   const next = `${path}.${process.pid}.tmp`;
   writeFileSync(next, JSON.stringify(parseCorrelation(ledger)));
   renameSync(next, path);
+}
+
+const LOCK_TRIES = 400;
+const LOCK_WAIT_MS = 5;
+// A write holds the lock for milliseconds, so a lock this old belongs to a writer that died.
+const STALE_LOCK_MS = 30_000;
+
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+function breakStaleLock(lock, staleMs) {
+  let at;
+  try {
+    at = JSON.parse(readFileSync(lock, "utf8")).at;
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+  }
+  let age;
+  try {
+    age = Date.now() - (Number.isFinite(at) ? at : statSync(lock).mtimeMs);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  if (age > staleMs) rmSync(lock, { force: true });
+}
+
+/**
+ * Read, change and write the ledger under a lock, so concurrent recovery runs see each other's
+ * sightings and exactly one is told to investigate. `change(ledger)` returns `{ ledger, ...result }`;
+ * the rest is returned. A lock another writer holds is waited for a bounded time, and one a dead
+ * writer left is broken, so a crashed run never blocks the next.
+ */
+export function updateCorrelation(path, change, options = {}) {
+  const { staleMs = STALE_LOCK_MS, lockTries = LOCK_TRIES } = options;
+  const lock = `${path}.lock`;
+  mkdirSync(dirname(path), { recursive: true });
+  for (let i = 0; ; i += 1) {
+    try {
+      writeFileSync(lock, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: "wx" });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      breakStaleLock(lock, staleMs);
+      if (i >= lockTries) {
+        const locked = new Error(`the correlation ledger lock ${lock} is held by another writer`);
+        locked.reason = "ledger-locked";
+        throw locked;
+      }
+      pause(LOCK_WAIT_MS);
+    }
+  }
+  try {
+    const { ledger, ...result } = change(loadCorrelation(path));
+    saveCorrelation(path, ledger);
+    return result;
+  } finally {
+    rmSync(lock, { force: true });
+  }
 }
