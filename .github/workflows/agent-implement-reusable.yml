@@ -207,7 +207,9 @@ jobs:
       effort: ${{ steps.settings.outputs.effort }}
       sandbox_image: ${{ steps.image.outputs.image }}
       launcher: ${{ steps.path.outputs.launcher }}
-      base_sha: ${{ steps.base.outputs.sha }}
+      # The commit the agent starts on: the active pull request's head when this run adds to
+      # it (ADR 0064), else the base branch's.
+      base_sha: ${{ steps.name.outputs.start || steps.base.outputs.sha }}
       branch: ${{ steps.name.outputs.branch }}
       branch_prefix: ${{ steps.branching.outputs.prefix }}
       comment_id: ${{ steps.status.outputs.comment_id }}
@@ -588,6 +590,8 @@ jobs:
           BASE_BRANCH: ${{ inputs.base_branch }}
           BASE_SHA: ${{ steps.base.outputs.sha }}
           TRIGGER_LABEL: ${{ inputs.trigger_label }}
+          # The Factory names each Attempt's branch itself and never reuses one.
+          FACTORY: ${{ inputs.factory }}
         shell: bash
         run: node .github/agent-runtime/implement-branch.mjs
 
@@ -1079,6 +1083,9 @@ jobs:
       sha: ${{ steps.push.outputs.sha }}
       branch: ${{ steps.push.outputs.branch }}
       result: ${{ steps.push.outputs.result }}
+      # Set when the implementer asked for more paths than the plan allows, before the step failed.
+      stopped: ${{ steps.push.outputs.stopped }}
+      replan: ${{ steps.push.outputs.replan }}
       app_token: ${{ steps.app-token.outcome }}
       # The Factory's build Stage: how the Allowed paths check ended, the note
       # for the report job to post, and the pull request opened here.
@@ -1168,6 +1175,8 @@ jobs:
           FACTORY: ${{ inputs.factory }}
           ISSUE: ${{ inputs.issue_number }}
           PLAN_PATHS: ${{ needs.prepare.outputs.plan_paths }}
+          # The plan revisions so far are read from the trusted author's summaries.
+          TRUSTED_PLAN_AUTHOR: ${{ inputs.trusted_plan_author }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1183,7 +1192,7 @@ jobs:
           fi
           node .github/agent-runtime/implement-publish.mjs push \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" \
-            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE" ${SCOPE[@]+"${SCOPE[@]}"}
+            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE" --issue "$ISSUE" ${SCOPE[@]+"${SCOPE[@]}"}
           # Carried as a job output, so no job that runs the branch's code can
           # change what the pull request says.
           echo "result=$(base64 -w0 "$IN/implement.json")" >> "$GITHUB_OUTPUT"
@@ -1348,6 +1357,11 @@ jobs:
   # for a human to inspect.
   draft-pr:
     needs: [prepare, publish, verify]
+    # One pull request per issue: simultaneous retries open theirs one at a time, and the
+    # later one finds the earlier one's. A run waits for its turn and is never cancelled.
+    concurrency:
+      group: agent-implement-pr-${{ github.repository }}-${{ inputs.issue_number }}
+      cancel-in-progress: false
     # Not in the Factory: its publish job opens the pull request.
     if: ${{ !cancelled() && !inputs.kill_switch && !inputs.factory && needs.publish.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
     runs-on: ubuntu-latest
@@ -1441,6 +1455,8 @@ jobs:
           COMMENT: ${{ needs.prepare.outputs.comment_id }}
           LAUNCH: ${{ needs.launch.result }}
           PUBLISH: ${{ needs.publish.result }}
+          STOPPED: ${{ needs.publish.outputs.stopped }}
+          REPLAN: ${{ needs.publish.outputs.replan }}
           VERIFY: ${{ needs.verify.result }}
           PUBLISH_APP: ${{ needs.publish.outputs.app_token }}
           DRAFT_APP: ${{ needs.draft-pr.outputs.app_token }}
@@ -1462,6 +1478,13 @@ jobs:
             outcome="failed: the implementer left no usable result. Nothing was pushed."
           elif [ "$PUBLISH_APP" = failure ]; then
             outcome="failed: no token could be minted for your GitHub App, so nothing was pushed (see the run log)."
+          elif [ "$PUBLISH" != success ] && [ "$STOPPED" = scope-request ]; then
+            case "$REPLAN" in
+              replan) next="The plan is revised." ;;
+              refuse) next="A path it asked for can never be allowed." ;;
+              *) next="A person is asked." ;;
+            esac
+            outcome="stopped before the edit: the implementer asked for paths outside the plan. Nothing was pushed, and any validated work is kept as a checkpoint. $next"
           elif [ "$PUBLISH" != success ]; then
             outcome="failed: the result or the bundle was refused, or the push failed."
           elif [ "$VERIFY" = failure ]; then

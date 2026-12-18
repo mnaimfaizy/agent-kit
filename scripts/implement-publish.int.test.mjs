@@ -146,7 +146,9 @@ function gh(args, options) {
     return JSON.stringify({ number: 12, html_url: "https://github.com/${REPO}/pull/12" });
   }
   if (path.includes("/git/ref/heads/")) return JSON.stringify({ object: { sha: s.head } });
+  if (path.includes("/pulls?state=open&per_page=")) return JSON.stringify(s.pulls ?? []);
   if (path.includes("/pulls?")) return JSON.stringify(s.open ?? []);
+  if (method === "GET" && path.endsWith("/comments?per_page=100")) return JSON.stringify(s.comments ?? []);
   return "{}";
 }
 child.execFileSync = (command, args, options = {}) =>
@@ -340,12 +342,17 @@ describe("implement publish: push", () => {
     });
   }
 
-  it("never moves a branch that already exists", () => {
+  it("never moves a branch that has moved since the run started", () => {
     const f = fixture(edit("src/app.js"));
-    git(f.trusted, "push", "-q", "origin", `${f.base}:refs/heads/${BRANCH}`);
+    // A person's commit, pushed after the run began on the base.
+    git(f.agent, "checkout", "-q", "--detach", f.base);
+    edit("src/person.js", "person\n")(f.agent);
+    const person = git(f.agent, "rev-parse", "HEAD");
+    git(f.agent, "push", "-q", f.origin, `HEAD:refs/heads/${BRANCH}`);
     const r = push(f);
     assert.equal(r.code, 1, r.text);
-    assert.equal(git(f.origin, "rev-parse", BRANCH), f.base);
+    assert.match(r.text, /a push of a person's is kept/);
+    assert.equal(git(f.origin, "rev-parse", BRANCH), person);
   });
 
   it("judges a result as the Launcher does", () => {
@@ -509,11 +516,12 @@ describe("implement publish: the draft pull request", () => {
   it("creates the pull request with the App's token, and the script's own calls stay on the job token", () => {
     const env = { GH_TOKEN: "job-token", APP_TOKEN: "app-token" };
     const r = open(RESULT, { state: { head: SHA, refusePull: true }, env });
-    // The branch and open-pull-request reads, the runner's read and the
+    // The branch, open-pull-request and issue's-pull-request reads, the runner's read and the
     // creation GitHub refused, and the comment saying so.
     assert.deepEqual(
       r.calls.map((c) => [c.method, c.token]),
       [
+        ["GET", "job-token"],
         ["GET", "job-token"],
         ["GET", "job-token"],
         ["GET", "app-token"],
@@ -521,7 +529,7 @@ describe("implement publish: the draft pull request", () => {
         ["POST", "job-token"],
       ],
     );
-    assert.match(r.calls[3].path, /\/pulls$/);
+    assert.match(r.calls[4].path, /\/pulls$/);
   });
 
   it("creates it with the job token when there is no App", () => {
@@ -606,5 +614,364 @@ describe("implement publish: harness paths", () => {
         }
       }
     }
+  });
+});
+
+describe("implement publish: one active branch and a stop before extra scope", () => {
+  const ALLOWED = ["docs/a.md", "docs/b.md", "src/app.js"];
+  const allowedFile = (paths = ALLOWED) => {
+    const file = join(folder(), "allowed.txt");
+    writeFileSync(file, `${paths.join("\n")}\n`);
+    return file;
+  };
+  const request = (paths, reason = "needs it") => ({
+    title: "wider-paths: the fourth file",
+    body: `\`\`\`agent-kit-wider-paths\n${JSON.stringify({ paths, reason })}\n\`\`\`\n`,
+  });
+  const plan = (n) => ({
+    user: { login: "planner" },
+    body: `<!-- agent-kit-plan-summary -->**Plan ${n} · Ready**\n`,
+  });
+  const stop = (f, { result, paths = ALLOWED, comments = [plan(1)], extra = [], env = {} } = {}) =>
+    run(
+      [
+        "push",
+        "--bundle",
+        f.bundle,
+        "--result",
+        resultFile(result),
+        "--base-sha",
+        f.base,
+        "--branch",
+        BRANCH,
+        "--base-branch",
+        "main",
+        "--allowed-paths",
+        allowedFile(paths),
+        "--issue",
+        "7",
+        ...extra,
+      ],
+      { cwd: f.trusted, state: { comments }, env: { TRUSTED_PLAN_AUTHOR: "planner", ...env } },
+    );
+  const checkpoint = (f) => {
+    try {
+      return git(f.origin, "rev-parse", `refs/agent-kit/checkpoints/${BRANCH}`);
+    } catch {
+      return null;
+    }
+  };
+  const noBranch = (f) => assert.equal(branches(f.origin).includes(BRANCH), false);
+
+  describe("a request for a fourth path", () => {
+    it("stops before the push, keeps the validated work and asks for a replan", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = stop(f, { result: request(["src/fourth.js"]) });
+      assert.equal(r.code, 1, r.text);
+      assert.match(
+        r.text,
+        /Nothing was pushed: the implementer asked for 1 path\(s\) outside the plan; the plan is revised/,
+      );
+      assert.match(r.output, /^stopped=scope-request$/m);
+      assert.match(r.output, /^replan=replan$/m);
+      noBranch(f);
+      assert.equal(checkpoint(f), git(f.agent, "rev-parse", "HEAD"));
+      assert.match(r.output, new RegExp(`^checkpoint=${checkpoint(f)}$`, "m"));
+    });
+
+    it("never opens a branch listing for the checkpoint", () => {
+      const f = fixture(edit("src/app.js"));
+      stop(f, { result: request(["src/fourth.js"]) });
+      assert.equal(branches(f.origin), "main");
+    });
+
+    it("names no path of the agent's in what it prints", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = stop(f, { result: request(["src/secret-name.js"], "reason text") });
+      assert.doesNotMatch(r.text, /secret-name|reason text/);
+    });
+
+    it("asks a person, whatever the revisions, when the paths need an approval", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = stop(f, { result: request([".github/workflows/x.yml"]) });
+      assert.match(r.output, /^replan=ask$/m);
+    });
+
+    it("refuses a path no plan can allow", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = stop(f, { result: request([".env"]) });
+      assert.match(r.output, /^replan=refuse$/m);
+      assert.match(r.text, /can never be allowed/);
+    });
+
+    it("is no request when every path is already allowed", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = stop(f, { result: request(["docs/a.md"]) });
+      assert.equal(r.code, 1);
+      assert.match(r.text, /already allows/);
+      assert.equal(checkpoint(f), null);
+    });
+
+    it("refuses a request it cannot read", () => {
+      const f = fixture(edit("src/app.js"));
+      for (const result of [
+        { title: "wider-paths: x", body: "no block" },
+        request(["../escape"]),
+        request([]),
+        { title: "wider-paths: x", body: '```agent-kit-wider-paths\n{"paths":["a"]}\n```' },
+        {
+          version: 1,
+          outcome: "partial",
+          title: "wider-paths: x",
+          changes: "c",
+          outstanding: ["o"],
+        },
+      ]) {
+        const r = stop(f, { result });
+        assert.equal(r.code, 1, JSON.stringify(result));
+        assert.match(r.text, /not readable/);
+        assert.equal(r.output.includes("replan="), false);
+      }
+      assert.equal(checkpoint(f), null);
+    });
+
+    it("needs the plan's Allowed paths to compare with", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = run(
+        [
+          "push",
+          "--bundle",
+          f.bundle,
+          "--result",
+          resultFile(request(["x/y.js"])),
+          "--base-sha",
+          f.base,
+          "--branch",
+          BRANCH,
+          "--base-branch",
+          "main",
+        ],
+        { cwd: f.trusted },
+      );
+      assert.equal(r.code, 1);
+      assert.match(r.text, /no Allowed paths/);
+    });
+  });
+
+  describe("the automatic revision limit", () => {
+    const replan = (f, comments, extra) =>
+      /^replan=(\w+)$/m.exec(
+        stop(f, { result: request(["src/fourth.js"]), comments, extra }).output,
+      )?.[1];
+
+    it("replans after the first plan and after the second", () => {
+      const f = fixture(edit("src/app.js"));
+      assert.equal(replan(f, [plan(1)]), "replan");
+      assert.equal(replan(f, [plan(2)]), "replan");
+    });
+
+    it("asks at the limit of two revisions", () => {
+      const f = fixture(edit("src/app.js"));
+      assert.equal(replan(f, [plan(3)]), "ask");
+      assert.equal(replan(f, [plan(1), plan(5)]), "ask");
+    });
+
+    it("takes the Consumer's own limit", () => {
+      const f = fixture(edit("src/app.js"));
+      assert.equal(replan(f, [plan(3)], ["--replan-limit", "3"]), "replan");
+      assert.equal(replan(f, [plan(1)], ["--replan-limit", "0"]), "ask");
+      assert.equal(replan(f, [plan(3)], ["--replan-limit", "nonsense"]), "ask");
+    });
+
+    it("asks when the plan's revision cannot be read", () => {
+      const f = fixture(edit("src/app.js"));
+      assert.equal(replan(f, []), "ask");
+      assert.equal(replan(f, [{ user: { login: "someone" }, body: "**Plan 1 · Ready**" }]), "ask");
+    });
+
+    it("reads no revision from a comment of anyone but the plan's author", () => {
+      const f = fixture(edit("src/app.js"));
+      const forged = { user: { login: "someone" }, body: "**Plan 9 · Ready**" };
+      assert.equal(replan(f, [plan(1), forged]), "replan");
+    });
+  });
+
+  describe("recovering a checkpoint", () => {
+    it("keeps no checkpoint for work outside the plan, even when a later commit puts it back", () => {
+      const f = fixture((dir) => {
+        edit("src/outside.js")(dir);
+        git(dir, "rm", "-q", "src/outside.js");
+        commit(dir, "revert");
+      });
+      const r = stop(f, { result: request(["src/fourth.js"]) });
+      assert.match(r.text, /no checkpoint was kept: the work did not pass the checks/);
+      assert.equal(checkpoint(f), null);
+      assert.match(r.output, /^checkpoint=$/m);
+    });
+
+    it("stops without a checkpoint when the bundle is missing", () => {
+      const f = fixture(edit("src/app.js"));
+      rmSync(f.bundle);
+      const r = stop(f, { result: request(["src/fourth.js"]) });
+      assert.equal(r.code, 1);
+      assert.match(r.text, /no checkpoint was kept/);
+      assert.match(r.output, /^replan=replan$/m);
+    });
+
+    it("replaces the checkpoint of an earlier stop only when it still holds what was read", () => {
+      const f = fixture(edit("src/app.js"));
+      stop(f, { result: request(["src/fourth.js"]) });
+      const first = checkpoint(f);
+      // A later Attempt's validated work: the bundle on the same base, one more commit.
+      edit("docs/a.md", "more\n")(f.agent);
+      const next = join(folder(), "next.bundle");
+      git(f.agent, "bundle", "create", "-q", next, `^${f.base}`, "HEAD");
+      const r = run(
+        [
+          "push",
+          "--bundle",
+          next,
+          "--result",
+          resultFile(request(["src/fourth.js"])),
+          "--base-sha",
+          f.base,
+          "--branch",
+          BRANCH,
+          "--base-branch",
+          "main",
+          "--allowed-paths",
+          allowedFile(),
+          "--issue",
+          "7",
+        ],
+        { cwd: f.trusted, state: { comments: [plan(1)] }, env: { TRUSTED_PLAN_AUTHOR: "planner" } },
+      );
+      assert.equal(r.code, 1, r.text);
+      assert.notEqual(checkpoint(f), first);
+      assert.equal(checkpoint(f), git(f.agent, "rev-parse", "HEAD"));
+    });
+  });
+
+  describe("reusing the active branch", () => {
+    /** The branch an earlier Attempt pushed, and a bundle of the next Attempt's commit on it. */
+    function second() {
+      const f = fixture(edit("src/app.js"));
+      git(f.agent, "push", "-q", f.origin, `HEAD:refs/heads/${BRANCH}`);
+      const head = git(f.agent, "rev-parse", "HEAD");
+      // The publish job's checkout has full history, so it holds the branch the run started on.
+      git(f.trusted, "fetch", "-q", "origin");
+      edit("docs/a.md", "second\n")(f.agent);
+      const bundle = join(folder(), "second.bundle");
+      git(f.agent, "bundle", "create", "-q", bundle, `^${head}`, "HEAD");
+      return { ...f, head, bundle, tip: git(f.agent, "rev-parse", "HEAD") };
+    }
+    const next = (f, base = f.head) => push(f, { base, bundle: f.bundle });
+
+    it("adds the next Attempt's commits to the branch, as a fast-forward", () => {
+      const f = second();
+      const r = next(f);
+      assert.equal(r.code, 0, r.text);
+      assert.equal(git(f.origin, "rev-parse", BRANCH), f.tip);
+      assert.equal(git(f.origin, "merge-base", "--is-ancestor", f.head, BRANCH) || "ok", "ok");
+      assert.equal(git(f.origin, "rev-list", "--count", `${f.head}..${BRANCH}`), "1");
+    });
+
+    it("keeps a person's push made after the run started, and overwrites nothing", () => {
+      const f = second();
+      const other = folder();
+      git(other, "clone", "-q", f.origin, ".");
+      git(other, "checkout", "-q", BRANCH);
+      write(other, "src/person.js", "mine\n");
+      commit(other, "person: my fix");
+      git(other, "push", "-q", "origin", `HEAD:refs/heads/${BRANCH}`);
+      const person = git(other, "rev-parse", "HEAD");
+      const r = next(f);
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, /a push of a person's is kept/);
+      assert.equal(git(f.origin, "rev-parse", BRANCH), person);
+      assert.equal(r.output.includes("sha="), false);
+    });
+
+    it("refuses a bundle that starts anywhere but the branch's head", () => {
+      const f = second();
+      const r = next(f, f.base);
+      assert.equal(r.code, 1, r.text);
+      assert.equal(git(f.origin, "rev-parse", BRANCH), f.head);
+    });
+
+    it("never passes a force option to the push", () => {
+      assert.doesNotMatch(readFileSync(SCRIPT, "utf8"), /["']--force["']|["']-f["']|"\+HEAD|`\+/);
+    });
+  });
+});
+
+describe("implement publish: one pull request per issue", () => {
+  const repo = (() => {
+    const f = fixture(edit("src/app.js"));
+    git(f.agent, "push", "-q", f.origin, `HEAD:refs/heads/${BRANCH}`);
+    const sha = git(f.agent, "rev-parse", "HEAD");
+    git(f.agent, "checkout", "-q", "--detach", f.base);
+    git(f.trusted, "fetch", "-q", "origin");
+    return { ...f, sha };
+  })();
+  const other = (over = {}) => ({
+    number: 5,
+    html_url: `https://github.com/${REPO}/pull/5`,
+    head: { ref: "claude/issue-7-earlier", sha: "e".repeat(40), repo: { full_name: REPO } },
+    user: { login: "agent-kit[bot]", type: "Bot" },
+    body: "## Issues\n\nCloses #7\n",
+    ...over,
+  });
+  const open = (pulls) =>
+    run(
+      [
+        "open-pr",
+        "--issue",
+        "7",
+        "--base-branch",
+        "main",
+        "--branch",
+        BRANCH,
+        "--sha",
+        repo.sha,
+        "--result",
+        resultFile(),
+        "--verified",
+        "passed",
+      ],
+      { cwd: repo.trusted, state: { head: repo.sha, pulls } },
+    );
+  const created = (r) => r.calls.some((c) => c.method === "POST" && c.path.endsWith("/pulls"));
+
+  it("opens none when an earlier run's branch already has one, and names that one", () => {
+    const r = open([other()]);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(created(r), false);
+    assert.match(r.output, /^number=5$/m);
+    assert.match(r.output, /^url=https:\/\/github\.com\/owner\/repo\/pull\/5$/m);
+  });
+
+  it("finds partial work, whose body says Related to", () => {
+    assert.equal(created(open([other({ body: "Related to #7\n" })])), false);
+  });
+
+  it("opens none beside a person's pull request for the issue", () => {
+    const r = open([other({ user: { login: "dana", type: "User" } })]);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(created(r), false);
+    assert.equal(r.output.includes("number="), false);
+  });
+
+  it("opens one when the open pull requests are for other issues", () => {
+    assert.equal(created(open([other({ body: "Closes #70" })])), true);
+  });
+
+  it("does not open a second for simultaneous retries once the first exists", () => {
+    const first = open([]);
+    const second = open([
+      other({ number: 12, head: { ref: BRANCH, sha: repo.sha, repo: { full_name: REPO } } }),
+    ]);
+    assert.equal(created(first), true);
+    assert.equal(created(second), false);
   });
 });
