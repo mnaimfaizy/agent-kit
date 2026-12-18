@@ -61,26 +61,55 @@ const NETWORK_WORDS = new Set([
   "nslookup",
   "ping",
 ]);
-const NETWORK_GIT = new Set(["push", "fetch", "pull", "clone", "ls-remote", "remote"]);
-const NETWORK_INSTALL = new Set(["install", "i", "add", "ci", "publish", "update", "upgrade"]);
-const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "pip", "pip3", "uv", "npx"]);
+const NETWORK_GIT = new Set(["push", "fetch", "pull", "clone", "ls-remote", "remote", "submodule"]);
+const NETWORK_INSTALL = new Set([
+  "install",
+  "i",
+  "add",
+  "ci",
+  "publish",
+  "update",
+  "upgrade",
+  "download",
+  "dlx",
+  "exec",
+]);
+const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "pip", "pip3", "uv"]);
+// npx fetches whatever it is named, so naming it is enough.
+const FETCHES_ON_ITS_OWN = new Set(["npx", "bunx"]);
 const URL_OR_SOCKET = /\b[a-z][a-z0-9+.-]*:\/\/|\/dev\/(tcp|udp)\//i;
+// git global options that take the next word as their value.
+const GIT_OPTION_WITH_VALUE = new Set(["-C", "-c", "--namespace", "--exec-path"]);
+
+const basename = (word) => word.split("/").pop();
+
+function gitVerb(tokens, at) {
+  let j = at + 1;
+  while (tokens[j]?.startsWith("-")) j += GIT_OPTION_WITH_VALUE.has(tokens[j]) ? 2 : 1;
+  return tokens[j];
+}
 
 // A gate on command text catches an agent that tries the obvious; the sandbox's own network
 // denial is what stops a command it cannot read.
 function deniesNetwork(command) {
   if (URL_OR_SOCKET.test(command)) return "network";
-  const words = command.split(/[^A-Za-z0-9_./-]+/).filter(Boolean);
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i].split("/").pop();
-    if (NETWORK_WORDS.has(word)) return "network";
-    if (word === "git" && NETWORK_GIT.has(words[i + 1])) return "network";
-    if (PACKAGE_MANAGERS.has(word) && NETWORK_INSTALL.has(words[i + 1])) return "network";
+  for (const segment of command.split(/[;&|\n]+/)) {
+    const tokens = segment
+      .trim()
+      .split(/\s+/)
+      .map((t) => t.replace(/^['"]|['"]$/g, ""));
+    for (let i = 0; i < tokens.length; i += 1) {
+      const word = basename(tokens[i]);
+      if (NETWORK_WORDS.has(word) || FETCHES_ON_ITS_OWN.has(word)) return "network";
+      if (word === "git" && NETWORK_GIT.has(gitVerb(tokens, i))) return "network";
+      if (PACKAGE_MANAGERS.has(word) && tokens.slice(i + 1).some((t) => NETWORK_INSTALL.has(t)))
+        return "network";
+    }
   }
   return null;
 }
 
-const READ_ONLY_GIT = new Set([
+export const READ_ONLY_GIT = new Set([
   "log",
   "rev-list",
   "rev-parse",
@@ -91,7 +120,7 @@ const READ_ONLY_GIT = new Set([
   "describe",
   "bisect",
 ]);
-const BISECT_STEPS = new Set(["start", "good", "bad", "skip", "log", "reset"]);
+export const BISECT_STEPS = new Set(["start", "good", "bad", "skip", "log", "reset"]);
 // A git option that writes a file or runs a program named by configuration.
 const UNSAFE_GIT_OPTION = /^--?(output|ext-diff|textconv|exec|run|upload-pack|git-dir|work-tree)\b/;
 const SHELL_SYNTAX = /[;&|<>`$()\n\r\\'"{}*?!]/;
@@ -132,17 +161,27 @@ const usedTokens = (answer) => {
   return u.input_tokens + u.output_tokens;
 };
 
-const modelRequest = (messages, tools) => ({
-  model: "claude-stub",
-  max_tokens: 100,
+const TURN_MAX_TOKENS = 8192;
+
+const modelRequest = (plan, messages, tools) => ({
+  model: plan.model ?? "claude-stub",
+  max_tokens: Math.min(TURN_MAX_TOKENS, plan.limits.tokens),
+  ...(plan.effort === null ? {} : { effort: plan.effort }),
   tools,
   messages,
 });
 
+const DEADLINE = Symbol("deadline");
+
 /**
  * Reserve, run the agent under the plan's limits, and settle the reservation whatever the
  * run does: a run that fails after it started is charged in full unless usage was measured.
- * `commands` script the Stub model; `callModel` replaces how a turn reaches it. `execute(command, { cwd, timeoutMs })` runs one command and must kill everything it started at the deadline, answering `{ status: "ok" | "timeout", output }`: the caller owns process spawning, as the CLI spawns only through its injected runner.
+ * `commands` script the Stub model, and the default call reaches only the Stub model's URL;
+ * `callModel(request, { signal })` replaces it and gets the plan's model and effort.
+ * `execute(command, { cwd, timeoutMs, env })` runs one command with exactly `env` (never the
+ * caller's own environment) and kills everything it started at the deadline, answering
+ * `{ status: "ok" | "timeout", output }`: the caller owns spawning, as the CLI spawns only
+ * through its injected runner.
  * @param {{
  *   plan: object, sandboxDir: string, store: object, id: string, nowMs: number, cap: number,
  *   factory?: object, commands: string[], timeoutMs?: number, maxTurns?: number,
@@ -172,6 +211,7 @@ export async function runIsolated(run) {
   let measured = 0;
   let measurable = true;
   let failure;
+  let closeFailure;
   try {
     stub = await startModel({ commands });
     started = true;
@@ -183,11 +223,12 @@ export async function runIsolated(run) {
     ];
     const call =
       run.callModel ??
-      (async (request) => {
+      (async (request, { signal }) => {
         const res = await fetch(`${stub.url}/v1/messages`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(request),
+          signal,
         });
         return res.json();
       });
@@ -198,7 +239,30 @@ export async function runIsolated(run) {
         outcome = "timeout";
         break;
       }
-      const answer = await call(modelRequest(messages, tools));
+      const abort = new AbortController();
+      let timer;
+      const expired = new Promise((_, reject) => {
+        timer = setTimeout(
+          () => {
+            abort.abort();
+            reject(DEADLINE);
+          },
+          Math.max(1, deadline - Date.now()),
+        );
+      });
+      let answer;
+      try {
+        answer = await Promise.race([
+          call(modelRequest(plan, messages, tools), { signal: abort.signal }),
+          expired,
+        ]);
+      } catch (error) {
+        if (error !== DEADLINE) throw error;
+        outcome = "timeout";
+        break;
+      } finally {
+        clearTimeout(timer);
+      }
       const tokens = usedTokens(answer);
       if (tokens === null) measurable = false;
       else measured += tokens;
@@ -229,6 +293,7 @@ export async function runIsolated(run) {
         const ran = await execute(use.input.command, {
           cwd: sandboxDir,
           timeoutMs: Math.max(1, deadline - Date.now()),
+          env: commandEnv(),
         });
         if (ran.status === "timeout") outcome = "timeout";
         results.push({ type: "tool_result", tool_use_id: use.id, content: ran.output });
@@ -245,7 +310,12 @@ export async function runIsolated(run) {
     outcome = "error";
     failure = error;
   } finally {
-    await stub?.close();
+    // A model that will not close must not keep its reservation from settling.
+    try {
+      await stub?.close();
+    } catch (error) {
+      closeFailure = error;
+    }
   }
 
   const { reservation } = await settleShared(store, {
@@ -261,6 +331,7 @@ export async function runIsolated(run) {
     denied,
     reservation,
     ...(failure ? { error: failure.message } : {}),
+    ...(closeFailure ? { closeError: closeFailure.message } : {}),
   };
 }
 

@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
 import { dayOf, usage } from "../cli/src/ci-recovery/budget.mjs";
 import { fileStore, memoryStore } from "../cli/src/ci-recovery/budget-store.mjs";
-import { planIsolation, reconcileAbandoned, runIsolated } from "../cli/src/ci-recovery/isolate.mjs";
+import {
+  commandEnv,
+  planIsolation,
+  reconcileAbandoned,
+  runIsolated,
+} from "../cli/src/ci-recovery/isolate.mjs";
 import { runCommand } from "./ci-recovery-isolate-exec.mjs";
 import { git, initFixtureRepo, withSandbox } from "./ci-recovery-replay.mjs";
 
@@ -107,9 +112,17 @@ test("a command that outlives the wall clock is killed with everything it starte
 
 test("runCommand reports a timeout with no code and an ordinary exit with its own", async () => {
   await withSandbox(async (sandbox) => {
-    const slow = await runCommand("sleep 30", { cwd: sandbox.dir, timeoutMs: 100 });
+    const slow = await runCommand("sleep 30", {
+      cwd: sandbox.dir,
+      timeoutMs: 100,
+      env: commandEnv(),
+    });
     assert.deepEqual([slow.status, slow.code], ["timeout", null]);
-    const fast = await runCommand("exit 3", { cwd: sandbox.dir, timeoutMs: 5_000 });
+    const fast = await runCommand("exit 3", {
+      cwd: sandbox.dir,
+      timeoutMs: 5_000,
+      env: commandEnv(),
+    });
     assert.deepEqual([fast.status, fast.code], ["ok", 3]);
   });
 });
@@ -257,5 +270,74 @@ test("reconciliation after a failure holds on a file ledger too", async () => {
     await run(sandbox, store, planFor("repair"), ["true"], { callModel });
     assert.deepEqual(await today(store), { spent: 1_000_000, reserved: 0, unknown: 1 });
     assert.ok(!existsSync(join(sandbox.dir, "ledger", "recovery.json.lock")));
+  });
+});
+
+test("the executor is handed the PATH-only environment, whatever process.env holds", async () => {
+  await withSandbox(async (sandbox) => {
+    const seen = [];
+    const execute = async (command, options) => {
+      seen.push(options.env);
+      return { status: "ok", output: "" };
+    };
+    await run(sandbox, memoryStore(), planFor("repair"), ["true"], { execute });
+    assert.deepEqual(seen, [commandEnv()]);
+    assert.deepEqual(Object.keys(seen[0]), ["PATH"]);
+  });
+});
+
+test("a model that never answers ends the run at the deadline and settles its reservation", async () => {
+  await withSandbox(async (sandbox) => {
+    const store = memoryStore();
+    let aborted = false;
+    const callModel = (request, { signal }) =>
+      new Promise(() => signal.addEventListener("abort", () => (aborted = true)));
+    const started = Date.now();
+    const out = await run(sandbox, store, planFor("repair"), [], { callModel, timeoutMs: 200 });
+    assert.equal(out.status, "timeout");
+    assert.ok(Date.now() - started < 5_000);
+    assert.ok(aborted, "the request is aborted");
+    assert.equal(out.reservation.state, "settled");
+    assert.equal((await today(store)).reserved, 0);
+  });
+});
+
+test("the request carries the plan's model and effort and a bounded answer size", async () => {
+  await withSandbox(async (sandbox) => {
+    const plan = planIsolation({
+      operation: "diagnosis",
+      env: { ...env, AGENT_KIT_CI_RECOVERY_DIAGNOSIS_MODEL: "m-diag" },
+      settings: { effort: "low" },
+    });
+    const requests = [];
+    const callModel = async (request) => {
+      requests.push(request);
+      return { content: [] };
+    };
+    await run(sandbox, memoryStore(), plan, [], { callModel });
+    assert.equal(requests[0].model, "m-diag");
+    assert.equal(requests[0].effort, "low");
+    assert.ok(requests[0].max_tokens > 100 && requests[0].max_tokens <= plan.limits.tokens);
+  });
+});
+
+test("a model whose close throws still lets the reservation settle", async () => {
+  await withSandbox(async (sandbox) => {
+    const store = memoryStore();
+    const startModel = async (options) => {
+      const stub = await startStubModel(options);
+      const close = stub.close;
+      return {
+        ...stub,
+        async close() {
+          await close();
+          throw new Error("close failed");
+        },
+      };
+    };
+    const out = await run(sandbox, store, planFor("repair"), ["true"], { startModel });
+    assert.deepEqual([out.status, out.closeError], ["done", "close failed"]);
+    assert.equal(out.reservation.state, "settled");
+    assert.equal((await today(store)).reserved, 0);
   });
 });

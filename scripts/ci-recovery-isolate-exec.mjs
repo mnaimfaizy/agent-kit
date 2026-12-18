@@ -1,7 +1,5 @@
 import { spawn } from "node:child_process";
 
-import { commandEnv } from "../cli/src/ci-recovery/isolate.mjs";
-
 const MAX_OUTPUT = 16_000;
 
 /**
@@ -9,7 +7,7 @@ const MAX_OUTPUT = 16_000;
  * started outlives it.
  * @returns {Promise<{ status: "ok" | "timeout", code: number | null, output: string }>}
  */
-export function runCommand(command, { cwd, timeoutMs, env = commandEnv() }) {
+export function runCommand(command, { cwd, timeoutMs, env }) {
   return new Promise((resolve, reject) => {
     const child = spawn("sh", ["-c", command], {
       cwd,

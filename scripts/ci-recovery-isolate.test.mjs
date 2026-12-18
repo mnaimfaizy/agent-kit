@@ -90,6 +90,17 @@ test("network commands are denied however they are spelled", () => {
     "cat < /dev/tcp/127.0.0.1/80",
     "node -e \"fetch('https://example.invalid')\"",
     "gh api user",
+    "git -C . push origin HEAD",
+    "git -c http.x=y fetch",
+    "git --no-pager -C /x pull",
+    "git submodule update --init",
+    "npm --silent install left-pad",
+    "npm --prefix x i",
+    "npx cowsay hi",
+    "pnpm dlx cowsay",
+    "yarn dlx cowsay",
+    "pip3 download x",
+    "true && git push",
   ])
     assert.deepEqual(gateCommand(command), { allowed: false, reason: "network" }, command);
   for (const command of [

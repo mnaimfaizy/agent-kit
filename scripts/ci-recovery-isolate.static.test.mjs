@@ -55,3 +55,24 @@ test("the docs map has one row for the isolation area", () => {
   assert.match(rows[0], /docs\/security-model\.md/);
   assert.match(rows[0], /docs\/factory\/limits\.md/);
 });
+
+test("the docs copy no operation, git subcommand or bisect step from the code", async () => {
+  const { OPERATIONS } = await import("../cli/src/ci-recovery/budget.mjs");
+  const { READ_ONLY_GIT, BISECT_STEPS } = await import("../cli/src/ci-recovery/isolate.mjs");
+  const security = read("docs/security-model.md");
+  const section = security.slice(security.indexOf("## CI recovery isolation"));
+  const mine = section.slice(0, section.indexOf("\n## ", 5));
+  const limits = read("docs/factory/limits.md");
+  const limitsSection = limits.slice(limits.indexOf("## CI recovery"));
+  for (const name of [...READ_ONLY_GIT, ...BISECT_STEPS, ...OPERATIONS])
+    for (const text of [mine, limitsSection])
+      assert.ok(!text.includes(`\`${name}\``) && !text.includes(`\`git ${name}\``), name);
+  for (const name of OPERATIONS)
+    assert.ok(!limitsSection.includes(`${name},`), `${name} listed in limits.md`);
+});
+
+test("the revert note names every file the slice adds", () => {
+  const mine = read("docs/security-model.md");
+  assert.match(mine, /scripts\/ci-recovery-isolate\*/);
+  assert.doesNotMatch(mine, /Nothing else imports them/);
+});
