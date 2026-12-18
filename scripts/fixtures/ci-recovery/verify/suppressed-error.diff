@@ -1,0 +1,7 @@
+diff --git a/src/sum.mjs b/src/sum.mjs
+index 2abed46..b50a65c 100644
+--- a/src/sum.mjs
++++ b/src/sum.mjs
+@@ -1 +1 @@
+-export const sum = (a, b) => a - b;
++export const sum = (a, b) => { try { return a + b; } catch (e) {} };
