@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "cli-1",
+  "kind": "cli-output",
+  "status": "verified",
+  "base": {
+    "revision": "1111111111111111111111111111111111111111",
+    "observation": {
+      "command": "agent-kit plan",
+      "exitCode": 1,
+      "output": "Cannot start.\n"
+    }
+  },
+  "head": {
+    "revision": "2222222222222222222222222222222222222222"
+  },
+  "storage": {
+    "type": "local-only",
+    "access": "this-machine",
+    "retention": {
+      "policy": "working-folder"
+    }
+  }
+}

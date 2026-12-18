@@ -1,20 +1,11 @@
-// The merge gate's two trusted steps, run by the `factory-merge` Caller (spec #500,
-// ADR 0041), each in its own job step with its own token:
-//
-//   merge-run     holds the App token. Re-checks that the pull request is open at
-//                 the exact head the gate judged, then runs
-//                 `gh pr merge <n> --match-head-commit <sha> --<method>`: GitHub itself
-//                 refuses the merge if the head moved. Never `--admin`, never `--auto`
-//                 (GitHub's native auto-merge), never a merge queue.
-//   merge-record  holds `GITHUB_TOKEN`. Once GitHub says the pull request merged at
-//                 that head, it rewrites the engine's gate comment to "merged at
-//                 `<sha>`", which is how `factory report` tells a gate merge from a
-//                 person's. Statuses and comments stay on one identity, the engine's.
-//
-// A merge job that finds the pull request already merged at that head (a second
-// dispatch for the same decision) records and exits 0. Any other state is an error.
+// The merge gate's two trusted steps, each in its own job step with its own token.
+// `merge-run` (App token) re-checks the pull request, then runs `gh pr merge <n>
+// --match-head-commit <sha> --<method>`; on squash it adds `--subject` and `--body` from
+// the pull request. Never `--admin`, `--auto` or a merge queue. `merge-record` rewrites
+// the gate comment to "merged at <sha>". An already-merged head exits 0.
 
 import { isAttemptBranch } from "../build/attempt-branch.mjs";
+import { PR_BODY_CAP, PR_TITLE_CAP } from "../build/pull-request.mjs";
 import { MERGING_TEXT, parseGateComment, renderMergedComment } from "../gate/comment.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 
@@ -62,10 +53,31 @@ const mergePullOf = (gh, repo, pull) => {
     state: d.merged ? "MERGED" : d.state === "open" ? "OPEN" : "CLOSED",
     head: d.head?.sha,
     branch: d.head?.ref ?? "",
+    title: typeof d.title === "string" ? d.title : "",
+    body: typeof d.body === "string" ? d.body : "",
     // The gate merges with the App's token, so its merge is a bot's; a person's is not.
     mergedByBot: d.merged_by?.type === "Bot",
   };
 };
+
+// Git reads trailers only in the message's last paragraph, so prose that merely starts a
+// line with one of these keys earlier in the body is not a trailer. Any line of the last
+// paragraph with the key counts, which is a little stricter than git's own mixed-block rule.
+const FORBIDDEN_TRAILER = /^(?:co-authored-by|signed-off-by)[ \t]*:/i;
+
+/** The squash commit's message: the pull request's own words, capped, or null if it would carry a trailer. */
+function squashMessage(pull, number) {
+  const title = pull.title.slice(0, PR_TITLE_CAP).replace(/\s+/g, " ").trim();
+  const subject = `${title} (#${number})`;
+  const body = pull.body.slice(0, PR_BODY_CAP);
+  const last = `${subject}\n\n${body}`
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .split(/\n[ \t]*\n/)
+    .at(-1);
+  if (last.split("\n").some((line) => FORBIDDEN_TRAILER.test(line))) return null;
+  return { subject, body };
+}
 
 const loginKey = (login) =>
   String(login ?? "")
@@ -122,6 +134,17 @@ export function runMergeRun({ gh, env, args, out, err }) {
     );
     return 1;
   }
+  let message = [];
+  if (t.method === "squash") {
+    const composed = squashMessage(pull, t.pull);
+    if (!composed) {
+      err(
+        `merge-run: refused: #${t.pull}'s title or body would add a Co-authored-by or Signed-off-by trailer`,
+      );
+      return 1;
+    }
+    message = ["--subject", composed.subject, "--body", composed.body];
+  }
   const merged = gh([
     "pr",
     "merge",
@@ -131,6 +154,7 @@ export function runMergeRun({ gh, env, args, out, err }) {
     "--match-head-commit",
     t.head,
     `--${t.method}`,
+    ...message,
   ]);
   if (merged.status !== 0) {
     err(`merge-run: gh pr merge failed: ${String(merged.stderr).trim().slice(0, 300)}`);

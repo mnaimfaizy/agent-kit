@@ -622,7 +622,7 @@ ${kinds}
     "which part of the pull request can the Chief of Staff's text not forge?",
     `          <ul>
             <li>${c("Closes #<issue>")} goes under Issues, and the Rulings block under Decisions; both are the engine's. ${refs([PR + ":24-35"])}</li>
-            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, ${c("<!--")}, images and HTML tags), and the body is quoted. ${refs(["cli/src/pull-request/structured.mjs:53-71", PR + ":24-35"])}</li>
+            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, ${c("<!--")}, images and HTML tags), and the body is quoted. ${refs(["cli/src/pull-request/structured.mjs:55-73", PR + ":24-35"])}</li>
             <li>The title is cut at 200 characters and the body at 20,000. ${refs([PR + ":13-14"])}</li>
             <li>A body cap of 20,000 has three scopes: the pull request body in the Snapshot, a ${c("pr")} entry's body, and the builder's text the engine quotes. ${refs([WR + ":24", CK + ":33", PR + ":14"])}</li>
             <li>The engine opens the pull request only once a push was accepted. ${refs([FB + ":409-413"])}</li>

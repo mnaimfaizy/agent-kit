@@ -7,8 +7,9 @@ name: factory-merge
 #
 #   merge   mints the Factory App's one-hour token for this repository alone
 #           (Contents and Pull requests write) and runs
-#           `gh pr merge <n> --match-head-commit <sha> --<method>` with it, so
-#           GitHub itself refuses the merge if the head moved. The merge starts the
+#           `gh pr merge <n> --match-head-commit <sha> --<method>` with it (a squash
+#           also passes `--subject` and `--body`, the pull request's own title and
+#           body), so GitHub itself refuses the merge if the head moved. The merge starts the
 #           base branch's push workflows, which a GITHUB_TOKEN merge would not.
 #           No `--admin`, no `--auto` (GitHub's native auto-merge), no merge queue.
 #   record  with GITHUB_TOKEN alone, rewrites the engine's gate comment to
