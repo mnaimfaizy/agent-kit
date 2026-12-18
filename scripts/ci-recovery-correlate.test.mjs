@@ -127,3 +127,17 @@ test("the ledger round-trips through an isolated directory and a bad file is ref
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a failure seen every few weeks is investigated again once its investigation is 90 days old", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  let ledger = emptyCorrelation();
+  const flags = [];
+  for (let n = 0; n < 6; n += 1) {
+    const r = recordFailure(ledger, obs(n, ["Error: boom"]), { now: T0 + n * 30 * DAY });
+    ledger = r.ledger;
+    flags.push(r.investigate);
+  }
+  assert.deepEqual(flags, [true, false, false, false, true, false]);
+  const [entry] = Object.values(ledger.signatures);
+  assert.ok(entry.failures.every((f) => f.at >= T0 + 5 * 30 * DAY - 90 * DAY));
+});

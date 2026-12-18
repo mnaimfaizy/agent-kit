@@ -153,14 +153,21 @@ export function recordFailure(ledger, observation, options = {}) {
         retryPasses: [],
       };
   entry.lastSeen = at;
+  const cutoff = at - retentionMs(retentionDays);
+  // A signature seen every few weeks never ages out, so its investigation and sightings age on their own.
+  entry.failures = entry.failures.filter((f) => f.at >= cutoff);
+  entry.retryPasses = entry.retryPasses.filter((f) => f.at >= cutoff);
+  const reinvestigate = prior !== undefined && entry.investigation.at < cutoff;
+  if (reinvestigate)
+    entry.investigation = { head: sighting.head, repository: sighting.repository, at };
   if (!entry.failures.some((f) => sameSighting(f, sighting))) entry.failures.push(sighting);
   const owner = entry.investigation;
   return {
     ledger: { ...live, signatures: { ...live.signatures, [found.signature]: entry } },
     signature: found.signature,
     ...(found.outage ? { outage: found.outage } : {}),
-    investigate: !prior,
-    ...(prior ? { suppressedBy: `${owner.repository}@${owner.head}` } : {}),
+    investigate: !prior || reinvestigate,
+    ...(prior && !reinvestigate ? { suppressedBy: `${owner.repository}@${owner.head}` } : {}),
     verify: "fresh",
     sightings: entry.failures.length,
     pulls: new Set(entry.failures.map((f) => `${f.repository}#${f.pull ?? f.head}`)).size,
