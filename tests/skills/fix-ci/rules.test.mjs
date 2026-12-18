@@ -44,6 +44,7 @@ test("each rejecting rule has a patch that trips it", () => {
       diff("src/a.py", [], ["except ValueError:", "    pass"]),
       diff("src/a.sh", [], ["make test || true"]),
       diff("src/a.sh", [], ["set +e"]),
+      diff("src/a.mjs", [], ["f().catch(() => {", "})"]),
     ],
     "skipped-test": [
       diff("tests/a.test.mjs", [], ['test.skip("x", () => {});']),

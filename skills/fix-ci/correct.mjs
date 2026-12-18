@@ -128,6 +128,8 @@ export function correct(options) {
     return result;
   };
 
+  // A result from an earlier run in this folder would read as this run's.
+  for (const name of ["proposal.json", "proposal.patch"]) rmSync(join(out, name), { force: true });
   const scratch = join(out, "scratch");
   rmSync(scratch, { recursive: true, force: true });
   mustGit(top, "worktree", "prune");

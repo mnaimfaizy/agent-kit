@@ -362,3 +362,15 @@ test("it refuses what it cannot do safely", posix, (t) => {
   assert.match(inside.stderr, /inside the repository/);
   assert.deepEqual(world.calls(), []);
 });
+
+test("a later run in the same folder leaves no proposal from an earlier one", posix, (t) => {
+  const world = makeWorld(t);
+  commit(world, { ...FORMATTER, ...OTHER });
+  const args = ["--check", CHECK_FORMAT, "--fix-command", "node format.mjs", "--allow", "src/**"];
+  assert.equal(base(world, "suggest", ...args).json.outcome, "proposed");
+  assert.ok(existsSync(join(world.dir, "proposal.patch")));
+  writeFileSync(join(world.repo, "src/a.mjs"), "export const a = 1;\n");
+  git(world.repo, "commit", "-q", "-am", "clean");
+  assert.equal(base(world, "suggest", ...args).json.outcome, "unreproducible");
+  assert.equal(existsSync(join(world.dir, "proposal.patch")), false);
+});

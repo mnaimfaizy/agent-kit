@@ -154,7 +154,11 @@ const SUPPRESSION = [
   /\.catch\(\s*(\(\s*\w*\s*\)|\w+)?\s*=>\s*(\{\s*\}|undefined|null|void 0)\s*\)/,
 ];
 // A handler laid out over two added lines is as empty as one on a single line.
-const SUPPRESSION_ACROSS_LINES = [/\bexcept\b[^\n]*:\s*\n\s*pass\b/, /\bcatch\b[^\n]*\{\s*\n\s*\}/];
+const SUPPRESSION_ACROSS_LINES = [
+  /\bexcept\b[^\n]*:\s*\n\s*pass\b/,
+  /\bcatch\b[^\n]*\{\s*\n\s*\}/,
+  /\.catch\([^\n]*=>\s*\{\s*\n\s*\}\s*\)/,
+];
 const SKIP = [
   /\b(it|test|describe|suite|t)\.(skip|todo|only)\w*/,
   /\b(xit|xdescribe|xtest)\s*\(/,
