@@ -60,15 +60,22 @@ const mergePullOf = (gh, repo, pull) => {
   };
 };
 
-// Any line that git could read as one of these trailers, in any case; the whole message is
-// checked, not only its last paragraph, so a trailer cannot hide by position.
-const FORBIDDEN_TRAILER = /^(?:co-authored-by|signed-off-by)[ \t]*:/im;
+// Git reads trailers only in the message's last paragraph, so prose that merely starts a
+// line with one of these keys earlier in the body is not a trailer. Any line of the last
+// paragraph with the key counts, which is a little stricter than git's own mixed-block rule.
+const FORBIDDEN_TRAILER = /^(?:co-authored-by|signed-off-by)[ \t]*:/i;
 
 /** The squash commit's message: the pull request's own words, capped, or null if it would carry a trailer. */
 function squashMessage(pull, number) {
-  const subject = `${pull.title.slice(0, PR_TITLE_CAP)} (#${number})`;
+  const title = pull.title.slice(0, PR_TITLE_CAP).replace(/\s+/g, " ").trim();
+  const subject = `${title} (#${number})`;
   const body = pull.body.slice(0, PR_BODY_CAP);
-  if (FORBIDDEN_TRAILER.test(`${subject}\n\n${body}`)) return null;
+  const last = `${subject}\n\n${body}`
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .split(/\n[ \t]*\n/)
+    .at(-1);
+  if (last.split("\n").some((line) => FORBIDDEN_TRAILER.test(line))) return null;
   return { subject, body };
 }
 
