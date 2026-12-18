@@ -99,15 +99,18 @@ const uniqueSorted = (list) => [...new Set((list ?? []).map(String))].sort();
 /**
  * What an approval is bound to: every path the plan may change, each split entry's title, paths
  * and blockers, and the risk it was approved at. A change to any of them is a different scope.
+ * `identity` is the policy it was approved under (cli/src/plan/scope-mode.mjs): a grant made in
+ * one mode or scope is no grant in another. Left out, the digest is the one older grants hold.
  * @param {{ allowed_paths?: string[], risk?: string, split?: Array<{ title: string, allowed_paths?: string[], blocked_by?: string[] }> }} header
+ * @param {string} [identity]
  */
-export function scopeDigest(header) {
+export function scopeDigest(header, identity) {
   const split = (header?.split ?? [])
     .map((s) => [String(s.title), uniqueSorted(s.allowed_paths), uniqueSorted(s.blocked_by)])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return approvalDigest(
-    JSON.stringify([uniqueSorted(header?.allowed_paths), split, String(header?.risk ?? "")]),
-  );
+  const parts = [uniqueSorted(header?.allowed_paths), split, String(header?.risk ?? "")];
+  if (typeof identity === "string" && identity !== "") parts.push(identity);
+  return approvalDigest(JSON.stringify(parts));
 }
 
 const isoSecond = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -234,8 +237,8 @@ export const REFUSALS = Object.freeze({
   "no-plan": () => "There is no current plan on this issue to decide on.",
   stale: ({ version, revision }) =>
     `Plan ${version} is not the current plan: this issue is at plan ${revision}. Review it and reply \`/agent approve ${revision}\`.`,
-  "not-approvable": ({ outcome }) =>
-    `Plan ${outcome === "eligible" ? "needs no approval" : "cannot be approved as it is"}: its state is ${outcome}.`,
+  "not-approvable": ({ outcome, reason }) =>
+    `Plan ${outcome === "eligible" ? "needs no approval" : "cannot be approved as it is"}: its state is ${outcome}${reason ? `, because ${approvalText(reason, 400)}` : ""}.`,
   rejected: ({ revision }) =>
     `Plan ${revision} was rejected, and a rejected revision is never approved. Apply \`agent:plan\` to plan again.`,
   repeated: ({ revision, expires }) =>
@@ -247,7 +250,7 @@ export const REFUSALS = Object.freeze({
  * approver's permission from trusted sources and writes what this returns.
  * @param {{
  *   command: NonNullable<ReturnType<typeof parseAgentCommand>>,
- *   plan: { revision: number, scope: string, outcome: string, sensitive: boolean } | null,
+ *   plan: { revision: number, scope: string, outcome: string, sensitive: boolean, reasons?: string[] } | null,
  *   actor: { login: string, permission?: string | null, automation?: boolean, named?: boolean },
  *   records: ReturnType<typeof parseRecord>[],
  *   comment: number,
@@ -291,7 +294,7 @@ export function decideCommand({ command, plan, actor, records, comment, now, lif
   }
   const splits = plan.outcome === "split_required";
   if (!splits && plan.outcome !== "approval_required") {
-    return refuse("not-approvable", { outcome: plan.outcome });
+    return refuse("not-approvable", { outcome: plan.outcome, reason: plan.reasons?.[0] });
   }
   const may = mayApprove(actor, { sensitive: !splits && plan.sensitive });
   if (!may.ok) return refuse(may.code);

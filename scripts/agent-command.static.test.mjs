@@ -3,6 +3,7 @@
 // and how a split's children are made once.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { checkGrant, run } from "../.github/agent-runtime/agent-command.mjs";
 import { planRuntime } from "../.github/agent-runtime/plan-evaluate.mjs";
@@ -41,7 +42,10 @@ const planComment = (header, n = 2) => {
   const block = /^```agent-kit-plan[\s\S]*?^```$/m.exec(text)[0];
   return `${MARKER}\n\n${planRuntime.renderSummary({ n, evaluation, prose: "Do it.", headerBlock: block })}`;
 };
-const ENV = { GITHUB_REPOSITORY: "o/r" };
+const POLICY_FILE = fileURLToPath(
+  new URL("./fixtures/scope-mode/supervised-policy.json", import.meta.url),
+);
+const ENV = { GITHUB_REPOSITORY: "o/r", IMPLEMENTATION_POLICY_FILE: POLICY_FILE };
 const event = (id, body, { login = "maria", type = "User", labels = [], pull = false } = {}) => ({
   action: "created",
   issue: { number: 7, labels, ...(pull ? { pull_request: {} } : {}) },

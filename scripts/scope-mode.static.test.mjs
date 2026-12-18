@@ -1,0 +1,274 @@
+// Implementation scope modes: the policy file, what each path class means in each mode,
+// and the one rule under them all, that the trusted base's policy decides and the diff's cannot.
+// See ADR 0074.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  checkGrant,
+  currentPlan,
+  readPolicyText,
+} from "../.github/agent-runtime/agent-command.mjs";
+import { planRuntime } from "../.github/agent-runtime/plan-evaluate.mjs";
+import { pathMatchesGlob } from "../cli/src/factory/plan/risk.mjs";
+import { evaluateEligibility } from "../cli/src/plan/eligibility.mjs";
+import { evaluatePlan } from "../cli/src/plan/evaluate.mjs";
+import { scopeDigest } from "../cli/src/plan/approval.mjs";
+import {
+  classifyPath,
+  resolvePolicy,
+  withinScope,
+  SCOPE_MODES,
+  POLICY_PATH,
+} from "../cli/src/plan/scope-mode.mjs";
+import { fakeGithub } from "./fixtures/approval/fake-github.mjs";
+
+const fixture = (name) =>
+  JSON.parse(readFileSync(new URL(`./fixtures/scope-mode/${name}`, import.meta.url), "utf8"));
+const PATHS = fixture("paths.json");
+const POLICIES = fixture("policies.json");
+
+const header = (allowed, extra = {}) => ({
+  plan_version: 1,
+  risk: "low",
+  risk_reason: "Small.",
+  allowed_paths: allowed,
+  size: "s",
+  qa: "none: docs.",
+  test_plan: [],
+  ...extra,
+});
+const planText = (h) =>
+  `## Agent plan\n\n\`\`\`agent-kit-plan\n${JSON.stringify(h)}\n\`\`\`\n\nDo it.\n`;
+const supervised = JSON.stringify({ version: 1, mode: "supervised", can_push_workflows: true });
+const outcomeOf = (allowed, policyText, extra) =>
+  evaluatePlan(planText(header(allowed, extra)), { policyText });
+
+for (const [kind, list] of Object.entries(PATHS)) {
+  for (const path of list) {
+    test(`classifyPath: ${JSON.stringify(path)} is ${kind}`, () => {
+      assert.equal(classifyPath(path, {}, pathMatchesGlob), kind);
+    });
+  }
+}
+
+test("a policy's own approval-required paths only add to the sensitive class", () => {
+  const policy = { extraSensitive: ["infra/**"] };
+  assert.equal(classifyPath("infra/a.tf", policy, pathMatchesGlob), "sensitive");
+  assert.equal(classifyPath("infra/a.tf", {}, pathMatchesGlob), "ordinary");
+  assert.equal(classifyPath(".env", policy, pathMatchesGlob), "refused");
+});
+
+for (const { name, text, mode, extra, scope, canPushWorkflows } of POLICIES.valid) {
+  test(`policy file accepted: ${name}`, () => {
+    const read = resolvePolicy(text);
+    assert.equal(read.ok, true, JSON.stringify(read));
+    assert.equal(read.policy.mode, mode);
+    assert.deepEqual(read.policy.extraSensitive, extra ?? []);
+    assert.deepEqual(read.policy.scopePaths, scope ?? null);
+    assert.equal(read.policy.canPushWorkflows, canPushWorkflows ?? false);
+  });
+}
+
+for (const { name, text, error } of POLICIES.invalid) {
+  test(`policy file refused: ${name}`, () => {
+    const body =
+      text === "TOO_MANY"
+        ? JSON.stringify({
+            version: 1,
+            mode: "supervised",
+            approval_required_paths: Array.from({ length: 51 }, (_, i) => `p${i}`),
+          })
+        : text;
+    const read = resolvePolicy(body);
+    assert.equal(read.ok, false);
+    assert.match(read.errors.join("\n"), new RegExp(error));
+  });
+}
+
+test("no file is restricted mode, and the modes are the three the design names", () => {
+  for (const missing of [undefined, null]) {
+    const read = resolvePolicy(missing);
+    assert.deepEqual([read.ok, read.source, read.policy.mode], [true, "default", "restricted"]);
+  }
+  assert.deepEqual([...SCOPE_MODES], ["restricted", "supervised", "custom"]);
+});
+
+test("custom scope: a glob is inside only when its fixed part is", () => {
+  const scope = ["src", "docs/**"];
+  for (const inside of ["src/**", "src/a/b.mjs", "src", "docs/guide/**", "docs/*.md", "**/x"]) {
+    assert.equal(withinScope(inside, scope), inside === "**/x" ? false : true, inside);
+  }
+  for (const outside of ["**", "*", "s*c/x", "srcx/a", "lib/**", "src*/a", "./../src"]) {
+    assert.equal(withinScope(outside, scope), false, outside);
+  }
+  assert.equal(withinScope("anything/**", ["**"]), true);
+});
+
+test("restricted is the default: sensitive paths are refused, ordinary source is eligible", () => {
+  for (const policyText of [null, JSON.stringify({ version: 1 })]) {
+    const sensitive = outcomeOf([".github/workflows/ci.yml"], policyText);
+    assert.equal(sensitive.outcome, "ineligible");
+    assert.match(sensitive.reasons[0], /restricted mode cannot change/);
+    assert.equal(outcomeOf(["docs/**", "src/**"], policyText).outcome, "eligible");
+    assert.equal(outcomeOf(["CLAUDE.md"], policyText).outcome, "ineligible");
+    assert.equal(
+      outcomeOf(["packages/a/.claude/skills/x/SKILL.md"], policyText).outcome,
+      "ineligible",
+    );
+  }
+});
+
+test("supervised: a sensitive path needs approval, and an approved plan is eligible", () => {
+  const needs = outcomeOf([".github/workflows/ci.yml", "docs/**"], supervised);
+  assert.deepEqual([needs.outcome, needs.mode], ["approval_required", "supervised"]);
+  assert.deepEqual(needs.sensitivePaths, [".github/workflows/ci.yml"]);
+  for (const path of [".github/agent-runtime/x.mjs", "AGENTS.md", ".agents/skills/a/SKILL.md"]) {
+    assert.equal(outcomeOf([path], supervised).outcome, "approval_required", path);
+  }
+  const approved = evaluateEligibility(header(["AGENTS.md"]), {
+    mode: "supervised",
+    approved: true,
+  });
+  assert.equal(approved.outcome, "eligible");
+});
+
+test("no mode grants secrets, .git or privileged execution", () => {
+  const custom = JSON.stringify({
+    version: 1,
+    mode: "custom",
+    scope_paths: ["**"],
+    can_push_workflows: true,
+  });
+  for (const policyText of [null, supervised, custom]) {
+    for (const path of [".env", ".git/config", ".husky/pre-commit", ".mcp.json", ".gitmodules"]) {
+      const result = outcomeOf([path], policyText);
+      assert.equal(result.outcome, "ineligible", `${path} under ${policyText}`);
+      assert.deepEqual(result.forbiddenPaths, [path]);
+    }
+    assert.equal(outcomeOf(["opencode.json"], policyText).outcome, "ineligible");
+    assert.equal(outcomeOf(["**"], policyText).outcome !== "ineligible", policyText !== null);
+  }
+});
+
+test("platform capability: workflow changes need the policy to declare the token can push them", () => {
+  const without = JSON.stringify({ version: 1, mode: "supervised" });
+  const result = outcomeOf([".github/workflows/ci.yml"], without);
+  assert.equal(result.outcome, "ineligible");
+  assert.match(result.reasons[0], /platform cannot publish workflow changes/);
+  assert.equal(outcomeOf([".github/agent-runtime/x.mjs"], without).outcome, "approval_required");
+  assert.equal(outcomeOf([".github/workflows/ci.yml"], supervised).outcome, "approval_required");
+});
+
+test("custom scope: a plan outside the scope is ineligible, one inside follows supervised rules", () => {
+  const custom = JSON.stringify({
+    version: 1,
+    mode: "custom",
+    scope_paths: ["src", ".github/agent-runtime"],
+    approval_required_paths: ["src/payments/**"],
+  });
+  assert.equal(outcomeOf(["src/a/**"], custom).outcome, "eligible");
+  const outside = outcomeOf(["src/a/**", "docs/**"], custom);
+  assert.equal(outside.outcome, "ineligible");
+  assert.match(outside.reasons[0], /custom scope does not cover: docs\/\*\*/);
+  assert.equal(outcomeOf(["src/payments/x.mjs"], custom).outcome, "approval_required");
+  assert.equal(outcomeOf([".github/agent-runtime/x.mjs"], custom).outcome, "approval_required");
+  // A sensitive path outside the scope is never reached by approval.
+  assert.equal(outcomeOf(["CLAUDE.md"], custom).outcome, "ineligible");
+});
+
+test("an invalid policy file refuses the plan whatever it names", () => {
+  for (const text of ["", "not json", JSON.stringify({ version: 1, mode: "everything" })]) {
+    const result = outcomeOf(["docs/**"], text);
+    assert.equal(result.outcome, "ineligible");
+    assert.equal(result.replan, true);
+    assert.match(result.reasons.join(), /implementation policy is refused/);
+  }
+});
+
+test("a policy change in the plan's own diff cannot approve itself", () => {
+  // The plan asks for a supervised policy while the trusted base is restricted: the base decides.
+  const asked = outcomeOf([POLICY_PATH], null);
+  assert.equal(asked.outcome, "ineligible");
+  assert.match(asked.reasons[0], /restricted mode cannot change/);
+  // Under a supervised base the policy file is sensitive: it needs a grant like a workflow.
+  assert.equal(outcomeOf([POLICY_PATH], supervised).outcome, "approval_required");
+  assert.equal(classifyPath(POLICY_PATH, {}, pathMatchesGlob), "sensitive");
+  // A policy text the diff would introduce is never an input to the evaluation: only the base's is.
+  const widened = JSON.stringify({ version: 1, mode: "custom", scope_paths: ["**"] });
+  assert.equal(outcomeOf(["docs/**", POLICY_PATH], null).outcome, "ineligible");
+  assert.notEqual(outcomeOf(["docs/**", POLICY_PATH], widened).outcome, "ineligible");
+});
+
+test("a grant is bound to the policy it was made under", () => {
+  const h = header(["docs/**", "AGENTS.md"]);
+  const a = outcomeOf(h.allowed_paths, supervised);
+  const b = outcomeOf(
+    h.allowed_paths,
+    JSON.stringify({
+      version: 1,
+      mode: "supervised",
+      can_push_workflows: true,
+      approval_required_paths: ["x"],
+    }),
+  );
+  assert.notEqual(a.identity, b.identity);
+  assert.notEqual(scopeDigest(h, a.identity), scopeDigest(h, b.identity));
+  assert.notEqual(scopeDigest(h, a.identity), scopeDigest(h));
+  assert.equal(scopeDigest(h, undefined), scopeDigest(h));
+});
+
+const POLICY_FILE = fileURLToPath(
+  new URL("./fixtures/scope-mode/supervised-policy.json", import.meta.url),
+);
+const MARKER = "<!-- agent-kit-plan -->";
+const comment = (h, policyText) => {
+  const text = planText(h);
+  const evaluation = planRuntime.evaluatePlanResult(Buffer.from(text), { policyText });
+  const block = /^```agent-kit-plan[\s\S]*?^```$/m.exec(text)[0];
+  return `${MARKER}\n\n${planRuntime.renderSummary({ n: 1, evaluation, prose: "Do it.", headerBlock: block })}`;
+};
+
+test("readPolicyText: no file named, or none at the path, is restricted; an unreadable one throws", () => {
+  assert.equal(readPolicyText({}), null);
+  assert.equal(readPolicyText({ IMPLEMENTATION_POLICY_FILE: "/nonexistent/policy.json" }), null);
+  assert.equal(
+    readPolicyText({ IMPLEMENTATION_POLICY_FILE: POLICY_FILE }),
+    readFileSync(POLICY_FILE, "utf8"),
+  );
+  assert.throws(() => readPolicyText({ IMPLEMENTATION_POLICY_FILE: "/" }), /could not be read/);
+});
+
+test("the implement gate says why a plan cannot be implemented, before the agent starts", () => {
+  const h = header(["docs/**", ".github/workflows/ci.yml"]);
+  const fake = fakeGithub({ comments: [{ body: comment(h) }], permissions: {} });
+  const env = { GITHUB_REPOSITORY: "o/r" };
+  const refused = checkGrant({ env, issue: 7, gh: fake.gh, now: 0 });
+  assert.equal(refused.ok, false);
+  assert.match(refused.text, /Plan 1 cannot be implemented: restricted mode cannot change/);
+  const needs = checkGrant({
+    env: { ...env, IMPLEMENTATION_POLICY_FILE: POLICY_FILE },
+    issue: 7,
+    gh: fake.gh,
+    now: 0,
+  });
+  assert.equal(needs.ok, false);
+  assert.match(needs.text, /needs approval/);
+});
+
+test("the plan a grant covers is read with the base policy, so no policy in the diff changes it", () => {
+  const h = header([POLICY_PATH]);
+  const comments = [{ user: { login: "github-actions[bot]" }, body: comment(h) }];
+  const opts = { author: "github-actions[bot]", marker: MARKER };
+  assert.equal(currentPlan(comments, { ...opts, policyText: null }).outcome, "ineligible");
+  assert.equal(
+    currentPlan(comments, { ...opts, policyText: supervised }).outcome,
+    "approval_required",
+  );
+  assert.notEqual(
+    currentPlan(comments, { ...opts, policyText: null }).scope,
+    currentPlan(comments, { ...opts, policyText: supervised }).scope,
+  );
+});

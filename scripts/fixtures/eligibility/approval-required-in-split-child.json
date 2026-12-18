@@ -24,6 +24,8 @@
     ]
   },
   "policy": {
+    "mode": "supervised",
+    "canPushWorkflows": true,
     "approvalRequiredPaths": [".github/**"]
   },
   "expect": {
