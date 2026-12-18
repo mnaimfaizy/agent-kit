@@ -7,7 +7,8 @@ export const DEFAULT_WAIT_MS = 10 * 60 * 1000;
 export const SUPPORTED_EVENTS = ["pull_request", "push"];
 
 const SHA = /^[0-9a-f]{40}$/;
-const RECOVERY_PATH = /(^|\/)ci-recovery[^/]*\.ya?ml$/;
+const RECOVERY_PATH = /(^|\/)ci-recovery[^/@]*/;
+const sameRepo = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const FAILING = new Set(["failure", "timed_out", "startup_failure"]);
 
 const excluded = (reason, detail) => ({
@@ -18,18 +19,19 @@ const excluded = (reason, detail) => ({
 
 export function isRecoveryRun(run, recoveryPaths = []) {
   const path = run.path ?? "";
+  if (path === "") return true;
   return RECOVERY_PATH.test(path) || recoveryPaths.includes(path);
 }
 
 function latestPerWorkflow(runs) {
   const best = new Map();
   for (const run of runs) {
-    const seen = best.get(run.name);
+    const seen = best.get(run.path);
     const newer =
       !seen ||
       run.run_number > seen.run_number ||
       (run.run_number === seen.run_number && run.run_attempt > seen.run_attempt);
-    if (newer) best.set(run.name, run);
+    if (newer) best.set(run.path, run);
   }
   return best;
 }
@@ -53,13 +55,17 @@ function toRunRecord(repository, run, jobs) {
 
 function resolveSubject({ repository, run, reader }) {
   if (run.event === "push") {
+    if (!run.head_branch) return excluded("no-branch");
     const tip = reader.branchTip(run.head_branch);
+    if (tip === null) return excluded("branch-gone");
     if (tip !== run.head_sha) return excluded("superseded-head", `branch tip is ${tip}`);
     return { branch: run.head_branch, head: tip, tested: { sha: run.head_sha, kind: "head" } };
   }
 
   const numbers = new Set((run.pull_requests ?? []).map((p) => p.number));
-  for (const pr of reader.pullsForCommit(run.head_sha)) numbers.add(pr.number);
+  for (const pr of reader.pullsForCommit(run.head_sha))
+    if (pr.head?.sha === run.head_sha || pr.merge_commit_sha === run.head_sha)
+      numbers.add(pr.number);
   const open = [];
   let closed = false;
   for (const number of numbers) {
@@ -87,7 +93,7 @@ function resolveSubject({ repository, run, reader }) {
     pullRequest: {
       number: pr.number,
       draft: pr.draft === true,
-      fork: headRepo !== repository,
+      fork: headRepo === null || !sameRepo(headRepo, repository),
       base: pr.base.ref,
     },
   };
@@ -102,7 +108,7 @@ export function collect(event, reader, options) {
   const { repository, workflows, recoveryPaths = [], now, waitMs = DEFAULT_WAIT_MS } = options;
   const run = reader.run(event.runId);
 
-  if (run.repository?.full_name !== repository)
+  if (!sameRepo(run.repository?.full_name, repository))
     return excluded("repository-mismatch", String(run.repository?.full_name));
   if (!SHA.test(run.head_sha ?? "")) return excluded("no-commit");
   if (isRecoveryRun(run, recoveryPaths)) return excluded("recovery-run");
@@ -111,24 +117,27 @@ export function collect(event, reader, options) {
 
   const siblings = reader
     .runsForCommit(run.head_sha)
-    .filter((r) => !isRecoveryRun(r, recoveryPaths));
+    .filter((r) => r.event === run.event && !isRecoveryRun(r, recoveryPaths));
   const latest = latestPerWorkflow(siblings);
-  const mine = latest.get(run.name);
+  const mine = latest.get(run.path);
   if (!mine || mine.id !== run.id || mine.run_attempt !== run.run_attempt)
     return excluded("superseded-run");
 
   const subject = resolveSubject({ repository, run, reader });
   if (subject.status === "excluded") return subject;
 
-  const expected = workflows ?? [...latest.keys()];
-  const missing = expected.filter((name) => !latest.has(name));
-  const present = expected.filter((name) => latest.has(name)).map((name) => latest.get(name));
+  const byName = new Map([...latest.values()].map((r) => [r.name, r]));
+  const expected = workflows ?? [...byName.keys()];
+  const missing = expected.filter((name) => !byName.has(name));
+  const present = expected.filter((name) => byName.has(name)).map((name) => byName.get(name));
   const pending = present.filter((r) => r.status !== "completed").map((r) => r.name);
   const done = present.filter((r) => r.status === "completed");
 
-  const earliest = Math.min(...done.map((r) => Date.parse(r.updated_at)));
+  const stamps = done.map((r) => Date.parse(r.updated_at)).filter(Number.isFinite);
+  const earliest = Math.min(...stamps);
   const group = { expected, missing, pending };
-  if ((missing.length || pending.length) && now - earliest < waitMs)
+  const failing = done.some((r) => FAILING.has(r.conclusion));
+  if (stamps.length && !failing && (missing.length || pending.length) && now - earliest < waitMs)
     return { status: "waiting", retryAt: earliest + waitMs, ...group };
 
   const runs = done.map((r) => toRunRecord(repository, r, reader.jobs(r.id, r.run_attempt ?? 1)));

@@ -43,7 +43,14 @@ export function createReader(github, repo) {
     },
     pullsForCommit: (head) =>
       list(`${base}/commits/${sha(head)}/pulls?per_page=100`, ".[] | tojson"),
-    branchTip: (branch) => github.getJson(`${base}/git/ref/heads/${ref(branch)}`).object.sha,
+    branchTip: (branch) => {
+      try {
+        return github.getJson(`${base}/git/ref/heads/${ref(branch)}`).object.sha;
+      } catch (error) {
+        if (error.httpStatus === 404) return null;
+        throw error;
+      }
+    },
     parents: (head) => github.getJson(`${base}/commits/${sha(head)}`).parents.map((p) => p.sha),
   };
 }

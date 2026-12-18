@@ -15,7 +15,7 @@ const MIN = 60_000;
 const run = (over = {}) => ({
   id: 1,
   name: "CI",
-  path: ".github/workflows/ci.yml",
+  path: `.github/workflows/${(over.name ?? "CI").toLowerCase()}.yml`,
   event: "pull_request",
   head_sha: A,
   head_branch: "feature",
@@ -84,7 +84,7 @@ test("out-of-order completions give the same observation as in-order ones", () =
 
 test("a late event for a run that a newer attempt or run replaced is superseded", () => {
   const rerun = [run({ id: 1, run_attempt: 2, conclusion: "success" })];
-  assert.equal(go(world({ runs: [run({ id: 1, run_attempt: 1 }), ...[]] }), 1).status, "observed");
+  assert.equal(go(world({ runs: [run({ id: 1, run_attempt: 1 })] }), 1).status, "observed");
   const stale = world({ runs: rerun });
   stale.run = () => run({ id: 1, run_attempt: 1, conclusion: "failure" });
   assert.deepEqual(go(stale, 1), { status: "excluded", reason: "superseded-run" });
@@ -226,4 +226,51 @@ test("the reader asks read-only endpoints and refuses malformed identifiers", ()
   assert.throws(() => reader.pullsForCommit("main"), /SHA/);
   assert.throws(() => reader.branchTip("a/../b"), /branch/);
   assert.throws(() => createReader({}, "not a repo"), /repository/);
+});
+
+test("a failure is reported at once while a sibling is still missing", () => {
+  const out = go(world({ runs: [run({ conclusion: "failure" })] }), 1, {
+    workflows: ["CI", "Lint"],
+    now: T0 + MIN,
+  });
+  assert.equal(out.status, "observed");
+  assert.equal(out.observation.verdict, "failed");
+});
+
+test("an unreadable timestamp or an empty group fails closed instead of waiting", () => {
+  const bad = go(world({ runs: [run({ updated_at: "nope" })] }), 1, {
+    workflows: ["CI", "Lint"],
+    now: T0,
+  });
+  assert.equal(bad.observation.verdict, "unproven");
+  const none = go(world(), 1, { workflows: ["Lint"], now: T0 });
+  assert.equal(none.observation.verdict, "unproven");
+  assert.deepEqual(none.observation.runs, []);
+});
+
+test("a push and a pull request run of one workflow do not supersede each other, nor do two files sharing a name", () => {
+  const runs = [
+    run({ id: 1 }),
+    run({ id: 2, event: "push", run_number: 9, head_branch: "feature" }),
+    run({ id: 3, path: ".github/workflows/other.yml", run_number: 5 }),
+  ];
+  assert.equal(go(world({ runs, tips: { feature: A } }), 1).status, "observed");
+  assert.equal(go(world({ runs, tips: { feature: A } }), 3).status, "observed");
+});
+
+test("a stacked pull request that merely contains the commit is not a candidate", () => {
+  const stacked = pull({ number: 9, head: { sha: B, ref: "next", repo: { full_name: REPO } } });
+  const w = world({ pulls: [pull(), stacked] });
+  w.pullsForCommit = () => [pull(), stacked];
+  assert.equal(go(w).observation.pullRequest.number, 7);
+});
+
+test("a deleted branch, a path-less run and a case-different repository name are handled", () => {
+  const push = [run({ event: "push", head_branch: "gone", pull_requests: [] })];
+  assert.equal(go(world({ runs: push, tips: { gone: null } })).reason, "branch-gone");
+  assert.equal(go(world({ runs: [run({ path: undefined })] })).reason, "recovery-run");
+  assert.equal(
+    go(world({ runs: [run({ repository: { full_name: "Example/Repo" } })] })).status,
+    "observed",
+  );
 });
