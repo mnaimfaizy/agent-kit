@@ -16,7 +16,7 @@ The skill answers one question: _why did this CI result fail, how sure are we, a
 
 ## Metadata only, so never high confidence
 
-Logs are hostile input, and sanitising them is a trusted step the host owns. Without them a cause is a guess from names and conclusions, so `report.mjs` refuses `high` and every gap stays in the report. An absent gap is a claim.
+Only GitHub Actions runs are read; a check run or commit status from another CI app is listed as a gap, not guessed at. Logs are hostile input, and sanitising them is a trusted step the host owns. Without them a cause is a guess from names and conclusions, so `report.mjs` refuses `high` and every gap stays in the report. An absent gap is a claim.
 
 ## One target, or ask
 

@@ -48,6 +48,10 @@ export function problemsIn(diagnosis, evidence) {
     if (!covered.has(name)) problems.push(`failing check ${JSON.stringify(name)} has no cause`);
   if (!Array.isArray(diagnosis.unavailable)) problems.push("unavailable must be a list");
   else {
+    for (const [i, gap] of diagnosis.unavailable.entries()) {
+      text(gap?.kind, `unavailable[${i}].kind`);
+      if (gap?.reason !== undefined) text(gap.reason, `unavailable[${i}].reason`);
+    }
     const said = new Set(diagnosis.unavailable.map((u) => u?.kind));
     for (const gap of evidence.unavailable)
       if (!said.has(gap.kind)) problems.push(`unavailable does not mention ${gap.kind}`);

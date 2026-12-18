@@ -7,7 +7,7 @@ import { SHA, git, jobs, makeWorld, pull, run } from "./repo.mjs";
 const posix = { skip: process.platform === "win32" && "the fake gh is a shell script" };
 const RUNS = `/repos/octo/app/actions/runs?head_sha=${SHA}&per_page=100`;
 const JOBS = "/repos/octo/app/actions/runs/1/attempts/1/jobs?per_page=100";
-const OPEN = "/repos/octo/app/pulls?state=open&per_page=100";
+const OPEN = "/repos/octo/app/pulls?state=open&head=octo%3Afeature&per_page=100";
 
 function failingRun(world) {
   world.answer(RUNS, { total_count: 1, workflow_runs: [run(1, "CI", "failure")] });
@@ -42,7 +42,7 @@ test("no pull request: diagnoses the branch's head commit and says so", posix, (
   assert.equal(json.evidence.head, head);
   assert.deepEqual(
     json.evidence.unavailable.map((u) => u.kind),
-    ["logs-not-read", "no-pull-request"],
+    ["logs-not-read", "other-ci-not-read", "no-pull-request"],
   );
 });
 
@@ -82,7 +82,7 @@ test(
   posix,
   (t) => {
     const world = makeWorld(t);
-    world.answer(OPEN, [pull(7), pull(9, { repo: "someone/app" })]);
+    world.answer(OPEN, [pull(7), { ...pull(9), base: { ref: "release" } }]);
     const { json } = world.run(["collect", "--dir", world.dir]);
     assert.equal(json.status, "ambiguous");
     assert.deepEqual(
@@ -188,4 +188,44 @@ test("targets that are not a number, pull request URL or run URL are refused", p
     assert.equal(result.status, 1, target);
   }
   assert.equal(world.calls().length, 0);
+});
+
+test("a fork's pull request with the local branch's name is never the target", posix, (t) => {
+  const world = makeWorld(t);
+  const head = git(world.repo, "rev-parse", "HEAD");
+  world.answer(OPEN, [pull(9, { repo: "mallory/app" })]);
+  world.answer(`/repos/octo/app/actions/runs?head_sha=${head}&per_page=100`, {
+    total_count: 0,
+    workflow_runs: [],
+  });
+  const { json } = world.run(["collect", "--dir", world.dir]);
+  assert.equal(json.evidence.subject.kind, "branch");
+  assert.equal(json.evidence.head, head);
+});
+
+test("a run that fails before any job starts is itself a failing check", posix, (t) => {
+  const world = makeWorld(t);
+  world.answer("/repos/octo/app/pulls/12", pull(12));
+  world.answer(RUNS, { total_count: 1, workflow_runs: [run(1, "CI", "startup_failure")] });
+  world.answer(JOBS, jobs());
+  const { json } = world.run(["collect", "--dir", world.dir, "--target", "12"]);
+  assert.deepEqual(json.evidence.failed, ["CI"]);
+});
+
+test("a run whose job failed is not counted twice", posix, (t) => {
+  const world = makeWorld(t);
+  world.answer("/repos/octo/app/pulls/12", pull(12));
+  failingRun(world);
+  assert.deepEqual(
+    world.run(["collect", "--dir", world.dir, "--target", "12"]).json.evidence.failed,
+    ["CI / Tests"],
+  );
+});
+
+test("the evidence always says only GitHub Actions was read", posix, (t) => {
+  const world = makeWorld(t);
+  world.answer("/repos/octo/app/pulls/12", pull(12));
+  failingRun(world);
+  const { json } = world.run(["collect", "--dir", world.dir, "--target", "12"]);
+  assert.ok(json.evidence.unavailable.some((u) => u.kind === "other-ci-not-read"));
 });

@@ -41,6 +41,13 @@ test("each rule has a failing case", () => {
       /longer than/,
     ],
     [diagnosis({ unavailable: [] }), /does not mention logs-not-read/],
+    [diagnosis({ unavailable: [{ kind: "logs-not-read" }, null] }), /unavailable\[1\]\.kind/],
+    [diagnosis({ unavailable: [{ kind: "x".repeat(601) }] }), /unavailable\[0\]\.kind is longer/],
+    [
+      diagnosis({ unavailable: [{ kind: "logs-not-read", reason: "y".repeat(601) }] }),
+      /\.reason is longer/,
+    ],
+    [diagnosis({ unavailable: [{ kind: "logs-not-read", reason: 5 }] }), /\.reason must be/],
     [diagnosis({ nextAction: { kind: "push-a-fix", detail: "x" } }), /nextAction\.kind/],
     [diagnosis({ nextAction: { kind: "wait" } }), /nextAction\.detail/],
     [null, /not an object/],

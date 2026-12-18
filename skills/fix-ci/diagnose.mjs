@@ -55,7 +55,10 @@ function check(run, job) {
  * @param {{ target?: string }} options
  */
 export function collect(io, { target } = {}) {
-  const unavailable = [{ kind: "logs-not-read", reason: "metadata-only" }];
+  const unavailable = [
+    { kind: "logs-not-read", reason: "metadata-only" },
+    { kind: "other-ci-not-read", reason: "only GitHub Actions runs were read" },
+  ];
   const parsed = target === undefined ? undefined : parseTarget(target);
   let repository = parsed?.repository ?? null;
   if (!repository) {
@@ -92,9 +95,12 @@ export function collect(io, { target } = {}) {
           status: "no-branch",
           reason: "the checkout is not on a branch; name a pull request or run",
         };
+      const [owner] = repository.split("/");
       const open = io
-        .get(`${base}/pulls?state=open&per_page=${PAGE}`)
-        .filter((p) => p.head?.ref === branch);
+        .get(
+          `${base}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=${PAGE}`,
+        )
+        .filter((p) => p.head?.ref === branch && sameRepo(p.head.repo?.full_name, repository));
       if (open.length > 1)
         return {
           status: "ambiguous",
@@ -145,7 +151,10 @@ export function collect(io, { target } = {}) {
     );
     if ((jobs.total_count ?? jobs.jobs.length) > jobs.jobs.length)
       unavailable.push({ kind: "truncated", reason: `jobs of ${run.name}` });
-    for (const job of jobs.jobs) checks.push(check(run, job));
+    const own = jobs.jobs.map((job) => check(run, job));
+    checks.push(...own);
+    if (FAILING.has(run.conclusion) && !own.some((c) => FAILING.has(c.conclusion)))
+      checks.push({ name: run.name, conclusion: run.conclusion, failedSteps: [] });
   }
   const failed = checks.filter((c) => FAILING.has(c.conclusion));
   return {
