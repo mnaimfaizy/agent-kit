@@ -1,0 +1,26 @@
+{
+  "name": "a matching failure on an older base commit is a lead, not proof",
+  "pr": [{ "id": "f1", "check": "CI / Tests", "signature": "parser-contract" }],
+  "base": {
+    "status": "available",
+    "tip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "results": [
+      {
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "check": "CI / Tests",
+        "conclusion": "failure",
+        "signature": "parser-contract"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "id": "f1",
+      "category": "test",
+      "origin": "unknown",
+      "destination": "undetermined",
+      "spendsAttempt": false,
+      "suspected": "inherited"
+    }
+  ]
+}

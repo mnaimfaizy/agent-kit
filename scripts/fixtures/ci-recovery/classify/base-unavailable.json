@@ -1,0 +1,14 @@
+{
+  "name": "an unavailable base",
+  "pr": [{ "id": "f1", "check": "CI / Tests", "signature": "parser-contract" }],
+  "base": { "status": "unavailable" },
+  "expect": [
+    {
+      "id": "f1",
+      "category": "test",
+      "origin": "unknown",
+      "destination": "undetermined",
+      "spendsAttempt": false
+    }
+  ]
+}

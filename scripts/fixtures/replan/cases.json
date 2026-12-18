@@ -1,0 +1,391 @@
+[
+  {
+    "name": "a fourth path is a replan within budget",
+    "fn": "decideScopeStop",
+    "input": {
+      "requested": ["src/d.mjs"],
+      "allowed": ["docs/a.md", "docs/b.md", "src/c.mjs"],
+      "forbidden": [".env"],
+      "revisions": 0,
+      "limit": 2,
+      "riskBefore": "low",
+      "riskNow": "low",
+      "approvalNeeded": false
+    },
+    "expect": {
+      "stop": true,
+      "action": "replan",
+      "paths": ["src/d.mjs"],
+      "refused": [],
+      "reasons": []
+    }
+  },
+  {
+    "name": "the second revision still replans",
+    "fn": "decideScopeStop",
+    "input": {
+      "requested": ["src/d.mjs"],
+      "allowed": ["src/c.mjs"],
+      "forbidden": [],
+      "revisions": 1,
+      "riskBefore": "low",
+      "riskNow": "low",
+      "approvalNeeded": false
+    },
+    "expect": {
+      "stop": true,
+      "action": "replan",
+      "paths": ["src/d.mjs"],
+      "refused": [],
+      "reasons": []
+    }
+  },
+  {
+    "name": "the limit asks",
+    "fn": "decideScopeStop",
+    "input": {
+      "requested": ["src/d.mjs"],
+      "allowed": ["src/c.mjs"],
+      "forbidden": [],
+      "revisions": 2,
+      "riskBefore": "low",
+      "riskNow": "low",
+      "approvalNeeded": false
+    },
+    "expect": {
+      "stop": true,
+      "action": "ask",
+      "paths": ["src/d.mjs"],
+      "refused": [],
+      "reasons": ["2 automatic revision(s) are used, and the limit is 2"]
+    }
+  },
+  {
+    "name": "a covered request does not stop",
+    "fn": "decideScopeStop",
+    "input": {
+      "requested": ["src/c.mjs"],
+      "allowed": ["src/c.mjs"],
+      "forbidden": [],
+      "revisions": 0,
+      "approvalNeeded": false,
+      "deferRisk": true
+    },
+    "expect": {
+      "stop": false,
+      "action": "continue",
+      "paths": [],
+      "refused": [],
+      "reasons": []
+    }
+  },
+  {
+    "name": "a forbidden path is refused",
+    "fn": "decideScopeStop",
+    "input": {
+      "requested": [".env", "src/d.mjs"],
+      "allowed": ["src/c.mjs"],
+      "forbidden": [".env"],
+      "revisions": 0,
+      "approvalNeeded": false,
+      "deferRisk": true
+    },
+    "expect": {
+      "stop": true,
+      "action": "refuse",
+      "paths": ["src/d.mjs"],
+      "refused": [".env"],
+      "reasons": ["1 requested path(s) are ones no plan can allow"]
+    }
+  },
+  {
+    "name": "risk that rose asks",
+    "fn": "decideScopeStop",
+    "input": {
+      "requested": ["src/d.mjs"],
+      "allowed": [],
+      "forbidden": [],
+      "revisions": 0,
+      "riskBefore": "low",
+      "riskNow": "high",
+      "approvalNeeded": false
+    },
+    "expect": {
+      "stop": true,
+      "action": "ask",
+      "paths": ["src/d.mjs"],
+      "refused": [],
+      "reasons": ["risk rose from low to high"]
+    }
+  },
+  {
+    "name": "an unknown revision count asks",
+    "fn": "decideScopeStop",
+    "input": {
+      "requested": ["src/d.mjs"],
+      "allowed": [],
+      "forbidden": [],
+      "approvalNeeded": false,
+      "deferRisk": true
+    },
+    "expect": {
+      "stop": true,
+      "action": "ask",
+      "paths": ["src/d.mjs"],
+      "refused": [],
+      "reasons": ["the number of revisions so far is not known"]
+    }
+  },
+  {
+    "name": "a limit that is no number is the default",
+    "fn": "replanLimit",
+    "input": "x",
+    "expect": 2
+  },
+  {
+    "name": "a limit of three",
+    "fn": "replanLimit",
+    "input": "3",
+    "expect": 3
+  },
+  {
+    "name": "recheck stands",
+    "fn": "recheckAttempt",
+    "input": {
+      "approvalNeeded": false,
+      "riskBefore": "low",
+      "riskNow": "low",
+      "verifiedHead": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "expect": {
+      "proceed": true,
+      "headMoved": false,
+      "reasons": []
+    }
+  },
+  {
+    "name": "recheck sees a person's push",
+    "fn": "recheckAttempt",
+    "input": {
+      "approvalNeeded": false,
+      "riskBefore": "low",
+      "riskNow": "low",
+      "verifiedHead": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "expect": {
+      "proceed": true,
+      "headMoved": true,
+      "reasons": []
+    }
+  },
+  {
+    "name": "recheck stops on a lapsed approval",
+    "fn": "recheckAttempt",
+    "input": {
+      "approvalNeeded": true,
+      "riskBefore": "low",
+      "riskNow": "low",
+      "verifiedHead": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "expect": {
+      "proceed": false,
+      "headMoved": false,
+      "reasons": ["the approval no longer stands for this plan"]
+    }
+  },
+  {
+    "name": "the kit's pull request is found",
+    "fn": "findActiveBranch",
+    "input": {
+      "repo": "o/r",
+      "issue": 7,
+      "owners": ["bot"],
+      "pulls": [
+        {
+          "number": 10,
+          "headRef": "claude/issue-7",
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "headRepo": "o/r",
+          "author": "bot[bot]",
+          "body": "Closes #7"
+        }
+      ]
+    },
+    "expect": {
+      "status": "reuse",
+      "branch": "claude/issue-7",
+      "number": 10,
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "duplicates": [],
+      "reasons": []
+    }
+  },
+  {
+    "name": "a person's pull request is foreign",
+    "fn": "findActiveBranch",
+    "input": {
+      "repo": "o/r",
+      "issue": 7,
+      "owners": ["bot"],
+      "pulls": [
+        {
+          "number": 10,
+          "headRef": "x",
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "headRepo": "o/r",
+          "author": "dana",
+          "body": "Related to #7"
+        }
+      ]
+    },
+    "expect": {
+      "status": "foreign",
+      "duplicates": [],
+      "reasons": [
+        "an open pull request for the issue is not the kit's: it is not reused and no second one opens"
+      ]
+    }
+  },
+  {
+    "name": "issue 70 is not issue 7",
+    "fn": "findActiveBranch",
+    "input": {
+      "repo": "o/r",
+      "issue": 7,
+      "owners": ["bot"],
+      "pulls": [
+        {
+          "number": 10,
+          "headRef": "x",
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "headRepo": "o/r",
+          "author": "bot",
+          "body": "Closes #70"
+        }
+      ]
+    },
+    "expect": {
+      "status": "none",
+      "duplicates": [],
+      "reasons": []
+    }
+  },
+  {
+    "name": "a missing checkpoint restarts from the plan",
+    "fn": "planRecovery",
+    "input": {
+      "checkpoint": null,
+      "branch": {
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "holdsCheckpoint": false
+      },
+      "humans": [],
+      "workPaths": ["a"]
+    },
+    "expect": {
+      "action": "restart",
+      "preserve": [],
+      "conflicts": [],
+      "reasons": ["no checkpoint was found: the work restarts from the revised plan"]
+    }
+  },
+  {
+    "name": "a person's commit on a conflicting path asks",
+    "fn": "planRecovery",
+    "input": {
+      "checkpoint": {
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "branch": {
+        "head": "cccccccccccccccccccccccccccccccccccccccc",
+        "holdsCheckpoint": true
+      },
+      "humans": [
+        {
+          "sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "paths": ["a"]
+        }
+      ],
+      "workPaths": ["a"]
+    },
+    "expect": {
+      "action": "ask",
+      "preserve": ["cccccccccccccccccccccccccccccccccccccccc"],
+      "conflicts": ["a"],
+      "reasons": ["a person's commits change 1 path(s) the work changes"]
+    }
+  },
+  {
+    "name": "a person's commit elsewhere is kept under the new work",
+    "fn": "planRecovery",
+    "input": {
+      "checkpoint": {
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "branch": {
+        "head": "cccccccccccccccccccccccccccccccccccccccc",
+        "holdsCheckpoint": true
+      },
+      "humans": [
+        {
+          "sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "paths": ["z"]
+        }
+      ],
+      "workPaths": ["a"]
+    },
+    "expect": {
+      "action": "resume",
+      "preserve": ["cccccccccccccccccccccccccccccccccccccccc"],
+      "conflicts": [],
+      "reasons": ["a person's commits stay under the new work"]
+    }
+  },
+  {
+    "name": "a gone branch restores the checkpoint",
+    "fn": "planRecovery",
+    "input": {
+      "checkpoint": {
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "branch": null,
+      "humans": [],
+      "workPaths": []
+    },
+    "expect": {
+      "action": "restore",
+      "preserve": [],
+      "conflicts": [],
+      "reasons": ["the branch is gone and the checkpoint holds the validated work"]
+    }
+  },
+  {
+    "name": "humans are the commits not by the kit",
+    "fn": "humanCommits",
+    "input": {
+      "owners": ["Bot"],
+      "commits": [
+        {
+          "sha": "1111111111111111111111111111111111111111",
+          "author": "bot[bot]",
+          "paths": []
+        },
+        {
+          "sha": "2222222222222222222222222222222222222222",
+          "author": "dana",
+          "paths": ["x"]
+        }
+      ]
+    },
+    "expect": [
+      {
+        "sha": "2222222222222222222222222222222222222222",
+        "author": "dana",
+        "paths": ["x"]
+      }
+    ]
+  }
+]
