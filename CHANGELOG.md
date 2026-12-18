@@ -7,7 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** define the versioned, provider-neutral CI recovery records (run, check, finding, origin, owner and action, with stable head and run-attempt identities) in `cli/src/ci-recovery/contracts.mjs` ([#1007](https://github.com/mnaimfaizy/agent-kit/issues/1007)). Nothing reads them yet, so no installation changes and no automation turns on. No Consumer action.
-- **Patch:** add a replay harness for CI recovery (`scripts/ci-recovery-replay.mjs`) with fixtures for mixed failures, unsafe logs, stale heads and simultaneous writes on both engines, Stub model agent paths in isolated sandboxes, an opt-in live script that tests never run, and a disposable Consumer procedure in [docs/design/ci-recovery.md](docs/design/ci-recovery.md) ([#1033](https://github.com/mnaimfaizy/agent-kit/issues/1033)). Nothing ships to Consumers and no automation turns on. No Consumer action.
+- **Patch:** add a replay harness for CI recovery (`scripts/ci-recovery-replay.mjs`) with fixtures for mixed failures, unsafe logs, stale heads and simultaneous writes, Stub model agent paths in isolated sandboxes, an opt-in live script that tests never run, and a disposable Consumer procedure in [docs/design/ci-recovery.md](docs/design/ci-recovery.md) ([#1033](https://github.com/mnaimfaizy/agent-kit/issues/1033)). Nothing ships to Consumers and no automation turns on. No Consumer action.
 
 ## [1.0.0-beta.21] - 2026-12-17
 

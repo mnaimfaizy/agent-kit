@@ -2,18 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
-  ENGINES,
   LIVE_SWITCH,
   loadScenario,
   replay,
-  replayOnEngines,
   sanitiseLog,
   scenarioNames,
 } from "./ci-recovery-replay.mjs";
 
 const statuses = (run) => run.outcomes.map((o) => o.reason ?? o.action ?? o.status);
 
-test("every scenario replays to the same decisions on both engines", () => {
+test("every scenario is listed and replays to the same decisions twice", () => {
   assert.deepEqual(scenarioNames(), [
     "mixed-failure",
     "registry-outage",
@@ -22,14 +20,12 @@ test("every scenario replays to the same decisions on both engines", () => {
     "unsafe-logs",
   ]);
   for (const name of scenarioNames()) {
-    const scenario = loadScenario(name);
-    assert.deepEqual(scenario.engines, ENGINES, name);
-    assert.equal(replayOnEngines(scenario).length, ENGINES.length);
+    assert.deepEqual(replay(loadScenario(name)), replay(loadScenario(name)), name);
   }
 });
 
 test("a mixed failure repairs only the introduced error, and a duplicate delivery adds nothing", () => {
-  const run = replay(loadScenario("mixed-failure"), { engine: "workflow" });
+  const run = replay(loadScenario("mixed-failure"));
   assert.deepEqual(statuses(run), ["repair-code", "repair-code", "already-published"]);
   assert.deepEqual(
     run.outcomes.map((o) => o.status),
@@ -39,17 +35,17 @@ test("a mixed failure repairs only the introduced error, and a duplicate deliver
 });
 
 test("a registry outage is retried once on the same head", () => {
-  const run = replay(loadScenario("registry-outage"), { engine: "orchestrate" });
+  const run = replay(loadScenario("registry-outage"));
   assert.deepEqual(statuses(run), ["retry-job", "investigate"]);
 });
 
 test("a failure for a head the author has since replaced is rejected", () => {
-  const run = replay(loadScenario("stale-head"), { engine: "workflow" });
+  const run = replay(loadScenario("stale-head"));
   assert.deepEqual(statuses(run), ["head-moved", "stale-head", "repair-code"]);
 });
 
 test("one writer at a time: a repair waits for an implementation write to release", () => {
-  const run = replay(loadScenario("simultaneous-writes"), { engine: "orchestrate" });
+  const run = replay(loadScenario("simultaneous-writes"));
   assert.deepEqual(statuses(run), [
     "locked",
     "writer-busy",
@@ -60,14 +56,22 @@ test("one writer at a time: a repair waits for an implementation write to releas
   assert.equal(run.publications.length, 1);
 });
 
+test("a writer that does not hold the lock cannot release it", () => {
+  const scenario = loadScenario("simultaneous-writes");
+  scenario.events.splice(2, 0, { id: "r0", kind: "release", writer: "conflict-resolution" });
+  const run = replay(scenario);
+  assert.deepEqual(statuses(run).slice(0, 4), [
+    "locked",
+    "writer-busy",
+    "not-holder",
+    "writer-busy",
+  ]);
+});
+
 test("an unsafe log reaches the evidence only as plain failure lines", () => {
   const { excerpts, withheld } = sanitiseLog(loadScenario("unsafe-logs").log);
   assert.deepEqual(excerpts, ["not ok 3 - parses a pull request"]);
   assert.deepEqual(withheld, { credential: 2, instruction: 3, uncertain: 1 });
-});
-
-test("an unknown engine is refused", () => {
-  assert.throws(() => replay(loadScenario("stale-head"), { engine: "other" }), /engine/);
 });
 
 test("live runs stay out of ordinary tests", () => {

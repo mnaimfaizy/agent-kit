@@ -37,10 +37,21 @@ test("live runs need the explicit switch", () => {
   assert.equal(liveEnabled({ [LIVE_SWITCH]: "1" }), true);
 });
 
-test("only a disposable Consumer that is not Agent-kit or a default branch may be written to", () => {
-  const ok = { repository: "example/consumer", branch: "rehearsal/1", disposable: true };
+test("only a disposable Consumer that is not Agent-kit, a fork of it or its default branch may be written to", () => {
+  const ok = {
+    repository: "example/consumer",
+    branch: "rehearsal/1",
+    defaultBranch: "trunk",
+    disposable: true,
+  };
   assert.ok(assertDisposable(ok));
   assert.throws(() => assertDisposable({ ...ok, disposable: false }), /disposable/);
   assert.throws(() => assertDisposable({ ...ok, repository: "mnaimfaizy/Agent-Kit" }), /Agent-kit/);
-  assert.throws(() => assertDisposable({ ...ok, branch: "main" }), /default branch/);
+  assert.throws(() => assertDisposable({ ...ok, repository: "someone/agent-kit" }), /fork/);
+  assert.throws(() => assertDisposable({ ...ok, branch: "trunk" }), /default branch/);
+  for (const name of ["repository", "branch", "defaultBranch"])
+    assert.throws(
+      () => assertDisposable({ ...ok, [name]: undefined }),
+      new RegExp(`${name} is required`),
+    );
 });

@@ -1,7 +1,6 @@
 {
   "name": "registry-outage",
   "description": "Only a registry outage fails: its job is retried once on the same head, then the failure is investigated.",
-  "engines": ["workflow", "orchestrate"],
   "currentHead": "0123456789abcdef0123456789abcdef01234567",
   "record": {
     "version": 1,

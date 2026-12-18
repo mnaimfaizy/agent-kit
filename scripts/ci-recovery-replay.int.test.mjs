@@ -69,7 +69,7 @@ test("a repair publishes to a fixture branch only and leaves Agent-kit untouched
       /stale head/,
     );
     assert.throws(
-      () => publish(sandbox, { ...repo, branch: "main" }, { head: after }, {}),
+      () => publish(sandbox, { ...repo, branch: repo.defaultBranch }, { head: after }, {}),
       /default/,
     );
   });

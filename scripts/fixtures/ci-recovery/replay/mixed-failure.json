@@ -1,7 +1,6 @@
 {
   "name": "mixed-failure",
   "description": "An inherited contract failure, an introduced lint error and a registry outage on one run: the lint error is repaired once, however often its event is delivered.",
-  "engines": ["workflow", "orchestrate"],
   "currentHead": "0123456789abcdef0123456789abcdef01234567",
   "record": {
     "version": 1,

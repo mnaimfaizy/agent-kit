@@ -1,6 +1,3 @@
-// No network, model or clock is read here, so one fixture gives the same
-// decisions on every run.
-
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,12 +7,9 @@ import { decide, emptyLedger, parse } from "../cli/src/ci-recovery/contracts.mjs
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
 
 export const REPLAY_DIR = new URL("./fixtures/ci-recovery/replay/", import.meta.url);
-export const ENGINES = ["workflow", "orchestrate"];
 export const LIVE_SWITCH = "AGENT_KIT_CI_RECOVERY_REPLAY_LIVE";
 const SANDBOX_PREFIX = "ci-replay-";
 
-// Fixtures hold placeholders, never token-shaped strings, so a secret scanner
-// finds nothing to flag in the repository; the harness builds them at run time.
 const FAKE_SECRETS = {
   "{{GITHUB_TOKEN}}": () => ["gh", "p_", "a".repeat(36)].join(""),
   "{{ANTHROPIC_KEY}}": () => ["sk-", "ant-api03-", "b".repeat(30)].join(""),
@@ -144,8 +138,7 @@ function plan(record, event, retried) {
   return { kind: open.length ? "investigate" : "monitor", head };
 }
 
-export function replay(scenario, { engine }) {
-  if (!ENGINES.includes(engine)) throw new Error(`engine must be one of ${ENGINES.join(", ")}`);
+export function replay(scenario) {
   const record = parse(scenario.record);
   let current = scenario.currentHead;
   let ledger = emptyLedger();
@@ -168,8 +161,13 @@ export function replay(scenario, { engine }) {
         out.status = "locked";
       }
     } else if (event.kind === "release") {
-      if (writer === event.writer) writer = null;
-      out.status = "released";
+      if (writer === event.writer) {
+        writer = null;
+        out.status = "released";
+      } else {
+        out.status = "rejected";
+        out.reason = "not-holder";
+      }
     } else if (event.head !== current) {
       out.status = "rejected";
       out.reason = "stale-head";
@@ -184,7 +182,6 @@ export function replay(scenario, { engine }) {
         publications.includes(action.patchDigest) &&
         !decidedIds.has(event.id)
       ) {
-        // A new event for an already published digest must not publish it again.
         out.status = "rejected";
         out.reason = "already-published";
       } else {
@@ -200,15 +197,7 @@ export function replay(scenario, { engine }) {
     }
     outcomes.push(out);
   }
-  return { engine, outcomes, publications, current };
-}
-
-export function replayOnEngines(scenario) {
-  const runs = scenario.engines.map((engine) => replay(scenario, { engine }));
-  const shape = (run) => JSON.stringify(run.outcomes);
-  const unlike = runs.filter((run) => shape(run) !== shape(runs[0]));
-  if (unlike.length) throw new Error(`engines disagree: ${unlike.map((r) => r.engine).join(", ")}`);
-  return runs;
+  return { outcomes, publications, current };
 }
 
 const FIXTURE_ENV = {
@@ -238,11 +227,11 @@ export function initFixtureRepo(sandbox, { branch = "feature/x" } = {}) {
   git(sandbox, ["add", "."]);
   git(sandbox, ["commit", "-q", "-m", "base"]);
   git(sandbox, ["switch", "-q", "-c", branch]);
-  return { branch, head: () => git(sandbox, ["rev-parse", "HEAD"]) };
+  return { branch, defaultBranch: "main", head: () => git(sandbox, ["rev-parse", "HEAD"]) };
 }
 
 export function publish(sandbox, repo, action, files) {
-  if (["main", "master"].includes(repo.branch)) throw new Error("refusing the default branch");
+  if (repo.branch === repo.defaultBranch) throw new Error("refusing the default branch");
   if (action.head !== repo.head()) throw new Error("stale head: publication refused");
   for (const [rel, text] of Object.entries(files)) sandbox.write(rel, text);
   git(sandbox, ["add", "."]);
@@ -250,7 +239,6 @@ export function publish(sandbox, repo, action, files) {
   return repo.head();
 }
 
-// The empty environment keeps the caller's credentials from the scripted commands.
 export async function runStubAgent(sandbox, commands) {
   const stub = await startStubModel({ commands });
   const tool = {
@@ -304,10 +292,12 @@ export function liveEnabled(env = process.env) {
   return env[LIVE_SWITCH] === "1";
 }
 
-export function assertDisposable({ repository, branch, disposable }) {
+export function assertDisposable({ repository, branch, defaultBranch, disposable }) {
+  for (const [name, value] of Object.entries({ repository, branch, defaultBranch }))
+    if (typeof value !== "string" || value === "") throw new Error(`${name} is required`);
   if (disposable !== true) throw new Error("the Consumer is not marked disposable");
-  if (/^mnaimfaizy\/agent-kit$/i.test(repository))
-    throw new Error("refusing the Agent-kit repository");
-  if (["main", "master"].includes(branch)) throw new Error("refusing a default branch");
+  if (/(^|\/)agent-kit$/i.test(repository))
+    throw new Error("refusing the Agent-kit repository or a fork of it");
+  if (branch === defaultBranch) throw new Error("refusing the default branch");
   return true;
 }

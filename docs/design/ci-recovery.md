@@ -186,9 +186,13 @@ Follow [ADR 0060](../adr/0060-tests-are-written-in-node-and-python-suites-move-b
 
 ## Replay fixtures and the disposable Consumer
 
-The replay harness (`scripts/ci-recovery-replay.mjs`) feeds recorded events through the shared records with no network, model or clock. Each scenario in `scripts/fixtures/ci-recovery/replay/` names the engines it runs on, and the harness fails if two engines decide differently. Fixtures hold placeholders for credentials and the harness builds token-shaped strings at run time. Writes happen only in a sandbox the harness creates and removes, on a branch that is not the default. The Stub model drives unattended agent paths, whose commands run with an empty environment.
+The replay harness (`scripts/ci-recovery-replay.mjs`) feeds recorded events through the shared records and decides each with a small test policy. It does not run either Factory engine's decision path; matching engine fixtures belong to the tickets that build them. Each scenario lives in `scripts/fixtures/ci-recovery/replay/`. Fixtures hold placeholders for credentials and the harness builds token-shaped strings at run time. Writes happen only in a sandbox the harness creates and removes, on a branch that is not the default. The Stub model drives unattended agent paths, whose commands run with a minimal environment holding only `PATH`.
 
-Live runs are separate. `scripts/ci-recovery-replay-live.mjs` is not a test file, so `npm test` never finds it, and it does nothing unless `AGENT_KIT_CI_RECOVERY_REPLAY_LIVE=1` is set. Even then it refuses Agent-kit itself, a default branch and any Consumer not marked disposable.
+Live runs are separate. `scripts/ci-recovery-replay-live.mjs` is not a test file, so `npm test` never finds it, and it does nothing unless `AGENT_KIT_CI_RECOVERY_REPLAY_LIVE=1` is set. It then takes `<owner/repo> <branch> <default-branch>` and `CONSUMER_DISPOSABLE=yes`, and refuses a missing argument, any repository named `agent-kit` (a fork included), a branch equal to the default branch and a Consumer not marked disposable. For example:
+
+```bash
+AGENT_KIT_CI_RECOVERY_REPLAY_LIVE=1 CONSUMER_DISPOSABLE=yes node scripts/ci-recovery-replay-live.mjs example/rehearsal rehearsal/1 main
+```
 
 To rehearse permissions, event delivery, retries and publication:
 

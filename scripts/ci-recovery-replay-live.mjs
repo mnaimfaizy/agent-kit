@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Not a *.test.mjs file, because `npm test` runs every file of that name.
 
 import { assertDisposable, liveEnabled, LIVE_SWITCH } from "./ci-recovery-replay.mjs";
 
@@ -8,9 +7,14 @@ if (!liveEnabled()) {
   process.exit(0);
 }
 
-const [repository, branch] = process.argv.slice(2);
+const [repository, branch, defaultBranch] = process.argv.slice(2);
 try {
-  assertDisposable({ repository, branch, disposable: process.env.CONSUMER_DISPOSABLE === "yes" });
+  assertDisposable({
+    repository,
+    branch,
+    defaultBranch,
+    disposable: process.env.CONSUMER_DISPOSABLE === "yes",
+  });
 } catch (error) {
   console.error(error.message);
   process.exit(2);

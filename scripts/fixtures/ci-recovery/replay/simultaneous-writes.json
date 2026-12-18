@@ -1,7 +1,6 @@
 {
   "name": "simultaneous-writes",
   "description": "An implementation write holds the single writer lock: a CI repair is refused until it releases, and a second writer is refused too.",
-  "engines": ["workflow", "orchestrate"],
   "currentHead": "0123456789abcdef0123456789abcdef01234567",
   "record": {
     "version": 1,

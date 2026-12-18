@@ -1,7 +1,6 @@
 {
   "name": "stale-head",
   "description": "The author pushes while a failure for the old head is still being handled: the old head is rejected and the new one decided.",
-  "engines": ["workflow", "orchestrate"],
   "currentHead": "0123456789abcdef0123456789abcdef01234567",
   "record": {
     "version": 1,
