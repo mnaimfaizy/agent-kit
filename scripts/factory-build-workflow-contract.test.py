@@ -211,6 +211,8 @@ def test_the_token_is_minted_right_before_the_push_for_this_repository_alone() -
         "private-key": "${{ secrets.app_private_key }}",
         "permission-contents": "write",
         "permission-pull-requests": "write",
+        # Empty unless the trusted base policy sets can_push_workflows, and always empty for a Factory build.
+        "permission-workflows": "${{ !inputs.factory && steps.policy.outputs.workflows == 'true' && 'write' || '' }}",
     }
     assert "continue-on-error" not in mint
     for gated in (step("publish", MINT)["if"], step("publish", PUSH)["if"]):
@@ -376,6 +378,9 @@ def run_push(factory: str) -> list[str]:
             "FACTORY": factory,
             "ISSUE": "7",
             "GH_TOKEN": "app",
+            "POLICY_FILE": "",
+            "GRANTED": "false",
+            "TOKEN_KIND": "app",
         }
         done = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True)
         assert done.returncode == 0, done.stdout + done.stderr
@@ -461,6 +466,7 @@ def run_brief(factory: str) -> str:
             "ISSUE": "7",
             "VERIFY": "",
             "FACTORY": factory,
+            "SCOPE_MODE": "restricted",
         }
         done = subprocess.run([bash(), script.as_posix()], env=env, cwd=root, capture_output=True, text=True)
         assert done.returncode == 0, done.stdout + done.stderr

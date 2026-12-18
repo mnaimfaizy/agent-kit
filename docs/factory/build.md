@@ -28,6 +28,7 @@ The engine writes the build run's `run-record/2` itself, and one for each Delega
 - One with no wildcard may be a folder, so `docs/factory` covers `docs/factory/build.md` but not `docs/factory-notes.md`.
 - A changed path that is absolute, holds `..`, an empty segment, a backslash or a control character is outside whatever matches it.
 - Renames are off, so a moved file lists both ends. An empty list of Allowed paths allows nothing.
+- It does not read the [scope mode](../plan-implement-review.md#scope-modes): a Factory build stays restricted for sensitive paths in every mode, because it carries no grant to publication, and `publish` refuses a workflow, instruction file, skill or runtime path from it. Secrets, `.git` and what runs on checkout are outside whatever an Allowed path covers.
 - It checks the plan's paths as the launch job read them, the latest plan when the build started. A diff of no file at all (an empty build) is a failed Attempt too: there is nothing to open a pull request for.
 
 ## The wider-paths ending

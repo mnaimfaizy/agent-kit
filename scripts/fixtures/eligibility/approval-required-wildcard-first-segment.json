@@ -15,5 +15,9 @@
     "legacy": false,
     "risk": "low",
     "sensitivePaths": ["*/workflows/x.yml"]
+  },
+  "policy": {
+    "mode": "supervised",
+    "canPushWorkflows": true
   }
 }

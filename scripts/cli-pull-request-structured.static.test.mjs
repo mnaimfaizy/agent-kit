@@ -210,6 +210,19 @@ describe("the rendered pull request", () => {
     );
   });
 
+  it("states only what holds in every scope mode about the validated commits", () => {
+    for (const source of ["normal", "factory"]) {
+      const { body } = render(source, valid[0].result, { verified: "none" });
+      assert.match(
+        body,
+        /validated before the push against the repository's implementation scope mode/,
+      );
+      assert.match(body, /no secrets, `\.git` or path that runs on checkout/);
+      assert.doesNotMatch(body, /no workflow file, local action or protected path/);
+      assert.equal(/every path inside the plan's Allowed paths/.test(body), source === "factory");
+    }
+  });
+
   it("takes the caller's Rulings and merge risk as its own, beside the agent's", () => {
     const rulings = "Chief of Staff ruling R1: keep exit 1.";
     const risk = "Low risk.\n\n**Reversible:** yes — a revert restores the text.";

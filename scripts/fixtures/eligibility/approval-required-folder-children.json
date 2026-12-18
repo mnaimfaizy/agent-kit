@@ -15,5 +15,9 @@
     "legacy": false,
     "risk": "low",
     "sensitivePaths": [".github/*"]
+  },
+  "policy": {
+    "mode": "supervised",
+    "canPushWorkflows": true
   }
 }

@@ -110,15 +110,18 @@ const uniqueSorted = (list) => [...new Set((list ?? []).map(String))].sort();
 /**
  * What an approval is bound to: every path the plan may change, each split entry's title, paths
  * and blockers, and the risk it was approved at. A change to any of them is a different scope.
+ * `identity` is the policy it was approved under (cli/src/plan/scope-mode.mjs): a grant made in
+ * one mode or scope is no grant in another. Left out, the digest is the one older grants hold.
  * @param {{ allowed_paths?: string[], risk?: string, split?: Array<{ title: string, allowed_paths?: string[], blocked_by?: string[] }> }} header
+ * @param {string} [identity]
  */
-export function scopeDigest(header) {
+export function scopeDigest(header, identity) {
   const split = (header?.split ?? [])
     .map((s) => [String(s.title), uniqueSorted(s.allowed_paths), uniqueSorted(s.blocked_by)])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return approvalDigest(
-    JSON.stringify([uniqueSorted(header?.allowed_paths), split, String(header?.risk ?? "")]),
-  );
+  const parts = [uniqueSorted(header?.allowed_paths), split, String(header?.risk ?? "")];
+  if (typeof identity === "string" && identity !== "") parts.push(identity);
+  return approvalDigest(JSON.stringify(parts));
 }
 
 const isoSecond = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -245,8 +248,8 @@ export const REFUSALS = Object.freeze({
   "no-plan": () => "There is no current plan on this issue to decide on.",
   stale: ({ version, revision }) =>
     `Plan ${version} is not the current plan: this issue is at plan ${revision}. Review it and reply \`/agent approve ${revision}\`.`,
-  "not-approvable": ({ outcome }) =>
-    `Plan ${outcome === "eligible" ? "needs no approval" : "cannot be approved as it is"}: its state is ${outcome}.`,
+  "not-approvable": ({ outcome, reason }) =>
+    `Plan ${outcome === "eligible" ? "needs no approval" : "cannot be approved as it is"}: its state is ${outcome}${reason ? `, because ${approvalText(reason, 400)}` : ""}.`,
   rejected: ({ revision }) =>
     `Plan ${revision} was rejected, and a rejected revision is never approved. Apply \`agent:plan\` to plan again.`,
   repeated: ({ revision, expires }) =>
@@ -258,7 +261,7 @@ export const REFUSALS = Object.freeze({
  * approver's permission from trusted sources and writes what this returns.
  * @param {{
  *   command: NonNullable<ReturnType<typeof parseAgentCommand>>,
- *   plan: { revision: number, scope: string, outcome: string, sensitive: boolean } | null,
+ *   plan: { revision: number, scope: string, outcome: string, sensitive: boolean, reasons?: string[] } | null,
  *   actor: { login: string, permission?: string | null, automation?: boolean, named?: boolean },
  *   records: ReturnType<typeof parseRecord>[],
  *   comment: number,
@@ -302,7 +305,7 @@ export function decideCommand({ command, plan, actor, records, comment, now, lif
   }
   const splits = plan.outcome === "split_required";
   if (!splits && plan.outcome !== "approval_required") {
-    return refuse("not-approvable", { outcome: plan.outcome });
+    return refuse("not-approvable", { outcome: plan.outcome, reason: plan.reasons?.[0] });
   }
   const may = mayApprove(actor, { sensitive: !splits && plan.sensitive });
   if (!may.ok) return refuse(may.code);
@@ -384,7 +387,7 @@ const unneutralised = (body) =>
  * The current plan on the issue, or null: the newest plan or questions comment of the trusted
  * author. A questions result is newer than any plan before it and leaves none standing.
  */
-export function currentPlan(comments, { author, marker }) {
+export function currentPlan(comments, { author, marker, policyText }) {
   const own = comments.filter(
     (c) =>
       same(c.user?.login, author) &&
@@ -393,16 +396,36 @@ export function currentPlan(comments, { author, marker }) {
   );
   const latest = own.at(-1);
   if (!latest || String(latest.body).startsWith(`${QUESTIONS_MARKER}\n`)) return null;
-  const evaluation = planRuntime.evaluatePlanResult(Buffer.from(unneutralised(latest.body)), {});
+  // The policy is the trusted base's, never the branch's: a plan cannot widen its own scope.
+  const evaluation = planRuntime.evaluatePlanResult(Buffer.from(unneutralised(latest.body)), {
+    policyText,
+  });
   const header = evaluation.header ?? null;
   return {
     comment: latest,
     revision: planRuntime.revisionOf(latest.body),
-    scope: scopeDigest(header ?? {}),
+    scope: scopeDigest(header ?? {}, evaluation.identity),
     outcome: evaluation.outcome,
+    reasons: evaluation.reasons ?? [],
     sensitive: (evaluation.sensitivePaths ?? []).length > 0,
     header,
   };
+}
+
+/**
+ * The trusted base's implementation policy as text, from the file the workflow wrote out of the
+ * base commit. `null` is no policy, which is restricted mode: a workflow that names no file
+ * gets the safe default, never a wider one.
+ */
+export function readPolicyText(env) {
+  const file = env.IMPLEMENTATION_POLICY_FILE;
+  if (!file) return null;
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw new Error("the implementation policy file could not be read");
+  }
 }
 
 const BUILT_IN_ROLES = ["admin", "maintain", "write", "triage", "read"];
@@ -561,7 +584,7 @@ export function run({ env, event, gh = defaultGh, now = Date.now() }) {
     .filter((c) => same(c.user?.login, engine))
     .map((c) => parseRecord(c.body))
     .filter(Boolean);
-  const plan = currentPlan(comments, { author, marker });
+  const plan = currentPlan(comments, { author, marker, policyText: readPolicyText(env) });
   const login = String(comment.user?.login ?? "");
   const settings = {
     approvers: readList(env.APPROVERS),
@@ -579,6 +602,7 @@ export function run({ env, event, gh = defaultGh, now = Date.now() }) {
       scope: plan.scope,
       outcome: plan.outcome,
       sensitive: plan.sensitive,
+      reasons: plan.reasons,
     },
     actor,
     records,
@@ -654,6 +678,7 @@ export function checkGrant({ env, issue, gh = defaultGh, now = Date.now() }) {
   const plan = currentPlan(comments, {
     author: env.TRUSTED_PLAN_AUTHOR || engine,
     marker: env.PLANNER_MARKER || PLAN_MARKER,
+    policyText: readPolicyText(env),
   });
   if (!plan) return { ok: true, text: "no current plan to check; the freshness check decides" };
   const records = comments
@@ -670,6 +695,13 @@ export function checkGrant({ env, issue, gh = defaultGh, now = Date.now() }) {
       text: `Plan ${plan.revision} is ${halted}. Apply \`agent:plan\` to plan again${halted === "stopped" && ["approval_required", "split_required"].includes(plan.outcome) ? " or approve the current plan" : ""}.`,
     };
   }
+  // Said here, before the agent starts: no grant makes an ineligible plan publishable.
+  if (plan.outcome === "ineligible") {
+    return {
+      ok: false,
+      text: `Plan ${plan.revision} cannot be implemented: ${plan.reasons.slice(0, 3).join("; ") || "it is not eligible"}.`,
+    };
+  }
   if (plan.outcome !== "approval_required") return { ok: true, text: "no approval needed" };
   const settings = { approvers: readList(env.APPROVERS), teams: readList(env.APPROVER_TEAMS) };
   const standing = standingGrant(records, plan, {
@@ -683,6 +715,7 @@ export function checkGrant({ env, issue, gh = defaultGh, now = Date.now() }) {
   return standing.ok
     ? {
         ok: true,
+        granted: plan.sensitive,
         text: `approved by ${standing.grant.approver} until ${when(standing.grant.expires)}`,
       }
     : {
@@ -725,6 +758,7 @@ function main([command, ...args]) {
     }
     try {
       const out = checkGrant({ env: process.env, issue });
+      writeOutputs([`granted=${out.ok && out.granted === true}`]);
       console.log(
         out.ok ? `Approval: ${out.text}.` : `::error title=Approval needed::${flat(out.text)}`,
       );

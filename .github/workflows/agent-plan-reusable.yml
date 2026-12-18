@@ -669,6 +669,8 @@ jobs:
           READY_FOR_AGENT: ${{ inputs.ready_for_agent_label }}
           READY_FOR_HUMAN: ${{ inputs.ready_for_human_label }}
           WONTFIX: ${{ inputs.wontfix_label }}
+          # The trusted commit's own file: a plan is judged by the policy in force, never one it proposes.
+          IMPLEMENTATION_POLICY_FILE: .github/agent-kit/implementation.json
         shell: bash
         run: |
           set -euo pipefail

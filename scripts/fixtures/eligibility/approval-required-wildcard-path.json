@@ -14,5 +14,9 @@
     "replan": false,
     "legacy": false,
     "risk": "low"
+  },
+  "policy": {
+    "mode": "supervised",
+    "canPushWorkflows": true
   }
 }
