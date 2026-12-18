@@ -33,6 +33,7 @@ skills/plain-prose/ -> .agents/skills/plain-prose/
 skills/orchestrate/ -> .agents/skills/orchestrate/
 skills/address-pr-review/ -> .agents/skills/address-pr-review/
 skills/resolve-merge-conflicts/ -> .agents/skills/resolve-merge-conflicts/
+skills/fix-ci/ -> .agents/skills/fix-ci/
 .github/agent-runtime/
 .github/agent-pipeline/
 .github/security-audit/
