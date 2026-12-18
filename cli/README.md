@@ -55,8 +55,8 @@ npx @mnaimfaizy/agent-kit pr open --title t --body-file body.md --merge-base <sh
 
 Opens the checked-out branch's pull request, or updates the one already open for it, with your `gh` login. `.github/agent-factory/sweep.mjs open-pr` is the same Kit-owned runner for workflows.
 
-- Required: `--title`, `--body-file`, and `--merge-base`, the full SHA `git merge-base origin/<base> HEAD` prints.
-- The body holds `## Why`, `## Summary`, `## Changes`, `## Issues`, optionally `## Decisions`, `## Test plan` and `## Merge risk`, in that order, and ends with `**Reversible:** yes|no — <reason>`.
+- Required: `--merge-base`, the full SHA `git merge-base origin/<base> HEAD` prints, and either `--title` with `--body-file`, or `--result-file` with `--issue` (a Stage result the runner renders; `--source` is `local` by default, or `orchestrate` or `normal`; `--verified` is `passed`, `none` or `unknown`). Only a `complete` result puts `Closes #<issue>` in the body; any other outcome says `Related to #<issue>` and opens a draft, and the runner refuses to update a pull request that is already ready for review with one.
+- The body holds `## Why`, `## Summary`, `## Changes`, optionally `## Evidence` (with `### Before` and `### After`), `## Issues`, optionally `## Decisions`, `## Test plan` and `## Merge risk`, in that order, and ends with `**Reversible:** yes|no — <reason>`.
 - `--label` takes only a label listed in `.github/agent-kit/pull-request.yml` ([example](../examples/agent-kit/pull-request.yml)); with no file, none.
 - `--base`, `--draft`, `--reviewer <login>` (none by default), `--repo <owner/name>`, `--head <branch>` (already pushed: push nothing) and `--force-with-lease` (after a rebase).
 

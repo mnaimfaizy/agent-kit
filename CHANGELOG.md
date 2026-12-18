@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** every pull request the kit opens can now be rendered from one structured Stage result, with a new optional `## Evidence` section (`### Before`, `### After`) between Changes and Issues. Only a `complete` outcome puts `Closes #<issue>` under Issues; partial, blocked and failed work say `Related to #<issue>`, list what is outstanding and open as a draft. `agent-kit pr open` and `sweep.mjs open-pr` take `--result-file`, `--issue`, `--source` and `--verified`, and a body without Evidence is still accepted. The implementer's own brief still asks for the title and body. **Consumer action:** copy `.github/agent-runtime/` and `.github/agent-factory/` from the same tag as your workflow pin (`agent-kit upgrade` does both): the draft-pr job now opens through the new runner options.
+
 ## [1.0.0-beta.21] - 2026-12-17
 
 - **Major:** on Docker Sandboxes, a Deep scan removes its setup sandbox after `setup`, with every process and connection setup started, and runs `start`, `ready`, `seed` and the agent in a fresh sandbox from the same template, with no network ([docs/security-audit.md](docs/security-audit.md)). The workspace crosses over, checked on the host, and so does each path a new optional Scan recipe field, `setup_paths`, names, as the Stages' `setup_paths` do (ADR 0047). Docker Engine runs are unchanged. **Consumer action:** on Docker Sandboxes, a recipe whose `setup` installs something outside `/workspace` that `start`, `seed` or the scan needs lists that path in `setup_paths`, and a `start`, `ready` or `seed` command that fetches from a registry moves the fetch into `setup`.
