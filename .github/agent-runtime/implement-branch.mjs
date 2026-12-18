@@ -382,20 +382,19 @@ const apiAll = (path) => gh(path, ["--paginate", "--slurp"]).flat();
 const encodeRef = (name) => name.split("/").map(encodeURIComponent).join("/");
 
 /**
- * The open pull requests, as `findActiveBranch` reads them. Bots are the kit's own authors: the
- * job token's and the Consumer's App's differ, and neither is a login this job knows.
+ * The open pull requests, as `findActiveBranch` reads them. The kit's own authors are the
+ * logins in `kit` (the job token's bot and the Consumer's App's bot); any other bot is foreign.
  */
-function openPulls(read, slug) {
+function openPulls(read, slug, kit) {
   const pulls = read(`repos/${slug}/pulls?state=open&per_page=100`).map((p) => ({
     number: p.number,
     headRef: p.head?.ref ?? "",
     headSha: p.head?.sha ?? "",
     headRepo: p.head?.repo?.full_name ?? "",
     author: p.user?.login ?? "",
-    isBot: p.user?.type === "Bot",
     body: p.body ?? "",
   }));
-  return { pulls, owners: pulls.filter((p) => p.isBot).map((p) => p.author) };
+  return { pulls, owners: pulls.map((p) => p.author).filter((a) => kit.includes(a)) };
 }
 
 /**
@@ -412,7 +411,8 @@ export function chooseBranch({ env, api, apiAll, now = new Date() }) {
   if (!/^[0-9a-f]{40}$/.test(env.BASE_SHA ?? "")) throw new Error("BASE_SHA must be a full sha");
   const slug = env.GITHUB_REPOSITORY;
   if (env.FACTORY !== "true") {
-    const { pulls, owners } = openPulls(apiAll, slug);
+    const kit = (env.KIT_BOTS ?? "github-actions[bot]").split(",").filter(Boolean);
+    const { pulls, owners } = openPulls(apiAll, slug, kit);
     const found = findActiveBranch({ repo: slug, issue, owners, pulls });
     if (found.status === "foreign") {
       throw new Error(

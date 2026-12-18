@@ -97,7 +97,7 @@ describe("the branch of an issue with an active pull request", () => {
   const pull = (over = {}) => ({
     number: 10,
     head: { ref: "claude/issue-7-20261201-0000", sha: HEAD, repo: { full_name: "owner/repo" } },
-    user: { login: "agent-kit[bot]", type: "Bot" },
+    user: { login: "github-actions[bot]", type: "Bot" },
     body: "Closes #7",
     ...over,
   });
@@ -131,6 +131,17 @@ describe("the branch of an issue with an active pull request", () => {
   it("stops where a person's pull request is open for the issue, rather than open a second", () => {
     const person = pull({ user: { login: "dana", type: "User" } });
     assert.throws(() => choose({ pulls: [person] }), /not the kit's/);
+  });
+
+  it("counts no other bot's pull request as the kit's", () => {
+    const other = pull({ user: { login: "dependabot[bot]", type: "Bot" } });
+    assert.throws(() => choose({ pulls: [other] }), /not the kit's/);
+  });
+
+  it("counts the Consumer's App bot as the kit's", () => {
+    const app = pull({ user: { login: "my-app[bot]", type: "Bot" } });
+    const chosen = choose({ pulls: [app], over: { KIT_BOTS: "github-actions[bot],my-app[bot]" } });
+    assert.equal(chosen.reused, true);
   });
 
   it("stops when the branch moved between reading the pull request and checking it", () => {

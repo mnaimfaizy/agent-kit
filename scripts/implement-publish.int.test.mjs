@@ -670,13 +670,22 @@ describe("implement publish: one active branch and a stop before extra scope", (
       assert.equal(r.code, 1, r.text);
       assert.match(
         r.text,
-        /Nothing was pushed: the implementer asked for 1 path\(s\) outside the plan; the plan is revised/,
+        /Nothing was pushed: the implementer asked for 1 path\(s\) outside the plan; a person may re-run planning within its revision budget/,
       );
       assert.match(r.output, /^stopped=scope-request$/m);
       assert.match(r.output, /^replan=replan$/m);
       noBranch(f);
       assert.equal(checkpoint(f), git(f.agent, "rev-parse", "HEAD"));
       assert.match(r.output, new RegExp(`^checkpoint=${checkpoint(f)}$`, "m"));
+    });
+
+    it("keeps no checkpoint when the run reused the pull request's branch", () => {
+      const f = fixture(edit("src/app.js"));
+      git(f.agent, "push", "-q", f.origin, `HEAD:refs/heads/${BRANCH}`);
+      const r = stop(f, { result: request(["src/fourth.js"]) });
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, /no checkpoint was kept: the pull request's own branch is reused/);
+      assert.equal(checkpoint(f), null);
     });
 
     it("keeps the checkpoint on a branch of its own, never the run's branch", () => {
@@ -897,6 +906,12 @@ describe("implement publish: one active branch and a stop before extra scope", (
       assert.equal(git(f.origin, "rev-list", "--count", `main..${BRANCH}`), "2");
     });
 
+    it("removes the checkpoint once the branch is pushed, so closed work is never restored", () => {
+      const f = recovered();
+      assert.equal(resume(f).code, 0);
+      assert.equal(checkpoint(f), null);
+    });
+
     it("reads the saved work again against the revised plan, and refuses what it no longer allows", () => {
       const f = recovered();
       const r = resume(f, ["docs/**"]);
@@ -987,7 +1002,7 @@ describe("implement publish: one pull request per issue", () => {
     number: 5,
     html_url: `https://github.com/${REPO}/pull/5`,
     head: { ref: "claude/issue-7-earlier", sha: "e".repeat(40), repo: { full_name: REPO } },
-    user: { login: "agent-kit[bot]", type: "Bot" },
+    user: { login: "github-actions[bot]", type: "Bot" },
     body: "## Issues\n\nCloses #7\n",
     ...over,
   });
@@ -1026,6 +1041,13 @@ describe("implement publish: one pull request per issue", () => {
 
   it("opens none beside a person's pull request for the issue", () => {
     const r = open([other({ user: { login: "dana", type: "User" } })]);
+    assert.equal(r.code, 0, r.text);
+    assert.equal(created(r), false);
+    assert.equal(r.output.includes("number="), false);
+  });
+
+  it("opens none beside another bot's pull request for the issue either", () => {
+    const r = open([other({ user: { login: "dependabot[bot]", type: "Bot" } })]);
     assert.equal(r.code, 0, r.text);
     assert.equal(created(r), false);
     assert.equal(r.output.includes("number="), false);

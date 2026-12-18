@@ -135,6 +135,11 @@ on:
         required: false
         type: string
         default: ""
+      app_slug:
+        description: "Your GitHub App's slug (the name in its URL, without `[bot]`). With app_id, a retry builds on the open pull request the App opened; without it, the App's pull request counts as someone else's and the run stops rather than open a second one. Empty counts only the job token's pull requests."
+        required: false
+        type: string
+        default: ""
       factory:
         description: "The Factory's build Stage (spec #500). Off by default, and a non-factory run behaves exactly as before. On, the implementer needs app_id and no verify_commands (CI is the Factory's check), builds from the latest plan and its Allowed paths, and its diff is checked against them before the push; the publish job pushes and opens the pull request with the App's token, and the Dispatcher moves the task. Needs `.github/agent-factory/` from the same tag as the workflow pin."
         required: false
@@ -592,6 +597,7 @@ jobs:
           TRIGGER_LABEL: ${{ inputs.trigger_label }}
           # The Factory names each Attempt's branch itself and never reuses one.
           FACTORY: ${{ inputs.factory }}
+          KIT_BOTS: github-actions[bot],${{ inputs.app_slug && format('{0}[bot]', inputs.app_slug) || '' }}
         shell: bash
         run: node .github/agent-runtime/implement-branch.mjs
 
@@ -841,7 +847,7 @@ jobs:
             echo "- Do not commit the plan file."
             # shellcheck disable=SC2016
             # The backticks are the brief's own Markdown, not a substitution.
-            echo '- If the work needs a path the plan does not allow, do not edit it. Commit what is inside the plan (or one empty commit), and end with a result whose title starts `wider-paths:` and whose body is exactly one fenced `agent-kit-wider-paths` block of JSON with `paths` and `reason`. Nothing is pushed, your validated commits are kept, and the plan is revised.'
+            echo '- If the work needs a path the plan does not allow, do not edit it. Commit what is inside the plan (or one empty commit), and end with a result whose title starts `wider-paths:` and whose body is exactly one fenced `agent-kit-wider-paths` block of JSON with `paths` and `reason`. Nothing is pushed, your validated commits are kept when they pass the checks, and the run reports what happens next.'
             echo
             echo "## The caller's verify commands"
             echo
@@ -1368,7 +1374,8 @@ jobs:
   draft-pr:
     needs: [prepare, publish, verify]
     # One pull request per issue: simultaneous retries open theirs one at a time, and the
-    # later one finds the earlier one's. A run waits for its turn and is never cancelled.
+    # later one finds the earlier one's. GitHub holds one running and one pending job per
+    # group, so a third run's job cancels the pending one; the report says so.
     concurrency:
       group: agent-implement-pr-${{ github.repository }}-${{ inputs.issue_number }}
       cancel-in-progress: false
@@ -1410,6 +1417,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # The runner's token, which opens the pull request; empty without an App.
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          KIT_BOTS: github-actions[bot],${{ inputs.app_slug && format('{0}[bot]', inputs.app_slug) || '' }}
           ISSUE: ${{ inputs.issue_number }}
           BASE: ${{ inputs.base_branch }}
           BRANCH: ${{ needs.publish.outputs.branch }}
@@ -1470,6 +1478,7 @@ jobs:
           VERIFY: ${{ needs.verify.result }}
           PUBLISH_APP: ${{ needs.publish.outputs.app_token }}
           DRAFT_APP: ${{ needs.draft-pr.outputs.app_token }}
+          DRAFT: ${{ needs.draft-pr.result }}
           BRANCH: ${{ needs.publish.outputs.branch }}
           PR_URL: ${{ needs.draft-pr.outputs.url || needs.publish.outputs.pr_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1484,17 +1493,19 @@ jobs:
             else
               outcome="opened a draft pull request: $PR_URL"
             fi
+          elif [ "${DRAFT:-}" = cancelled ] && [ "$PUBLISH" = success ]; then
+            outcome="stopped: a newer run for the issue took over, so this one opened no pull request (one pull request per issue). The branch it pushed, $BRANCH, is for a person to delete."
           elif [ "$LAUNCH" != success ]; then
             outcome="failed: the implementer left no usable result. Nothing was pushed."
           elif [ "$PUBLISH_APP" = failure ]; then
             outcome="failed: no token could be minted for your GitHub App, so nothing was pushed (see the run log)."
           elif [ "$PUBLISH" != success ] && [ "${STOPPED:-}" = scope-request ]; then
             case "${REPLAN:-}" in
-              replan) next="The plan is revised." ;;
+              replan) next="A person may re-run planning: it is within the revision budget." ;;
               refuse) next="A path it asked for can never be allowed." ;;
               *) next="A person is asked." ;;
             esac
-            outcome="stopped before the edit: the implementer asked for paths outside the plan. Nothing was pushed, and any validated work is kept as a checkpoint. $next"
+            outcome="stopped before the edit: the implementer asked for paths outside the plan. Nothing was pushed, and validated work is kept as a checkpoint unless the pull request's own branch is reused. $next"
           elif [ "$PUBLISH" != success ]; then
             outcome="failed: the result or the bundle was refused, or the push failed."
           elif [ "$VERIFY" = failure ]; then

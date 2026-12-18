@@ -555,11 +555,12 @@ async function receive({ bundle, baseSha, allowedPaths }) {
 
 /**
  * An implementer that asked for more paths than the plan allows has stopped before the edit:
- * nothing goes to the branch. Work that already passed every check is kept under a private ref
- * (never a branch, and never work that failed one), and the run says whether the plan is revised
- * on its own or a person is asked. It always ends the job, so no later job runs.
+ * nothing goes to the branch. Work that already passed every check is kept on a checkpoint
+ * branch (never work that failed one, and none when the pull request's own branch is reused),
+ * and the run says whether a person may re-run planning within the budget or is asked. It
+ * always ends the job, so no later job runs.
  */
-async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit }) {
+async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit, branch }) {
   if (request.error) throw new Error(`the wider-paths request is not readable: ${request.error}`);
   if (allowedPaths === undefined) {
     throw new Error("the plan names no Allowed paths to compare the request with");
@@ -587,11 +588,15 @@ async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, lim
   if (!decision.stop) throw new Error("the request names only paths the plan already allows");
   let kept = "";
   let keptNote = "no checkpoint was kept";
-  if (existsSync(bundle)) {
+  // Every later run starts from the open pull request's head and never reads a checkpoint, so
+  // work kept beside it would only go stale.
+  if (remoteHead(`refs/heads/${branch}`) !== null) {
+    keptNote = "no checkpoint was kept: the pull request's own branch is reused";
+  } else if (existsSync(bundle)) {
     try {
       const round = await receive({ bundle, baseSha, allowedPaths });
       const ref = checkpointRef(issue);
-      // A private ref of the kit's: replaced only when it still holds what was read.
+      // A branch, so anyone who can read the repository sees it: replaced only when it still holds what was read.
       const held = remoteHead(ref);
       git(
         [
@@ -612,7 +617,7 @@ async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, lim
   output({ stopped: "scope-request", replan: decision.action, checkpoint: kept });
   const next =
     decision.action === "replan"
-      ? "the plan is revised"
+      ? "a person may re-run planning within its revision budget"
       : decision.action === "refuse"
         ? "a path it asked for can never be allowed"
         : `a person is asked (${decision.reasons.length} reason(s))`;
@@ -672,7 +677,7 @@ async function push({
   checkBranch(branch, baseBranch);
   const request = widerPathsRequest(parsed);
   if (request) {
-    await stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit });
+    await stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit, branch });
   }
   const round = await receive({ bundle, baseSha, allowedPaths });
   const ref = `refs/heads/${branch}`;
@@ -693,7 +698,21 @@ async function push({
     git(["push", "--quiet", "origin", `${round.tip}:${ref}`], tokenEnv());
   }
   console.log(`Pushed ${round.commits.length} commit(s), tip ${round.tip}.`);
+  dropCheckpoint(issue);
   output({ branch, sha: round.tip });
+}
+
+/** The work is on the branch now, so a checkpoint left behind would be built again after the pull request closes. */
+function dropCheckpoint(issue) {
+  if (!/^[1-9][0-9]*$/.test(issue ?? "")) return;
+  const ref = checkpointRef(issue);
+  const held = remoteHead(ref);
+  if (held === null || held === undefined) return;
+  try {
+    git(["push", "--quiet", `--force-with-lease=${ref}:${held}`, "origin", `:${ref}`], tokenEnv());
+  } catch {
+    console.warn(`The checkpoint ${ref} could not be removed: a person deletes it.`);
+  }
 }
 
 /** `gh api`, with a JSON request body on stdin, on the job token. */
@@ -773,7 +792,9 @@ function activePullRequest({ slug, issue }) {
     author: p.user?.login ?? "",
     body: p.body ?? "",
   }));
-  const owners = open.filter((p) => p.user?.type === "Bot").map((p) => p.user.login);
+  // Only the logins the kit publishes as: another bot's pull request is never the kit's.
+  const kit = (process.env.KIT_BOTS ?? "github-actions[bot]").split(",").filter(Boolean);
+  const owners = open.filter((p) => kit.includes(p.user?.login)).map((p) => p.user.login);
   const found = findActiveBranch({ repo: slug, issue, owners, pulls });
   const url = open.find((p) => p.number === found.number)?.html_url;
   return { status: found.status, number: found.number, url };
