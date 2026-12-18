@@ -62,6 +62,7 @@ import {
   nameAnswers,
   parseAnswers,
   readAnswers,
+  readStop,
 } from "../decision/answers.mjs";
 import {
   budgetFits,
@@ -79,6 +80,7 @@ import { decisionForPlan } from "../decision/plan.mjs";
 import { renderResolutionsRequest } from "../decision/resolutions.mjs";
 import { renderReviewRespondRequest, reviewRespondChoice } from "../decision/review-respond.mjs";
 import { parseDecisionRequest, renderDecisionRequest } from "../decision/request.mjs";
+import { stoppedRequest } from "../decision/stopped.mjs";
 import { gateActions } from "../gate/task.mjs";
 import { evidenceOf } from "../labels/evidence.mjs";
 import { reconcileIssue } from "../labels/reconcile.mjs";
@@ -1066,6 +1068,79 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     });
     return out;
   };
+  /** Whether `answered` approves the plan still on the issue, so that plan stands and is not planned again. */
+  const planApproved = (issue, answered, onSpecPlan) => {
+    const plan = latestPlan(issue.comments, isEngine);
+    const kinds = answered.request.kinds;
+    return (
+      answered.affirmative &&
+      kinds.length > 0 &&
+      !kinds.includes("questions") &&
+      // A "try again" after failed Attempts, or after a security suggestion, approves no
+      // plan: the plan Stage runs again.
+      !kinds.includes("attempts") &&
+      !kinds.includes("security") &&
+      !kinds.includes("conflict") &&
+      !kinds.includes("resolutions") &&
+      !kinds.includes("review-respond") &&
+      plan !== null &&
+      plan.n === answered.request.plan &&
+      checkPlanHeader(plan.data, { trusted: true, specPlan: onSpecPlan }).ok
+    );
+  };
+  /**
+   * The actions of an approved plan, from the task's state `from`: its live Claims released, then
+   * a split made once (or held when a sub-issue's plan splits again), else the move to `planned`.
+   */
+  const approvedActions = (issue, from, live, lastRequest) => {
+    const out = [];
+    for (const claim of live) {
+      out.push({
+        type: "release",
+        issue: issue.number,
+        commentId: claim.commentId,
+        reason: "stopped",
+      });
+    }
+    // An approved plan that splits is not built: it is split (a sub-issue's, stopped).
+    const approvedPlan = latestPlan(issue.comments, isEngine);
+    const split = checkPlanHeader(approvedPlan.data, { trusted: true }).header.split;
+    if (split?.length) {
+      const child = subIssueOf(issue);
+      if (child?.error) {
+        out.push(parentUnreadable(issue, child));
+        return out;
+      }
+      if (child) {
+        out.push(
+          ...splitTooDeepActions(
+            issue,
+            { n: approvedPlan.n, split },
+            child,
+            lastRequest?.attempt ?? 1,
+          ),
+        );
+        out.push({
+          type: "set-state",
+          issue: issue.number,
+          from,
+          to: "needs-decision",
+          reason: "split-too-deep",
+        });
+      } else {
+        out.push(...splitActions(issue, approvedPlan, split, { from }));
+      }
+      return out;
+    }
+    out.push({
+      type: "set-state",
+      issue: issue.number,
+      from,
+      to: "planned",
+      reason: "plan-approved",
+    });
+    return out;
+  };
   /** The Decision Request that stops a sub-issue whose plan splits, posted once per plan. */
   const splitTooDeepActions = (issue, plan, child, attempt) => {
     const asked = (issue.comments ?? []).some(
@@ -1347,6 +1422,30 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // are), whatever the Claim's expiry says. Nothing else starts or moves.
     if (labels.includes(PAUSED_LABEL)) {
       for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
+      continue;
+    }
+    // A write user's `/agent stop` after the latest request ends automated progression: a running
+    // Stage is cancelled, its Claim released `stopped` (no Attempt), and the task asks once, which
+    // moves it to `needs-decision`. The request is newer than the stop, so it is judged once.
+    if (
+      !["needs-decision", "merged"].includes(state) &&
+      readStop(issue.comments, { isEngine, writers: issue.writers }) !== null
+    ) {
+      for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "stopped"));
+      actions.push(
+        {
+          type: "post-decision-request",
+          issue: issue.number,
+          body: stoppedRequest({ plan: latestPlan(issue.comments, isEngine)?.n ?? 1 }),
+        },
+        {
+          type: "set-state",
+          issue: issue.number,
+          from: state,
+          to: "needs-decision",
+          reason: "stopped",
+        },
+      );
       continue;
     }
     const expiredNow = live.filter((c) => Date.parse(c.expires) <= nowMs);
@@ -3041,6 +3140,35 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       continue;
     }
 
+    // A write user's `/agent approve` on a task that waits for a decision resumes it, as the
+    // swap to `queued` does for an `A<n>:` answer: the plan stands and goes on to `planned`.
+    // A stop newer than the approval, a missing triage label, an unreadable write list and a
+    // sub-issue whose plan splits again leave it waiting. Pauses were judged above; the move to
+    // `planned` takes no slot, and the build that follows is admitted by the same limits as any.
+    if (state === "needs-decision") {
+      if (!lastRequest || !Array.isArray(issue.writers)) continue;
+      const answered = readAnswers(issue.comments, {
+        isEngine,
+        writers: issue.writers,
+        now: nowMs,
+      });
+      const stop = readStop(issue.comments, { isEngine, writers: issue.writers });
+      if (
+        answered.status !== "answered" ||
+        answered.commandId === null ||
+        (stop !== null && Number(stop) > Number(answered.commandId)) ||
+        (!labels.includes(READY_LABEL) && !onSpecPlan) ||
+        !planApproved(issue, answered, onSpecPlan)
+      ) {
+        continue;
+      }
+      const plan = latestPlan(issue.comments, isEngine);
+      const splits = checkPlanHeader(plan.data, { trusted: true }).header.split?.length > 0;
+      if (splits && subIssueOf(issue)) continue;
+      actions.push(...approvedActions(issue, "needs-decision", live, lastRequest));
+      continue;
+    }
+
     if (state !== "queued") continue;
 
     if (nested?.error) {
@@ -3230,68 +3358,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       // Approval or drafted criteria, answered yes for the plan still on the issue:
       // that plan stands, so the task goes on to build without planning again.
-      const plan = latestPlan(issue.comments, isEngine);
-      approved =
-        answered.affirmative &&
-        answered.request.kinds.length > 0 &&
-        !answered.request.kinds.includes("questions") &&
-        // A "try again" after failed Attempts, or after a security suggestion, approves no
-        // plan: the plan Stage runs again.
-        !answered.request.kinds.includes("attempts") &&
-        !answered.request.kinds.includes("security") &&
-        !answered.request.kinds.includes("conflict") &&
-        !answered.request.kinds.includes("resolutions") &&
-        !answered.request.kinds.includes("review-respond") &&
-        plan !== null &&
-        plan.n === answered.request.plan &&
-        checkPlanHeader(plan.data, { trusted: true, specPlan: onSpecPlan }).ok;
+      approved = planApproved(issue, answered, onSpecPlan);
     }
     if (approved) {
-      for (const claim of live) {
-        actions.push({
-          type: "release",
-          issue: issue.number,
-          commentId: claim.commentId,
-          reason: "stopped",
-        });
-      }
-      // An approved plan that splits is not built: it is split (a sub-issue's, stopped).
-      const approvedPlan = latestPlan(issue.comments, isEngine);
-      const split = checkPlanHeader(approvedPlan.data, { trusted: true }).header.split;
-      if (split?.length) {
-        const child = subIssueOf(issue);
-        if (child?.error) {
-          actions.push(parentUnreadable(issue, child));
-          continue;
-        }
-        if (child) {
-          actions.push(
-            ...splitTooDeepActions(
-              issue,
-              { n: approvedPlan.n, split },
-              child,
-              lastRequest?.attempt ?? 1,
-            ),
-          );
-          actions.push({
-            type: "set-state",
-            issue: issue.number,
-            from: "queued",
-            to: "needs-decision",
-            reason: "split-too-deep",
-          });
-        } else {
-          actions.push(...splitActions(issue, approvedPlan, split, { from: "queued" }));
-        }
-        continue;
-      }
-      actions.push({
-        type: "set-state",
-        issue: issue.number,
-        from: "queued",
-        to: "planned",
-        reason: "plan-approved",
-      });
+      actions.push(...approvedActions(issue, "queued", live, lastRequest));
       continue;
     }
 

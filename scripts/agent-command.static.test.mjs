@@ -246,10 +246,7 @@ test("a Factory task records the grant and leaves the resume to the Dispatcher",
   assert.equal(out.resume, false);
   assert.equal(out.decision, "grant");
   assert.match(w.posted().at(-1).body.body, /kind=grant plan=2/);
-  assert.match(
-    w.posted().at(-1).body.body,
-    /the Dispatcher reads this approval when the task is re-queued/,
-  );
+  assert.match(w.posted().at(-1).body.body, /the Dispatcher resumes it on its next sweep/);
 });
 
 test("comments that are not commands cost no API call", () => {

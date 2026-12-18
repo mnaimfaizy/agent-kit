@@ -117,11 +117,19 @@ export function readAnswers(comments, { isEngine, writers, now = Date.now(), lif
   if (!Array.isArray(writers)) return { status: "unknown", request };
   const write = new Set(writers.map((w) => String(w).toLowerCase()));
   const given = new Map();
+  const byCommand = new Map();
   for (const comment of (comments ?? []).slice(request.index + 1)) {
     if (isEngine(comment.author) || !write.has(String(comment.author).toLowerCase())) continue;
     const decided = commandAnswer(comment, request, { now, lifetime });
-    if (decided !== null) given.set(1, decided);
-    for (const [n, text] of parseAnswers(comment.body)) if (text !== "") given.set(n, text);
+    if (decided !== null) {
+      given.set(1, decided);
+      byCommand.set(1, comment.id);
+    }
+    for (const [n, text] of parseAnswers(comment.body)) {
+      if (text === "") continue;
+      given.set(n, text);
+      byCommand.delete(n);
+    }
   }
   const numbers = request.questions.length
     ? request.questions.map((q) => q.n)
@@ -139,6 +147,7 @@ export function readAnswers(comments, { isEngine, writers, now = Date.now(), lif
     status: "answered",
     request,
     answers,
+    commandId: byCommand.has(1) ? byCommand.get(1) : null,
     affirmative: request.questions.every((q) =>
       isAffirmative(pickedOption(given.get(q.n), q.options)),
     ),

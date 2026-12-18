@@ -626,7 +626,7 @@ export function run({ env, event, gh = defaultGh, now = Date.now() }) {
       result.record,
       result.split
         ? `Plan ${plan.revision} is approved as a split by @\u200b${login}, until ${when(result.record.expires)}. It authorises the displayed sub-issues and nothing else.`
-        : `Plan ${plan.revision} is approved by @\u200b${login} until ${when(result.record.expires)}, for the scope it shows and no other.${factory ? " It is a Factory task: the Dispatcher reads this approval when the task is re-queued." : " Implementation starts from this approval."}`,
+        : `Plan ${plan.revision} is approved by @\u200b${login} until ${when(result.record.expires)}, for the scope it shows and no other.${factory ? " It is a Factory task: the Dispatcher resumes it on its next sweep, under its pauses, budget and slots." : " Implementation starts from this approval."}`,
     ),
   );
   if (result.split) return done();
