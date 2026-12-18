@@ -72,10 +72,10 @@ export function makeWorld(
     dir,
     answer: (path, body) => writeFileSync(join(answers, answerFile(path)), JSON.stringify(body)),
     calls: () => readFileSync(calls, "utf8").split("\n").filter(Boolean),
-    run(args, script = "diagnose.mjs") {
+    run(args, script = "diagnose.mjs", extraEnv = {}) {
       const run = spawnSync(process.execPath, [join(SKILL, script), ...args], {
         cwd: repo,
-        env,
+        env: { ...env, ...extraEnv },
         encoding: "utf8",
       });
       return {
