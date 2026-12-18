@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -897,10 +897,10 @@ describe("Review responder round intake", () => {
       run(agent, "commit", "-q", "-m", message);
       return run(agent, "rev-parse", "HEAD");
     };
-    const receive = (range = `${start}..HEAD`, extraProtected = []) => {
+    const receive = (range = `${start}..HEAD`, extraProtected = [], permit) => {
       const bundle = join(dir, "round.bundle");
       run(agent, "bundle", "create", "-q", bundle, range);
-      return receiveRound({ cwd: trusted, bundle, start, extraProtected });
+      return receiveRound({ cwd: trusted, bundle, start, extraProtected, permit });
     };
     return { dir, start, trusted, agent, commit, receive, run };
   }
@@ -947,6 +947,35 @@ describe("Review responder round intake", () => {
     s.commit("docs/private/a.md", "x\n");
     assert.doesNotThrow(() => s.receive());
     assert.throws(() => s.receive(undefined, ["docs/private"]), /protected path/);
+  });
+
+  it("lifts the protected-path refusal for the paths a permit names, and for no others", (t) => {
+    const s = scratch();
+    t.after(() => rmSync(s.dir, { recursive: true, force: true }));
+    s.commit("CLAUDE.md", "x\n");
+    s.commit(".github/workflows/ci.yml", "x\n");
+    const only = (allowed) => (path) => path === allowed;
+    assert.throws(() => s.receive(undefined, [], only("CLAUDE.md")), /protected path/);
+    assert.throws(() => s.receive(undefined, [], () => false), /protected path/);
+    assert.throws(() => s.receive(undefined, [], () => "yes"), /protected path/);
+    const round = s.receive(undefined, [], () => true);
+    assert.deepEqual(
+      round.commits.flatMap((c) => c.paths),
+      ["CLAUDE.md", ".github/workflows/ci.yml"],
+    );
+  });
+
+  it("never lets a permit lift the symlink, submodule, closing-keyword or straight-line checks", (t) => {
+    const link = scratch();
+    t.after(() => rmSync(link.dir, { recursive: true, force: true }));
+    symlinkSync("a.txt", join(link.agent, "CLAUDE.md"));
+    link.run(link.agent, "add", "CLAUDE.md");
+    link.run(link.agent, "commit", "-q", "-m", "link");
+    assert.throws(() => link.receive(undefined, [], () => true), /symlink or a submodule/);
+    const closing = scratch();
+    t.after(() => rmSync(closing.dir, { recursive: true, force: true }));
+    closing.commit("CLAUDE.md", "x\n", "fix #7");
+    assert.throws(() => closing.receive(undefined, [], () => true), /closes an issue/);
   });
 
   it("refuses a protected path even when a later commit removes it again", (t) => {

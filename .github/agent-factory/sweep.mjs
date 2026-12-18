@@ -5635,8 +5635,8 @@ function changesSection(source, result) {
   if (source === "normal" || source === "factory") {
     lines.push(
       source === "factory"
-        ? "- Its commits were validated before the push: no workflow file, local action or protected path, no merge, symbolic link or submodule, and every path inside the plan's Allowed paths."
-        : "- Its commits were validated before the push: no workflow file, local action or protected path, no merge, symbolic link or submodule.",
+        ? "- Its commits were validated before the push against the repository's implementation scope mode: no secrets, `.git` or path that runs on checkout, no merge, symbolic link or submodule, and every path inside the plan's Allowed paths."
+        : "- Its commits were validated before the push against the repository's implementation scope mode: no secrets, `.git` or path that runs on checkout, no merge, symbolic link or submodule.",
     );
   }
   lines.push("", `### The ${role}'s description`, "");

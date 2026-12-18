@@ -1472,7 +1472,7 @@ publish job (needs: launch) downloads them</pre>
   • no commit message with a closing keyword before an issue reference</pre>
 <p>The bundle is at most 100 MiB.</p>
 <p class="note">State: <code>Trusted publish job bundle: checked</code></p>
-<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:1050-1089</code>, <code>.github/agent-review-response/review-response.mjs:818-917</code></p></div>
+<p class="refs">Refs: <code>.github/agent-runtime/implement-publish.mjs:1050-1089</code>, <code>.github/agent-review-response/review-response.mjs:818-918</code></p></div>
 </li>
 <li class="log-beat" data-beat="publish-3">
 <a class="log-go" href="#story" data-go-beat="publish-3"><span class="n">7.3</span> <span class="route">in Trusted publish job</span> <span class="cap">Push only if every check passes; else nothing is pushed.</span></a>
@@ -2025,7 +2025,7 @@ no symlink or submodule; no path the scope mode does not permit
 (restricted by default: no workflow, local action, instruction file,
 skill or runtime path; never secrets, .git or what runs on checkout);
 no path unsafe to check out; no commit message that closes an issue;
-at most 100 MiB</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:1050-1089</code>, <code>.github/agent-runtime/implement-publish.mjs:17</code>, <code>.github/agent-runtime/implement-publish.mjs:20-28</code>, <code>.github/agent-review-response/review-response.mjs:818-917</code></dd>
+at most 100 MiB</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:1050-1089</code>, <code>.github/agent-runtime/implement-publish.mjs:17</code>, <code>.github/agent-runtime/implement-publish.mjs:20-28</code>, <code>.github/agent-review-response/review-response.mjs:818-918</code></dd>
 <dd><strong>Push</strong> <span class="muted">(push)</span><pre>only when every check passes, from the trusted commit's script,
 in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.github/agent-runtime/implement-publish.mjs:1050-1089</code>, <code>.github/workflows/agent-implement-reusable.yml:1259-1307</code></dd>
 </dl>
@@ -3207,7 +3207,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
      ],
      "refs": [
       ".github/agent-runtime/implement-publish.mjs:1050-1089",
-      ".github/agent-review-response/review-response.mjs:818-917"
+      ".github/agent-review-response/review-response.mjs:818-918"
      ],
      "detail": {
       "shape": "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no protected or workflow path: the implementer's publish job lifts this\n    only in a granted supervised or custom scope mode, never for secrets, .git\n    or what runs on checkout\n  • no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference",
@@ -3469,7 +3469,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
     ".github/agent-runtime/implement-publish.mjs:1050-1089",
     ".github/agent-runtime/implement-publish.mjs:17",
     ".github/agent-runtime/implement-publish.mjs:20-28",
-    ".github/agent-review-response/review-response.mjs:818-917"
+    ".github/agent-review-response/review-response.mjs:818-918"
    ]
   },
   "publish:push": {
@@ -3580,7 +3580,7 @@ in a job where no agent ran; anything else pushes nothing</pre>Refs: <code>.gith
    "file": ".github/agent-review-response/review-response.mjs",
    "start": "export const MAX_ROUND_COMMITS = MAX_FINDINGS;"
   },
-  ".github/agent-review-response/review-response.mjs:818-917": {
+  ".github/agent-review-response/review-response.mjs:818-918": {
    "file": ".github/agent-review-response/review-response.mjs",
    "start": "* Take in the commits a round hands over as a git bundle, and return the tip",
    "end": "return { tip, commits };"

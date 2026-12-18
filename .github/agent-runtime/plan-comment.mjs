@@ -96,6 +96,21 @@ export function planComment(plan, marker) {
 const HEADER_BLOCK = /^```agent-kit-plan[ \t]*\n[\s\S]*?\n```[ \t]*$/m;
 
 /** Every comment on the issue, oldest first. */
+/**
+ * The default branch's implementation policy, from the file the workflow's trusted checkout holds.
+ * No file, or none named, is restricted mode: a workflow that forgets it gets the safe default.
+ */
+function readPolicyText() {
+  const file = process.env.IMPLEMENTATION_POLICY_FILE;
+  if (!file) return null;
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw new Error("the implementation policy file could not be read");
+  }
+}
+
 function listComments(path) {
   const all = [];
   for (let page = 1; ; page++) {
@@ -184,7 +199,9 @@ function publish(args) {
   const criteria = asksQuestions
     ? []
     : planRuntime.acceptanceCriteria(String(api(path)?.body ?? ""));
-  const evaluation = asksQuestions ? null : planRuntime.evaluatePlanResult(bytes, { criteria });
+  const evaluation = asksQuestions
+    ? null
+    : planRuntime.evaluatePlanResult(bytes, { criteria, policyText: readPolicyText() });
   let body;
   let change;
   let built;

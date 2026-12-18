@@ -893,10 +893,10 @@ async function receive({ bundle, baseSha, allowedPaths, scope }) {
       bundle,
       start: baseSha,
       extraProtected: [LOCAL_ACTIONS],
-      // Only a path the policy, the grant and the token let through skips the protected-path refusal.
+      // Each path the classifier names is judged by `scopeRefusal` just below, with a reason a person can
+      // act on; a path it calls ordinary stays under the protected-path refusal of the round's intake.
       permit: (path) =>
-        classifyPath(path, scope.policy, scope.match) === "sensitive" &&
-        scopeRefusal({ paths: [path], ...scope }) === null,
+        ["sensitive", "refused"].includes(classifyPath(path, scope.policy, scope.match)),
     });
     const refusal = scopeRefusal({ paths: round.commits.flatMap((c) => c.paths), ...scope });
     if (refusal) throw new Error(refusal);

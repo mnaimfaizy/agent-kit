@@ -824,9 +824,10 @@ function git(cwd, args) {
  * `start` that add no symlink or submodule, touch no protected or workflow
  * path, and no path unsafe to check out elsewhere, and whose messages close no
  * issue. Returns each accepted
- * commit with the paths it touched, oldest first.
+ * commit with the paths it touched, oldest first. `permit(path)` may lift the protected-path
+ * refusal for one path and nothing else: no other check is skippable.
  */
-export function receiveRound({ cwd, bundle, start, extraProtected = [] }) {
+export function receiveRound({ cwd, bundle, start, extraProtected = [], permit }) {
   if (!/^[0-9a-f]{40}$/.test(start)) throw new Error("start is not a sha");
   git(cwd, ["cat-file", "-e", `${start}^{commit}`]);
   if (!readFileSync(bundle).subarray(0, 16).toString().startsWith("# v2 git bundle\n")) {
@@ -898,7 +899,7 @@ export function receiveRound({ cwd, bundle, start, extraProtected = [] }) {
       if (mode === "120000" || mode === "160000") {
         throw new Error("the round adds a symlink or a submodule");
       }
-      if (isRefusedInRound(path, extraProtected)) {
+      if (isRefusedInRound(path, extraProtected) && !(permit && permit(path) === true)) {
         throw new Error("the round touches a protected path");
       }
       if (isUnportablePath(path)) {
