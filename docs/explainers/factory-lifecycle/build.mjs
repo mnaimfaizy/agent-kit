@@ -386,37 +386,37 @@ const back = table(
     [
       `↩ ${c("planning")} → ${c("queued")}`,
       "The plan failed, was malformed, or its Claim expired: one failed Attempt.",
-      `${c(SC + ":1843-1858")}, ${c(SC + ":768")}`,
+      `${c(SC + ":1942-1957")}, ${c(SC + ":770")}`,
     ],
     [
       `↩ ${c("building")} → ${c("planned")}`,
       "Red CI, a failure note, or an expired Claim: one failed Attempt.",
-      `${c(SC + ":2033-2034")}, ${c(SC + ":2050-2064")}, ${c(SC + ":780")}`,
+      `${c(SC + ":2132-2133")}, ${c(SC + ":2149-2163")}, ${c(SC + ":782")}`,
     ],
     [
       `→ ${c("reviewing")} → ${c("review-responding")}`,
       `${c("factory/review")} failed: a Response round starts on the pull request, with no new build Attempt.`,
-      `${c(SC + ":2199")}, ${c(SC + ":1643-1670")}`,
+      `${c(SC + ":2298")}, ${c(SC + ":1742-1769")}`,
     ],
     [
       `↩ ${c("reviewing")} → ${c("building")}`,
       `${c("factory/review")} failed on an engine that does not run the review-respond Stage: the findings are commented and a new build Attempt starts.`,
-      c(SC + ":2217-2223"),
+      c(SC + ":2188-2194"),
     ],
     [
       `↩ ${c("review-responding")} → ${c("building")}`,
       "The round cannot run (the gate refused it, no open pull request, or its Caller is missing): a build Attempt starts from main instead.",
-      `${c(SC + ":2323-2335")}, ${c(SC + ":2437")}`,
+      `${c(SC + ":2422-2434")}, ${c(SC + ":2536")}`,
     ],
     [
       `✋ ${c("reviewing")} / ${c("review-responding")} → ${c("needs-decision")}`,
       `Only declined Blocking threads fail the review, or a round pushed nothing: one Decision Request of kind ${c("review-respond")}.`,
-      `${c(SC + ":2144")}, ${c(SC + ":2482")}`,
+      `${c(SC + ":2243")}, ${c(SC + ":2581")}`,
     ],
     [
       `↩ ${c("checking")} → ${c("building")}`,
       `${c("factory/qa")} or ${c("factory/security")} failed: a new build Attempt starts.`,
-      c(SC + ":2865-2889"),
+      c(SC + ":2964-2988"),
     ],
     [
       `↩ ${c("ready-to-merge")} → ${c("checking")}`,
@@ -426,32 +426,32 @@ const back = table(
     [
       `↩ ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")}`,
       `${c("factory:paused")} was removed after a pause (resumed). No Attempt was spent.`,
-      `${c(SC + ":1697-1706")}, ${c(SC + ":1984-1992")}`,
+      `${c(SC + ":1796-1805")}, ${c(SC + ":2083-2091")}`,
     ],
     [
       `✋ ${c("planning")} → ${c("needs-decision")}`,
       `The planner asked questions, or the plan is held by ${c("plan_approval")}.`,
-      `${c(SC + ":1774-1786")}, ${c(DP + ":47-52")}, ${c(DP + ":98-128")}`,
+      `${c(SC + ":1873-1885")}, ${c(DP + ":47-52")}, ${c(DP + ":98-128")}`,
     ],
     [
       `✋ ${c("building")} → ${c("needs-decision")}`,
       "The builder asked for wider Allowed paths, or ended on build questions. Not an Attempt.",
-      c(SC + ":2019-2031"),
+      c(SC + ":2118-2130"),
     ],
     [
       `✋ ${c("resolving")} → ${c("needs-decision")}`,
       "The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.",
-      c(SC + ":2926-2937"),
+      c(SC + ":3025-3036"),
     ],
     [
       `✋ ${c("queued")} / ${c("reviewing")} / ${c("checking")} → ${c("needs-decision")}`,
       `${c("max_attempts")} failed Attempts.`,
-      `${c(SC + ":3325-3335")}, ${c(SC + ":2180-2194")}, ${c(SC + ":2835-2850")}`,
+      `${c(SC + ":3395-3405")}, ${c(SC + ":2279-2293")}, ${c(SC + ":2934-2949")}`,
     ],
     [
       `✋ ${c("queued")} → ${c("needs-decision")}`,
       `No ${c("ready-for-agent")}, or an empty answer to a Decision Request.`,
-      `${c(SC + ":3076-3092")}, ${c(SC + ":3111-3131")}`,
+      `${c(SC + ":3204-3220")}, ${c(SC + ":3239-3259")}`,
     ],
   ],
 );
@@ -625,7 +625,7 @@ const reference = [
             <li>The eleven states, in lifecycle order, are the only Factory states; ${c("factory:paused")} and ${c("factory:spec")} are markers, not states. ${refs([ST + ":8-20", ST + ":45"])}</li>
             <li>The Stage for each running state comes from one table. ${refs([ST + ":64-72"])}</li>
             <li>The slot and path columns come from two constant lists. ${refs([ST + ":23-30", ST + ":36-43"])}</li>
-            <li>The "How it leaves" column follows the sweep core's header. ${refs([SC + ":764-818"])}</li>
+            <li>The "How it leaves" column follows the sweep core's header. ${refs([SC + ":766-820"])}</li>
           </ul>`,
   ),
   panel(
@@ -641,11 +641,11 @@ ${back}`,
     "why won't it retry forever?",
     `          <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. ${refs(["GLOSSARY.md (Attempt)"])}</li>
-            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3325-3335", SC + ":2180-2194", SC + ":2835-2850"])}</li>
-            <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1610-1626"])}</li>
-            <li>A person's answer starts the Attempt count again. ${refs([SC + ":813-815"])}</li>
-            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":2019-2031"])}</li>
-            <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). ${refs([SC + ":1678-1695"])}</li>
+            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3395-3405", SC + ":2279-2293", SC + ":2934-2949"])}</li>
+            <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1709-1725"])}</li>
+            <li>A person's answer starts the Attempt count again. ${refs([SC + ":815-817"])}</li>
+            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":2118-2130"])}</li>
+            <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). ${refs([SC + ":1777-1794"])}</li>
             <li>More: <a href="../factory/attempts.md">docs/factory/attempts.md</a>.</li>
           </ul>`,
   ),
@@ -699,12 +699,12 @@ ${holdList}
     "Pause and the Kill switch",
     "how do I stop it?",
     `          <ul>
-            <li>${c("factory:paused")} cancels each live Stage by its nonce and releases its Claim as ${c("paused")}; that is never an Attempt, and nothing else starts or moves. ${refs([SC + ":1343-1351"])}</li>
+            <li>${c("factory:paused")} cancels each live Stage by its nonce and releases its Claim as ${c("paused")}; that is never an Attempt, and nothing else starts or moves. ${refs([SC + ":1418-1426"])}</li>
             <li>A person with write access sets it; the engine may also add it on a refusal, and that add stands. Only a person removes it. ${refs(["cli/src/factory/labels/reconcile.mjs:133-137"])}</li>
-            <li>Removing the label resumes the task: ${c("planning")} goes back to ${c("queued")}, ${c("building")} to ${c("planned")}, and the other states pick up from their own evidence. ${refs([SC + ":1673-1676", SC + ":1697-1706", SC + ":1984-1992"])}</li>
-            <li>A Kill switch that is not exactly ${c("true")} makes the sweep post one notice and do nothing else: no Claim, move, comment or merge. A running Stage finishes. ${refs([SC + ":860-862"])}</li>
-            <li>The pause and Kill switch lines restate the sweep core's header comment, the documented contract. ${refs([SC + ":845-863"])}</li>
-            <li>A paused task holds no slot. ${refs([SC + ":977-980"])}</li>
+            <li>Removing the label resumes the task: ${c("planning")} goes back to ${c("queued")}, ${c("building")} to ${c("planned")}, and the other states pick up from their own evidence. ${refs([SC + ":1772-1775", SC + ":1796-1805", SC + ":2083-2091"])}</li>
+            <li>A Kill switch that is not exactly ${c("true")} makes the sweep post one notice and do nothing else: no Claim, move, comment or merge. A running Stage finishes. ${refs([SC + ":862-864"])}</li>
+            <li>The pause and Kill switch lines restate the sweep core's header comment, the documented contract. ${refs([SC + ":847-865"])}</li>
+            <li>A paused task holds no slot. ${refs([SC + ":979-982"])}</li>
             <li>More: <a href="../factory/pause.md">docs/factory/pause.md</a>.</li>
           </ul>`,
   ),
@@ -713,17 +713,17 @@ ${holdList}
     "When a Stage is refused",
     "why is my task paused when nobody paused it?",
     `          <ul>
-            <li>A plan, build, review, review-respond, security or resolve Stage refused before its Launcher started, for a reason only a maintainer can fix, is paused, not retried, and is not an Attempt. QA is never refused. ${refs([RP + ":21-22", SC + ":845-863"])}</li>
+            <li>A plan, build, review, review-respond, security or resolve Stage refused before its Launcher started, for a reason only a maintainer can fix, is paused, not retried, and is not an Attempt. QA is never refused. ${refs([RP + ":21-22", SC + ":847-865"])}</li>
             <li>The refusal is one value of a closed list; anything else is no refusal and keeps the retry rules. ${refs([RF + ":1-19", RF + ":52-65", RF + ":68-75"])}</li>
           </ul>
 ${refusalTable}
           <ul>
-            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1678-1695", RP + ":50-59", REL + ":251"])}</li>
-            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2246-2257", SC + ":2708-2717", SC + ":2763-2766"])}</li>
+            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1777-1794", RP + ":50-59", REL + ":251"])}</li>
+            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2345-2356", SC + ":2807-2816", SC + ":2862-2865"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":65-66", RP + ":69-83", RP + ":104-131"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":81"])}</li>
             <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:181-194", REL + ":244-251"])}</li>
-            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1697-1706", SC + ":1984-1992", SC + ":1968", SC + ":2296-2306"])}</li>
+            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1796-1805", SC + ":2083-2091", SC + ":2067", SC + ":2395-2405"])}</li>
           </ul>`,
   ),
   panel(
@@ -766,7 +766,7 @@ ${refusalTable}
             <li>The trip marker: ${c("<!-- factory:trip v=1 at=… state=(tripped|cleared) -->")}. ${refs([TR + ":6", TR + ":20-22"])}</li>
             <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, ${c("on")} acts as ${c("shadow")}. ${refs([TR + ":1-3", GC + ":47-59"])}</li>
             <li>A person with write access clears it by editing the marker to ${c("state=cleared")}; ${c("on")} returns only once the shadow bar is met again, counted from the trip. ${refs([TR + ":8-11", TR + ":76-86"])}</li>
-            <li>The trip is read only when ${c("merge.mode")} is ${c("on")}. ${refs([SH + ":144-145"])}</li>
+            <li>The trip is read only when ${c("merge.mode")} is ${c("on")}. ${refs([SH + ":145-146"])}</li>
             <li>Daily cap notices are posted at 80% and 100% of the cap, once per threshold per UTC day, marked ${c("factory:budget-notice")}. ${refs([BU + ":22", BU + ":212-214"])}</li>
             <li>agent-kit's cap is ${c("budget.daily_tokens")} ${c("8000000")}. ${refs([CFG + ":48"])}</li>
             <li>The Engine lease, a comment on the same issue, belongs to the Orchestrate engine only. ${refs(["cli/src/factory/engine/lease.mjs:1-10"])}</li>
