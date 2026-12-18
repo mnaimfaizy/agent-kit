@@ -137,7 +137,13 @@ export function evaluateRequirements({ policy, changeType, records, head }) {
     }
     if (ofKind.some((r) => r.status === "verified" && r.head.revision === head)) continue;
     const best = ofKind.find((r) => r.status === "verified");
-    unmet.push({ kind, why: best ? "outdated: taken on another head" : `${ofKind[0].status}` });
+    const stale = ofKind.every((r) => r.head.revision !== head);
+    unmet.push({
+      kind,
+      why: best
+        ? "outdated: taken on another head"
+        : `${ofKind[0].status}${stale ? " and outdated" : ""}`,
+    });
   }
   return { required: [...required], unmet, satisfied: unmet.length === 0 };
 }

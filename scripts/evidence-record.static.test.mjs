@@ -254,3 +254,61 @@ describe("collecting", () => {
     assert.deepEqual(unpaired, [f("s2-b.png"), f("s3.png"), f("s4-before.png")]);
   });
 });
+
+describe("what a record refuses beyond its shape", () => {
+  const mutate = (f) => {
+    const c = structuredClone(records.verified);
+    f(c);
+    return evidenceRecordProblem(c);
+  };
+  const remote = (ref) => ({
+    type: "github",
+    ref,
+    access: "public",
+    retention: { policy: "until-deleted" },
+  });
+
+  it("refuses a value that only looks right once turned into text", () => {
+    assert.ok(mutate((c) => (c.id = 123)));
+    assert.ok(mutate((c) => (c.head.revision = [c.head.revision])));
+    assert.ok(mutate((c) => (c.missingTools = [5])));
+  });
+
+  it("refuses a storage location that carries markup, quotes or spaces", () => {
+    for (const ref of [
+      "https://x/<!--",
+      "https://x/`a`",
+      "https://x/a b",
+      'https://x/"a"',
+      "https://x/a|b",
+    ])
+      assert.ok(
+        mutate((c) => (c.storage = remote(ref))),
+        ref,
+      );
+    assert.equal(
+      mutate((c) => (c.storage = remote("https://github.com/o/r/releases/tag/t?x=1"))),
+      null,
+    );
+  });
+
+  it("refuses a command that is not one short line", () => {
+    assert.ok(mutate((c) => (c.base.observation.command = "a\nb")));
+    assert.ok(mutate((c) => (c.base.observation.command = "x".repeat(501))));
+  });
+
+  it("refuses a retention that does not fit the type, and observations on a status that has none", () => {
+    assert.ok(
+      mutate(
+        (c) =>
+          (c.storage = {
+            ...remote("https://x.example/a"),
+            retention: { policy: "working-folder" },
+          }),
+      ),
+    );
+    assert.ok(mutate((c) => (c.storage.retention = { policy: "until-deleted" })));
+    assert.ok(mutate((c) => ((c.status = "pending"), (c.reason = "later"))));
+    assert.ok(mutate((c) => (c.reason = "not needed")));
+  });
+});

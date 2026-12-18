@@ -2,7 +2,12 @@
 // observations add up to. Pure. Contract suite: scripts/evidence-record.static.test.mjs.
 //
 
-import { LOCAL_STORAGE, evidenceRecordProblem, isStill } from "./record.mjs";
+import {
+  EVIDENCE_RECORD_VERSION,
+  LOCAL_STORAGE,
+  evidenceRecordProblem,
+  isStill,
+} from "./record.mjs";
 
 // eslint-disable-next-line no-control-regex
 const CLI_OUTPUT_ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
@@ -84,7 +89,7 @@ export function buildEvidenceRecord({
     why ??= "no observation has been taken yet";
   }
   const record = {
-    version: 1,
+    version: EVIDENCE_RECORD_VERSION,
     id,
     kind,
     status,

@@ -30,7 +30,8 @@ export function refreshEvidence({ records, head, recapture }) {
   const failed = [];
   const next = records.map((record) => {
     if (evidenceFreshness(record, head) === "current") return record;
-    if (record.status === "inapplicable") return { ...record, head: { revision: head } };
+    if (record.status === "inapplicable" && head !== record.base.revision)
+      return { ...record, head: { revision: head } };
     let answer;
     try {
       answer = recapture(record);
@@ -53,14 +54,20 @@ export function refreshEvidence({ records, head, recapture }) {
         storage: record.storage,
       });
     }
-    refreshed.push(record.id);
-    return buildEvidenceRecord({
-      id: record.id,
-      kind: record.kind,
-      base: record.base,
-      head: { revision: head, observation: answer.observation },
-      storage: LOCAL_STORAGE,
-    });
+    try {
+      const taken = buildEvidenceRecord({
+        id: record.id,
+        kind: record.kind,
+        base: record.base,
+        head: { revision: head, observation: answer.observation },
+        storage: LOCAL_STORAGE,
+      });
+      refreshed.push(record.id);
+      return taken;
+    } catch {
+      failed.push({ id: record.id, why: "the capture is not an observation of this kind" });
+      return record;
+    }
   });
   return { records: next, refreshed, failed };
 }

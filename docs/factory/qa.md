@@ -120,11 +120,24 @@ A pull request's **Evidence** section can carry evidence the kit recorded itself
 
 Nothing leaves the machine unless Manual QA's own upload check accepted every file of the record. `decideStorage` restates none of that check's rules: it reads the verdict of `evidenceUpload` (`report.mjs evidence`), and a test runs the real check. A refused file, no verdict, an upload that is `none`, a policy store left incomplete or a location that is not an https URL (on the listed hosts, for Consumer storage) keeps the whole record local-only and says why; a comparison half stored would show one side. Manual QA never uploads a lone Before still, so a still pair's upload unit is its Storyboard, which shows Before beside After. CLI output is shown in the pull request body only when its record is stored outside the machine; otherwise the body gives the command and exit code and says the output is kept local.
 
+An example policy, which keeps CLI output local, stores stills in a workflow artifact for 30 days and asks a docs change for nothing:
+
+```yaml
+evidence:
+  storage: artifact
+  artifact:
+    retention_days: 30
+  require:
+    cli: [cli-output]
+    web: [web-still]
+    docs: []
+```
+
 **Requirements are configurable.** `evidence.require` maps a change type (`cli`, `web`, `mobile`, `docs`, `other`) to the kinds it owes; the defaults are `cli-output`, `web-still`, `mobile-still` and nothing for `docs` and `other`. `evaluateRequirements` names each kind that is unmet and why (no record, pending, partial, unavailable, inapplicable, or outdated). Only a verified record on the current head meets one. The body lists them under "Required and not yet met".
 
 **A push makes evidence outdated.** Each record names the head it was taken on. When the pull request's head is another, the renderer marks it `outdated` with both heads. After a review fix, `refreshEvidence` retakes each outdated record on the new head through the caller's `recapture`: a retaken record leaves its old storage (the new file has not been uploaded), and one that cannot be retaken keeps its old head, so it stays outdated, with the reason (`unavailable` for a missing tool, otherwise `pending`). Refreshing the same head twice changes nothing.
 
-**Not wired yet.** The modules and the renderer are built; no command passes records to `agent-kit pr open` yet, so a pull request shows none until a caller does. The agent's own `evidence` text in the Stage result is unchanged, and still "as the agent reports it".
+**Not wired yet.** The modules and the renderer are built; no command passes records to `agent-kit pr open` or the Factory's build route yet, so a pull request shows none until a caller does; #998 adds that. The agent's own `evidence` text in the Stage result is unchanged, and still "as the agent reports it".
 
 ## Known limits of this slice
 

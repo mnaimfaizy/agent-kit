@@ -119,6 +119,16 @@ describe("freshness", () => {
     }
   });
 
+  it("reports a capture of the wrong shape and keeps the record, instead of stopping the refresh", () => {
+    const out = refreshEvidence({
+      records: [records.verified],
+      head: NEW,
+      recapture: () => ({ observation: { file: "x.png", sha256: "a".repeat(64) } }),
+    });
+    assert.deepEqual(out.records, [records.verified]);
+    assert.equal(out.failed[0].id, "cli-1");
+  });
+
   it("moves an inapplicable record to the new head without capturing anything", () => {
     const out = refreshEvidence({
       records: [records.inapplicable],
@@ -198,6 +208,22 @@ describe("the Evidence section of a pull request", () => {
     )[1];
     assert.doesNotMatch(shown, /@everyone|fixes #12|<!-- qa-report|!\[x\]/);
     assert.match(shown, /^> /m);
+  });
+
+  it("keeps a backtick in a command or path from ending its code span", () => {
+    const rec = buildEvidenceRecord({
+      id: "cli-8",
+      kind: "cli-output",
+      base: {
+        revision: "1".repeat(40),
+        observation: { command: "t `@everyone` x", exitCode: 1, output: "a" },
+      },
+      head: { revision: H, observation: { command: "t", exitCode: 0, output: "b" } },
+    });
+    const shown = evidence(render({ records: [rec], head: H }).body).split(
+      "### Revision evidence",
+    )[1];
+    assert.match(shown, /- Before: `t '@.?everyone' x`/);
   });
 
   it("never turns an evidence record into a closing keyword or a second section", () => {

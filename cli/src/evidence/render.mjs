@@ -26,6 +26,8 @@ const EVIDENCE_RETENTION_LABEL = {
   "consumer-defined": "as the Consumer's storage decides",
 };
 
+/** Text for inside a code span: a backtick would end it. */
+const span = (s) => s.replace(/`/g, "'");
 const evidenceShortRevision = (revision) => revision.slice(0, 7);
 
 function evidenceRetentionText(retention) {
@@ -40,15 +42,17 @@ function evidenceObservationLines(record, side, text) {
   if (!o) return [`- ${label}: _not observed._`];
   if (isStill(record.kind)) {
     const where =
-      record.storage.type === "local-only" ? "kept local" : `stored at ${record.storage.ref}`;
-    return [`- ${label}: \`${text.line(o.file)}\`, ${where}.`];
+      record.storage.type === "local-only"
+        ? "kept local"
+        : `stored at ${text.line(record.storage.ref)}`;
+    return [`- ${label}: \`${span(text.line(o.file))}\`, ${where}.`];
   }
   if (record.storage.type === "local-only")
     return [
-      `- ${label}: \`${text.line(o.command)}\` exited ${o.exitCode}; its output is kept local.`,
+      `- ${label}: \`${span(text.line(o.command))}\` exited ${o.exitCode}; its output is kept local.`,
     ];
   return [
-    `- ${label}: \`${text.line(o.command)}\` exited ${o.exitCode}:`,
+    `- ${label}: \`${span(text.line(o.command))}\` exited ${o.exitCode}:`,
     "",
     text.quote(o.output),
     "",

@@ -27,7 +27,10 @@ export const EVIDENCE_RETENTION = Object.freeze([
 export const OBSERVATION_TEXT_CAP = 4_000;
 export const MAX_MISSING_TOOLS = 10;
 
+const evidenceMatches = (re, v) => typeof v === "string" && re.test(v);
 const EVIDENCE_REVISION = /^[0-9a-f]{40}$/;
+/** An https location of plain URL characters: no markup, quote, backtick, space or control character. */
+const EVIDENCE_REF = /^https:\/\/[A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]{1,500}$/;
 const EVIDENCE_SHA256 = /^[0-9a-f]{64}$/;
 const EVIDENCE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const evidenceIsText = (v) => typeof v === "string" && v.trim() !== "";
@@ -50,7 +53,8 @@ function evidenceObservationProblem(kind, o) {
   if (kind === "cli-output") {
     if (!evidenceOnlyKeys(o, ["command", "exitCode", "output"]))
       return "has a key it does not define";
-    if (!evidenceIsText(o.command)) return "has no command";
+    if (!evidenceIsText(o.command) || o.command.length > 500 || /[\u0000-\u001f]/.test(o.command))
+      return "has no command of one short line";
     if (!Number.isInteger(o.exitCode)) return "has no integer exit code";
     if (typeof o.output !== "string") return "has no output text";
     if (o.output.length > OBSERVATION_TEXT_CAP) return "has output over the cap";
@@ -58,7 +62,7 @@ function evidenceObservationProblem(kind, o) {
   }
   if (!evidenceOnlyKeys(o, ["file", "sha256"])) return "has a key it does not define";
   if (!evidenceIsRelativePath(o.file)) return "has no file path under the working folder";
-  if (!EVIDENCE_SHA256.test(o.sha256 ?? "")) return "has no sha256 of the file";
+  if (!evidenceMatches(EVIDENCE_SHA256, o.sha256)) return "has no sha256 of the file";
   return null;
 }
 
@@ -80,10 +84,12 @@ function evidenceStorageProblem(s) {
     r.policy === "days" ? !(Number.isInteger(r.days) && r.days >= 1 && r.days <= 400) : "days" in r
   )
     return "has retention days that do not match its policy";
+  if ((s.type === "local-only") !== (r.policy === "working-folder"))
+    return "has a retention that does not fit its type";
   if (s.type === "local-only") {
     if (s.ref !== undefined || s.access !== "this-machine")
       return "is local-only but says it is reachable";
-  } else if (!evidenceIsText(s.ref) || !/^https:\/\/[^\s]+$/.test(s.ref)) {
+  } else if (!evidenceIsText(s.ref) || !evidenceMatches(EVIDENCE_REF, s.ref)) {
     return "is stored outside the machine but has no https reference";
   } else if (s.access === "this-machine") {
     return "is stored outside the machine but says only this machine can open it";
@@ -112,7 +118,7 @@ export function evidenceRecordProblem(value) {
   )
     return "it has a key the record does not define";
   if (value.version !== EVIDENCE_RECORD_VERSION) return "its version is not one this reader knows";
-  if (!EVIDENCE_ID.test(value.id ?? "")) return "its id is not a lower-case word";
+  if (!evidenceMatches(EVIDENCE_ID, value.id)) return "its id is not a lower-case word";
   if (!EVIDENCE_KINDS.includes(value.kind)) return `its kind is not ${EVIDENCE_KINDS.join(", ")}`;
   if (!EVIDENCE_STATUSES.includes(value.status))
     return `its status is not ${EVIDENCE_STATUSES.join(", ")}`;
@@ -123,15 +129,15 @@ export function evidenceRecordProblem(value) {
       !Array.isArray(t) ||
       t.length === 0 ||
       t.length > MAX_MISSING_TOOLS ||
-      !t.every((x) => /^[\w.+-]{1,64}$/.test(x ?? ""))
+      !t.every((x) => evidenceMatches(/^[\w.+-]{1,64}$/, x))
     )
-      return "its missing tools are not a evidenceShortRevision list of tool names";
+      return "its missing tools are not a short list of tool names";
   }
   for (const side of ["base", "head"]) {
     const s = value[side];
     if (!evidenceIsObject(s) || !evidenceOnlyKeys(s, ["revision", "observation"]))
       return `its ${side} is not a known object`;
-    if (!EVIDENCE_REVISION.test(s.revision ?? "")) return `its ${side} has no full revision`;
+    if (!evidenceMatches(EVIDENCE_REVISION, s.revision)) return `its ${side} has no full revision`;
     if ("observation" in s) {
       const why = evidenceObservationProblem(value.kind, s.observation);
       if (why) return `its ${side} observation ${why}`;
@@ -150,8 +156,9 @@ export function evidenceRecordProblem(value) {
     return "this status needs a reason";
   if (value.status === "partial" && !evidenceIsText(value.reason))
     return "a partial record needs a reason";
-  if (value.status === "inapplicable" && sides.length)
-    return "an inapplicable record has no observation";
+  if (["pending", "unavailable", "inapplicable"].includes(value.status) && sides.length)
+    return "this status has no observation";
+  if (value.status === "verified" && "reason" in value) return "a verified record has no reason";
   const bad = evidenceStorageProblem(value.storage);
   if (bad) return `its storage ${bad}`;
   return null;
