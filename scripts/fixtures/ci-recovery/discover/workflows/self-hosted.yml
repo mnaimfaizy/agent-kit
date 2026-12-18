@@ -1,0 +1,7 @@
+name: Hardware
+on: [pull_request]
+jobs:
+  device:
+    runs-on: [self-hosted, linux]
+    steps:
+      - run: echo device

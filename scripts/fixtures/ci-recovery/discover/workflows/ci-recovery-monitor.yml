@@ -1,0 +1,8 @@
+name: CI recovery monitor
+on:
+  push:
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo watch
