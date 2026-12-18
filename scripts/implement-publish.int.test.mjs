@@ -932,7 +932,7 @@ describe("implement publish: one active branch and a stop before extra scope", (
       git(f.agent, "bundle", "create", "-q", bundle, `^${saved}`, "HEAD");
       const r = resume({ ...f, saved, bundle });
       assert.equal(r.code, 1, r.text);
-      assert.match(r.text, /protected path/);
+      assert.match(r.text, /no scope grants/);
     });
   });
 

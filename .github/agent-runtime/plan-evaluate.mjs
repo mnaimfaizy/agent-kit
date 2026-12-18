@@ -489,10 +489,11 @@ function riskTier({ planner, parsed, allowedPaths, size, labels = [] }) {
 }
 
 // ---- cli/src/plan/scope-mode.mjs
-// Implementation scope modes (ADR 0074). The Consumer's policy file is read from the trusted
-// base commit, never from the branch a plan changes, so a diff cannot widen its own scope.
+// Implementation scope modes. The Consumer's policy file is read from the trusted base commit,
+// never from the branch a plan changes, so a diff cannot widen its own scope.
 // Pure and import-free: .github/agent-runtime/implement-publish.mjs carries the path
 // classifier whole, and scripts/scope-mode.static.test.mjs holds the two equal.
+// See ADR 0074.
 
 const SCOPE_MODES = Object.freeze(["restricted", "supervised", "custom"]);
 const DEFAULT_MODE = "restricted";
@@ -608,10 +609,10 @@ const isSafeChangedPath = (path) =>
 function classifyPath(path, policy, match) {
   if (!isSafeChangedPath(path)) return "unsafe";
   const segments = path.split("/").map(foldName);
-  const name = segments.at(-1);
   const at = (dir) => segments.indexOf(dir);
-  if (segments.includes(".git") || name === ".env" || name.startsWith(".env.")) return "refused";
-  if (MODE_PRIVILEGED_FILES.has(name) || segments.some((s) => MODE_PRIVILEGED_DIRS.has(s)))
+  // Any segment, not the last alone: a checkout that makes `.env` a folder still reads what is in it.
+  if (segments.some((s) => s === ".git" || s === ".env" || s.startsWith(".env."))) return "refused";
+  if (segments.some((s) => MODE_PRIVILEGED_FILES.has(s) || MODE_PRIVILEGED_DIRS.has(s)))
     return "refused";
   const claude = at(".claude");
   if (claude !== -1) {
@@ -633,8 +634,7 @@ function classifyPath(path, policy, match) {
   }
   if (
     (segments[0] === ".github" && MODE_GITHUB_SENSITIVE.has(segments[1])) ||
-    MODE_INSTRUCTION_FILES.has(name) ||
-    segments.some((s) => MODE_INSTRUCTION_DIRS.has(s))
+    segments.some((s) => MODE_INSTRUCTION_FILES.has(s) || MODE_INSTRUCTION_DIRS.has(s))
   ) {
     return "sensitive";
   }

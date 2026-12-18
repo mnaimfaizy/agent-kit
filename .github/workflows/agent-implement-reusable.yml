@@ -215,6 +215,10 @@ jobs:
       # The commit the agent starts on: the active pull request's head when this run adds to
       # it, else the work an earlier run kept, else the base branch's (ADR 0064).
       base_sha: ${{ steps.name.outputs.start || steps.fresh.outputs.start || steps.base.outputs.sha }}
+      # The default branch's tip when the run began: the commit the implementation policy is read from, never the branch's.
+      policy_sha: ${{ steps.base.outputs.sha }}
+      # Whether a grant for this plan revision and scope stood before the agent started.
+      granted: ${{ steps.approval.outputs.granted }}
       branch: ${{ steps.name.outputs.branch }}
       branch_prefix: ${{ steps.branching.outputs.prefix }}
       comment_id: ${{ steps.status.outputs.comment_id }}
@@ -705,6 +709,32 @@ jobs:
             node .github/agent-runtime/implement-branch.mjs recover --paths "$IN/plan-allowed-paths.txt"
           fi
 
+      # The Consumer's implementation policy, from the default branch's tip and never from
+      # the branch a plan changes, so a diff cannot widen its own scope. A policy file that is
+      # not there is restricted mode.
+      - name: Read the trusted implementation policy
+        id: policy
+        if: ${{ !inputs.factory && steps.path.outputs.launcher == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POLICY_SHA: ${{ steps.base.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/implementation-policy.json"
+          rm -f "$OUT"
+          if ! git cat-file -e "$POLICY_SHA^{commit}" 2>/dev/null; then
+            AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            if ! git -c "http.${GITHUB_SERVER_URL}/.extraheader=$AUTH" fetch --quiet --no-tags origin "$POLICY_SHA"; then
+              echo "::error title=Run error::The base commit could not be fetched, so the implementation policy could not be read. Re-run the job."
+              exit 1
+            fi
+          fi
+          if git cat-file -e "$POLICY_SHA:.github/agent-kit/implementation.json" 2>/dev/null; then
+            git show "$POLICY_SHA:.github/agent-kit/implementation.json" > "$OUT"
+          fi
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+
       # A plan that changes sensitive paths runs only under a grant for this revision and scope,
       # unexpired, whose approver still holds the authority. A plan that needs none passes.
       - name: Check the plan's approval
@@ -717,6 +747,7 @@ jobs:
           PLANNER_MARKER: ${{ inputs.planner_marker }}
           APPROVERS: ${{ inputs.approvers }}
           APPROVER_TEAMS: ${{ inputs.approver_teams }}
+          IMPLEMENTATION_POLICY_FILE: ${{ steps.policy.outputs.file }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1165,6 +1196,34 @@ jobs:
             exit 1
           fi
 
+      # The policy is read here again from the same default-branch commit the approval was
+      # checked against: the publish job trusts nothing the agent's job wrote. Only a policy
+      # that allows sensitive changes and declares the App can push workflows asks for the
+      # workflows permission, so a Consumer whose App lacks it fails here, before any push.
+      - name: Read the trusted implementation policy
+        id: policy
+        if: ${{ !inputs.factory || steps.factory-check.outputs.ending == 'ok' }}
+        env:
+          POLICY_SHA: ${{ needs.prepare.outputs.policy_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/implementation-policy.json"
+          rm -f "$OUT"
+          if ! [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$POLICY_SHA^{commit}" 2>/dev/null; then
+            echo "::error title=Run error::The default branch's commit is not in this checkout, so the implementation policy could not be read. Re-run the job."
+            exit 1
+          fi
+          WORKFLOWS=false
+          if git cat-file -e "$POLICY_SHA:.github/agent-kit/implementation.json" 2>/dev/null; then
+            git show "$POLICY_SHA:.github/agent-kit/implementation.json" > "$OUT"
+            if [ "$(jq -r '(.mode // "restricted") != "restricted" and .can_push_workflows == true' "$OUT" 2>/dev/null || echo false)" = true ]; then
+              WORKFLOWS=true
+            fi
+          fi
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+          echo "workflows=$WORKFLOWS" >> "$GITHUB_OUTPUT"
+
       # The Consumer's own GitHub App (ADR 0026): a token for this repository
       # alone, revoked when the job ends. Minted right before the push, and in
       # the Factory's build Stage this job alone holds it (an installation
@@ -1178,6 +1237,7 @@ jobs:
           private-key: ${{ secrets.app_private_key }}
           permission-contents: write
           permission-pull-requests: write
+          permission-workflows: ${{ steps.policy.outputs.workflows == 'true' && 'write' || '' }}
 
       - name: Validate the bundle and push the branch
         id: push
@@ -1191,6 +1251,10 @@ jobs:
           FACTORY: ${{ inputs.factory }}
           ISSUE: ${{ inputs.issue_number }}
           PLAN_PATHS: ${{ needs.prepare.outputs.plan_paths }}
+          POLICY_FILE: ${{ steps.policy.outputs.file }}
+          # Whether a grant stood before the agent started (the Factory's carries none), and what the push is made with.
+          GRANTED: ${{ needs.prepare.outputs.granted }}
+          TOKEN_KIND: ${{ steps.app-token.outcome == 'success' && 'app' || 'job' }}
           # The plan revisions so far are read from the trusted author's summaries.
           TRUSTED_PLAN_AUTHOR: ${{ inputs.trusted_plan_author }}
         shell: bash
@@ -1208,7 +1272,9 @@ jobs:
           fi
           node .github/agent-runtime/implement-publish.mjs push \
             --bundle "$IN/branch.bundle" --result "$IN/implement.json" \
-            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE" --issue "$ISSUE" ${SCOPE[@]+"${SCOPE[@]}"}
+            --base-sha "$BASE_SHA" --branch "$BRANCH" --base-branch "$BASE" --issue "$ISSUE" \
+            --policy-file "$POLICY_FILE" --granted "${GRANTED:-false}" --token "$TOKEN_KIND" --factory "${FACTORY:-false}" \
+            ${SCOPE[@]+"${SCOPE[@]}"}
           # Carried as a job output, so no job that runs the branch's code can
           # change what the pull request says.
           echo "result=$(base64 -w0 "$IN/implement.json")" >> "$GITHUB_OUTPUT"

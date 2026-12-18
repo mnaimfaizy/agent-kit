@@ -699,7 +699,7 @@ export function checkGrant({ env, issue, gh = defaultGh, now = Date.now() }) {
   if (plan.outcome === "ineligible") {
     return {
       ok: false,
-      text: `Plan ${plan.revision} cannot be implemented: ${plan.reasons[0] ?? "it is not eligible"}.`,
+      text: `Plan ${plan.revision} cannot be implemented: ${plan.reasons.slice(0, 3).join("; ") || "it is not eligible"}.`,
     };
   }
   if (plan.outcome !== "approval_required") return { ok: true, text: "no approval needed" };

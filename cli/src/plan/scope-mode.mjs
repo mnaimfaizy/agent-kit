@@ -118,10 +118,10 @@ export const isSafeChangedPath = (path) =>
 export function classifyPath(path, policy, match) {
   if (!isSafeChangedPath(path)) return "unsafe";
   const segments = path.split("/").map(foldName);
-  const name = segments.at(-1);
   const at = (dir) => segments.indexOf(dir);
-  if (segments.includes(".git") || name === ".env" || name.startsWith(".env.")) return "refused";
-  if (MODE_PRIVILEGED_FILES.has(name) || segments.some((s) => MODE_PRIVILEGED_DIRS.has(s)))
+  // Any segment, not the last alone: a checkout that makes `.env` a folder still reads what is in it.
+  if (segments.some((s) => s === ".git" || s === ".env" || s.startsWith(".env."))) return "refused";
+  if (segments.some((s) => MODE_PRIVILEGED_FILES.has(s) || MODE_PRIVILEGED_DIRS.has(s)))
     return "refused";
   const claude = at(".claude");
   if (claude !== -1) {
@@ -143,8 +143,7 @@ export function classifyPath(path, policy, match) {
   }
   if (
     (segments[0] === ".github" && MODE_GITHUB_SENSITIVE.has(segments[1])) ||
-    MODE_INSTRUCTION_FILES.has(name) ||
-    segments.some((s) => MODE_INSTRUCTION_DIRS.has(s))
+    segments.some((s) => MODE_INSTRUCTION_FILES.has(s) || MODE_INSTRUCTION_DIRS.has(s))
   ) {
     return "sensitive";
   }

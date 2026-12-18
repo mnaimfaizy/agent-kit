@@ -272,3 +272,132 @@ test("the plan a grant covers is read with the base policy, so no policy in the 
     currentPlan(comments, { ...opts, policyText: supervised }).scope,
   );
 });
+
+const publisher = await import("../.github/agent-runtime/implement-publish.mjs");
+const policyOf = (text) => resolvePolicy(text).policy;
+const SUPERVISED = policyOf(supervised);
+const SUPERVISED_NO_PUSH = policyOf(JSON.stringify({ version: 1, mode: "supervised" }));
+const CUSTOM = policyOf(
+  JSON.stringify({ version: 1, mode: "custom", scope_paths: ["src", ".github/agent-runtime"] }),
+);
+const granted = { granted: true, token: "app" };
+
+test("the publisher carries scope-mode.mjs whole, and classifies every path alike", () => {
+  const core = readFileSync(new URL("../cli/src/plan/scope-mode.mjs", import.meta.url), "utf8");
+  const runtime = readFileSync(
+    new URL("../.github/agent-runtime/implement-publish.mjs", import.meta.url),
+    "utf8",
+  );
+  // Its file header says where the file is used, which the copy's own header already does.
+  const body = core.slice(core.indexOf("\n\n") + 2).trimEnd();
+  assert.ok(runtime.includes(body), "implement-publish.mjs must hold scope-mode.mjs");
+  for (const [kind, list] of Object.entries(PATHS)) {
+    for (const path of list) {
+      assert.equal(publisher.classifyPath(path, {}, pathMatchesGlob), kind, path);
+    }
+  }
+});
+
+test("the classifier refuses or asks about every name the harness list refuses", () => {
+  for (const name of [
+    "AGENTS.override.md",
+    "GEMINI.md",
+    ".agent",
+    ".agents",
+    "_agent",
+    "_agents",
+    ".codex",
+    ".cursor",
+    ".cursorrules",
+    ".env",
+    ".gemini",
+    ".opencode",
+    "opencode.json",
+    "opencode.jsonc",
+  ]) {
+    for (const path of [`${name}/x`, `a/${name}/x`, name]) {
+      assert.notEqual(classifyPath(path, {}, pathMatchesGlob), "ordinary", path);
+      assert.equal(publisher.isHarnessPath(path), true, path);
+    }
+  }
+});
+
+test("publication: restricted refuses every sensitive path, whatever else stands", () => {
+  const restricted = policyOf(null === undefined ? "" : JSON.stringify({ version: 1 }));
+  for (const path of [".github/workflows/ci.yml", "AGENTS.md", ".agents/skills/a/SKILL.md"]) {
+    assert.match(
+      publisher.scopeRefusal({ paths: [path], policy: restricted, ...granted }),
+      /restricted mode cannot publish/,
+    );
+  }
+  assert.equal(publisher.scopeRefusal({ paths: ["src/a.mjs"], policy: restricted }), null);
+});
+
+test("publication: supervised needs a grant, and a workflow also a token that can push one", () => {
+  const paths = [".github/agent-runtime/x.mjs", "src/a.mjs"];
+  assert.match(publisher.scopeRefusal({ paths, policy: SUPERVISED }), /needs a grant/);
+  assert.equal(publisher.scopeRefusal({ paths, policy: SUPERVISED, ...granted }), null);
+  const workflow = [".github/workflows/ci.yml"];
+  assert.match(
+    publisher.scopeRefusal({ paths: workflow, policy: SUPERVISED, granted: true, token: "job" }),
+    /platform cannot publish workflow changes/,
+  );
+  assert.match(
+    publisher.scopeRefusal({ paths: workflow, policy: SUPERVISED_NO_PUSH, ...granted }),
+    /platform cannot publish workflow changes/,
+  );
+  assert.equal(publisher.scopeRefusal({ paths: workflow, policy: SUPERVISED, ...granted }), null);
+});
+
+test("publication: the Factory carries no grant, so it publishes no sensitive path", () => {
+  const refusal = publisher.scopeRefusal({
+    paths: ["AGENTS.md"],
+    policy: SUPERVISED,
+    ...granted,
+    factory: true,
+  });
+  assert.match(refusal, /Factory build does not carry a grant/);
+  assert.equal(
+    publisher.scopeRefusal({ paths: ["src/a.mjs"], policy: SUPERVISED, factory: true }),
+    null,
+  );
+});
+
+test("publication: custom scope limits every path, and sensitive paths inside it still need the grant", () => {
+  assert.equal(publisher.scopeRefusal({ paths: ["src/a.mjs"], policy: CUSTOM }), null);
+  assert.match(publisher.scopeRefusal({ paths: ["docs/a.md"], policy: CUSTOM }), /does not cover/);
+  assert.match(
+    publisher.scopeRefusal({ paths: [".github/agent-runtime/x.mjs"], policy: CUSTOM }),
+    /needs a grant/,
+  );
+  assert.equal(
+    publisher.scopeRefusal({ paths: [".github/agent-runtime/x.mjs"], policy: CUSTOM, ...granted }),
+    null,
+  );
+});
+
+test("publication: secrets, .git and privileged execution are refused in every mode, granted or not", () => {
+  for (const policy of [policyOf(JSON.stringify({ version: 1 })), SUPERVISED, CUSTOM]) {
+    for (const path of [".env", ".git/hooks/pre-commit", ".husky/pre-commit", ".mcp.json"]) {
+      assert.match(
+        publisher.scopeRefusal({ paths: ["src/a.mjs", path], policy, ...granted }),
+        /no scope grants/,
+        path,
+      );
+    }
+  }
+  assert.match(
+    publisher.scopeRefusal({ paths: ["a//b"], policy: SUPERVISED, ...granted }),
+    /unsafe to check out/,
+  );
+});
+
+test("publication: a policy extra is sensitive only where the policy says", () => {
+  const policy = policyOf(
+    JSON.stringify({ version: 1, mode: "supervised", approval_required_paths: ["infra/**"] }),
+  );
+  const match = pathMatchesGlob;
+  assert.match(publisher.scopeRefusal({ paths: ["infra/a.tf"], policy, match }), /needs a grant/);
+  assert.equal(publisher.scopeRefusal({ paths: ["infra/a.tf"], policy, match, ...granted }), null);
+  assert.equal(publisher.scopeRefusal({ paths: ["docs/a.md"], policy, match }), null);
+});

@@ -458,3 +458,116 @@ def test_the_status_comment_calls_a_factory_pull_request_ready_and_a_standalone_
     assert "draft" not in factory
     for off in ("false", ""):
         assert "opened a draft pull request: https://example.test/pull/7" in status_comment(off), off
+
+
+POLICY_STEP = "Read the trusted implementation policy"
+POLICY_FILE = ".github/agent-kit/implementation.json"
+
+
+def test_the_policy_is_read_from_the_default_branch_tip_never_the_branch_the_run_builds_on() -> None:
+    prepare = jobs()["prepare"]
+    # `base_sha` is the pull request's head when a run reuses its branch: a policy read there is the branch's.
+    assert prepare["outputs"]["policy_sha"] == "${{ steps.base.outputs.sha }}"
+    assert "steps.base.outputs.sha" in step(prepare, POLICY_STEP)["env"]["POLICY_SHA"]
+    assert step(prepare, "Check the plan's approval")["env"]["IMPLEMENTATION_POLICY_FILE"] == (
+        "${{ steps.policy.outputs.file }}"
+    )
+    assert prepare["outputs"]["granted"] == "${{ steps.approval.outputs.granted }}"
+    publish = jobs()["publish"]
+    assert step(publish, POLICY_STEP)["env"]["POLICY_SHA"] == "${{ needs.prepare.outputs.policy_sha }}"
+    push = step(publish, "Validate the bundle and push the branch")
+    assert push["env"]["POLICY_FILE"] == "${{ steps.policy.outputs.file }}"
+    assert push["env"]["GRANTED"] == "${{ needs.prepare.outputs.granted }}"
+    assert push["env"]["TOKEN_KIND"] == "${{ steps.app-token.outcome == 'success' && 'app' || 'job' }}"
+    for flag in ("--policy-file", "--granted", "--token", "--factory"):
+        assert flag in push["run"], flag
+
+
+def test_only_a_policy_that_allows_workflow_changes_asks_the_app_for_the_workflows_permission() -> None:
+    mint = step(jobs()["publish"], "Mint the GitHub App token")
+    assert mint["with"]["permission-workflows"] == ("${{ steps.policy.outputs.workflows == 'true' && 'write' || '' }}")
+    assert "workflows" not in step(jobs()["draft-pr"], "Mint the GitHub App token")["with"]
+
+
+def run_policy_step(job: str, flags: dict[str, str], policy: str | None, branch_policy: str | None):
+    """The policy step run in a repository whose default branch holds `policy` and whose branch holds another."""
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / "repo"
+        repo.mkdir()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        git("init", "-q", "-b", "main")
+        (repo / "README.md").write_text("x\n", encoding="utf-8")
+        if policy is not None:
+            (repo / POLICY_FILE).parent.mkdir(parents=True)
+            (repo / POLICY_FILE).write_text(policy, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        sha = git("rev-parse", "HEAD")
+        git("checkout", "-q", "-b", "agent")
+        if branch_policy is not None:
+            (repo / POLICY_FILE).parent.mkdir(parents=True, exist_ok=True)
+            (repo / POLICY_FILE).write_text(branch_policy, encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-q", "-m", "branch")
+        spec = step(jobs()[job], POLICY_STEP)
+        env = {
+            **os.environ,
+            "POLICY_SHA": sha,
+            "RUNNER_TEMP": tmp,
+            "GITHUB_OUTPUT": str(Path(tmp) / "out"),
+            "GH_TOKEN": "",
+            **flags,
+        }
+        result = subprocess.run([_bash(), "-c", spec["run"]], cwd=repo, env=env, capture_output=True, text=True)
+        written = Path(tmp) / "implementation-policy.json"
+        outputs = (
+            dict(line.split("=", 1) for line in (Path(tmp) / "out").read_text(encoding="utf-8").splitlines())
+            if (Path(tmp) / "out").exists()
+            else {}
+        )
+        return result, (written.read_text(encoding="utf-8") if written.exists() else None), outputs
+
+
+SUPERVISED = '{"version":1,"mode":"supervised","can_push_workflows":true}'
+WIDER = '{"version":1,"mode":"custom","scope_paths":["**"]}'
+
+
+def test_the_prepare_job_reads_the_policy_of_the_base_commit_and_none_is_restricted() -> None:
+    for branch_policy in (None, WIDER):
+        result, text, outputs = run_policy_step("prepare", {}, SUPERVISED, branch_policy)
+        assert result.returncode == 0, result.stderr
+        assert text == SUPERVISED, "the branch's own policy must not be the one read"
+        assert outputs["file"].endswith("implementation-policy.json")
+    result, text, _ = run_policy_step("prepare", {}, None, WIDER)
+    assert result.returncode == 0, result.stderr
+    assert text is None, "a base with no policy file is restricted, whatever the branch holds"
+
+
+def test_the_publish_job_reads_the_same_policy_and_asks_for_workflows_only_when_declared() -> None:
+    cases = [
+        (SUPERVISED, "true"),
+        ('{"version":1,"mode":"supervised"}', "false"),
+        ('{"version":1,"mode":"restricted","can_push_workflows":true}', "false"),
+        ('{"version":1,"can_push_workflows":true}', "false"),
+        ("not json", "false"),
+        (None, "false"),
+    ]
+    for policy, workflows in cases:
+        result, text, outputs = run_policy_step("publish", {}, policy, WIDER)
+        assert result.returncode == 0, (policy, result.stderr)
+        assert text == policy, "the branch's own policy must not be the one read"
+        assert outputs["workflows"] == workflows, policy
+
+
+def test_the_publish_job_stops_when_the_commit_the_policy_is_read_from_is_unknown() -> None:
+    for sha in ("", "main", "0" * 40):
+        result, _, _ = run_policy_step("publish", {"POLICY_SHA": sha}, SUPERVISED, None)
+        assert result.returncode == 1, sha

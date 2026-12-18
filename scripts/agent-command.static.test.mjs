@@ -2,6 +2,9 @@
 // in-memory GitHub: who may decide, which revisions and scopes a grant covers, what resumes,
 // and how a split's children are made once.
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -330,4 +333,66 @@ test("a stop on a plan that needs approval can be lifted by approving it", () =>
   assert.match(w.check(T0 + 1).text, /or approve the current plan/);
   w.handle(983, "/agent approve 2", undefined, T0 + 2);
   assert.equal(w.check(T0 + 3).ok, true);
+});
+
+const WIDER_POLICY = JSON.stringify({
+  version: 1,
+  mode: "supervised",
+  can_push_workflows: true,
+  approval_required_paths: ["infra/**"],
+});
+
+test("the gate reports a standing grant for sensitive scope, and none for a plan that needs no grant", () => {
+  const w = world();
+  w.handle(980, "/agent approve 2");
+  const gate = w.check(T0 + DAY);
+  assert.deepEqual([gate.ok, gate.granted], [true, true]);
+  const plain = world(BASE);
+  assert.deepEqual(
+    [plain.check(T0).ok, plain.check(T0).granted],
+    [true, undefined],
+    "a plan that needs no approval carries no grant",
+  );
+});
+
+test("restricted mode cannot be approved into: the command is refused and no grant is written", () => {
+  const env = { GITHUB_REPOSITORY: "o/r" };
+  const restricted = world();
+  const refused = run({
+    env,
+    event: event(982, "/agent approve 2"),
+    gh: restricted.fake.gh,
+    now: T0,
+  });
+  assert.deepEqual([refused.decision, refused.code], ["refuse", "not-approvable"]);
+  assert.match(
+    restricted.posted()[0].body.body,
+    /state is ineligible, because restricted mode cannot change/,
+  );
+  assert.equal(restricted.posted().length, 1);
+  const gate = checkGrant({ env, issue: 7, gh: restricted.fake.gh, now: T0 });
+  assert.equal(gate.ok, false);
+  assert.match(gate.text, /cannot be implemented: restricted mode cannot change/);
+});
+
+test("a grant made under one policy is no grant under another", () => {
+  const w = world();
+  w.handle(983, "/agent approve 2");
+  assert.equal(w.check(T0 + DAY).ok, true);
+  const dir = mkdtempSync(join(tmpdir(), "scope-mode-"));
+  const file = join(dir, "policy.json");
+  writeFileSync(file, WIDER_POLICY);
+  const moved = w.check(T0 + DAY, { IMPLEMENTATION_POLICY_FILE: file });
+  assert.equal(moved.ok, false);
+  assert.match(moved.text, /scope-changed/);
+});
+
+test("a policy file that is not valid refuses the gate with its reasons", () => {
+  const w = world();
+  const dir = mkdtempSync(join(tmpdir(), "scope-mode-"));
+  const file = join(dir, "policy.json");
+  writeFileSync(file, '{"version":1,"mode":"autonomous"}');
+  const gate = w.check(T0, { IMPLEMENTATION_POLICY_FILE: file });
+  assert.equal(gate.ok, false);
+  assert.match(gate.text, /implementation policy is refused; mode must be one of/);
 });

@@ -48,6 +48,301 @@ const HARNESS_NAMES = new Set(
 export const isHarnessPath = (path) =>
   path.split("/").some((segment) => HARNESS_NAMES.has(segment.toLowerCase().replace(/[. ]+$/, "")));
 
+// A copy of cli/src/plan/scope-mode.mjs, because a workflow stages this file alone;
+// scripts/scope-mode.static.test.mjs holds the copies equal.
+export const SCOPE_MODES = Object.freeze(["restricted", "supervised", "custom"]);
+export const DEFAULT_MODE = "restricted";
+export const POLICY_PATH = ".github/agent-kit/implementation.json";
+export const POLICY_VERSION = 1;
+
+/**
+ * Paths whose change needs a person's approval: workflows, instructions, skills and the
+ * runtime. Restricted mode refuses them; supervised and custom mode ask for a grant.
+ * These globs are matched against a plan's Allowed paths, so they name only folders: a wildcard
+ * such as `*` + `/README.md` would otherwise reach `.claude/README.md` and block every plan. A
+ * plan that names an instruction file or any other sensitive path outright is caught by
+ * `classifyPath`, and so is every changed path at publication, at any depth.
+ */
+export const SENSITIVE_PATHS = Object.freeze([
+  ".github/workflows/**",
+  ".github/actions/**",
+  ".github/agent-runtime/**",
+  ".github/agent-kit/**",
+  ".github/agent-factory/**",
+  ".github/agent-pipeline/**",
+  ".github/agent-review-response/**",
+  ".github/security-audit/**",
+  ".github/CODEOWNERS",
+  ".claude/skills/**",
+  ".claude/commands/**",
+  ".claude/agents/**",
+  ".agents/skills/**",
+  ".agent/skills/**",
+]);
+
+/** Paths no mode grants, on top of secrets and `.git`: what runs on checkout, fetch or an agent's start. */
+export const PRIVILEGED_PATHS = Object.freeze([
+  ".gitmodules",
+  ".mcp.json",
+  ".claude.json",
+  ".husky/**",
+  ".codex/**",
+  ".cursor/**",
+  ".gemini/**",
+  ".opencode/**",
+  ".claude/settings.json",
+  ".claude/settings.local.json",
+  ".claude/hooks/**",
+  ".agents/hooks.json",
+  ".agents/command-policy.mjs",
+  ".agents/permissions*.json",
+]);
+
+const MODE_POLICY_KEYS = [
+  "version",
+  "mode",
+  "approval_required_paths",
+  "scope_paths",
+  "can_push_workflows",
+];
+const MODE_MAX_PATHS = 50;
+const MODE_MAX_PATH_LENGTH = 200;
+
+const MODE_INSTRUCTION_FILES = new Set([
+  "claude.md",
+  "claude.local.md",
+  "agents.md",
+  "agents.override.md",
+  "gemini.md",
+  ".cursorrules",
+]);
+/** What the kit and the platform read under `.github/`: the rest of it is ordinary source. */
+const MODE_GITHUB_SENSITIVE = new Set([
+  "workflows",
+  "actions",
+  "agent-runtime",
+  "agent-kit",
+  "agent-factory",
+  "agent-pipeline",
+  "agent-review-response",
+  "security-audit",
+  "codeowners",
+]);
+const MODE_INSTRUCTION_DIRS = new Set([".claude", ".agents", ".agent", "_agent", "_agents"]);
+const MODE_PRIVILEGED_DIRS = new Set([".husky", ".codex", ".cursor", ".gemini", ".opencode"]);
+const MODE_PRIVILEGED_FILES = new Set([
+  ".gitmodules",
+  ".mcp.json",
+  ".claude.json",
+  "opencode.json",
+  "opencode.jsonc",
+]);
+
+/** A name as a case-insensitive checkout sees it: Windows drops trailing dots and spaces. */
+const foldName = (segment) => segment.toLowerCase().replace(/[. ]+$/, "");
+
+const modeIsText = (v) => typeof v === "string" && v.trim() !== "";
+
+/** Whether `path` is one safe, relative repository path: no empty, `.` or `..` segment. */
+export const isSafeChangedPath = (path) =>
+  typeof path === "string" &&
+  path !== "" &&
+  !path.startsWith("/") &&
+  // eslint-disable-next-line no-control-regex
+  !/[\\\u0000-\u001f\u007f]/.test(path) &&
+  path.split("/").every((s) => s !== "" && s !== "." && s !== "..");
+
+/**
+ * Which class a changed path is in: `refused` in every mode, `sensitive` (needs a grant, and is
+ * refused in restricted mode) or `ordinary`. `extra` holds the policy's own approval-required
+ * globs, matched by `match(glob, path)`; they only ever add to the sensitive class.
+ * @param {string} path
+ * @param {{ extraSensitive?: readonly string[] }} [policy]
+ * @param {(glob: string, path: string) => boolean} [match]
+ * @returns {"refused" | "sensitive" | "ordinary" | "unsafe"}
+ */
+export function classifyPath(path, policy, match) {
+  if (!isSafeChangedPath(path)) return "unsafe";
+  const segments = path.split("/").map(foldName);
+  const at = (dir) => segments.indexOf(dir);
+  // Any segment, not the last alone: a checkout that makes `.env` a folder still reads what is in it.
+  if (segments.some((s) => s === ".git" || s === ".env" || s.startsWith(".env."))) return "refused";
+  if (segments.some((s) => MODE_PRIVILEGED_FILES.has(s) || MODE_PRIVILEGED_DIRS.has(s)))
+    return "refused";
+  const claude = at(".claude");
+  if (claude !== -1) {
+    const below = segments[claude + 1];
+    if (below === "settings.json" || below === "settings.local.json" || below === "hooks") {
+      return "refused";
+    }
+  }
+  const agents = at(".agents");
+  if (agents !== -1) {
+    const below = segments[agents + 1];
+    if (
+      below === "hooks.json" ||
+      below === "command-policy.mjs" ||
+      /^permissions.*\.json$/.test(below ?? "")
+    ) {
+      return "refused";
+    }
+  }
+  if (
+    (segments[0] === ".github" && MODE_GITHUB_SENSITIVE.has(segments[1])) ||
+    segments.some((s) => MODE_INSTRUCTION_FILES.has(s) || MODE_INSTRUCTION_DIRS.has(s))
+  ) {
+    return "sensitive";
+  }
+  if (match && (policy?.extraSensitive ?? []).some((glob) => match(glob, path))) return "sensitive";
+  return "ordinary";
+}
+
+/** Whether a changed path is a workflow file, which only a token with the `workflows` permission may push. */
+export const isWorkflowFile = (path) => {
+  const segments = String(path).split("/").map(foldName);
+  return segments[0] === ".github" && segments[1] === "workflows";
+};
+
+const modeStripDot = (glob) => glob.replace(/^\.\//, "").replace(/\/+$/, "");
+
+/** Why one policy glob is not acceptable, or null. */
+function modeGlobProblem(glob) {
+  if (!modeIsText(glob) || glob.length > MODE_MAX_PATH_LENGTH)
+    return "must be text of at most 200 characters";
+  const text = modeStripDot(glob);
+  return isSafeChangedPath(text) ? null : "must be a safe relative path";
+}
+
+/** Whether a scope glob is `**`, a path or a folder as `path/**`, with no wildcard in `path`. */
+const MODE_SCOPE_SHAPE = /^(?:\*\*|[^*?[\]]+(?:\/\*\*)?)$/;
+
+function modePathList(value, key, { scope = false } = {}) {
+  if (!Array.isArray(value)) return { errors: [`${key} must be a list of paths`] };
+  if (value.length > MODE_MAX_PATHS)
+    return { errors: [`${key} holds more than ${MODE_MAX_PATHS} paths`] };
+  const errors = [];
+  const list = [];
+  for (const glob of value) {
+    const problem = modeGlobProblem(glob);
+    if (problem) {
+      errors.push(`${key}: an entry ${problem}`);
+      continue;
+    }
+    const text = modeStripDot(glob);
+    if (scope && !MODE_SCOPE_SHAPE.test(text)) {
+      errors.push(
+        `${key}: \`${text.slice(0, 80)}\` must be \`**\`, a path or \`path/**\`, and no other wildcard`,
+      );
+      continue;
+    }
+    list.push(text);
+  }
+  return { errors, list };
+}
+
+/**
+ * The Consumer's policy, read from the trusted base's `POLICY_PATH`. `undefined` or `null` is a
+ * file that does not exist: restricted mode. A file that does exist and is not valid refuses
+ * every automated change, rather than guessing what its author meant.
+ * @param {string | null | undefined} text
+ * @returns {{ ok: true, source: "default" | "file", policy: object } | { ok: false, errors: string[] }}
+ */
+export function resolvePolicy(text) {
+  if (text === undefined || text === null) {
+    return { ok: true, source: "default", policy: modeBuildPolicy({}) };
+  }
+  let data;
+  try {
+    data = JSON.parse(String(text));
+  } catch {
+    return { ok: false, errors: [`${POLICY_PATH} is not JSON`] };
+  }
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    return { ok: false, errors: [`${POLICY_PATH} is not one object`] };
+  }
+  const errors = [];
+  const unknown = Object.keys(data).filter((k) => !MODE_POLICY_KEYS.includes(k));
+  if (unknown.length) errors.push(`unknown key: ${unknown.map((k) => k.slice(0, 40)).join(", ")}`);
+  if (data.version !== POLICY_VERSION) errors.push(`version must be ${POLICY_VERSION}`);
+  const mode = data.mode ?? DEFAULT_MODE;
+  if (!SCOPE_MODES.includes(mode)) errors.push(`mode must be one of ${SCOPE_MODES.join(", ")}`);
+  let extra = [];
+  if ("approval_required_paths" in data) {
+    const read = modePathList(data.approval_required_paths, "approval_required_paths");
+    errors.push(...read.errors);
+    extra = read.list ?? [];
+  }
+  let scope = null;
+  if ("scope_paths" in data) {
+    if (mode !== "custom") {
+      errors.push("scope_paths applies to the custom mode only");
+    } else {
+      const read = modePathList(data.scope_paths, "scope_paths", { scope: true });
+      errors.push(...read.errors);
+      scope = read.list ?? null;
+      if (read.list?.length === 0) errors.push("scope_paths must name at least one path");
+    }
+  } else if (mode === "custom") {
+    errors.push("the custom mode needs scope_paths");
+  }
+  if ("can_push_workflows" in data && typeof data.can_push_workflows !== "boolean") {
+    errors.push("can_push_workflows must be true or false");
+  }
+  if (errors.length) return { ok: false, errors };
+  return {
+    ok: true,
+    source: "file",
+    policy: modeBuildPolicy({
+      mode,
+      extra,
+      scope,
+      canPushWorkflows: data.can_push_workflows === true,
+    }),
+  };
+}
+
+function modeBuildPolicy({
+  mode = DEFAULT_MODE,
+  extra = [],
+  scope = null,
+  canPushWorkflows = false,
+}) {
+  const extraSensitive = [...new Set(extra)];
+  return {
+    mode,
+    approvalRequiredPaths: [...SENSITIVE_PATHS, ...extraSensitive],
+    extraSensitive,
+    scopePaths: scope,
+    canPushWorkflows,
+    // What a grant is bound to besides the plan: a grant made under one policy is no grant under another.
+    identity: JSON.stringify([mode, [...extraSensitive].sort(), [...(scope ?? [])].sort()]),
+  };
+}
+
+const modePrefixOf = (glob) => {
+  const segments = modeStripDot(glob).split("/");
+  const at = segments.findIndex((s) => /[*?]/.test(s));
+  return at === -1 ? segments : segments.slice(0, at);
+};
+
+/**
+ * Whether every path the Allowed glob names lies inside the custom scope. Containment is read
+ * from the fixed part of the glob, so a wildcard that may name a path outside is outside.
+ * @param {string} glob
+ * @param {readonly string[]} scopePaths
+ */
+export function withinScope(glob, scopePaths) {
+  const prefix = modePrefixOf(glob);
+  return scopePaths.some((scope) => {
+    const root = modeStripDot(scope);
+    if (root === "**") return true;
+    const base = root.replace(/\/\*\*$/, "").split("/");
+    if (base.length > prefix.length) return false;
+    // The wildcard sits below the scope's own path, which then names a folder.
+    return base.every((segment, i) => foldName(segment) === foldName(prefix[i]));
+  });
+}
+
 const OUTCOMES = ["complete", "partial", "blocked", "failed"];
 const EVIDENCE_STATUSES = ["verified", "partial", "pending", "unavailable", "inapplicable"];
 const RESULT_KEYS = [
@@ -509,8 +804,85 @@ function planRevisions(issue) {
   }
 }
 
-/** The bundle, validated: its commits, protected paths and, when asked, every commit's scope. */
-async function receive({ bundle, baseSha, allowedPaths }) {
+/**
+ * Why `paths` may not be published under the policy of the trusted base, or null. Every mode
+ * refuses secrets, `.git` and what runs on checkout. A sensitive path is refused in restricted
+ * mode, and otherwise needs a grant for this plan revision and scope (`granted`, set by the
+ * trusted approval step before the agent ran), a path inside the custom scope, and, for a
+ * workflow file, a token that can push one.
+ * @param {{ paths: string[], policy: object, granted?: boolean, token?: string, factory?: boolean, match?: (glob: string, path: string) => boolean }} input
+ */
+export function scopeRefusal({
+  paths,
+  policy,
+  granted = false,
+  token = "job",
+  factory = false,
+  match,
+}) {
+  const shown = (path) =>
+    String(path)
+      .replace(/[^\w./-]/g, "?")
+      .slice(0, 80);
+  const listed = (list) => `${list.length} path(s), such as ${shown(list[0])}`;
+  const classes = new Map(paths.map((path) => [path, classifyPath(path, policy, match)]));
+  const named = (kind) => paths.filter((path) => classes.get(path) === kind);
+  if (named("unsafe").length) return `the round names a path that is unsafe to check out`;
+  if (named("refused").length) {
+    return `no scope grants ${listed(named("refused"))}: secrets, .git and what runs on checkout stay refused in every mode`;
+  }
+  if (policy.mode === "custom") {
+    const outside = paths.filter((path) => !withinScope(path, policy.scopePaths ?? []));
+    if (outside.length) return `the custom scope does not cover ${listed(outside)}`;
+  }
+  const sensitive = named("sensitive");
+  if (sensitive.length === 0) return null;
+  if (policy.mode === "restricted") {
+    return `restricted mode cannot publish ${listed(sensitive)}: a maintainer sets supervised or custom mode in the default branch's policy file`;
+  }
+  if (factory) {
+    return `a Factory build does not carry a grant to publication, so ${listed(sensitive)} cannot be published from it`;
+  }
+  if (granted !== true) {
+    return `${listed(sensitive)} needs a grant for this plan revision and scope, and none stands`;
+  }
+  const workflows = sensitive.filter(isWorkflowFile);
+  if (workflows.length && (token !== "app" || policy.canPushWorkflows !== true)) {
+    return `the platform cannot publish workflow changes (${listed(workflows)}): the publishing token needs the App's workflows permission, which the policy file's can_push_workflows declares`;
+  }
+  return null;
+}
+
+/** The trusted base's policy file as the workflow wrote it out; a file that is not there is restricted mode. */
+function readPolicy(file) {
+  let text = null;
+  if (file !== undefined) {
+    try {
+      text = readFileSync(file, "utf8");
+    } catch (e) {
+      if (e.code !== "ENOENT") throw new Error("the implementation policy could not be read");
+    }
+  }
+  const read = resolvePolicy(text);
+  if (!read.ok) throw new Error(`the implementation policy is refused: ${read.errors.join("; ")}`);
+  return read.policy;
+}
+
+/** What a publication is held to: the base's policy, whether a grant stands, the token and the path. */
+async function scopeContext({ policyFile, granted, token, factory }) {
+  const policy = readPolicy(policyFile);
+  const ctx = {
+    policy,
+    granted: granted === "true",
+    token: token === "app" ? "app" : "job",
+    factory: factory === "true",
+  };
+  if (policy.extraSensitive.length) ctx.match = (await import("./allowed-paths.mjs")).covers;
+  return ctx;
+}
+
+/** The bundle, validated: its commits, their scope and, when asked, every commit's Allowed paths. */
+async function receive({ bundle, baseSha, allowedPaths, scope }) {
   const stat = statSync(bundle, { throwIfNoEntry: false });
   if (!stat?.isFile() || stat.size > MAX_BUNDLE_BYTES) {
     throw new Error("there is no bundle file within the size cap");
@@ -521,10 +893,13 @@ async function receive({ bundle, baseSha, allowedPaths }) {
       bundle,
       start: baseSha,
       extraProtected: [LOCAL_ACTIONS],
+      // Only a path the policy, the grant and the token let through skips the protected-path refusal.
+      permit: (path) =>
+        classifyPath(path, scope.policy, scope.match) === "sensitive" &&
+        scopeRefusal({ paths: [path], ...scope }) === null,
     });
-    if (round.commits.some((c) => c.paths.some(isHarnessPath))) {
-      throw new Error("the round touches a protected path");
-    }
+    const refusal = scopeRefusal({ paths: round.commits.flatMap((c) => c.paths), ...scope });
+    if (refusal) throw new Error(refusal);
     // Every commit's paths, so a path an earlier commit changed and a later one
     // put back is still checked. A forbidden file fails whatever a wildcard covers.
     if (allowedPaths !== undefined) {
@@ -560,7 +935,16 @@ async function receive({ bundle, baseSha, allowedPaths }) {
  * and the run says whether a person may re-run planning within the budget or is asked. It
  * always ends the job, so no later job runs.
  */
-async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit, branch }) {
+async function stopForScope({
+  request,
+  bundle,
+  baseSha,
+  allowedPaths,
+  issue,
+  limit,
+  branch,
+  scope,
+}) {
   if (request.error) throw new Error(`the wider-paths request is not readable: ${request.error}`);
   if (allowedPaths === undefined) {
     throw new Error("the plan names no Allowed paths to compare the request with");
@@ -573,8 +957,7 @@ async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, lim
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  const sensitive = (path) =>
-    path.startsWith(".github/") || path.startsWith(LOCAL_ACTIONS) || isHarnessPath(path);
+  const sensitive = (path) => classifyPath(path, scope.policy, scope.match) !== "ordinary";
   const decision = decideScopeStop({
     requested: request.paths,
     isAllowed: (path) => allowed.some((glob) => covers(glob, path)),
@@ -594,7 +977,7 @@ async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, lim
     keptNote = "no checkpoint was kept: the pull request's own branch is reused";
   } else if (existsSync(bundle)) {
     try {
-      const round = await receive({ bundle, baseSha, allowedPaths });
+      const round = await receive({ bundle, baseSha, allowedPaths, scope });
       const ref = checkpointRef(issue);
       // A branch, so anyone who can read the repository sees it: replaced only when it still holds what was read.
       const held = remoteHead(ref);
@@ -631,7 +1014,7 @@ async function stopForScope({ request, bundle, baseSha, allowedPaths, issue, lim
  * the commit the run started on, which a run that restored a checkpoint inherits and the bundle
  * does not carry. They face the checks the bundle's commits do, against the plan as it is now.
  */
-async function checkInherited({ baseSha, baseBranch, allowedPaths }) {
+async function checkInherited({ baseSha, baseBranch, allowedPaths, scope }) {
   let paths;
   try {
     const shas = git(["rev-list", "--reverse", `refs/remotes/origin/${baseBranch}..${baseSha}`])
@@ -646,9 +1029,10 @@ async function checkInherited({ baseSha, baseBranch, allowedPaths }) {
     throw new Error("the saved work this run started on could not be read");
   }
   if (paths.length === 0) return;
-  if (paths.some(isHarnessPath) || paths.some((p) => p.startsWith(LOCAL_ACTIONS))) {
-    throw new Error("the saved work this run started on touches a protected path");
-  }
+  // The saved work met the same policy and grant when it was kept, but a grant may have lapsed since.
+  const refusal = scopeRefusal({ paths, ...scope });
+  if (refusal)
+    throw new Error(`the saved work this run started on cannot be published: ${refusal}`);
   if (allowedPaths !== undefined) {
     const { checkAllowedPaths } = await import("./allowed-paths.mjs");
     const allowed = readFileSync(allowedPaths, "utf8")
@@ -672,18 +1056,21 @@ async function push({
   allowedPaths,
   issue,
   replanLimit: limit,
+  ...scopeOptions
 }) {
   const parsed = readResult(result);
   checkBranch(branch, baseBranch);
+  // Read before anything is fetched: a policy that cannot be trusted publishes nothing.
+  const scope = await scopeContext(scopeOptions);
   const request = widerPathsRequest(parsed);
   if (request) {
-    await stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit, branch });
+    await stopForScope({ request, bundle, baseSha, allowedPaths, issue, limit, branch, scope });
   }
-  const round = await receive({ bundle, baseSha, allowedPaths });
+  const round = await receive({ bundle, baseSha, allowedPaths, scope });
   const ref = `refs/heads/${branch}`;
   const head = remoteHead(ref);
   if (head === null) {
-    await checkInherited({ baseSha, baseBranch, allowedPaths });
+    await checkInherited({ baseSha, baseBranch, allowedPaths, scope });
     // An empty expected value: the push creates the branch or does nothing.
     git(
       ["push", "--quiet", `--force-with-lease=${ref}:`, "origin", `${round.tip}:${ref}`],
