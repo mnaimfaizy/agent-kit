@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkPullRequestBody, PR_REVERSIBLE_NOT_ASSESSED } from "../cli/src/pull-request/body.mjs";
-import { invalid as launcherInvalid } from "../cli/src/stage/implement.mjs";
+import { IDENTITY, invalid as launcherInvalid } from "../cli/src/stage/implement.mjs";
 import { invalidResult, neutralise } from "../.github/agent-runtime/implement-publish.mjs";
 
 const SCRIPT = fileURLToPath(
@@ -73,10 +73,10 @@ const folder = () => {
 
 const GIT_ENV = {
   ...process.env,
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@example.invalid",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@example.invalid",
+  GIT_AUTHOR_NAME: IDENTITY.name,
+  GIT_AUTHOR_EMAIL: IDENTITY.email,
+  GIT_COMMITTER_NAME: IDENTITY.name,
+  GIT_COMMITTER_EMAIL: IDENTITY.email,
 };
 const git = (cwd, ...args) =>
   execFileSync("git", ["-C", cwd, "-c", "core.autocrlf=false", ...args], {

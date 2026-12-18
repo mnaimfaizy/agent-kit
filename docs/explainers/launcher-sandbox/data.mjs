@@ -721,10 +721,10 @@ export const DATA = {
           caption:
             "Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.",
           delta: [{ zone: "publish", key: "bundle", value: "checked" }],
-          refs: [`${IP}:1050-1089`, `${RR}:818-918`],
+          refs: [`${IP}:1050-1089`, `${RR}:857-972`],
           detail: {
             shape:
-              "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no protected or workflow path: the implementer's publish job lifts this\n    only in a granted supervised or custom scope mode, never for secrets, .git\n    or what runs on checkout\n  • no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference",
+              "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no protected or workflow path: the implementer's publish job lifts this\n    only in a granted supervised or custom scope mode, never for secrets, .git\n    or what runs on checkout\n  • no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference, or a Co-authored-by or Signed-off-by trailer\n  • author and committer are the Stage's fixed identity",
             note: "The bundle is at most 100 MiB.",
           },
         },
@@ -915,8 +915,8 @@ export const DATA = {
     "publish:bundle": {
       title: "Bundle checks",
       shape:
-        "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no path the scope mode does not permit\n(restricted by default: no workflow, local action, instruction file,\nskill or runtime path; never secrets, .git or what runs on checkout);\nno path unsafe to check out; no commit message that closes an issue;\nat most 100 MiB",
-      refs: [`${IP}:1050-1089`, `${IP}:17`, `${IP}:20-28`, `${RR}:818-918`],
+        "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no path the scope mode does not permit\n(restricted by default: no workflow, local action, instruction file,\nskill or runtime path; never secrets, .git or what runs on checkout);\nno path unsafe to check out; no commit message that closes an issue or carries an attribution trailer;\nno author or committer but the Stage's fixed identity;\nat most 100 MiB",
+      refs: [`${IP}:1050-1089`, `${IP}:17`, `${IP}:20-28`, `${RR}:857-972`],
     },
     "publish:push": {
       title: "Push",

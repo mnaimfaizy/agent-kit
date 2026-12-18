@@ -8,6 +8,7 @@
 // the result, and the engine checks it.
 
 import { routeSentence } from "./egress-route.mjs";
+import { IDENTITY } from "./implement.mjs";
 
 /**
  * The harness settings and the Support Level are the implement Stage's: the Chief of Staff
@@ -75,6 +76,21 @@ export function sandboxBrief(brief, { snapshotDir, outboxDir }) {
 }
 
 export const PROMPT = `Read the brief at ${BRIEF_PATH} and follow it exactly. Your Snapshot is ${SNAPSHOT_PATH} (read-only); write your Outbox entries to ${OUTBOX_PATH}.\n`;
+
+export const PREPARE_FAILED = "FAILED  the sandbox's git identity could not be set.";
+
+/**
+ * Sets the identity the Chief of Staff's commits carry, the implement Stage's, which the
+ * engine's bundle check requires of every commit (checks/bundle-paths.mjs). The sandbox holds
+ * no repository, so it is the agent user's own git config.
+ */
+export function prepareScript() {
+  return [
+    "set -e",
+    `git config --global user.name '${IDENTITY.name}'`,
+    `git config --global user.email '${IDENTITY.email}'`,
+  ].join("\n");
+}
 
 /** The Launcher's own opening of the brief, before the engine's. */
 export function briefPreamble(shape) {

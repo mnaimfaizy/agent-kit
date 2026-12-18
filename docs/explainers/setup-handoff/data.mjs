@@ -129,7 +129,7 @@ const WRITES = [
     agent: "✕ removed: the trusted commit has none",
     crosses: "no (removed)",
     why: "CLAUDE.md is one of Claude Code's instruction files. It crosses with the workspace, then the restore removes it at any depth, with a link on its path, and copies the checkout back, whose instruction files are the trusted commit's. A trusted copy returns only where the trusted commit has one, and Agent-kit's own repository tracks no CLAUDE.md, so in this run the agent finds none.",
-    refs: [`${CC}:224-231`, `${SB}:228-270`, `${WS}:177-187`],
+    refs: [`${CC}:227-234`, `${SB}:228-270`, `${WS}:177-187`],
   },
   {
     key: "w7",
@@ -226,7 +226,7 @@ const MATRIX = {
           [`${S}:473-477`, `${S}:890-910`],
         ],
         ["✕", "its environment: the egress proxy's variables and CI=true", [`${S}:804`]],
-        ["✕", "a placeholder caller key", [`${CR}:54-56`, `${CC}:209-210`]],
+        ["✕", "a placeholder caller key", [`${CR}:54-56`, `${CC}:212-213`]],
       ],
     },
     {
@@ -695,7 +695,7 @@ export const DATA = {
             { zone: "launcher", key: "proxy", value: "on: to the model API alone" },
             { zone: "launcher", key: "credential", value: "in the model proxy only" },
           ],
-          refs: [`${S}:890-910`, `${SR}:185-216`, `${CR}:54-56`, `${MP}:33-37`, `${CC}:209-210`],
+          refs: [`${S}:890-910`, `${SR}:185-216`, `${CR}:54-56`, `${MP}:33-37`, `${CC}:212-213`],
           detail: {
             shape:
               "caller key:  <the harness's placeholder>-<48 random hex>, made for this run\nmodel proxy: accepts that caller key alone, sends the real key upstream,\n             forwards to the model API alone",
@@ -712,7 +712,7 @@ export const DATA = {
             { zone: "agent", key: "in", value: "brief · prompt · plan" },
             { zone: "agent", key: "status", value: "ready" },
           ],
-          refs: [`${S}:912-924`, `${IM}:22-26`, `${IM}:72`, `${IM}:151-191`],
+          refs: [`${S}:912-924`, `${IM}:22-26`, `${IM}:72`, `${IM}:151-192`],
           detail: {
             shape: `/agent-kit/in/brief.md          the Launcher's preamble, then the launch job's brief
 ${IMPL.promptPath}         one line: Read the implement brief at /agent-kit/in/brief.md
@@ -731,7 +731,7 @@ ${IMPL.promptPath}         one line: Read the implement brief at /agent-kit/in/b
             { zone: "agent", key: "claude", value: "running" },
             { zone: "agent", key: "status", value: "running" },
           ],
-          refs: [`${S}:930-969`, `${CC}:180-214`, `${CC}:1-2`, `${DD}:458-459`],
+          refs: [`${S}:930-969`, `${CC}:183-217`, `${CC}:1-2`, `${DD}:458-459`],
           detail: {
             shape: `claude --bare --print
   --settings '{"env":{"ANTHROPIC_BASE_URL":"<the model proxy>",…},
@@ -767,7 +767,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
             { zone: "agent", key: "claude", value: "done" },
             { zone: "agent", key: "out", value: "implement.json" },
           ],
-          refs: [`${IM}:72`, `${IM}:165`, `${IM}:174-185`, `${IM}:28`],
+          refs: [`${IM}:72`, `${IM}:165`, `${IM}:174-186`, `${IM}:28`],
           detail: {
             shape: `${IMPL.resultPath}:
 {
@@ -804,7 +804,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
           msg: "implement.json",
           caption: `Copy the result out: one JSON object, title and body, at most ${KIB} KiB.`,
           delta: [{ zone: "launcher", key: "outputs", value: "implement.json" }],
-          refs: [`${S}:1067-1091`, `${IM}:28`, `${IM}:39`, `${IM}:201-203`],
+          refs: [`${S}:1067-1091`, `${IM}:28`, `${IM}:39`, `${IM}:202-204`],
           detail: {
             note: "Missing, not JSON, over the cap or another shape: the run fails and nothing is written.",
           },
@@ -964,7 +964,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       title: "Claude Code",
       shape:
         "the one pinned version in the image; nothing installed at run time\nclaude --bare --print, prompt on stdin, settings pinned by the Launcher\nweb tools off; a placeholder caller key",
-      refs: [`${CC}:1-2`, `${CC}:180-214`, `${DD}:458-459`],
+      refs: [`${CC}:1-2`, `${CC}:183-217`, `${DD}:458-459`],
     },
     "agent:out": {
       title: "/agent-kit/out",
@@ -1078,7 +1078,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: `A workspace path that is, ends with, or lies under one of Claude Code's instruction files (${IMPL.instructionFiles.join(", ")}) crosses, then is removed at any depth; the trusted commit's copy is put back only where that commit has one.`,
         outcome: "crosses, then removed (the trusted commit's copy put back where it has one)",
-        refs: [`${CC}:224-231`, `${SB}:228-241`, `${SB}:270`, `${WS}:177-187`],
+        refs: [`${CC}:227-234`, `${SB}:228-241`, `${SB}:270`, `${WS}:177-187`],
       },
       {
         rule: "A written path under a declared path crosses; anything else does not.",
@@ -1093,7 +1093,7 @@ env:   ANTHROPIC_API_KEY=<the caller key>`,
       {
         rule: `A workspace path that is, ends with, or lies under one of Claude Code's checkout config paths (${IMPL.checkoutConfig.join(", ")}) crosses, then is removed at any depth; the copy of the checkout never holds it.`,
         outcome: "crosses, then removed (nothing put back)",
-        refs: [`${CC}:218-223`, `${SB}:228-241`, `${WS}:177-187`],
+        refs: [`${CC}:221-226`, `${SB}:228-241`, `${WS}:177-187`],
       },
     ],
   },
@@ -1193,7 +1193,7 @@ export const MANIFEST = {
     implementPromptPath: "cli/src/stage/implement.mjs:26 PROMPT_PATH",
     claudeCodeWebTools: "cli/src/harness/claude-code.mjs:51 WEB_TOOLS",
     claudeCodeTools: "cli/src/harness/claude-code.mjs:41 TOOLS",
-    claudeCodeInstructionFiles: "cli/src/harness/claude-code.mjs:224-231 instructionFiles",
-    claudeCodeCheckoutConfig: "cli/src/harness/claude-code.mjs:218-223 checkoutConfig",
+    claudeCodeInstructionFiles: "cli/src/harness/claude-code.mjs:227-234 instructionFiles",
+    claudeCodeCheckoutConfig: "cli/src/harness/claude-code.mjs:221-226 checkoutConfig",
   },
 };

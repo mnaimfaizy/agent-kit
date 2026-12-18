@@ -159,6 +159,9 @@ export function claudeCode({
       DISABLE_AUTOUPDATER: "1",
     },
     permissions: { allow: [...TOOLS], deny: [...WEB_TOOLS] },
+    // Empty text adds no `Co-Authored-By:` line to a commit or footer to a pull request; the
+    // publish steps refuse such a trailer (checks/bundle-paths.mjs) as the backstop.
+    attribution: { commit: "", pr: "" },
     ...(subscription ? { disableAllHooks: true } : {}),
   };
   return {

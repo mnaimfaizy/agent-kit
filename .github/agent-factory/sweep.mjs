@@ -4512,6 +4512,7 @@ const KIT_OWNED_PATHS = Object.freeze([
   ".agents/skills/orchestrate/",
   ".agents/skills/address-pr-review/",
   ".agents/skills/resolve-merge-conflicts/",
+  ".agents/skills/fix-ci/",
   ".github/agent-runtime/",
   ".github/agent-pipeline/",
   ".github/security-audit/",
@@ -4588,6 +4589,44 @@ const closesAnIssue = (message) =>
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[\s:]*(?:(?:[\w.-]+\/[\w.-]+)?#\d|gh-\d|https?:\/\/[^\s/]+\/[\w.-]+\/[\w.-]+\/issues\/\d)/i.test(
     String(message),
   );
+
+/**
+ * The one author and committer an agent's commit may have: the implement Stage's `IDENTITY`
+ * (cli/src/stage/implement.mjs), which the Factory build and the security Fix pass commit as
+ * too. scripts/factory-bundle-paths.test.mjs holds the copies equal.
+ */
+const AGENT_COMMIT_IDENTITY = Object.freeze({
+  name: "github-actions[bot]",
+  email: "41898282+github-actions[bot]@users.noreply.github.com",
+});
+
+/**
+ * Why a commit, read raw with `git cat-file commit`, is not the Stage's own, or null when it
+ * is: `identity` when its author or committer, name and email, is not `identity` (timestamp
+ * and zone are free; a header that does not parse counts as not matching), `trailer` when the
+ * message has a `Co-authored-by:` or `Signed-off-by:` line in any case. The kit adds neither
+ * trailer, so any is refused rather than stripped, which would change the sha.
+ * The review-response publish step's `agentCommitRefusal` holds the same rule.
+ */
+function agentCommitRefusal(raw, identity = AGENT_COMMIT_IDENTITY) {
+  const text = String(raw);
+  const end = text.indexOf("\n\n");
+  const header = end < 0 ? text : text.slice(0, end);
+  const message = end < 0 ? "" : text.slice(end + 2);
+  const seen = { author: [], committer: [] };
+  for (const line of header.split("\n")) {
+    const found = /^(author|committer) ([^<>\n]*) <([^<>\n]*)> \d+ [+-]\d{4}$/.exec(line);
+    if (found) seen[found[1]].push([found[2], found[3]]);
+    else if (/^(?:author|committer) /.test(line)) return "identity";
+  }
+  for (const role of ["author", "committer"]) {
+    const [only, ...rest] = seen[role];
+    if (rest.length > 0 || !only || only[0] !== identity.name || only[1] !== identity.email) {
+      return "identity";
+    }
+  }
+  return /^[ \t]*(?:co-authored-by|signed-off-by)[ \t]*:/im.test(message) ? "trailer" : null;
+}
 
 /** Why a bundle's commit may not touch `path`, or null when it may. */
 function refusedBundlePath(path) {
@@ -6711,7 +6750,10 @@ function runBuildPlan({ gh, env, args, writeFile, out, err, tracker }) {
  * every commit's paths, renames off, so a rename lists both ends. It throws
  * unless the bundle is a straight line of single-parent commits on `baseSha`
  * (a merge commit's own changes would list no path) with no symlink or
- * submodule, and no commit message that closes an issue. A `build` bundle
+ * submodule, and no commit message that closes an issue or carries a
+ * `Co-authored-by:` or `Signed-off-by:` trailer, and no commit whose author or
+ * committer is not the Stage's fixed identity (checks/bundle-paths.mjs), for
+ * either kind. A `build` bundle
  * must also have no path checks/bundle-paths.mjs
  * refuses. A security Fix pass patch (`fix`) is not held to that here: a patch
  * on a protected path is posted as review suggestions for a person, and is
@@ -6787,6 +6829,13 @@ function bundleChangedPaths({ git, bundle, baseSha, kind }) {
     const raw = run(["cat-file", "commit", sha]);
     if (closesAnIssue(raw.slice(raw.indexOf("\n\n") + 2))) {
       throw new Error("a commit message in the bundle closes an issue");
+    }
+    const refusal = agentCommitRefusal(raw);
+    if (refusal === "identity") {
+      throw new Error("a commit in the bundle is not the Stage's own author and committer");
+    }
+    if (refusal === "trailer") {
+      throw new Error("a commit message in the bundle carries an attribution trailer");
     }
     previous = sha;
   }
@@ -8699,21 +8748,11 @@ function renderMergedComment(oldBody, sha) {
 }
 
 // ---- cli/src/factory/merge/command.mjs
-// The merge gate's two trusted steps, run by the `factory-merge` Caller (spec #500,
-// ADR 0041), each in its own job step with its own token:
-//
-//   merge-run     holds the App token. Re-checks that the pull request is open at
-//                 the exact head the gate judged, then runs
-//                 `gh pr merge <n> --match-head-commit <sha> --<method>`: GitHub itself
-//                 refuses the merge if the head moved. Never `--admin`, never `--auto`
-//                 (GitHub's native auto-merge), never a merge queue.
-//   merge-record  holds `GITHUB_TOKEN`. Once GitHub says the pull request merged at
-//                 that head, it rewrites the engine's gate comment to "merged at
-//                 `<sha>`", which is how `factory report` tells a gate merge from a
-//                 person's. Statuses and comments stay on one identity, the engine's.
-//
-// A merge job that finds the pull request already merged at that head (a second
-// dispatch for the same decision) records and exits 0. Any other state is an error.
+// The merge gate's two trusted steps, each in its own job step with its own token.
+// `merge-run` (App token) re-checks the pull request, then runs `gh pr merge <n>
+// --match-head-commit <sha> --<method>`; on squash it adds `--subject` and `--body` from
+// the pull request. Never `--admin`, `--auto` or a merge queue. `merge-record` rewrites
+// the gate comment to "merged at <sha>". An already-merged head exits 0.
 
 const MERGE_SHA = /^[0-9a-f]{40}$/;
 const MERGE_METHODS = ["squash", "merge", "rebase"];
@@ -8759,10 +8798,31 @@ const mergePullOf = (gh, repo, pull) => {
     state: d.merged ? "MERGED" : d.state === "open" ? "OPEN" : "CLOSED",
     head: d.head?.sha,
     branch: d.head?.ref ?? "",
+    title: typeof d.title === "string" ? d.title : "",
+    body: typeof d.body === "string" ? d.body : "",
     // The gate merges with the App's token, so its merge is a bot's; a person's is not.
     mergedByBot: d.merged_by?.type === "Bot",
   };
 };
+
+// Git reads trailers only in the message's last paragraph, so prose that merely starts a
+// line with one of these keys earlier in the body is not a trailer. Any line of the last
+// paragraph with the key counts, which is a little stricter than git's own mixed-block rule.
+const FORBIDDEN_TRAILER = /^(?:co-authored-by|signed-off-by)[ \t]*:/i;
+
+/** The squash commit's message: the pull request's own words, capped, or null if it would carry a trailer. */
+function squashMessage(pull, number) {
+  const title = pull.title.slice(0, PR_TITLE_CAP).replace(/\s+/g, " ").trim();
+  const subject = `${title} (#${number})`;
+  const body = pull.body.slice(0, PR_BODY_CAP);
+  const last = `${subject}\n\n${body}`
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .split(/\n[ \t]*\n/)
+    .at(-1);
+  if (last.split("\n").some((line) => FORBIDDEN_TRAILER.test(line))) return null;
+  return { subject, body };
+}
 
 const loginKey = (login) =>
   String(login ?? "")
@@ -8819,6 +8879,17 @@ function runMergeRun({ gh, env, args, out, err }) {
     );
     return 1;
   }
+  let message = [];
+  if (t.method === "squash") {
+    const composed = squashMessage(pull, t.pull);
+    if (!composed) {
+      err(
+        `merge-run: refused: #${t.pull}'s title or body would add a Co-authored-by or Signed-off-by trailer`,
+      );
+      return 1;
+    }
+    message = ["--subject", composed.subject, "--body", composed.body];
+  }
   const merged = gh([
     "pr",
     "merge",
@@ -8828,6 +8899,7 @@ function runMergeRun({ gh, env, args, out, err }) {
     "--match-head-commit",
     t.head,
     `--${t.method}`,
+    ...message,
   ]);
   if (merged.status !== 0) {
     err(`merge-run: gh pr merge failed: ${String(merged.stderr).trim().slice(0, 300)}`);

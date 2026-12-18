@@ -32,6 +32,7 @@ export const KIT_OWNED_PATHS = Object.freeze([
   ".agents/skills/orchestrate/",
   ".agents/skills/address-pr-review/",
   ".agents/skills/resolve-merge-conflicts/",
+  ".agents/skills/fix-ci/",
   ".github/agent-runtime/",
   ".github/agent-pipeline/",
   ".github/security-audit/",
@@ -108,6 +109,44 @@ export const closesAnIssue = (message) =>
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[\s:]*(?:(?:[\w.-]+\/[\w.-]+)?#\d|gh-\d|https?:\/\/[^\s/]+\/[\w.-]+\/[\w.-]+\/issues\/\d)/i.test(
     String(message),
   );
+
+/**
+ * The one author and committer an agent's commit may have: the implement Stage's `IDENTITY`
+ * (cli/src/stage/implement.mjs), which the Factory build and the security Fix pass commit as
+ * too. scripts/factory-bundle-paths.test.mjs holds the copies equal.
+ */
+export const AGENT_COMMIT_IDENTITY = Object.freeze({
+  name: "github-actions[bot]",
+  email: "41898282+github-actions[bot]@users.noreply.github.com",
+});
+
+/**
+ * Why a commit, read raw with `git cat-file commit`, is not the Stage's own, or null when it
+ * is: `identity` when its author or committer, name and email, is not `identity` (timestamp
+ * and zone are free; a header that does not parse counts as not matching), `trailer` when the
+ * message has a `Co-authored-by:` or `Signed-off-by:` line in any case. The kit adds neither
+ * trailer, so any is refused rather than stripped, which would change the sha.
+ * The review-response publish step's `agentCommitRefusal` holds the same rule.
+ */
+export function agentCommitRefusal(raw, identity = AGENT_COMMIT_IDENTITY) {
+  const text = String(raw);
+  const end = text.indexOf("\n\n");
+  const header = end < 0 ? text : text.slice(0, end);
+  const message = end < 0 ? "" : text.slice(end + 2);
+  const seen = { author: [], committer: [] };
+  for (const line of header.split("\n")) {
+    const found = /^(author|committer) ([^<>\n]*) <([^<>\n]*)> \d+ [+-]\d{4}$/.exec(line);
+    if (found) seen[found[1]].push([found[2], found[3]]);
+    else if (/^(?:author|committer) /.test(line)) return "identity";
+  }
+  for (const role of ["author", "committer"]) {
+    const [only, ...rest] = seen[role];
+    if (rest.length > 0 || !only || only[0] !== identity.name || only[1] !== identity.email) {
+      return "identity";
+    }
+  }
+  return /^[ \t]*(?:co-authored-by|signed-off-by)[ \t]*:/im.test(message) ? "trailer" : null;
+}
 
 /** Why a bundle's commit may not touch `path`, or null when it may. */
 export function refusedBundlePath(path) {

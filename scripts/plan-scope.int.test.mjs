@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { checkAllowedPaths } from "../cli/src/factory/checks/allowed-paths.mjs";
+import { IDENTITY } from "../cli/src/stage/implement.mjs";
 import { bundleChangedPaths } from "../cli/src/factory/build/command.mjs";
 
 const sh = (cwd, args) => {
@@ -20,8 +21,8 @@ const sh = (cwd, args) => {
 function build(steps) {
   const dir = mkdtempSync(join(tmpdir(), "scope-"));
   sh(dir, ["init", "-q", "-b", "main"]);
-  sh(dir, ["config", "user.name", "t"]);
-  sh(dir, ["config", "user.email", "t@example.com"]);
+  sh(dir, ["config", "user.name", IDENTITY.name]);
+  sh(dir, ["config", "user.email", IDENTITY.email]);
   sh(dir, ["config", "commit.gpgsign", "false"]);
   writeFileSync(join(dir, "seed.txt"), "seed\n");
   sh(dir, ["add", "."]);

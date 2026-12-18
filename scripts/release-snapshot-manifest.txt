@@ -65,6 +65,7 @@ skills/plain-prose/
 skills/orchestrate/
 skills/address-pr-review/
 skills/resolve-merge-conflicts/
+skills/fix-ci/
 
 examples/security-audit-caller.yml
 examples/deep-scan-caller.yml
