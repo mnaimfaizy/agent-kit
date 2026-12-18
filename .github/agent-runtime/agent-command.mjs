@@ -346,7 +346,7 @@ const defaultGh = (args, input) =>
     stdio: ["pipe", "pipe", "pipe"],
   });
 
-function makeApi(gh) {
+export function makeApi(gh) {
   return (path, method = "GET", body) => {
     const args = ["api", "-X", method, path];
     if (body !== undefined) args.push("--input", "-");
@@ -355,12 +355,12 @@ function makeApi(gh) {
   };
 }
 
-const listAll = (api, path) => {
+const listAll = (api, path, limit = Infinity) => {
   const all = [];
   for (let page = 1; ; page++) {
     const batch = api(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`) ?? [];
     all.push(...batch);
-    if (batch.length < 100) return all;
+    if (batch.length < 100 || all.length >= limit) return all.slice(0, limit);
   }
 };
 
@@ -405,11 +405,17 @@ export function currentPlan(comments, { author, marker }) {
   };
 }
 
+const BUILT_IN_ROLES = ["admin", "maintain", "write", "triage", "read"];
+
 function authorityOf(api, repo, login, { approvers, teams }) {
   let permission = null;
   try {
     const read = api(`repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`);
-    permission = String(read?.role_name ?? read?.permission ?? "").toLowerCase() || null;
+    const named = String(read?.role_name ?? "").toLowerCase();
+    // A custom role's name says nothing about its level; `permission` maps it to its base.
+    permission =
+      (BUILT_IN_ROLES.includes(named) ? named : String(read?.permission ?? "").toLowerCase()) ||
+      null;
   } catch {
     permission = null;
   }
@@ -444,6 +450,7 @@ export function createChildren({ api, repo, parent, revision, split, comments, e
       return listAll(
         api,
         `repos/${repo}/issues?state=all&creator=${encodeURIComponent(engine)}&sort=created&direction=desc`,
+        300,
       ).slice(0, 300);
     } catch {
       return [];
@@ -594,7 +601,7 @@ export function run({ env, event, gh = defaultGh, now = Date.now() }) {
     post(
       recordBody(
         result.record,
-        "Automated progression on this issue is stopped. Work already done is kept for a person. Apply `agent:plan` again to plan afresh, or approve the current plan to resume.",
+        "Automated progression on this issue is stopped. Work already done is kept for a person. Apply `agent:plan` again to plan afresh. A plan that needs approval resumes once it is approved.",
       ),
     );
     return done();
@@ -660,7 +667,7 @@ export function checkGrant({ env, issue, gh = defaultGh, now = Date.now() }) {
   if (halted) {
     return {
       ok: false,
-      text: `Plan ${plan.revision} is ${halted}. Apply \`agent:plan\` to plan again${halted === "stopped" ? " or approve the current plan" : ""}.`,
+      text: `Plan ${plan.revision} is ${halted}. Apply \`agent:plan\` to plan again${halted === "stopped" && ["approval_required", "split_required"].includes(plan.outcome) ? " or approve the current plan" : ""}.`,
     };
   }
   if (plan.outcome !== "approval_required") return { ok: true, text: "no approval needed" };

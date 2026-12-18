@@ -191,3 +191,33 @@ test("a child made but never linked is found again and linked, not made twice", 
   assert.equal(w.state.issues.length, 3);
   assert.equal(w.state.subIssues.get(7).length, 3);
 });
+
+test("looking for children already made reads no more than three pages of the engine's issues", () => {
+  const issues = Array.from({ length: 1200 }, (_, i) => ({
+    number: 100 + i,
+    user: { login: "github-actions[bot]" },
+    body: "",
+  }));
+  const fake = fakeGithub({ children: issues });
+  try {
+    createChildren({
+      api: (path, body) =>
+        JSON.parse(
+          fake.gh(
+            ["api", "-X", body ? "POST" : "GET", path],
+            body ? JSON.stringify(body) : undefined,
+          ) ?? "null",
+        ),
+      repo: "o/r",
+      parent: 7,
+      revision: 2,
+      split: [{ title: "One", summary: "First.", allowed_paths: ["a/**"], blocked_by: [] }],
+      comments: [],
+      engine: "github-actions[bot]",
+    });
+  } catch {
+    // The made children are not what this test reads.
+  }
+  const pages = fake.state.calls.filter((c) => c.method === "GET" && c.path === "repos/o/r/issues");
+  assert.ok(pages.length <= 3, `read ${pages.length} pages`);
+});

@@ -301,3 +301,29 @@ test("a rejection or a stop holds even a plan that needs no approval, until a ne
   w.handle(971, "/agent reject 3 no", undefined, T0 + 2 * DAY);
   assert.match(w.check(T0 + 3 * DAY).text, /rejected/);
 });
+
+test("a custom repository role counts by the permission it maps to, not by its name", () => {
+  const w = world(SENSITIVE, { roles: { maria: "release-manager" } });
+  const out = w.handle(980, "/agent approve 2", { login: "maria" });
+  assert.equal(out.resume, true);
+  assert.equal(w.check().ok, true);
+});
+
+test("a stop on a plan that needs no approval points only to planning again", () => {
+  const w = world(BASE, { n: 2 });
+  w.fake.state.comments[0].updated_at = new Date(T0 - DAY).toISOString();
+  w.handle(981, "/agent stop", undefined, T0);
+  const text = w.check(T0 + 1).text;
+  assert.match(text, /agent:plan/);
+  assert.doesNotMatch(text, /approve the current plan/);
+  assert.doesNotMatch(w.posted().at(-1).body.body, /or approve the current plan/);
+});
+
+test("a stop on a plan that needs approval can be lifted by approving it", () => {
+  const w = world(SENSITIVE, { n: 2 });
+  w.fake.state.comments[0].updated_at = new Date(T0 - DAY).toISOString();
+  w.handle(982, "/agent stop", undefined, T0);
+  assert.match(w.check(T0 + 1).text, /or approve the current plan/);
+  w.handle(983, "/agent approve 2", undefined, T0 + 2);
+  assert.equal(w.check(T0 + 3).ok, true);
+});

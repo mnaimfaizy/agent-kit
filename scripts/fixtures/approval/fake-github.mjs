@@ -7,6 +7,7 @@ export function fakeGithub({
   repo = "o/r",
   comments = [],
   permissions = {},
+  roles = {},
   teams = {},
   children = [],
 } = {}) {
@@ -46,7 +47,10 @@ export function fakeGithub({
     if ((m = /^repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/.exec(path))) {
       const login = decodeURIComponent(m[1]);
       if (!(login in permissions)) throw new Error("HTTP 404");
-      return JSON.stringify({ permission: permissions[login], role_name: permissions[login] });
+      return JSON.stringify({
+        permission: permissions[login],
+        role_name: roles[login] ?? permissions[login],
+      });
     }
     if ((m = /^orgs\/([^/]+)\/teams\/([^/]+)\/memberships\/([^/]+)$/.exec(path))) {
       const members = teams[`${m[1]}/${m[2]}`] ?? [];
