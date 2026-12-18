@@ -82,6 +82,7 @@ The command must start its own line, outside a code fence and a quote. A malform
 - an **expired** grant, which the run refuses and a new `/agent approve <n>` replaces;
 - a **repeated** approval while a grant stands, which starts nothing more, and a replay of the same comment, which writes nothing;
 - an **unauthorised** one, for the reasons above;
+- a revision that was **rejected**, which stays rejected even after a stop: replan it;
 - a plan that needs no approval, or cannot be approved as it is (open questions, `ineligible`).
 
 A newer plan, a changed scope, a rejection, a stop and a lost permission each end the grant. A record someone types by hand is void: only the engine's comments count.

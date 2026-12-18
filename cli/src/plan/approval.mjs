@@ -14,7 +14,7 @@ export const MAINTAINER_PERMISSIONS = Object.freeze(["admin", "maintain"]);
 
 const AGENT_COMMAND_LINE = /^[ \t]*\/agent[ \t]+(\S+)[ \t]*(.*)$/;
 const REVISION_NUMBER = /^[1-9][0-9]{0,5}$/;
-const APPROVAL_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
+const APPROVAL_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,58})(?:\[bot\])?$/;
 const SCOPE_DIGEST = /^[0-9a-f]{16}$/;
 const LOGIN_SPACE = /[\s​]+/g;
 
@@ -237,6 +237,8 @@ export const REFUSALS = Object.freeze({
     `Plan ${version} is not the current plan: this issue is at plan ${revision}. Review it and reply \`/agent approve ${revision}\`.`,
   "not-approvable": ({ outcome }) =>
     `Plan ${outcome === "eligible" ? "needs no approval" : "cannot be approved as it is"}: its state is ${outcome}.`,
+  rejected: ({ revision }) =>
+    `Plan ${revision} was rejected, and a rejected revision is never approved. Apply \`agent:plan\` to plan again.`,
   repeated: ({ revision, expires }) =>
     `Plan ${revision} is already approved until ${isoSecond(expires)}. Nothing more starts.`,
 });
@@ -294,6 +296,9 @@ export function decideCommand({ command, plan, actor, records, comment, now, lif
   }
   const may = mayApprove(actor, { sensitive: !splits && plan.sensitive });
   if (!may.ok) return refuse(may.code);
+  if (records.some((r) => r && r.kind === "reject" && r.plan === plan.revision)) {
+    return refuse("rejected", { revision: plan.revision });
+  }
   const standing = standingGrant(records, plan, { now: at });
   if (standing.ok) {
     return refuse("repeated", { revision: plan.revision, expires: standing.grant.expires });

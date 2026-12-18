@@ -223,6 +223,33 @@ test("reject and stop need write access and are recorded", () => {
   );
 });
 
+test("a rejected revision is never approved, even after a stop", () => {
+  const rejected = decide({ command: { kind: "reject", version: 2, reason: "no" } }).record;
+  const stop = decide({ command: { kind: "stop" }, comment: 11 }).record;
+  for (const records of [[rejected], [rejected, stop]]) {
+    const out = decide({ records, comment: 12 });
+    assert.equal(out.code, "rejected");
+    assert.match(out.message, /rejected.*agent:plan/);
+  }
+  assert.equal(
+    decide({ records: [{ ...rejected, plan: 1 }], comment: 13 }).decision,
+    "grant",
+    "a rejection of another revision does not bind this one",
+  );
+});
+
+test("a login from an enterprise-managed account is a login", () => {
+  const record = {
+    kind: "stop",
+    plan: 1,
+    scope: null,
+    approver: "octo_cat-corp",
+    comment: 5,
+    at: T0,
+  };
+  assert.equal(parseRecord(renderRecord(record)).approver, "octo_cat-corp");
+});
+
 test("an invalid command is refused with its reason, after the author is judged", () => {
   const out = decide({ command: { kind: "invalid", error: "a comment holds one command" } });
   assert.equal(out.code, "invalid");
