@@ -1848,7 +1848,7 @@ else → build-failed note: &quot;the head the Chief of Staff named is not a ver
           <p class="settles">Settles: which part of the pull request can the Chief of Staff's text not forge?</p>
           <ul>
             <li><code>Closes #&lt;issue&gt;</code> goes under Issues, and the Rulings block under Decisions; both are the engine's. <p class="refs">Refs: <code>cli/src/factory/build/pull-request.mjs:24-35</code></p></li>
-            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, <code>&lt;!--</code>, images and HTML tags), and the body is quoted. <p class="refs">Refs: <code>cli/src/pull-request/structured.mjs:53-71</code>, <code>cli/src/factory/build/pull-request.mjs:24-35</code></p></li>
+            <li>The builder's title and body are made inert (mentions, issue references, closing keywords, <code>&lt;!--</code>, images and HTML tags), and the body is quoted. <p class="refs">Refs: <code>cli/src/pull-request/structured.mjs:55-73</code>, <code>cli/src/factory/build/pull-request.mjs:24-35</code></p></li>
             <li>The title is cut at 200 characters and the body at 20,000. <p class="refs">Refs: <code>cli/src/factory/build/pull-request.mjs:13-14</code></p></li>
             <li>A body cap of 20,000 has three scopes: the pull request body in the Snapshot, a <code>pr</code> entry's body, and the builder's text the engine quotes. <p class="refs">Refs: <code>cli/src/factory/snapshot/write.mjs:24</code>, <code>cli/src/factory/outbox/check.mjs:33</code>, <code>cli/src/factory/build/pull-request.mjs:14</code></p></li>
             <li>The engine opens the pull request only once a push was accepted. <p class="refs">Refs: <code>cli/src/factory/build/factory.mjs:409-413</code></p></li>
@@ -4349,7 +4349,7 @@ a sibling sandbox the engine starts; torn down with the Stage</pre><p class="ref
    "start": "sweep: { number: num(sweep.number), at: str(sweep.at, 40) },",
    "end": "},"
   },
-  "cli/src/pull-request/structured.mjs:53-71": {
+  "cli/src/pull-request/structured.mjs:55-73": {
    "file": "cli/src/pull-request/structured.mjs",
    "start": "export function neutralisePullRequestText(text) {",
    "end": "}"

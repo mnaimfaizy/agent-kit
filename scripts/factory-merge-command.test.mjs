@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { renderGateComment, renderMergedComment } from "../cli/src/factory/gate/comment.mjs";
+import { PR_BODY_CAP, PR_TITLE_CAP } from "../cli/src/factory/build/pull-request.mjs";
 import { runMergeRecord, runMergeRun } from "../cli/src/factory/merge/command.mjs";
 
 const BOT = "github-actions[bot]";
@@ -16,6 +17,8 @@ const pullJson = (state, head = H, merged = false, o = {}) =>
     state,
     merged,
     head: { sha: head, ref: o.ref ?? "factory/7/attempt-1" },
+    title: o.title ?? "Fix the thing",
+    body: o.body ?? "Closes #7",
     merged_by: merged ? { login: o.by ?? "app[bot]", type: o.type ?? "Bot" } : null,
   });
 
@@ -68,6 +71,10 @@ test("merge-run merges at the exact head with the configured method, and nothing
     "--match-head-commit",
     H,
     "--squash",
+    "--subject",
+    "Fix the thing (#9)",
+    "--body",
+    "Closes #7",
   ]);
   for (const call of g.calls) {
     assert.ok(!call.includes("--admin") && !call.includes("--auto"), call.join(" "));
@@ -79,7 +86,54 @@ test("merge-run passes merge and rebase through as the method flag", () => {
     const g = fakeGh();
     run(runMergeRun, g, ["--issue", "7", "--pull", "9", "--head", H, "--method", method]);
     assert.equal(g.calls.at(-1).at(-1), `--${method}`);
+    assert.ok(!g.calls.at(-1).includes("--subject") && !g.calls.at(-1).includes("--body"));
   }
+});
+
+test("merge-run cuts a squash title and body to the renderer's caps", () => {
+  const g = fakeGh({
+    pull: pullJson("open", H, false, { title: "t".repeat(500), body: "b".repeat(30_000) }),
+  });
+  assert.equal(run(runMergeRun, g).code, 0);
+  const call = g.calls.at(-1);
+  assert.equal(call[call.indexOf("--subject") + 1], `${"t".repeat(PR_TITLE_CAP)} (#9)`);
+  assert.equal(call[call.indexOf("--body") + 1], "b".repeat(PR_BODY_CAP));
+});
+
+test("merge-run refuses a squash message whose trailer block has a forbidden trailer, quoting none of it", () => {
+  for (const body of [
+    "Summary\n\nCo-authored-by: A <a@b.c>",
+    "x\n\nSIGNED-OFF-BY: A <a@b.c>\r\n",
+    "x\n\nCloses #7\nco-authored-by : A <a@b.c>",
+  ]) {
+    const g = fakeGh({ pull: pullJson("open", H, false, { body }) });
+    const r = run(runMergeRun, g);
+    assert.equal(r.code, 1);
+    assert.ok(!g.calls.some((c) => c[0] === "pr"), "no gh pr merge call");
+    assert.ok(!r.err.join("\n").includes("a@b.c"));
+  }
+});
+
+test("merge-run lets prose that starts a line with a trailer key through when it is not the last paragraph", () => {
+  const body = "Signed-off-by: is checked by the gate.\nCo-authored-by: too.\n\nCloses #7";
+  const g = fakeGh({ pull: pullJson("open", H, false, { body }) });
+  assert.equal(run(runMergeRun, g).code, 0);
+  assert.equal(g.calls.at(-1).at(-1), body);
+});
+
+test("merge-run folds a title's line breaks, so a title cannot start a trailer line", () => {
+  const g = fakeGh({ pull: pullJson("open", H, false, { title: "x\nSigned-off-by: A" }) });
+  assert.equal(run(runMergeRun, g).code, 0);
+  const call = g.calls.at(-1);
+  assert.equal(call[call.indexOf("--subject") + 1], "x Signed-off-by: A (#9)");
+});
+
+test("merge-run does not read trailers on merge and rebase", () => {
+  const g = fakeGh({ pull: pullJson("open", H, false, { body: "Co-authored-by: A <a@b.c>" }) });
+  assert.equal(
+    run(runMergeRun, g, ["--issue", "7", "--pull", "9", "--head", H, "--method", "rebase"]).code,
+    0,
+  );
 });
 
 test("merge-run refuses a head that moved, and does not call gh pr merge", () => {

@@ -6,6 +6,8 @@
 // scripts/cli-pull-request-structured.static.test.mjs.
 // See ADR 0063.
 
+import { evidenceRecordProblem } from "../evidence/record.mjs";
+import { renderRevisionEvidence } from "../evidence/render.mjs";
 import { PR_REVERSIBLE_NOT_ASSESSED, renderPullRequestBody } from "./body.mjs";
 
 export const STRUCTURED_TITLE_CAP = 200;
@@ -112,35 +114,54 @@ function issuesSection(outcome, issue, result) {
   return lines.join("\n");
 }
 
-function evidenceSection(result) {
+function evidenceSection(result, revisionEvidence) {
   const e = result.evidence;
+  if (revisionEvidence) {
+    if (!/^[0-9a-f]{40}$/.test(revisionEvidence.head ?? ""))
+      throw new Error("the evidence head is not a full revision");
+    for (const record of revisionEvidence.records) {
+      const problem = evidenceRecordProblem(record);
+      if (problem) throw new Error(`an evidence record is not valid: ${problem}`);
+    }
+  }
+  const recorded = revisionEvidence
+    ? renderRevisionEvidence({
+        ...revisionEvidence,
+        text: { quote: (s) => quoteAgentText(s, ITEM_TEXT_CAP * 4), line: itemLine },
+      })
+    : "";
+  const withRecorded = (text) => (recorded ? `${text}\n\n${recorded}` : text);
   if (!e) {
-    return [
-      "_Evidence status: unavailable. This result carries no before and after comparison._",
-      "",
-      "### Before",
-      "",
-      "_Not provided._",
-      "",
-      "### After",
-      "",
-      "_Not provided._",
-    ].join("\n");
+    return withRecorded(
+      [
+        "_Evidence status: unavailable. This result carries no before and after comparison._",
+        "",
+        "### Before",
+        "",
+        "_Not provided._",
+        "",
+        "### After",
+        "",
+        "_Not provided._",
+      ].join("\n"),
+    );
   }
   const reason = e.reason ? ["", "Reason:", "", quoteAgentText(e.reason)] : [];
   const part = (text) => (text ? quoteAgentText(text) : "_Not provided._");
-  return [
-    `_Evidence status: ${e.status}, as the agent reports it. agent-kit has not compared the revisions._`,
-    ...reason,
-    "",
-    "### Before",
-    "",
-    part(e.before),
-    "",
-    "### After",
-    "",
-    part(e.after),
-  ].join("\n");
+  return withRecorded(
+    [
+      `_Evidence status: ${e.status}, as the agent reports it. agent-kit has not compared the revisions._`,
+      ...reason,
+      "",
+      "### Before",
+      "",
+      part(e.before),
+      "",
+      "### After",
+      "",
+      part(e.after),
+    ].join("\n"),
+  );
 }
 
 function testPlanSection(source, verified, result) {
@@ -213,6 +234,8 @@ function mergeRiskSection(result, trusted) {
  * @param {"passed" | "none" | "unknown"} [input.verified]
  * @param {string} [input.decisions]
  * @param {string} [input.mergeRisk]
+ * @param {{records: object[], head: string, requirements?: object | null}} [input.revisionEvidence]
+ *   the kit's own evidence records (`cli/src/evidence/`), for the head the body is written for
  * @returns {{ title: string, body: string, outcome: string }}
  */
 export function renderStageResult({
@@ -222,6 +245,7 @@ export function renderStageResult({
   verified = "unknown",
   decisions = "",
   mergeRisk = "",
+  revisionEvidence,
 }) {
   if (!Object.hasOwn(PR_SOURCES, source))
     throw new Error(`unknown pull request source "${source}"`);
@@ -249,7 +273,7 @@ export function renderStageResult({
         : ["What changed is the agent's own account, quoted under Changes."]),
     ].join("\n"),
     changes: changesSection(source, result),
-    evidence: evidenceSection(result),
+    evidence: evidenceSection(result, revisionEvidence),
     issues: issuesSection(outcome, issue, result),
     decisions: [decisions.trim(), agentDecisions].filter(Boolean).join("\n\n"),
     testPlan: testPlanSection(source, verified, result),
