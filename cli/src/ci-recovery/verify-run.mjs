@@ -4,6 +4,8 @@
 
 import { inspectPatch } from "./verify.mjs";
 
+// A command that never ends would hold both workspaces and the branch's one verifier.
+export const COMMAND_TIMEOUT_MS = 10 * 60_000;
 const SHA = /^[0-9a-f]{40}$/;
 
 // A named list keeps anything the proposal exported out of the verifier's commands.
@@ -16,8 +18,9 @@ export const verifyEnv = (path = process.env.PATH ?? "") => ({ PATH: path });
  *   trusted: string[], reproduce: string[], broader: string[], equivalentProof?: string,
  *   diffOf: (start: string, proposed: string) => Promise<string>,
  *   workspaces: { create: (revision: string) => Promise<{ dir: string, dispose: () => Promise<void> }> },
- *   run: (command: string, options: { cwd: string, env: Record<string, string> }) => Promise<{ status: "pass" | "fail" | "timeout" }>,
+ *   run: (command: string, options: { cwd: string, env: Record<string, string>, timeoutMs: number }) => Promise<{ status: "pass" | "fail" | "timeout" }>,
  * }} input
+ * `run` must answer `timeout` once `timeoutMs` passes and kill what it started.
  * `trusted` holds the commands from the policy or the approved plan; `reproduce` must fail on
  * the starting revision and pass on the proposed one, `broader` must pass on the proposed one.
  * `equivalentProof` stands in for a failing reproduction only when it is deterministic evidence
@@ -51,7 +54,13 @@ export async function verifyProposal(input) {
 
     const outcome = async (dir, command) => {
       try {
-        return (await input.run(command, { cwd: dir, env: verifyEnv() })).status;
+        return (
+          await input.run(command, {
+            cwd: dir,
+            env: verifyEnv(),
+            timeoutMs: input.timeoutMs ?? COMMAND_TIMEOUT_MS,
+          })
+        ).status;
       } catch {
         return "error";
       }

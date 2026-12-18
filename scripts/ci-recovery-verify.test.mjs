@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inspectPatch, parsePatch, RULES } from "../cli/src/ci-recovery/verify.mjs";
-import { verifyProposal, verifyEnv } from "../cli/src/ci-recovery/verify-run.mjs";
+import {
+  verifyProposal,
+  verifyEnv,
+  COMMAND_TIMEOUT_MS,
+} from "../cli/src/ci-recovery/verify-run.mjs";
 
 const mod = (path, removed = [], added = []) =>
   [
@@ -391,4 +395,16 @@ test("a workspace that fails to create does not leave the first one behind", asy
   };
   await assert.rejects(verifyProposal(input), /disk full/);
   assert.deepEqual(disposed, ["a"]);
+});
+
+test("every command gets a deadline, which the caller can shorten", async () => {
+  const seen = [];
+  const { input } = harness({ outcomes: good });
+  const run = input.run;
+  input.run = async (command, options) => (seen.push(options.timeoutMs), run(command, options));
+  await verifyProposal(input);
+  assert.ok(seen.length === 3 && seen.every((t) => t === COMMAND_TIMEOUT_MS));
+  seen.length = 0;
+  await verifyProposal({ ...input, timeoutMs: 5 });
+  assert.ok(seen.every((t) => t === 5));
 });

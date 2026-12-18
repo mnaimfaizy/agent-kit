@@ -44,7 +44,6 @@ function repo() {
   return { dir, commit };
 }
 
-// Whatever the process ends with, the checkout holds its own copy of one revision.
 function workspaces(dir) {
   const made = [];
   return {
@@ -63,11 +62,18 @@ function workspaces(dir) {
   };
 }
 
-const run = (command, { cwd, env }) =>
+const run = (command, { cwd, env, timeoutMs }) =>
   new Promise((resolve) => {
     const [bin, ...args] = command.split(" ");
     const child = spawn(bin, args, { cwd, env, stdio: "ignore" });
-    child.on("close", (code) => resolve({ status: code === 0 ? "pass" : "fail" }));
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve({ status: "timeout" });
+    }, timeoutMs);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ status: code === 0 ? "pass" : "fail" });
+    });
     child.on("error", () => resolve({ status: "fail" }));
   });
 
