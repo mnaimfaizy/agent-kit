@@ -35,6 +35,7 @@ test("raw logs, evidence and credentials never reach a record", () => {
     "bad key\nwith newline": 1,
     harness: "claude-code",
     model: "claude-stub",
+    ran: true,
     approvals: ["maintainer", GITHUB_TOKEN],
     branch: `fix/${API_KEY}`,
     verification: "line one\nline two",
@@ -140,5 +141,19 @@ test("a missing split, credential or measurement gives no figure", () => {
   assert.equal(
     estimateCost({ reservation: measured, split, model: known, credential: "subscription" }).kind,
     "not-billed",
+  );
+});
+
+test("a configured model name alone does not say a model ran", () => {
+  const configured = { ...base, model: "claude-stub" };
+  assert.equal(auditRecord(configured).modelRan, false);
+  const started = { tokens: 10, state: "settled", started: true, measured: 5, charged: 5 };
+  const never = { tokens: 10, state: "settled", started: false, measured: 0, charged: 0 };
+  assert.equal(auditRecord(configured, { reservation: started }).modelRan, true);
+  assert.equal(auditRecord(configured, { reservation: never }).modelRan, false);
+  assert.equal(auditRecord({ ...configured, ran: true }).modelRan, true);
+  assert.equal(
+    auditRecord({ ...configured, ran: false }, { reservation: started }).modelRan,
+    false,
   );
 });

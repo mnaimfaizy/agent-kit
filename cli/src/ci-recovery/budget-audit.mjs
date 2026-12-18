@@ -1,7 +1,5 @@
-// The audit record of a recovery decision, written even when no model ran, and the
-// estimated price beside the measured tokens. A record is built from an allowlist: raw logs,
-// evidence and anything shaped like a credential never reach it. Money is informational and
-// lives only here; budget.mjs never reads a price.
+// Built from an allowlist, not scrubbed after the fact, so a field nobody thought of cannot leak
+// into a record that outlives the run.
 
 import { priceOf, SHIPPED_PRICE_LIST } from "../factory/prices/prices.mjs";
 
@@ -59,7 +57,9 @@ export function auditRecord(input, { reservation, refusal } = {}) {
     if (Array.isArray(input[key])) record[key] = input[key].map(safeText);
   for (const key of AUDIT_COUNT_FIELDS)
     if (Number.isSafeInteger(input[key]) && input[key] >= 0) record[key] = input[key];
-  record.modelRan = Boolean(input.model) && !refusal;
+  // A configured model name proves nothing: a model ran only when told so or when its
+  // reservation was settled as started.
+  record.modelRan = !refusal && (input.ran ?? reservation?.started === true) === true;
   if (reservation) {
     record.usage = {
       reserved: reservation.tokens,
@@ -80,6 +80,7 @@ export function auditRecord(input, { reservation, refusal } = {}) {
   }
   const known = new Set([
     "version",
+    "ran",
     ...AUDIT_TEXT_FIELDS,
     ...AUDIT_LIST_FIELDS,
     ...AUDIT_COUNT_FIELDS,

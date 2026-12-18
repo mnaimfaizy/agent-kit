@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
-import { dayOf, usage } from "../cli/src/ci-recovery/budget.mjs";
+import { dayOf, emptyBudget, usage } from "../cli/src/ci-recovery/budget.mjs";
 import { auditRecord } from "../cli/src/ci-recovery/budget-audit.mjs";
 import {
   fileStore,
@@ -100,16 +100,56 @@ test("an unreadable ledger refuses model work instead of loosening the cap", asy
   }
 });
 
-test("a stale lock fails closed rather than overwrite a ledger it cannot lock", async () => {
+test("a lock a killed writer left is broken once stale, and the reservation goes through", async () => {
+  const dir = sandbox();
+  try {
+    const path = join(dir, "ledger.json");
+    writeFileSync(`${path}.lock`, JSON.stringify({ pid: 1, at: Date.now() - 60_000 }));
+    const result = await reserveShared(fileStore(path), request("a"));
+    assert.equal(result.status, "reserved");
+    assert.equal(existsSync(`${path}.lock`), false);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("a fresh lock is a live writer: refused as ledger-locked, and left alone", async () => {
+  const dir = sandbox();
+  try {
+    const path = join(dir, "ledger.json");
+    const held = JSON.stringify({ pid: process.pid, at: Date.now() });
+    writeFileSync(`${path}.lock`, held);
+    const result = await reserveShared(fileStore(path, { lockTries: 2 }), request("a"));
+    assert.deepEqual([result.reason, result.monitoring], ["ledger-locked", "continues"]);
+    assert.equal(readFileSync(`${path}.lock`, "utf8"), held);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("a lock file nobody can read is judged by its age", async () => {
   const dir = sandbox();
   try {
     const path = join(dir, "ledger.json");
     writeFileSync(`${path}.lock`, "");
-    const result = await reserveShared(fileStore(path), request("a"));
-    assert.equal(result.reason, "ledger-unreadable");
+    const result = await reserveShared(fileStore(path, { lockTries: 2 }), request("a"));
+    assert.equal(result.reason, "ledger-locked");
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+test("a store whose writes always lose refuses as ledger-contended instead of throwing", async () => {
+  let writes = 0;
+  const store = {
+    read: async () => ({ version: 0, ledger: emptyBudget() }),
+    write: async () => (writes += 1) && false,
+  };
+  const result = await reserveShared(store, request("a"), { tries: 4, backoffMs: 0 });
+  assert.deepEqual(
+    [result.reason, result.monitoring, writes],
+    ["ledger-contended", "continues", 4],
+  );
 });
 
 async function unattendedAgent(store, id) {
