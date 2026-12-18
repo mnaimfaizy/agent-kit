@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "web-2",
+  "kind": "web-still",
+  "status": "unavailable",
+  "reason": "a tool is missing: chromium",
+  "missingTools": ["chromium"],
+  "base": {
+    "revision": "1111111111111111111111111111111111111111"
+  },
+  "head": {
+    "revision": "2222222222222222222222222222222222222222"
+  },
+  "storage": {
+    "type": "local-only",
+    "access": "this-machine",
+    "retention": {
+      "policy": "working-folder"
+    }
+  }
+}

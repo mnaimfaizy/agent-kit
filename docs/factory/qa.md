@@ -91,6 +91,41 @@ In `factory:checking`, for the pull request of the task's newest build Attempt, 
 
 The task holds one slot for both Stages, the Daily cap admits security's cap (QA counts 0 while it runs no agent), and `factory:paused` cancels the Claims. A head's QA ends `error` when the declaration step could not post a report (a diff GitHub cut short, a head that moved, a failed write) or, on the Orchestrate engine, when `stage-limits --stage qa` refuses and `qa()` releases the live Claim `error` at once without writing a check; both count as above (first free, each later `error` one Attempt).
 
+## Revision evidence
+
+A pull request's **Evidence** section can carry evidence the kit recorded itself, beside the agent's own Before and After text ([ADR 0063](../adr/0063-pull-requests-show-change-specific-risk-and-evidence.md)). The records and their rules are `cli/src/evidence/`; the shared renderer, `renderStageResult` in `cli/src/pull-request/structured.mjs`, shows them under `### Revision evidence`. Nothing in them decides a merge: what a gap holds is the merge policy's, which this does not change.
+
+**One record, one comparison.** A record has a `kind` (`cli-output`, `web-still` or `mobile-still`), the full revision each side was taken on (`base` and `head`), a `status`, and its `storage`: where it is, who can open it (`access`) and how long it lasts (`retention`). The statuses are the Stage result's five:
+
+| Status         | What it means                                                             | Needs                        |
+| -------------- | ------------------------------------------------------------------------- | ---------------------------- |
+| `verified`     | both sides were observed and compared                                     | both observations            |
+| `partial`      | one side was observed                                                     | one observation and a reason |
+| `pending`      | nothing has been taken yet                                                | a reason                     |
+| `unavailable`  | it could not be taken, usually because a tool is missing (`missingTools`) | a reason                     |
+| `inapplicable` | this kind of evidence does not apply to the change                        | a reason, no observation     |
+
+`parseEvidenceRecord` refuses anything else, with the reason, and never throws. The comparison is by kind and is worked out when read, so it cannot disagree with the observations: CLI output differs by command, exit code and output (colour codes, CRLF and trailing blanks do not count); a still differs by the hash of its bytes. A missing tool is an answer, not a failure: `observeCli` returns `{ missingTool }`, and the record says `unavailable` and names it.
+
+**Stills come from Manual QA.** `pairQaStills` pairs the files [`manual-qa`](../qa.md) already writes, by its own names: `s<n>.png` beside `s<n>-before.png`, and `s<n>-<session>.png` beside `s<n>-before-<session>.png`. A failure still, a Storyboard or a step still is no side of a pair.
+
+**Storage defaults to local-only.** The Consumer's `evidence:` policy (read by the caller from the trusted base, checked by `parseEvidencePolicy`) names one of four stores:
+
+| `storage`    | Where                                                                                          | Access and retention                                     |
+| ------------ | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `local-only` | the working folder; the default                                                                | only this machine, until the folder is cleaned           |
+| `github`     | Manual QA's approved release asset                                                             | by the repository's visibility, until someone deletes it |
+| `artifact`   | a workflow artifact; needs `artifact.retention_days` (1–90)                                    | people with access to the repository, for that many days |
+| `consumer`   | the Consumer's own host; needs `consumer.hosts`, `access`, and `retention_days` or `retention` | as the policy says, on a listed host only                |
+
+Nothing leaves the machine unless Manual QA's own upload check accepted every file of the record. `decideStorage` restates none of that check's rules: it reads the verdict of `evidenceUpload` (`report.mjs evidence`), and a test runs the real check. A refused file, no verdict, an upload that is `none`, a policy store left incomplete or a location that is not an https URL (on the listed hosts, for Consumer storage) keeps the whole record local-only and says why; a comparison half stored would show one side. Manual QA never uploads a lone Before still, so a still pair's upload unit is its Storyboard, which shows Before beside After. CLI output is shown in the pull request body only when its record is stored outside the machine; otherwise the body gives the command and exit code and says the output is kept local.
+
+**Requirements are configurable.** `evidence.require` maps a change type (`cli`, `web`, `mobile`, `docs`, `other`) to the kinds it owes; the defaults are `cli-output`, `web-still`, `mobile-still` and nothing for `docs` and `other`. `evaluateRequirements` names each kind that is unmet and why (no record, pending, partial, unavailable, inapplicable, or outdated). Only a verified record on the current head meets one. The body lists them under "Required and not yet met".
+
+**A push makes evidence outdated.** Each record names the head it was taken on. When the pull request's head is another, the renderer marks it `outdated` with both heads. After a review fix, `refreshEvidence` retakes each outdated record on the new head through the caller's `recapture`: a retaken record leaves its old storage (the new file has not been uploaded), and one that cannot be retaken keeps its old head, so it stays outdated, with the reason (`unavailable` for a missing tool, otherwise `pending`). Refreshing the same head twice changes nothing.
+
+**Not wired yet.** The modules and the renderer are built; no command passes records to `agent-kit pr open` yet, so a pull request shows none until a caller does. The agent's own `evidence` text in the Stage result is unchanged, and still "as the agent reports it".
+
 ## Known limits of this slice
 
 - No QA runs in the Factory: the Stage declares it ([above](#how-qa-is-declared)), on both the Workflow engine (`factory-qa-reusable.yml`) and the Orchestrate engine (which runs `qa-declare` in-process, with no Launcher), and a person clears every held report. The Caller and the reusable have not run on GitHub: the contract suites and the bundle test hold their shape ([the engine](engine.md)).
@@ -108,6 +143,7 @@ The task holds one slot for both Stages, the Daily cap admits security's cap (QA
 | The decision, the report, the rule | `cli/src/factory/qa/decide.mjs`, `cli/src/factory/qa/report.mjs`                                                                                                                |
 | The QA reusable                    | `.github/workflows/factory-qa-reusable.yml`                                                                                                                                     |
 | The Callers                        | `examples/factory/factory-qa.yml`, `.github/workflows/factory-qa.yml`                                                                                                           |
+| Revision evidence                  | `cli/src/evidence/` (records, comparison, collection, storage, policy, freshness, rendering); fixtures `scripts/fixtures/evidence/`; tests `scripts/evidence-*.test.mjs`        |
 | Tests                              | `scripts/factory-check-qa.static.test.mjs`, `scripts/factory-qa-command.test.mjs`, `scripts/factory-qa-declare.static.test.mjs`, `scripts/factory-qa-workflow-contract.test.py` |
 
 After you change a module, rebuild the bundle (`node cli/src/factory/bundle.mjs`); its freshness test fails until you do.
