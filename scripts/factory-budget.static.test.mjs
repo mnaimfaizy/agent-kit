@@ -1030,3 +1030,13 @@ test("budgetOf() lists the day's finished runs, each charged as spent counts it"
     "the runs add up to spent",
   );
 });
+
+test("the recovery budget decides a fit with the Daily cap's own rule", () => {
+  const source = readFileSync(
+    new URL("../cli/src/ci-recovery/budget.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /import \{ budgetFits \} from "\.\.\/factory\/budget\/budget\.mjs"/);
+  assert.equal(budgetFits({ cap: 10, spent: 4, reserved: 3, own: 3 }), true);
+  assert.equal(budgetFits({ cap: 10, spent: 4, reserved: 3, own: 4 }), false);
+});

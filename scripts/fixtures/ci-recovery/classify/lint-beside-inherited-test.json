@@ -1,0 +1,40 @@
+{
+  "name": "a new lint error beside an inherited test",
+  "pr": [
+    { "id": "f1", "check": "CI / Tests", "signature": "parser-contract" },
+    { "id": "f2", "check": "CI / Lint", "signature": "no-unused-vars" }
+  ],
+  "base": {
+    "status": "available",
+    "tip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "results": [
+      {
+        "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "check": "CI / Tests",
+        "conclusion": "failure",
+        "signature": "parser-contract"
+      },
+      {
+        "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "check": "CI / Lint",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "id": "f1",
+      "category": "test",
+      "origin": "inherited",
+      "destination": "incident-tracking",
+      "spendsAttempt": false
+    },
+    {
+      "id": "f2",
+      "category": "lint",
+      "origin": "introduced",
+      "destination": "pull-request",
+      "spendsAttempt": true
+    }
+  ]
+}

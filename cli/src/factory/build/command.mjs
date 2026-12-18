@@ -32,6 +32,9 @@
 import { earlierFindings } from "./findings.mjs";
 import { createHash } from "node:crypto";
 
+import { invalidStageResult, normaliseStageResult } from "../../stage/result.mjs";
+import { priorAttemptBranches } from "./attempt-branch.mjs";
+
 import { checkAllowedPaths } from "../checks/allowed-paths.mjs";
 import { closesAnIssue, refusedBundlePath } from "../checks/bundle-paths.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
@@ -59,6 +62,34 @@ const optionReader = (args) => (name) => {
   const at = args.indexOf(`--${name}`);
   return at === -1 ? undefined : args[at + 1];
 };
+
+/**
+ * The builder's result, from its bytes: a legacy title and body, or a version 1 Stage result
+ * (cli/src/stage/result.mjs). `reason` is the kit's own words, never the builder's.
+ * @param {Uint8Array | Buffer | null | undefined} raw
+ * @returns {{ ok: true, value: any, outcome: string } | { ok: false, reason: string }}
+ */
+function readBuilderResult(raw) {
+  if (!raw) return { ok: false, reason: "the implementer's result is missing" };
+  const text = Buffer.from(raw).toString("utf8");
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: "the implementer's result is not JSON" };
+  }
+  if (value !== null && typeof value === "object" && "version" in value) {
+    const reason = invalidStageResult(text);
+    return reason === null
+      ? { ok: true, value, outcome: normaliseStageResult(value).outcome }
+      : { ok: false, reason: `the implementer's result is refused: ${reason}` };
+  }
+  // The legacy shape the wider-paths request and the first Factory builders use.
+  if (!value || typeof value.title !== "string" || typeof value.body !== "string") {
+    return { ok: false, reason: "the implementer's result is missing or not a title and a body" };
+  }
+  return { ok: true, value, outcome: "complete" };
+}
 
 function stepContext({ gh, env, args, tracker, err, need }) {
   const option = optionReader(args);
@@ -243,15 +274,13 @@ export function runBuildCheck({ git, env, args, readFile, appendOutput, out, err
       : [];
     if (allowed.length === 0) return fail(["the plan's Allowed paths are missing"]);
 
-    const rawResult = readFile(option("result"));
-    let result;
-    try {
-      result = rawResult ? JSON.parse(Buffer.from(rawResult).toString("utf8")) : null;
-    } catch {
-      result = null;
-    }
-    if (!result || typeof result.title !== "string" || typeof result.body !== "string") {
-      return fail(["the implementer's result is missing or not a title and a body"]);
+    const read = readBuilderResult(readFile(option("result")));
+    if (!read.ok) return fail([read.reason]);
+    const result = read.value;
+    // Work the builder says it could not do is one failed Attempt: nothing is pushed for a
+    // pull request that would have nothing to show. Partial work goes on, to a draft.
+    if (read.outcome === "blocked" || read.outcome === "failed") {
+      return fail([`the implementer reported its work as ${read.outcome}`]);
     }
 
     const request = parseWiderPathsRequest(result);
@@ -301,6 +330,38 @@ export function runBuildCheck({ git, env, args, readFile, appendOutput, out, err
 }
 
 /**
+ * The open pull requests on an earlier Attempt's branch of the task. A read that fails is no
+ * pull request found: this is a note for the log, and it never fails the step that opened one.
+ * @returns {{ number: number, branch: string }[]}
+ */
+function earlierAttemptPulls({ gh, repo, issue, branch }) {
+  const attempt = Number(/\/attempt-([1-9][0-9]*)$/.exec(branch)?.[1]);
+  if (!Number.isInteger(attempt)) return [];
+  const listed = gh([
+    "api",
+    "--paginate",
+    "--slurp",
+    `repos/${repo}/pulls?state=open&per_page=100`,
+  ]);
+  if (listed.status !== 0) return [];
+  let pulls;
+  try {
+    pulls = JSON.parse(listed.stdout).flat();
+  } catch {
+    return [];
+  }
+  const heads = new Map(
+    (Array.isArray(pulls) ? pulls : [])
+      .filter((p) => p?.head?.repo?.full_name === repo && typeof p.head.ref === "string")
+      .map((p) => [p.head.ref, p.number]),
+  );
+  return priorAttemptBranches([...heads.keys()], issue, attempt).map((p) => ({
+    number: heads.get(p.branch),
+    branch: p.branch,
+  }));
+}
+
+/**
  * Opens the build's pull request, or rewrites the one already open for the
  * branch. `gh` carries the App's token in its environment (the step's GH_TOKEN).
  */
@@ -321,11 +382,12 @@ export function runBuildPr({ gh, git, env, args, readFile, appendOutput, out, er
     return 2;
   }
   try {
-    const raw = readFile(option("result") ?? "");
-    const result = raw ? JSON.parse(Buffer.from(raw).toString("utf8")) : null;
-    if (!result || typeof result.title !== "string" || typeof result.body !== "string") {
-      throw new Error("the implementer's result is not a title and a body");
-    }
+    const read = readBuilderResult(readFile(option("result") ?? ""));
+    if (!read.ok) throw new Error(read.reason);
+    const result = read.value;
+    // Only complete work opens ready for review; partial work stays a draft, and a pull
+    // request already ready for review is never rewritten to say less than it is.
+    const partial = read.outcome !== "complete";
     const encoded = branch.split("/").map(encodeURIComponent).join("/");
     const ref = gh(["api", `repos/${repo}/git/ref/heads/${encoded}`]);
     if (ref.status !== 0) throw new Error("the pushed branch could not be read");
@@ -342,10 +404,19 @@ export function runBuildPr({ gh, git, env, args, readFile, appendOutput, out, er
       base,
       head: branch,
       headRef: sha,
+      draft: partial,
+      requireDraft: partial,
     });
     out(`The pull request: ${pull.url}`);
     appendOutput(`number=${pull.number}`);
     appendOutput(`url=${pull.url}`);
+    // The pull requests of this task's earlier Attempts stay open until the sweep closes them
+    // as superseded: their branches are this Attempt's history and are never deleted.
+    const earlier = earlierAttemptPulls({ gh, repo, issue, branch });
+    if (earlier.length > 0) {
+      appendOutput(`earlier=${earlier.map((p) => p.number).join(",")}`);
+      out(`Earlier Attempts' pull requests: ${earlier.map((p) => `#${p.number}`).join(", ")}.`);
+    }
     return 0;
   } catch (error) {
     // The runner's message only: what gh said is never quoted here.
