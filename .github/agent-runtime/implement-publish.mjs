@@ -5,26 +5,13 @@
 // See ADR 0026.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { appendFileSync, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { receiveRound } from "../agent-review-response/review-response.mjs";
 
 /** The most the result holds (cli/src/stage/implement.mjs holds the same). */
 export const MAX_RESULT_BYTES = 64 * 1024;
 const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
-export const MAX_TITLE_CHARS = 200;
-export const MAX_BODY_CHARS = 20_000;
 /** The Kit-owned runner, from the same trusted checkout as this script. */
 const RUNNER = fileURLToPath(new URL("../agent-factory/sweep.mjs", import.meta.url));
 /** Refused along with the protected paths and workflow files. */
@@ -58,6 +45,79 @@ const HARNESS_NAMES = new Set(
 export const isHarnessPath = (path) =>
   path.split("/").some((segment) => HARNESS_NAMES.has(segment.toLowerCase().replace(/[. ]+$/, "")));
 
+const OUTCOMES = ["complete", "partial", "blocked", "failed"];
+const EVIDENCE_STATUSES = ["verified", "partial", "pending", "unavailable", "inapplicable"];
+const RESULT_KEYS = [
+  "version",
+  "outcome",
+  "title",
+  "why",
+  "summary",
+  "changes",
+  "evidence",
+  "decisions",
+  "tests",
+  "risk",
+  "outstanding",
+  "diagnostic",
+];
+const isText = (v) => typeof v === "string" && v.trim() !== "";
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const onlyKeys = (value, allowed) => Object.keys(value).every((k) => allowed.includes(k));
+
+/**
+ * Why `value` is no Stage result, or null when it is one: the same two shapes
+ * as cli/src/stage/result.mjs, which a workflow cannot import here because
+ * this file is staged alone. scripts/stage-result.static.test.mjs holds the
+ * two equal over scripts/fixtures/stage-result/.
+ */
+function resultProblem(value) {
+  if (!isObject(value)) return "the result is not one object";
+  if (!("version" in value)) {
+    const legacy =
+      Object.keys(value).sort().join(",") === "body,title" &&
+      isText(value.title) &&
+      isText(value.body);
+    return legacy ? null : "the result is not one object with a title and a body";
+  }
+  if (!onlyKeys(value, RESULT_KEYS)) return "the result has a key it does not define";
+  if (value.version !== 1) return "the result's version is not one this publisher knows";
+  if (!OUTCOMES.includes(value.outcome)) return "the result's outcome is not known";
+  if (!isText(value.title)) return "the result's title is not text";
+  for (const key of ["why", "summary", "changes", "decisions", "tests", "risk", "diagnostic"]) {
+    if (key in value && !isText(value[key])) return `the result's ${key} is not text`;
+  }
+  if ("outstanding" in value) {
+    const list = value.outstanding;
+    if (!Array.isArray(list) || list.length === 0 || list.length > 20 || !list.every(isText)) {
+      return "the result's outstanding list is not one to 20 items of text";
+    }
+  }
+  if ("evidence" in value) {
+    const e = value.evidence;
+    if (!isObject(e) || !onlyKeys(e, ["status", "before", "after", "reason"])) {
+      return "the result's evidence is not a known object";
+    }
+    if (!EVIDENCE_STATUSES.includes(e.status)) return "the result's evidence status is not known";
+    for (const key of ["before", "after", "reason"]) {
+      if (key in e && !isText(e[key])) return `the result's evidence ${key} is not text`;
+    }
+    if (["verified", "partial"].includes(e.status) && !(isText(e.before) && isText(e.after))) {
+      return "the result's evidence needs a before and an after";
+    }
+    if (["pending", "unavailable", "inapplicable"].includes(e.status) && !isText(e.reason)) {
+      return "the result's evidence needs a reason";
+    }
+  }
+  if (value.outcome === "complete" && !isText(value.changes)) return "complete work has no changes";
+  if (["partial", "blocked"].includes(value.outcome) && !("outstanding" in value)) {
+    return "the result does not say what is outstanding";
+  }
+  if (value.outcome === "failed" && !isText(value.diagnostic))
+    return "failed work has no diagnostic";
+  return null;
+}
+
 /** Why `data` is no implement result, or null when it is one. */
 export function invalidResult(data) {
   if (data.length > MAX_RESULT_BYTES) return "the result is over the size cap";
@@ -67,15 +127,7 @@ export function invalidResult(data) {
   } catch {
     return "the result is not JSON";
   }
-  const isText = (v) => typeof v === "string" && v.trim() !== "";
-  const shaped =
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    Object.keys(value).sort().join(",") === "body,title" &&
-    isText(value.title) &&
-    isText(value.body);
-  return shaped ? null : "the result is not one object with a title and a body";
+  return resultProblem(value);
 }
 
 function readResult(file) {
@@ -114,64 +166,6 @@ export function neutralise(text) {
       // A tag would close the quote the body sits in, or fold away what follows.
       .replace(/<(?=[A-Za-z/!?])/g, `<${gap}`)
   );
-}
-
-const quoted = (text) =>
-  text
-    .split("\n")
-    .map((line) => (line === "" ? ">" : `> ${line}`))
-    .join("\n");
-
-/**
- * The draft pull request's title and body, in the runner's sections. The
- * agent's body is quoted, so none of it can add a section or swallow one.
- */
-export function pullRequestText({ issue, verified, result }) {
-  const line = neutralise(result.title).replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_CHARS);
-  const title = line || `Implement the verified plan for #${issue}`;
-  const description = neutralise(result.body);
-  const body = [
-    "## Why",
-    "",
-    `Issue #${issue} has a verified plan, and this pull request implements it.`,
-    "",
-    "## Summary",
-    "",
-    "The implementer worked from that plan. What changed is its own account, quoted under Changes.",
-    "",
-    "## Changes",
-    "",
-    "Written by agent-kit:",
-    "",
-    "- Opened as a draft by a trusted workflow step. The implementer held no GitHub credential and pushed nothing.",
-    "- Its commits were validated before the push: no workflow file, local action or protected path, no merge, symbolic link or submodule.",
-    "",
-    "### The implementer's description",
-    "",
-    "_The quote below is the agent's own text, not checked by agent-kit._",
-    "",
-    quoted(description.slice(0, MAX_BODY_CHARS)),
-    // The kit's own words, so outside the quote: the agent can only write inside it.
-    ...(description.length > MAX_BODY_CHARS ? ["", "_(truncated by agent-kit)_"] : []),
-    "",
-    "## Issues",
-    "",
-    `Closes #${issue}`,
-    "",
-    "## Test plan",
-    "",
-    verified === "passed"
-      ? "- The caller's verify commands passed on the pushed commit, in a job with no write credential."
-      : "- No verify commands are configured, so none ran.",
-    "- Do not merge without a human review.",
-    "",
-    "## Merge risk",
-    "",
-    // The runner's wording for a pull request nobody has judged.
-    "**Reversible:** no — not assessed: agent-kit has not judged whether a revert undoes this merge, so check it before merging.",
-    "",
-  ].join("\n");
-  return { title, body };
 }
 
 function git(args, env) {
@@ -285,7 +279,7 @@ function api(path, { method, input } = {}) {
  * Opens the pull request through the runner. Throws with what it said. It
  * writes `number` and `url` to GITHUB_OUTPUT itself.
  */
-function openThroughRunner({ slug, baseBranch, branch, sha, title, body }) {
+function openThroughRunner({ slug, baseBranch, branch, sha, issue, result, verified }) {
   if (!existsSync(RUNNER)) {
     throw new Error(
       "Missing kit files: .github/agent-factory/ is not on the default branch; copy it from the same tag as the workflow.",
@@ -297,41 +291,36 @@ function openThroughRunner({ slug, baseBranch, branch, sha, title, body }) {
   } catch (e) {
     throw new Error(`git merge-base failed (the checkout needs full history). ${e.stderr}`);
   }
-  const dir = mkdtempSync(join(tmpdir(), "agent-kit-implement-pr-"));
-  try {
-    const file = join(dir, "body.md");
-    writeFileSync(file, body);
-    const run = spawnSync(
-      process.execPath,
-      [
-        RUNNER,
-        "open-pr",
-        "--draft",
-        `--repo=${slug}`,
-        `--base=${baseBranch}`,
-        `--head=${branch}`,
-        `--merge-base=${mergeBase}`,
-        // `=`: a title of the agent's that starts with a dash is not an option.
-        `--title=${title}`,
-        `--body-file=${file}`,
-      ],
-      {
-        encoding: "utf8",
-        // The Consumer's own GitHub App, when it has one: this process alone.
-        env: { ...process.env, GH_TOKEN: process.env.APP_TOKEN || process.env.GH_TOKEN },
-      },
-    );
-    if (run.status !== 0) {
-      // Its first line is the runner's own reason; what gh said follows, and
-      // goes to the issue comment alone.
-      const said = run.stderr || String(run.error ?? "the runner failed");
-      console.error(said.split("\n")[0]);
-      throw new Error(said);
-    }
-    process.stdout.write(run.stdout);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+  const run = spawnSync(
+    process.execPath,
+    [
+      RUNNER,
+      "open-pr",
+      "--draft",
+      `--repo=${slug}`,
+      `--base=${baseBranch}`,
+      `--head=${branch}`,
+      `--merge-base=${mergeBase}`,
+      // The runner renders the title and body from the result: the agent's text is only ever quoted there.
+      `--result-file=${result}`,
+      `--issue=${issue}`,
+      "--source=normal",
+      `--verified=${verified}`,
+    ],
+    {
+      encoding: "utf8",
+      // The Consumer's own GitHub App, when it has one: this process alone.
+      env: { ...process.env, GH_TOKEN: process.env.APP_TOKEN || process.env.GH_TOKEN },
+    },
+  );
+  if (run.status !== 0) {
+    // Its first line is the runner's own reason; what gh said follows, and
+    // goes to the issue comment alone.
+    const said = run.stderr || String(run.error ?? "the runner failed");
+    console.error(said.split("\n")[0]);
+    throw new Error(said);
   }
+  process.stdout.write(run.stdout);
 }
 
 function openPr({ issue, baseBranch, branch, sha, result, verified }) {
@@ -339,7 +328,7 @@ function openPr({ issue, baseBranch, branch, sha, result, verified }) {
   if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new Error("--sha must be a full sha");
   if (!["passed", "none"].includes(verified)) throw new Error("--verified is passed or none");
   checkBranch(branch, baseBranch);
-  const text = pullRequestText({ issue, verified, result: readResult(result) });
+  readResult(result);
   const slug = process.env.GITHUB_REPOSITORY;
   const encoded = branch.split("/").map(encodeURIComponent).join("/");
   if (api(`repos/${slug}/git/ref/heads/${encoded}`).object.sha !== sha) {
@@ -355,10 +344,10 @@ function openPr({ issue, baseBranch, branch, sha, result, verified }) {
     return;
   }
   try {
-    openThroughRunner({ slug, baseBranch, branch, sha, ...text });
+    openThroughRunner({ slug, baseBranch, branch, sha, issue, result, verified });
   } catch (e) {
     const compare = `${process.env.GITHUB_SERVER_URL}/${slug}/compare/${encodeURIComponent(baseBranch)}...${encoded}?expand=1`;
-    const error = String(e.stderr || e.message)
+    const error = neutralise(String(e.stderr || e.message))
       .replace(/```/g, "'''")
       .slice(0, 2000);
     api(`repos/${slug}/issues/${issue}/comments`, {

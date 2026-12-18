@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "outcome": "complete",
+  "title": "Name the missing plan",
+  "why": "Maintainers cannot tell why the CLI stopped.",
+  "summary": "The CLI now names the missing plan.",
+  "changes": "The missing-plan error names the planning trigger.",
+  "evidence": {
+    "status": "verified",
+    "before": "Base abc1234 · exit 1 · \"Cannot start.\"",
+    "after": "Head def5678 · exit 1 · \"No current plan. Apply agent:plan.\""
+  },
+  "decisions": "Kept exit status 1.",
+  "tests": "Ran the missing-plan fixture.",
+  "risk": "Scripts matching the old text may fail."
+}

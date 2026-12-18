@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "outcome": "partial",
+  "title": "Add the first half",
+  "changes": "Added the parser.",
+  "outstanding": ["Wire the parser into the command", "Document the flag"],
+  "evidence": {
+    "status": "pending",
+    "reason": "The command is not wired yet."
+  }
+}

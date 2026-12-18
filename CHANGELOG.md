@@ -6,6 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** every pull request the kit opens can now be rendered from one structured Stage result, with a new optional `## Evidence` section (`### Before`, `### After`) between Changes and Issues. Only a `complete` outcome puts `Closes #<issue>` under Issues; partial, blocked and failed work say `Related to #<issue>`, list what is outstanding and open as a draft. `agent-kit pr open` and `sweep.mjs open-pr` take `--result-file`, `--issue`, `--source` and `--verified`, and a body without Evidence is still accepted. The implementer's own brief still asks for the title and body. **Consumer action:** copy `.github/agent-runtime/` and `.github/agent-factory/` from the same tag as your workflow pin (`agent-kit upgrade` does both): the draft-pr job now opens through the new runner options.
 - **Patch:** define the versioned, provider-neutral CI recovery records (run, check, finding, origin, owner and action, with stable head and run-attempt identities) in `cli/src/ci-recovery/contracts.mjs` ([#1007](https://github.com/mnaimfaizy/agent-kit/issues/1007)). Nothing reads them yet, so no installation changes and no automation turns on. No Consumer action.
 
 ## [1.0.0-beta.21] - 2026-12-17
