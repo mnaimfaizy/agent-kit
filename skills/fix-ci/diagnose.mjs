@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Finds the failed CI run a person means and writes what GitHub says about it, as metadata only.
-// It reads GitHub with GET requests and writes one file in --dir; it never asks a model anything.
+// Reads GitHub with GET requests only and writes one file in --dir, so a diagnosis cannot change
+// anything and has no model to escalate to.
 //
 // Usage: node diagnose.mjs collect --dir <dir> [--target <pull request number or URL, run URL>]
 // Prints JSON and exits 0; a refusal is on stderr with exit 1, a usage error exit 2.
@@ -56,7 +56,7 @@ function check(run, job) {
  */
 export function collect(io, { target } = {}) {
   const unavailable = [{ kind: "logs-not-read", reason: "metadata-only" }];
-  let parsed = target === undefined ? undefined : parseTarget(target);
+  const parsed = target === undefined ? undefined : parseTarget(target);
   let repository = parsed?.repository ?? null;
   if (!repository) {
     const remote = io.git("remote", "get-url", "origin") ?? "";

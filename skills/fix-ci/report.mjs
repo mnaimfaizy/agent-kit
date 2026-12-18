@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks the diagnosis an agent wrote against the evidence it was given, and renders the
-// comment a person reads. The agent's words are untrusted text, so none is posted unescaped.
+// The agent's words are untrusted, so a diagnosis is checked against the evidence and every word
+// is escaped before it reaches a comment.
 //
 // Usage: node report.mjs check <dir>      validates <dir>/diagnosis.json against <dir>/evidence.json
 //        node report.mjs comment <dir>    prints the rendered comment (checks first)

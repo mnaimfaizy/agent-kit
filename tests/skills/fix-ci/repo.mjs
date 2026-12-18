@@ -1,7 +1,4 @@
-/**
- * A bare repository (one commit, a GitHub origin, no Kit files) and a fake `gh` that answers
- * GET requests from JSON files and logs every call, so a test can prove what was asked.
- */
+// The fake `gh` logs every call and refuses any shape but one GET, so a test can prove what was asked.
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

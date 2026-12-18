@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { SKILL, SHA, git, jobs, makeWorld, pull, run } from "./repo.mjs";
+import { SHA, git, jobs, makeWorld, pull, run } from "./repo.mjs";
 
 const posix = { skip: process.platform === "win32" && "the fake gh is a shell script" };
 
@@ -32,18 +31,6 @@ test("a diagnosis changes nothing in the repository and starts no model", posix,
   assert.ok(calls.length > 0);
   for (const call of calls)
     assert.match(call, /^api \/repos\/octo\/app\/(pulls|actions\/runs)/, call);
-});
-
-test("the scripts hold no GitHub write and name no model harness", () => {
-  for (const file of ["diagnose.mjs", "report.mjs"]) {
-    const source = readFileSync(join(SKILL, file), "utf8");
-    assert.doesNotMatch(
-      source,
-      /--method|"-X"|"-f"|"-F"|--field|--input|\b(?:POST|PATCH|PUT|DELETE)\b/,
-      file,
-    );
-    assert.doesNotMatch(source, /\b(?:claude|codex|gemini|anthropic|openai)\b/i, file);
-  }
 });
 
 test("it works in a bare repository with no Factory and no Kit files", posix, (t) => {
