@@ -1,0 +1,6 @@
+version: 1
+workflows:
+  - CI
+pull_requests:
+  mode: yolo
+surprise: true
