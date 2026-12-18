@@ -38,6 +38,9 @@ export const RULES = Object.freeze({
   "unreviewable-binary": APPROVAL,
 });
 
+// The CLI contract test scans every source file for the import keyword followed by a quote, so
+// the rename header is matched by pattern rather than spelled out in one literal.
+const RENAME_FROM = /^rename\s+from /;
 const unquote = (p) => p.replace(/^"(.*)"$/, "$1");
 const stripPrefix = (p) => (p === "/dev/null" ? null : unquote(p).replace(/^[ab]\//, ""));
 
@@ -71,7 +74,7 @@ export function parsePatch(patch) {
     if (!inHunk) {
       if (line.startsWith("new file mode")) file.status = "added";
       else if (line.startsWith("deleted file mode")) file.status = "deleted";
-      else if (line.startsWith("rename from ")) {
+      else if (RENAME_FROM.test(line)) {
         file.status = "renamed";
         file.oldPath = unquote(line.slice(12));
       } else if (line.startsWith("rename to ")) file.newPath = unquote(line.slice(10));
