@@ -25,11 +25,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkPullRequestBody, PR_REVERSIBLE_NOT_ASSESSED } from "../cli/src/pull-request/body.mjs";
 import { invalid as launcherInvalid } from "../cli/src/stage/implement.mjs";
-import {
-  invalidResult,
-  neutralise,
-  pullRequestText,
-} from "../.github/agent-runtime/implement-publish.mjs";
+import { invalidResult, neutralise } from "../.github/agent-runtime/implement-publish.mjs";
 
 const SCRIPT = fileURLToPath(
   new URL("../.github/agent-runtime/implement-publish.mjs", import.meta.url),
@@ -37,6 +33,34 @@ const SCRIPT = fileURLToPath(
 const REPO = "owner/repo";
 const BRANCH = "claude/issue-7-20261201-0000";
 const RESULT = { title: "Add the thing", body: "It adds the thing." };
+const STRUCTURED = {
+  complete: {
+    version: 1,
+    outcome: "complete",
+    title: "Add the thing",
+    changes: "It adds the thing.",
+    evidence: { status: "verified", before: "exit 1", after: "exit 0" },
+  },
+  partial: {
+    version: 1,
+    outcome: "partial",
+    title: "Add part of the thing",
+    changes: "It adds the first half.",
+    outstanding: ["The second half. Closes #99"],
+  },
+  blocked: {
+    version: 1,
+    outcome: "blocked",
+    title: "Blocked on the thing",
+    outstanding: ["The API it needs is not in the repository."],
+  },
+  failed: {
+    version: 1,
+    outcome: "failed",
+    title: "Failed the thing",
+    diagnostic: "The build step exited 2.",
+  },
+};
 
 const tmp = mkdtempSync(join(tmpdir(), "agent-kit-implement-publish-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -522,25 +546,48 @@ describe("implement publish: the draft pull request", () => {
   });
 
   it("caps the title to one line and the body", () => {
-    const { title, body } = pullRequestText({
-      issue: 7,
-      verified: "passed",
-      result: { title: `a\n@b ${"x".repeat(500)}`, body: "y".repeat(100_000) },
-    });
+    const r = open({ title: `a\n@b ${"x".repeat(500)}`, body: "y".repeat(60_000) });
+    assert.equal(r.code, 0, r.text);
+    const { title, body } = created(r).input;
     assert.ok(title.length <= 200);
     assert.doesNotMatch(title, /\n|@[a-z]/);
     assert.ok(body.length < 25_000);
     // The kit's notice follows the quote, outside it.
-    assert.match(body, /\n> y+\n\n_\(truncated by agent-kit\)_\n\n## Issues\n/);
+    assert.match(body, /\n> y+\n\n_\(truncated by agent-kit\)_\n\n## Evidence\n/);
   });
 
-  it("makes a title when the agent's is only spaces after cleaning", () => {
-    const { title } = pullRequestText({
-      issue: 7,
-      verified: "none",
-      result: { title: "\u0000\u0001", body: "b" },
-    });
-    assert.equal(title, "Implement the verified plan for #7");
+  it("makes a title when the agent's is only control characters after cleaning", () => {
+    const r = open({ title: "\u0000\u0001", body: "b" }, { verified: "none" });
+    assert.equal(created(r).input.title, "Implement the verified plan for #7");
+  });
+
+  it("closes the issue only for a complete structured result", () => {
+    const complete = open(STRUCTURED.complete);
+    assert.equal(complete.code, 0, complete.text);
+    assert.equal(created(complete).input.draft, true);
+    assert.equal(section(created(complete).input.body, "Issues"), "Closes #7");
+    for (const outcome of ["partial", "blocked", "failed"]) {
+      const r = open(STRUCTURED[outcome]);
+      assert.equal(r.code, 0, r.text);
+      const { input } = created(r);
+      assert.equal(input.draft, true);
+      assert.deepEqual(checkPullRequestBody(input.body), []);
+      assert.match(section(input.body, "Issues"), /^Related to #7\n/);
+      assert.doesNotMatch(input.body, /\b(?:closes|fixes|resolves) #\d/i);
+    }
+  });
+
+  it("opens nothing for a structured result that is not one", () => {
+    for (const result of [
+      { ...STRUCTURED.partial, outstanding: [] },
+      { ...STRUCTURED.complete, outcome: "done" },
+      { ...STRUCTURED.complete, extra: "x" },
+      { ...STRUCTURED.failed, diagnostic: " " },
+    ]) {
+      const r = open(result);
+      assert.equal(r.code, 1, r.text);
+      assert.equal(r.calls.length, 0);
+    }
   });
 });
 

@@ -7,6 +7,8 @@ export const PR_SECTIONS = Object.freeze([
   { title: "Why", key: "why" },
   { title: "Summary", key: "summary" },
   { title: "Changes", key: "changes" },
+  // Optional while producers catch up: a body from before the section still passes.
+  { title: "Evidence", key: "evidence", optional: true },
   { title: "Issues", key: "issues" },
   { title: "Decisions", key: "decisions", optional: true },
   { title: "Test plan", key: "testPlan" },

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "outcome": "complete",
+  "title": "Change a doc",
+  "changes": "Reworded a page.",
+  "evidence": {
+    "status": "inapplicable",
+    "reason": "A prose change has no behaviour to compare."
+  }
+}

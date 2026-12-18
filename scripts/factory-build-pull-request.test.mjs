@@ -5,10 +5,8 @@ import { test } from "node:test";
 
 import { runBuildPr } from "../cli/src/factory/build/command.mjs";
 import { checkPullRequestBody } from "../cli/src/pull-request/body.mjs";
-import {
-  factoryPullRequestText,
-  neutralisePullRequestText,
-} from "../cli/src/factory/build/pull-request.mjs";
+import { factoryPullRequestText } from "../cli/src/factory/build/pull-request.mjs";
+import { neutralisePullRequestText } from "../cli/src/pull-request/structured.mjs";
 
 const SHA = "a".repeat(40);
 

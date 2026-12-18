@@ -9,6 +9,7 @@
 // only the number of one of its question's options is read as that option: the
 // answer's `reading`, beside the `answer` as written.
 
+import { parseAgentCommand, lifetimeDays } from "../../plan/approval.mjs";
 import { untrustedText } from "../checks/plan-header.mjs";
 import { parseDecisionRequest } from "./request.mjs";
 
@@ -41,6 +42,38 @@ export function parseAnswers(body) {
   }
   for (const [n, text] of answers) answers.set(n, text.trim());
   return answers;
+}
+
+/**
+ * What a command comment answers to the request's first question, or null: `yes` for an approval
+ * of the plan the request names, `Rejected: <reason>` for its rejection. A revision the request
+ * does not name, a request whose first question is not the approval, and a comment older than
+ * the lifetime answer nothing. The caller has judged the author.
+ */
+function commandAnswer(comment, request, { now, lifetime }) {
+  if (request.kinds?.[0] !== "approval") return null;
+  const command = parseAgentCommand(comment.body);
+  if (!command || command.version !== request.plan) return null;
+  const at = Date.parse(comment.createdAt ?? "");
+  if (Number.isFinite(at) && now - at >= lifetimeDays(lifetime) * 86_400_000) return null;
+  if (command.kind === "approve") return "yes";
+  return command.kind === "reject" ? `Rejected: ${command.reason || "no reason given"}` : null;
+}
+
+/**
+ * Whether a write user has told the task to stop since its latest request, as `/agent stop` does:
+ * the comment's id, or null. The reader of the task decides what stopping means.
+ */
+export function readStop(comments, { isEngine, writers }) {
+  if (!Array.isArray(writers)) return null;
+  const write = new Set(writers.map((w) => String(w).toLowerCase()));
+  const request = latestDecisionRequest(comments, isEngine);
+  let stop = null;
+  for (const comment of (comments ?? []).slice(request ? request.index + 1 : 0)) {
+    if (isEngine(comment.author) || !write.has(String(comment.author).toLowerCase())) continue;
+    if (parseAgentCommand(comment.body)?.kind === "stop") stop = comment.id;
+  }
+  return stop;
 }
 
 /** The latest request the engine wrote, with where it sits in the comments, or null. */
@@ -78,15 +111,25 @@ export const answerReading = (answer, options = []) => ({
  * @param {Array<{ id: string|number, author: string, body: string }>} comments
  * @param {{ isEngine: (login: string) => boolean, writers: string[] | null | undefined }} who
  */
-export function readAnswers(comments, { isEngine, writers }) {
+export function readAnswers(comments, { isEngine, writers, now = Date.now(), lifetime }) {
   const request = latestDecisionRequest(comments, isEngine);
   if (!request) return { status: "none" };
   if (!Array.isArray(writers)) return { status: "unknown", request };
   const write = new Set(writers.map((w) => String(w).toLowerCase()));
   const given = new Map();
+  const byCommand = new Map();
   for (const comment of (comments ?? []).slice(request.index + 1)) {
     if (isEngine(comment.author) || !write.has(String(comment.author).toLowerCase())) continue;
-    for (const [n, text] of parseAnswers(comment.body)) if (text !== "") given.set(n, text);
+    const decided = commandAnswer(comment, request, { now, lifetime });
+    if (decided !== null) {
+      given.set(1, decided);
+      byCommand.set(1, comment.id);
+    }
+    for (const [n, text] of parseAnswers(comment.body)) {
+      if (text === "") continue;
+      given.set(n, text);
+      byCommand.delete(n);
+    }
   }
   const numbers = request.questions.length
     ? request.questions.map((q) => q.n)
@@ -104,6 +147,7 @@ export function readAnswers(comments, { isEngine, writers }) {
     status: "answered",
     request,
     answers,
+    commandId: byCommand.has(1) ? byCommand.get(1) : null,
     affirmative: request.questions.every((q) =>
       isAffirmative(pickedOption(given.get(q.n), q.options)),
     ),

@@ -1,25 +1,26 @@
-// The runner's arguments, shared by its two entry points (ADR 0050):
-// `node .github/agent-factory/sweep.mjs open-pr` for workflows, with the
-// step's GH_TOKEN, and `agent-kit pr open` for a local session, with the
-// user's `gh` login.
-//
-//   open-pr --title <text> --body-file <path> --merge-base <sha> [--base <branch>]
-//           [--label <name>]... [--reviewer <login>]... [--draft]
-//           [--head <branch>] [--force-with-lease] [--repo <owner/name>]
-//
-// `--head` names a branch that is already pushed, and nothing is pushed.
-// Without it the checked-out branch is pushed, never with `--force`. Exit 0
-// the pull request is open, 1 the runner refused, 2 a usage error.
+// The runner's arguments, shared by `sweep.mjs open-pr` (a workflow, with the
+// step's GH_TOKEN) and `agent-kit pr open` (a local session, with the user's
+// `gh` login). Give --title, --body-file and --merge-base, or --result-file,
+// --issue and --merge-base to render a Stage result. With --head the branch is
+// already pushed and nothing is pushed; otherwise the checked-out branch is,
+// never with --force. Exit 0 open, 1 refused, 2 usage.
+// See ADR 0050.
 
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { PR_CONFIG_PATH } from "./config.mjs";
-import { openPullRequest } from "./runner.mjs";
+import { openPullRequest, PullRequestRefusal } from "./runner.mjs";
+import { PR_SOURCES, renderStageResult } from "./structured.mjs";
+import { parseStageResult } from "../stage/result.mjs";
 
 export const PR_OPEN_OPTIONS = Object.freeze({
   title: { type: "string" },
   "body-file": { type: "string" },
+  "result-file": { type: "string" },
+  issue: { type: "string" },
+  source: { type: "string" },
+  verified: { type: "string" },
   "merge-base": { type: "string" },
   base: { type: "string" },
   head: { type: "string" },
@@ -52,20 +53,63 @@ export function runOpenPr({ args, ...io }) {
   return openPrFromValues(values, { name: "open-pr", ...io });
 }
 
+/** The title, body and outcome of a Stage result file, or a usage problem as text. A file the schema refuses throws, like a refused body. */
+function renderFromResult(values, readFile) {
+  const source = values.source ?? "local";
+  // The Factory's build-pr renders its own, with the Rulings it holds.
+  if (!Object.hasOwn(PR_SOURCES, source) || source === "factory") {
+    return "--source is normal, local or orchestrate";
+  }
+  if (!/^[1-9][0-9]*$/.test(values.issue ?? "")) return "--issue is missing or not an issue number";
+  const verified = values.verified ?? "unknown";
+  if (!["passed", "none", "unknown"].includes(verified))
+    return "--verified is passed, none or unknown";
+  const raw = readFile(values["result-file"]);
+  if (raw === null) return "--result-file cannot be read";
+  const parsed = parseStageResult(Buffer.from(raw));
+  if (!parsed.ok) throw new PullRequestRefusal(`--result-file is refused: ${parsed.reason}`);
+  return renderStageResult({
+    source,
+    issue: Number(values.issue),
+    result: parsed.result,
+    verified,
+  });
+}
+
 /** Opens or updates the pull request from parsed options. `name` leads each error. */
 export function openPrFromValues(values, io) {
   const { name, gh, git, env, readFile, appendOutput, out, err, refresh = false } = io;
-  for (const option of ["title", "body-file", "merge-base"]) {
+  const structured = values["result-file"] !== undefined;
+  for (const option of structured ? ["merge-base"] : ["title", "body-file", "merge-base"]) {
     if (!values[option]) {
       err(`${name}: --${option} is missing`);
       return 2;
     }
   }
+  if (structured && values["body-file"]) {
+    err(`${name}: --body-file and --result-file are two ways to give the body: pass one`);
+    return 2;
+  }
   try {
-    const raw = readFile(values["body-file"]);
-    if (raw === null) {
-      err(`${name}: --body-file cannot be read`);
-      return 2;
+    let title = values.title;
+    let text;
+    let outcome = "complete";
+    if (structured) {
+      const rendered = renderFromResult(values, readFile);
+      if (typeof rendered === "string") {
+        err(`${name}: ${rendered}`);
+        return 2;
+      }
+      title ||= rendered.title;
+      text = rendered.body;
+      outcome = rendered.outcome;
+    } else {
+      const raw = readFile(values["body-file"]);
+      if (raw === null) {
+        err(`${name}: --body-file cannot be read`);
+        return 2;
+      }
+      text = Buffer.from(raw).toString("utf8");
     }
     let repo = values.repo ?? env.GITHUB_REPOSITORY;
     if (!repo) {
@@ -87,14 +131,15 @@ export function openPrFromValues(values, io) {
       git,
       config: pullRequestConfigText({ git, readFile }),
       repo,
-      title: values.title,
-      body: Buffer.from(raw).toString("utf8"),
+      title,
+      body: text,
       mergeBase: values["merge-base"],
       base,
       head: values.head,
       labels: values.label,
       reviewers: values.reviewer,
-      draft: Boolean(values.draft),
+      draft: Boolean(values.draft) || outcome !== "complete",
+      requireDraft: outcome !== "complete",
       forceWithLease: Boolean(values["force-with-lease"]),
       refresh,
     });
