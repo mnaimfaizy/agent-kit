@@ -1,0 +1,19 @@
+diff --git a/src/sum.mjs b/src/sum.mjs
+index 2abed46..bc5f04d 100644
+--- a/src/sum.mjs
++++ b/src/sum.mjs
+@@ -1 +1 @@
+-export const sum = (a, b) => a - b;
++export const sum = (a, b) => a + b;
+diff --git a/test/sum.test.mjs b/test/sum.test.mjs
+index 9c89814..446e7f3 100644
+--- a/test/sum.test.mjs
++++ b/test/sum.test.mjs
+@@ -5,3 +5,7 @@ import { sum } from "../src/sum.mjs";
+ test("adds", () => {
+   assert.equal(sum(1, 2), 3);
+ });
++
++test("adds negatives", () => {
++  assert.equal(sum(-1, -2), -3);
++});
