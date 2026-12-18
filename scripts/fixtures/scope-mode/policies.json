@@ -1,0 +1,92 @@
+{
+  "valid": [
+    {
+      "name": "restricted explicit",
+      "text": "{\"version\":1,\"mode\":\"restricted\"}",
+      "mode": "restricted"
+    },
+    {
+      "name": "supervised",
+      "text": "{\"version\":1,\"mode\":\"supervised\"}",
+      "mode": "supervised"
+    },
+    {
+      "name": "supervised with extras and workflow capability",
+      "text": "{\"version\":1,\"mode\":\"supervised\",\"approval_required_paths\":[\"infra/**\",\"./deploy/prod.yml\"],\"can_push_workflows\":true}",
+      "mode": "supervised",
+      "extra": ["infra/**", "deploy/prod.yml"],
+      "canPushWorkflows": true
+    },
+    {
+      "name": "custom with a scope",
+      "text": "{\"version\":1,\"mode\":\"custom\",\"scope_paths\":[\"src\",\"docs/**\"]}",
+      "mode": "custom",
+      "scope": ["src", "docs/**"]
+    },
+    { "name": "no mode is restricted", "text": "{\"version\":1}", "mode": "restricted" }
+  ],
+  "invalid": [
+    { "name": "empty text", "text": "", "error": "not JSON" },
+    { "name": "not JSON", "text": "mode: supervised", "error": "not JSON" },
+    { "name": "an array", "text": "[]", "error": "one object" },
+    { "name": "null", "text": "null", "error": "one object" },
+    { "name": "no version", "text": "{\"mode\":\"supervised\"}", "error": "version" },
+    {
+      "name": "future version",
+      "text": "{\"version\":2,\"mode\":\"supervised\"}",
+      "error": "version"
+    },
+    { "name": "unknown mode", "text": "{\"version\":1,\"mode\":\"autonomous\"}", "error": "mode" },
+    {
+      "name": "mode in the wrong case",
+      "text": "{\"version\":1,\"mode\":\"Supervised\"}",
+      "error": "mode"
+    },
+    {
+      "name": "unknown key",
+      "text": "{\"version\":1,\"mod\":\"supervised\"}",
+      "error": "unknown key"
+    },
+    {
+      "name": "custom without a scope",
+      "text": "{\"version\":1,\"mode\":\"custom\"}",
+      "error": "scope_paths"
+    },
+    {
+      "name": "custom with an empty scope",
+      "text": "{\"version\":1,\"mode\":\"custom\",\"scope_paths\":[]}",
+      "error": "scope_paths"
+    },
+    {
+      "name": "scope outside custom",
+      "text": "{\"version\":1,\"mode\":\"supervised\",\"scope_paths\":[\"src\"]}",
+      "error": "scope_paths"
+    },
+    {
+      "name": "a wildcard scope in the middle",
+      "text": "{\"version\":1,\"mode\":\"custom\",\"scope_paths\":[\"src/*/x\"]}",
+      "error": "scope_paths"
+    },
+    {
+      "name": "a parent path",
+      "text": "{\"version\":1,\"mode\":\"supervised\",\"approval_required_paths\":[\"../x\"]}",
+      "error": "approval_required_paths"
+    },
+    {
+      "name": "an absolute path",
+      "text": "{\"version\":1,\"mode\":\"supervised\",\"approval_required_paths\":[\"/x\"]}",
+      "error": "approval_required_paths"
+    },
+    {
+      "name": "a non-string path",
+      "text": "{\"version\":1,\"mode\":\"supervised\",\"approval_required_paths\":[1]}",
+      "error": "approval_required_paths"
+    },
+    { "name": "too many paths", "text": "TOO_MANY", "error": "approval_required_paths" },
+    {
+      "name": "a flag that is not a boolean",
+      "text": "{\"version\":1,\"mode\":\"supervised\",\"can_push_workflows\":\"yes\"}",
+      "error": "can_push_workflows"
+    }
+  ]
+}

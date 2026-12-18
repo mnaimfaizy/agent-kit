@@ -617,6 +617,245 @@ describe("implement publish: harness paths", () => {
   });
 });
 
+describe("implement publish: scope modes", () => {
+  const policyFile = (policy) => {
+    const file = join(folder(), "implementation.json");
+    writeFileSync(file, typeof policy === "string" ? policy : JSON.stringify(policy));
+    return file;
+  };
+  const SUPERVISED = { version: 1, mode: "supervised", can_push_workflows: true };
+  const scoped = (f, { policy, granted = false, token = "job", factory = false } = {}) =>
+    run(
+      [
+        "push",
+        "--bundle",
+        f.bundle,
+        "--result",
+        resultFile(),
+        "--base-sha",
+        f.base,
+        "--branch",
+        BRANCH,
+        "--base-branch",
+        "main",
+        ...(policy === undefined ? [] : ["--policy-file", policyFile(policy)]),
+        "--granted",
+        String(granted),
+        "--token",
+        token,
+        "--factory",
+        String(factory),
+      ],
+      { cwd: f.trusted },
+    );
+  const pushed = (f) => branches(f.origin).split("\n").includes(BRANCH);
+  const sensitive = [
+    ["an instruction file", "CLAUDE.md"],
+    ["a nested instruction file", "src/AGENTS.md"],
+    ["a skill folder", ".claude/skills/x/SKILL.md"],
+    ["another harness's skill folder", ".agents/skills/x/SKILL.md"],
+    ["the runtime", ".github/agent-runtime/x.mjs"],
+    ["a local action", ".github/actions/x/action.yml"],
+    ["the policy file itself", ".github/agent-kit/implementation.json"],
+  ];
+
+  it("restricted, with no policy file or an explicit one, refuses what a grant would allow", () => {
+    for (const policy of [undefined, { version: 1 }, { version: 1, mode: "restricted" }]) {
+      for (const [, path] of sensitive) {
+        const f = fixture(edit(path));
+        const r = scoped(f, { policy, granted: true, token: "app" });
+        assert.equal(r.code, 1, `${path}: ${r.text}`);
+        assert.match(r.text, /restricted mode cannot publish/);
+        assert.equal(pushed(f), false);
+      }
+    }
+  });
+
+  it("restricted still publishes ordinary source", () => {
+    const f = fixture(edit("src/app.js"));
+    assert.equal(scoped(f).code, 0);
+    assert.equal(pushed(f), true);
+  });
+
+  for (const [what, path] of sensitive) {
+    it(`supervised publishes ${what} under a grant, and refuses it without one`, () => {
+      const none = fixture(edit(path));
+      const refused = scoped(none, { policy: SUPERVISED });
+      assert.equal(refused.code, 1, refused.text);
+      assert.match(refused.text, /needs a grant/);
+      assert.equal(pushed(none), false);
+      const f = fixture(edit(path));
+      const r = scoped(f, { policy: SUPERVISED, granted: true });
+      assert.equal(r.code, 0, r.text);
+      assert.equal(git(f.origin, "rev-parse", BRANCH), git(f.agent, "rev-parse", "HEAD"));
+    });
+  }
+
+  it("a workflow file needs the grant, an App token and a policy that declares it can push one", () => {
+    const path = ".github/workflows/x.yml";
+    const cases = [
+      [SUPERVISED, "job", /platform cannot publish workflow changes/],
+      [{ version: 1, mode: "supervised" }, "app", /platform cannot publish workflow changes/],
+    ];
+    for (const [policy, token, why] of cases) {
+      const f = fixture(edit(path));
+      const r = scoped(f, { policy, granted: true, token });
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, why);
+      assert.equal(pushed(f), false);
+    }
+    const f = fixture(edit(path));
+    const r = scoped(f, { policy: SUPERVISED, granted: true, token: "app" });
+    assert.equal(r.code, 0, r.text);
+    assert.equal(pushed(f), true);
+  });
+
+  it("refuses secrets, .git, hooks and MCP config in every mode, grant or not", () => {
+    const custom = { version: 1, mode: "custom", scope_paths: ["**"], can_push_workflows: true };
+    for (const policy of [undefined, SUPERVISED, custom]) {
+      for (const path of [
+        ".env",
+        "app/.env.local",
+        ".husky/pre-commit",
+        ".mcp.json",
+        ".codex/c.toml",
+        ".claude/settings.json",
+      ]) {
+        const f = fixture(edit(path));
+        const r = scoped(f, { policy, granted: true, token: "app" });
+        assert.equal(r.code, 1, `${path}: ${r.text}`);
+        assert.match(r.text, /no scope grants|protected path/);
+        assert.equal(pushed(f), false);
+      }
+    }
+  });
+
+  it("refuses a symlink or a closing keyword even for a granted path", () => {
+    const link = fixture((dir) => {
+      git(dir, "rm", "-q", "--cached", "CLAUDE.md");
+      rmSync(join(dir, "CLAUDE.md"));
+      symlinkSync("src/app.js", join(dir, "CLAUDE.md"));
+      commit(dir);
+    });
+    assert.match(
+      scoped(link, { policy: SUPERVISED, granted: true }).text,
+      /symlink or a submodule/,
+    );
+    const closing = fixture((dir) => {
+      write(dir, "CLAUDE.md", "x\n");
+      commit(dir, "fix: closes #7");
+    });
+    assert.match(scoped(closing, { policy: SUPERVISED, granted: true }).text, /closes an issue/);
+  });
+
+  it("custom: a path outside the scope is refused whatever the grant, and one inside needs it", () => {
+    const policy = { version: 1, mode: "custom", scope_paths: ["src", "CLAUDE.md"] };
+    const outside = fixture(edit("docs/a.md"));
+    const refused = scoped(outside, { policy, granted: true });
+    assert.equal(refused.code, 1, refused.text);
+    assert.match(refused.text, /custom scope does not cover/);
+    const needs = fixture(edit("CLAUDE.md"));
+    assert.match(scoped(needs, { policy }).text, /needs a grant/);
+    const f = fixture(edit("CLAUDE.md"));
+    assert.equal(scoped(f, { policy, granted: true }).code, 0);
+    assert.equal(scoped(fixture(edit("src/app.js")), { policy }).code, 0);
+  });
+
+  it("a policy's own approval-required paths ask for the grant too", () => {
+    const policy = { version: 1, mode: "supervised", approval_required_paths: ["infra/**"] };
+    assert.match(scoped(fixture(edit("infra/main.tf")), { policy }).text, /needs a grant/);
+    assert.equal(scoped(fixture(edit("infra/main.tf")), { policy, granted: true }).code, 0);
+    assert.equal(scoped(fixture(edit("src/app.js")), { policy }).code, 0);
+  });
+
+  it("a policy change in the same diff cannot approve itself", () => {
+    const wider = { version: 1, mode: "custom", scope_paths: ["**"], can_push_workflows: true };
+    const diff = (dir) => {
+      write(dir, ".github/agent-kit/implementation.json", JSON.stringify(wider));
+      write(dir, "CLAUDE.md", "mine\n");
+      commit(dir);
+    };
+    for (const policy of [undefined, SUPERVISED]) {
+      const f = fixture(diff);
+      const r = scoped(f, { policy });
+      assert.equal(r.code, 1, r.text);
+      assert.equal(pushed(f), false);
+    }
+    const f = fixture(diff);
+    assert.equal(scoped(f, { policy: SUPERVISED, granted: true }).code, 0);
+  });
+
+  it("refuses when the policy cannot be trusted: invalid, or the Factory's grantless build", () => {
+    for (const bad of [
+      "not json",
+      { version: 1, mode: "everything" },
+      { version: 1, mode: "custom" },
+    ]) {
+      const f = fixture(edit("src/app.js"));
+      const r = scoped(f, { policy: bad, granted: true });
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, /implementation policy is refused/);
+      assert.equal(pushed(f), false);
+    }
+    const f = fixture(edit("CLAUDE.md"));
+    const r = scoped(f, { policy: SUPERVISED, granted: true, factory: true });
+    assert.match(r.text, /Factory build does not carry a grant/);
+    assert.equal(pushed(f), false);
+    const none = fixture(edit("src/app.js"));
+    assert.equal(scoped(none, { policy: SUPERVISED, factory: true }).code, 0);
+  });
+
+  it("a missing policy path is restricted mode, and an unreadable one stops the run", () => {
+    const f = fixture(edit("CLAUDE.md"));
+    const r = run(
+      [
+        "push",
+        "--bundle",
+        f.bundle,
+        "--result",
+        resultFile(),
+        "--base-sha",
+        f.base,
+        "--branch",
+        BRANCH,
+        "--base-branch",
+        "main",
+        "--policy-file",
+        join(folder(), "none.json"),
+        "--granted",
+        "true",
+        "--token",
+        "app",
+        "--factory",
+        "false",
+      ],
+      { cwd: f.trusted },
+    );
+    assert.match(r.text, /restricted mode cannot publish/);
+    const dir = fixture(edit("src/app.js"));
+    const unreadable = run(
+      [
+        "push",
+        "--bundle",
+        dir.bundle,
+        "--result",
+        resultFile(),
+        "--base-sha",
+        dir.base,
+        "--branch",
+        BRANCH,
+        "--base-branch",
+        "main",
+        "--policy-file",
+        folder(),
+      ],
+      { cwd: dir.trusted },
+    );
+    assert.equal(unreadable.code, 1);
+    assert.match(unreadable.text, /could not be read/);
+  });
+});
+
 describe("implement publish: one active branch and a stop before extra scope", () => {
   const ALLOWED = ["docs/a.md", "docs/b.md", "src/app.js"];
   const allowedFile = (paths = ALLOWED) => {
@@ -707,6 +946,16 @@ describe("implement publish: one active branch and a stop before extra scope", (
       const f = fixture(edit("src/app.js"));
       const r = stop(f, { result: request([".github/workflows/x.yml"]) });
       assert.match(r.output, /^replan=ask$/m);
+    });
+
+    it("asks a person too when a wildcard could stand for a sensitive folder", () => {
+      for (const glob of [".github/**", ".github/*/ci.yml", ".*/skills/**", "**/CLAUDE.md"]) {
+        const f = fixture(edit("src/app.js"));
+        const r = stop(f, { result: request([glob]) });
+        assert.match(r.output, /^replan=ask$/m, glob);
+      }
+      const f = fixture(edit("src/app.js"));
+      assert.match(stop(f, { result: request(["docs/*.md"]) }).output, /^replan=replan$/m);
     });
 
     it("refuses a path no plan can allow", () => {
@@ -932,7 +1181,7 @@ describe("implement publish: one active branch and a stop before extra scope", (
       git(f.agent, "bundle", "create", "-q", bundle, `^${saved}`, "HEAD");
       const r = resume({ ...f, saved, bundle });
       assert.equal(r.code, 1, r.text);
-      assert.match(r.text, /protected path/);
+      assert.match(r.text, /no scope grants/);
     });
   });
 

@@ -99,6 +99,7 @@ The Agent-kit reusable workflow provides the job body; the Consumer controls pol
 2. Pin reusable workflow `uses:` references to a release tag for stable adoption.
 3. Set your label names, allowlist, and Kill switch policy in the Caller (the example reads the `AGENT_KIT_AGENT_FLOW_ENABLED` master switch and one Stage switch per job; see [getting-started §8](getting-started.md#8-turn-the-flows-on-kill-switch-variables)).
 4. Provide your own verify commands in the implement caller input.
+5. Leave the implementation scope at its default, `restricted`, until you have exercised it. To let the agent change workflows, instruction files, skills or the runtime under a person's approval, commit `.github/agent-kit/implementation.json` to the default branch with `"mode": "supervised"` (or `"custom"` with `scope_paths`), and set `can_push_workflows` only when your GitHub App has the Workflows permission. Read from the default branch, so a pull request cannot change it for itself. See [Scope modes](plan-implement-review.md#scope-modes).
 
 ### Plan-implement-review caller-owned contract surface
 
@@ -106,6 +107,7 @@ The Agent-kit reusable workflow provides the job body; the Consumer controls pol
 - allowlist policy and kill switch
 - branch policy and merge policy
 - verify commands (lint, tests, typecheck, etc.)
+- the implementation scope mode, in `.github/agent-kit/implementation.json` on the default branch
 - optional workflow-dispatch controls
 
 ## Dependabot for stable workflow pins

@@ -3,6 +3,14 @@
 // outcome and never read to compute it, so merge risk cannot block planning.
 
 import { pathMatchesGlob } from "../factory/plan/risk.mjs";
+import {
+  DEFAULT_MODE,
+  PRIVILEGED_PATHS,
+  SCOPE_MODES,
+  SENSITIVE_PATHS,
+  classifyPath,
+  withinScope,
+} from "./scope-mode.mjs";
 
 export const PLAN_OUTCOMES = Object.freeze([
   "eligible",
@@ -12,11 +20,8 @@ export const PLAN_OUTCOMES = Object.freeze([
   "ineligible",
 ]);
 
-/** Paths whose change needs a person's approval of the plan revision. */
-export const DEFAULT_APPROVAL_REQUIRED_PATHS = Object.freeze([
-  ".github/workflows/**",
-  ".github/agent-runtime/**",
-]);
+/** Paths whose change needs a person's approval of the plan revision, or that restricted mode refuses. */
+export const DEFAULT_APPROVAL_REQUIRED_PATHS = SENSITIVE_PATHS;
 
 /** Paths no scope grants: the repository's history and secrets. */
 export const DEFAULT_FORBIDDEN_PATHS = Object.freeze([
@@ -32,6 +37,10 @@ export const DEFAULT_FORBIDDEN_PATHS = Object.freeze([
  * @property {string[]} [approvalRequiredPaths] globs needing approval; replaces the defaults
  * @property {string[]} [forbiddenPaths] globs no plan may touch; replaces the defaults
  * @property {boolean} [approved] a trusted step has validated an approval of this plan revision
+ * @property {string} [mode] `restricted` (the default), `supervised` or `custom`, from the trusted base policy
+ * @property {string[] | null} [scopePaths] custom mode: where a plan may reach
+ * @property {boolean} [canPushWorkflows] the publishing token may push workflow files
+ * @property {string} [identity] what a grant is bound to besides the plan
  */
 
 const WILD = /[*?]/;
@@ -116,25 +125,55 @@ export const allPaths = (header) => [
  */
 export function evaluateEligibility(header, rawPolicy) {
   const policy = rawPolicy ?? {};
+  const mode = policy.mode ?? DEFAULT_MODE;
   const paths = allPaths(header);
-  const forbiddenPaths = pathsTouching(
-    listOr(policy.forbiddenPaths, DEFAULT_FORBIDDEN_PATHS),
-    paths,
-    {
-      noDot: true,
-    },
-  );
-  const sensitivePaths = pathsTouching(
-    listOr(policy.approvalRequiredPaths, DEFAULT_APPROVAL_REQUIRED_PATHS),
-    paths,
-  );
-  const base = { risk: header.risk, sensitivePaths, forbiddenPaths };
+  // Privileged paths are refused whatever a policy lists: no mode grants what runs on checkout.
+  const forbiddenPaths = [
+    ...new Set([
+      ...pathsTouching(listOr(policy.forbiddenPaths, DEFAULT_FORBIDDEN_PATHS), paths, {
+        noDot: true,
+      }),
+      ...pathsTouching(PRIVILEGED_PATHS, paths, { noDot: true }),
+      // A path that names a refused file outright, such as `opencode.json`, which `**` would otherwise be said to reach.
+      ...paths.filter((p) => !WILD.test(p) && classifyPath(p) === "refused"),
+    ]),
+  ].sort((a, b) => paths.indexOf(a) - paths.indexOf(b));
+  const named = paths.filter((p) => !WILD.test(p) && classifyPath(p) === "sensitive");
+  const sensitivePaths = [
+    ...new Set([
+      ...pathsTouching(
+        listOr(policy.approvalRequiredPaths, DEFAULT_APPROVAL_REQUIRED_PATHS),
+        paths,
+      ),
+      ...named,
+    ]),
+  ].sort((a, b) => paths.indexOf(a) - paths.indexOf(b));
+  const base = { risk: header.risk, mode, sensitivePaths, forbiddenPaths };
+  const ineligible = (reasons) => ({ ...base, outcome: "ineligible", reasons });
+  if (!SCOPE_MODES.includes(mode))
+    return ineligible([`the implementation mode \`${mode}\` is not known`]);
   if (forbiddenPaths.length) {
-    return {
-      ...base,
-      outcome: "ineligible",
-      reasons: [`the plan names paths no scope grants: ${forbiddenPaths.join(", ")}`],
-    };
+    return ineligible([`the plan names paths no scope grants: ${forbiddenPaths.join(", ")}`]);
+  }
+  if (mode === "custom") {
+    const scope = Array.isArray(policy.scopePaths) ? policy.scopePaths : [];
+    const outside = paths.filter((p) => !withinScope(p, scope));
+    if (outside.length) {
+      return ineligible([`custom scope does not cover: ${outside.join(", ")}`]);
+    }
+  }
+  if (sensitivePaths.length && mode === "restricted") {
+    return ineligible([
+      `restricted mode cannot change: ${sensitivePaths.join(", ")}. A maintainer sets the implementation mode to supervised or custom in the default branch's policy file to allow it`,
+    ]);
+  }
+  const workflows = sensitivePaths.filter(
+    (p) => pathsTouching([".github/workflows/**"], [p]).length,
+  );
+  if (workflows.length && policy.canPushWorkflows !== true) {
+    return ineligible([
+      `the platform cannot publish workflow changes (${workflows.join(", ")}): the publishing token needs the workflows permission, which the policy file's can_push_workflows declares`,
+    ]);
   }
   if (header.questions?.length) {
     return {

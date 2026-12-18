@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   BUNDLE_PATH,
+  briefPreamble,
   bundleScript,
   invalid,
   MAX_RESULT_BYTES,
@@ -223,5 +224,21 @@ describe("the one-commit repository the sandbox gets", () => {
     );
     git(dir, "fetch", "-q", `${box}/branch.bundle`, "+HEAD:refs/test/round");
     assert.equal(git(dir, "diff", "--name-status", commit, "refs/test/round"), "M\tsrc/app.js");
+  });
+});
+
+describe("the implement brief's scope rules", () => {
+  const preamble = briefPreamble({ checkoutConfig: [".claude"], instructionFiles: ["AGENTS.md"] });
+
+  it("names what no mode permits, and leaves the rest to the task's scope mode", () => {
+    for (const refused of [".git/", ".env", ".mcp.json", ".gitmodules", ".husky/", ".codex/"]) {
+      assert.ok(preamble.includes(`\`${refused}\``), refused);
+    }
+    assert.match(preamble, /no scope mode permits them/);
+    assert.match(preamble, /only where the task below states a scope mode and approval/);
+  });
+
+  it("no longer bans workflows, instruction files and skills outright", () => {
+    assert.doesNotMatch(preamble, /Change no file under `\.github\/workflows\/`/);
   });
 });
