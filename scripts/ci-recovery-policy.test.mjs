@@ -369,3 +369,9 @@ test("the doctor check skips with no policy, fails on a bad one and warns while 
   assert.equal(status(BASE, {}), "warn");
   assert.equal(status(BASE, on), "pass");
 });
+
+test("dropping a job that opted out of recovery is a relaxation", () => {
+  const base = `${BASE}  - name: Slow\n    recover: false\n`;
+  const { relaxations } = resolvePolicy({ base, head: BASE, repo, env: on }).proposal;
+  assert.deepEqual(relaxations, ["job Slow rejoins recovery"]);
+});

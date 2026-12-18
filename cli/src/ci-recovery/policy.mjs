@@ -299,6 +299,11 @@ function widenings(base, head) {
     if (job.retry && !was?.retry) out.push(`job ${job.name} gains retry`);
     if (was && !was.recover && job.recover) out.push(`job ${job.name} rejoins recovery`);
   }
+  for (const job of base.jobs) {
+    if (!job.recover && !head.jobs.some((j) => j.name === job.name)) {
+      out.push(`job ${job.name} rejoins recovery`);
+    }
+  }
   return out;
 }
 
