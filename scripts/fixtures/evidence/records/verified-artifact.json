@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "id": "web-3",
+  "kind": "web-still",
+  "status": "verified",
+  "base": {
+    "revision": "1111111111111111111111111111111111111111",
+    "observation": {
+      "file": "qa-report-pr-7/s1-before.png",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  "head": {
+    "revision": "2222222222222222222222222222222222222222",
+    "observation": {
+      "file": "qa-report-pr-7/s1.png",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "storage": {
+    "type": "artifact",
+    "ref": "https://github.com/o/r/actions/runs/1/artifacts/2",
+    "access": "repository",
+    "retention": {
+      "policy": "days",
+      "days": 30
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "cli-1",
+  "kind": "web-still",
+  "status": "verified",
+  "base": {
+    "revision": "1111111111111111111111111111111111111111",
+    "observation": {
+      "file": "../x.png",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "head": {
+    "revision": "2222222222222222222222222222222222222222",
+    "observation": {
+      "file": "s1.png",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  "storage": {
+    "type": "local-only",
+    "access": "this-machine",
+    "retention": {
+      "policy": "working-folder"
+    }
+  }
+}
