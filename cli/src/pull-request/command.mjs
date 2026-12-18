@@ -62,7 +62,8 @@ function renderFromResult(values, readFile) {
   }
   if (!/^[1-9][0-9]*$/.test(values.issue ?? "")) return "--issue is missing or not an issue number";
   const verified = values.verified ?? "unknown";
-  if (!["passed", "none", "unknown"].includes(verified)) return "--verified is passed or none";
+  if (!["passed", "none", "unknown"].includes(verified))
+    return "--verified is passed, none or unknown";
   const raw = readFile(values["result-file"]);
   if (raw === null) return "--result-file cannot be read";
   const parsed = parseStageResult(Buffer.from(raw));
@@ -99,7 +100,7 @@ export function openPrFromValues(values, io) {
         err(`${name}: ${rendered}`);
         return 2;
       }
-      title ??= rendered.title;
+      title ||= rendered.title;
       text = rendered.body;
       outcome = rendered.outcome;
     } else {
@@ -138,6 +139,7 @@ export function openPrFromValues(values, io) {
       labels: values.label,
       reviewers: values.reviewer,
       draft: Boolean(values.draft) || outcome !== "complete",
+      requireDraft: outcome !== "complete",
       forceWithLease: Boolean(values["force-with-lease"]),
       refresh,
     });

@@ -34,7 +34,7 @@ function git(args) {
   return ok();
 }
 
-function open(args) {
+function open(args, { existing = [] } = {}) {
   const calls = [];
   const out = [];
   const err = [];
@@ -43,7 +43,7 @@ function open(args) {
       calls.push({ args: a, input: input === undefined ? undefined : JSON.parse(input) });
       const path = a.find((x) => x.startsWith("repos/")) ?? "";
       const body = path.includes("/pulls?")
-        ? []
+        ? existing
         : { number: 9, html_url: "https://github.com/o/r/pull/9" };
       return { status: 0, stdout: JSON.stringify(body), stderr: "" };
     },
@@ -116,8 +116,10 @@ describe("the four paths from one Stage result", () => {
     assert.equal(asked.created.draft, true);
     for (const name of ["partial", "blocked", "failed"]) {
       const file = text(`${name}.json`, result(name));
-      const r = open(["--result-file", file, "--issue", "7", "--source", "orchestrate"]);
-      assert.equal(r.created.draft, true, name);
+      for (const source of ["local", "orchestrate"]) {
+        const r = open(["--result-file", file, "--issue", "7", "--source", source]);
+        assert.equal(r.created.draft, true, `${name} ${source}`);
+      }
     }
   });
 
@@ -137,6 +139,23 @@ describe("the four paths from one Stage result", () => {
     const file = text("d.json", result("complete"));
     const { body } = open(["--result-file", file, "--issue", "7"]).created;
     assert.ok(body.includes(PR_SOURCES.local.opened));
+  });
+});
+
+describe("a pull request that is already open", () => {
+  it("is updated for any outcome while it is a draft, and refused for non-complete work once it is ready", () => {
+    const partial = text("p.json", result("partial"));
+    const args = ["--result-file", partial, "--issue", "7"];
+    assert.equal(open(args, { existing: [{ number: 9, draft: true }] }).code, 0);
+    const ready = open(args, { existing: [{ number: 9, draft: false }] });
+    assert.equal(ready.code, 1);
+    assert.match(ready.err, /convert it to a draft/);
+    assert.equal(ready.calls.filter((c) => c.input !== undefined).length, 0);
+    const done = text("c.json", result("complete"));
+    const update = open(["--result-file", done, "--issue", "7"], {
+      existing: [{ number: 9, draft: false }],
+    });
+    assert.equal(update.code, 0, update.err);
   });
 });
 

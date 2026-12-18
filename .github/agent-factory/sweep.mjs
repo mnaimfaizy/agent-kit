@@ -5189,6 +5189,7 @@ function pushBranch(git, branch, forceWithLease) {
  * @param {string | null} input.config the config file's text, null when absent
  * @param {string} [input.head] a pushed branch's name
  * @param {string} [input.headRef] where git reads that branch's commit (default `origin/<head>`)
+ * @param {boolean} [input.requireDraft] refuse to update a pull request that is ready for review
  * @param {boolean} [input.refresh] with `head`, fetch the base and that branch first. A
  *   workflow leaves it off: its checkout is fresh and holds no credential.
  * @returns {{ number: number, url: string, created: boolean }}
@@ -5207,6 +5208,7 @@ function openPullRequest({
   labels = [],
   reviewers = [],
   draft = false,
+  requireDraft = false,
   forceWithLease = false,
   refresh = false,
 }) {
@@ -5277,6 +5279,12 @@ function openPullRequest({
   };
   const query = `head=${encodeURIComponent(`${repo.split("/")[0]}:${branch}`)}&base=${encodeURIComponent(base)}`;
   const [existing] = call(`repos/${repo}/pulls?state=open&${query}`) ?? [];
+  // A PATCH cannot make a ready pull request a draft, so the text would claim work that is not complete on a pull request that can be merged.
+  if (existing && requireDraft && existing.draft === false) {
+    throw new PullRequestRefusal(
+      `pull request ${existing.number} is ready for review, but this work is not complete: convert it to a draft, then run again`,
+    );
+  }
   const pull = existing
     ? call(`repos/${repo}/pulls/${existing.number}`, { method: "PATCH", input: { title, body } })
     : call(`repos/${repo}/pulls`, { input: { title, body, head: branch, base, draft } });
@@ -5344,7 +5352,8 @@ function renderFromResult(values, readFile) {
   }
   if (!/^[1-9][0-9]*$/.test(values.issue ?? "")) return "--issue is missing or not an issue number";
   const verified = values.verified ?? "unknown";
-  if (!["passed", "none", "unknown"].includes(verified)) return "--verified is passed or none";
+  if (!["passed", "none", "unknown"].includes(verified))
+    return "--verified is passed, none or unknown";
   const raw = readFile(values["result-file"]);
   if (raw === null) return "--result-file cannot be read";
   const parsed = parseStageResult(Buffer.from(raw));
@@ -5381,7 +5390,7 @@ function openPrFromValues(values, io) {
         err(`${name}: ${rendered}`);
         return 2;
       }
-      title ??= rendered.title;
+      title ||= rendered.title;
       text = rendered.body;
       outcome = rendered.outcome;
     } else {
@@ -5420,6 +5429,7 @@ function openPrFromValues(values, io) {
       labels: values.label,
       reviewers: values.reviewer,
       draft: Boolean(values.draft) || outcome !== "complete",
+      requireDraft: outcome !== "complete",
       forceWithLease: Boolean(values["force-with-lease"]),
       refresh,
     });

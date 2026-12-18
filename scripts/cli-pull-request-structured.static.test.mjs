@@ -158,6 +158,22 @@ describe("the rendered pull request", () => {
     );
   });
 
+  it("keeps a closing keyword out of a non-complete body, whatever form the agent writes", () => {
+    for (const text of ["Fixes #5", "Closes: owner/repo#5", "RESOLVED #5", "closes\n#5"]) {
+      for (const outcome of ["partial", "blocked", "failed"]) {
+        const base = valid.find((v) => v.result.outcome === outcome).result;
+        const { title, body } = render("local", {
+          ...base,
+          title: text,
+          changes: text,
+          diagnostic: text,
+          outstanding: [text],
+        });
+        assert.doesNotMatch(`${title}\n${body}`, CLOSES, `${outcome}: ${text}`);
+      }
+    }
+  });
+
   it("lists what is outstanding as items and quotes a diagnostic", () => {
     const partial = render("local", valid.find((v) => v.name === "partial.json").result);
     assert.match(

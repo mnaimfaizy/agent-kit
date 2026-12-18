@@ -44,9 +44,8 @@ When the runner refuses:
 
 - **The merge base:** the branch or `<base>` moved. Draft again from step 2; never paste in the SHA the message names.
 - **The body:** fix the section it names.
+- **A diverged remote branch:** after your own rebase, add `--force-with-lease`. If you did not rebase, someone else pushed: stop and say so.
 
 To give the runner a Stage result instead of Markdown, write the result JSON ([the contract](../../../cli/src/stage/result.mjs)) and pass `--result-file <path> --issue <n> --source local` (or `orchestrate`) in place of `--title` and `--body-file`. The runner renders every section above itself, quotes your text, adds `Closes #<n>` only for a `complete` outcome, and opens anything else as a draft.
-
-- **A diverged remote branch:** after your own rebase, add `--force-with-lease`. If you did not rebase, someone else pushed: stop and say so.
 
 Report the title and the URL the runner printed. Do not paste the body back.
