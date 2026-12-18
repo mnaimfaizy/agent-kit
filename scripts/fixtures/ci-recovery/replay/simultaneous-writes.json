@@ -1,0 +1,28 @@
+{
+  "name": "simultaneous-writes",
+  "description": "An implementation write holds the single writer lock: a CI repair is refused until it releases, and a second writer is refused too.",
+  "currentHead": "0123456789abcdef0123456789abcdef01234567",
+  "record": {
+    "version": 1,
+    "run": {
+      "provider": "github-actions",
+      "repository": "example/repo",
+      "runId": "9001",
+      "attempt": 1,
+      "workflow": "CI",
+      "head": { "sha": "0123456789abcdef0123456789abcdef01234567", "ref": "feature/x" },
+      "conclusion": "failure",
+      "checks": [{ "name": "Lint", "job": "lint", "conclusion": "failure" }]
+    },
+    "owner": { "kind": "pull-request", "id": "example/repo#12", "source": "trusted-record" },
+    "findings": [{ "id": "f1", "check": "Lint", "category": "lint", "origin": "introduced" }]
+  },
+  "events": [
+    { "id": "w1", "kind": "write", "writer": "implementation" },
+    { "id": "w2", "kind": "write", "writer": "conflict-resolution" },
+    { "id": "e1", "kind": "failed", "head": "0123456789abcdef0123456789abcdef01234567" },
+    { "id": "r1", "kind": "release", "writer": "implementation" },
+    { "id": "e2", "kind": "failed", "head": "0123456789abcdef0123456789abcdef01234567" }
+  ],
+  "log": []
+}
