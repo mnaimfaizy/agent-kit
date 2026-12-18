@@ -1,0 +1,9 @@
+{
+  "routes": [
+    { "branch": "main", "users": ["main-owner"] },
+    { "branch": "main", "workflow": "CI", "category": "test", "users": ["test-owner"] }
+  ],
+  "fallback": { "users": ["repo-owner"] },
+  "codeowners": true,
+  "webhook": true
+}
