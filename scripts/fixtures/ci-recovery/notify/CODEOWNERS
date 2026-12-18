@@ -1,0 +1,5 @@
+# Sample CODEOWNERS for the notify tests
+*            @org/maintainers
+/docs/       @docs-owner
+*.mjs        @org/node-team @someone@example.com
+/ci/**       @org/ci-team
