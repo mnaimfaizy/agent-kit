@@ -275,22 +275,22 @@
       "file": "cli/src/harness/claude-code.mjs",
       "start": "ANTHROPIC_BASE_URL: proxyUrl,"
     },
-    "cli/src/harness/claude-code.mjs:180-214": {
+    "cli/src/harness/claude-code.mjs:183-217": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "launch: {",
       "end": "},"
     },
-    "cli/src/harness/claude-code.mjs:209-210": {
+    "cli/src/harness/claude-code.mjs:212-213": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "env: [",
       "end": "`${credential.env}=${credential.placeholder}`,"
     },
-    "cli/src/harness/claude-code.mjs:218-223": {
+    "cli/src/harness/claude-code.mjs:221-226": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "checkoutConfig: [",
       "end": "],"
     },
-    "cli/src/harness/claude-code.mjs:224-231": {
+    "cli/src/harness/claude-code.mjs:227-234": {
       "file": "cli/src/harness/claude-code.mjs",
       "start": "instructionFiles: [",
       "end": "],"
@@ -480,7 +480,7 @@
       "start": "export function bundleScript(commit) {",
       "end": "}"
     },
-    "cli/src/stage/implement.mjs:151-190": {
+    "cli/src/stage/implement.mjs:151-191": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export function briefPreamble(shape, inputs = [], { setup = false } = {}) {",
       "end": "}"
@@ -494,12 +494,12 @@
       "file": "cli/src/stage/implement.mjs",
       "start": "`- Commit your work with \\`git commit\\`, in at most ${MAX_COMMITS} commits and without merges, in a straight line on top of the commit you were given. Only committed changes leave the sandbox.`,"
     },
-    "cli/src/stage/implement.mjs:173-184": {
+    "cli/src/stage/implement.mjs:173-185": {
       "file": "cli/src/stage/implement.mjs",
       "start": "`Write it to \\`${RESULT_PATH}\\`: one JSON object with exactly these two keys, and no Markdown around it:`,",
       "end": "`- At most ${MAX_RESULT_BYTES / 1024} KiB. A missing or invalid file, or no commit, fails the run and nothing is pushed.`,"
     },
-    "cli/src/stage/implement.mjs:200-202": {
+    "cli/src/stage/implement.mjs:201-203": {
       "file": "cli/src/stage/implement.mjs",
       "start": "export function invalid(data) {",
       "end": "}"
