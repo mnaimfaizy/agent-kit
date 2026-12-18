@@ -8,7 +8,7 @@ import { assessRisk, renderMergeRisk } from "../plan/risk-assessment.mjs";
 import { evidenceBlockText, readState, reconcileBody } from "./refresh.mjs";
 import { EVIDENCE_TEXT } from "./structured.mjs";
 
-export const RISK_RULES_PATH = ".github/factory/risk-rules.json";
+export const PULL_RISK_RULES_PATH = ".github/factory/risk-rules.json";
 export const REVERSIBLE = /^\*\*Reversible:\*\* (?:yes|no) — \S.*$/m;
 const SIZE_LARGE_LINES = 400;
 
@@ -40,7 +40,7 @@ export function assessChange({ proposed, rulesText, paths, lines, reversibleLine
 export function assessFromGit({ git, base, mergeBase, from }) {
   const names = git(["diff", "--name-only", "--no-renames", `${mergeBase}..${from}`]);
   const stat = git(["diff", "--numstat", `${mergeBase}..${from}`]);
-  const rules = git(["show", `refs/remotes/origin/${base}:${RISK_RULES_PATH}`]);
+  const rules = git(["show", `refs/remotes/origin/${base}:${PULL_RISK_RULES_PATH}`]);
   const changed = (row, at) => Number(row.split("\t")[at]) || 0;
   return assessChange({
     proposed: "low",

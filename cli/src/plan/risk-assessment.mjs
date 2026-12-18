@@ -26,7 +26,7 @@ export const FAILURE_KINDS = Object.freeze([
 
 const rank = (tier) => TIERS.indexOf(tier);
 const higher = (a, b) => (rank(b) > rank(a) ? b : a);
-const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
+const oneLineText = (text) => String(text).replace(/\s+/g, " ").trim();
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const login = (v) =>
   String(v ?? "")
@@ -81,8 +81,8 @@ function modesOf(failureModes) {
     modes.push({
       kind: mode.kind,
       tier: mode.tier,
-      reason: oneLine(mode.reason),
-      ...(mode.mitigation ? { mitigation: oneLine(mode.mitigation) } : {}),
+      reason: oneLineText(mode.reason),
+      ...(mode.mitigation ? { mitigation: oneLineText(mode.mitigation) } : {}),
     });
   }
   return { modes, problems };
@@ -160,13 +160,13 @@ export function assessRisk(input) {
         applied: true,
         by: c.by,
         to: c.tier,
-        reason: oneLine(c.reason),
+        reason: oneLineText(c.reason),
       });
       if (rank(c.tier) > rank(automated)) {
         raises.push({
           by: `correction:${login(c.by)}`,
           tier: c.tier,
-          reason: oneLine(c.reason),
+          reason: oneLineText(c.reason),
         });
       }
     } else if (!authorised) {
@@ -182,7 +182,7 @@ export function assessRisk(input) {
         applied: true,
         by: c.by,
         to,
-        reason: oneLine(c.reason),
+        reason: oneLineText(c.reason),
         ...(to !== c.tier ? { clampedTo: to, floorBy: floor.sources.map((s) => s.by) } : {}),
       });
       tier = to;
@@ -192,15 +192,15 @@ export function assessRisk(input) {
   const personReasons = [];
   const claimed = input.recovery;
   // Anything but an explicit `false` counts as persistent: an unreadable answer fails closed.
-  const what = oneLine(String(input.persistence?.what ?? "")) || "a persistent effect";
+  const what = oneLineText(String(input.persistence?.what ?? "")) || "a persistent effect";
   const persistent = input.persistence != null && input.persistence.persistent !== false;
-  const hits = (input.irreversibleHits ?? []).map(oneLine).filter(Boolean);
+  const hits = (input.irreversibleHits ?? []).map(oneLineText).filter(Boolean);
   let reversible =
     claimed && ["yes", "no"].includes(claimed.reversible) && isText(claimed.reason)
       ? claimed.reversible
       : "unknown";
-  let why = reversible === "unknown" ? "" : oneLine(claimed.reason);
-  const steps = isText(claimed?.steps) ? oneLine(claimed.steps) : "";
+  let why = reversible === "unknown" ? "" : oneLineText(claimed.reason);
+  const steps = isText(claimed?.steps) ? oneLineText(claimed.steps) : "";
   if (persistent || hits.length) {
     reversible = "no";
     why = [
@@ -237,7 +237,7 @@ export function assessRisk(input) {
       });
     } else {
       reversible = r.reversible;
-      why = oneLine(r.reason);
+      why = oneLineText(r.reason);
       personReasons.length = 0;
       corrections.push({
         what: "recovery",

@@ -5,7 +5,7 @@
 // See ADR 0063.
 
 import { checkPullRequestBody, PR_SECTIONS } from "./body.mjs";
-import { assessChange, REVERSIBLE, RISK_RULES_PATH } from "./refresh-assess.mjs";
+import { assessChange, REVERSIBLE, PULL_RISK_RULES_PATH } from "./refresh-assess.mjs";
 import { readState, refreshBody } from "./refresh.mjs";
 import { patchPullBody } from "./runner.mjs";
 import { EVIDENCE_TEXT } from "./structured.mjs";
@@ -52,7 +52,7 @@ export function refreshPullRequest({ gh, repo, number }) {
   try {
     const file = api(
       gh,
-      `repos/${repo}/contents/${RISK_RULES_PATH}?ref=${encodeURIComponent(pull.base.ref)}`,
+      `repos/${repo}/contents/${PULL_RISK_RULES_PATH}?ref=${encodeURIComponent(pull.base.ref)}`,
     );
     rulesText = Buffer.from(file.content ?? "", "base64").toString("utf8");
   } catch {

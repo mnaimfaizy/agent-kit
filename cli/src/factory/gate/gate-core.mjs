@@ -59,7 +59,7 @@ export function gateMode(mode, trip) {
   };
 }
 
-const rank = (tier) => RISK_TIERS.indexOf(tier);
+const tierRank = (tier) => RISK_TIERS.indexOf(tier);
 const known = (v) => v !== null && v !== undefined;
 
 /** The tiers the gate may merge: `high` is never one, whatever the config says. */
@@ -92,8 +92,8 @@ export function gateTier({ plan, rulesText, files, lines, labels = [] }) {
     return { tier: "high", reasons: ["plan unreadable"] };
   let tier = plan.risk;
   const raise = (to, why) => {
-    if (rank(to) > rank(tier)) tier = to;
-    if (rank(to) >= rank(plan.risk) && why) reasons.push(why);
+    if (tierRank(to) > tierRank(tier)) tier = to;
+    if (tierRank(to) >= tierRank(plan.risk) && why) reasons.push(why);
   };
   const ruled = riskTier({
     planner: plan.risk,
@@ -145,7 +145,7 @@ export function pullTextHolds({ draft, text, head, carriedFrom, tier }) {
     );
   }
   if (text.risk === "unknown") reasons.push("Merge risk was not assessed");
-  else if (rank(tier) > rank(text.risk))
+  else if (tierRank(tier) > tierRank(text.risk))
     reasons.push(`risk rose to ${tier} since the text was written`);
   else if (text.risk === "high" && tier !== "high")
     reasons.push("risk high in the pull request text");

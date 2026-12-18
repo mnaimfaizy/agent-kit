@@ -121,7 +121,7 @@ export const EVIDENCE_TEXT = Object.freeze({
 });
 
 /** The head a body is written for, when the caller gave one. */
-function stateOf({ result, head, revisionEvidence, riskTier, requiredEvidence }) {
+function bodyStateOf({ result, head, revisionEvidence, riskTier, requiredEvidence }) {
   const at = head ?? revisionEvidence?.head;
   if (at === undefined) return null;
   if (!/^[0-9a-f]{40}$/.test(at)) throw new Error("the head is not a full revision");
@@ -285,7 +285,7 @@ export function renderStageResult({
     .slice(0, STRUCTURED_TITLE_CAP);
   const title = line || `${verb} the verified plan for #${issue}`;
 
-  const state = stateOf({ result, head, revisionEvidence, riskTier, requiredEvidence });
+  const state = bodyStateOf({ result, head, revisionEvidence, riskTier, requiredEvidence });
   const agentDecisions = result.decisions
     ? [agentNote("The decisions below are"), "", quoteAgentText(result.decisions)].join("\n")
     : "";
