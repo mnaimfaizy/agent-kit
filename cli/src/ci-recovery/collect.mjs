@@ -126,10 +126,10 @@ export function collect(event, reader, options) {
   const subject = resolveSubject({ repository, run, reader });
   if (subject.status === "excluded") return subject;
 
-  const byName = new Map([...latest.values()].map((r) => [r.name, r]));
-  const expected = workflows ?? [...byName.keys()];
-  const missing = expected.filter((name) => !byName.has(name));
-  const present = expected.filter((name) => byName.has(name)).map((name) => byName.get(name));
+  const all = [...latest.values()];
+  const expected = workflows ?? [...new Set(all.map((r) => r.name))];
+  const missing = expected.filter((name) => !all.some((r) => r.name === name));
+  const present = all.filter((r) => expected.includes(r.name));
   const pending = present.filter((r) => r.status !== "completed").map((r) => r.name);
   const done = present.filter((r) => r.status === "completed");
 
@@ -137,7 +137,8 @@ export function collect(event, reader, options) {
   const earliest = Math.min(...stamps);
   const group = { expected, missing, pending };
   const failing = done.some((r) => FAILING.has(r.conclusion));
-  if (stamps.length && !failing && (missing.length || pending.length) && now - earliest < waitMs)
+  const incomplete = Boolean(missing.length || pending.length);
+  if (stamps.length && !failing && incomplete && now - earliest < waitMs)
     return { status: "waiting", retryAt: earliest + waitMs, ...group };
 
   const runs = done.map((r) => toRunRecord(repository, r, reader.jobs(r.id, r.run_attempt ?? 1)));
@@ -160,7 +161,7 @@ export function collect(event, reader, options) {
       pullRequest,
       runs,
       ...group,
-      timedOut: Boolean(missing.length || pending.length),
+      timedOut: incomplete && stamps.length > 0 && now - earliest >= waitMs,
       verdict,
     },
   };

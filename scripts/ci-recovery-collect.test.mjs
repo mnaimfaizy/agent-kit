@@ -235,6 +235,31 @@ test("a failure is reported at once while a sibling is still missing", () => {
   });
   assert.equal(out.status, "observed");
   assert.equal(out.observation.verdict, "failed");
+  assert.equal(out.observation.timedOut, false);
+});
+
+test("two workflow files sharing a name are both in the group, and a failure in either fails it", () => {
+  const runs = [
+    run({ id: 1, path: ".github/workflows/a.yml", conclusion: "failure" }),
+    run({ id: 2, path: ".github/workflows/b.yml", conclusion: "success" }),
+  ];
+  for (const id of [1, 2]) {
+    for (const workflows of [undefined, ["CI"]]) {
+      const out = go(world({ runs }), id, { workflows });
+      assert.equal(out.observation.verdict, "failed");
+      assert.equal(out.observation.runs.length, 2);
+    }
+  }
+});
+
+test("timedOut is true only once the wait has really expired", () => {
+  const w = world();
+  assert.equal(
+    go(w, 1, { workflows: ["CI", "Lint"], now: T0 + 11 * MIN }).observation.timedOut,
+    true,
+  );
+  assert.equal(go(w, 1, { workflows: ["Lint"], now: T0 }).observation.timedOut, false);
+  assert.equal(go(w, 1).observation.timedOut, false);
 });
 
 test("an unreadable timestamp or an empty group fails closed instead of waiting", () => {

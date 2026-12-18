@@ -1,4 +1,4 @@
-// The read-only GitHub REST reader `collect` runs against, built on the adopter's `gh` login.
+// GET only: the collector must never be able to change GitHub, so no write helper is reachable from here.
 
 import { checkRepoName } from "../github.mjs";
 
