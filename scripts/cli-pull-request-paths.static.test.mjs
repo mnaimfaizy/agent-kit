@@ -193,7 +193,7 @@ describe("the runner's refusals of a Stage result", () => {
     for (const content of ["AGENT-TEXT", '{"title":"AGENT-TEXT","body":3}', "null"]) {
       const file = text("bad.json", content);
       const r = open(["--result-file", file, "--issue", "7"]);
-      assert.equal(r.code, 2, content);
+      assert.equal(r.code, 1, content);
       assert.match(r.err, /refused/);
       assert.doesNotMatch(r.err, /AGENT-TEXT/);
       assert.equal(r.calls.length, 0);

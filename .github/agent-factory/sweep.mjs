@@ -5343,7 +5343,7 @@ function runOpenPr({ args, ...io }) {
   return openPrFromValues(values, { name: "open-pr", ...io });
 }
 
-/** The title, body and outcome of a Stage result file, or the reason it cannot be one. */
+/** The title, body and outcome of a Stage result file, or a usage problem as text. A file the schema refuses throws, like a refused body. */
 function renderFromResult(values, readFile) {
   const source = values.source ?? "local";
   // The Factory's build-pr renders its own, with the Rulings it holds.
@@ -5357,7 +5357,7 @@ function renderFromResult(values, readFile) {
   const raw = readFile(values["result-file"]);
   if (raw === null) return "--result-file cannot be read";
   const parsed = parseStageResult(Buffer.from(raw));
-  if (!parsed.ok) return `--result-file is refused: ${parsed.reason}`;
+  if (!parsed.ok) throw new PullRequestRefusal(`--result-file is refused: ${parsed.reason}`);
   return renderStageResult({
     source,
     issue: Number(values.issue),
