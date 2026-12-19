@@ -43,6 +43,8 @@ import {
 import { MIN_RUNSC_TEXT, runscProblem, runscRelease } from "./deep-scan/runtime.mjs";
 import { firstLine } from "./exec.mjs";
 import {
+  CONTRACT_FILE_CHECKS,
+  contractFileResults,
   engineOf,
   FACTORY_FILE_CHECKS,
   FACTORY_LOCAL_CHECKS,
@@ -232,6 +234,7 @@ export function runDoctor({
     const factory = hasFactory(root);
     const engine = factory ? engineOf(diskReads(root)) : null;
     if (factory) results.push(...guardedFactoryFiles({ root, tag: pins.tag }));
+    results.push(...guardedContractFiles({ root }));
 
     if (mode === "ci") {
       results.push(
@@ -324,6 +327,19 @@ function guardedFactoryFiles({ root, tag }) {
     return factoryFileResults({ root, tag });
   } catch (err) {
     return FACTORY_FILE_CHECKS.map(([id, title]) =>
+      result(id, title, "fail", `Check crashed: ${firstLine(err?.message ?? err)}`, {
+        details: ["This is a bug in doctor; the other checks still ran."],
+      }),
+    );
+  }
+}
+
+/** The versioned-contract checks; a crash becomes one failed check, never a silent pass. */
+function guardedContractFiles({ root }) {
+  try {
+    return contractFileResults({ root });
+  } catch (err) {
+    return CONTRACT_FILE_CHECKS.map(([id, title]) =>
       result(id, title, "fail", `Check crashed: ${firstLine(err?.message ?? err)}`, {
         details: ["This is a bug in doctor; the other checks still ran."],
       }),
@@ -589,6 +605,7 @@ export function fileAndPinChecks({ runner, root, snap, factory = false }) {
   }
   // `upgrade` asks for the Factory's file checks too, when the checkout has a Factory.
   if (factory) results.push(...guardedFactoryFiles({ root, tag: snap.tag }));
+  results.push(...guardedContractFiles({ root }));
   return results;
 }
 

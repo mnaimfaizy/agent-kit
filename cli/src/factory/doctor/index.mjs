@@ -6,9 +6,11 @@
 
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { contractFileChecks } from "./contracts.mjs";
 import { factoryFileChecks, factoryPresent } from "./files.mjs";
 
 export { FACTORY_FILE_CHECKS, factoryFileChecks, engineOf, factoryPresent } from "./files.mjs";
+export { CONTRACT_FILE_CHECKS, contractFileChecks } from "./contracts.mjs";
 export { FACTORY_LOCAL_CHECKS, factoryLocalChecks } from "./local.mjs";
 export { ORCHESTRATE_LOCAL_CHECKS } from "./orchestrate.mjs";
 
@@ -54,3 +56,9 @@ export function factoryFileResults({ root, tag = null }) {
 
 /** Whether a checkout has a Factory (its files, its bundle or its Callers). */
 export const hasFactory = (root) => factoryPresent(diskReads(root));
+
+/** The versioned-contract checks, for any checkout, a Factory or not. */
+export function contractFileResults({ root }) {
+  const reads = diskReads(root);
+  return contractFileChecks({ read: reads.read, factory: factoryPresent(reads) });
+}

@@ -18,7 +18,7 @@ npx @mnaimfaizy/agent-kit upgrade --tag v1.0.0 [--from <tag>] [--yes] [--force]
 
 - The `examples/` diff between the two tags, which holds the Factory blueprint (`examples/factory/`): the Callers, the config, the risk rules. Your blueprint is yours after the first copy: apply what you want by hand.
 - A note that the blueprint and GitHub were left alone.
-- The same file and pin checks as `doctor --ci`, and the Factory's [file checks](doctor.md#file-checks): the config schema, the caps, `auto_tiers`, the risk rules over the Guarded paths, and the Callers. A failing check makes the exit code `1`; it never undoes the upgrade. A warning, such as risk rules that leave a trust-anchor Guarded path below `high` (an upgrade from before the trust anchors were guarded shows it until you copy the blueprint's `trust-anchors` rule), is printed and exits `0`.
+- The same file and pin checks as `doctor --ci`, the [contract checks](doctor.md#contract-checks) (plan version, implementation policy and scope mode, risk rules, pull request config, evidence policy), and the Factory's [file checks](doctor.md#file-checks): the config schema, the caps, `auto_tiers`, the risk rules over the Guarded paths, and the Callers. A failing check makes the exit code `1`; it never undoes the upgrade. A warning, such as risk rules that leave a trust-anchor Guarded path below `high` (an upgrade from before the trust anchors were guarded shows it until you copy the blueprint's `trust-anchors` rule), is printed and exits `0`.
 
 ## What it never touches
 
@@ -30,3 +30,36 @@ npx @mnaimfaizy/agent-kit upgrade --tag v1.0.0 [--from <tag>] [--yes] [--force]
 | The control issue, the App, the secrets, the variables, the ruleset on GitHub | `upgrade` writes local files only and makes no `gh` call at all. [`factory setup`](setup.md) is the one command that writes GitHub, and it is safe to run again.                                          |
 
 The contract tests that show each row are in `scripts/factory-upgrade.int.test.mjs`.
+
+## Restricted upgrades, mixed versions and rollback
+
+- **Restricted:** `upgrade` refuses before it writes anything when a Kit-owned path has uncommitted changes (`--force` discards them), when a tag makes an existing path Kit-owned, or when a workflow file is not UTF-8. Without `--yes` and a terminal it stops at the prompt and changes nothing. None of these touches `.github/agent-kit/implementation.json`, the risk rules or `pull-request.yml`: a policy that is not valid is reported by `contract-implementation-policy` (exit `1`) and left as it is.
+- **Mixed versions:** every Agent-kit `uses:` pin must name one tag. A checkout whose Callers name two is refused with `upgrade needs every Agent-kit uses: pin to name the same Release-line tag`, and nothing is changed; `doctor` names it as `uses: pins agree`. Make the pins agree, then upgrade.
+- **Rollback to the prior pin:** `upgrade` prints the way back (`agent-kit upgrade --tag <old-tag>`). It is the same command in the other direction: it replaces the Kit-owned paths with the old tag's, moves every `uses:` and CLI pin back and prints `Note: <old-tag> is older`. It changes no file of yours, and the checks run afterwards. If you have not committed the upgrade, `git checkout -- .` and `git clean` on the Kit-owned paths does the same. Nothing on GitHub changed, so nothing there needs undoing.
+
+## Migration examples
+
+From a Consumer pinned at `v1.0.0-beta.14` to `v1.0.0-beta.15`:
+
+```bash
+npx @mnaimfaizy/agent-kit upgrade --tag v1.0.0-beta.15 --yes
+```
+
+The output ends with the contract lines, for a Consumer with a `custom` policy and one irreversible case:
+
+```text
+PASS  Plan header version is one this tag reads: This tag reads plan_version 1; a plan with no plan_version is read as legacy version 1.
+PASS  Implementation policy is valid: .github/agent-kit/implementation.json is valid: mode custom; scope src/**, docs/**.
+PASS  Pull request config is valid: .github/agent-kit/pull-request.yml is valid: 1 label(s), 1 irreversible case(s).
+To roll back, run `agent-kit upgrade --tag v1.0.0-beta.14`: ...
+```
+
+A policy with `"mode": "everything"` shows instead:
+
+```text
+FAIL  Implementation policy is valid: .github/agent-kit/implementation.json is not a valid policy.
+      mode must be one of restricted, supervised, custom.
+      Fix it on the default branch, or delete it to return to the restricted mode.
+```
+
+Historical plans need no migration: a plan with no header, or a header with no `plan_version`, is read as legacy version 1, and a legacy plan that declared no scope is replanned. The pinned Consumer fixture, `scripts/fixtures/consumer/pinned/`, is upgraded end to end in `scripts/factory-upgrade-migration.int.test.mjs`, which shows every row above.

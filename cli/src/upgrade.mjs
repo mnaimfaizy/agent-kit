@@ -391,6 +391,14 @@ export async function runUpgrade({
       fileAndPinChecks({ runner, root, snap: newSnap, factory }),
     );
     out("");
+    // Pins are the whole record of a tag: moving them back is the rollback, and it is tested.
+    if (oldTag !== newTag) {
+      out(
+        `To roll back, run \`agent-kit upgrade --tag ${oldTag}\`: it restores the Kit-owned paths and every pin ` +
+          `from ${oldTag}. Your own files (policy, risk rules, config) are never changed by either direction.`,
+      );
+      out("");
+    }
     out(
       failed
         ? "Result: a check failed (exit 1)."
