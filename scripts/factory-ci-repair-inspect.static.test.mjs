@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { repairPatchRules } from "../cli/src/factory/ci-repair/inspect.mjs";
-import { inspectPatch } from "../cli/src/ci-recovery/verify.mjs";
+import { inspectPatch, RULES } from "../cli/src/ci-recovery/verify.mjs";
+import { POLICY_PATH } from "../cli/src/ci-recovery/policy.mjs";
 
 const diff = (path, { removed = [], added = [], status = "modified", to = path } = {}) =>
   [
@@ -40,6 +41,13 @@ const refused = {
   }),
   "an excluded check": diff("src/a.mjs", { added: ["testPathIgnorePatterns: ['x']"] }),
   "a retry": diff("src/a.mjs", { added: ["retries: 3"] }),
+  "a recovery policy edit": diff(POLICY_PATH, { added: ["enabled: true"] }),
+  "a binary change": [
+    "diff --git a/src/a.png b/src/a.png",
+    "index 1111111..2222222 100644",
+    "Binary files a/src/a.png and b/src/a.png differ",
+    "",
+  ].join("\n"),
   "a workflow edit": diff(".github/workflows/ci.yml", { added: ["on: push"] }),
   "a lowered coverage threshold": diff("package.json", {
     removed: ['"lines": 90'],
@@ -103,4 +111,25 @@ test("every rule the recovery module finds in the corpus is found here too", () 
       assert.ok(mine.has(finding.rule), `${name}: ${finding.rule} is missed`);
     }
   }
+});
+
+// The module rules that another step of the Stage answers, each with the step that does.
+const COVERED_ELSEWHERE = {
+  "protected-path":
+    "refusedBundlePath refuses AGENTS.md, CLAUDE.md, .claude/, .agents/, .github/actions/ and .github/workflows/ before these rules run",
+};
+
+test("every rule of the recovery module has a corpus case or a named reason", () => {
+  const found = new Set();
+  for (const patch of Object.values(refused)) {
+    for (const f of inspectPatch({ patch, allowedPaths: ALLOWED }).findings) found.add(f.rule);
+  }
+  const missing = Object.keys(RULES).filter((r) => !found.has(r) && !(r in COVERED_ELSEWHERE));
+  assert.deepEqual(missing, []);
+  for (const reason of Object.values(COVERED_ELSEWHERE)) assert.ok(reason.length > 20);
+});
+
+test("the policy file is refused at any plan scope, under the module's own path", () => {
+  const patch = diff(POLICY_PATH, { added: ["enabled: true"] });
+  assert.deepEqual(repairPatchRules({ patch, covers: () => true }), ["recovery-policy-edit"]);
 });

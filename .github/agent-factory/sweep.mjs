@@ -9770,6 +9770,9 @@ function repairParse(patch) {
   return files;
 }
 
+// The policy that authorises a repair is never edited by one, whatever the plan allows.
+const REPAIR_POLICY_PATH = "ci-recovery.config.yml";
+
 // A line that moved or reflowed leaves the file's checks as they were.
 function repairCancel(removed, added) {
   const left = [...added];
@@ -9802,6 +9805,7 @@ function repairPatchRules({ patch, covers }) {
     if (file.status === "deleted" || file.status === "renamed") rules.add("file-deleted");
     if (file.binary) rules.add("unreviewable-binary");
     for (const p of paths) {
+      if (p === REPAIR_POLICY_PATH) rules.add("recovery-policy-edit");
       if (REPAIR_WORKFLOWS.test(p)) rules.add("workflow-edit");
       if (!covers(p)) rules.add("out-of-scope");
       if (REPAIR_SNAPSHOT.test(p)) rules.add("snapshot-change");

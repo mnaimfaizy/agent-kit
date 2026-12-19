@@ -374,6 +374,15 @@ test("a repair that changes a path outside the plan, or a protected one, is refu
   assert.equal(workflow.code, 1);
 });
 
+test("a repair never edits the recovery policy, even when the plan's paths cover it", () => {
+  const c = failedHead();
+  writeFileSync(c.paths, "**\n");
+  const got = check(c, agentWork(c, { "ci-recovery.config.yml": "enabled: true\n" }));
+  assert.equal(got.code, 1);
+  assert.equal(got.outputs.ending, "failed");
+  assert.match(got.note, /pushed nothing/);
+});
+
 test("a repair that weakens a test is refused whatever the agent says", () => {
   const c = failedHead();
   const weakened = agentWork(c, {
