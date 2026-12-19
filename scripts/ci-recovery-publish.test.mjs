@@ -83,22 +83,21 @@ describe("treeRefusal", () => {
 
 describe("rangeRefusal", () => {
   const scope = { allowedPaths: ["src/**"] };
-  const commit = (paths, extra = {}) => ({
-    sha: "a".repeat(40),
-    agent: true,
-    merge: false,
-    paths,
-    ...extra,
-  });
-  it("judges the kit's commits and skips a person's", () => {
+  const sha = (c) => c.repeat(40);
+  const commit = (paths, extra = {}) => ({ sha: sha("a"), merge: false, paths, ...extra });
+  it("judges every commit unless the evidence names it as a person's", () => {
     assert.equal(rangeRefusal([commit(["src/a.js"])], scope), null);
-    assert.equal(
-      rangeRefusal([commit([".github/workflows/x.yml"], { agent: false })], scope),
-      null,
-    );
     assert.equal(rangeRefusal([commit(["README.md"])], scope), "range-out-of-scope");
     assert.equal(rangeRefusal([commit(["AGENTS.md"])], scope), "range-protected");
-    assert.equal(rangeRefusal([commit([], { merge: true })], scope), "agent-merge-commit");
+    const people = new Set([sha("a")]);
+    assert.equal(rangeRefusal([commit([".github/workflows/x.yml"])], { ...scope, people }), null);
+    assert.equal(
+      rangeRefusal([commit(["README.md"], { sha: sha("b") })], { ...scope, people }),
+      "range-out-of-scope",
+    );
+  });
+  it("refuses a merge no evidence attributes", () => {
+    assert.equal(rangeRefusal([commit([], { merge: true })], scope), "unattributed-merge-commit");
   });
   it("adds a consumer's protected paths to the mandatory ones", () => {
     assert.equal(

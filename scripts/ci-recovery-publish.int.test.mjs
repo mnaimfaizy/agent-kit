@@ -482,6 +482,165 @@ describe("a release that raced a push", () => {
   });
 });
 
+describe("who made a commit is evidence from the caller, never commit text", () => {
+  const revert = (w, make) => {
+    make("README.md", "# changed\n");
+    make("README.md", "# demo\n", "fix: put it back");
+    w.push();
+  };
+  const trailer = "\n\nCo-authored-by: Alice <alice@example.com>";
+  const cases = [
+    ["plain", (w) => revert(w, (p, c, m) => w.agent(p, c, m))],
+    [
+      "with a Co-authored-by trailer",
+      (w) => revert(w, (p, c, m) => w.agent(p, c, `${m ?? "fix: x"}${trailer}`)),
+    ],
+    ["with a person's author text", (w) => revert(w, (p, c, m) => w.unattributed(p, c, m))],
+    [
+      "with a Signed-off-by trailer",
+      (w) => revert(w, (p, c, m) => w.agent(p, c, `${m ?? "fix: x"}\n\nSigned-off-by: A <a@b.c>`)),
+    ],
+  ];
+  for (const [name, make] of cases) {
+    it(`refuses an out-of-scope commit later reverted, ${name}, with no evidence`, async () => {
+      const w = world();
+      make(w);
+      const s = await makeScenario(w);
+      s.evidence = [];
+      const out = await publish(s);
+      assert.equal(out.status, "refused");
+      assert.equal(out.code, "range-out-of-scope");
+      assert.equal(s.pushes.length, 0);
+    });
+  }
+
+  it("keeps and publishes on a person's attributed out-of-scope commit", async () => {
+    const w = world();
+    w.human("README.md", "# a person's edit\n");
+    w.push();
+    const s = await makeScenario(w);
+    assert.equal((await publish(s)).status, "published");
+    assert.match(w.show("README.md"), /a person's edit/);
+  });
+
+  it("judges every commit the evidence does not cover, absent, malformed or partial", async () => {
+    for (const evidence of [null, "all", { a: 1 }, ["not-a-sha", 7, null], "partial"]) {
+      const w = world();
+      w.human("README.md", "# one\n");
+      const covered = w.human("src/b.js", "export const x = 5;\n");
+      w.push();
+      const s = await makeScenario(w);
+      s.evidence = evidence === "partial" ? [covered] : evidence;
+      const out = await publish(s);
+      assert.equal(out.status, "refused", JSON.stringify(evidence));
+      assert.equal(out.code, "range-out-of-scope");
+    }
+  });
+
+  it("refuses a merge commit no evidence attributes to a person", async () => {
+    const w = world();
+    const git2 = (...a) =>
+      git(w.person, a, {
+        env: {
+          GIT_AUTHOR_NAME: "A",
+          GIT_AUTHOR_EMAIL: "a@b.c",
+          GIT_COMMITTER_NAME: "A",
+          GIT_COMMITTER_EMAIL: "a@b.c",
+        },
+      });
+    git2("checkout", "--quiet", "-b", "side", w.base);
+    w.unattributed("src/b.js", "export const x = 9;\n");
+    git2("checkout", "--quiet", "feature");
+    git2("merge", "--quiet", "--no-ff", "-m", "merge", "side");
+    w.push();
+    const s = await makeScenario(w);
+    s.evidence = [];
+    assert.equal((await publish(s)).code, "unattributed-merge-commit");
+  });
+});
+
+describe("an intent to push is recorded first", () => {
+  it("refuses and asks a person when the push may have landed and the branch was reset to the head", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    const process = dies(s);
+    const real = s.git;
+    s.git = new Proxy(real, {
+      get(target, name) {
+        if (name !== "push") return target[name].bind(target);
+        return (...args) => {
+          const ok = real.push(...args);
+          process.die();
+          return ok;
+        };
+      },
+    });
+    await publish(s);
+    assert.equal(s.storage.map.get(claimKey("prop-1")).state, "pushing");
+    w.reset(s.head);
+    process.revive();
+    s.time += CLAIM_LEASE_MS + 1;
+    const out = await publish(s);
+    assert.equal(out.status, "refused");
+    assert.equal(out.code, "push-unconfirmed");
+    assert.equal(s.pushes.length, 1);
+  });
+
+  it("leaves no claim stuck when the remote definitely refuses the push", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    const real = s.rawGit;
+    s.git = new Proxy(real, {
+      get(target, name) {
+        if (name !== "push") return target[name].bind(target);
+        return (...args) => {
+          w.human("README.md", "# raced\n");
+          w.push();
+          return target.push(...args);
+        };
+      },
+    });
+    assert.equal((await publish(s)).code, "branch-moved");
+    assert.equal(s.storage.map.get(claimKey("prop-1")).state, "released");
+  });
+});
+
+describe("a takeover is checked as a fresh publish is", () => {
+  it("refuses on tightened Risk rules even though the commit object is already here", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    const process = dies(s);
+    s.onLive = (n) => {
+      if (n === 2) process.die();
+    };
+    await publish(s);
+    process.revive();
+    s.onLive = null;
+    assert.ok(s.rawGit.has(s.storage.map.get(claimKey("prop-1")).commit));
+    s.rules = JSON.stringify({ rules: [{ id: "src", tier: "high", when: { paths: ["src/**"] } }] });
+    s.time += CLAIM_LEASE_MS + 1;
+    const out = await publish(s);
+    assert.equal(out.code, "risk-floor");
+    assert.equal(s.pushes.length, 0);
+  });
+
+  it("rebuilds the same commit after a release, so a stalled holder and the new one agree", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    s.onLive = (n) => {
+      if (n === 2) s.switchOn = false;
+    };
+    await publish(s);
+    const released = s.storage.map.get(claimKey("prop-1"));
+    s.onLive = null;
+    s.switchOn = true;
+    s.time += 5000;
+    const out = await publish(s);
+    assert.equal(out.status, "published");
+    assert.equal(out.commit, released.commit);
+  });
+});
+
 describe("what the branch already holds", () => {
   it("refuses an out-of-scope commit of the kit's even when a later commit reverts it", async () => {
     const w = world();

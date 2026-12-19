@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AGENT_COMMIT_IDENTITY, agentCommitRefusal } from "../factory/checks/bundle-paths.mjs";
+import { AGENT_COMMIT_IDENTITY } from "../factory/checks/bundle-paths.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const BRANCH = /^[A-Za-z0-9@_][A-Za-z0-9/_.#+,@()-]*$/;
@@ -137,7 +137,7 @@ export function createGit({ runner, cwd, pushEnv = {}, remote = "origin" }) {
       }
     },
 
-    /** Each commit in `base..tip`, oldest first: whether the kit made it and what paths it touched. */
+    /** Each commit in `base..tip`, oldest first, with the paths it touched. */
     range(base, tipSha) {
       ensure(base);
       const list = must(
@@ -148,28 +148,25 @@ export function createGit({ runner, cwd, pushEnv = {}, remote = "origin" }) {
         .filter(Boolean);
       return list.map((row) => {
         const [sha, ...parents] = row.split(" ");
-        const agent =
-          agentCommitRefusal(must(["cat-file", "commit", sha], "range-failed")) === null;
         const merge = parents.length > 1;
-        const paths =
-          agent && !merge
-            ? must(
-                [
-                  "diff-tree",
-                  "-r",
-                  "-z",
-                  "--no-renames",
-                  "--no-commit-id",
-                  "--name-only",
-                  "--root",
-                  sha,
-                ],
-                "range-failed",
-              )
-                .split("\0")
-                .filter(Boolean)
-            : [];
-        return { sha, agent, merge, paths };
+        const paths = merge
+          ? []
+          : must(
+              [
+                "diff-tree",
+                "-r",
+                "-z",
+                "--no-renames",
+                "--no-commit-id",
+                "--name-only",
+                "--root",
+                sha,
+              ],
+              "range-failed",
+            )
+              .split("\0")
+              .filter(Boolean);
+        return { sha, merge, paths };
       });
     },
 

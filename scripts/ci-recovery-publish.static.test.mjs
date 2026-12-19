@@ -49,6 +49,8 @@ test("the docs map names the modules once and the changelog holds one line", () 
     .split("\n")
     .filter((l) => l.includes("cli/src/ci-recovery/publish*.mjs"));
   assert.equal(rows.length, 1);
+  assert.match(rows[0], /docs\/security-model\.md/);
+  assert.match(read("docs/security-model.md"), /## CI recovery publication/);
   const unreleased = read("CHANGELOG.md").split(/^## /m)[1];
   assert.equal(
     unreleased.split("\n").filter((l) => l.includes("ci-recovery/publish.mjs")).length,

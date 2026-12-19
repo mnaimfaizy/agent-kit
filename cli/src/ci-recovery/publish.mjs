@@ -18,7 +18,7 @@ export const CLAIM_LEASE_MS = 10 * 60 * 1000;
 
 const SHA = /^[0-9a-f]{40}$/;
 const WRITERS = new Set(["write", "maintain", "admin"]);
-const STATES = ["claimed", "pushed", "complete", "released"];
+const STATES = ["claimed", "pushing", "pushed", "complete", "released"];
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 export const claimKey = (id) => `${id}-publication`;
@@ -169,9 +169,15 @@ function verifyBuilt(input, checked, built) {
   } catch {
     return "git-unavailable";
   }
+  const people = new Set(
+    Array.isArray(live.personCommits)
+      ? live.personCommits.filter((sha) => typeof sha === "string" && SHA.test(sha))
+      : [],
+  );
   const scope = rangeRefusal(range, {
     allowedPaths: live.allowedPaths,
     protectedPaths: restrictions.protectedPaths ?? [],
+    people,
   });
   if (scope) return scope;
   return riskRefusal({
@@ -242,14 +248,19 @@ async function afterPush(input, claim) {
 // commit is the one the claim names.
 async function proceed(input, claim) {
   const { storage, git, branch } = input;
-  const refuse = async (code, extra) => {
-    await release(storage, claim, code, input.clock());
+  const refuse = async (code, extra, held = claim) => {
+    await release(storage, held, code, input.clock());
     return { status: "refused", code, ...extra };
   };
   try {
-    if (claim.state === "pushed" || git.landed(branch, claim.commit)) {
+    const landed = claim.state === "pushed" || git.landed(branch, claim.commit);
+    // A push was about to start, the branch does not show it, and a person may have moved the
+    // branch back since: publishing again could be a second publication, so a person decides.
+    if (!landed && claim.state === "pushing")
+      return { status: "refused", code: "push-unconfirmed" };
+    if (landed) {
       let held = claim;
-      if (held.state === "claimed") {
+      if (held.state !== "pushed") {
         const wrote = await writeClaim(
           storage,
           { ...held, state: "pushed", claimedMs: input.clock() },
@@ -265,28 +276,31 @@ async function proceed(input, claim) {
     if (!checked.ok) return await refuse(checked.code, { reasons: checked.reasons });
     if (checked.head !== claim.head) return await refuse("branch-moved");
 
-    let built = null;
-    if (!git.has(claim.commit)) {
-      built = git.build({
-        head: claim.head,
-        patch: checked.patch,
-        message: messageFor(claim.id, checked.patchDigest),
-        dateMs: claim.dateMs,
-      });
-      if (built.commit !== claim.commit) return await refuse("commit-mismatch");
-    }
-    if (built) {
-      const fault = verifyBuilt(input, checked, built);
-      if (fault) return await refuse(fault);
-    }
+    // Rebuilt every time: the checks below must run on the live state whether or not the
+    // object is already in this checkout.
+    const built = git.build({
+      head: claim.head,
+      patch: checked.patch,
+      message: messageFor(claim.id, checked.patchDigest),
+      dateMs: claim.dateMs,
+    });
+    if (built.commit !== claim.commit) return await refuse("commit-mismatch");
+    const fault = verifyBuilt(input, checked, built);
+    if (fault) return await refuse(fault);
     if (git.tip(branch) !== claim.head) return await refuse("branch-moved");
+    const intent = await writeClaim(
+      storage,
+      { ...claim, state: "pushing", claimedMs: input.clock() },
+      claim.revision,
+    );
+    if (intent.lost) return { status: "in-progress", commit: claim.commit };
     if (!git.push({ branch, commit: claim.commit, expect: claim.head })) {
-      if (!git.landed(branch, claim.commit)) return await refuse("branch-moved");
+      if (!git.landed(branch, claim.commit)) return await refuse("branch-moved", {}, intent.claim);
     }
     const wrote = await writeClaim(
       storage,
-      { ...claim, state: "pushed", claimedMs: input.clock() },
-      claim.revision,
+      { ...intent.claim, state: "pushed", claimedMs: input.clock() },
+      intent.claim.revision,
     );
     if (wrote.lost) return { status: "in-progress", commit: claim.commit };
     return await afterPush(input, wrote.claim);
@@ -324,13 +338,19 @@ async function acquire(input, previous) {
   }
   const checked = await gate(input, now);
   if (!checked.ok) return { status: "refused", code: checked.code, reasons: checked.reasons };
+  // The same head and patch rebuild the same commit, so a stalled earlier holder and this one
+  // push one commit between them.
+  const dateMs =
+    previous?.head === checked.head && previous?.patchDigest === checked.patchDigest
+      ? previous.dateMs
+      : now;
   let built;
   try {
     built = git.build({
       head: checked.head,
       patch: checked.patch,
       message: messageFor(id, checked.patchDigest),
-      dateMs: now,
+      dateMs,
     });
   } catch (error) {
     return {
@@ -351,7 +371,7 @@ async function acquire(input, previous) {
       head: checked.head,
       patchDigest: checked.patchDigest,
       commit: built.commit,
-      dateMs: now,
+      dateMs,
       holder: randomBytes(9).toString("base64url"),
       state: "claimed",
       claimedMs: now,

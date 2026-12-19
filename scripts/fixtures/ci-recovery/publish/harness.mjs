@@ -54,9 +54,17 @@ export function makeWorld() {
   const person = join(root, "person");
   git(root, ["clone", "--quiet", remote, person]);
   git(person, ["checkout", "--quiet", "-b", "main"]);
-  const world = { root, remote, person, pub: join(root, "pub") };
+  const world = { root, remote, person, pub: join(root, "pub"), people: [] };
 
   const human = (path, content, message = `edit ${path}`) => {
+    write(person, path, content);
+    git(person, ["add", path]);
+    git(person, ["commit", "--quiet", "-m", message], { env: identityEnv(HUMAN) });
+    const sha = git(person, ["rev-parse", "HEAD"]);
+    world.people.push(sha);
+    return sha;
+  };
+  const unattributed = (path, content, message = `edit ${path}`) => {
     write(person, path, content);
     git(person, ["add", path]);
     git(person, ["commit", "--quiet", "-m", message], { env: identityEnv(HUMAN) });
@@ -78,6 +86,7 @@ export function makeWorld() {
   git(person, ["checkout", "--quiet", "-b", BRANCH]);
   Object.assign(world, {
     human,
+    unattributed,
     agent,
     push() {
       git(person, ["push", "--quiet", "origin", `HEAD:refs/heads/${BRANCH}`]);
@@ -250,7 +259,8 @@ export async function makeScenario(world, options = {}) {
         state: scenario.state,
         fork: scenario.fork,
         budget: { store: scenario.budgetStore, id: scenario.reservation, cap: scenario.budgetCap },
-        risk: { tier: scenario.tier, rulesText: RULES },
+        personCommits: scenario.evidence === undefined ? world.people : scenario.evidence,
+        risk: { tier: scenario.tier, rulesText: scenario.rules ?? RULES },
       };
     },
     permission: async (login) => scenario.permissionOf[login] ?? "read",

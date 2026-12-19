@@ -136,15 +136,17 @@ export function riskRefusal({ tier, rulesText, paths, lines }) {
 }
 
 /**
- * Every commit the kit made between the base and the tip is held to the recovery scope, even
- * one a later commit reverted. A person's commits are kept and not judged.
- * @param {{ sha: string, agent: boolean, merge: boolean, paths: string[] }[]} commits
+ * Every commit between the base and the tip is judged, a later revert or not, unless `people`
+ * (shas the caller got from the host's own records) says a person made it. A commit's author,
+ * committer and message are text its writer chose, so they prove nothing about who wrote it.
+ * @param {{ sha: string, merge: boolean, paths: string[] }[]} commits
+ * @param {{ allowedPaths: string[], protectedPaths?: string[], people?: Set<string> }} scope
  */
-export function rangeRefusal(commits, { allowedPaths, protectedPaths = [] }) {
+export function rangeRefusal(commits, { allowedPaths, protectedPaths = [], people = new Set() }) {
   const protectedGlobs = [...MANDATORY_PROTECTED_PATHS, ...protectedPaths];
   for (const commit of commits) {
-    if (!commit.agent) continue;
-    if (commit.merge) return "agent-merge-commit";
+    if (people.has(commit.sha)) continue;
+    if (commit.merge) return "unattributed-merge-commit";
     for (const path of commit.paths) {
       if (refusedBundlePath(path) !== null) return "range-protected";
       if (protectedGlobs.some((g) => pathMatchesGlob(g, path))) return "range-protected";
