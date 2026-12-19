@@ -1,6 +1,3 @@
-// Doctor's view of a resolved CI recovery policy. Nothing calls it yet, so no
-// installation's `doctor` output changes until a later ticket opts in.
-
 import { result } from "./result.mjs";
 
 const ID = "ci-recovery-policy";

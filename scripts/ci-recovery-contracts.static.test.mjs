@@ -34,6 +34,9 @@ test("nothing outside the module imports it, so existing installations are uncha
     .filter((e) => e.isFile() && e.name.endsWith(".mjs") && !e.parentPath.includes("ci-recovery"))
     // The one file that reads the stored recovery records for the report and the dashboard.
     .filter((e) => !(e.name === "recovery-load.mjs" && e.parentPath.endsWith("factory/report")))
+    // Doctor's CI recovery checks and the doctor that calls them read the policy, never the contracts.
+    .filter((e) => !(e.parentPath.endsWith("factory/doctor") && e.name === "ci-recovery.mjs"))
+    .filter((e) => !(/cli\/src\/*$/.test(e.parentPath) && e.name === "doctor.mjs"))
     .filter((e) => readFileSync(`${e.parentPath}/${e.name}`, "utf8").includes("ci-recovery/"));
   assert.deepEqual(users, []);
 });

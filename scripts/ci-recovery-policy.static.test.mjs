@@ -78,6 +78,8 @@ test("nothing outside the CI recovery files imports the policy, so existing inst
     .filter((p) => !p.endsWith("factory/ci-repair/inspect.mjs"))
     // The one file that reads the stored recovery records for the report and the dashboard.
     .filter((p) => !p.endsWith("factory/report/recovery-load.mjs"))
+    // Doctor reads the policy from the trusted base and judges it; nothing else may.
+    .filter((p) => !/factory\/doctor\/(ci-recovery|index)\.mjs$|cli\/src\/+doctor\.mjs$/.test(p))
     .filter((p) => /ci-recovery/.test(readFileSync(p, "utf8")));
   assert.deepEqual(users, []);
 });
