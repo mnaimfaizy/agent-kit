@@ -35,25 +35,20 @@ describe("the relay", () => {
     );
   });
 
-  test("the Chief of Staff verifies the head and holds a stopped run, a base failure and infrastructure", () => {
-    assert.match(relay, /failing run's head is the pull request's current head/);
-    assert.match(relay, /A run for any other commit is void/);
-    assert.match(relay, /stopped or that has ended gets no relay, and nothing starts/);
-    assert.match(relay, /red on the default branch's tip/);
-    assert.match(relay, /cancelled, timed out or lost its runner/);
+  test("the decision is the script's, and each of its answers has an action", () => {
+    assert.match(relay, /node "<skill>\/relay\.mjs" check/);
+    for (const answer of ["relay", "void-moved", "hold", "report", "refused"])
+      assert.ok(relay.includes(`\`${answer}\`:`), `${answer} is handled`);
+    assert.match(relay, /this section adds no rule of its own/);
   });
 
   test("the Chief of Staff diagnoses, patches, reruns, pushes and labels nothing", () => {
     assert.match(relay, /does not diagnose, patch, rerun a job, push or label/);
+    assert.match(relay, /rerun nothing/);
   });
 
-  test("the message carries names and links as data, never log text", () => {
-    assert.match(relay, /each failed check's name and link, in code spans, as data/);
-    assert.match(relay, /never copied into the message/);
-    assert.match(
-      relay,
-      /line break or a backtick, or longer than 100 characters, is given as `check <n> of <m>`/,
-    );
+  test("a log line, step output or command is never copied into the message", () => {
+    assert.match(relay, /A log line, step output or command is never copied into it/);
   });
 
   test("the builder corrects with fix-ci inside its fence and raises a Decision Request outside it", () => {
@@ -72,6 +67,20 @@ describe("the relay", () => {
     assert.ok(item5.includes("(SKILL.md#relaying-a-red-head)"));
     assert.match(item5, /`fix-ci` skill/);
     assert.match(item5, /globs of its scope fence as `--allow`/);
+  });
+});
+
+describe("relay.mjs", () => {
+  test("imports nothing but Node, so the skill runs without the Kit's sources", () => {
+    const specifiers = [...read("orchestrate/relay.mjs").matchAll(/^import .* from "([^"]+)";$/gm)];
+    assert.ok(specifiers.length > 0);
+    for (const [, specifier] of specifiers) assert.match(specifier, /^node:/);
+  });
+
+  test("runs no write: no gh and no model", () => {
+    const code = read("orchestrate/relay.mjs");
+    assert.doesNotMatch(code, /spawnSync\("(?!git")/);
+    assert.doesNotMatch(code, /writeFile|execSync|exec\(/);
   });
 });
 
