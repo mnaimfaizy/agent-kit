@@ -36,6 +36,9 @@ export const DEFAULT_STAGE_LIMITS = Object.freeze({
   security: limitsRow(60, 45, 2_000_000),
   // The `s` build row, whatever the Task size: a resolution that needs more is not one.
   resolve: limitsRow(80, 60, 2_000_000),
+  // 20 minutes for one repair. No Stage runs it yet, so the example config has no row for it
+  // and a config without one is valid.
+  ci_repair: limitsRow(60, 20, 2_000_000),
 });
 
 /**
@@ -55,7 +58,9 @@ export function mergedLimits(limits) {
  * When the work that gives QA a Launcher run lands (a headless `qa-plan` or `manual-qa`, see
  * docs/factory/qa.md), make this return true for `qa` and the Daily cap reserves its cap again.
  */
-export const stageSpendsTokens = (stage) => stage !== "qa";
+// A Stage no engine runs yet reserves and counts nothing: its Caller, and this line, arrive together.
+const UNRUN_STAGES = Object.freeze(["ci-repair"]);
+export const stageSpendsTokens = (stage) => stage !== "qa" && !UNRUN_STAGES.includes(stage);
 export const TOKEN_STAGES = Object.freeze(FACTORY_STAGES.filter(stageSpendsTokens));
 
 const wholeNumber = (v) => Number.isSafeInteger(v) && v > 0;

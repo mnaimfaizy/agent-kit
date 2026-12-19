@@ -51,6 +51,7 @@ const TOP_KEYS = [
   "max_attempts",
   "max_resolutions",
   "review_respond",
+  "inherited_holds",
   "plan_approval",
   "limits",
   "budget",
@@ -115,6 +116,17 @@ export function configProblems(text) {
     }
     for (const p of sweepKnobsFromConfig(text).problems) {
       if (p.startsWith("review_respond")) problems.push(`${p}.`);
+    }
+  }
+  if ("inherited_holds" in data) {
+    if (isObject(data.inherited_holds)) {
+      for (const key of Object.keys(data.inherited_holds)) {
+        if (!["enabled", "escalate_after_hours"].includes(key))
+          problems.push(`inherited_holds.${key} is not an inherited_holds key.`);
+      }
+    }
+    for (const p of sweepKnobsFromConfig(text).problems) {
+      if (p.startsWith("inherited_holds")) problems.push(`${p}.`);
     }
   }
   const approval = planApprovalFromConfig(text);

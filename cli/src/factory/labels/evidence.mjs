@@ -15,6 +15,7 @@ import { parseDecisionRequest } from "../decision/request.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
 import { buildBranch } from "../sweep/states.mjs";
+import { repairClaimsOf, repairHandoffs } from "../sweep/repair-handoff.mjs";
 
 /** The evidence rank a label needs; `queued` and `needs-decision` rest on their own rules. */
 export const NEEDS = Object.freeze({
@@ -24,6 +25,7 @@ export const NEEDS = Object.freeze({
   reviewing: 5,
   resolving: 5,
   "review-responding": 5,
+  "repairing-ci": 4,
   checking: 6,
   "ready-to-merge": 6,
   merged: 8,
@@ -66,6 +68,8 @@ const WIDER_PATHS_REQUEST = new RegExp(
 //                     success on the pull request's head
 //                     Also a resolve Claim released `done`, or the publish job's note
 //                     for the pull request's head with green CI on it
+//   repairing-ci      a repair Claim that a deferred Claim's handoff note names and that links back
+//                     to it on the same head (sweep/repair-handoff.mjs), over the evidence for building
 //   resolving         a resolve Claim, over the evidence for reviewing
 //   review-responding a review-respond Claim, over the evidence for reviewing
 //   ready-to-merge    as checking: the merge gate itself checks QA, security and the
@@ -104,7 +108,15 @@ const WIDER_PATHS_REQUEST = new RegExp(
  * }} input
  */
 export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, nowMs }) {
-  const trusted = claims.filter((c) => !c.voided);
+  const named = new Set(
+    repairClaimsOf(repairHandoffs({ claims, comments: issue.comments, isEngine, nowMs })).map(
+      (c) => c.claim,
+    ),
+  );
+  // A repair Claim no handoff names is no evidence of anything, whoever wrote it.
+  const trusted = claims.filter(
+    (c) => !c.voided && (c.stage !== "ci-repair" || named.has(c.claim)),
+  );
   const of = (stage) => trusted.filter((c) => c.stage === stage);
   const plan = latestPlan(issue.comments, isEngine);
   const validPlan = plan !== null && checkPlanHeader(plan.data, { trusted: true }).ok;
@@ -187,11 +199,13 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
     // run since, that is needs-decision: restoring it, not escalating.
     target: asked
       ? "needs-decision"
-      : running.some((c) => c.stage === "resolve")
-        ? "resolving"
-        : running.some((c) => c.stage === "review-respond")
-          ? "review-responding"
-          : (STATE_OF_RANK[rank] ?? null),
+      : running.some((c) => c.stage === "ci-repair")
+        ? "repairing-ci"
+        : running.some((c) => c.stage === "resolve")
+          ? "resolving"
+          : running.some((c) => c.stage === "review-respond")
+            ? "review-responding"
+            : (STATE_OF_RANK[rank] ?? null),
     asked,
     // A Claim of the engine's was edited by someone else: the sweep expires it, and
     // the label is not judged until it has.
@@ -218,6 +232,9 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
       if (need === undefined || rank < need) return false;
       if (state === "resolving" && of("resolve").length === 0) return false;
       if (state === "review-responding" && of("review-respond").length === 0) return false;
+      if (state === "repairing-ci" && of("ci-repair").length === 0) return false;
+      // A repair is running: the label behind it is the repair's to replace.
+      if (state !== "repairing-ci" && running.some((c) => c.stage === "ci-repair")) return false;
       // A Stage running under a live Claim of a later state: the label is behind it.
       return !running.some((c) => (STAGE_RANK[c.stage] ?? 0) > need);
     },

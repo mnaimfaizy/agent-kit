@@ -27,6 +27,41 @@ A Claim expires the Stage job's timeout plus 15 minutes after it is written (`li
 
 A **successful** resolution is no Attempt, but it has a cap of its own: [`max_resolutions`](limits.md#max_resolutions).
 
+## A deferred Claim and its repair
+
+[ADR 0071](../adr/0071-the-dispatcher-owns-ci-repair-on-the-active-pull-request.md) lets a failed head be repaired on its own pull request before the task is rebuilt. The sweep only **reads** this today: nothing in the Kit writes a repair Claim yet, so an installation sees no change until a writer ships and is turned on.
+
+A build, review-respond or resolve Claim released `deferred` hands its failed head to a repair Claim (Stage `ci-repair`). Two records from the engine make the handoff, and the sweep trusts neither alone:
+
+- the engine's `factory:handoff` note, which names the deferred Claim, the repair Claim and the failed head ([markers](markers.md));
+- the repair Claim's comment, whose second line is a `factory:repair-link` naming the deferred Claim and the same head, on the same Attempt number.
+
+A deferred release alone supports no label and starts nothing. A note or Claim someone else wrote or edited, two notes that disagree, a link on another head or Attempt, and a repair Claim no note names are all no handoff. Only the named repair Claim holds `factory:repairing-ci` ([labels](labels.md)), one Slot and the task's path locks ([slots](slots.md)).
+
+What the deferred Claim costs follows the repair Claim's release, once however often the sweep reads it, and never through the repair Claim itself:
+
+| The repair Claim                                        | The deferred Claim costs                                                                                                    |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| released `done`                                         | no failed Attempt                                                                                                           |
+| released `failed`, or expired                           | one failed Attempt                                                                                                          |
+| released `error` or `engine-restart`                    | the `error` rule above: the first in a row is free                                                                          |
+| a limit stopped it (its release says `stopped:<limit>`) | one failed Attempt                                                                                                          |
+| released `paused`, `stopped` or `question`              | nothing                                                                                                                     |
+| still live                                              | nothing yet, and the task builds nothing meanwhile                                                                          |
+| never written, or the handoff note never written        | nothing for 15 minutes after the later of the deferred Claim's expiry and the note; then one, so no lock outlives the Claim |
+
+A `factory:repairing-ci` task whose repair ended goes back to `planned` when it failed, errored or expired, and to `reviewing` when it ended `done` and the pull request's head is green.
+
+A repair that ended `done` is judged by CI once, while the task is still in `factory:repairing-ci`. Past that, only a recorded settlement charges: a task in any other state (a verified repair moved on to `reviewing`, or a task a person moved) costs nothing for a `done` repair, and a later red head on the same pull request is charged as its own failure, never as the repair's. While the task is in `factory:repairing-ci`, a repair that ended `done` while the pull request of the build Attempt the originating Claim worked on has red CI did not correct the failure, so it is read as `failed`: the original failure is charged once and the task goes back to `planned`. The sweep that moves the task first writes the engine's `factory:repair-settled` note naming the originating and repair Claims, and from then on that note alone says the repair failed, so the charge outlives the pull request closing, leaving the read or having its CI rerun. A sweep that ends between the note and the move finds the note and only moves; a note typed by a person, edited, or naming another repair Claim counts nothing. The pull request is the one of the build Attempt the Claim worked on (its own Attempt for a build; the newest build Attempt before it for a review-response or resolve Claim, whose own Attempts count from 1), and a later build Attempt never changes it. When that pull request has no green CI yet, or is missing or closed, the task waits a fixed time after the repair Claim's expiry, then one Decision Request (kind `attempts`, title "A finished CI repair has no green check") moves it to `factory:needs-decision`. That request counts nothing: the repair did not fail, and nothing says the build did. This is the one place the sweep bounds a `done` repair, so the label never holds a Slot and the path locks for ever.
+
+## Inherited CI failures
+
+When the engine's `factory:inherited-failure` note says a CI failure on the base is confirmed, a `planned` task starts no build: no Claim, no rebuild, no failed Attempt. An impact that is only unknown leaves no note and freezes nothing. The hold is separate from `factory:paused`. It ends at the engine's `factory:inherited-recovered` note for the same incident, and the task is then judged on the current base and head like any other.
+
+The same holds for a task already in `factory:building` or `factory:resolving` whose pull request has red CI: when a confirmed note covers the failure, the Claim is released as a question (free), no `ci-failed` note is written, nothing is charged, and the task goes back to `planned` (to `factory:needs-decision` when the request is due), where the hold waits. A note covers a red head when it names no checks, or when it names checks and every failed check the sweep read on that head is among them. The sweep reads failed check names only for a build head, so a note that names checks never covers a resolve head or a head whose names could not be read: that failure is charged as for any red CI. A red head in `reviewing`, or after a review-response push, is read by no rule of the sweep (it judges those heads by their Stage checks, not by CI), so such a head is neither charged nor rebuilt with or without a note.
+
+The `inherited_holds` key of the factory config sets it: `enabled` (default `false`) and `escalate_after_hours` (default 24). With holds on, the task waits quietly and asks once, after the threshold, whether to keep waiting, investigate or redirect. With holds off, the sweep asks at once. The request (kind `attempts`, title "A confirmed inherited CI failure holds this task") moves the task to `factory:needs-decision` and counts nothing. A person who answers and re-queues the task sends it back to waiting; it does not ask again for the same incident.
+
 ## Cancelling by nonce
 
 Each Stage's Caller names its run `factory-<stage> #<issue> attempt <n> claim=<nonce>`. The Workflow engine lists the Caller's queued and running runs and cancels the one whose name ends `claim=<nonce>` exactly (`claim=abc` never matches `claim=abcd`). No such run, or one that ended meanwhile (HTTP 409), is done. A cancel that fails is logged and does not hold the release: the Claim is still released, and whatever the run still posts is a late result.
