@@ -14944,13 +14944,14 @@ function repairHandoffPlan({
 
   if (!resumable) {
     if (repairs.some((r) => live(r.claim))) return { kind: "rebuild", why: "busy" };
-    const attemptOf = new Map(claims.map((c) => [c.claim, c.attempt]));
-    const perAttempt = repairs.filter(
-      (r) => attemptOf.get(r.link.origin) === origin.attempt,
-    ).length;
+    // A Claim that lost a race wrote nothing and costs no round; one origin is one round.
+    const rounds = new Map();
+    for (const r of repairs)
+      if (r.claim.released !== "lost-race") rounds.set(r.link.origin, r.claim.attempt);
+    const perAttempt = [...rounds.values()].filter((attempt) => attempt === origin.attempt).length;
     if (perAttempt >= tightenRounds(REPAIR_ROUNDS_PER_ATTEMPT, cfg.ci_repair.rounds_per_attempt))
       return { kind: "rebuild", why: "round-used" };
-    if (repairs.length >= tightenRounds(REPAIR_ROUNDS_PER_TASK, cfg.ci_repair.rounds_per_task))
+    if (rounds.size >= tightenRounds(REPAIR_ROUNDS_PER_TASK, cfg.ci_repair.rounds_per_task))
       return { kind: "rebuild", why: "round-limit" };
     if (admit() !== true) return { kind: "rebuild", why: "budget" };
   }

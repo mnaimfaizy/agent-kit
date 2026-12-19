@@ -229,3 +229,16 @@ test("the config knob: only literal booleans and whole rounds are read, a bad va
     assert.equal(got.problems.length, 1);
   }
 });
+
+test("a repair Claim that lost a race is no round, and one origin is one round", () => {
+  const lost = repairClaim(4, { origin: "b0", head: "c".repeat(40) }, GONE, "lost-race");
+  const spent = repairClaim(5, { origin: "b0", head: "c".repeat(40) }, GONE, "failed");
+  const prior = comment(2, marker("b0", "build", 1, GONE, "deferred"));
+  const next = comment(3, marker("b1", "build", 2, LIVE));
+  const cfg = { ci_repair: { enabled: true, rounds_per_task: 2 } };
+  assert.equal(plan([prior, lost, spent, next], { cfg }).kind, "handoff", "two Claims, one round");
+  assert.equal(
+    plan([prior, lost, next], { cfg: { ci_repair: { enabled: true, rounds_per_task: 1 } } }).kind,
+    "handoff",
+  );
+});

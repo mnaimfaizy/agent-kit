@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { renderHandoffNote, renderRepairLink } from "../cli/src/factory/sweep/markers.mjs";
+import { repairSupport, repairSupportOf } from "../cli/src/factory/sweep/repair-support.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
@@ -103,7 +104,6 @@ test("a green head is never handed off", () => {
 
 // Opted in, but an installation without the Caller or the label (or an engine that lists its Stages
 // without this one) must write no repair Claim, note or deferred release.
-import { repairSupport, repairSupportOf } from "../cli/src/factory/sweep/repair-support.mjs";
 
 const facts = ({ caller = "name: x\n", label = true, stages } = {}) =>
   repairSupport({
