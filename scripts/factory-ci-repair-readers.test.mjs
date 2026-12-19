@@ -90,8 +90,8 @@ test("factory setup creates the repairing-ci label only for an opted-in installa
 test("a config with no ci_repair row is valid and gets the default", () => {
   const text = JSON.stringify({ limits: { plan: { turns: 5, minutes: 5, tokens: 5 } } });
   const row = stageLimits({ configText: text, stage: "ci_repair" });
-  assert.deepEqual(row, { limits: { turns: 60, minutes: 20, tokens: 2_000_000 } });
-  assert.equal(effectiveConfig({}).limits.ci_repair.minutes, 20);
+  assert.deepEqual(row, { limits: { turns: 60, minutes: 60, tokens: 2_000_000 } });
+  assert.equal(effectiveConfig({}).limits.ci_repair.minutes, 60);
   const own = JSON.stringify({ limits: { ci_repair: { turns: 1, minutes: 2, tokens: 3 } } });
   assert.deepEqual(stageLimits({ configText: own, stage: "ci_repair" }), {
     limits: { turns: 1, minutes: 2, tokens: 3 },

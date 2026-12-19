@@ -1,6 +1,6 @@
 /**
  * Whether a factory config's text switches CI repair on: only a literal `true`, so a damaged
- * file, a string or a missing key leaves setup and doctor as they were before the Stage.
+ * file, a string or a missing key never asks setup or doctor for the repair label or Caller.
  * @param {string | null | undefined} text
  */
 export function ciRepairEnabled(text) {

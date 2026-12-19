@@ -36,9 +36,12 @@ export const DEFAULT_STAGE_LIMITS = Object.freeze({
   security: limitsRow(60, 45, 2_000_000),
   // The `s` build row, whatever the Task size: a resolution that needs more is not one.
   resolve: limitsRow(80, 60, 2_000_000),
-  // 20 minutes for one repair. No Stage runs it yet, so the example config has no row for it
-  // and a config without one is valid.
-  ci_repair: limitsRow(60, 20, 2_000_000),
+  // `minutes` is the Claim's expiry, as for review_respond: the Caller's longest run (target 5,
+  // repair 45, publish 10 and the release job 5) must fit in it with the grace, or a healthy
+  // repair is cancelled and charged. The agent's own 20 minutes are the Stage's `scanMinutes`,
+  // so a larger `minutes` cannot lengthen them. The example config has no row for it, and a
+  // config without one takes this default.
+  ci_repair: limitsRow(60, 60, 2_000_000),
 });
 
 /**

@@ -120,7 +120,7 @@ jobs:
       ending: ${{ steps.target.outputs.ending }}
       unknown: ${{ steps.target.outputs.unknown }}
       note: ${{ steps.target.outputs.note }}
-      limit_flags: ${{ steps.limits.outputs.flags }}
+      limit_flags: --max-turns ${{ steps.limits.outputs.turns }} --max-tokens ${{ steps.limits.outputs.tokens }}
     steps:
       # First: a harness not wired for the Stage, or a missing secret, costs nothing.
       - name: Check the harness, model, effort and credential
@@ -225,7 +225,8 @@ jobs:
           CLAIM: ${{ inputs.claim }}
           ATTEMPT: ${{ inputs.attempt }}
         run: node .github/agent-factory/sweep.mjs ci-repair-target --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --paths-out "$RUNNER_TEMP/allowed-paths.txt"
-      # `limits.ci-repair` of the factory config on the default branch.
+      # The turn and token limits (`limits.ci_repair` of the factory config on the default branch).
+      # Its `minutes` is the Claim's expiry only: the agent's wall clock is the Stage's own.
       - name: Read the Factory's limits
         id: limits
         if: steps.target.outputs.ending != 'failed'
@@ -390,9 +391,9 @@ jobs:
               if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
               ;;
           esac
-          flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+ --scan-minutes [0-9]+$'
+          flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+$'
           if [[ ! "$FACTORY_FLAGS" =~ $flags_re ]]; then
-            echo "::error title=Factory limits missing::the Factory's limit flags must be --max-turns <n> --max-tokens <n> --scan-minutes <n>."
+            echo "::error title=Factory limits missing::the Factory's limit flags must be --max-turns <n> --max-tokens <n>."
             exit 1
           fi
           read -r -a limit_flags <<< "$FACTORY_FLAGS"

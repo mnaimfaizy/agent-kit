@@ -1,7 +1,7 @@
 // The rules a repair patch is held to before any push. They are the verify module's of the CI
 // recovery library in one respect only: every finding is a refusal here, since
 // the Stage has no person to ask. A copy and not an import because the bundled sweep cannot hold
-// that module (two modules declare one name); scripts/factory-ci-repair-inspect.static.test.mjs
+// that module: names collide. scripts/factory-ci-repair-inspect.static.test.mjs
 // runs both over one corpus, so the copy cannot stop refusing what the module refuses.
 
 const REPAIR_MAX_FILES = 5;
@@ -158,13 +158,13 @@ export function repairPatchRules({ patch, covers }) {
     const { removed, added } = repairCancel(file.removed, file.added);
     const some = (list, patterns) => list.some((l) => patterns.some((re) => re.test(l)));
     if (some(added, REPAIR_SUPPRESSION)) rules.add("suppressed-error");
+    // Two added lines are checked as a pair even when other lines sit between them in the file:
+    // the stricter reading, as a handler split across a gap is no less empty.
     for (let i = 0; i + 1 < added.length; i += 1) {
       const pair = `${added[i]}\n${added[i + 1]}`;
       if (REPAIR_SUPPRESSION_ACROSS_LINES.some((re) => re.test(pair)))
         rules.add("suppressed-error");
     }
-    // Two added lines are checked as a pair even when other lines sit between them in the file:
-    // the stricter reading, as a handler split across a gap is no less empty.
     if (some(added, REPAIR_SKIP)) rules.add("skipped-test");
     if (some(added, [REPAIR_EXCLUDES])) rules.add("excluded-check");
     if (some(added, [REPAIR_RETRY])) rules.add("retry-added");

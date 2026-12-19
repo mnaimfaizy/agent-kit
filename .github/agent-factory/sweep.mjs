@@ -1926,7 +1926,8 @@ const DEFAULT_CONFIG = Object.freeze({
     security: Object.freeze({ minutes: 45 }),
     // The resolve Stage runs the agent, pushes, and then waits for the resolved head's CI.
     resolve: Object.freeze({ minutes: 60 }),
-    ci_repair: Object.freeze({ minutes: 20 }),
+    // The same as `limits.ci_repair.minutes` of DEFAULT_STAGE_LIMITS, which says why.
+    ci_repair: Object.freeze({ minutes: 60 }),
   }),
 });
 
@@ -3164,9 +3165,12 @@ const DEFAULT_STAGE_LIMITS = Object.freeze({
   security: limitsRow(60, 45, 2_000_000),
   // The `s` build row, whatever the Task size: a resolution that needs more is not one.
   resolve: limitsRow(80, 60, 2_000_000),
-  // 20 minutes for one repair. No Stage runs it yet, so the example config has no row for it
-  // and a config without one is valid.
-  ci_repair: limitsRow(60, 20, 2_000_000),
+  // `minutes` is the Claim's expiry, as for review_respond: the Caller's longest run (target 5,
+  // repair 45, publish 10 and the release job 5) must fit in it with the grace, or a healthy
+  // repair is cancelled and charged. The agent's own 20 minutes are the Stage's `scanMinutes`,
+  // so a larger `minutes` cannot lengthen them. The example config has no row for it, and a
+  // config without one takes this default.
+  ci_repair: limitsRow(60, 60, 2_000_000),
 });
 
 /**
@@ -9667,7 +9671,7 @@ function runResolveFailed({ gh, env, args, out, err }) {
 // The rules a repair patch is held to before any push. They are the verify module's of the CI
 // recovery library in one respect only: every finding is a refusal here, since
 // the Stage has no person to ask. A copy and not an import because the bundled sweep cannot hold
-// that module (two modules declare one name); scripts/factory-ci-repair-inspect.static.test.mjs
+// that module: names collide. scripts/factory-ci-repair-inspect.static.test.mjs
 // runs both over one corpus, so the copy cannot stop refusing what the module refuses.
 
 const REPAIR_MAX_FILES = 5;
@@ -9824,13 +9828,13 @@ function repairPatchRules({ patch, covers }) {
     const { removed, added } = repairCancel(file.removed, file.added);
     const some = (list, patterns) => list.some((l) => patterns.some((re) => re.test(l)));
     if (some(added, REPAIR_SUPPRESSION)) rules.add("suppressed-error");
+    // Two added lines are checked as a pair even when other lines sit between them in the file:
+    // the stricter reading, as a handler split across a gap is no less empty.
     for (let i = 0; i + 1 < added.length; i += 1) {
       const pair = `${added[i]}\n${added[i + 1]}`;
       if (REPAIR_SUPPRESSION_ACROSS_LINES.some((re) => re.test(pair)))
         rules.add("suppressed-error");
     }
-    // Two added lines are checked as a pair even when other lines sit between them in the file:
-    // the stricter reading, as a handler split across a gap is no less empty.
     if (some(added, REPAIR_SKIP)) rules.add("skipped-test");
     if (some(added, [REPAIR_EXCLUDES])) rules.add("excluded-check");
     if (some(added, [REPAIR_RETRY])) rules.add("retry-added");

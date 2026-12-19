@@ -6,8 +6,8 @@ import { PAUSED_LABEL, READY_LABEL, SPEC_LABEL, STATES, stateLabel } from "../sw
 
 const STATE_COLOR = "0E8A16";
 
-// Created and required only once `ci_repair.enabled` is true: an installation that has not
-// opted in sees the same labels, and the same doctor result, as before the repair Stage.
+// Created and required only when `ci_repair.enabled` is `true`, so an installation that has
+// not opted in is never asked for it.
 const REPAIR_STATE = "repairing-ci";
 
 export const SETUP_LABELS = Object.freeze([
