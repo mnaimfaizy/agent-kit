@@ -1,0 +1,87 @@
+// The sweep's decisions for a red head, replayed with the Workflow engine's description and the
+// Orchestrate engine's: the same facts must give the same actions, and an installation that has not
+// opted in decides exactly as before.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
+import { repairSupport } from "../cli/src/factory/sweep/repair-support.mjs";
+import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
+
+const BOT = "github-actions[bot]";
+const HEAD = "a".repeat(40);
+const LIVE = "2026-12-02T11:00:00Z";
+const PLAN =
+  '<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  "plan_version": 1,\n  "risk": "low",\n  "risk_reason": "Docs only.",\n  "allowed_paths": ["docs/**"],\n  "size": "s",\n  "qa": "none",\n  "test_plan": [{ "criterion": "The page exists", "check": "manual", "how": "Open it." }]\n}\n```\n\n## Agent plan\n\nDo it.';
+const marker = (engine, c, stage, expires, released) =>
+  `<!-- factory:claim v=1 engine=${engine} claim=${c} stage=${stage} attempt=1 run=9 expires=${expires}${released ? ` released=${released}` : ""} -->`;
+const comment = (id, body) => ({ id, author: BOT, body, createdAt: "2026-12-02T08:00:00Z" });
+
+const noop = async () => ({});
+const ENGINES = {
+  workflow: { name: "workflow", identity: BOT },
+  orchestrate: createLocalEngine({
+    identity: BOT,
+    pipelines: { plan: noop, build: noop, "ci-repair": noop },
+    context: () => ({}),
+  }),
+};
+const withoutStage = createLocalEngine({
+  identity: BOT,
+  pipelines: { plan: noop, build: noop },
+  context: () => ({}),
+});
+
+const red = (engine) => ({
+  number: 7,
+  title: "Issue 7",
+  labels: ["factory:building"],
+  comments: [
+    comment(1, marker(engine, "c7", "plan", "2026-12-02T07:00:00Z", "done")),
+    comment(2, PLAN),
+    comment(3, marker(engine, "b1", "build", LIVE)),
+  ],
+  pulls: [{ number: 12, state: "OPEN", branch: "factory/7/attempt-1", ci: "FAILURE", head: HEAD }],
+});
+
+const decide = (engine, { enabled, caller = "name: x\n", over = engine } = {}) => {
+  const support = repairSupport({
+    enabled,
+    engine: over,
+    readCaller: () => caller,
+    labelExists: () => true,
+  });
+  return sweep({
+    read: { issues: [red(engine.name)] },
+    config: enabled === undefined ? {} : { ci_repair: { enabled } },
+    killSwitch: "true",
+    now: "2026-12-02T10:00:00Z",
+    ctx: {
+      engine: { name: engine.name, identity: BOT },
+      run: "1",
+      nonce: (i, a) => `n${i}a${a}`,
+      capabilities: { ciRepair: support.ciRepair },
+    },
+  })
+    .filter((a) => a.type !== "notice")
+    .map((a) => a.type + (a.reason ? `:${a.reason}` : ""));
+};
+
+test("with ci_repair unset, a red head is rebuilt the same way on both engines", () => {
+  const workflow = decide(ENGINES.workflow);
+  assert.deepEqual(decide(ENGINES.orchestrate), workflow);
+  assert.ok(workflow.includes("set-state:ci-failed"));
+  assert.ok(!workflow.includes("claim") && !workflow.includes("start-stage"));
+});
+
+test("with ci_repair on and the Stage listed, both engines hand the head to a repair", () => {
+  const workflow = decide(ENGINES.workflow, { enabled: true });
+  assert.deepEqual(decide(ENGINES.orchestrate, { enabled: true }), workflow);
+  assert.ok(workflow.includes("start-stage"));
+});
+
+test("an engine that leaves the Stage out falls back to the rebuild before any Claim", () => {
+  const got = decide(ENGINES.orchestrate, { enabled: true, over: withoutStage });
+  assert.deepEqual(got, decide(ENGINES.orchestrate));
+  assert.ok(!got.includes("claim"));
+});
