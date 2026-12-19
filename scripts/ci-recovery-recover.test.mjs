@@ -199,50 +199,84 @@ describe("fresh CI", () => {
 });
 
 describe("retry", () => {
+  const flaky = {
+    id: "e2e-1",
+    check: "E2E",
+    category: "flaky",
+    origin: "unknown",
+    job: "flaky-e2e",
+  };
+  const failing = (failures, head = H1) => ({ head, ci: "failed", failures });
   const retry = (over = {}) => ({
     jobs: [{ name: "flaky-e2e", dependants: [{ name: "report", safe: true }], ...over }],
   });
-  it("retries when recovery is enabled, retry is permitted and every dependant is safe", () => {
-    const plan = planRecovery(input({ retry: retry() }));
-    assert.deepEqual([plan.action, plan.jobs], ["retry", ["flaky-e2e"]]);
+  const ask = (over = {}) => input({ retry: retry(), observed: failing([flaky]), ...over });
+
+  it("retries a transient failure of the named job on the live head, once", () => {
+    const first = planRecovery(ask());
+    assert.deepEqual([first.action, first.jobs], ["retry", ["flaky-e2e"]]);
+    assert.deepEqual(first.state.retries, { [`e2e-1@${H1}`]: 1 });
+    const second = planRecovery(ask({ state: first.state }));
+    assert.deepEqual([second.action, second.code], ["refuse", "retry-spent"]);
+  });
+  it("grants a new retry for the same failure on a new head", () => {
+    const first = planRecovery(ask());
+    const later = ask({
+      state: first.state,
+      live: { head: H3 },
+      observed: failing([flaky], H3),
+    });
+    assert.equal(planRecovery(later).action, "retry");
   });
   it("refuses without recovery enablement", () => {
-    const plan = planRecovery(input({ retry: retry(), policy: POLICY("repair", {}) }));
-    assert.equal(plan.action, "none");
+    assert.equal(planRecovery(ask({ policy: POLICY("repair", {}) })).action, "none");
   });
   it("refuses a job with no retry permission", () => {
-    const plan = planRecovery(input({ retry: { jobs: [{ name: "unit", dependants: [] }] } }));
+    const unit = { ...flaky, job: "unit" };
+    const plan = planRecovery(
+      input({ retry: { jobs: [{ name: "unit", dependants: [] }] }, observed: failing([unit]) }),
+    );
     assert.deepEqual([plan.action, plan.code], ["refuse", "retry-not-permitted"]);
   });
   it("refuses unsafe, unknown or unmarked dependants", () => {
+    const code = (dependants) => planRecovery(ask({ retry: retry({ dependants }) })).code;
+    assert.equal(code([{ name: "deploy", safe: false }]), "dependants-unsafe");
+    assert.equal(code([{ name: "x" }]), "dependants-unsafe");
+    assert.equal(code([{ name: "x", safe: "yes" }]), "dependants-unsafe");
+    assert.equal(code(undefined), "dependants-unknown");
+  });
+  it("grants nothing for a result on an older commit, a pending, a passing or an unknown CI", () => {
+    const code = (observed) => planRecovery(ask({ observed })).code;
+    assert.equal(code(failing([flaky], H2)), "stale-ci");
+    assert.equal(code({ head: H1, ci: "pending", failures: [] }), "ci-pending");
     assert.equal(
-      planRecovery(input({ retry: retry({ dependants: [{ name: "deploy", safe: false }] }) })).code,
-      "dependants-unsafe",
+      planRecovery(ask({ observed: { head: H1, ci: "passed", failures: [] } })).action,
+      "done",
     );
-    assert.equal(
-      planRecovery(input({ retry: retry({ dependants: [{ name: "x" }] }) })).code,
-      "dependants-unsafe",
-    );
-    assert.equal(
-      planRecovery(input({ retry: retry({ dependants: [{ name: "x", safe: "yes" }] }) })).code,
-      "dependants-unsafe",
-    );
-    assert.equal(
-      planRecovery(input({ retry: retry({ dependants: undefined }) })).code,
-      "dependants-unknown",
-    );
+    assert.equal(code({ head: H1, ci: "weird", failures: [] }), "ci-unknown");
+  });
+  it("refuses a failure that is not transient and a job that did not fail", () => {
+    const lintJob = { ...lint, job: "flaky-e2e" };
+    assert.equal(planRecovery(ask({ observed: failing([lintJob]) })).code, "not-transient");
+    assert.equal(planRecovery(ask({ observed: failing([lint]) })).code, "job-not-failed");
+    const inheritedFlake = { ...flaky, origin: "inherited" };
+    assert.equal(planRecovery(ask({ observed: failing([inheritedFlake]) })).code, "not-transient");
   });
   it("is stopped by a stop in force and refuses a damaged job entry", () => {
     const stopped = { ...emptyRecovery(), stop: { reason: "no-progress" } };
-    assert.equal(planRecovery(input({ retry: retry(), state: stopped })).action, "stop");
-    assert.equal(planRecovery(input({ retry: { jobs: [null] } })).code, "no-job-named");
+    assert.equal(planRecovery(ask({ state: stopped })).action, "stop");
+    assert.equal(planRecovery(ask({ retry: { jobs: [null] } })).code, "no-job-named");
   });
   it("refuses a request that names no job, and an inherited job name", () => {
-    assert.equal(planRecovery(input({ retry: { jobs: [] } })).code, "no-job-named");
-    assert.equal(
-      planRecovery(input({ retry: { jobs: [{ name: "constructor", dependants: [] }] } })).code,
-      "retry-not-permitted",
+    assert.equal(planRecovery(ask({ retry: { jobs: [] } })).code, "no-job-named");
+    const odd = { ...flaky, job: "constructor" };
+    const plan = planRecovery(
+      input({
+        retry: { jobs: [{ name: "constructor", dependants: [] }] },
+        observed: failing([odd]),
+      }),
     );
+    assert.equal(plan.code, "retry-not-permitted");
   });
 });
 

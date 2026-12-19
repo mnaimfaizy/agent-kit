@@ -35,6 +35,7 @@ export const emptyRecovery = () => ({
   rounds: { total: 0, watch: 0, byHead: {} },
   ownHeads: [],
   awaiting: null,
+  retries: {},
   stop: null,
 });
 
@@ -47,6 +48,8 @@ function parseRecovery(state) {
     wholeCount(state.rounds.watch) &&
     plain(state.rounds.byHead) &&
     Object.values(state.rounds.byHead).every(wholeCount) &&
+    plain(state.retries) &&
+    Object.values(state.retries).every(wholeCount) &&
     Array.isArray(state.ownHeads) &&
     state.ownHeads.every((h) => SHA.test(h)) &&
     (state.awaiting === null ||
@@ -143,6 +146,34 @@ function gateRetry(input, policy) {
   return [...new Set(reasons)];
 }
 
+// Transient means the same commit may pass on its own; anything else a retry cannot change.
+const TRANSIENT = new Set(["flaky", "infrastructure"]);
+
+function planRetry(input, policy, state, failures, head) {
+  const reasons = gateRetry(input, policy);
+  const jobs = Array.isArray(input.retry?.jobs) ? input.retry.jobs.filter(plain) : [];
+  const targets = [];
+  for (const job of jobs) {
+    const failed = failures.filter((f) => f.job === job.name);
+    if (failed.length === 0) reasons.push("job-not-failed");
+    else if (!failed.every((f) => TRANSIENT.has(f.category) && f.origin !== "inherited"))
+      reasons.push("not-transient");
+    targets.push(...failed);
+  }
+  const key = (f) => `${f.id}@${head}`;
+  if (targets.some((f) => Object.hasOwn(state.retries, key(f)))) reasons.push("retry-spent");
+  const unique = [...new Set(reasons)];
+  if (unique.length) return fail(unique[0], state, { reasons: unique });
+  const retries = { ...state.retries };
+  for (const f of targets) retries[key(f)] = 1;
+  return {
+    action: "retry",
+    jobs: [...new Set(jobs.map((j) => j.name))],
+    reasons: [],
+    state: { ...state, retries },
+  };
+}
+
 function judge(awaiting, observed) {
   const after = new Map(observed.failures.map((f) => [f.id, f]));
   const known = new Set(awaiting.before);
@@ -215,12 +246,6 @@ export function planRecovery(input) {
       state,
     };
 
-  if (input.retry) {
-    const reasons = gateRetry(input, policy);
-    if (reasons.length) return fail(reasons[0], state, { reasons });
-    return { action: "retry", jobs: input.retry.jobs.map((j) => j.name), reasons: [], state };
-  }
-
   // A person's push while a correction is unpublished ends that correction and keeps the push.
   const flight = input.inFlight;
   if (flight && flight.head !== live.head && !state.ownHeads.includes(live.head)) {
@@ -240,6 +265,7 @@ export function planRecovery(input) {
   if (observed.ci === "pending")
     return { action: "wait", code: "ci-pending", reasons: ["ci-pending"], state };
   const failures = Array.isArray(observed.failures) ? observed.failures : [];
+  if (!failures.every(plain)) return fail("bad-input", state);
 
   const own = state.ownHeads.includes(live.head);
   if (observed.ci === "passed") {
@@ -253,6 +279,8 @@ export function planRecovery(input) {
   }
   if (observed.ci !== "failed" || failures.length === 0)
     return { action: "wait", code: "ci-unknown", reasons: ["ci-unknown"], state };
+
+  if (input.retry) return planRetry(input, policy, state, failures, live.head);
 
   let next = state;
   if (state.awaiting && state.awaiting.head === live.head) {
@@ -338,7 +366,8 @@ const MAYBE_PUSHED = (result) =>
   );
 
 /**
- * One recovery round with injected steps: `repair` (the agent under the isolation module's own
+ * One recovery round with injected steps: `saveState` (a conditional write of the recovery state,
+ * true only when it won), `repair` (the agent under the isolation module's own
  * budget reservation, a Stub in tests), `verify`, `liveHead` and `publish`. The round is spent
  * once the agent has run, whatever follows, and a verified correction is published only if the
  * head has not moved since the agent started and again after verification.
@@ -348,14 +377,35 @@ export async function runRecovery(input, steps) {
   if (plan.action !== "repair") return plan;
   const head = input.live.head;
 
+  // The round is written before the agent starts, so a run killed while it works has still
+  // spent it, and of two runs that read the same state only one gets to start an agent.
+  const before = plan.state;
+  const spentState = startRound(before, { head, watch: input.target?.watch === true });
+  const write = async (expected, next) => {
+    try {
+      return (await steps.saveState({ expected, next })) === true;
+    } catch {
+      return false;
+    }
+  };
+  if (!(await write(input.state === undefined ? emptyRecovery() : input.state, spentState)))
+    return {
+      ...plan,
+      action: "refuse",
+      code: "round-not-recorded",
+      reasons: ["round-not-recorded"],
+      monitoring: "continues",
+    };
+
   let ran;
   try {
     ran = await steps.repair({ fixes: plan.fixes, allowedPaths: plan.allowedPaths, head });
   } catch {
     ran = { status: "error", ran: true };
   }
-  // A refusal before the agent started (a budget, a plan) spends no round; monitoring goes on.
-  if (ran?.status === "refused" || ran?.ran === false)
+  // A refusal before the agent started (a budget, a plan) gives the round back if it still can.
+  if (ran?.status === "refused" || ran?.ran === false) {
+    await write(spentState, before);
     return {
       ...plan,
       action: "refuse",
@@ -363,9 +413,10 @@ export async function runRecovery(input, steps) {
       reasons: ran?.reasons ?? [ran?.reason ?? "repair-not-started"],
       monitoring: "continues",
     };
+  }
 
-  let state = startRound(plan.state, { head, watch: input.target?.watch === true });
-  const done = (result) => ({ ...plan, state, ...result });
+  let state = spentState;
+  const done = (result) => ({ ...plan, roundState: spentState, state, ...result });
   const abandon = (during) =>
     done({
       action: "abandon",

@@ -49,11 +49,26 @@ const input = (over = {}) => ({
   ...over,
 });
 
+function stateStore(initial = emptyRecovery()) {
+  let current = initial;
+  return {
+    get: () => current,
+    async saveState({ expected, next }) {
+      await Promise.resolve();
+      if (JSON.stringify(expected) !== JSON.stringify(current)) return false;
+      current = structuredClone(next);
+      return true;
+    },
+  };
+}
+
 function harness(sandbox, { cap = 5_000_000, heads = [H1, H1], verify, publish } = {}) {
   const store = memoryStore();
   const calls = { repair: 0, verify: 0, publish: 0 };
   const queue = [...heads];
+  const states = stateStore();
   const steps = {
+    saveState: states.saveState,
     repair: async () => {
       calls.repair += 1;
       return runIsolated({
@@ -81,7 +96,7 @@ function harness(sandbox, { cap = 5_000_000, heads = [H1, H1], verify, publish }
       return publish ?? { status: "published", commit: H2 };
     },
   };
-  return { steps, calls, store };
+  return { steps, calls, store, states };
 }
 
 const spent = async (store) => usage((await store.read()).ledger, dayOf(NOW));
@@ -280,13 +295,55 @@ describe("stopping", () => {
 
   it("refuses when the budget is spent, spends no round and leaves monitoring on", async () => {
     await withSandbox(async (sandbox) => {
-      const { steps, calls } = harness(sandbox, { cap: 1000 });
+      const { steps, calls, states } = harness(sandbox, { cap: 1000 });
       const out = await runRecovery(input(), steps);
       assert.equal(out.action, "refuse");
       assert.equal(out.monitoring, "continues");
-      assert.equal(out.state.rounds.total, 0);
+      assert.equal(states.get().rounds.total, 0);
       assert.equal(calls.verify + calls.publish, 0);
     });
+  });
+});
+
+describe("a round is recorded before the agent starts", () => {
+  it("has spent the round when the run is killed while the agent works", async () => {
+    await withSandbox(async (sandbox) => {
+      const { steps, states } = harness(sandbox);
+      steps.repair = () => new Promise(() => {});
+      await Promise.race([runRecovery(input(), steps), new Promise((r) => setTimeout(r, 20))]);
+      assert.equal(states.get().rounds.total, 1);
+      assert.equal(states.get().rounds.byHead[H1], 1);
+    });
+  });
+
+  it("starts one agent when two runs read the same state, and the loser refuses", async () => {
+    await withSandbox(async (sandbox) => {
+      const { steps, calls } = harness(sandbox);
+      const [a, b] = await Promise.all([runRecovery(input(), steps), runRecovery(input(), steps)]);
+      assert.equal(calls.repair, 1);
+      assert.deepEqual([a.action, b.action].sort(), ["published", "refuse"]);
+      const loser = a.action === "refuse" ? a : b;
+      assert.equal(loser.code, "round-not-recorded");
+    });
+  });
+
+  it("starts no agent when the write fails, throws or is not a literal true", async () => {
+    for (const saveState of [
+      async () => false,
+      async () => {
+        throw new Error("down");
+      },
+      async () => "yes",
+      undefined,
+    ]) {
+      await withSandbox(async (sandbox) => {
+        const { steps, calls } = harness(sandbox);
+        steps.saveState = saveState;
+        const out = await runRecovery(input(), steps);
+        assert.deepEqual([out.action, out.code], ["refuse", "round-not-recorded"]);
+        assert.equal(calls.repair, 0);
+      });
+    }
   });
 });
 
@@ -296,6 +353,7 @@ describe("existing installations", () => {
     const never = (name) => async () => calls.push(name);
     const off = resolvePolicy({ base: POLICY_TEXT, repo: REPO, env: {} });
     const out = await runRecovery(input({ policy: off }), {
+      saveState: never("saveState"),
       repair: never("repair"),
       verify: never("verify"),
       liveHead: never("liveHead"),
@@ -305,7 +363,7 @@ describe("existing installations", () => {
     assert.deepEqual(calls, []);
   });
 
-  it("get the same answer from the Stage adapter, whose owner is the implementation record", () => {
+  it("get the same answer from the Stage adapter, which refuses a Factory run and an unreadable kind", () => {
     const base = {
       policyText: POLICY_TEXT,
       repo: REPO,
@@ -314,8 +372,13 @@ describe("existing installations", () => {
       head: H1,
       observed: failed([lint]),
     };
-    assert.equal(implementRecoveryPlan({ ...base, env: {} }).action, "none");
-    assert.equal(implementRecoveryPlan({ ...base, env: ENABLED }).action, "repair");
+    const run = (over) => implementRecoveryPlan({ ...base, env: ENABLED, ...over });
+    assert.equal(run({ runKind: "implementation", env: {} }).action, "none");
+    assert.equal(run({ runKind: "implementation" }).action, "repair");
+    assert.equal(run({ runKind: "factory" }).code, "owned-by-dispatcher");
+    for (const runKind of [undefined, null, "", "Implementation", "constructor", 7]) {
+      assert.equal(run({ runKind }).code, "run-kind-unreadable");
+    }
     assert.equal(emptyRecovery().stop, null);
   });
 });
