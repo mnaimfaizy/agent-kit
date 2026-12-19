@@ -782,10 +782,7 @@ test("a refused repair pauses the task: one comment, the label, the repair Claim
   const got = run(refusedRepair(), ON).filter((a) => a.type !== "notice");
   assert.deepEqual(types(got), ["comment", "add-label", "release"]);
   assert.match(got[0].body, /The ci-repair Stage was refused before it started/);
-  assert.match(
-    got[0].body,
-    /`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`|repository secret/,
-  );
+  assert.match(got[0].body, /repository secret/);
   assert.match(
     got[0].body,
     /the build Stage runs again, on a new branch; the repair is not retried\./,
