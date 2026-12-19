@@ -22,8 +22,12 @@ const UNKNOWN_PUSH = /^CI repair could not tell whether its push reached pull re
 const ms = (iso) => (iso ? Date.parse(iso) : Number.NaN);
 
 /** The comments of an issue that count as the kit's: the engine's, unedited. */
+/** An edit by anyone but a trusted login voids a note; the closed-issue read names no editor, so there any edit does. */
+const voided = (c, isTrusted) =>
+  Boolean(c.voided || c.editedAt || (c.editor && !isTrusted(c.editor)));
+
 function trustedComments(issue, isTrusted) {
-  return (issue.comments ?? []).filter((c) => isTrusted(c.author) && !c.editedAt && !c.voided);
+  return (issue.comments ?? []).filter((c) => isTrusted(c.author) && !voided(c, isTrusted));
 }
 
 /**
@@ -99,7 +103,7 @@ function holdsOf(open, isTrusted, now, hours) {
     const hold = inheritedHold({
       comments: (issue.comments ?? []).map((c) => ({
         ...c,
-        voided: c.voided || Boolean(c.editedAt),
+        voided: voided(c, isTrusted),
       })),
       isEngine: isTrusted,
       nowMs: now,
@@ -139,6 +143,7 @@ export function recoveryFactsOf({
   isTrusted,
   now,
   escalateAfterHours = null,
+  openProblem = null,
   force = false,
 }) {
   const hours =
@@ -148,7 +153,9 @@ export function recoveryFactsOf({
   );
   const runs = all.flatMap((issue) => repairsOf(issue, isTrusted));
   const holds =
-    open === null ? unknown("the open tasks were not read") : holdsOf(open, isTrusted, now, hours);
+    open === null
+      ? unknown(openProblem ?? "the open tasks were not read")
+      : holdsOf(open, isTrusted, now, hours);
   if (!force && !runs.length && !hasAnyHold(all, isTrusted)) return null;
 
   const byCategory = new Map(REPAIR_CATEGORIES.map((c) => [c, blank()]));

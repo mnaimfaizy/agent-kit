@@ -8,6 +8,8 @@ import { buildReport } from "../cli/src/factory/report/build.mjs";
 import { repairsOf, recoveryFactsOf } from "../cli/src/factory/report/recovery-facts.mjs";
 import { recoveryRowsOf } from "../cli/src/factory/report/recovery-render.mjs";
 import { renderJson, renderText } from "../cli/src/factory/report/render.mjs";
+import { readTracker } from "../cli/src/factory/report/reads.mjs";
+import { STATES } from "../cli/src/factory/sweep/states.mjs";
 import { renderUnknownPush } from "../cli/src/factory/ci-repair/notes.mjs";
 import {
   DAYS,
@@ -295,4 +297,96 @@ test("holds are late by the config's own escalation time, and by none when the c
     renderText(buildReport(read, options)),
     /1 waiting, 1 past the escalation time of 24h/,
   );
+});
+
+test("a note edited by someone untrusted is void, one the engine edited itself is not (the open read names the editor)", () => {
+  const byPerson = openTasks();
+  byPerson[0].comments[0].editor = "somebody";
+  const bySelf = openTasks();
+  bySelf[0].comments[0].editor = ENGINE;
+  const count = (open) =>
+    recoveryFactsOf({ issues: [], open, isTrusted: trusted, now: NOW, escalateAfterHours: 24 })
+      .holds.active;
+  assert.equal(count(byPerson), 1);
+  assert.equal(count(bySelf), 2);
+});
+
+const openNode = (issue) => ({
+  number: issue.number,
+  state: "OPEN",
+  labels: { nodes: issue.labels.map((name) => ({ name })) },
+  comments: {
+    totalCount: issue.comments.length,
+    nodes: issue.comments.map((c) => ({
+      databaseId: c.id,
+      author: { login: c.author },
+      body: c.body,
+      createdAt: c.createdAt,
+    })),
+  },
+});
+
+function fakeGh({ openFails = false, truncated = false } = {}) {
+  const calls = [];
+  const ok = (data) => ({ status: 0, stdout: JSON.stringify(data), stderr: "" });
+  const gh = (args) => {
+    calls.push(args.join(" "));
+    const query = args.find((a) => a.startsWith("query="));
+    if (query?.includes("search("))
+      return ok({ data: { search: { nodes: [], pageInfo: { hasNextPage: false } } } });
+    if (query) {
+      if (openFails) return { status: 1, stdout: "", stderr: "HTTP 502" };
+      const repository = Object.fromEntries(
+        STATES.map((_, i) => [
+          `s${i}`,
+          {
+            nodes: i === 0 ? openTasks().slice(0, 2).map(openNode) : [],
+            pageInfo: { hasNextPage: truncated && i === 0 },
+          },
+        ]),
+      );
+      return ok({ data: { repository } });
+    }
+    return { status: 1, stdout: "", stderr: "404 Not Found" };
+  };
+  return { gh, calls };
+}
+
+const readOpen = (fake) =>
+  readTracker({
+    gh: fake.gh,
+    repo: "o/r",
+    since: NOW - 30 * 86_400_000,
+    env: {},
+    identity: ENGINE,
+    log() {},
+  });
+
+test("factory report reads the open tasks, and only reads", () => {
+  const fake = fakeGh();
+  const read = readOpen(fake);
+  assert.deepEqual(
+    read.openIssues.map((i) => i.number),
+    [201, 202],
+  );
+  const holds = buildReport(read, { ...options, now: NOW }).ci_recovery.tracker.holds;
+  assert.equal(holds.active, 2);
+  assert.ok(fake.calls.every((c) => !/-X (POST|PUT|PATCH|DELETE)|--method/.test(c)));
+});
+
+test("an open read that fails or is cut short leaves holds unknown with its reason, and the report as it was", () => {
+  for (const [fake, reason] of [
+    [fakeGh({ openFails: true }), /open tasks could not be read \(.*502/],
+    [fakeGh({ truncated: true }), /more than 100 open issues/],
+  ]) {
+    const read = readOpen(fake);
+    assert.equal(read.openIssues, null);
+    assert.ok(!read.warnings.some((w) => /open/.test(w)), "the failure is no warning");
+    const report = buildReport({ ...read, issues: [closedTask()] }, options);
+    assert.equal(report.ci_recovery.tracker.holds.state, "unknown");
+    assert.match(report.ci_recovery.tracker.holds.reason, reason);
+    // With no recovery note anywhere, a failed open read adds nothing to the report.
+    const plain = buildReport({ ...read, issues: [{ ...closedTask(), comments: [] }] }, options);
+    assert.equal("ci_recovery" in plain, false);
+  }
 });

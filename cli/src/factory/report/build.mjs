@@ -34,7 +34,7 @@ const escalationOf = (configText) =>
   DEFAULT_CONFIG.inherited_holds.escalate_after_hours;
 
 /**
- * @param {{ issues: object[], openIssues?: object[], recoveryRecords?: object, specs?: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
+ * @param {{ issues: object[], openIssues?: object[] | null, openIssuesProblem?: string | null, recoveryRecords?: object, specs?: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
  * @param {{ repo: string, identity: string, recoveryIdentity?: string, now: number, days: number, gate?: boolean }} options
  */
 export function buildReport(read, { repo, identity, recoveryIdentity, now, days, gate = false }) {
@@ -62,6 +62,7 @@ export function buildReport(read, { repo, identity, recoveryIdentity, now, days,
   const facts = recoveryFactsOf({
     issues: terminal,
     open: read.openIssues ?? null,
+    openProblem: read.openIssuesProblem ?? null,
     isTrusted: (login) =>
       ctx.isEngine(login) || (recoveryIdentity ? bare(login) === bare(recoveryIdentity) : false),
     now,
