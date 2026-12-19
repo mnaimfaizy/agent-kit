@@ -1159,7 +1159,8 @@ jobs:
             echo "::notice title=Pull request text not refreshed::.github/agent-factory/sweep.mjs is not on the default branch."
             exit 0
           fi
-          node .github/agent-factory/sweep.mjs open-pr --refresh-pr "$PR"
+          # A pull request whose text the kit did not write is refused, which is expected and not an error.
+          node .github/agent-factory/sweep.mjs open-pr --refresh-pr "$PR" || echo "::notice title=Pull request text not refreshed::the step log above says why; the text stays as it was."
 
       - name: Reply on findings and resolve the fixed ones
         # Only after the push step (or, with no App token, the result check

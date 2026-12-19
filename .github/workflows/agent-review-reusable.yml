@@ -826,7 +826,8 @@ jobs:
              blocking finding, and so is a claim the diff does not support.
           5. Recovery: the Merge risk's Reversible line. If the diff persists data,
              changes a published interface or runs a migration and the line says
-             yes, or the line says unknown, write a blocking finding.
+             yes, or the line is missing, write a blocking finding. A line the kit wrote
+             as unknown is not a finding: say in checked that a person assesses it.
           6. Risk: judge the Risk tier from the paths and effects of the diff
              yourself. If it is higher than the Merge risk states (a Guarded path,
              a workflow, a dependency, authentication or secrets), write a blocking

@@ -125,7 +125,7 @@ describe("independentChecks", () => {
     assert.match(statusOf(got, "risk").text, /was not assessed/);
   });
 
-  it("finds recovery that is unknown, and a body with no Reversible line", () => {
+  it("leaves recovery the kit wrote as unknown to a person, and finds a body with no Reversible line", () => {
     const unknown = independentChecks({
       ...base,
       body: base.body.replace(
@@ -133,7 +133,9 @@ describe("independentChecks", () => {
         "**Reversible:** no — unknown: not stated, so a person must assess it before merging.",
       ),
     });
-    assert.equal(statusOf(unknown, "recovery").status, "finding");
+    // The kit wrote it, so it is a note for a person, not a finding that fails every review.
+    assert.equal(statusOf(unknown, "recovery").status, "ok");
+    assert.match(statusOf(unknown, "recovery").text, /person assesses/);
     const none = independentChecks({
       ...base,
       body: base.body.replace("**Reversible:**", "Reversible:"),

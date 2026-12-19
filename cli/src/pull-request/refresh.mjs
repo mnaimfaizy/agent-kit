@@ -37,19 +37,35 @@ export function managedBlock(id, content) {
   ].join("\n");
 }
 
+const KEPT_LOCAL = /^kept local, sha256:[0-9a-f]{12}$/;
+
+/** A record kept local has its output stood in for by a digest, so the body never carries what the record says stays on the machine. */
+function withoutLocalOutput(record) {
+  if (record.storage?.type !== "local-only") return record;
+  const out = { ...record };
+  for (const side of ["base", "head"]) {
+    const o = record[side]?.observation;
+    if (typeof o?.output !== "string" || KEPT_LOCAL.test(o.output)) continue;
+    const digest = createHash("sha256").update(o.output).digest("hex").slice(0, 12);
+    out[side] = { ...record[side], observation: { ...o, output: `kept local, sha256:${digest}` } };
+  }
+  return out;
+}
+
 /**
  * The state line.
  * @param {{ head: string, outcome: string, risk: string, required: string[], records: object[] }} state
  */
-export function stateLine({ head, outcome, risk, required, records }) {
+export function stateLine({ head, outcome, risk, required, records: given }) {
   if (!SHA.test(head ?? "")) throw new Error("the state head is not a full revision");
   if (!STATE_OUTCOMES.includes(outcome)) throw new Error("the state outcome is not known");
   if (!RISK_VALUES.includes(risk))
     throw new Error("the state risk is not low, medium, high or unknown");
-  for (const record of records) {
+  for (const record of given) {
     const problem = evidenceRecordProblem(record);
     if (problem) throw new Error(`an evidence record is not valid: ${problem}`);
   }
+  const records = given.map(withoutLocalOutput);
   const encoded = records.length ? Buffer.from(JSON.stringify(records)).toString("base64url") : "";
   if (encoded.length > RECORDS_CAP)
     throw new Error("the evidence records are too large to carry in the body");

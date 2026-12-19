@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { checkPullRequestBody } from "../cli/src/pull-request/body.mjs";
+import { assessFromGit, assessInto } from "../cli/src/pull-request/refresh-assess.mjs";
 import { refreshPullRequest } from "../cli/src/pull-request/refresh-run.mjs";
 import { readState } from "../cli/src/pull-request/refresh.mjs";
 import { renderStageResult } from "../cli/src/pull-request/structured.mjs";
@@ -141,5 +142,33 @@ describe("refreshPullRequest", () => {
   it("throws when GitHub refuses the write, so a workflow step fails loudly", () => {
     const f = fakeGh({ body: openBody(), failWrite: true });
     assert.throws(() => refreshPullRequest({ gh: f.gh, repo: "o/r", number: 3 }), /failed/);
+  });
+});
+
+describe("assessing a diff read from git", () => {
+  const git =
+    (rulesStatus, refStatus = 0) =>
+    (args) => {
+      if (args[0] === "show") return { status: rulesStatus, stdout: rules, stderr: "" };
+      if (args[0] === "rev-parse") return { status: refStatus, stdout: "", stderr: "" };
+      if (args.includes("--numstat")) return { status: 0, stdout: "3\t1\ta.md\n", stderr: "" };
+      return { status: 0, stdout: "a.md\n", stderr: "" };
+    };
+  const args = { base: "main", mergeBase: "a".repeat(40), from: "b".repeat(40) };
+
+  it("assesses nothing in a repository with no rules file", () => {
+    assert.equal(assessFromGit({ git: git(128), ...args }), null);
+  });
+
+  it("assesses with the rules the base branch has", () => {
+    assert.equal(assessFromGit({ git: git(0), ...args }).tier, "low");
+  });
+
+  it("raises an unreadable base branch to high, since the rules cannot be read", () => {
+    assert.equal(assessFromGit({ git: git(128, 128), ...args }).tier, "high");
+  });
+
+  it("leaves a body unchanged when nothing was assessed", () => {
+    assert.equal(assessInto("a body", null), "a body");
   });
 });

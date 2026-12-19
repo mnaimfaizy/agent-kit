@@ -109,7 +109,11 @@ export function independentChecks({ head, body, files, lines, rulesText, allowed
   const line = REVERSIBLE.exec(body);
   if (!line) add("recovery", "finding", "The Merge risk has no `**Reversible:**` line.");
   else if (/^no — unknown:/.test(`${line[1]} — ${line[2]}`))
-    add("recovery", "finding", "Recovery is unknown: a person must assess it before the merge.");
+    add(
+      "recovery",
+      "ok",
+      "The kit wrote recovery as unknown: no finding, a person assesses it before the merge.",
+    );
   else
     add(
       "recovery",

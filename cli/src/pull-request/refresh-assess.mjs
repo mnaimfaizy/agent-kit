@@ -35,12 +35,20 @@ export function assessChange({ proposed, rulesText, paths, lines, reversibleLine
 
 /**
  * The Risk tier and Merge risk of a diff read from git: `mergeBase..from`, the rules file as the
- * base branch has it. A read that fails is an unreadable fact, which the assessment raises to high.
+ * base branch has it. No rules file at all gives null: nothing is assessed. Any other failed read is
+ * an unreadable fact, which the assessment raises to high.
  */
 export function assessFromGit({ git, base, mergeBase, from }) {
   const names = git(["diff", "--name-only", "--no-renames", `${mergeBase}..${from}`]);
   const stat = git(["diff", "--numstat", `${mergeBase}..${from}`]);
   const rules = git(["show", `refs/remotes/origin/${base}:${PULL_RISK_RULES_PATH}`]);
+  // A repository with no rules file has not set the Factory up, so its pull requests stay unassessed.
+  if (
+    rules.status !== 0 &&
+    git(["rev-parse", "--verify", `refs/remotes/origin/${base}`]).status === 0
+  ) {
+    return null;
+  }
   const changed = (row, at) => Number(row.split("\t")[at]) || 0;
   return assessChange({
     proposed: "low",
@@ -63,7 +71,7 @@ export function assessFromGit({ git, base, mergeBase, from }) {
  */
 export function assessInto(body, assessment) {
   const state = readState(body);
-  if (!state || state.risk !== "unknown") return body;
+  if (!assessment || !state || state.risk !== "unknown") return body;
   const fresh = {
     "revision-evidence": evidenceBlockText({
       state: { ...state, risk: assessment.tier },

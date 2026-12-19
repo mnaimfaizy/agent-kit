@@ -5520,19 +5520,35 @@ function managedBlock(id, content) {
   ].join("\n");
 }
 
+const KEPT_LOCAL = /^kept local, sha256:[0-9a-f]{12}$/;
+
+/** A record kept local has its output stood in for by a digest, so the body never carries what the record says stays on the machine. */
+function withoutLocalOutput(record) {
+  if (record.storage?.type !== "local-only") return record;
+  const out = { ...record };
+  for (const side of ["base", "head"]) {
+    const o = record[side]?.observation;
+    if (typeof o?.output !== "string" || KEPT_LOCAL.test(o.output)) continue;
+    const digest = createHash("sha256").update(o.output).digest("hex").slice(0, 12);
+    out[side] = { ...record[side], observation: { ...o, output: `kept local, sha256:${digest}` } };
+  }
+  return out;
+}
+
 /**
  * The state line.
  * @param {{ head: string, outcome: string, risk: string, required: string[], records: object[] }} state
  */
-function stateLine({ head, outcome, risk, required, records }) {
+function stateLine({ head, outcome, risk, required, records: given }) {
   if (!SHA.test(head ?? "")) throw new Error("the state head is not a full revision");
   if (!STATE_OUTCOMES.includes(outcome)) throw new Error("the state outcome is not known");
   if (!RISK_VALUES.includes(risk))
     throw new Error("the state risk is not low, medium, high or unknown");
-  for (const record of records) {
+  for (const record of given) {
     const problem = evidenceRecordProblem(record);
     if (problem) throw new Error(`an evidence record is not valid: ${problem}`);
   }
+  const records = given.map(withoutLocalOutput);
   const encoded = records.length ? Buffer.from(JSON.stringify(records)).toString("base64url") : "";
   if (encoded.length > RECORDS_CAP)
     throw new Error("the evidence records are too large to carry in the body");
@@ -6819,12 +6835,20 @@ function assessChange({ proposed, rulesText, paths, lines, reversibleLine }) {
 
 /**
  * The Risk tier and Merge risk of a diff read from git: `mergeBase..from`, the rules file as the
- * base branch has it. A read that fails is an unreadable fact, which the assessment raises to high.
+ * base branch has it. No rules file at all gives null: nothing is assessed. Any other failed read is
+ * an unreadable fact, which the assessment raises to high.
  */
 function assessFromGit({ git, base, mergeBase, from }) {
   const names = git(["diff", "--name-only", "--no-renames", `${mergeBase}..${from}`]);
   const stat = git(["diff", "--numstat", `${mergeBase}..${from}`]);
   const rules = git(["show", `refs/remotes/origin/${base}:${PULL_RISK_RULES_PATH}`]);
+  // A repository with no rules file has not set the Factory up, so its pull requests stay unassessed.
+  if (
+    rules.status !== 0 &&
+    git(["rev-parse", "--verify", `refs/remotes/origin/${base}`]).status === 0
+  ) {
+    return null;
+  }
   const changed = (row, at) => Number(row.split("\t")[at]) || 0;
   return assessChange({
     proposed: "low",
@@ -6847,7 +6871,7 @@ function assessFromGit({ git, base, mergeBase, from }) {
  */
 function assessInto(body, assessment) {
   const state = readState(body);
-  if (!state || state.risk !== "unknown") return body;
+  if (!assessment || !state || state.risk !== "unknown") return body;
   const fresh = {
     "revision-evidence": evidenceBlockText({
       state: { ...state, risk: assessment.tier },

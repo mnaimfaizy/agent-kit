@@ -74,7 +74,11 @@ describe("the state line", () => {
     assert.equal(state.outcome, "complete");
     assert.equal(state.risk, "low");
     assert.deepEqual(state.required, ["cli-output"]);
-    assert.deepEqual(state.records, [records.verified]);
+    // A record kept local is carried without its output.
+    const [back] = state.records;
+    assert.equal(back.id, records.verified.id);
+    assert.equal(back.head.revision, records.verified.head.revision);
+    assert.match(back.head.observation.output, /^kept local, sha256:/);
   });
 
   it("is unreadable when missing, doubled, malformed or carrying a bad record", () => {
@@ -274,5 +278,45 @@ describe("what is owed", () => {
   it("every managed id has a block", () => {
     for (const id of MANAGED_IDS) assert.match(managedBlock(id, "x"), new RegExp(`id=${id}`));
     assert.throws(() => managedBlock("why", "x"), /not a managed block/);
+  });
+});
+
+describe("what the state line carries of a record kept local", () => {
+  const line = (record) =>
+    stateLine({
+      head: "a".repeat(40),
+      outcome: "complete",
+      risk: "low",
+      required: ["cli-output"],
+      records: [record],
+    });
+  const read = (l) =>
+    readState(
+      `<!-- agent-kit:managed v=1 id=revision-evidence sha=000000000000 -->\n${l}\n<!-- /agent-kit:managed id=revision-evidence -->`,
+    );
+
+  it("never carries its output, only a digest of it", () => {
+    const record = records.verified;
+    assert.equal(record.storage.type, "local-only");
+    const l = line(record);
+    const text = Buffer.from(l.match(/records=([A-Za-z0-9_-]+)/)[1], "base64url").toString("utf8");
+    assert.doesNotMatch(text, /No current plan/);
+    assert.match(read(l).records[0].head.observation.output, /^kept local, sha256:[0-9a-f]{12}$/);
+  });
+
+  it("keeps two different outputs different", () => {
+    const changed = structuredClone(records.verified);
+    changed.head.observation.output = "something else\n";
+    assert.notEqual(
+      read(line(records.verified)).records[0].head.observation.output,
+      read(line(changed)).records[0].head.observation.output,
+    );
+  });
+
+  it("keeps the output of a record stored where the repository can read it", () => {
+    const shared = records["verified-artifact"];
+    assert.notEqual(shared.storage.type, "local-only");
+    const back = read(line(shared));
+    assert.deepEqual(back.records[0], shared);
   });
 });

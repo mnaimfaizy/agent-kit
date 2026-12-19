@@ -521,8 +521,8 @@ test("a Stage result opened with --evidence-file shows the records for the pushe
   assert.deepEqual(state.required, ["cli-output"]);
   assert.equal(state.records.length, 1);
   assert.match(sent, /Required and not yet met:\n\n- CLI output: outdated: taken on another head/);
-  // The temporary repository has no risk rules file, which the assessment reads as high.
-  assert.equal(state.risk, "high");
+  // The temporary repository has no risk rules file: nothing is assessed.
+  assert.equal(state.risk, "unknown");
 });
 
 test("a malformed --evidence-file is a usage error and opens nothing", () => {
