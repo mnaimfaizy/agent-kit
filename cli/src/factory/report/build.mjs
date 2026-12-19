@@ -4,6 +4,8 @@
 
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
+import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
+import { DEFAULT_CONFIG } from "../sweep/states.mjs";
 import { DEFAULT_STAGE_LIMITS, limitKeyOf, stageLimits } from "../limits/limits.mjs";
 import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
 import { gateSection } from "./gate-section.mjs";
@@ -25,6 +27,11 @@ function capOf(configText) {
     return (stage === "build" ? fallback[size] : fallback).tokens;
   };
 }
+
+/** The hours the sweep itself waits on a hold: the config's, else the sweep's own starting value. */
+const escalationOf = (configText) =>
+  sweepKnobsFromConfig(configText).value.inherited_holds?.escalate_after_hours ??
+  DEFAULT_CONFIG.inherited_holds.escalate_after_hours;
 
 /**
  * @param {{ issues: object[], openIssues?: object[], recoveryRecords?: object, specs?: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
@@ -58,6 +65,7 @@ export function buildReport(read, { repo, identity, recoveryIdentity, now, days,
     isTrusted: (login) =>
       ctx.isEngine(login) || (recoveryIdentity ? bare(login) === bare(recoveryIdentity) : false),
     now,
+    escalateAfterHours: read.configProblem ? null : escalationOf(read.configText ?? null),
     force: records !== null,
   });
   const ciRecovery =

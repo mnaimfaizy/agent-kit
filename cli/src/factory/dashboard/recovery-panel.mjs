@@ -7,15 +7,16 @@ import { recoveryFactsOf } from "../report/recovery-facts.mjs";
 import { recoveryRowsOf } from "../report/recovery-render.mjs";
 
 /**
- * @param {{ open: object[], isTrusted: (login: string) => boolean, now: number, records: object | null }} input
+ * @param {{ open: object[], isTrusted: (login: string) => boolean, now: number, escalateAfterHours: number | null, records: object | null }} input
  * @returns {{ recovery: { tracker: object, records: object, rows: object[], categories: object[] } } | {}} the key to spread into `panels`
  */
-export function recoveryPanelOf({ open, isTrusted, now, records }) {
+export function recoveryPanelOf({ open, isTrusted, now, escalateAfterHours, records }) {
   const tracker = recoveryFactsOf({
     issues: [],
     open,
     isTrusted,
     now,
+    escalateAfterHours,
     force: records !== null,
   });
   if (!tracker) return {};

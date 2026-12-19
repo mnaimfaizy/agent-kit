@@ -10,6 +10,7 @@
 import { budgetDayStart, budgetFromConfig, effectiveCap } from "../budget/budget.mjs";
 import { UNREADABLE } from "../decision/plan.mjs";
 import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
+import { DEFAULT_CONFIG } from "../sweep/states.mjs";
 import { pricesFromConfig, SHIPPED_PRICE_LIST } from "../prices/prices.mjs";
 import { SWEEP_CONFIG_PATH } from "../sweep/run.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
@@ -78,6 +79,13 @@ export function readDashboard({
     );
   }
 
+  // The sweep's own hold limit, or null when the config could not be read: no hold is then called late.
+  const escalateAfterHours =
+    configText === UNREADABLE
+      ? null
+      : (config?.inherited_holds?.escalate_after_hours ??
+        DEFAULT_CONFIG.inherited_holds.escalate_after_hours);
+
   // The Kill switch is the repository variable: the tracker's word, never this shell's environment.
   let killSwitch = null;
   const variable = gh([
@@ -140,7 +148,18 @@ export function readDashboard({
       specs[parent.number] = { error: message(error) };
     }
   }
-  return { ...read, specs, config, killSwitch, control, identities, warnings, now, priceList };
+  return {
+    ...read,
+    specs,
+    config,
+    escalateAfterHours,
+    killSwitch,
+    control,
+    identities,
+    warnings,
+    now,
+    priceList,
+  };
 }
 
 /**

@@ -10,7 +10,7 @@ import {
   parseRepairIntent,
 } from "../ci-repair/notes.mjs";
 import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
-import { DEFAULT_HOLD_ESCALATE_HOURS, inheritedHold } from "../sweep/inherited-hold.mjs";
+import { inheritedHold } from "../sweep/inherited-hold.mjs";
 import { parseRepairSettled } from "../sweep/markers.mjs";
 import { ratio, spanOf, unknown } from "./recovery-figure.mjs";
 
@@ -91,7 +91,7 @@ export const OUTCOMES = Object.freeze([
 const blank = () => Object.fromEntries(OUTCOMES.map((o) => [o, 0]));
 
 /** The holds of the open tasks: the sweep's own reading of the engine's inherited-failure notes. */
-function holdsOf(open, isTrusted, now) {
+function holdsOf(open, isTrusted, now, hours) {
   let waiting = 0;
   let overdue = 0;
   const since = [];
@@ -104,7 +104,8 @@ function holdsOf(open, isTrusted, now) {
       isEngine: isTrusted,
       nowMs: now,
       enabled: true,
-      escalateAfterHours: DEFAULT_HOLD_ESCALATE_HOURS,
+      // With no readable escalation time no hold may be called late, so none can pass this limit.
+      escalateAfterHours: hours ?? Number.MAX_SAFE_INTEGER,
     });
     if (hold.kind === "hold") waiting += 1;
     else if (hold.kind === "ask") overdue += 1;
@@ -118,25 +119,36 @@ function holdsOf(open, isTrusted, now) {
     state: "known",
     active: waiting + overdue,
     waiting,
-    overdue,
+    overdue: hours === null ? null : overdue,
+    escalate_after_hours: hours,
     tasks: ratio(waiting + overdue, open.length),
     held: since.sort((a, b) => a.issue - b.issue),
   };
 }
 
 /**
- * @param {{ issues: object[], open: object[] | null, isTrusted: (login: string) => boolean, now: number }} input
+ * @param {{ issues: object[], open: object[] | null, isTrusted: (login: string) => boolean, now: number, escalateAfterHours?: number | null }} input
  *   `issues` are the tasks whose repairs are counted; `open` is the open tasks the holds are read
- *   from, or null when the read never looked at them.
+ *   from, or null when the read never looked at them. `escalateAfterHours` is the sweep's own
+ *   `inherited_holds.escalate_after_hours`, or null when the config could not be read.
  * @returns {object | null} null when the tracker holds no recovery note at all (and `force` is off), so nothing is added
  */
-export function recoveryFactsOf({ issues, open, isTrusted, now, force = false }) {
+export function recoveryFactsOf({
+  issues,
+  open,
+  isTrusted,
+  now,
+  escalateAfterHours = null,
+  force = false,
+}) {
+  const hours =
+    Number.isSafeInteger(escalateAfterHours) && escalateAfterHours >= 1 ? escalateAfterHours : null;
   const all = [...issues, ...(open ?? [])].filter(
     (issue, i, list) => list.findIndex((o) => o.number === issue.number) === i,
   );
   const runs = all.flatMap((issue) => repairsOf(issue, isTrusted));
   const holds =
-    open === null ? unknown("the open tasks were not read") : holdsOf(open, isTrusted, now);
+    open === null ? unknown("the open tasks were not read") : holdsOf(open, isTrusted, now, hours);
   if (!force && !runs.length && !hasAnyHold(all, isTrusted)) return null;
 
   const byCategory = new Map(REPAIR_CATEGORIES.map((c) => [c, blank()]));

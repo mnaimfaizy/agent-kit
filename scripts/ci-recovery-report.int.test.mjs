@@ -80,6 +80,7 @@ test("holds come from the engine's unedited inherited-failure notes on open task
     open: openTasks(),
     isTrusted: trusted,
     now: NOW,
+    escalateAfterHours: 24,
   });
   // Of the four open tasks, one hold is fresh and one is past the escalation time; one recovered and one note is a person's.
   assert.deepEqual(
@@ -127,6 +128,7 @@ test("the text, the JSON and the dashboard are drawn from the same rows of the s
       killSwitch: "true",
       control: null,
       recoveryRecords: full().recoveryRecords,
+      escalateAfterHours: 24,
       config: {},
     },
     { repo: "o/r", now: NOW },
@@ -168,6 +170,7 @@ test("zero, unknown and estimated are told apart in the text, the JSON and the p
       killSwitch: "true",
       control: null,
       recoveryRecords: full().recoveryRecords,
+      escalateAfterHours: 24,
       config: {},
     },
     { repo: "o/r", now: NOW },
@@ -269,4 +272,27 @@ test("the first classification of a repair run stands over a later note for the 
     body: first.body.replace("category=test", "category=lint"),
   });
   assert.equal(repairsOf(issue, trusted)[0].category, "test");
+});
+
+test("holds are late by the config's own escalation time, and by none when the config is unread", () => {
+  const read = { issues: [], openIssues: openTasks() };
+  const held = (configText, configProblem) =>
+    buildReport({ ...read, configText, configProblem }, options).ci_recovery.tracker.holds;
+  const dflt = held(null);
+  assert.deepEqual([dflt.waiting, dflt.overdue, dflt.escalate_after_hours], [1, 1, 24]);
+  const slow = held('{"inherited_holds":{"escalate_after_hours":48}}');
+  assert.deepEqual([slow.waiting, slow.overdue, slow.escalate_after_hours], [2, 0, 48]);
+  const fast = held('{"inherited_holds":{"escalate_after_hours":1}}');
+  assert.deepEqual([fast.waiting, fast.overdue], [0, 2]);
+  // A value the sweep refuses is a value the sweep does not use.
+  assert.equal(held('{"inherited_holds":{"escalate_after_hours":0}}').escalate_after_hours, 24);
+  const unread = held(null, "HTTP 500");
+  assert.equal(unread.overdue, null);
+  assert.equal(unread.active, 2, "the holds themselves are still shown");
+  const text = renderText(buildReport({ ...read, configProblem: "HTTP 500" }, options));
+  assert.match(text, /whether any is past the escalation time is unknown/);
+  assert.match(
+    renderText(buildReport(read, options)),
+    /1 waiting, 1 past the escalation time of 24h/,
+  );
 });

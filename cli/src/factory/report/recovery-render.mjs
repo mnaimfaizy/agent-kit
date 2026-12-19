@@ -51,7 +51,11 @@ function trackerRows(t) {
       : row(
           "Active holds",
           "known",
-          `${figureText(h.tasks)} open tasks (${h.waiting} waiting, ${h.overdue} past the escalation time)`,
+          `${figureText(h.tasks)} open tasks (${
+            h.overdue === null
+              ? `${h.active} held; whether any is past the escalation time is unknown, the config could not be read`
+              : `${h.waiting} waiting, ${h.overdue} past the escalation time of ${h.escalate_after_hours}h`
+          })`,
         ),
     row("Repair runs", "known", `${r.runs}; ${listed(r.outcomes)}`),
     ofFigure("Repairs pushed, of all runs", r.pushed),
