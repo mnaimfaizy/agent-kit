@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
+import { renderInheritedFailure } from "../cli/src/factory/sweep/inherited-hold.mjs";
 import { repairSupport } from "../cli/src/factory/sweep/repair-support.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
@@ -15,7 +16,13 @@ const PLAN =
   '<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  "plan_version": 1,\n  "risk": "low",\n  "risk_reason": "Docs only.",\n  "allowed_paths": ["docs/**"],\n  "size": "s",\n  "qa": "none",\n  "test_plan": [{ "criterion": "The page exists", "check": "manual", "how": "Open it." }]\n}\n```\n\n## Agent plan\n\nDo it.';
 const marker = (engine, c, stage, expires, released) =>
   `<!-- factory:claim v=1 engine=${engine} claim=${c} stage=${stage} attempt=1 run=9 expires=${expires}${released ? ` released=${released}` : ""} -->`;
-const comment = (id, body) => ({ id, author: BOT, body, createdAt: "2026-12-02T08:00:00Z" });
+const comment = (id, body, extra = {}) => ({
+  id,
+  author: BOT,
+  body,
+  createdAt: "2026-12-02T08:00:00Z",
+  ...extra,
+});
 
 const noop = async () => ({});
 const ENGINES = {
@@ -109,4 +116,53 @@ test("the Orchestrate engine passes the capability check with no Caller on the d
     }).ciRepair,
     false,
   );
+});
+
+// A confirmed inherited failure on the base is no regression of the task's own: the sweep reads one
+// note of the engine's, whichever engine it is, so no repair Claim and no rebuild may follow.
+const inherited = (engine, extra = []) => ({
+  number: 7,
+  title: "Issue 7",
+  labels: ["factory:planned"],
+  comments: [
+    comment(1, marker(engine, "c7", "plan", "2026-12-02T07:00:00Z", "done")),
+    comment(2, PLAN),
+    ...extra,
+    comment(9, renderInheritedFailure("i1"), { createdAt: "2026-12-02T09:00:00Z" }),
+  ],
+  pulls: [],
+});
+const actionsOf = (engine, config, capabilities) =>
+  sweep({
+    read: { issues: [inherited(engine.name)] },
+    config,
+    killSwitch: "true",
+    now: "2026-12-02T10:00:00Z",
+    ctx: {
+      engine: { name: engine.name, identity: BOT },
+      run: "1",
+      nonce: (i, a) => `n${i}a${a}`,
+      capabilities,
+    },
+  }).map((a) => a.type + (a.reason ? `:${a.reason}` : ""));
+
+test("an inherited failure decides the same on both engines and claims and charges nothing", () => {
+  for (const [name, config] of [
+    ["holds on", { inherited_holds: { enabled: true } }],
+    ["holds off, the sweep asks at once", { inherited_holds: { enabled: false } }],
+    [
+      "holds on with ci_repair on",
+      { inherited_holds: { enabled: true }, ci_repair: { enabled: true } },
+    ],
+  ]) {
+    const workflow = actionsOf(ENGINES.workflow, config, { ciRepair: true });
+    const orchestrate = actionsOf(ENGINES.orchestrate, config, { ciRepair: true });
+    assert.deepEqual(orchestrate, workflow, name);
+    for (const kind of ["claim", "start-stage", "release"]) {
+      assert.ok(!workflow.some((a) => a.startsWith(kind)), `${name}: no ${kind}`);
+    }
+  }
+  const asked = actionsOf(ENGINES.orchestrate, { inherited_holds: { enabled: false } });
+  assert.ok(asked.includes("post-decision-request"));
+  assert.ok(!asked.some((a) => a.includes("ci-failed")), "no failed Attempt");
 });

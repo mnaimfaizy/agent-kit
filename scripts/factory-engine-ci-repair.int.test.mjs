@@ -67,9 +67,19 @@ const BOT = ["-c", "user.name=github-actions[bot]", "-c", "commit.gpgsign=false"
   "-c",
   "user.email=41898282+github-actions[bot]@users.noreply.github.com",
 ]);
+// One fixed instant: two repositories given the same files, parent and message make the same commit, so
+// the Workflow path and this engine are compared on identical ids, not on ids with their digits blanked.
+const FIXED = {
+  GIT_AUTHOR_DATE: "2026-12-01T00:00:00Z",
+  GIT_COMMITTER_DATE: "2026-12-01T00:00:00Z",
+};
 const commitAll = (cwd, message) => {
   sh(cwd, "add", "-A");
-  sh(cwd, ...BOT, "commit", "-q", "-m", message);
+  const r = runner("git", [...BOT, "commit", "-q", "-m", message], {
+    cwd,
+    env: { ...process.env, ...FIXED },
+  });
+  assert.equal(r.status, 0, r.stderr);
   return sh(cwd, "rev-parse", "HEAD");
 };
 const readBytes = (path) => {
@@ -816,9 +826,7 @@ function workflowPath(c, { agent = agentOf(c), pull = {}, comments = c.comments 
 const shape = (value, c) =>
   JSON.stringify(value)
     .replaceAll(c.head, "<head>")
-    .replace(/[0-9a-f]{40}/g, "<sha>")
-    // Notes quote a commit by its first seven characters, and each repository has its own commits.
-    .replace(/`[0-9a-f]{7}`/g, "`<short>`");
+    .replace(/[0-9a-f]{40}/g, "<sha>");
 
 test("the same fixtures give the same notes and the same push on the Workflow path and this engine", async () => {
   const oldHead = "1".repeat(40);
