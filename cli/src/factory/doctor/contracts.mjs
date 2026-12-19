@@ -13,6 +13,9 @@ import { PR_CONFIG_PATH, parsePullRequestConfig } from "../../pull-request/confi
 import { POLICY_PATH, resolvePolicy } from "../../plan/scope-mode.mjs";
 import { RISK_RULES_PATH } from "../init/blueprint.mjs";
 
+/** What `read` returns for a path that exists but is a link, a folder or unreadable: git hands the platform something that is no file's text. */
+export const NOT_A_FILE = Symbol("not a regular file");
+
 export const CONTRACT_FILE_CHECKS = Object.freeze([
   ["contract-plan-version", "Plan header version is one this tag reads"],
   ["contract-implementation-policy", "Implementation policy is valid"],
@@ -22,6 +25,15 @@ export const CONTRACT_FILE_CHECKS = Object.freeze([
 ]);
 const TITLE = Object.fromEntries(CONTRACT_FILE_CHECKS);
 const make = (id, status, summary, opts) => result(id, TITLE[id], status, summary, opts);
+
+function notAFile(id, path) {
+  return make(id, "fail", `${path} is not a regular file.`, {
+    details: [
+      "The platform reads it from the default branch with git, and a link or a folder there is not the file's text, so it refuses it.",
+      "Replace it with a regular file, or delete it.",
+    ],
+  });
+}
 
 function checkPlanVersion() {
   return make(
@@ -38,6 +50,7 @@ function checkPlanVersion() {
 }
 
 function checkPolicy(text) {
+  if (text === NOT_A_FILE) return notAFile("contract-implementation-policy", POLICY_PATH);
   const read = resolvePolicy(text);
   if (!read.ok) {
     return make("contract-implementation-policy", "fail", `${POLICY_PATH} is not a valid policy.`, {
@@ -94,6 +107,7 @@ function checkRisk(text, { factory }) {
       "A Factory checkout: factory-risk-rules checks this file.",
     );
   }
+  if (text === NOT_A_FILE) return notAFile("contract-risk-rules", RISK_RULES_PATH);
   const parsed = parseRiskRules(text);
   if (parsed.status === "missing") {
     return make(
@@ -124,6 +138,7 @@ function checkRisk(text, { factory }) {
 }
 
 function checkPullRequestConfig(text) {
+  if (text === NOT_A_FILE) return notAFile("contract-pull-request-config", PR_CONFIG_PATH);
   try {
     const config = parsePullRequestConfig(text);
     return make(

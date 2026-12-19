@@ -334,7 +334,7 @@ function guardedFactoryFiles({ root, tag }) {
   }
 }
 
-/** The versioned-contract checks; a crash becomes one failed check, never a silent pass. */
+/** The versioned-contract checks; a crash fails each of them, never a silent pass. */
 function guardedContractFiles({ root }) {
   try {
     return contractFileResults({ root });

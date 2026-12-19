@@ -5,7 +5,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CONTRACT_FILE_CHECKS, contractFileChecks } from "../cli/src/factory/doctor/contracts.mjs";
+import {
+  CONTRACT_FILE_CHECKS,
+  contractFileChecks,
+  NOT_A_FILE,
+} from "../cli/src/factory/doctor/contracts.mjs";
 import { STATUSES } from "../cli/src/checks/result.mjs";
 
 const reads = (files) => ({ read: (path) => files[path] ?? null });
@@ -100,6 +104,23 @@ describe("contract-risk-rules", () => {
     const c = run({}, { factory: true })["contract-risk-rules"];
     assert.equal(c.status, "skip");
     assert.match(c.summary, /factory-risk-rules/);
+  });
+
+  it("fails rules with a byte-order mark, which the platform's parser refuses", () => {
+    const c = run({ [RULES]: '\ufeff{"rules":[]}' })["contract-risk-rules"];
+    assert.equal(c.status, "fail");
+  });
+
+  it("fails a path that is no regular file", () => {
+    for (const [path, id] of [
+      [POLICY, "contract-implementation-policy"],
+      [RULES, "contract-risk-rules"],
+      [PR, "contract-pull-request-config"],
+    ]) {
+      const c = run({ [path]: NOT_A_FILE })[id];
+      assert.equal(c.status, "fail", id);
+      assert.match(c.summary, /is not a regular file/);
+    }
   });
 
   it("counts zero rules, and fails an empty file", () => {

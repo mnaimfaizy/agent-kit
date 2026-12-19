@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -252,7 +253,7 @@ describe("repeated and unusual runs", () => {
     assert.equal(read(dir, ".github/workflows/factory-plan.yml"), callerText("plan", TAG));
   });
 
-  it("reads a policy that starts with a byte-order mark, as the platform does", () => {
+  it("fails a policy with a byte-order mark: the platform parses the raw text and refuses it", () => {
     const dir = makeConsumer(tmp, {
       tag: OLD_TAG,
       bundle: OLD_BUNDLE,
@@ -264,18 +265,23 @@ describe("repeated and unusual runs", () => {
     const policy = contractFileResults({ root: dir }).find(
       (r) => r.id === "contract-implementation-policy",
     );
-    assert.equal(policy.status, "pass", policy.summary);
+    assert.equal(policy.status, "fail", policy.summary);
+    assert.match(policy.details.join("\n"), /is not JSON/);
   });
 
-  it("treats a folder at the policy path as no policy rather than crashing", () => {
+  it("fails a folder or a link at a contract path, as the platform refuses both", () => {
     const dir = makeConsumer(tmp, { tag: OLD_TAG, bundle: OLD_BUNDLE, files: MINE });
-    rmSync(join(dir, ".github/agent-kit/implementation.json"));
-    mkdirSync(join(dir, ".github/agent-kit/implementation.json"));
-    const policy = contractFileResults({ root: dir }).find(
-      (r) => r.id === "contract-implementation-policy",
-    );
-    assert.equal(policy.status, "pass");
-    assert.match(policy.summary, /restricted/);
+    const policy = join(dir, ".github/agent-kit/implementation.json");
+    rmSync(policy);
+    mkdirSync(policy);
+    rmSync(join(dir, ".github/agent-kit/pull-request.yml"));
+    symlinkSync("implementation.json", join(dir, ".github/agent-kit/pull-request.yml"));
+    const results = contractFileResults({ root: dir });
+    for (const id of ["contract-implementation-policy", "contract-pull-request-config"]) {
+      const r = results.find((x) => x.id === id);
+      assert.equal(r.status, "fail", id);
+      assert.match(r.summary, /is not a regular file/);
+    }
   });
 
   it("leaves a Factory's rules to factory-risk-rules in the upgrade output", async () => {
