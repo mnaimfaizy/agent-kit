@@ -341,6 +341,8 @@ Once the flows above run, the opt-in Agentic Software Factory can drive them fro
 
 Read the [CHANGELOG](../CHANGELOG.md) entries between your tag and the new one first; Major bumps require Caller changes.
 
+After `upgrade`, read the contract checks it prints (plan version, implementation policy, risk rules, pull request config, evidence policy); each failure names its recovery, and `agent-kit upgrade --tag <old-tag>` rolls back to the prior pin. See [Migrating to the versioned contracts](adopt.md#migrating-to-the-versioned-contracts).
+
 **With the CLI** (from the CLI's `v1.0.0-beta.1`; your current pins must be `v1.0.0-alpha.11` or later), on a branch with no uncommitted changes in the Kit-owned paths:
 
 ```bash
