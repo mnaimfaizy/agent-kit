@@ -2782,6 +2782,13 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       }
       const pull = buildPullOf(issue, claims);
       const roundClaims = live.filter((c) => c.stage === REVIEW_RESPOND_STAGE);
+      // A repair Claim written for a round whose handoff never finished ran nothing: whichever way
+      // the task leaves this state, it is released with no round and no Attempt.
+      const strays = roundClaims.flatMap((claim) =>
+        strayRepairClaims({ claims, comments: issue.comments, origin: claim, nowMs }).flatMap(
+          (stray) => strayRelease(issue, stray),
+        ),
+      );
       const move = (to, reason) => ({
         type: "set-state",
         issue: issue.number,
@@ -2797,6 +2804,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (spent >= cfg.max_attempts) {
           actions.push(
             ...askAfterAttempts(issue, `The Stages on this task failed ${spent} times`, spent),
+            ...strays,
             ...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")),
             move("needs-decision", "attempts-exhausted"),
           );
@@ -2823,7 +2831,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             });
           }
         }
-        actions.push(...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")));
+        actions.push(
+          ...strays,
+          ...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, "stopped")),
+        );
         const attempt = lastAttempt(claims, "build") + 1;
         const claim = newClaim("build", issue.number, attempt, applyVoid(issue, isEngine));
         actions.push(
@@ -2885,6 +2896,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       if (failure?.state !== "failure" && !unsettled) {
         // The round pushed a head and its CI is red: the same plan as a build head, from this round's Claim.
         const roundOrigin = unexpired.filter((c) => c.stage === REVIEW_RESPOND_STAGE).at(-1);
+        // CI is normally still running at the first sweep after the push: a repair can only be
+        // handed a result, so the round's Claim is waited on while it lasts. Its expiry ends the wait.
+        if (
+          response &&
+          roundOrigin &&
+          cfg.ci_repair?.enabled === true &&
+          ctx.capabilities?.ciRepair === true &&
+          !["SUCCESS", "FAILURE", "ERROR"].includes(pull.ci)
+        )
+          continue;
         if (response && roundOrigin && (pull.ci === "FAILURE" || pull.ci === "ERROR")) {
           const failedNote = missingCiFailedNote(issue, isEngine, pull);
           const handoff = repairHandoffPlan({
@@ -2907,8 +2928,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             actions.push(...handoff.actions);
             continue;
           }
-          actions.push(...handoff.strays.flatMap((claim) => strayRelease(issue, claim)));
         }
+        actions.push(...strays);
         for (const claim of roundClaims) {
           actions.push(
             ...(response
@@ -2959,6 +2980,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         actions.push(...cancelAndRelease(issue, claim));
         leftNoHead = true;
       }
+      actions.push(...strays);
       // A round that ended without a head is another Attempt, on the same failed review.
       const spent = failedWork();
       if (spent >= cfg.max_attempts) {
@@ -3444,7 +3466,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           ? resolveAsked(issue.comments, isEngine, newest.claim)
           : null;
       if (asked) {
-        actions.push(move("needs-decision", asked));
+        actions.push(...strays, move("needs-decision", asked));
         actions.push(...resolveClaims.map((claim) => release(claim, "question")));
         running -= 1;
         continue;
@@ -3514,13 +3536,14 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const current = unexpired.filter((c) => c.stage === "resolve").at(-1);
       if (current) {
         if (!pushed && resolveFailed(issue.comments, isEngine, current.claim)) {
-          actions.push(release(current, "failed"));
+          actions.push(...strays, release(current, "failed"));
         }
         continue;
       }
       for (const claim of expiredNow) {
         actions.push(...cancelAndRelease(issue, claim));
       }
+      actions.push(...strays);
       if (pushed) {
         // Pushed, and CI never answered inside the Claim: the head is not verified.
         if (expiredNow.length) {

@@ -436,6 +436,63 @@ test("a review-response head with the switch off goes to review as before", () =
   assert.ok(!got.some((a) => a.type === "claim"));
 });
 
+// A review response's CI is rarely done at the first sweep after the push.
+
+const halfRepair = (origin, id) =>
+  comment(
+    id,
+    `${marker("r1", "ci-repair", 1, LIVE)}\n${renderRepairLink({ origin, head: HEAD })}\nFactory claim: ci-repair`,
+  );
+const EXPIRED = "2026-12-02T09:30:00Z";
+const expiredRound = (ci, ...more) => {
+  const issue = responding(ci, ...more);
+  issue.comments.find((c) => c.id === 4).body = marker("q1", "review-respond", 1, EXPIRED);
+  return issue;
+};
+
+test("a response whose CI has not ended waits while the round's Claim is live, then goes where CI says", () => {
+  for (const ci of ["PENDING", "EXPECTED", null]) assert.deepEqual(run(responding(ci), ON), []);
+  assert.ok(run(responding("FAILURE"), ON).some((a) => a.type === "claim"));
+  const green = kinds(run(responding("SUCCESS"), ON));
+  assert.deepEqual(green, ["release:done", "set-state:response-pushed"]);
+});
+
+test("the wait ends with the round's Claim: the pushed head goes to review and nothing is charged", () => {
+  const got = run(expiredRound("PENDING"), ON);
+  assert.ok(got.some((a) => a.type === "set-state" && a.to === "reviewing"));
+  assert.ok(!got.some((a) => a.type === "claim" || a.reason === "failed"));
+});
+
+test("with the switch off or the Stage unsupported a pending response is not waited for", () => {
+  for (const opts of [{}, { ...ON, capabilities: {} }, { ...ON, config: {} }]) {
+    const got = run(responding("PENDING"), opts);
+    assert.ok(got.some((a) => a.type === "set-state" && a.to === "reviewing"));
+  }
+});
+
+test("an abandoned handoff's repair Claim is released free whichever way a response round ends", () => {
+  const strays = (got) => got.filter((a) => a.reason === "lost-race").length;
+  assert.equal(strays(run(responding("SUCCESS", halfRepair("q1", 20)), ON)), 1);
+  assert.equal(strays(run(expiredRound("PENDING", halfRepair("q1", 20)), ON)), 1);
+  assert.equal(strays(run(expiredRound("PENDING", halfRepair("q1", 20)), {})), 1);
+  assert.equal(strays(run(expiredRound("FAILURE", halfRepair("q1", 20)), ON)), 1);
+});
+
+test("a resolution that fails or expires releases its abandoned repair Claim free", () => {
+  const strays = (got) => got.filter((a) => a.reason === "lost-race").length;
+  const expired = resolving(halfRepair("x1", 20));
+  expired.comments.find((c) => c.id === 4).body = marker("x1", "resolve", 1, EXPIRED);
+  expired.pulls[0].ci = "PENDING";
+  assert.equal(strays(run(expired, ON)), 1);
+  const asked = resolving(
+    halfRepair("x1", 20),
+    comment(6, `<!-- factory:resolve-failed v=1 claim=x1 -->\nfailed`),
+  );
+  asked.pulls[0].ci = "PENDING";
+  asked.comments = asked.comments.filter((c) => !c.body.includes("factory:resolved"));
+  assert.equal(strays(run(asked, ON)), 1);
+});
+
 // Nothing starts the Stage unless the handoff's last write does.
 
 test("the Stage starts last, and a crash just before it starts nothing twice", () => {
