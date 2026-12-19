@@ -5,6 +5,7 @@ import {
   correctiveBranch,
   emptyCorrective,
   parseCorrective,
+  planCorrective,
   planRevert,
   runCorrective,
   runRevert,
@@ -301,5 +302,83 @@ describe("an interrupted revert", () => {
 
   it("still reads a revert with a draft as already prepared", () => {
     assert.equal(planRevert(rv({ commit: c, phase: "opened", pr: 5 })).code, "already-prepared");
+  });
+});
+
+describe("review findings", () => {
+  const again = { ...incident, reopened: 1 };
+
+  it("a reopened incident with a live draft or push starts nothing and says it stays with a person", () => {
+    for (const state of [opened(), st({ phase: "pushed" })]) {
+      const plan = planCorrective(input({ incident: again, state, live: mine, observed: failed }));
+      assert.equal(plan.action, "stop", state.phase);
+      assert.equal(plan.reopened, "stays-with-a-person", state.phase);
+      assert.deepEqual(plan.state, state);
+    }
+  });
+
+  it("keeps the maintainer, passed and merged paths in front of the reopened stop", () => {
+    const code = (live) => planCorrective(input({ incident: again, state: opened(), live })).code;
+    assert.equal(code({ tip: TIP, correctiveCommits: [C1, THEIRS] }), "maintainer-push");
+    assert.equal(code({ ...mine, passed: true }), "check-passed");
+    const merged = planCorrective(
+      input({ incident: again, state: opened(), live: { ...mine, merged: true } }),
+    );
+    assert.equal(merged.action, "open-draft");
+    assert.equal(merged.state.cycle, 1);
+  });
+
+  it("holds a publication that names no commit for a person, so a later commit is not a maintainer's", async () => {
+    const steps = (live) => ({
+      saveState: async () => true,
+      live: async () => live,
+      edit: async () => ({ status: "done", proposed: C2, patch: FIX }),
+      verify: async () => ({ status: "verified" }),
+      publishRepair: async () => ({ status: "in-progress" }),
+    });
+    let cur = opened();
+    const store = steps(mine);
+    store.saveState = async ({ expected, next }) => {
+      if (JSON.stringify(expected) !== JSON.stringify(cur)) return false;
+      cur = structuredClone(next);
+      return true;
+    };
+    const out = await runCorrective(
+      input({ state: opened(), live: mine, observed: failed }),
+      store,
+    );
+    assert.deepEqual([out.action, out.code], ["needs-person", "publication-unknown"]);
+    assert.equal(cur.stop.reason, "publication-unknown");
+    const next = planCorrective(
+      input({
+        state: cur,
+        live: { tip: TIP, correctiveCommits: [C1, C2] },
+        observed: { ...failed, head: C2 },
+      }),
+    );
+    assert.deepEqual([next.action, next.code], ["stop", "publication-unknown"]);
+  });
+
+  it("refuses a reopened count that is not a non-negative safe integer", () => {
+    for (const reopened of ["1", 1.5, -1, Number.NaN, null, Infinity, 2 ** 60]) {
+      const plan = planCorrective(input({ incident: { ...incident, reopened } }));
+      assert.deepEqual([plan.action, plan.code], ["refuse", "bad-input"], String(reopened));
+    }
+    assert.equal(
+      planCorrective(input({ incident: { ...incident, reopened: 0 } })).action,
+      "open-draft",
+    );
+  });
+
+  it("treats a draft a person closed as their decision, in the plan and in the repair's second look", async () => {
+    const closed = { ...mine, closed: true };
+    const plan = planCorrective(input({ state: opened(), live: closed, observed: failed }));
+    assert.deepEqual([plan.action, plan.code], ["stop", "closed-by-person"]);
+    const out = await run(input({ state: opened(), live: mine, observed: failed }), {
+      lives: [closed],
+      proposed: C2,
+    });
+    assert.equal(out.result.code, "closed-by-person");
+    assert.ok(!out.calls.includes("publishRepair"));
   });
 });

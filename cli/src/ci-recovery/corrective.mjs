@@ -153,6 +153,9 @@ export function planCorrective(input) {
   const { policy, incident, live } = input;
   if (typeof incident.id !== "string" || incident.id === "" || typeof incident.branch !== "string")
     return result("refuse", "bad-input", null);
+  const reopenedCount = incident.reopened;
+  if (reopenedCount !== undefined && !(Number.isSafeInteger(reopenedCount) && reopenedCount >= 0))
+    return result("refuse", "bad-input", null);
   let state;
   try {
     state = parseCorrective(input.state === undefined ? emptyCorrective(incident.id) : input.state);
@@ -207,6 +210,10 @@ export function planCorrective(input) {
   if (incident.status !== "open") return result("none", "incident-not-open", state);
   if (live.merged === true && state.phase === "opened")
     return result("wait", "awaiting-check-on-tip", state);
+  // Nothing in the live state says why a person closed it, so recovery repairs, replaces and reopens nothing.
+  if (live.closed === true && state.phase === "opened")
+    return result("stop", "closed-by-person", state, withPerson);
+  if (reopened && draftExists) return result("stop", "reopened-with-draft", state, withPerson);
 
   if (["escalated", "released"].includes(state.phase))
     return result(
@@ -556,6 +563,7 @@ async function repairRound(ctx, stored) {
     if (live.passed === true)
       return result("done", "check-passed", state, { owner: "incident", ...discard });
     if (live.merged === true) return result("wait", "awaiting-check-on-tip", state, discard);
+    if (live.closed === true) return result("stop", "closed-by-person", state, discard);
     return null;
   };
 
@@ -600,8 +608,17 @@ async function repairRound(ctx, stored) {
     return result("published", null, state, { commit, requiresFreshCi: true, recorded });
   }
   if (status === "in-progress") {
-    const recorded = commit ? await save(spent, state) : true;
-    return result("wait", "publication-in-progress", state, { recorded });
+    if (commit) {
+      const recorded = await save(spent, state);
+      return result("wait", "publication-in-progress", state, { recorded });
+    }
+    // With no commit named, a commit that lands later cannot be told from a maintainer's, so a person looks.
+    const held = { ...state, stop: { reason: "publication-unknown" } };
+    const recorded = await save(spent, held);
+    return result("needs-person", "publication-unknown", held, {
+      recorded,
+      anotherPullRequest: false,
+    });
   }
   const code = typeof published?.code === "string" ? published.code : "push-unconfirmed";
   if (status === "refused" && !UNKNOWN_EFFECT.has(code)) return escalate(code);
