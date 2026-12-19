@@ -302,6 +302,7 @@ const MARKERS = {
   "factory:ci-failed": "scripts/factory-sweep-core.static.test.mjs",
   "factory:repair-link": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:handoff": "scripts/factory-ci-repair-readers.test.mjs",
+  "factory:repair-settled": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:inherited-failure": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:inherited-recovered": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:control": "this file",

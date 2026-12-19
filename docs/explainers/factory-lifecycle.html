@@ -1026,7 +1026,7 @@ td {
   ready-for-agent
   factory:queued
 Human move: enter (add factory:queued to an issue with no Factory state)</pre>
-                <p>Without ready-for-agent, the sweep comments why and moves queued → needs-decision instead (cli/src/factory/sweep/sweep-core.mjs:3491-3507).</p>
+                <p>Without ready-for-agent, the sweep comments why and moves queued → needs-decision instead (cli/src/factory/sweep/sweep-core.mjs:3520-3536).</p>
                 <p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:14</code>, <code>cli/src/factory/sweep/states.mjs:52</code></p>
               </div>
             </li>
@@ -1049,7 +1049,7 @@ Human move: enter (add factory:queued to an issue with no Factory state)</pre>
 const claim = newClaim(&quot;plan&quot;, issue.number, attempt);
 { type: &quot;claim&quot;, issue, claim, body: renderClaimComment(claim) }</pre>
                 <p>A Claim is a comment, never a state (GLOSSARY.md, Claim). Its expiry is the Stage's minutes plus CLAIM_GRACE_MINUTES = 15 (cli/src/factory/sweep/states.mjs:92-94, cli/src/factory/sweep/states.mjs:115).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3723-3726</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3752-3755</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="enter-4">
@@ -1057,7 +1057,7 @@ const claim = newClaim(&quot;plan&quot;, issue.number, attempt);
               <div class="detail">
                 <pre>{ type: &quot;set-state&quot;, issue, from: &quot;queued&quot;, to: &quot;planning&quot; }</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3727</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3756</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="enter-5">
@@ -1065,7 +1065,7 @@ const claim = newClaim(&quot;plan&quot;, issue.number, attempt);
               <div class="detail">
                 <pre>{ type: &quot;start-stage&quot;, issue, stage: &quot;plan&quot;, attempt, claim: claim.claim }</pre>
                 <p>planning is a running state, so the task holds one of max_running = 3 slots (cli/src/factory/sweep/states.mjs:24-32, cli/src/factory/sweep/states.mjs:79).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3571-3578</code>, <code>cli/src/factory/sweep/states.mjs:24-32</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3600-3607</code>, <code>cli/src/factory/sweep/states.mjs:24-32</code></p>
               </div>
             </li>
           </ol>
@@ -1079,8 +1079,8 @@ const claim = newClaim(&quot;plan&quot;, issue.number, attempt);
               <a class="log-go" href="#story" data-go-beat="plan-1"><span class="n">2.1</span> <span class="actor" title="Stage job action"><span aria-hidden="true">◆</span><span class="sr-only">Stage job action:</span></span> <span class="route">Stage job → Issue</span> <code>plan 1 comment</code> <span class="cap">Planner posts a plan comment with a machine-readable Plan header.</span></a>
               <div class="detail">
                 <pre>Plan header: Risk tier, Task size, Allowed paths, test plan, and any questions or split</pre>
-                <p>The Plan header is checked by a trusted step before it is posted (GLOSSARY.md, Plan header). The sweep reads only the engine's own comments, and only the highest plan number (cli/src/factory/sweep/sweep-core.mjs:1947-1948).</p>
-                <p class="refs">Refs: <code>cli/src/factory/plan/comment.mjs:59-80</code>, <code>cli/src/factory/plan/comment.mjs:107</code>, <code>cli/src/factory/sweep/sweep-core.mjs:23</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1951-1953</code></p>
+                <p>The Plan header is checked by a trusted step before it is posted (GLOSSARY.md, Plan header). The sweep reads only the engine's own comments, and only the highest plan number (cli/src/factory/sweep/sweep-core.mjs:1969-1970).</p>
+                <p class="refs">Refs: <code>cli/src/factory/plan/comment.mjs:59-80</code>, <code>cli/src/factory/plan/comment.mjs:107</code>, <code>cli/src/factory/sweep/sweep-core.mjs:23</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1973-1975</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="plan-2">
@@ -1090,7 +1090,7 @@ const claim = newClaim(&quot;plan&quot;, issue.number, attempt);
 if (checked?.ok) {
   const want = decisionForPlan({ header, planNumber, planApproval: cfg.plan_approval, … });</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1953</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1953-1961</code>, <code>cli/src/factory/checks/plan-header.mjs:176</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1975</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1975-1983</code>, <code>cli/src/factory/checks/plan-header.mjs:176</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="plan-3">
@@ -1100,7 +1100,7 @@ if (checked?.ok) {
 { type: &quot;post-decision-request&quot;, issue,
   body: renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }) }</pre>
                 <p>agent-kit's config sets plan_approval to low (.github/factory/config.json:4), so every plan waits for a person.</p>
-                <p class="refs">Refs: <code>cli/src/factory/decision/plan.mjs:47-52</code>, <code>cli/src/factory/decision/plan.mjs:122-123</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1983-1995</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/decision/plan.mjs:47-52</code>, <code>cli/src/factory/decision/plan.mjs:122-123</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2005-2017</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="plan-4">
@@ -1110,7 +1110,7 @@ if (checked?.ok) {
   reason: &quot;decision-request:&quot; + want.kinds.join(&quot;+&quot;) }
 { type: &quot;release&quot;, issue, commentId, reason: &quot;question&quot; }</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1997-2009</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2019-2031</code></p>
               </div>
             </li>
             <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> A person reads the plan and answers the Decision Request. Gate action: “Answer and set factory:queued”. <p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:15</code></p></li>
@@ -1121,7 +1121,7 @@ if (checked?.ok) {
   − factory:needs-decision
   + factory:queued
 Human move: answer</pre>
-                <p>Answering alone moves nothing: needs-decision is left only by a person (cli/src/factory/sweep/sweep-core.mjs:927-928). An empty answer sends it back to needs-decision (cli/src/factory/sweep/sweep-core.mjs:3526-3546).</p>
+                <p>Answering alone moves nothing: needs-decision is left only by a person (cli/src/factory/sweep/sweep-core.mjs:952-953). An empty answer sends it back to needs-decision (cli/src/factory/sweep/sweep-core.mjs:3555-3575).</p>
                 <p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:15</code></p>
               </div>
             </li>
@@ -1129,8 +1129,8 @@ Human move: answer</pre>
               <a class="log-go" href="#story" data-go-beat="plan-6"><span class="n">2.6</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">Dispatcher → Issue</span> <code>set-state planned</code> <span class="cap">Approved plan goes straight to planned; no re-plan.</span></a>
               <div class="detail">
                 <pre>{ type: &quot;set-state&quot;, issue, from: &quot;queued&quot;, to: &quot;planned&quot;, reason: &quot;plan-approved&quot; }</pre>
-                <p>A failed or malformed plan goes planning → queued as one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2066-2081). A plan with split becomes queued sub-issues (docs/factory/split.md; cli/src/factory/sweep/sweep-core.mjs:1133).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3501-3507</code></p>
+                <p>A failed or malformed plan goes planning → queued as one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2088-2103). A plan with split becomes queued sub-issues (docs/factory/split.md; cli/src/factory/sweep/sweep-core.mjs:1158).</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3530-3536</code></p>
               </div>
             </li>
           </ol>
@@ -1146,19 +1146,19 @@ Human move: answer</pre>
                 <pre>{ type: &quot;claim&quot;, issue, claim, body: renderClaimComment(claim) }
 { type: &quot;set-state&quot;, issue, from: &quot;planned&quot;, to: &quot;building&quot; }</pre>
                 <p>A planned task whose Allowed paths overlap a held task's waits (cli/src/factory/sweep/states.mjs:34-46).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2251-2254</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2273-2276</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="build-2">
               <a class="log-go" href="#story" data-go-beat="build-2"><span class="n">3.2</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">Dispatcher → Stage job</span> <code>start-stage build</code> <span class="cap">Build Stage job dispatched for Attempt 1.</span></a>
               <div class="detail">
                 <pre>{ type: &quot;start-stage&quot;, issue, stage: &quot;build&quot;, attempt, claim: claim.claim }</pre>
-                <p>Refused → paused, not an Attempt: a build refused before its Launcher started, for a reason only a maintainer can fix (a missing model key, a harness not wired), is paused and never retried (cli/src/factory/sweep/sweep-core.mjs:1901-1918, cli/src/factory/sweep/refusal-pause.mjs:104-131).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2090-2096</code></p>
+                <p>Refused → paused, not an Attempt: a build refused before its Launcher started, for a reason only a maintainer can fix (a missing model key, a harness not wired), is paused and never retried (cli/src/factory/sweep/sweep-core.mjs:1923-1940, cli/src/factory/sweep/refusal-pause.mjs:104-131).</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2112-2118</code></p>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> The build Stage's model key is missing. What happens to the task? Choices: It fails and counts one Attempt · The engine adds factory:paused, releases the Claim paused, and comments the fix: no Attempt · It goes to needs-decision.
-              <div class="detail"><p>Answer: The engine adds factory:paused, releases the Claim paused, and comments the fix: no Attempt. A refusal only a maintainer can fix is a pause, not a failure.</p><p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:104-131</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1901-1918</code></p></div>
+              <div class="detail"><p>Answer: The engine adds factory:paused, releases the Claim paused, and comments the fix: no Attempt. A refusal only a maintainer can fix is a pause, not a failure.</p><p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:104-131</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1923-1940</code></p></div>
             </li>
             <li class="log-beat" data-beat="build-3">
               <a class="log-go" href="#story" data-go-beat="build-3"><span class="n">3.3</span> <span class="actor" title="Stage job action"><span aria-hidden="true">◆</span><span class="sr-only">Stage job action:</span></span> <span class="route">Stage job → Pull request</span> <code>push + open PR</code> <span class="cap">Builder pushes factory/&lt;n&gt;/attempt-1 and opens a pull request.</span></a>
@@ -1174,16 +1174,16 @@ Human move: answer</pre>
                 <pre>const pull = (issue.pulls ?? []).find(
   (p) =&gt; p.state === &quot;OPEN&quot; &amp;&amp; p.branch === buildBranch(issue.number, current.attempt));
 if (pull?.ci === &quot;SUCCESS&quot;) …</pre>
-                <p>Red CI or a failure note: building → planned, one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2316-2317, cli/src/factory/sweep/sweep-core.mjs:2333-2362). A request for wider Allowed paths or unresolved build questions: needs-decision, not an Attempt (cli/src/factory/sweep/sweep-core.mjs:2302-2314).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2321-2325</code></p>
+                <p>Red CI or a failure note: building → planned, one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2338-2339, cli/src/factory/sweep/sweep-core.mjs:2355-2384). A request for wider Allowed paths or unresolved build questions: needs-decision, not an Attempt (cli/src/factory/sweep/sweep-core.mjs:2324-2336).</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2343-2347</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="build-5">
               <a class="log-go" href="#story" data-go-beat="build-5"><span class="n">3.5</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">Dispatcher → Issue</span> <code>set-state reviewing</code> <span class="cap">Verified head: building → reviewing; Claim done; a rebuild closes older Attempts' PRs.</span></a>
               <div class="detail">
                 <pre>actions.push(move(&quot;reviewing&quot;, &quot;head-verified&quot;), release(&quot;done&quot;));</pre>
-                <p>reviewing is still a running state, so the task keeps its slot (cli/src/factory/sweep/states.mjs:24-32; the count is by state, cli/src/factory/sweep/sweep-core.mjs:1088-1091). On a rebuild (Attempt 2 or later), the same sweep then closes every other open pull request of the task on an earlier Attempt's branch, with one fixed engine comment naming the replacement (marker reason superseded-by-&lt;n&gt;). The close comes after the move and never holds it; it is retried while the task is in reviewing or checking. A pull request from a fork, a merged one, or one a person reopened is not closed, and branches are kept (cli/src/factory/sweep/sweep-core.mjs:142-185, cli/src/factory/sweep/sweep-core.mjs:2328-2329, cli/src/factory/sweep/sweep-core.mjs:2469-2470, cli/src/factory/sweep/sweep-core.mjs:2887).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2325-2331</code></p>
+                <p>reviewing is still a running state, so the task keeps its slot (cli/src/factory/sweep/states.mjs:24-32; the count is by state, cli/src/factory/sweep/sweep-core.mjs:1113-1116). On a rebuild (Attempt 2 or later), the same sweep then closes every other open pull request of the task on an earlier Attempt's branch, with one fixed engine comment naming the replacement (marker reason superseded-by-&lt;n&gt;). The close comes after the move and never holds it; it is retried while the task is in reviewing or checking. A pull request from a fork, a merged one, or one a person reopened is not closed, and branches are kept (cli/src/factory/sweep/sweep-core.mjs:167-210, cli/src/factory/sweep/sweep-core.mjs:2350-2351, cli/src/factory/sweep/sweep-core.mjs:2498-2499, cli/src/factory/sweep/sweep-core.mjs:2916).</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2347-2353</code></p>
               </div>
             </li>
           </ol>
@@ -1200,7 +1200,7 @@ if (pull?.ci === &quot;SUCCESS&quot;) …</pre>
 { type: &quot;claim&quot;, issue, claim, body: renderClaimComment(claim) }
 { type: &quot;start-stage&quot;, issue, stage: &quot;review&quot;, attempt, claim: claim.claim }</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2667-2677</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2696-2706</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="review-2">
@@ -1214,15 +1214,15 @@ if (pull?.ci === &quot;SUCCESS&quot;) …</pre>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> The builder pushes a fix commit after review passed. What happens to factory/review? Choices: It carries over to the new head · The new head has no checks, so review runs again · The gate merges without it.
-              <div class="detail"><p>Answer: The new head has no checks, so review runs again. Stage checks belong to one head commit; a new head starts with none.</p><p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2480-2481</code>, <code>GLOSSARY.md (Stage check)</code></p></div>
+              <div class="detail"><p>Answer: The new head has no checks, so review runs again. Stage checks belong to one head commit; a new head starts with none.</p><p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2509-2510</code>, <code>GLOSSARY.md (Stage check)</code></p></div>
             </li>
             <li class="log-beat" data-beat="review-3">
               <a class="log-go" href="#story" data-go-beat="review-3"><span class="n">4.3</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">Pull request → Dispatcher</span> <code>read factory/review</code> <span class="cap">Sweep counts the check only if the engine's identity wrote it.</span></a>
               <div class="detail">
                 <pre>// A new head has none, so a fix push is always reviewed again.
 const check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);</pre>
-                <p>A factory/review failure releases the review Claim failed and, on an engine that runs the review-respond Stage, starts a Response round (chapter 5); on one that does not, it comments the findings and goes back to building with a new build Attempt (cli/src/factory/sweep/sweep-core.mjs:2570-2593).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2480-2482</code></p>
+                <p>A factory/review failure releases the review Claim failed and, on an engine that runs the review-respond Stage, starts a Response round (chapter 5); on one that does not, it comments the findings and goes back to building with a new build Attempt (cli/src/factory/sweep/sweep-core.mjs:2599-2622).</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2509-2511</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="review-4">
@@ -1231,7 +1231,7 @@ const check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEng
                 <pre>{ type: &quot;set-state&quot;, issue, from: &quot;reviewing&quot;, to: &quot;checking&quot;, reason: &quot;review-passed&quot; },
 ...releaseReviews(&quot;done&quot;)</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2492-2502</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2521-2531</code></p>
               </div>
             </li>
           </ol>
@@ -1247,8 +1247,8 @@ const check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEng
               <div class="detail">
                 <pre>actions.push(...releaseReviews(&quot;failed&quot;));
 if (responds) { toReviewResponding(&quot;reviewing&quot;); continue; }</pre>
-                <p>No findings note and no rebuild: the round reads the open threads of the pull request. An engine that does not run the Stage keeps the old rebuild (cli/src/factory/sweep/sweep-core.mjs:2571-2593).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2550</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2570</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1866-1893</code></p>
+                <p>No findings note and no rebuild: the round reads the open threads of the pull request. An engine that does not run the Stage keeps the old rebuild (cli/src/factory/sweep/sweep-core.mjs:2600-2622).</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2579</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2599</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1888-1915</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-2">
@@ -1265,7 +1265,7 @@ push to the pull request's branch (never forced), then replies and Verdicts</pre
               <div class="detail">
                 <pre>actions.push(move(&quot;reviewing&quot;, response ? &quot;response-pushed&quot; : &quot;head-moved&quot;));</pre>
                 <p>A review that then passes goes to checking as in chapter 4. One that fails again starts the next round, until max_attempts.</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2783-2799</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2812-2828</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-4">
@@ -1275,7 +1275,7 @@ push to the pull request's branch (never forced), then replies and Verdicts</pre
 // round Claim released stopped, then a build Claim from main
 move(&quot;building&quot;, reason)</pre>
                 <p>The failed review was counted when the round started and the round ran nothing, so the fallback adds no Attempt. With the Attempts used up the task goes to needs-decision instead.</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2694-2706</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2725-2730</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2808</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2723-2735</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2754-2759</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2837</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-5">
@@ -1283,8 +1283,8 @@ move(&quot;building&quot;, reason)</pre>
               <div class="detail">
                 <pre>actions.push({ type: &quot;release&quot;, issue, commentId, reason: ended === &quot;error&quot; ? &quot;error&quot; : &quot;failed&quot; });
 ...askAboutReview(pull, &quot;no-head&quot;, 0), move(&quot;needs-decision&quot;, &quot;round-no-head&quot;)</pre>
-                <p>A round that timed out is released expired by cancelAndRelease instead (cli/src/factory/sweep/sweep-core.mjs:2830-2833). The request has a fixed text and quotes no thread; it is posted once, until a Claim is newer than it.</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2725-2730</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2853-2854</code>, <code>cli/src/factory/decision/review-respond.mjs:35</code></p>
+                <p>A round that timed out is released expired by cancelAndRelease instead (cli/src/factory/sweep/sweep-core.mjs:2859-2862). The request has a fixed text and quotes no thread; it is posted once, until a Claim is newer than it.</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2754-2759</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2882-2883</code>, <code>cli/src/factory/decision/review-respond.mjs:35</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-6">
@@ -1293,7 +1293,7 @@ move(&quot;building&quot;, reason)</pre>
                 <pre>actions.push(...releaseReviews(&quot;failed&quot;), ...askAboutReview(pull, &quot;held&quot;, pull.reviewHeld),
   { type: &quot;set-state&quot;, issue, from: &quot;reviewing&quot;, to: &quot;needs-decision&quot;, reason: &quot;review-held&quot; });</pre>
                 <p>No round Claim exists on this path: the review Claim is the one released.</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2512-2523</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2541-2552</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="respond-7">
@@ -1303,7 +1303,7 @@ move(&quot;building&quot;, reason)</pre>
 2 another round: toReviewResponding(&quot;queued&quot;, &quot;round-answered&quot;)
 3 rebuild: plan and build again from main</pre>
                 <p>An answer that names no option moves the task back to needs-decision with a note. An answer is used once, and it starts the Attempts again.</p>
-                <p class="refs">Refs: <code>cli/src/factory/decision/review-respond.mjs:12-16</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3590</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3621</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/decision/review-respond.mjs:12-16</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3619</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3650</code></p>
               </div>
             </li>
           </ol>
@@ -1319,7 +1319,7 @@ move(&quot;building&quot;, reason)</pre>
                 <pre>/** The Stages that run from `checking`, each under its own Claim. */
 const CHECK_STAGES = [&quot;qa&quot;, &quot;security&quot;];</pre>
                 <p>A Claim is read back against the Claims of its own Stage only, so QA and security, which start together, do not compete (cli/src/factory/sweep/shell.mjs:82-91).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:225</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1415</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3140-3156</code>, <code>cli/src/factory/sweep/states.mjs:67</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:250</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1440</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3169-3185</code>, <code>cli/src/factory/sweep/states.mjs:67</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="checks-2">
@@ -1348,8 +1348,8 @@ const CHECK_STAGES = [&quot;qa&quot;, &quot;security&quot;];</pre>
               <div class="detail">
                 <pre>if (qa?.state === &quot;success&quot; &amp;&amp; securityPassed(security))
   closeStageClaims(), { type: &quot;set-state&quot;, issue, from: &quot;checking&quot;, to: &quot;ready-to-merge&quot;, reason: &quot;checks-passed&quot; }</pre>
-                <p>Either check failing: back to building, new build Attempt (cli/src/factory/sweep/sweep-core.mjs:3236-3260). ready-to-merge holds no slot (cli/src/factory/sweep/states.mjs:24-32).</p>
-                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3042-3054</code></p>
+                <p>Either check failing: back to building, new build Attempt (cli/src/factory/sweep/sweep-core.mjs:3265-3289). ready-to-merge holds no slot (cli/src/factory/sweep/states.mjs:24-32).</p>
+                <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3071-3083</code></p>
               </div>
             </li>
           </ol>
@@ -1540,7 +1540,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             <li>The twelve states, in lifecycle order, are the only Factory states; <code>factory:paused</code> and <code>factory:spec</code> are markers, not states. <p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:8-21</code>, <code>cli/src/factory/sweep/states.mjs:48</code></p></li>
             <li>The Stage for each running state comes from one table. <p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:67-76</code></p></li>
             <li>The slot and path columns come from two constant lists. <p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:24-32</code>, <code>cli/src/factory/sweep/states.mjs:38-46</code></p></li>
-            <li>The "How it leaves" column follows the sweep core's header. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:875-929</code></p></li>
+            <li>The "How it leaves" column follows the sweep core's header. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:900-954</code></p></li>
           </ul>
         </div>
       </section>
@@ -1552,20 +1552,20 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
           <div class="table-wrap"><table>
             <thead><tr><th scope="col">Move</th><th scope="col">Why</th><th scope="col">Refs</th></tr></thead>
             <tbody>
-              <tr><td>↩ <code>planning</code> → <code>queued</code></td><td>The plan failed, was malformed, or its Claim expired: one failed Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2066-2081</code>, <code>cli/src/factory/sweep/sweep-core.mjs:879</code></td></tr>
-              <tr><td>↩ <code>building</code> → <code>planned</code></td><td>Red CI, a failure note, or an expired Claim: one failed Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2316-2317</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2333-2362</code>, <code>cli/src/factory/sweep/sweep-core.mjs:891</code></td></tr>
-              <tr><td>→ <code>reviewing</code> → <code>review-responding</code></td><td><code>factory/review</code> failed: a Response round starts on the pull request, with no new build Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2570</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1866-1893</code></td></tr>
-              <tr><td>↩ <code>reviewing</code> → <code>building</code></td><td><code>factory/review</code> failed on an engine that does not run the review-respond Stage: the findings are commented and a new build Attempt starts.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2268-2274</code></td></tr>
-              <tr><td>↩ <code>review-responding</code> → <code>building</code></td><td>The round cannot run (the gate refused it, no open pull request, or its Caller is missing): a build Attempt starts from main instead.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2694-2706</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2808</code></td></tr>
-              <tr><td>✋ <code>reviewing</code> / <code>review-responding</code> → <code>needs-decision</code></td><td>Only declined Blocking threads fail the review, or a round pushed nothing: one Decision Request of kind <code>review-respond</code>.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2515</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2853</code></td></tr>
-              <tr><td>↩ <code>checking</code> → <code>building</code></td><td><code>factory/qa</code> or <code>factory/security</code> failed: a new build Attempt starts.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3236-3260</code></td></tr>
+              <tr><td>↩ <code>planning</code> → <code>queued</code></td><td>The plan failed, was malformed, or its Claim expired: one failed Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2088-2103</code>, <code>cli/src/factory/sweep/sweep-core.mjs:904</code></td></tr>
+              <tr><td>↩ <code>building</code> → <code>planned</code></td><td>Red CI, a failure note, or an expired Claim: one failed Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2338-2339</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2355-2384</code>, <code>cli/src/factory/sweep/sweep-core.mjs:916</code></td></tr>
+              <tr><td>→ <code>reviewing</code> → <code>review-responding</code></td><td><code>factory/review</code> failed: a Response round starts on the pull request, with no new build Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2599</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1888-1915</code></td></tr>
+              <tr><td>↩ <code>reviewing</code> → <code>building</code></td><td><code>factory/review</code> failed on an engine that does not run the review-respond Stage: the findings are commented and a new build Attempt starts.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2290-2296</code></td></tr>
+              <tr><td>↩ <code>review-responding</code> → <code>building</code></td><td>The round cannot run (the gate refused it, no open pull request, or its Caller is missing): a build Attempt starts from main instead.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2723-2735</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2837</code></td></tr>
+              <tr><td>✋ <code>reviewing</code> / <code>review-responding</code> → <code>needs-decision</code></td><td>Only declined Blocking threads fail the review, or a round pushed nothing: one Decision Request of kind <code>review-respond</code>.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2544</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2882</code></td></tr>
+              <tr><td>↩ <code>checking</code> → <code>building</code></td><td><code>factory/qa</code> or <code>factory/security</code> failed: a new build Attempt starts.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3265-3289</code></td></tr>
               <tr><td>↩ <code>ready-to-merge</code> → <code>checking</code></td><td>The gate found no passing QA and security checks on the head: the head moved.</td><td><code>cli/src/factory/gate/task.mjs:185-192</code>, <code>cli/src/factory/gate/gate-core.mjs:236-237</code></td></tr>
-              <tr><td>↩ <code>planning</code> → <code>queued</code>, <code>building</code> → <code>planned</code></td><td><code>factory:paused</code> was removed after a pause (resumed). No Attempt was spent.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:1920-1929</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2267-2275</code></td></tr>
-              <tr><td>✋ <code>planning</code> → <code>needs-decision</code></td><td>The planner asked questions, or the plan is held by <code>plan_approval</code>.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:1997-2009</code>, <code>cli/src/factory/decision/plan.mjs:47-52</code>, <code>cli/src/factory/decision/plan.mjs:98-128</code></td></tr>
-              <tr><td>✋ <code>building</code> → <code>needs-decision</code></td><td>The builder asked for wider Allowed paths, or ended on build questions. Not an Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2302-2314</code></td></tr>
-              <tr><td>✋ <code>resolving</code> → <code>needs-decision</code></td><td>The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3297-3308</code></td></tr>
-              <tr><td>✋ <code>queued</code> / <code>reviewing</code> / <code>checking</code> → <code>needs-decision</code></td><td><code>max_attempts</code> failed Attempts.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3682-3692</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2551-2565</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3206-3221</code></td></tr>
-              <tr><td>✋ <code>queued</code> → <code>needs-decision</code></td><td>No <code>ready-for-agent</code>, or an empty answer to a Decision Request.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3491-3507</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3526-3546</code></td></tr>
+              <tr><td>↩ <code>planning</code> → <code>queued</code>, <code>building</code> → <code>planned</code></td><td><code>factory:paused</code> was removed after a pause (resumed). No Attempt was spent.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:1942-1951</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2289-2297</code></td></tr>
+              <tr><td>✋ <code>planning</code> → <code>needs-decision</code></td><td>The planner asked questions, or the plan is held by <code>plan_approval</code>.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2019-2031</code>, <code>cli/src/factory/decision/plan.mjs:47-52</code>, <code>cli/src/factory/decision/plan.mjs:98-128</code></td></tr>
+              <tr><td>✋ <code>building</code> → <code>needs-decision</code></td><td>The builder asked for wider Allowed paths, or ended on build questions. Not an Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2324-2336</code></td></tr>
+              <tr><td>✋ <code>resolving</code> → <code>needs-decision</code></td><td>The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3326-3337</code></td></tr>
+              <tr><td>✋ <code>queued</code> / <code>reviewing</code> / <code>checking</code> → <code>needs-decision</code></td><td><code>max_attempts</code> failed Attempts.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3711-3721</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2580-2594</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3235-3250</code></td></tr>
+              <tr><td>✋ <code>queued</code> → <code>needs-decision</code></td><td>No <code>ready-for-agent</code>, or an empty answer to a Decision Request.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:3520-3536</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3555-3575</code></td></tr>
             </tbody>
           </table></div>
         </div>
@@ -1576,11 +1576,11 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
           <p class="settles">Settles: why won't it retry forever?</p>
           <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. <p class="refs">Refs: <code>GLOSSARY.md (Attempt)</code></p></li>
-            <li>At <code>max_attempts</code> (3 in code and in both configs) the sweep posts one Decision Request of kind <code>attempts</code> and moves the task to <code>needs-decision</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3682-3692</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2551-2565</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3206-3221</code></p></li>
-            <li>Successful resolutions have their own cap, <code>max_resolutions</code> (3 by default): the next conflict posts a Decision Request of kind <code>resolutions</code> instead of starting the resolve Stage, and moves the task to <code>needs-decision</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1833-1849</code></p></li>
-            <li>A person's answer starts the Attempt count again. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:924-926</code></p></li>
-            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2302-2314</code></p></li>
-            <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1901-1918</code></p></li>
+            <li>At <code>max_attempts</code> (3 in code and in both configs) the sweep posts one Decision Request of kind <code>attempts</code> and moves the task to <code>needs-decision</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:3711-3721</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2580-2594</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3235-3250</code></p></li>
+            <li>Successful resolutions have their own cap, <code>max_resolutions</code> (3 by default): the next conflict posts a Decision Request of kind <code>resolutions</code> instead of starting the resolve Stage, and moves the task to <code>needs-decision</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1855-1871</code></p></li>
+            <li>A person's answer starts the Attempt count again. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:949-951</code></p></li>
+            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2324-2336</code></p></li>
+            <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1923-1940</code></p></li>
             <li>More: <a href="../factory/attempts.md">docs/factory/attempts.md</a>.</li>
           </ul>
         </div>
@@ -1694,12 +1694,12 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
         <div class="ref-body" id="ref-pause">
           <p class="settles">Settles: how do I stop it?</p>
           <ul>
-            <li><code>factory:paused</code> cancels each live Stage by its nonce and releases its Claim as <code>paused</code>; that is never an Attempt, and nothing else starts or moves. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1527-1535</code></p></li>
+            <li><code>factory:paused</code> cancels each live Stage by its nonce and releases its Claim as <code>paused</code>; that is never an Attempt, and nothing else starts or moves. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1552-1560</code></p></li>
             <li>A person with write access sets it; the engine may also add it on a refusal, and that add stands. Only a person removes it. <p class="refs">Refs: <code>cli/src/factory/labels/reconcile.mjs:133-137</code></p></li>
-            <li>Removing the label resumes the task: <code>planning</code> goes back to <code>queued</code>, <code>building</code> to <code>planned</code>, and the other states pick up from their own evidence. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1896-1899</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1920-1929</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2267-2275</code></p></li>
-            <li>A Kill switch that is not exactly <code>true</code> makes the sweep post one notice and do nothing else: no Claim, move, comment or merge. A running Stage finishes. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:971-973</code></p></li>
-            <li>The pause and Kill switch lines restate the sweep core's header comment, the documented contract. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:956-974</code></p></li>
-            <li>A paused task holds no slot. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1088-1091</code></p></li>
+            <li>Removing the label resumes the task: <code>planning</code> goes back to <code>queued</code>, <code>building</code> to <code>planned</code>, and the other states pick up from their own evidence. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1918-1921</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1942-1951</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2289-2297</code></p></li>
+            <li>A Kill switch that is not exactly <code>true</code> makes the sweep post one notice and do nothing else: no Claim, move, comment or merge. A running Stage finishes. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:996-998</code></p></li>
+            <li>The pause and Kill switch lines restate the sweep core's header comment, the documented contract. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:981-999</code></p></li>
+            <li>A paused task holds no slot. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1113-1116</code></p></li>
             <li>More: <a href="../factory/pause.md">docs/factory/pause.md</a>.</li>
           </ul>
         </div>
@@ -1709,7 +1709,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
         <div class="ref-body" id="ref-refused">
           <p class="settles">Settles: why is my task paused when nobody paused it?</p>
           <ul>
-            <li>A plan, build, review, review-respond, security or resolve Stage refused before its Launcher started, for a reason only a maintainer can fix, is paused, not retried, and is not an Attempt. QA is never refused. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:21-22</code>, <code>cli/src/factory/sweep/sweep-core.mjs:956-974</code></p></li>
+            <li>A plan, build, review, review-respond, security or resolve Stage refused before its Launcher started, for a reason only a maintainer can fix, is paused, not retried, and is not an Attempt. QA is never refused. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:21-22</code>, <code>cli/src/factory/sweep/sweep-core.mjs:981-999</code></p></li>
             <li>The refusal is one value of a closed list; anything else is no refusal and keeps the retry rules. <p class="refs">Refs: <code>cli/src/factory/checks/refusal.mjs:1-19</code>, <code>cli/src/factory/checks/refusal.mjs:52-65</code>, <code>cli/src/factory/checks/refusal.mjs:68-75</code></p></li>
           </ul>
           <div class="table-wrap"><table>
@@ -1722,12 +1722,12 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             </tbody>
           </table></div>
           <ul>
-            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its <code>Refused:</code> line. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1901-1918</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:50-59</code>, <code>cli/src/factory/claims/release.mjs:251</code></p></li>
-            <li>Review and security write an <code>error</code> Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. <p class="refs">Refs: <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:59-60</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2617-2628</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3079-3088</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3134-3137</code></p></li>
+            <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its <code>Refused:</code> line. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1923-1940</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:50-59</code>, <code>cli/src/factory/claims/release.mjs:251</code></p></li>
+            <li>Review and security write an <code>error</code> Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. <p class="refs">Refs: <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:59-60</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2646-2657</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3108-3117</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3163-3166</code></p></li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason <code>refused-&lt;stage&gt;-&lt;claim&gt;</code>); add <code>factory:paused</code> (reason <code>refused</code>); release the Claim <code>paused</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:65-66</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:69-83</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:104-131</code></p></li>
             <li>The comment tells the person to remove <code>factory:paused</code> once it is fixed. <p class="refs">Refs: <code>cli/src/factory/sweep/refusal-pause.mjs:81</code></p></li>
             <li>The refused run's release comment reads <code>refused before it started</code> and carries <code>tokens=0</code>; its marker keeps outcome <code>failed</code>, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim <code>paused</code>, so no Attempt is spent. <p class="refs">Refs: <code>cli/src/factory/claims/command.mjs:181-194</code>, <code>cli/src/factory/claims/release.mjs:244-251</code></p></li>
-            <li>Resume after the label is removed: <code>planning</code> → <code>queued</code>, <code>building</code> → <code>planned</code> (the next build is a new Attempt number, so a new branch); review and security claim again. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1920-1929</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2267-2275</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2251</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2667-2677</code></p></li>
+            <li>Resume after the label is removed: <code>planning</code> → <code>queued</code>, <code>building</code> → <code>planned</code> (the next build is a new Attempt number, so a new branch); review and security claim again. <p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:1942-1951</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2289-2297</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2273</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2696-2706</code></p></li>
           </ul>
         </div>
       </section>
@@ -1820,7 +1820,7 @@ markers, never states: factory:paused, factory:spec
 holds a slot: planning, building, reviewing, review-responding, checking, resolving, repairing-ci
 holds Allowed paths: building, reviewing, review-responding, checking, resolving, repairing-ci, ready-to-merge</pre><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:5</code>, <code>cli/src/factory/sweep/states.mjs:8-21</code>, <code>cli/src/factory/sweep/states.mjs:24-32</code>, <code>cli/src/factory/sweep/states.mjs:38-46</code>, <code>cli/src/factory/sweep/states.mjs:48</code></p></dd>
             <dd><strong>Entry label</strong> <span class="muted">(triage)</span><pre class="shape">ready-for-agent: the one label the sweep reads besides the Factory labels
-queued without it → comment, needs-decision</pre><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:52</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3491-3507</code></p></dd>
+queued without it → comment, needs-decision</pre><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:52</code>, <code>cli/src/factory/sweep/sweep-core.mjs:3520-3536</code></p></dd>
             <dd><strong>Claim comment</strong> <span class="muted">(Claim)</span><pre class="shape">engine, Stage, Attempt, expiry; read back after writing; never a state
 read back against the Claims of the same Stage only
 expiry = the Stage's minutes + CLAIM_GRACE_MINUTES (15)</pre><p class="refs">Refs: <code>GLOSSARY.md (Claim)</code>, <code>cli/src/factory/sweep/shell.mjs:82-91</code>, <code>cli/src/factory/sweep/states.mjs:92-94</code>, <code>cli/src/factory/sweep/states.mjs:115</code></p></dd>
@@ -1834,7 +1834,7 @@ workflow_dispatch
 cron */15 * * * *</pre><p class="refs">Refs: <code>.github/workflows/factory-dispatcher.yml:14-21</code></p></dd>
             <dd><strong>Slots</strong> <span class="muted">(slots)</span><pre class="shape">max_running = 3
 a task in planning, building, reviewing or checking holds one
-a paused task holds none</pre><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:24-32</code>, <code>cli/src/factory/sweep/states.mjs:79</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1088-1091</code></p></dd>
+a paused task holds none</pre><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:24-32</code>, <code>cli/src/factory/sweep/states.mjs:79</code>, <code>cli/src/factory/sweep/sweep-core.mjs:1113-1116</code></p></dd>
             <dt>Control issue <span class="muted">(pinned)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/factory/init/blueprint.mjs:17-19</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code>, <code>cli/src/factory/budget/budget.mjs:22</code></p></dd>
             <dd><strong>Trip marker</strong> <span class="muted">(trip)</span><pre class="shape">&lt;!-- factory:trip v=1 at=&lt;ISO&gt; state=(tripped|cleared) --&gt;
@@ -1854,13 +1854,13 @@ the engine may itself add factory:paused on a refusal, factory:queued when it en
             <dd><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:123</code>, <code>cli/src/factory/checks/stage-check.mjs:8-12</code></p></dd>
             <dd><strong>Build branch</strong> <span class="muted">(branch)</span><pre class="shape">factory/&lt;issue&gt;/attempt-&lt;n&gt;
 only the open PR on this Attempt's branch answers the build Claim
-once it is verified, the earlier Attempts' open PRs are closed (branches kept)</pre><p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:142-185</code>, <code>cli/src/factory/sweep/states.mjs:117-123</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2321-2324</code></p></dd>
-            <dd><strong>Head commit and CI</strong> <span class="muted">(head)</span><pre class="shape">verified head: open PR, on the Attempt's branch, CI green</pre><p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2325-2327</code>, <code>GLOSSARY.md (Verified head)</code></p></dd>
+once it is verified, the earlier Attempts' open PRs are closed (branches kept)</pre><p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:167-210</code>, <code>cli/src/factory/sweep/states.mjs:117-123</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2343-2346</code></p></dd>
+            <dd><strong>Head commit and CI</strong> <span class="muted">(head)</span><pre class="shape">verified head: open PR, on the Attempt's branch, CI green</pre><p class="refs">Refs: <code>cli/src/factory/sweep/sweep-core.mjs:2347-2349</code>, <code>GLOSSARY.md (Verified head)</code></p></dd>
             <dd><strong>Stage checks</strong> <span class="muted">(checks)</span><pre class="shape">contexts: factory/review, factory/qa, factory/security
 states: pending, success, failure, error
 counts only when the engine's identity wrote it; a new head has none
 security passes only as success with description exactly &quot;passed&quot;
-review and security may be error carrying a refusal</pre><p class="refs">Refs: <code>cli/src/factory/checks/stage-check.mjs:8-15</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2480-2482</code>, <code>cli/src/factory/checks/security.mjs:112-117</code>, <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:59-60</code></p></dd>
+review and security may be error carrying a refusal</pre><p class="refs">Refs: <code>cli/src/factory/checks/stage-check.mjs:8-15</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2509-2511</code>, <code>cli/src/factory/checks/security.mjs:112-117</code>, <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:59-60</code></p></dd>
             <dd><strong>Pull request state</strong> <span class="muted">(state)</span><pre class="shape">open → MERGED; in shadow a person merges</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:221</code>, <code>.github/factory/config.json:52</code></p></dd>
             <dt>Stage job <span class="muted">(never moves a label)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:68-76</code></p></dd>
@@ -2224,7 +2224,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "detail": {
       "shape": "labels added to the issue:\n  ready-for-agent\n  factory:queued\nHuman move: enter (add factory:queued to an issue with no Factory state)",
-      "note": "Without ready-for-agent, the sweep comments why and moves queued → needs-decision instead (cli/src/factory/sweep/sweep-core.mjs:3491-3507)."
+      "note": "Without ready-for-agent, the sweep comments why and moves queued → needs-decision instead (cli/src/factory/sweep/sweep-core.mjs:3520-3536)."
      }
     },
     {
@@ -2264,7 +2264,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:3723-3726"
+      "cli/src/factory/sweep/sweep-core.mjs:3752-3755"
      ],
      "detail": {
       "shape": "const attempt = failed + 1;\nconst claim = newClaim(\"plan\", issue.number, attempt);\n{ type: \"claim\", issue, claim, body: renderClaimComment(claim) }",
@@ -2286,7 +2286,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:3727"
+      "cli/src/factory/sweep/sweep-core.mjs:3756"
      ],
      "detail": {
       "shape": "{ type: \"set-state\", issue, from: \"queued\", to: \"planning\" }"
@@ -2312,7 +2312,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:3571-3578",
+      "cli/src/factory/sweep/sweep-core.mjs:3600-3607",
       "cli/src/factory/sweep/states.mjs:24-32"
      ],
      "detail": {
@@ -2351,11 +2351,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       "cli/src/factory/plan/comment.mjs:59-80",
       "cli/src/factory/plan/comment.mjs:107",
       "cli/src/factory/sweep/sweep-core.mjs:23",
-      "cli/src/factory/sweep/sweep-core.mjs:1951-1953"
+      "cli/src/factory/sweep/sweep-core.mjs:1973-1975"
      ],
      "detail": {
       "shape": "Plan header: Risk tier, Task size, Allowed paths, test plan, and any questions or split",
-      "note": "The Plan header is checked by a trusted step before it is posted (GLOSSARY.md, Plan header). The sweep reads only the engine's own comments, and only the highest plan number (cli/src/factory/sweep/sweep-core.mjs:1947-1948)."
+      "note": "The Plan header is checked by a trusted step before it is posted (GLOSSARY.md, Plan header). The sweep reads only the engine's own comments, and only the highest plan number (cli/src/factory/sweep/sweep-core.mjs:1969-1970)."
      }
     },
     {
@@ -2365,8 +2365,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      "caption": "Next sweep checks the header: Risk tier, size, Allowed paths.",
      "delta": [],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:1953",
-      "cli/src/factory/sweep/sweep-core.mjs:1953-1961",
+      "cli/src/factory/sweep/sweep-core.mjs:1975",
+      "cli/src/factory/sweep/sweep-core.mjs:1975-1983",
       "cli/src/factory/checks/plan-header.mjs:176"
      ],
      "detail": {
@@ -2390,7 +2390,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      "refs": [
       "cli/src/factory/decision/plan.mjs:47-52",
       "cli/src/factory/decision/plan.mjs:122-123",
-      "cli/src/factory/sweep/sweep-core.mjs:1983-1995"
+      "cli/src/factory/sweep/sweep-core.mjs:2005-2017"
      ],
      "detail": {
       "shape": "planHeld(risk, planApproval): none holds nothing; else risk at or above planApproval\n{ type: \"post-decision-request\", issue,\n  body: renderDecisionRequest({ attempt, plan, kinds, title, intro, questions }) }",
@@ -2427,7 +2427,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:1997-2009"
+      "cli/src/factory/sweep/sweep-core.mjs:2019-2031"
      ],
      "detail": {
       "shape": "{ type: \"set-state\", issue, from: \"planning\", to: \"needs-decision\",\n  reason: \"decision-request:\" + want.kinds.join(\"+\") }\n{ type: \"release\", issue, commentId, reason: \"question\" }"
@@ -2457,7 +2457,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "detail": {
       "shape": "reply on the issue, then labels:\n  − factory:needs-decision\n  + factory:queued\nHuman move: answer",
-      "note": "Answering alone moves nothing: needs-decision is left only by a person (cli/src/factory/sweep/sweep-core.mjs:927-928). An empty answer sends it back to needs-decision (cli/src/factory/sweep/sweep-core.mjs:3526-3546)."
+      "note": "Answering alone moves nothing: needs-decision is left only by a person (cli/src/factory/sweep/sweep-core.mjs:952-953). An empty answer sends it back to needs-decision (cli/src/factory/sweep/sweep-core.mjs:3555-3575)."
      }
     },
     {
@@ -2480,11 +2480,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:3501-3507"
+      "cli/src/factory/sweep/sweep-core.mjs:3530-3536"
      ],
      "detail": {
       "shape": "{ type: \"set-state\", issue, from: \"queued\", to: \"planned\", reason: \"plan-approved\" }",
-      "note": "A failed or malformed plan goes planning → queued as one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2066-2081). A plan with split becomes queued sub-issues (docs/factory/split.md; cli/src/factory/sweep/sweep-core.mjs:1133)."
+      "note": "A failed or malformed plan goes planning → queued as one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2088-2103). A plan with split becomes queued sub-issues (docs/factory/split.md; cli/src/factory/sweep/sweep-core.mjs:1158)."
      }
     }
    ]
@@ -2520,7 +2520,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2251-2254"
+      "cli/src/factory/sweep/sweep-core.mjs:2273-2276"
      ],
      "detail": {
       "shape": "{ type: \"claim\", issue, claim, body: renderClaimComment(claim) }\n{ type: \"set-state\", issue, from: \"planned\", to: \"building\" }",
@@ -2547,11 +2547,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2090-2096"
+      "cli/src/factory/sweep/sweep-core.mjs:2112-2118"
      ],
      "detail": {
       "shape": "{ type: \"start-stage\", issue, stage: \"build\", attempt, claim: claim.claim }",
-      "note": "Refused → paused, not an Attempt: a build refused before its Launcher started, for a reason only a maintainer can fix (a missing model key, a harness not wired), is paused and never retried (cli/src/factory/sweep/sweep-core.mjs:1901-1918, cli/src/factory/sweep/refusal-pause.mjs:104-131)."
+      "note": "Refused → paused, not an Attempt: a build refused before its Launcher started, for a reason only a maintainer can fix (a missing model key, a harness not wired), is paused and never retried (cli/src/factory/sweep/sweep-core.mjs:1923-1940, cli/src/factory/sweep/refusal-pause.mjs:104-131)."
      }
     },
     {
@@ -2604,11 +2604,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2321-2325"
+      "cli/src/factory/sweep/sweep-core.mjs:2343-2347"
      ],
      "detail": {
       "shape": "const pull = (issue.pulls ?? []).find(\n  (p) => p.state === \"OPEN\" && p.branch === buildBranch(issue.number, current.attempt));\nif (pull?.ci === \"SUCCESS\") …",
-      "note": "Red CI or a failure note: building → planned, one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2316-2317, cli/src/factory/sweep/sweep-core.mjs:2333-2362). A request for wider Allowed paths or unresolved build questions: needs-decision, not an Attempt (cli/src/factory/sweep/sweep-core.mjs:2302-2314)."
+      "note": "Red CI or a failure note: building → planned, one failed Attempt (cli/src/factory/sweep/sweep-core.mjs:2338-2339, cli/src/factory/sweep/sweep-core.mjs:2355-2384). A request for wider Allowed paths or unresolved build questions: needs-decision, not an Attempt (cli/src/factory/sweep/sweep-core.mjs:2324-2336)."
      }
     },
     {
@@ -2636,11 +2636,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2325-2331"
+      "cli/src/factory/sweep/sweep-core.mjs:2347-2353"
      ],
      "detail": {
       "shape": "actions.push(move(\"reviewing\", \"head-verified\"), release(\"done\"));",
-      "note": "reviewing is still a running state, so the task keeps its slot (cli/src/factory/sweep/states.mjs:24-32; the count is by state, cli/src/factory/sweep/sweep-core.mjs:1088-1091). On a rebuild (Attempt 2 or later), the same sweep then closes every other open pull request of the task on an earlier Attempt's branch, with one fixed engine comment naming the replacement (marker reason superseded-by-\u003cn>). The close comes after the move and never holds it; it is retried while the task is in reviewing or checking. A pull request from a fork, a merged one, or one a person reopened is not closed, and branches are kept (cli/src/factory/sweep/sweep-core.mjs:142-185, cli/src/factory/sweep/sweep-core.mjs:2328-2329, cli/src/factory/sweep/sweep-core.mjs:2469-2470, cli/src/factory/sweep/sweep-core.mjs:2887)."
+      "note": "reviewing is still a running state, so the task keeps its slot (cli/src/factory/sweep/states.mjs:24-32; the count is by state, cli/src/factory/sweep/sweep-core.mjs:1113-1116). On a rebuild (Attempt 2 or later), the same sweep then closes every other open pull request of the task on an earlier Attempt's branch, with one fixed engine comment naming the replacement (marker reason superseded-by-\u003cn>). The close comes after the move and never holds it; it is retried while the task is in reviewing or checking. A pull request from a fork, a merged one, or one a person reopened is not closed, and branches are kept (cli/src/factory/sweep/sweep-core.mjs:167-210, cli/src/factory/sweep/sweep-core.mjs:2350-2351, cli/src/factory/sweep/sweep-core.mjs:2498-2499, cli/src/factory/sweep/sweep-core.mjs:2916)."
      }
     }
    ]
@@ -2671,7 +2671,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2667-2677"
+      "cli/src/factory/sweep/sweep-core.mjs:2696-2706"
      ],
      "detail": {
       "shape": "const claim = newClaim(\"review\", issue.number, attempt);\n{ type: \"claim\", issue, claim, body: renderClaimComment(claim) }\n{ type: \"start-stage\", issue, stage: \"review\", attempt, claim: claim.claim }"
@@ -2709,11 +2709,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      "caption": "Sweep counts the check only if the engine's identity wrote it.",
      "delta": [],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2480-2482"
+      "cli/src/factory/sweep/sweep-core.mjs:2509-2511"
      ],
      "detail": {
       "shape": "// A new head has none, so a fix push is always reviewed again.\nconst check = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);",
-      "note": "A factory/review failure releases the review Claim failed and, on an engine that runs the review-respond Stage, starts a Response round (chapter 5); on one that does not, it comments the findings and goes back to building with a new build Attempt (cli/src/factory/sweep/sweep-core.mjs:2570-2593)."
+      "note": "A factory/review failure releases the review Claim failed and, on an engine that runs the review-respond Stage, starts a Response round (chapter 5); on one that does not, it comments the findings and goes back to building with a new build Attempt (cli/src/factory/sweep/sweep-core.mjs:2599-2622)."
      }
     },
     {
@@ -2741,7 +2741,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2492-2502"
+      "cli/src/factory/sweep/sweep-core.mjs:2521-2531"
      ],
      "detail": {
       "shape": "{ type: \"set-state\", issue, from: \"reviewing\", to: \"checking\", reason: \"review-passed\" },\n...releaseReviews(\"done\")"
@@ -2804,13 +2804,13 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2550",
-      "cli/src/factory/sweep/sweep-core.mjs:2570",
-      "cli/src/factory/sweep/sweep-core.mjs:1866-1893"
+      "cli/src/factory/sweep/sweep-core.mjs:2579",
+      "cli/src/factory/sweep/sweep-core.mjs:2599",
+      "cli/src/factory/sweep/sweep-core.mjs:1888-1915"
      ],
      "detail": {
       "shape": "actions.push(...releaseReviews(\"failed\"));\nif (responds) { toReviewResponding(\"reviewing\"); continue; }",
-      "note": "No findings note and no rebuild: the round reads the open threads of the pull request. An engine that does not run the Stage keeps the old rebuild (cli/src/factory/sweep/sweep-core.mjs:2571-2593)."
+      "note": "No findings note and no rebuild: the round reads the open threads of the pull request. An engine that does not run the Stage keeps the old rebuild (cli/src/factory/sweep/sweep-core.mjs:2600-2622)."
      }
     },
     {
@@ -2861,7 +2861,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2783-2799"
+      "cli/src/factory/sweep/sweep-core.mjs:2812-2828"
      ],
      "detail": {
       "shape": "actions.push(move(\"reviewing\", response ? \"response-pushed\" : \"head-moved\"));",
@@ -2893,9 +2893,9 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2694-2706",
-      "cli/src/factory/sweep/sweep-core.mjs:2725-2730",
-      "cli/src/factory/sweep/sweep-core.mjs:2808"
+      "cli/src/factory/sweep/sweep-core.mjs:2723-2735",
+      "cli/src/factory/sweep/sweep-core.mjs:2754-2759",
+      "cli/src/factory/sweep/sweep-core.mjs:2837"
      ],
      "detail": {
       "shape": "rebuildInstead(refused ? \"gate-refused\" : \"caller-missing\", failure);\n// round Claim released stopped, then a build Claim from main\nmove(\"building\", reason)",
@@ -2932,13 +2932,13 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2725-2730",
-      "cli/src/factory/sweep/sweep-core.mjs:2853-2854",
+      "cli/src/factory/sweep/sweep-core.mjs:2754-2759",
+      "cli/src/factory/sweep/sweep-core.mjs:2882-2883",
       "cli/src/factory/decision/review-respond.mjs:35"
      ],
      "detail": {
       "shape": "actions.push({ type: \"release\", issue, commentId, reason: ended === \"error\" ? \"error\" : \"failed\" });\n...askAboutReview(pull, \"no-head\", 0), move(\"needs-decision\", \"round-no-head\")",
-      "note": "A round that timed out is released expired by cancelAndRelease instead (cli/src/factory/sweep/sweep-core.mjs:2830-2833). The request has a fixed text and quotes no thread; it is posted once, until a Claim is newer than it."
+      "note": "A round that timed out is released expired by cancelAndRelease instead (cli/src/factory/sweep/sweep-core.mjs:2859-2862). The request has a fixed text and quotes no thread; it is posted once, until a Claim is newer than it."
      }
     },
     {
@@ -2971,7 +2971,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:2512-2523"
+      "cli/src/factory/sweep/sweep-core.mjs:2541-2552"
      ],
      "detail": {
       "shape": "actions.push(...releaseReviews(\"failed\"), ...askAboutReview(pull, \"held\", pull.reviewHeld),\n  { type: \"set-state\", issue, from: \"reviewing\", to: \"needs-decision\", reason: \"review-held\" });",
@@ -2999,8 +2999,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "refs": [
       "cli/src/factory/decision/review-respond.mjs:12-16",
-      "cli/src/factory/sweep/sweep-core.mjs:3590",
-      "cli/src/factory/sweep/sweep-core.mjs:3621"
+      "cli/src/factory/sweep/sweep-core.mjs:3619",
+      "cli/src/factory/sweep/sweep-core.mjs:3650"
      ],
      "detail": {
       "shape": "1 re-review: a new review on the same head\n2 another round: toReviewResponding(\"queued\", \"round-answered\")\n3 rebuild: plan and build again from main",
@@ -3057,9 +3057,9 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:225",
-      "cli/src/factory/sweep/sweep-core.mjs:1415",
-      "cli/src/factory/sweep/sweep-core.mjs:3140-3156",
+      "cli/src/factory/sweep/sweep-core.mjs:250",
+      "cli/src/factory/sweep/sweep-core.mjs:1440",
+      "cli/src/factory/sweep/sweep-core.mjs:3169-3185",
       "cli/src/factory/sweep/states.mjs:67"
      ],
      "detail": {
@@ -3140,11 +3140,11 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/sweep/sweep-core.mjs:3042-3054"
+      "cli/src/factory/sweep/sweep-core.mjs:3071-3083"
      ],
      "detail": {
       "shape": "if (qa?.state === \"success\" && securityPassed(security))\n  closeStageClaims(), { type: \"set-state\", issue, from: \"checking\", to: \"ready-to-merge\", reason: \"checks-passed\" }",
-      "note": "Either check failing: back to building, new build Attempt (cli/src/factory/sweep/sweep-core.mjs:3236-3260). ready-to-merge holds no slot (cli/src/factory/sweep/states.mjs:24-32)."
+      "note": "Either check failing: back to building, new build Attempt (cli/src/factory/sweep/sweep-core.mjs:3265-3289). ready-to-merge holds no slot (cli/src/factory/sweep/states.mjs:24-32)."
      }
     }
    ]
@@ -3545,7 +3545,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "why": "A refusal only a maintainer can fix is a pause, not a failure.",
    "refs": [
     "cli/src/factory/sweep/refusal-pause.mjs:104-131",
-    "cli/src/factory/sweep/sweep-core.mjs:1901-1918"
+    "cli/src/factory/sweep/sweep-core.mjs:1923-1940"
    ]
   },
   {
@@ -3560,7 +3560,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "correct": 1,
    "why": "Stage checks belong to one head commit; a new head starts with none.",
    "refs": [
-    "cli/src/factory/sweep/sweep-core.mjs:2480-2481",
+    "cli/src/factory/sweep/sweep-core.mjs:2509-2510",
     "GLOSSARY.md (Stage check)"
    ]
   },
@@ -3681,7 +3681,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "shape": "ready-for-agent: the one label the sweep reads besides the Factory labels\nqueued without it → comment, needs-decision",
    "refs": [
     "cli/src/factory/sweep/states.mjs:52",
-    "cli/src/factory/sweep/sweep-core.mjs:3491-3507"
+    "cli/src/factory/sweep/sweep-core.mjs:3520-3536"
    ]
   },
   "issue:claim": {
@@ -3716,7 +3716,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "refs": [
     "cli/src/factory/sweep/states.mjs:24-32",
     "cli/src/factory/sweep/states.mjs:79",
-    "cli/src/factory/sweep/sweep-core.mjs:1088-1091"
+    "cli/src/factory/sweep/sweep-core.mjs:1113-1116"
    ]
   },
   "control:trip": {
@@ -3751,16 +3751,16 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "title": "Build branch",
    "shape": "factory/\u003cissue>/attempt-\u003cn>\nonly the open PR on this Attempt's branch answers the build Claim\nonce it is verified, the earlier Attempts' open PRs are closed (branches kept)",
    "refs": [
-    "cli/src/factory/sweep/sweep-core.mjs:142-185",
+    "cli/src/factory/sweep/sweep-core.mjs:167-210",
     "cli/src/factory/sweep/states.mjs:117-123",
-    "cli/src/factory/sweep/sweep-core.mjs:2321-2324"
+    "cli/src/factory/sweep/sweep-core.mjs:2343-2346"
    ]
   },
   "pr:head": {
    "title": "Head commit and CI",
    "shape": "verified head: open PR, on the Attempt's branch, CI green",
    "refs": [
-    "cli/src/factory/sweep/sweep-core.mjs:2325-2327",
+    "cli/src/factory/sweep/sweep-core.mjs:2347-2349",
     "GLOSSARY.md (Verified head)"
    ]
   },
@@ -3769,7 +3769,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "shape": "contexts: factory/review, factory/qa, factory/security\nstates: pending, success, failure, error\ncounts only when the engine's identity wrote it; a new head has none\nsecurity passes only as success with description exactly \"passed\"\nreview and security may be error carrying a refusal",
    "refs": [
     "cli/src/factory/checks/stage-check.mjs:8-15",
-    "cli/src/factory/sweep/sweep-core.mjs:2480-2482",
+    "cli/src/factory/sweep/sweep-core.mjs:2509-2511",
     "cli/src/factory/checks/security.mjs:112-117",
     "cli/src/factory/checks/review.mjs:59-60",
     "cli/src/factory/checks/security.mjs:59-60"
@@ -4834,153 +4834,153 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "// The sweep core: one tracker read, the config, the Kill switch and the clock",
    "end": "// scripts/factory-sweep-core.static.test.mjs over scripts/fixtures/factory/sweep/."
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1088-1091": {
+  "cli/src/factory/sweep/sweep-core.mjs:1113-1116": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// A paused task is frozen, not running: it holds no `max_running` slot.",
    "end": ").length;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1133": {
+  "cli/src/factory/sweep/sweep-core.mjs:1158": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const splitActions = (issue, plan, split, { from, release }) => {"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1415": {
+  "cli/src/factory/sweep/sweep-core.mjs:1440": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const admitCheckStage = (issue, stage) => {"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:142-185": {
+  "cli/src/factory/sweep/sweep-core.mjs:167-210": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "/** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */",
    "end": "};"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1527-1535": {
+  "cli/src/factory/sweep/sweep-core.mjs:1552-1560": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// `factory:paused` (only a write user's label, or the engine's own add backed by",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1833-1849": {
+  "cli/src/factory/sweep/sweep-core.mjs:1855-1871": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const used = resolutionsUsed();",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1866-1893": {
+  "cli/src/factory/sweep/sweep-core.mjs:1888-1915": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const toReviewResponding = (from, reason = \"review-failed\") => {",
    "end": ");"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1896-1899": {
+  "cli/src/factory/sweep/sweep-core.mjs:1918-1921": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// The pause was lifted: the task's newest Claim was released `paused`, with",
    "end": "const resumed = live.length === 0 && claims.at(-1)?.released === \"paused\";"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1901-1918": {
+  "cli/src/factory/sweep/sweep-core.mjs:1923-1940": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// A Stage with no Stage check refused before its Launcher started,",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1920-1929": {
+  "cli/src/factory/sweep/sweep-core.mjs:1942-1951": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (state === \"planning\") {",
    "end": "continue;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1947-1948": {
+  "cli/src/factory/sweep/sweep-core.mjs:1969-1970": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// The plan Stage's result, for the newest Claim that has not expired. Only",
    "end": "// the engine's own comments count, and only the highest plan number is read."
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1951-1953": {
+  "cli/src/factory/sweep/sweep-core.mjs:1973-1975": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const plan = latestPlan(issue.comments, isEngine);",
    "end": "const checked = answered"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1953": {
+  "cli/src/factory/sweep/sweep-core.mjs:1975": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const checked = answered"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1953-1961": {
+  "cli/src/factory/sweep/sweep-core.mjs:1975-1983": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const checked = answered",
    "end": "planApproval: cfg.plan_approval,"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1983-1995": {
+  "cli/src/factory/sweep/sweep-core.mjs:2005-2017": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (!already) {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:1997-2009": {
+  "cli/src/factory/sweep/sweep-core.mjs:2019-2031": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2066-2081": {
+  "cli/src/factory/sweep/sweep-core.mjs:2088-2103": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const failure = planFailureFor(issue.comments, isEngine, current.claim);",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2090-2096": {
+  "cli/src/factory/sweep/sweep-core.mjs:2112-2118": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2251": {
+  "cli/src/factory/sweep/sweep-core.mjs:2273": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const attempt = Math.max(failedBuilds, lastBuild) + 1;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2251-2254": {
+  "cli/src/factory/sweep/sweep-core.mjs:2273-2276": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const attempt = Math.max(failedBuilds, lastBuild) + 1;",
    "end": "actions.push({ type: \"set-state\", issue: issue.number, from: \"planned\", to: \"building\" });"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2267-2275": {
+  "cli/src/factory/sweep/sweep-core.mjs:2289-2297": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (resumed) {",
    "end": "continue;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2268-2274": {
+  "cli/src/factory/sweep/sweep-core.mjs:2290-2296": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2302-2314": {
+  "cli/src/factory/sweep/sweep-core.mjs:2324-2336": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (widerPathsRequestFor(issue.comments, isEngine, current.claim)) {",
    "end": "continue;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2316-2317": {
+  "cli/src/factory/sweep/sweep-core.mjs:2338-2339": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (buildFailureFor(issue.comments, isEngine, current.claim)) {",
    "end": "actions.push(release(\"failed\"), move(\"planned\", \"build-failed\"));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2321-2324": {
+  "cli/src/factory/sweep/sweep-core.mjs:2343-2346": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// Only the pull request on this Attempt's own branch answers this Claim.",
    "end": ");"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2321-2325": {
+  "cli/src/factory/sweep/sweep-core.mjs:2343-2347": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// Only the pull request on this Attempt's own branch answers this Claim.",
    "end": "if (pull?.ci === \"SUCCESS\") {"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2325-2327": {
+  "cli/src/factory/sweep/sweep-core.mjs:2347-2349": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (pull?.ci === \"SUCCESS\") {",
    "end": "actions.push(move(\"reviewing\", \"head-verified\"), release(\"done\"));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2325-2331": {
+  "cli/src/factory/sweep/sweep-core.mjs:2347-2353": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (pull?.ci === \"SUCCESS\") {",
    "end": "continue;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2328-2329": {
+  "cli/src/factory/sweep/sweep-core.mjs:2350-2351": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// After the move: a close that fails never holds it (the shell lets it fail alone).",
    "end": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2333-2362": {
+  "cli/src/factory/sweep/sweep-core.mjs:2355-2384": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (pull?.ci === \"FAILURE\" || pull?.ci === \"ERROR\") {",
    "end": "actions.push(release(\"failed\"), move(\"planned\", \"ci-failed\"));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:225": {
+  "cli/src/factory/sweep/sweep-core.mjs:250": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
   },
@@ -4988,211 +4988,211 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2469-2470": {
+  "cli/src/factory/sweep/sweep-core.mjs:2498-2499": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// A close that failed after the move is retried here, while the task is still in review.",
    "end": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2480-2481": {
+  "cli/src/factory/sweep/sweep-core.mjs:2509-2510": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// The head's Stage check, read only when the engine wrote it. A new head",
    "end": "// has none, so a fix push is always reviewed again."
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2480-2482": {
+  "cli/src/factory/sweep/sweep-core.mjs:2509-2511": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// The head's Stage check, read only when the engine wrote it. A new head",
    "end": "const latestCheck = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2492-2502": {
+  "cli/src/factory/sweep/sweep-core.mjs:2521-2531": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (check?.state === \"success\") {",
    "end": ");"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2512-2523": {
+  "cli/src/factory/sweep/sweep-core.mjs:2541-2552": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (responds && failedAttempts \u003c cfg.max_attempts && pull.reviewHeld > 0) {",
    "end": ");"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2515": {
+  "cli/src/factory/sweep/sweep-core.mjs:2544": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "...askAboutReview(pull, \"held\", pull.reviewHeld),"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2550": {
+  "cli/src/factory/sweep/sweep-core.mjs:2579": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push(...releaseReviews(\"failed\"));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2551-2565": {
+  "cli/src/factory/sweep/sweep-core.mjs:2580-2594": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (failedAttempts >= cfg.max_attempts) {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2570": {
+  "cli/src/factory/sweep/sweep-core.mjs:2599": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "toReviewResponding(\"reviewing\");"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2570-2593": {
+  "cli/src/factory/sweep/sweep-core.mjs:2599-2622": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "toReviewResponding(\"reviewing\");",
    "end": "claim: claim.claim,"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2571-2593": {
+  "cli/src/factory/sweep/sweep-core.mjs:2600-2622": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "continue;",
    "end": "claim: claim.claim,"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2617-2628": {
+  "cli/src/factory/sweep/sweep-core.mjs:2646-2657": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// A refusal before the Launcher started (#687): the engine's own `error` check, newer than",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2667-2677": {
+  "cli/src/factory/sweep/sweep-core.mjs:2696-2706": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (!admit(issue, \"review\")) continue;",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2694-2706": {
+  "cli/src/factory/sweep/sweep-core.mjs:2723-2735": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const rebuildInstead = (reason, failure) => {",
    "end": "// The next build reads the failed head's findings from the note, once per head."
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2725-2730": {
+  "cli/src/factory/sweep/sweep-core.mjs:2754-2759": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push(...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, \"stopped\")));",
    "end": "move(\"building\", reason),"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2783-2799": {
+  "cli/src/factory/sweep/sweep-core.mjs:2812-2828": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "continue;",
    "end": "actions.push(move(\"reviewing\", response ? \"response-pushed\" : \"head-moved\"));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2808": {
+  "cli/src/factory/sweep/sweep-core.mjs:2837": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "rebuildInstead(refused ? \"gate-refused\" : \"caller-missing\", failure);"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2830-2833": {
+  "cli/src/factory/sweep/sweep-core.mjs:2859-2862": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "}",
    "end": "leftNoHead = true;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2853": {
+  "cli/src/factory/sweep/sweep-core.mjs:2882": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "...askAboutReview(pull, \"no-head\", 0),"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2853-2854": {
+  "cli/src/factory/sweep/sweep-core.mjs:2882-2883": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "...askAboutReview(pull, \"no-head\", 0),",
    "end": "move(\"needs-decision\", \"round-no-head\"),"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:2887": {
+  "cli/src/factory/sweep/sweep-core.mjs:2916": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3042-3054": {
+  "cli/src/factory/sweep/sweep-core.mjs:3071-3083": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (failedStages.length === 0) {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3079-3088": {
+  "cli/src/factory/sweep/sweep-core.mjs:3108-3117": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const liveStage = unexpired.filter((c) => c.stage === stage && !replaced.has(c)).at(-1);",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3134-3137": {
+  "cli/src/factory/sweep/sweep-core.mjs:3163-3166": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (refused) {",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3140-3156": {
+  "cli/src/factory/sweep/sweep-core.mjs:3169-3185": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "for (const { stage, attempt } of starts) {",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3206-3221": {
+  "cli/src/factory/sweep/sweep-core.mjs:3235-3250": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (failedAttempts >= cfg.max_attempts) {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3236-3260": {
+  "cli/src/factory/sweep/sweep-core.mjs:3265-3289": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (!admit(issue, respondsInChecking ? REVIEW_RESPOND_STAGE : \"build\", { keepHeld: true })) {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3297-3308": {
+  "cli/src/factory/sweep/sweep-core.mjs:3326-3337": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// The publish job asked a person instead of pushing: the choice is theirs, no Attempt.",
    "end": "}"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3491-3507": {
+  "cli/src/factory/sweep/sweep-core.mjs:3520-3536": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (!noted) {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3501-3507": {
+  "cli/src/factory/sweep/sweep-core.mjs:3530-3536": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3526-3546": {
+  "cli/src/factory/sweep/sweep-core.mjs:3555-3575": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (answered.status === \"empty\") {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3571-3578": {
+  "cli/src/factory/sweep/sweep-core.mjs:3600-3607": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({",
    "end": "running += 1;"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3590": {
+  "cli/src/factory/sweep/sweep-core.mjs:3619": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const choice = reviewRespondChoice(answered);"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3621": {
+  "cli/src/factory/sweep/sweep-core.mjs:3650": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "toReviewResponding(\"queued\", \"round-answered\");"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3682-3692": {
+  "cli/src/factory/sweep/sweep-core.mjs:3711-3721": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "if (failed >= cfg.max_attempts) {",
    "end": "});"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3723-3726": {
+  "cli/src/factory/sweep/sweep-core.mjs:3752-3755": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const attempt = failed + 1;",
    "end": "actions.push({ type: \"claim\", issue: issue.number, claim, body: renderClaimComment(claim) });"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:3727": {
+  "cli/src/factory/sweep/sweep-core.mjs:3756": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({ type: \"set-state\", issue: issue.number, from: \"queued\", to: \"planning\" });"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:875-929": {
+  "cli/src/factory/sweep/sweep-core.mjs:900-954": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// It covers `queued`, the first Claim and the plan Stage's result:",
    "end": "//"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:879": {
+  "cli/src/factory/sweep/sweep-core.mjs:904": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// a Claim that expired -> release (expired), back to queued"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:891": {
+  "cli/src/factory/sweep/sweep-core.mjs:916": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// a build Claim that expired -> release (expired), back to planned"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:924-926": {
+  "cli/src/factory/sweep/sweep-core.mjs:949-951": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// queued + an answered Decision Request",
    "end": "// goes straight to planned, else the plan Stage runs again"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:927-928": {
+  "cli/src/factory/sweep/sweep-core.mjs:952-953": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// (the answers reach its brief). Answering alone moves",
    "end": "// nothing: `needs-decision` is left only by a person."
   },
-  "cli/src/factory/sweep/sweep-core.mjs:956-974": {
+  "cli/src/factory/sweep/sweep-core.mjs:981-999": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// Pause and drain (docs/factory/pause.md):",
    "end": "//"
   },
-  "cli/src/factory/sweep/sweep-core.mjs:971-973": {
+  "cli/src/factory/sweep/sweep-core.mjs:996-998": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// a Kill switch that is not exactly `true`",
    "end": "// merge; a running Stage finishes and is read when it is on"

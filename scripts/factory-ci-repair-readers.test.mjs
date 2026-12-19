@@ -15,9 +15,11 @@ import {
   parseClaim,
   parseHandoffNote,
   parseRepairLink,
+  parseRepairSettled,
   releaseClaimBody,
   renderHandoffNote,
   renderRepairLink,
+  renderRepairSettled,
 } from "../cli/src/factory/sweep/markers.mjs";
 import { inheritedHold, renderInheritedFailure } from "../cli/src/factory/sweep/inherited-hold.mjs";
 import { sweepKnobsFromConfig } from "../cli/src/factory/sweep/knobs.mjs";
@@ -377,4 +379,22 @@ test("an inherited note that names checks covers only a head whose failed checks
     "hold",
     "no head being judged: the planned task holds as before",
   );
+});
+
+test("the repair settlement note is written plainly and read back, and nothing else reads as one", () => {
+  const note = renderRepairSettled({ claim: "b1", repair: "r1" });
+  assert.deepEqual(parseRepairSettled(note), { claim: "b1", repair: "r1" });
+  assert.equal(parseRepairSettled(`quoted:\n${note}`), null);
+  assert.throws(() => renderRepairSettled({ claim: "b 1 -->", repair: "r1" }));
+});
+
+test("a recorded settlement keeps a done repair failed whatever its pull request does", () => {
+  const settled = comment(6, renderRepairSettled({ claim: "b1", repair: "r1" }));
+  for (const pullOf of [undefined, () => ({ ci: "PENDING" }), () => ({ ci: "SUCCESS" })]) {
+    assert.equal(handoffs("done", { comments: [settled], pullOf }).outcome, "failed");
+  }
+  const typed = { ...settled, author: "someone" };
+  assert.equal(handoffs("done", { comments: [typed] }).outcome, "done");
+  const edited = { ...settled, voided: true };
+  assert.equal(handoffs("done", { comments: [edited] }).outcome, "done");
 });

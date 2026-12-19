@@ -86,7 +86,14 @@ import { evidenceOf } from "../labels/evidence.mjs";
 import { reconcileIssue } from "../labels/reconcile.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
-import { ciFailedMarker, hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import {
+  ciFailedMarker,
+  hasNote,
+  noteMarker,
+  parseClaim,
+  renderClaimComment,
+  renderRepairSettled,
+} from "./markers.mjs";
 import { inheritedHold } from "./inherited-hold.mjs";
 import { repairHandoffs } from "./repair-handoff.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
@@ -137,6 +144,24 @@ const buildPullOf = (issue, claims) => {
         (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
       )
     : undefined;
+};
+
+/**
+ * The open pull request of the build Attempt an originating Claim worked on: its own for a build, else
+ * the newest build Attempt before it. A later build Attempt never changes which one an older repair is judged by.
+ */
+const originPullOf = (issue, claims, origin) => {
+  const attempt =
+    origin.stage === "build"
+      ? origin.attempt
+      : claims
+          .filter((c) => c.stage === "build" && Number(c.commentId) < Number(origin.commentId))
+          .at(-1)?.attempt;
+  return attempt === undefined
+    ? undefined
+    : (issue.pulls ?? []).find(
+        (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, attempt),
+      );
 };
 
 /** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */
@@ -1616,10 +1641,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         comments: issue.comments,
         isEngine,
         nowMs,
-        pullOf: (origin) =>
-          (issue.pulls ?? []).find(
-            (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, origin.attempt),
-          ),
+        pullOf: (origin) => originPullOf(issue, claims, origin),
       }).map((h) => [h.origin.claim, h]),
     );
     const failedOf = (stage) => {
@@ -2408,10 +2430,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         actions.push(...cancelAndRelease(issue, current.repair));
       }
       if (current.outcome === "done") {
-        const pull = (issue.pulls ?? []).find(
-          (p) =>
-            p.state === "OPEN" && p.branch === buildBranch(issue.number, current.origin.attempt),
-        );
+        const pull = originPullOf(issue, claims, current.origin);
         if (pull?.ci === "SUCCESS") {
           actions.push(move("reviewing", "repair-verified"));
           running -= 1;
@@ -2447,6 +2466,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           running -= 1;
         }
         continue;
+      }
+      // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
+      // sweep that moves the task, so the charge is durable and a sweep that ends between them
+      // finds it and writes nothing twice.
+      if (current.repair.released === "done" && !current.recorded) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body: renderRepairSettled({ claim: current.origin.claim, repair: current.repair.claim }),
+        });
       }
       actions.push(move("planned", current.outcome === "error" ? "repair-error" : "repair-failed"));
       running -= 1;

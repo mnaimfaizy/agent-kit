@@ -2118,6 +2118,31 @@ function parseHandoffNote(body) {
   return match ? { claim: match[1], repair: match[2], head: match[3] } : null;
 }
 
+const SETTLED_NOTE = new RegExp(
+  `^<!-- factory:repair-settled${VERSION_PATTERN} claim=(${VALUE}) repair=(${VALUE}) outcome=failed -->`,
+);
+
+/**
+ * The engine's note that a repair which ended `done` did not correct the failure (red CI on the pull
+ * request), written in the sweep that moves the task so the one charge outlives the pull request.
+ */
+function renderRepairSettled({ claim, repair }) {
+  for (const [key, value] of [
+    ["claim", claim],
+    ["repair", repair],
+  ]) {
+    if (!new RegExp(`^${VALUE}$`).test(String(value)))
+      throw new Error(`repair settlement ${key} is not a plain value`);
+  }
+  return `<!-- factory:repair-settled${VERSION_TOKEN} claim=${claim} repair=${repair} outcome=failed -->\nFactory repair: the repair ended done but CI is still red, so the original failure counts once.`;
+}
+
+/** The settlement a comment opens with, or null. */
+function parseRepairSettled(body) {
+  const match = SETTLED_NOTE.exec(String(body ?? ""));
+  return match ? { claim: match[1], repair: match[2] } : null;
+}
+
 // ---- cli/src/factory/checks/stage-check.mjs
 // The Stage check, shared by every Stage (ADR 0035): a commit status whose
 // context is `factory/<stage>`, written by a trusted step and read back by its
@@ -14114,9 +14139,10 @@ const MINUTE_MS = 60_000;
 const sameHead = (a, b) => typeof a === "string" && a === b;
 
 /**
- * `pullOf(origin)` is the open pull request on the originating Attempt's branch. A repair that ended
- * `done` while that pull request's CI is red did not correct the failure: it settles as `failed`, so
- * the original failure is charged once, and a later sweep reads the same.
+ * `pullOf(origin)` is the open pull request of the build Attempt the originating Claim worked on. A
+ * repair that ended `done` while that pull request's CI is red did not correct the failure: it
+ * settles as `failed`. The sweep that moves the task writes the engine's `repair-settled` note, and
+ * from then on the note alone says so (`recorded`), whatever the pull request does.
  *
  * @param {{ claims: object[], comments: object[], isEngine: (login: string) => boolean, nowMs: number, pullOf?: (origin: object) => ({ ci?: string } | undefined) }} input
  * @returns {Handoff[]}
@@ -14166,9 +14192,18 @@ function repairHandoffs({ claims, comments, isEngine, nowMs, pullOf }) {
       const live = Date.parse(repair.expires) > nowMs;
       out.push({ ...base, status: live ? "pending" : "settled", outcome: live ? null : "expired" });
     } else if (repair.released === "done") {
+      const recorded = notes.some((c) => {
+        const settled = parseRepairSettled(c.body);
+        return settled?.claim === origin.claim && settled.repair === repair.claim;
+      });
       const ci = pullOf?.(origin)?.ci;
       const red = ci === "FAILURE" || ci === "ERROR";
-      out.push({ ...base, status: "settled", outcome: red ? "failed" : "done" });
+      out.push({
+        ...base,
+        status: "settled",
+        outcome: recorded || red ? "failed" : "done",
+        recorded,
+      });
     } else if (repair.released === "failed" || repair.released === "expired") {
       out.push({ ...base, status: "settled", outcome: repair.released });
     } else if (repair.released === "error" || repair.released === "engine-restart") {
@@ -14803,6 +14838,24 @@ const buildPullOf = (issue, claims) => {
         (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
       )
     : undefined;
+};
+
+/**
+ * The open pull request of the build Attempt an originating Claim worked on: its own for a build, else
+ * the newest build Attempt before it. A later build Attempt never changes which one an older repair is judged by.
+ */
+const originPullOf = (issue, claims, origin) => {
+  const attempt =
+    origin.stage === "build"
+      ? origin.attempt
+      : claims
+          .filter((c) => c.stage === "build" && Number(c.commentId) < Number(origin.commentId))
+          .at(-1)?.attempt;
+  return attempt === undefined
+    ? undefined
+    : (issue.pulls ?? []).find(
+        (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, attempt),
+      );
 };
 
 /** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */
@@ -16282,10 +16335,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         comments: issue.comments,
         isEngine,
         nowMs,
-        pullOf: (origin) =>
-          (issue.pulls ?? []).find(
-            (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, origin.attempt),
-          ),
+        pullOf: (origin) => originPullOf(issue, claims, origin),
       }).map((h) => [h.origin.claim, h]),
     );
     const failedOf = (stage) => {
@@ -17074,10 +17124,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         actions.push(...cancelAndRelease(issue, current.repair));
       }
       if (current.outcome === "done") {
-        const pull = (issue.pulls ?? []).find(
-          (p) =>
-            p.state === "OPEN" && p.branch === buildBranch(issue.number, current.origin.attempt),
-        );
+        const pull = originPullOf(issue, claims, current.origin);
         if (pull?.ci === "SUCCESS") {
           actions.push(move("reviewing", "repair-verified"));
           running -= 1;
@@ -17113,6 +17160,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           running -= 1;
         }
         continue;
+      }
+      // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
+      // sweep that moves the task, so the charge is durable and a sweep that ends between them
+      // finds it and writes nothing twice.
+      if (current.repair.released === "done" && !current.recorded) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body: renderRepairSettled({ claim: current.origin.claim, repair: current.repair.claim }),
+        });
       }
       actions.push(move("planned", current.outcome === "error" ? "repair-error" : "repair-failed"));
       running -= 1;

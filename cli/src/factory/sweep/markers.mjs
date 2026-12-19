@@ -176,3 +176,28 @@ export function parseHandoffNote(body) {
   const match = HANDOFF_NOTE.exec(String(body ?? ""));
   return match ? { claim: match[1], repair: match[2], head: match[3] } : null;
 }
+
+const SETTLED_NOTE = new RegExp(
+  `^<!-- factory:repair-settled${VERSION_PATTERN} claim=(${VALUE}) repair=(${VALUE}) outcome=failed -->`,
+);
+
+/**
+ * The engine's note that a repair which ended `done` did not correct the failure (red CI on the pull
+ * request), written in the sweep that moves the task so the one charge outlives the pull request.
+ */
+export function renderRepairSettled({ claim, repair }) {
+  for (const [key, value] of [
+    ["claim", claim],
+    ["repair", repair],
+  ]) {
+    if (!new RegExp(`^${VALUE}$`).test(String(value)))
+      throw new Error(`repair settlement ${key} is not a plain value`);
+  }
+  return `<!-- factory:repair-settled${VERSION_TOKEN} claim=${claim} repair=${repair} outcome=failed -->\nFactory repair: the repair ended done but CI is still red, so the original failure counts once.`;
+}
+
+/** The settlement a comment opens with, or null. */
+export function parseRepairSettled(body) {
+  const match = SETTLED_NOTE.exec(String(body ?? ""));
+  return match ? { claim: match[1], repair: match[2] } : null;
+}

@@ -799,153 +799,153 @@
       "start": "// The sweep core: one tracker read, the config, the Kill switch and the clock",
       "end": "// scripts/factory-sweep-core.static.test.mjs over scripts/fixtures/factory/sweep/."
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1088-1091": {
+    "cli/src/factory/sweep/sweep-core.mjs:1113-1116": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// A paused task is frozen, not running: it holds no `max_running` slot.",
       "end": ").length;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1133": {
+    "cli/src/factory/sweep/sweep-core.mjs:1158": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const splitActions = (issue, plan, split, { from, release }) => {"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1415": {
+    "cli/src/factory/sweep/sweep-core.mjs:1440": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const admitCheckStage = (issue, stage) => {"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:142-185": {
+    "cli/src/factory/sweep/sweep-core.mjs:167-210": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "/** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */",
       "end": "};"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1527-1535": {
+    "cli/src/factory/sweep/sweep-core.mjs:1552-1560": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// `factory:paused` (only a write user's label, or the engine's own add backed by",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1833-1849": {
+    "cli/src/factory/sweep/sweep-core.mjs:1855-1871": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const used = resolutionsUsed();",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1866-1893": {
+    "cli/src/factory/sweep/sweep-core.mjs:1888-1915": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const toReviewResponding = (from, reason = \"review-failed\") => {",
       "end": ");"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1896-1899": {
+    "cli/src/factory/sweep/sweep-core.mjs:1918-1921": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The pause was lifted: the task's newest Claim was released `paused`, with",
       "end": "const resumed = live.length === 0 && claims.at(-1)?.released === \"paused\";"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1901-1918": {
+    "cli/src/factory/sweep/sweep-core.mjs:1923-1940": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// A Stage with no Stage check refused before its Launcher started,",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1920-1929": {
+    "cli/src/factory/sweep/sweep-core.mjs:1942-1951": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (state === \"planning\") {",
       "end": "continue;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1947-1948": {
+    "cli/src/factory/sweep/sweep-core.mjs:1969-1970": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The plan Stage's result, for the newest Claim that has not expired. Only",
       "end": "// the engine's own comments count, and only the highest plan number is read."
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1951-1953": {
+    "cli/src/factory/sweep/sweep-core.mjs:1973-1975": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const plan = latestPlan(issue.comments, isEngine);",
       "end": "const checked = answered"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1953": {
+    "cli/src/factory/sweep/sweep-core.mjs:1975": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const checked = answered"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1953-1961": {
+    "cli/src/factory/sweep/sweep-core.mjs:1975-1983": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const checked = answered",
       "end": "planApproval: cfg.plan_approval,"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1983-1995": {
+    "cli/src/factory/sweep/sweep-core.mjs:2005-2017": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!already) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:1997-2009": {
+    "cli/src/factory/sweep/sweep-core.mjs:2019-2031": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2066-2081": {
+    "cli/src/factory/sweep/sweep-core.mjs:2088-2103": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const failure = planFailureFor(issue.comments, isEngine, current.claim);",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2090-2096": {
+    "cli/src/factory/sweep/sweep-core.mjs:2112-2118": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2251": {
+    "cli/src/factory/sweep/sweep-core.mjs:2273": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const attempt = Math.max(failedBuilds, lastBuild) + 1;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2251-2254": {
+    "cli/src/factory/sweep/sweep-core.mjs:2273-2276": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const attempt = Math.max(failedBuilds, lastBuild) + 1;",
       "end": "actions.push({ type: \"set-state\", issue: issue.number, from: \"planned\", to: \"building\" });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2267-2275": {
+    "cli/src/factory/sweep/sweep-core.mjs:2289-2297": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (resumed) {",
       "end": "continue;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2268-2274": {
+    "cli/src/factory/sweep/sweep-core.mjs:2290-2296": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2302-2314": {
+    "cli/src/factory/sweep/sweep-core.mjs:2324-2336": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (widerPathsRequestFor(issue.comments, isEngine, current.claim)) {",
       "end": "continue;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2316-2317": {
+    "cli/src/factory/sweep/sweep-core.mjs:2338-2339": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (buildFailureFor(issue.comments, isEngine, current.claim)) {",
       "end": "actions.push(release(\"failed\"), move(\"planned\", \"build-failed\"));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2321-2324": {
+    "cli/src/factory/sweep/sweep-core.mjs:2343-2346": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// Only the pull request on this Attempt's own branch answers this Claim.",
       "end": ");"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2321-2325": {
+    "cli/src/factory/sweep/sweep-core.mjs:2343-2347": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// Only the pull request on this Attempt's own branch answers this Claim.",
       "end": "if (pull?.ci === \"SUCCESS\") {"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2325-2327": {
+    "cli/src/factory/sweep/sweep-core.mjs:2347-2349": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (pull?.ci === \"SUCCESS\") {",
       "end": "actions.push(move(\"reviewing\", \"head-verified\"), release(\"done\"));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2325-2331": {
+    "cli/src/factory/sweep/sweep-core.mjs:2347-2353": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (pull?.ci === \"SUCCESS\") {",
       "end": "continue;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2328-2329": {
+    "cli/src/factory/sweep/sweep-core.mjs:2350-2351": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// After the move: a close that fails never holds it (the shell lets it fail alone).",
       "end": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2333-2362": {
+    "cli/src/factory/sweep/sweep-core.mjs:2355-2384": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (pull?.ci === \"FAILURE\" || pull?.ci === \"ERROR\") {",
       "end": "actions.push(release(\"failed\"), move(\"planned\", \"ci-failed\"));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:225": {
+    "cli/src/factory/sweep/sweep-core.mjs:250": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
     },
@@ -953,211 +953,211 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2469-2470": {
+    "cli/src/factory/sweep/sweep-core.mjs:2498-2499": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// A close that failed after the move is retried here, while the task is still in review.",
       "end": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2480-2481": {
+    "cli/src/factory/sweep/sweep-core.mjs:2509-2510": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The head's Stage check, read only when the engine wrote it. A new head",
       "end": "// has none, so a fix push is always reviewed again."
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2480-2482": {
+    "cli/src/factory/sweep/sweep-core.mjs:2509-2511": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The head's Stage check, read only when the engine wrote it. A new head",
       "end": "const latestCheck = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2492-2502": {
+    "cli/src/factory/sweep/sweep-core.mjs:2521-2531": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (check?.state === \"success\") {",
       "end": ");"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2512-2523": {
+    "cli/src/factory/sweep/sweep-core.mjs:2541-2552": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (responds && failedAttempts < cfg.max_attempts && pull.reviewHeld > 0) {",
       "end": ");"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2515": {
+    "cli/src/factory/sweep/sweep-core.mjs:2544": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "...askAboutReview(pull, \"held\", pull.reviewHeld),"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2550": {
+    "cli/src/factory/sweep/sweep-core.mjs:2579": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push(...releaseReviews(\"failed\"));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2551-2565": {
+    "cli/src/factory/sweep/sweep-core.mjs:2580-2594": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failedAttempts >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2570": {
+    "cli/src/factory/sweep/sweep-core.mjs:2599": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "toReviewResponding(\"reviewing\");"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2570-2593": {
+    "cli/src/factory/sweep/sweep-core.mjs:2599-2622": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "toReviewResponding(\"reviewing\");",
       "end": "claim: claim.claim,"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2571-2593": {
+    "cli/src/factory/sweep/sweep-core.mjs:2600-2622": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "continue;",
       "end": "claim: claim.claim,"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2617-2628": {
+    "cli/src/factory/sweep/sweep-core.mjs:2646-2657": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// A refusal before the Launcher started (#687): the engine's own `error` check, newer than",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2667-2677": {
+    "cli/src/factory/sweep/sweep-core.mjs:2696-2706": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!admit(issue, \"review\")) continue;",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2694-2706": {
+    "cli/src/factory/sweep/sweep-core.mjs:2723-2735": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const rebuildInstead = (reason, failure) => {",
       "end": "// The next build reads the failed head's findings from the note, once per head."
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2725-2730": {
+    "cli/src/factory/sweep/sweep-core.mjs:2754-2759": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push(...roundClaims.flatMap((claim) => cancelAndRelease(issue, claim, \"stopped\")));",
       "end": "move(\"building\", reason),"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2783-2799": {
+    "cli/src/factory/sweep/sweep-core.mjs:2812-2828": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "continue;",
       "end": "actions.push(move(\"reviewing\", response ? \"response-pushed\" : \"head-moved\"));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2808": {
+    "cli/src/factory/sweep/sweep-core.mjs:2837": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "rebuildInstead(refused ? \"gate-refused\" : \"caller-missing\", failure);"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2830-2833": {
+    "cli/src/factory/sweep/sweep-core.mjs:2859-2862": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "}",
       "end": "leftNoHead = true;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2853": {
+    "cli/src/factory/sweep/sweep-core.mjs:2882": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "...askAboutReview(pull, \"no-head\", 0),"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2853-2854": {
+    "cli/src/factory/sweep/sweep-core.mjs:2882-2883": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "...askAboutReview(pull, \"no-head\", 0),",
       "end": "move(\"needs-decision\", \"round-no-head\"),"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:2887": {
+    "cli/src/factory/sweep/sweep-core.mjs:2916": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3042-3054": {
+    "cli/src/factory/sweep/sweep-core.mjs:3071-3083": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failedStages.length === 0) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3079-3088": {
+    "cli/src/factory/sweep/sweep-core.mjs:3108-3117": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const liveStage = unexpired.filter((c) => c.stage === stage && !replaced.has(c)).at(-1);",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3134-3137": {
+    "cli/src/factory/sweep/sweep-core.mjs:3163-3166": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (refused) {",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3140-3156": {
+    "cli/src/factory/sweep/sweep-core.mjs:3169-3185": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "for (const { stage, attempt } of starts) {",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3206-3221": {
+    "cli/src/factory/sweep/sweep-core.mjs:3235-3250": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failedAttempts >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3236-3260": {
+    "cli/src/factory/sweep/sweep-core.mjs:3265-3289": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!admit(issue, respondsInChecking ? REVIEW_RESPOND_STAGE : \"build\", { keepHeld: true })) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3297-3308": {
+    "cli/src/factory/sweep/sweep-core.mjs:3326-3337": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The publish job asked a person instead of pushing: the choice is theirs, no Attempt.",
       "end": "}"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3491-3507": {
+    "cli/src/factory/sweep/sweep-core.mjs:3520-3536": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (!noted) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3501-3507": {
+    "cli/src/factory/sweep/sweep-core.mjs:3530-3536": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3526-3546": {
+    "cli/src/factory/sweep/sweep-core.mjs:3555-3575": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (answered.status === \"empty\") {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3571-3578": {
+    "cli/src/factory/sweep/sweep-core.mjs:3600-3607": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({",
       "end": "running += 1;"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3590": {
+    "cli/src/factory/sweep/sweep-core.mjs:3619": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const choice = reviewRespondChoice(answered);"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3621": {
+    "cli/src/factory/sweep/sweep-core.mjs:3650": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "toReviewResponding(\"queued\", \"round-answered\");"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3682-3692": {
+    "cli/src/factory/sweep/sweep-core.mjs:3711-3721": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "if (failed >= cfg.max_attempts) {",
       "end": "});"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3723-3726": {
+    "cli/src/factory/sweep/sweep-core.mjs:3752-3755": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const attempt = failed + 1;",
       "end": "actions.push({ type: \"claim\", issue: issue.number, claim, body: renderClaimComment(claim) });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:3727": {
+    "cli/src/factory/sweep/sweep-core.mjs:3756": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({ type: \"set-state\", issue: issue.number, from: \"queued\", to: \"planning\" });"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:875-929": {
+    "cli/src/factory/sweep/sweep-core.mjs:900-954": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// It covers `queued`, the first Claim and the plan Stage's result:",
       "end": "//"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:879": {
+    "cli/src/factory/sweep/sweep-core.mjs:904": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// a Claim that expired -> release (expired), back to queued"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:891": {
+    "cli/src/factory/sweep/sweep-core.mjs:916": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// a build Claim that expired -> release (expired), back to planned"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:924-926": {
+    "cli/src/factory/sweep/sweep-core.mjs:949-951": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// queued + an answered Decision Request",
       "end": "// goes straight to planned, else the plan Stage runs again"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:927-928": {
+    "cli/src/factory/sweep/sweep-core.mjs:952-953": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// (the answers reach its brief). Answering alone moves",
       "end": "// nothing: `needs-decision` is left only by a person."
     },
-    "cli/src/factory/sweep/sweep-core.mjs:956-974": {
+    "cli/src/factory/sweep/sweep-core.mjs:981-999": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// Pause and drain (docs/factory/pause.md):",
       "end": "//"
     },
-    "cli/src/factory/sweep/sweep-core.mjs:971-973": {
+    "cli/src/factory/sweep/sweep-core.mjs:996-998": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// a Kill switch that is not exactly `true`",
       "end": "// merge; a running Stage finishes and is read when it is on"

@@ -42,6 +42,12 @@
             "author": "github-actions[bot]",
             "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=ci-repair attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->\n<!-- factory:repair-link v=1 origin=b1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->",
             "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 60,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:repair-settled v=1 claim=b1 repair=r1 outcome=failed -->\nFactory repair: the repair ended done but CI is still red, so the original failure counts once.",
+            "createdAt": "2026-12-02T09:55:00Z"
           }
         ],
         "pulls": [

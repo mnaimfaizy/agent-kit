@@ -1,0 +1,98 @@
+{
+  "note": "A build Attempt 3 opened after the repair's origin: its green pull request does not verify the older repair, whose own pull request is red.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_attempts": 3
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:repairing-ci"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 8,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b0 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=failed -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 9,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b2 stage=build attempt=2 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 13,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=o1 stage=resolve attempt=1 run=900 expires=2026-12-02T09:00:00Z released=deferred -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 14,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:handoff v=1 claim=o1 repair=r1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory handoff: the failed head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa passed to a repair Claim.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 15,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=ci-repair attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->\n<!-- factory:repair-link v=1 origin=o1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 20,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b3 stage=build attempt=3 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 10,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-2",
+            "head": "dddddddddddddddddddddddddddddddddddddddd",
+            "ci": "FAILURE"
+          },
+          {
+            "number": 11,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-3",
+            "head": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "ci": "SUCCESS"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:repair-settled v=1 claim=o1 repair=r1 outcome=failed -->\nFactory repair: the repair ended done but CI is still red, so the original failure counts once."
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "repairing-ci",
+      "to": "planned",
+      "reason": "repair-failed"
+    }
+  ]
+}

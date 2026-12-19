@@ -3,7 +3,7 @@
 // See ADR 0071.
 
 import { CLAIM_GRACE_MINUTES } from "./states.mjs";
-import { parseHandoffNote, parseRepairLink } from "./markers.mjs";
+import { parseHandoffNote, parseRepairLink, parseRepairSettled } from "./markers.mjs";
 
 /** The Stages whose failed head a repair may take over. */
 export const REPAIRABLE_STAGES = Object.freeze(["build", "review-respond", "resolve"]);
@@ -20,9 +20,10 @@ const MINUTE_MS = 60_000;
 const sameHead = (a, b) => typeof a === "string" && a === b;
 
 /**
- * `pullOf(origin)` is the open pull request on the originating Attempt's branch. A repair that ended
- * `done` while that pull request's CI is red did not correct the failure: it settles as `failed`, so
- * the original failure is charged once, and a later sweep reads the same.
+ * `pullOf(origin)` is the open pull request of the build Attempt the originating Claim worked on. A
+ * repair that ended `done` while that pull request's CI is red did not correct the failure: it
+ * settles as `failed`. The sweep that moves the task writes the engine's `repair-settled` note, and
+ * from then on the note alone says so (`recorded`), whatever the pull request does.
  *
  * @param {{ claims: object[], comments: object[], isEngine: (login: string) => boolean, nowMs: number, pullOf?: (origin: object) => ({ ci?: string } | undefined) }} input
  * @returns {Handoff[]}
@@ -72,9 +73,18 @@ export function repairHandoffs({ claims, comments, isEngine, nowMs, pullOf }) {
       const live = Date.parse(repair.expires) > nowMs;
       out.push({ ...base, status: live ? "pending" : "settled", outcome: live ? null : "expired" });
     } else if (repair.released === "done") {
+      const recorded = notes.some((c) => {
+        const settled = parseRepairSettled(c.body);
+        return settled?.claim === origin.claim && settled.repair === repair.claim;
+      });
       const ci = pullOf?.(origin)?.ci;
       const red = ci === "FAILURE" || ci === "ERROR";
-      out.push({ ...base, status: "settled", outcome: red ? "failed" : "done" });
+      out.push({
+        ...base,
+        status: "settled",
+        outcome: recorded || red ? "failed" : "done",
+        recorded,
+      });
     } else if (repair.released === "failed" || repair.released === "expired") {
       out.push({ ...base, status: "settled", outcome: repair.released });
     } else if (repair.released === "error" || repair.released === "engine-restart") {

@@ -58,6 +58,11 @@
   },
   "expect": [
     {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:repair-settled v=1 claim=b1 repair=r1 outcome=failed -->\nFactory repair: the repair ended done but CI is still red, so the original failure counts once."
+    },
+    {
       "type": "set-state",
       "issue": 7,
       "from": "repairing-ci",
