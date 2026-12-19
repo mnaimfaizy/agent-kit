@@ -9960,7 +9960,9 @@ function renderRepairFailure({ claim, attempt, reasons }) {
 }
 
 /** The repair Claim a failure note names, or null. */
-const parseRepairFailure = (body) => REPAIR_FAILED_MARKER.exec(String(body ?? ""))?.[1] ?? null;
+function parseRepairFailure(body) {
+  return REPAIR_FAILED_MARKER.exec(String(body ?? ""))?.[1] ?? null;
+}
 
 /** What a person is told when the repair's push may or may not have landed. */
 function renderUnknownPush({ claim, pull, branch, from, head }) {

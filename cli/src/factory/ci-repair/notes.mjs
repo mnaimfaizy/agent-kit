@@ -89,8 +89,9 @@ export function renderRepairFailure({ claim, attempt, reasons }) {
 }
 
 /** The repair Claim a failure note names, or null. */
-export const parseRepairFailure = (body) =>
-  REPAIR_FAILED_MARKER.exec(String(body ?? ""))?.[1] ?? null;
+export function parseRepairFailure(body) {
+  return REPAIR_FAILED_MARKER.exec(String(body ?? ""))?.[1] ?? null;
+}
 
 /** What a person is told when the repair's push may or may not have landed. */
 export function renderUnknownPush({ claim, pull, branch, from, head }) {
