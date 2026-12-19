@@ -41,9 +41,9 @@ export function checkRefusal(check, claim) {
 }
 
 /**
- * The refusal a plan or build Claim's release comment carries (`Refused:` line, claims/release.mjs),
- * or null. Those Stages have no Stage check, so the engine's own release comment for this Claim
- * and Stage is the evidence: a comment of anyone else's is none.
+ * The refusal a Claim's release comment carries (`Refused:` line, claims/release.mjs),
+ * or null. Plan, build, review-respond, resolve and ci-repair have no Stage check, so the engine's
+ * own release comment for this Claim and Stage is the evidence: a comment of anyone else's is none.
  * @param {{ comments?: object[] }} issue
  * @param {{ stage: string, claim: string }} claim
  * @param {(login: string) => boolean} isEngine
@@ -85,8 +85,9 @@ export function renderRefusalComment({ stage, claim, value, engine }) {
 
 /**
  * What removing the label does, by Stage: plan resumes from `queued` and build from
- * `planned` under a new Claim on a new attempt branch; review, security and resolve run again
- * on the same head (sweep-core's resume rules).
+ * `planned` under a new Claim on a new attempt branch, and so does a refused repair (the build
+ * Stage, not the repair); review, security and resolve run again on the same head (sweep-core's
+ * resume rules).
  */
 const RESUMES = Object.freeze({
   plan: "the plan Stage runs again.",

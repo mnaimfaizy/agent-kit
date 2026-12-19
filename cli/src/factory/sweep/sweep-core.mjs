@@ -2476,8 +2476,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
-      // A repair Stage refused before it started: the same pause as the other Stages, for the one repair
-      // Claim the handoff names and only while it is unexpired (an expired one keeps its failed Attempt).
+      // An expired repair Claim keeps its failed Attempt, so only an unexpired one is paused.
       const liveRepair = unexpired.find((c) => c.claim === current.repair.claim);
       const refusal = liveRepair ? releaseRefusal(issue, liveRepair, isEngine) : null;
       if (refusal) {

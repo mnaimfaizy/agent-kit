@@ -183,6 +183,9 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
     const claim = of(stage).at(-1);
     if (refusal || !claim) continue;
     if (claim.released !== undefined && claim.released !== "paused") continue;
+    // A resume goes back to the build Stage, so a repair Claim is never superseded by a newer repair
+    // Claim: left counting, its old refusal would keep any later engine-actor pause.
+    if (stage === "ci-repair" && !(issue.labels ?? []).includes("factory:repairing-ci")) continue;
     const value = releaseRefusal(
       { comments: rawComments ?? issue.comments ?? [] },
       claim,

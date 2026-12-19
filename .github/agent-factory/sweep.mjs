@@ -14607,9 +14607,9 @@ function checkRefusal(check, claim) {
 }
 
 /**
- * The refusal a plan or build Claim's release comment carries (`Refused:` line, claims/release.mjs),
- * or null. Those Stages have no Stage check, so the engine's own release comment for this Claim
- * and Stage is the evidence: a comment of anyone else's is none.
+ * The refusal a Claim's release comment carries (`Refused:` line, claims/release.mjs),
+ * or null. Plan, build, review-respond, resolve and ci-repair have no Stage check, so the engine's
+ * own release comment for this Claim and Stage is the evidence: a comment of anyone else's is none.
  * @param {{ comments?: object[] }} issue
  * @param {{ stage: string, claim: string }} claim
  * @param {(login: string) => boolean} isEngine
@@ -14651,8 +14651,9 @@ function renderRefusalComment({ stage, claim, value, engine }) {
 
 /**
  * What removing the label does, by Stage: plan resumes from `queued` and build from
- * `planned` under a new Claim on a new attempt branch; review, security and resolve run again
- * on the same head (sweep-core's resume rules).
+ * `planned` under a new Claim on a new attempt branch, and so does a refused repair (the build
+ * Stage, not the repair); review, security and resolve run again on the same head (sweep-core's
+ * resume rules).
  */
 const RESUMES = Object.freeze({
   plan: "the plan Stage runs again.",
@@ -15300,6 +15301,9 @@ function evidenceOf({ issue, rawComments, claims, statuses, isEngine, nowMs }) {
     const claim = of(stage).at(-1);
     if (refusal || !claim) continue;
     if (claim.released !== undefined && claim.released !== "paused") continue;
+    // A resume goes back to the build Stage, so a repair Claim is never superseded by a newer repair
+    // Claim: left counting, its old refusal would keep any later engine-actor pause.
+    if (stage === "ci-repair" && !(issue.labels ?? []).includes("factory:repairing-ci")) continue;
     const value = releaseRefusal(
       { comments: rawComments ?? issue.comments ?? [] },
       claim,
@@ -18283,8 +18287,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
-      // A repair Stage refused before it started: the same pause as the other Stages, for the one repair
-      // Claim the handoff names and only while it is unexpired (an expired one keeps its failed Attempt).
+      // An expired repair Claim keeps its failed Attempt, so only an unexpired one is paused.
       const liveRepair = unexpired.find((c) => c.claim === current.repair.claim);
       const refusal = liveRepair ? releaseRefusal(issue, liveRepair, isEngine) : null;
       if (refusal) {
