@@ -47,7 +47,7 @@ function memory({ secure = true } = {}) {
   };
 }
 const verified = { status: "verified", approvals: [] };
-const live = (extra = {}) => ({ head: HEAD, policy: POLICY, allowedPaths: PATH, ...extra });
+const live = (extra = {}) => ({ pr: 7, head: HEAD, policy: POLICY, allowedPaths: PATH, ...extra });
 
 async function stored(overrides = {}, storage = memory()) {
   const made = await createProposal({
@@ -319,6 +319,74 @@ test("authority: write is needed, automation and bots never approve, sensitive n
     (await decide(other.storage, { id: "prop-2", actor: MAINTAINER })).decision,
     "approve",
   );
+});
+
+test("missing or wrong live state is refused and never invalidates", async () => {
+  for (const [field, code] of [
+    ["pr", "missing-pull-request"],
+    ["head", "missing-head"],
+    ["policy", "missing-policy"],
+    ["allowedPaths", "missing-scope"],
+  ]) {
+    for (const value of [undefined, null]) {
+      const a = await stored();
+      const current = { ...live(), [field]: value };
+      assert.deepEqual(await decide(a.storage, { current }), { decision: "refuse", code }, field);
+      assert.equal(a.storage.map.get("prop-1").state, "pending");
+      const b = await approved();
+      assert.deepEqual(await recheck(b, { current }), { ok: false, code }, field);
+      assert.equal(b.map.get("prop-1").state, "approved");
+      assert.equal(b.map.get("prop-1").patch, PATCH);
+    }
+  }
+  const { storage } = await stored();
+  assert.equal(
+    (await decide(storage, { current: live({ pr: "7" }) })).code,
+    "missing-pull-request",
+  );
+  assert.equal(
+    (await decide(storage, { current: live({ allowedPaths: "src" }) })).code,
+    "missing-scope",
+  );
+});
+
+test("another pull request can neither decide nor publish a proposal, nor invalidate it", async () => {
+  const a = await stored();
+  for (const command of ["approve", "reject"]) {
+    const out = await decide(a.storage, { command, current: live({ pr: 8, head: MOVED }) });
+    assert.deepEqual(out, { decision: "refuse", code: "wrong-pull-request" });
+  }
+  assert.equal(a.storage.map.get("prop-1").state, "pending");
+  assert.equal(a.storage.map.get("prop-1").comments.length, 0);
+  const b = await approved();
+  assert.equal(
+    (await recheck(b, { current: live({ pr: 8, head: MOVED }) })).code,
+    "wrong-pull-request",
+  );
+  assert.equal(b.map.get("prop-1").state, "approved");
+  assert.equal((await recheck(b)).ok, true);
+});
+
+test("an authorised rejection withdraws an approved proposal and the recheck refuses", async () => {
+  const storage = await approved();
+  const out = await decide(storage, { command: "reject", comment: 12, actor: MAINTAINER });
+  assert.equal(out.decision, "reject");
+  assert.equal(parseCiRecord(out.record).kind, "reject");
+  const record = storage.map.get("prop-1");
+  assert.equal(record.state, "rejected");
+  assert.equal(record.patch, null);
+  assert.ok(isProposal(record));
+  assert.equal((await recheck(storage)).code, "rejected");
+  assert.equal((await decide(storage, { comment: 13 })).code, "rejected");
+  const other = await approved();
+  const denied = await decide(other, {
+    command: "reject",
+    comment: 12,
+    actor: { login: "r", permission: "read" },
+  });
+  assert.equal(denied.code, "unauthorised");
+  assert.equal(other.map.get("prop-1").state, "approved");
+  assert.equal((await recheck(other)).ok, true);
 });
 
 test("a reader may not reject either", async () => {

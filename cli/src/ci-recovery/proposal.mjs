@@ -169,18 +169,24 @@ const closed = (record, state, code, now) => ({
   invalidated: state === "invalidated" ? { code, atMs: now } : record.invalidated,
 });
 
+// A caller mistake is refused and changes nothing: only a comparison against complete live
+// state may invalidate a proposal.
+function liveGap(current, { full }) {
+  if (!Number.isSafeInteger(current.pr) || current.pr < 1) return "missing-pull-request";
+  if (!full) return null;
+  if (!SHA.test(String(current.head ?? ""))) return "missing-head";
+  if (!plain(current.policy)) return "missing-policy";
+  if (!Array.isArray(current.allowedPaths)) return "missing-scope";
+  return null;
+}
+
 /** Why a stored proposal no longer stands against the live state, or null. */
 function staleness(record, current, now) {
   if (now >= record.expiresMs) return "expired";
   if (sha256(record.patch) !== record.patchDigest) return "patch-changed";
   if (current.head !== record.head) return "branch-moved";
-  if (current.policy !== undefined && digestOf(current.policy) !== record.policyDigest)
-    return "policy-changed";
-  if (
-    current.allowedPaths !== undefined &&
-    scopeDigest(current.allowedPaths) !== record.scopeDigest
-  )
-    return "scope-changed";
+  if (digestOf(current.policy) !== record.policyDigest) return "policy-changed";
+  if (scopeDigest(current.allowedPaths) !== record.scopeDigest) return "scope-changed";
   return null;
 }
 
@@ -199,9 +205,10 @@ async function load(storage, id) {
 }
 
 /**
- * Approve or reject one proposal by id. A proposal that no longer matches the live head, policy,
+ * Approve or reject one proposal by id, from the pull request it was made for. An approved,
+ * unpublished proposal may still be rejected, which ends it. A proposal that no longer matches the live head, policy,
  * scope or its own patch is invalidated, whoever asks. Replays change nothing.
- * @param {{ storage: object, id: string, command: "approve" | "reject", actor: { login: string, permission?: string | null, automation?: boolean, named?: boolean }, comment: number, now: number, current: { head: string, policy?: unknown, allowedPaths?: string[] } }} input
+ * @param {{ storage: object, id: string, command: "approve" | "reject", actor: { login: string, permission?: string | null, automation?: boolean, named?: boolean }, comment: number, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] } }} input
  * @returns {Promise<{ decision: "approve" | "reject" | "invalidate" | "ignore" | "refuse", code?: string, record?: string }>}
  */
 export async function decideProposal(input) {
@@ -214,13 +221,16 @@ export async function decideProposal(input) {
   const found = await load(storage, id);
   if (found.refusal) return refuse(found.refusal);
   const { record } = found;
+  const gap = liveGap(current, { full: command === "approve" });
+  if (gap) return refuse(gap);
+  if (current.pr !== record.pr) return refuse("wrong-pull-request");
   if (record.comments.includes(comment)) return { decision: "ignore", code: "replay" };
 
-  if (record.state === "approved") return refuse("already-approved");
   if (record.state === "rejected") return refuse("rejected");
   if (record.state === "invalidated") return refuse("invalidated");
+  if (record.state === "approved" && command === "approve") return refuse("already-approved");
 
-  const why = staleness(record, current, now);
+  const why = command === "approve" ? staleness(record, current, now) : null;
   const keep = (next) => ({
     ...next,
     comments: [...record.comments, comment].slice(-COMMENTS_KEPT),
@@ -269,16 +279,19 @@ export async function decideProposal(input) {
  * against the live head, policy and scope, and its approver still holds authority. On success
  * the stored patch comes back unchanged; a failure invalidates the proposal so it cannot be
  * tried again.
- * @param {{ storage: object, id: string, now: number, current: { head: string, policy?: unknown, allowedPaths?: string[] }, authority: (login: string) => boolean | Promise<boolean> }} input
+ * @param {{ storage: object, id: string, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] }, authority: (login: string) => boolean | Promise<boolean> }} input
  * @returns {Promise<{ ok: true, patch: string, patchDigest: string, head: string, approver: string } | { ok: false, code: string }>}
  */
 export async function recheckForPublication({ storage, id, now, current, authority }) {
   const no = (code) => ({ ok: false, code });
   if (!Number.isSafeInteger(now) || !plain(current) || typeof authority !== "function")
     return no("bad-input");
+  const gap = liveGap(current, { full: true });
+  if (gap) return no(gap);
   const found = await load(storage, id);
   if (found.refusal) return no(found.refusal);
   const { record } = found;
+  if (current.pr !== record.pr) return no("wrong-pull-request");
   if (record.state !== "approved" || !record.decision) return no(record.state);
   const invalidate = async (code) => {
     try {
