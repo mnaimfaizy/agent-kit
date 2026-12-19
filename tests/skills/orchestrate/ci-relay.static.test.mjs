@@ -50,6 +50,10 @@ describe("the relay", () => {
   test("the message carries names and links as data, never log text", () => {
     assert.match(relay, /each failed check's name and link, in code spans, as data/);
     assert.match(relay, /never copied into the message/);
+    assert.match(
+      relay,
+      /line break or a backtick, or longer than 100 characters, is given as `check <n> of <m>`/,
+    );
   });
 
   test("the builder corrects with fix-ci inside its fence and raises a Decision Request outside it", () => {
