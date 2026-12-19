@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 import {
   clearStop,
   emptyRecovery,
@@ -14,13 +14,13 @@ const H1 = "1".repeat(40);
 const H2 = "2".repeat(40);
 const H3 = "3".repeat(40);
 const POLICY = (mode = "repair", env = { AGENT_KIT_CI_RECOVERY_ENABLED: "true" }) =>
-  resolvePolicy({
+  resolveRecoveryPolicy({
     base: `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: ${mode}\n  forks: "off"\njobs:\n  - name: "flaky-e2e"\n    retry: true\n  - name: "unit"\nevidence:\n  access: metadata\n`,
     repo: { defaultBranch: "main", branches: ["main"] },
     env,
   });
 const POLICY_JOBS = (jobs, forks = "off") =>
-  resolvePolicy({
+  resolveRecoveryPolicy({
     base: `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: repair\n  forks: "${forks}"\njobs:\n${jobs}evidence:\n  access: metadata\n`,
     repo: { defaultBranch: "main", branches: ["main"] },
     env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },

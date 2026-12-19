@@ -12,7 +12,7 @@ import {
   renderCorrective,
   scopePaths,
 } from "../cli/src/ci-recovery/corrective.mjs";
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 
 const TIP = "a".repeat(40);
 const MOVED = "b".repeat(40);
@@ -23,7 +23,7 @@ const REPO = { defaultBranch: "main", branches: ["main"] };
 const text = (mode) =>
   `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: repair\n  forks: "off"\ndefault_branch:\n  mode: ${mode}\nevidence:\n  access: metadata\n`;
 const policyOf = (mode = "draft-pr", env = ENABLED) =>
-  resolvePolicy({ base: text(mode), repo: REPO, env });
+  resolveRecoveryPolicy({ base: text(mode), repo: REPO, env });
 const incident = {
   id: "main|CI|Lint|sig",
   branch: "main",

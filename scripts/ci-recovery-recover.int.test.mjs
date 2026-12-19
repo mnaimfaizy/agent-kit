@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { dayOf, usage } from "../cli/src/ci-recovery/budget.mjs";
 import { memoryStore } from "../cli/src/ci-recovery/budget-store.mjs";
 import { planIsolation, runIsolated } from "../cli/src/ci-recovery/isolate.mjs";
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 import { emptyRecovery, planRecovery, runRecovery } from "../cli/src/ci-recovery/recover.mjs";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
 import { implementRecoveryPlan } from "../cli/src/ci-recovery/recover-implement.mjs";
@@ -22,7 +22,7 @@ const H3 = "3".repeat(40);
 const ENABLED = { AGENT_KIT_CI_RECOVERY_ENABLED: "true" };
 const POLICY_TEXT = `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: repair\n  forks: "off"\nevidence:\n  access: metadata\n`;
 const REPO = { defaultBranch: "main", branches: ["main"] };
-const policy = resolvePolicy({ base: POLICY_TEXT, repo: REPO, env: ENABLED });
+const policy = resolveRecoveryPolicy({ base: POLICY_TEXT, repo: REPO, env: ENABLED });
 const OWNER = { kind: "implementation", id: "issue-7", source: "trusted-record" };
 const lint = {
   id: "lint-1",
@@ -365,7 +365,7 @@ describe("existing installations", () => {
   it("call no step while recovery is not enabled", async () => {
     const calls = [];
     const never = (name) => async () => calls.push(name);
-    const off = resolvePolicy({ base: POLICY_TEXT, repo: REPO, env: {} });
+    const off = resolveRecoveryPolicy({ base: POLICY_TEXT, repo: REPO, env: {} });
     const out = await runRecovery(input({ policy: off }), {
       saveState: never("saveState"),
       repair: never("repair"),

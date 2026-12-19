@@ -9,7 +9,7 @@ import { isRecoveryRun } from "./collect.mjs";
 import {
   MONITORING_VARIABLE,
   parsePolicy,
-  POLICY_PATH,
+  CI_RECOVERY_POLICY_PATH,
   PRESET_NAMES,
   RECOVERY_VARIABLE,
   renderPreset,
@@ -296,7 +296,7 @@ export function proposeConfiguration(
     { name: MONITORING_VARIABLE, current: "unset", proposed: "unset until you opt in" },
     { name: RECOVERY_VARIABLE, current: "unset", proposed: "unset until you opt in" },
   ];
-  const base = { path: POLICY_PATH, preset, enabled: false, written: false, variables };
+  const base = { path: CI_RECOVERY_POLICY_PATH, preset, enabled: false, written: false, variables };
   if (discovery.recommended.length === 0) {
     return { ...base, text: null, permissions: [], credentials: [], excludedJobs: [] };
   }

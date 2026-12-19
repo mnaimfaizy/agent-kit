@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { planCorrective } from "../cli/src/ci-recovery/corrective.mjs";
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 const SOURCE = "cli/src/ci-recovery/corrective.mjs";
 
 test("the fixture policy, a scope and a reproduction give a draft; without the scope, a suggestion", () => {
-  const policy = resolvePolicy({
+  const policy = resolveRecoveryPolicy({
     base: read("scripts/fixtures/ci-recovery/corrective/policy.yml"),
     repo: { defaultBranch: "main", branches: ["main"] },
     env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },

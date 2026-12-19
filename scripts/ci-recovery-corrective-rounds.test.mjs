@@ -10,11 +10,11 @@ import {
   runCorrective,
   runRevert,
 } from "../cli/src/ci-recovery/corrective.mjs";
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 
 const [TIP, MOVED, C1, C2, THEIRS] = ["a", "b", "c", "e", "d"].map((c) => c.repeat(40));
 const text = `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: repair\n  forks: "off"\ndefault_branch:\n  mode: draft-pr\nevidence:\n  access: metadata\n`;
-const policy = resolvePolicy({
+const policy = resolveRecoveryPolicy({
   base: text,
   repo: { defaultBranch: "main", branches: ["main"] },
   env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },

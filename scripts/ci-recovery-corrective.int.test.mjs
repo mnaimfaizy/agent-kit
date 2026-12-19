@@ -14,7 +14,7 @@ import {
   runRevert,
 } from "../cli/src/ci-recovery/corrective.mjs";
 import { planIsolation, runIsolated } from "../cli/src/ci-recovery/isolate.mjs";
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
 import { runCommand } from "./ci-recovery-isolate-exec.mjs";
 import { withSandbox } from "./ci-recovery-replay.mjs";
@@ -26,7 +26,7 @@ const C1 = "c".repeat(40);
 const C2 = "e".repeat(40);
 const THEIRS = "d".repeat(40);
 const POLICY = `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: repair\n  forks: "off"\ndefault_branch:\n  mode: draft-pr\nevidence:\n  access: metadata\n`;
-const policy = resolvePolicy({
+const policy = resolveRecoveryPolicy({
   base: POLICY,
   repo: { defaultBranch: "main", branches: ["main"] },
   env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },

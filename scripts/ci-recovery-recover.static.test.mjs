@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 import { planRecovery } from "../cli/src/ci-recovery/recover.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const fixture = (name) => read(`./fixtures/ci-recovery/recover/${name}`);
 
 test("the fixture policy and mixed failure give a repair with the waiting failure kept apart", () => {
-  const policy = resolvePolicy({
+  const policy = resolveRecoveryPolicy({
     base: fixture("policy.yml"),
     repo: { defaultBranch: "main", branches: ["main"] },
     env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },

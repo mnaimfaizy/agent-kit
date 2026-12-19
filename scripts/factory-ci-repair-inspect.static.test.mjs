@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { repairPatchRules } from "../cli/src/factory/ci-repair/inspect.mjs";
 import { inspectPatch, RULES } from "../cli/src/ci-recovery/verify.mjs";
-import { POLICY_PATH } from "../cli/src/ci-recovery/policy.mjs";
+import { CI_RECOVERY_POLICY_PATH } from "../cli/src/ci-recovery/policy.mjs";
 
 const diff = (path, { removed = [], added = [], status = "modified", to = path } = {}) =>
   [
@@ -41,7 +41,7 @@ const refused = {
   }),
   "an excluded check": diff("src/a.mjs", { added: ["testPathIgnorePatterns: ['x']"] }),
   "a retry": diff("src/a.mjs", { added: ["retries: 3"] }),
-  "a recovery policy edit": diff(POLICY_PATH, { added: ["enabled: true"] }),
+  "a recovery policy edit": diff(CI_RECOVERY_POLICY_PATH, { added: ["enabled: true"] }),
   "a binary change": [
     "diff --git a/src/a.png b/src/a.png",
     "index 1111111..2222222 100644",
@@ -130,6 +130,6 @@ test("every rule of the recovery module has a corpus case or a named reason", ()
 });
 
 test("the policy file is refused at any plan scope, under the module's own path", () => {
-  const patch = diff(POLICY_PATH, { added: ["enabled: true"] });
+  const patch = diff(CI_RECOVERY_POLICY_PATH, { added: ["enabled: true"] });
   assert.deepEqual(repairPatchRules({ patch, covers: () => true }), ["recovery-policy-edit"]);
 });

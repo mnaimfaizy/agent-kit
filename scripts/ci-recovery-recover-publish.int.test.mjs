@@ -7,7 +7,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { memoryStore } from "../cli/src/ci-recovery/budget-store.mjs";
 import { planIsolation, runIsolated } from "../cli/src/ci-recovery/isolate.mjs";
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 import { publishCorrection } from "../cli/src/ci-recovery/publish.mjs";
 import { emptyRecovery, planRecovery, runRecovery } from "../cli/src/ci-recovery/recover.mjs";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const POLICY_TEXT = `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: repair\n  forks: "off"\nevidence:\n  access: metadata\n`;
-const policy = resolvePolicy({
+const policy = resolveRecoveryPolicy({
   base: POLICY_TEXT,
   repo: { defaultBranch: "main", branches: ["main"] },
   env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },

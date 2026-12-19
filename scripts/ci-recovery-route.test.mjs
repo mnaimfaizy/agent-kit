@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolvePolicy } from "../cli/src/ci-recovery/policy.mjs";
+import { resolveRecoveryPolicy } from "../cli/src/ci-recovery/policy.mjs";
 import {
   applyWrites,
   blockedBy,
@@ -28,7 +28,8 @@ const repo = { defaultBranch: "main", branches: ["main"] };
 const on = { AGENT_KIT_CI_MONITORING_ENABLED: "true", AGENT_KIT_CI_RECOVERY_ENABLED: "true" };
 const policyText = (mode, forks = "off") =>
   `version: 1\nworkflows:\n  - CI\nbranches:\n  default: main\npull_requests:\n  mode: ${mode}\n  forks: "${forks}"\ndefault_branch:\n  mode: suggest\n`;
-const policyOf = (mode, forks) => resolvePolicy({ base: policyText(mode, forks), repo, env: on });
+const policyOf = (mode, forks) =>
+  resolveRecoveryPolicy({ base: policyText(mode, forks), repo, env: on });
 
 function fakeGh({ prs = {}, permissions = {}, comments = {}, issues = {} } = {}) {
   const log = [];
@@ -387,7 +388,7 @@ test("policy limits a request: a suggest-mode repository refuses a fix and auto 
   const off = await route(
     {
       ...base,
-      policy: resolvePolicy({ base: policyText("repair"), repo, env: {} }),
+      policy: resolveRecoveryPolicy({ base: policyText("repair"), repo, env: {} }),
       state: emptyState(),
       event: comment("/agent diagnose-ci", "c3"),
     },

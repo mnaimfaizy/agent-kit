@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { dryRun } from "../cli/src/ci-recovery/discover-run.mjs";
 import { simulate } from "../cli/src/ci-recovery/discover-simulate.mjs";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
-import { POLICY_PATH } from "../cli/src/ci-recovery/policy.mjs";
+import { CI_RECOVERY_POLICY_PATH } from "../cli/src/ci-recovery/policy.mjs";
 
 const FIXTURES = new URL("./fixtures/ci-recovery/discover/", import.meta.url);
 
@@ -51,7 +51,7 @@ test("a dry run over a checkout changes no file, adds no policy and reaches no m
   const out = simulate({ ...input, policy: proposal.text, discovery });
 
   assert.deepEqual(snapshot(root), before);
-  assert.equal(existsSync(join(root, POLICY_PATH)), false);
+  assert.equal(existsSync(join(root, CI_RECOVERY_POLICY_PATH)), false);
   assert.deepEqual(stub.requests, []);
   assert.equal(proposal.enabled, false);
   assert.equal(out.policyStatus, "valid");
