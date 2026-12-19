@@ -77,9 +77,9 @@ Commands:
               workflows do: stage audit, the static security audit, stage
               plan, the plan of an issue, stage review, the pull request
               review, stage implement, the implementer, stage
-              review-response, the Review responder, or stage resolve,
-              the conflict resolver. Copies the checked-out commit in,
-              hands the harness the brief it is given, and writes the
+              review-response, the Review responder, stage resolve,
+              the conflict resolver, or stage ci-repair, the CI repairer.
+              Copies the checked-out commit in, hands the harness the brief it is given, and writes the
               Stage result and the raw transcript to private files.
               Writes nothing to GitHub.
   factory    factory setup: the GitHub side of adopting the Factory (after
@@ -346,12 +346,12 @@ limit stopped leaves nothing to publish. Defaults: setup 10 min, scan
                           diff, copied in beside the brief. Repeat it for
                           each.
 
-Options for stage implement and stage review-response (stage review's; the harness also from
-AGENT_KIT_IMPLEMENT_HARNESS and AGENT_KIT_REVIEW_RESPONSE_HARNESS. It runs on a pair at documented, with a
+Options for stage implement, stage review-response and stage ci-repair (stage review's; the harness also from
+AGENT_KIT_IMPLEMENT_HARNESS, AGENT_KIT_REVIEW_RESPONSE_HARNESS and AGENT_KIT_CI_REPAIR_HARNESS. It runs on a pair at documented, with a
 warning. The agent commits in the sandbox; the result is a JSON title
 and body for implement, and replies and Verdicts for review-response, and
 a run a limit stopped leaves neither. Defaults: setup 20 min, scan 60 min,
-200 turns (review-response: 150), 40000000 tokens):
+200 turns (review-response: 150, ci-repair: 100, 20 min and 20000000 tokens), 40000000 tokens):
   --bundle <file>         Where the git bundle of the agent's commits goes.
                           Nothing is pushed.
   --sandbox-image <ref>   The image the harness is layered on (default: the

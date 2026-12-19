@@ -7,7 +7,8 @@
     "plan",
     "implement",
     "review-response",
-    "resolve"
+    "resolve",
+    "ci-repair"
   ],
   "harnesses": {
     "claude-code": {
@@ -60,6 +61,11 @@
           "level": "documented",
           "run": null,
           "wired": true
+        },
+        "ci-repair": {
+          "level": "documented",
+          "run": null,
+          "wired": true
         }
       }
     },
@@ -106,6 +112,11 @@
           "wired": true
         },
         "resolve": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "ci-repair": {
           "level": "documented",
           "run": null,
           "wired": true
@@ -158,6 +169,11 @@
           "level": "documented",
           "run": null,
           "wired": true
+        },
+        "ci-repair": {
+          "level": "documented",
+          "run": null,
+          "wired": true
         }
       }
     },
@@ -204,6 +220,11 @@
           "wired": true
         },
         "resolve": {
+          "level": "documented",
+          "run": null,
+          "wired": true
+        },
+        "ci-repair": {
           "level": "documented",
           "run": null,
           "wired": true
@@ -267,6 +288,11 @@
           "level": "documented",
           "run": null,
           "wired": false
+        },
+        "ci-repair": {
+          "level": "documented",
+          "run": null,
+          "wired": false
         }
       }
     },
@@ -313,6 +339,11 @@
           "wired": false
         },
         "resolve": {
+          "level": "documented",
+          "run": null,
+          "wired": false
+        },
+        "ci-repair": {
           "level": "documented",
           "run": null,
           "wired": false

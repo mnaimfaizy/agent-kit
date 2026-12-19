@@ -69,6 +69,7 @@ import {
   VERIFY_LIMITS,
   verifyInSandbox,
 } from "./stage/implement/verify.mjs";
+import * as ciRepair from "./stage/ci-repair.mjs";
 import * as plan from "./stage/plan.mjs";
 import * as resolveConflicts from "./stage/resolve-conflicts.mjs";
 import * as review from "./stage/review.mjs";
@@ -83,6 +84,7 @@ export const STAGE_COMMANDS = Object.freeze({
   implement,
   "review-response": reviewResponse,
   resolve: resolveConflicts,
+  "ci-repair": ciRepair,
   build,
 });
 

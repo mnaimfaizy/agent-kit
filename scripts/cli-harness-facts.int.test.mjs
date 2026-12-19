@@ -102,6 +102,7 @@ describe("what it holds for each built-in harness", () => {
       "implement",
       "review-response",
       "resolve",
+      "ci-repair",
     ]);
   });
 
