@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 import { CONFIG_PATH } from "../init/blueprint.mjs";
 import { refreshPullRequest } from "../../pull-request/refresh-run.mjs";
-import { SNAPSHOT_FILE } from "../snapshot/write.mjs";
-import { buildRepairSnapshot, checkRepairEntry, repairEntryOf } from "./ci-repair-outbox.mjs";
+import { checkRepairEntry } from "../outbox/check.mjs";
+import { SNAPSHOT_FILE, buildRepairSnapshot } from "../snapshot/write.mjs";
 import { resolveConfig } from "./resolve-config.mjs";
 
 const TASK_FILE = "repair-task.json";
@@ -89,6 +89,22 @@ const bytesOf = (ctx, path) => {
     return null;
   }
 };
+
+/**
+ * What the sandbox left, as the entry it asks the engine to act on: `push` of its commits,
+ * `transient` or `giveup`. A result the engine cannot read is a `push`, which the check refuses.
+ */
+export function repairEntryOf(resultBytes, { branch, head }) {
+  let kind;
+  try {
+    kind = JSON.parse(String(resultBytes)).result;
+  } catch {
+    // No readable result: still a push request, which ci-repair-check then refuses.
+  }
+  if (kind === "transient") return { kind: "transient" };
+  if (kind === "unrepairable") return { kind: "giveup" };
+  return { kind: "push", branch, base: head, bundle: "branch.bundle" };
+}
 
 /** The Launcher takes the turn and token caps and nothing else: the agent's minutes are the Stage's own. */
 const repairFlagsOf = ({ turns, tokens }) => ({ "max-turns": turns, "max-tokens": tokens });
@@ -228,17 +244,15 @@ export function createCiRepairStage({
       );
       if (prepared.code !== 0) throw new Error("the repair agent's files could not be prepared");
       const snapshotPath = join(inDir, "inputs", SNAPSHOT_FILE);
-      ctx.writeFile(
-        snapshotPath,
-        buildRepairSnapshot({
-          repo: ctx.repo,
-          issue: ctx.issue,
-          claim: ctx.claim,
-          pull: { number: Number(pr), branch, head },
-          base: { ref: baseRef },
-          allowedPaths: String(bytesOf(ctx, pathsFile)).split("\n").filter(Boolean),
-        }),
-      );
+      const snapshot = buildRepairSnapshot({
+        repo: ctx.repo,
+        issue: ctx.issue,
+        claim: ctx.claim,
+        pull: { number: Number(pr), branch, head },
+        base: { ref: baseRef },
+        allowedPaths: String(bytesOf(ctx, pathsFile)).split("\n").filter(Boolean),
+      });
+      ctx.writeFile(snapshotPath, snapshot[SNAPSHOT_FILE]);
       const briefPath = join(inDir, "brief.md");
       ctx.writeFile(
         briefPath,
@@ -343,7 +357,9 @@ export function createCiRepairStage({
     );
     if (pushed.code === 0) {
       try {
-        refresh({ gh: ctx.gh, repo: ctx.repo, number: Number(pr) });
+        const done = refresh({ gh: ctx.gh, repo: ctx.repo, number: Number(pr) });
+        if (done?.result === "refused")
+          say(`the pull request text was not refreshed: ${done.reason}`);
       } catch (error) {
         // A refresh that fails leaves text for the old head, which the merge gate holds on.
         say(`the pull request text was not refreshed: ${error.message}`);

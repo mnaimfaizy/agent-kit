@@ -85,3 +85,28 @@ test("an engine that leaves the Stage out falls back to the rebuild before any C
   assert.deepEqual(got, decide(ENGINES.orchestrate));
   assert.ok(!got.includes("claim"));
 });
+
+test("the Orchestrate engine passes the capability check with no Caller on the default branch, the Workflow engine does not", () => {
+  const facts = (engine) =>
+    repairSupport({ enabled: true, engine, readCaller: () => null, labelExists: () => true });
+  assert.equal(facts(ENGINES.orchestrate).ciRepair, true);
+  assert.equal(facts({ name: "workflow", stages: ["ci-repair"] }).ciRepair, false);
+  assert.equal(
+    repairSupport({
+      enabled: true,
+      engine: withoutStage,
+      readCaller: () => null,
+      labelExists: () => true,
+    }).ciRepair,
+    false,
+  );
+  assert.equal(
+    repairSupport({
+      enabled: true,
+      engine: ENGINES.orchestrate,
+      readCaller: () => null,
+      labelExists: () => false,
+    }).ciRepair,
+    false,
+  );
+});

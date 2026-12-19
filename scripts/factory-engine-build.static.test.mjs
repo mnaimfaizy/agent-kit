@@ -11,8 +11,9 @@ import { createPipelines } from "../cli/src/factory/run/pipelines.mjs";
 import { releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
 
-test("by default the engine runs plan, QA, review, security and resolve, and no build", () => {
+test("by default the engine runs plan, QA, review, security, resolve and ci-repair, and no build", () => {
   assert.deepEqual(Object.keys(createPipelines()).sort(), [
+    "ci-repair",
     "plan",
     "qa",
     "resolve",
@@ -25,6 +26,7 @@ test("with a Launcher that runs a Chief of Staff the engine also runs build, and
   const pipelines = createPipelines({}, { factory: true });
   assert.deepEqual(Object.keys(pipelines).sort(), [
     "build",
+    "ci-repair",
     "plan",
     "qa",
     "resolve",

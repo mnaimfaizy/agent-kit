@@ -28,13 +28,11 @@ import {
   runCiRepairTarget,
 } from "../cli/src/factory/ci-repair/steps.mjs";
 import { parseClassification, parseRepairIntent } from "../cli/src/factory/ci-repair/notes.mjs";
-import {
-  ciRepairStageSettings,
-  createCiRepairStage,
-} from "../cli/src/factory/engine/ci-repair.mjs";
-import { checkRepairEntry, repairEntryOf } from "../cli/src/factory/engine/ci-repair-outbox.mjs";
+import { ciRepairStageSettings, repairEntryOf } from "../cli/src/factory/engine/ci-repair.mjs";
+import { checkRepairEntry } from "../cli/src/factory/outbox/check.mjs";
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
 import { DEFAULT_STAGE_LIMITS } from "../cli/src/factory/limits/limits.mjs";
+import { createPipelines } from "../cli/src/factory/run/pipelines.mjs";
 import { createCheckouts } from "../cli/src/factory/run/worktree.mjs";
 import {
   ciFailedMarker,
@@ -167,7 +165,6 @@ function agentOf(
   };
 }
 
-// The pipelines' own helpers (../cli/src/factory/run/pipelines.mjs), as the engine runs a trusted step.
 function step(command, ctx, args, extraEnv = {}, extra = {}) {
   const outputs = {};
   const code = command({
@@ -180,28 +177,11 @@ function step(command, ctx, args, extraEnv = {}, extra = {}) {
       const at = line.indexOf("=");
       if (at > 0) outputs[line.slice(0, at)] = line.slice(at + 1);
     },
-    readFile: ctx.readFile ?? readBytes,
+    readFile: readBytes,
     tracker: ctx.tracker,
     ...extra,
   });
   return { code, outputs };
-}
-function release(ctx, stage, code, usagePath, commands, launcher, refused = "") {
-  const args = ["--stage", stage, "--exit-code", String(code)];
-  if (usagePath && readBytes(usagePath)) args.push("--usage", usagePath);
-  if (code !== 0 && launcher !== undefined && launcher !== 0)
-    args.push("--launcher-code", launcher === null ? "none" : String(launcher));
-  if (refused) args.push("--refused", refused);
-  step(commands.release, ctx, args);
-}
-async function onHead(ctx, sha, fn) {
-  const made = ctx.checkout(sha);
-  if (made.error) return { checkoutError: made.error };
-  try {
-    return await fn({ git: made.git, cwd: made.path });
-  } finally {
-    made.remove();
-  }
 }
 
 const KEY = { ANTHROPIC_API_KEY: "test-key" };
@@ -227,7 +207,6 @@ function run(
   } = {},
 ) {
   const posted = [];
-  const refreshed = [];
   const calls = [];
   const logs = [];
   const launches = [];
@@ -330,11 +309,6 @@ function run(
     },
   };
   const commands = {
-    ciRepairTarget: runCiRepairTarget,
-    ciRepairPrepare: runCiRepairPrepare,
-    ciRepairCheck: runCiRepairCheck,
-    ciRepairPush: runCiRepairPush,
-    ciRepairNote: runCiRepairNote,
     limits: ({ args, appendOutput }) => (
       calls.push(["limits", args.join(" ")]),
       appendOutput("flags=--max-turns 5 --max-tokens 900 --scan-minutes 3"),
@@ -344,13 +318,7 @@ function run(
     ),
     release: ({ args }) => (calls.push(["release", args.join(" ")]), 0),
   };
-  const stage = createCiRepairStage({
-    commands,
-    step,
-    release,
-    onHead,
-    refresh: (opts) => refreshed.push(opts),
-  });
+  const stage = createPipelines(commands)["ci-repair"];
   const go = (over) => stage({ ...ctx, ...over });
   const released = () => calls.find((x) => x[0] === "release")?.[1];
   const notes = () => posted.map((p) => p.body);
@@ -360,7 +328,6 @@ function run(
     ctx,
     controller,
     posted,
-    refreshed,
     calls,
     logs,
     launches,
@@ -402,7 +369,10 @@ test("a repair inside the Allowed paths is pushed once, classified first, and th
   assert.match(got.released(), /--stage ci-repair --exit-code 0/);
   assert.match(got.released(), /--usage /);
   assert.doesNotMatch(got.released(), /--launcher-code/);
-  assert.deepEqual(got.refreshed, [{ gh: got.ctx.gh, repo: "o/r", number: 12 }]);
+  assert.match(
+    got.logs.join("\n"),
+    /pull request text was not refreshed: the body has no readable/,
+  );
   assert.equal(got.ctx.trace.head, c.head);
   assert.deepEqual(leftover(c), []);
 });
@@ -496,7 +466,7 @@ test("a failed push the pull request does not show is unknown: noted for a perso
   assert.equal(pushes(got).length, 1);
   assert.match(got.notes().at(-1), /could not tell whether its push reached/);
   assert.match(got.released(), /--exit-code 1/);
-  assert.equal(got.refreshed.length, 0);
+  assert.doesNotMatch(got.logs.join("\n"), /refreshed/);
 });
 
 test("a push GitHub refused leaves the old head and one failure note", async () => {
@@ -868,4 +838,14 @@ test("the same fixtures give the same notes and the same push on the Workflow pa
     };
     assert.equal(shape(here, orc.c), shape(workflow, wf.c), name);
   }
+});
+
+test("the engine's pipelines list ci-repair, and the engine says it needs no Caller", () => {
+  const engine = createLocalEngine({
+    identity: DEV,
+    pipelines: createPipelines(),
+    context: () => ({}),
+  });
+  assert.ok(engine.stages.includes("ci-repair"));
+  assert.equal(engine.repairCaller, false);
 });
