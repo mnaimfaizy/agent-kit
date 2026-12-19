@@ -35,6 +35,18 @@ One row per bar. Before a phase pull request, run the command in the row's secon
 
 Phase 3 on the Workflow engine is what makes v1 done. The 3 to 4 row is optional and may stay empty.
 
+## Contract migration results
+
+Before the rollout goes beyond Agent-kit, each phase records what the versioned contracts did there ([ticket #999](https://github.com/mnaimfaizy/agent-kit/issues/999)). Fill a row when its phase is reached; a blank row is a phase not reached yet, not a pass. The migration itself is checked before any phase by `scripts/factory-upgrade-migration.int.test.mjs`, which upgrades a pinned Consumer fixture and also covers a restricted upgrade, mixed versions and rollback to the prior pin.
+
+| Phase | Implementation scope mode | Risk rules present | `agent-kit doctor --ci` contract checks | Recovery used, or none | Recorded on |
+| ----- | ------------------------- | ------------------ | --------------------------------------- | ---------------------- | ----------- |
+| 1     |                           |                    |                                         |                        |             |
+| 2     |                           |                    |                                         |                        |             |
+| 3     |                           |                    |                                         |                        |             |
+
+Agent-kit's own Callers stay `restricted` until restricted mode has been exercised ([ADR 0074](../adr/0074-implementation-scope-mode-is-read-from-the-trusted-base-policy.md)); turning supervised permissions on by default is not part of this rollout.
+
 ## The `fastapi_rbac` proving plan
 
 The Orchestrate engine ships as **preview** ([the engine](engine.md)). It is not yet proven on a second Consumer, `fastapi_rbac`, on Linux with [the host recipe](host.md), and it has not yet run a review there on `fastapi_rbac`'s own pull requests. Passing the plan below removes the preview marker: the `PREVIEW` constant and startup line in `cli/src/factory/run/command.mjs`, and the preview notes in [the engine](engine.md) and [the host recipe](host.md). The Windows and macOS recipes stay documented but unproven in v1.

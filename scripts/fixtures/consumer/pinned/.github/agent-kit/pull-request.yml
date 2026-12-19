@@ -1,0 +1,4 @@
+labels:
+  - agent
+irreversible:
+  - "Drops a database column"

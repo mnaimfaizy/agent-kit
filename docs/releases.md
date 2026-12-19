@@ -59,6 +59,10 @@ Do not move backward within a target version.
 - `CHANGELOG.md` must include an entry for each stable, beta, and rc release.
 - Notes summarize contract-impacting changes; they are not a raw commit dump.
 
+## Migration notes for a release that changes a versioned contract
+
+A release that changes a contract a Consumer owns (the plan header, `.github/agent-kit/implementation.json`, the risk rules, `.github/agent-kit/pull-request.yml`, the evidence policy, a workflow pin) gets, beside its CHANGELOG line, a migration note: what changes, whether `agent-kit upgrade` handles it, and the Consumer action. `agent-kit doctor --ci` after the upgrade names each contract with a recovery step, and `agent-kit upgrade --tag <old-tag>` rolls the pins and Kit-owned paths back. The worked example is [Factory upgrade](factory/upgrade.md#migration-examples). A contract with a fallback, such as a plan with no `plan_version`, keeps reading old files: say so in the note.
+
 ## Broken releases
 
 Tags are never moved or deleted, even when broken. A fix ships as the next tag, and the CHANGELOG plus the GitHub Release body of the broken tag say so.
