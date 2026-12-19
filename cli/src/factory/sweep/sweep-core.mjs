@@ -87,6 +87,8 @@ import { reconcileIssue } from "../labels/reconcile.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
 import { ciFailedMarker, hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import { inheritedHold } from "./inherited-hold.mjs";
+import { repairHandoffs } from "./repair-handoff.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
@@ -261,6 +263,33 @@ const failedCheckHeads = (issue, isEngine, counts) =>
       ),
   );
 
+const INHERITED_HOLD_TITLE = "A confirmed inherited CI failure holds this task";
+
+/** The one Decision Request of an inherited CI failure: it rebuilds nothing and charges no Attempt. */
+const inheritedHoldRequest = ({ plan, why, hours }) =>
+  renderDecisionRequest({
+    attempt: 1,
+    plan,
+    kinds: ["attempts"],
+    title: INHERITED_HOLD_TITLE,
+    intro:
+      why === "disabled"
+        ? `The base has a confirmed CI failure this task inherits, and holds are not turned on for this repository. No build started and no Attempt was counted. The task is moved to ${stateLabel("needs-decision")}.`
+        : `The task has waited ${hours} hours or more on a confirmed inherited CI failure. No Attempt was counted. The task is moved to ${stateLabel("needs-decision")}.`,
+    questions: [
+      {
+        question:
+          "Should the Factory keep waiting, or should the task be investigated or redirected?",
+        options: [
+          "Keep waiting: queue the task again. It stays held until the failure recovers, then is judged on the current base and head.",
+          "Investigate or redirect: leave the task here, or withdraw it.",
+        ],
+        recommendation: "1, unless the failure on the base is not being fixed.",
+        evidence: "The engine's inherited-failure note on this issue.",
+      },
+    ],
+  });
+
 /** The one Decision Request of a security suggestion (ADR 0055). It names no finding. */
 const securitySuggestionRequest = ({ attempt, plan, pull }) =>
   renderDecisionRequest({
@@ -332,6 +361,7 @@ export function effectiveConfig(config = {}) {
       build: { ...DEFAULT_CONFIG.limits.build, ...(config.limits?.build ?? {}) },
     },
     merge: { ...DEFAULT_CONFIG.merge, ...(config.merge ?? {}) },
+    inherited_holds: { ...DEFAULT_CONFIG.inherited_holds, ...(config.inherited_holds ?? {}) },
   };
 }
 
@@ -1499,18 +1529,27 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         .filter((release) => release?.outcome.startsWith("stopped:"))
         .map((release) => `${release.stage}:${release.claim}`),
     );
+    // A Claim released `deferred` costs what its repair Claim's release says, never the repair
+    // Claim itself: `done` is zero, `failed` is one against the originating Attempt.
+    const handoffOf = new Map(
+      repairHandoffs({ claims, comments: issue.comments, isEngine, nowMs }).map((h) => [
+        h.origin.claim,
+        h,
+      ]),
+    );
     const failedOf = (stage) => {
       let count = 0;
       let streak = 0;
       for (const c of claims) {
         if (c.stage !== stage || !afterRequest(c)) continue;
         // An engine restart that released the Claim is an `error` (docs/factory/engine.md).
-        const raw = outcomeOf(c);
+        const handoff = c.released === "deferred" ? handoffOf.get(c.claim) : undefined;
+        const raw = c.released === "deferred" ? (handoff?.outcome ?? null) : outcomeOf(c);
         const outcome = raw === "engine-restart" ? "error" : raw;
-        if (
-          ["error", "expired", "failed"].includes(outcome) &&
-          stoppedRuns.has(`${c.stage}:${c.claim}`)
-        ) {
+        const ranAs = handoff?.repair
+          ? `ci-repair:${handoff.repair.claim}`
+          : `${c.stage}:${c.claim}`;
+        if (["error", "expired", "failed"].includes(outcome) && stoppedRuns.has(ranAs)) {
           streak = 0;
           count += 1;
           continue;
@@ -2044,6 +2083,66 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // A deferred Claim whose repair is still on its way (or whose handoff is not finished) leaves the
+      // failure unsettled: a rebuild now would be a second writer on the head.
+      const unsettled = [...handoffOf.values()].find(
+        (h) => h.status === "pending" || h.status === "waiting",
+      );
+      if (unsettled) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "repair-handoff-unsettled",
+          message:
+            "Waiting to build: a deferred Claim's repair has not ended, so its failure is not settled.",
+        });
+        continue;
+      }
+      // A confirmed inherited CI failure holds the build: no Claim, no Attempt, no rebuild. A person is
+      // asked once when holds are off or the wait is overdue. `factory:paused` is judged apart, above.
+      const hold = inheritedHold({
+        comments: issue.comments,
+        isEngine,
+        nowMs,
+        enabled: cfg.inherited_holds.enabled === true,
+        escalateAfterHours: cfg.inherited_holds.escalate_after_hours,
+      });
+      if (hold.kind === "ask" || hold.kind === "hold") {
+        const asked = (issue.comments ?? []).some(
+          (c) =>
+            isEngine(c.author) &&
+            Date.parse(c.createdAt) >= hold.sinceMs &&
+            String(c.body).includes(INHERITED_HOLD_TITLE),
+        );
+        if (hold.kind === "ask" && !asked) {
+          actions.push(
+            {
+              type: "post-decision-request",
+              issue: issue.number,
+              body: inheritedHoldRequest({
+                plan: plan.n,
+                why: hold.why,
+                hours: cfg.inherited_holds.escalate_after_hours,
+              }),
+            },
+            {
+              type: "set-state",
+              issue: issue.number,
+              from: "planned",
+              to: "needs-decision",
+              reason: "inherited-ci-failure",
+            },
+          );
+          continue;
+        }
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "inherited-ci-failure-hold",
+          message: "Waiting to build: a confirmed inherited CI failure holds new builds.",
+        });
+        continue;
+      }
       if (running >= cfg.max_running) continue;
       // Two builds never collide: wait while a task that holds a build overlaps.
       const mine = checkPlanHeader(plan.data, { trusted: true }).header.allowed_paths;
@@ -2178,6 +2277,64 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         running -= 1;
       }
+      continue;
+    }
+
+    // `factory:repairing-ci`: read, never started here. Only a repair Claim that a
+    // deferred Claim's handoff names holds the label (labels/evidence.mjs), so with none the label is
+    // a person's mistake and reconciliation has already put it back.
+    if (state === "repairing-ci") {
+      const current = [...handoffOf.values()].filter((h) => h.repair).at(-1);
+      if (!current) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "repairing-ci-without-repair",
+          message: "In factory:repairing-ci with no repair Claim of this engine: left alone.",
+        });
+        continue;
+      }
+      if (current.status === "pending") continue;
+      const move = (to, reason) => ({
+        type: "set-state",
+        issue: issue.number,
+        from: "repairing-ci",
+        to,
+        reason,
+      });
+      // The repair's own Claim, expired with no release: released here, and the original failure
+      // is charged once through its deferred Claim (`failedOf`), never through this one.
+      if (live.some((c) => c.claim === current.repair.claim)) {
+        actions.push(...cancelAndRelease(issue, current.repair));
+      }
+      if (current.outcome === "done") {
+        const pull = (issue.pulls ?? []).find(
+          (p) =>
+            p.state === "OPEN" && p.branch === buildBranch(issue.number, current.origin.attempt),
+        );
+        if (pull?.ci === "SUCCESS") {
+          actions.push(move("reviewing", "repair-verified"));
+          running -= 1;
+        } else {
+          actions.push({
+            type: "notice",
+            issue: issue.number,
+            code: "repairing-ci-awaiting-ci",
+            message: "The repair ended done; waiting for green CI on the pull request's head.",
+          });
+        }
+        continue;
+      }
+      if (current.outcome === null) {
+        // Paused or stopped: no result, no Attempt. Back one state once nothing is live, as a pause is lifted.
+        if (live.length === 0 && resumed) {
+          actions.push(move("planned", "resumed"));
+          running -= 1;
+        }
+        continue;
+      }
+      actions.push(move("planned", current.outcome === "error" ? "repair-error" : "repair-failed"));
+      running -= 1;
       continue;
     }
 

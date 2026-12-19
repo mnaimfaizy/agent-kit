@@ -560,10 +560,16 @@ def factory_limit_stages(sources: Sources) -> str:
     )
 
 
+# A Stage whose Caller arrives with the ticket that runs it: none exists to read yet.
+CALLERLESS_FACTORY_STAGES = frozenset({"ci-repair"})
+
+
 def factory_refusing_reusables(sources: Sources) -> str:
     stages = []
     workflows = sources.root / ".github/workflows"
     for stage in sources.js["factory-stages"]["FACTORY_STAGES"]:
+        if stage in CALLERLESS_FACTORY_STAGES:
+            continue
         caller_path = workflows / f"factory-{stage}.yml"
         if not caller_path.is_file():
             raise SystemExit(f"{caller_path.relative_to(sources.root).as_posix()} is missing for the {stage} Stage")

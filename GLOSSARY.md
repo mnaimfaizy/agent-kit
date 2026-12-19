@@ -42,7 +42,7 @@ _Avoid_: step, phase, pipeline
 
 <!-- generated:factory-stages -->
 
-Factory Stages are `plan`, `build`, `review`, `review-respond`, `qa`, `security` and `resolve`.
+Factory Stages are `plan`, `build`, `review`, `review-respond`, `qa`, `security`, `resolve` and `ci-repair`.
 
 <!-- /generated:factory-stages -->
 

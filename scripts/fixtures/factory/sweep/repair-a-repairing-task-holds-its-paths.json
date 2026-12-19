@@ -1,0 +1,78 @@
+{
+  "note": "The repairing-ci task keeps its Allowed paths: a planned task with an overlapping path waits.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_running": 3
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 5,
+        "title": "Issue 5",
+        "state": "OPEN",
+        "labels": ["factory:repairing-ci"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b1 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=deferred -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:handoff v=1 claim=b1 repair=r1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory handoff: the failed head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa passed to a repair Claim.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=ci-repair attempt=1 run=900 expires=2026-12-02T10:20:00Z -->\n<!-- factory:repair-link v=1 origin=b1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 8,
+        "title": "Issue 8",
+        "state": "OPEN",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c8 stage=plan attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c8 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "notice",
+      "issue": 8,
+      "code": "waiting-on-overlap",
+      "message": "Waiting to build: its Allowed paths overlap #5, which holds a build."
+    }
+  ]
+}
