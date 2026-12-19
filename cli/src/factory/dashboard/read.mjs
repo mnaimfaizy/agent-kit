@@ -241,6 +241,7 @@ export function readModel(deps) {
     });
   }
   // The recovery records, on their own: a copy that cannot be read is one unknown figure, never a failed poll.
+  if (deps.recoveryIdentity) read.recoveryIdentity = deps.recoveryIdentity;
   if (deps.recovery) {
     const loaded = deps.recovery({ now: read.now });
     read.recoveryRecords = loaded.refusal ? unknown(loaded.refusal) : loaded.report;

@@ -390,3 +390,26 @@ test("an open read that fails or is cut short leaves holds unknown with its reas
     assert.equal("ci_recovery" in plain, false);
   }
 });
+
+test("the dashboard trusts the recovery identity's notes only when it is named", () => {
+  const issues = openTasks().map((t) => ({
+    ...t,
+    comments: t.comments.map((c) => ({ ...c, author: RECOVERY })),
+  }));
+  const panelOf = (recoveryIdentity) =>
+    dashboardOf(
+      {
+        issues,
+        identities: { workflow: ENGINE, orchestrate: null },
+        killSwitch: "true",
+        control: null,
+        escalateAfterHours: 24,
+        config: {},
+        ...(recoveryIdentity ? { recoveryIdentity } : {}),
+      },
+      { repo: "o/r", now: NOW },
+    ).repos["o/r"].panels.recovery;
+  assert.equal(panelOf(undefined), undefined, "nobody trusted, so nothing to show");
+  // Every task's notes now come from the named login, so the held ones all count.
+  assert.equal(panelOf(RECOVERY).tracker.holds.active, 3);
+});

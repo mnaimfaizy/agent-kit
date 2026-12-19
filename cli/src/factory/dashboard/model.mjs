@@ -27,7 +27,7 @@ const withoutTypical = ({ typical, ...analytics }) => analytics;
  *   killSwitch: string | null, control: { number: number, comments: object[] } | null,
  *   identities: { workflow: string, orchestrate: string | null },
  *   runs?: Record<string, object[] | { error: string }>,
- *   escalateAfterHours?: number | null, recoveryRecords?: object, // `recoveryRecordsReport()`'s report, read by the shell
+ *   recoveryIdentity?: string, escalateAfterHours?: number | null, recoveryRecords?: object, // `recoveryRecordsReport()`'s report, read by the shell
  *   analytics?: object, // the Analytics reader's answer; its `typical` feeds the Daily cap section
  *   spend?: { comments: object[] } | { error: string },
  *   specs?: Record<number, { children: object[] } | { error: string }>,
@@ -108,7 +108,9 @@ export function dashboardOf(read, { repo, now }) {
           ...recoveryPanelOf({
             open: tracker.issues,
             isTrusted: (login) =>
-              Object.values(read.identities).some((id) => id && bare(id) === bare(login)),
+              [...Object.values(read.identities), read.recoveryIdentity].some(
+                (id) => id && bare(id) === bare(login),
+              ),
             now,
             escalateAfterHours: read.escalateAfterHours ?? null,
             records: read.recoveryRecords ?? null,

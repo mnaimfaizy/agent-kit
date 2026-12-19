@@ -120,7 +120,8 @@ export async function runFactoryDashboard({
     recovery = ({ now }) =>
       loadRecoveryRecords({ path: recoveryRecords, now, days: ANALYTICS_DAYS, recoveryIdentity });
   }
-  const read = () => readModel({ gh, repo: slug, env, clock, tracker, analytics, recovery });
+  const read = () =>
+    readModel({ gh, repo: slug, env, clock, tracker, analytics, recovery, recoveryIdentity });
 
   if (once) {
     let model;

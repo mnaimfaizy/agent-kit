@@ -252,7 +252,7 @@ agent-kit factory dashboard --recovery-records ./recovery
 
 Each record is optional. One that is missing is unknown. One that is damaged, over the size limit, not a plain file or written by a later version is unknown too, with that reason, and the rest of the report is still printed. A path that names nothing, or a link, is refused with a usage error before anything is read. The command only reads the files: it never writes, and it follows no link.
 
-`--recovery-identity <login>` names the login that writes CI recovery's decision lines on pull requests. Only its unedited lines count toward proposal acceptance. Without it no decision line is read, and acceptance comes from the `proposals` record alone, or is unknown. On the dashboard the records are read again on every poll, so a copy you refresh shows up without a restart.
+`--recovery-identity <login>` names the login that writes CI recovery's decision lines on pull requests. The notes and decision lines it wrote count like the engine's, when nobody edited them afterwards. Without it no decision line is read, and acceptance comes from the `proposals` record alone, or is unknown. On the dashboard the records are read again on every poll, so a copy you refresh shows up without a restart.
 
 Every other `factory` command refuses these flags.
 
