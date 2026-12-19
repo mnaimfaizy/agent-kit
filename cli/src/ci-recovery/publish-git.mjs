@@ -196,16 +196,22 @@ export function createGit({ runner, cwd, pushEnv = {}, remote = "origin" }) {
      * Move the branch from exactly `expect` to `commit`. The lease passes only when the remote
      * holds `expect`, and `commit` is a child of it, so the push is a fast-forward and can
      * overwrite nothing; a branch that moved or was reset fails it.
+     * Answers "pushed", "rejected" when the remote named this ref as refused, or "unknown" for
+     * any other failure, a lost connection included, which may still have reached the remote.
      */
     push({ branch, commit, expect }) {
       if (!isBranchName(branch)) throw new PublishGitError("bad-branch");
       if (!SHA.test(commit) || !SHA.test(expect)) throw new PublishGitError("bad-revision");
       const ref = `refs/heads/${branch}`;
       const out = run(
-        ["push", "--quiet", `--force-with-lease=${ref}:${expect}`, remote, `${commit}:${ref}`],
+        ["push", "--porcelain", `--force-with-lease=${ref}:${expect}`, remote, `${commit}:${ref}`],
         { extraEnv: pushEnv },
       );
-      return out.status === 0;
+      if (out.status === 0) return "pushed";
+      const refused = out.stdout
+        .split("\n")
+        .some((line) => line.startsWith("!\t") && line.split("\t")[1]?.endsWith(`:${ref}`));
+      return refused ? "rejected" : "unknown";
     },
   };
 }

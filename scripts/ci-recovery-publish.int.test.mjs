@@ -7,6 +7,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { decideProposal } from "../cli/src/ci-recovery/proposal.mjs";
 import { CLAIM_LEASE_MS, claimKey, publishCorrection } from "../cli/src/ci-recovery/publish.mjs";
+import { PublishGitError } from "../cli/src/ci-recovery/publish-git.mjs";
 import { AGENT_COMMIT_IDENTITY } from "../cli/src/factory/checks/bundle-paths.mjs";
 import {
   BRANCH,
@@ -422,9 +423,6 @@ describe("after the push", () => {
     assert.equal(first.status, "pushed-incomplete");
     assert.deepEqual(first.pending, ["refresh", "ci"]);
     assert.equal(s.ciCalls.length, 0);
-    const second = await publish(s);
-    assert.equal(second.status, "in-progress");
-    s.time += CLAIM_LEASE_MS + 1;
     const third = await publish(s);
     assert.equal(third.status, "published");
     assert.equal(s.pushes.length, 1);
@@ -440,11 +438,43 @@ describe("after the push", () => {
     const first = await publish(s);
     assert.equal(first.status, "pushed-incomplete");
     assert.deepEqual(first.pending, ["ci"]);
-    s.time += CLAIM_LEASE_MS + 1;
     assert.equal((await publish(s)).status, "published");
     assert.equal(s.refreshCalls, 1);
     assert.equal(s.ciCalls.length, 2);
     assert.equal(s.pushes.length, 1);
+  });
+
+  it("lets two retries at once finish the missing step once", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    s.ciFails = 1;
+    assert.equal((await publish(s)).status, "pushed-incomplete");
+    const results = await Promise.all([publish(s), publish(s)]);
+    assert.equal(results.filter((r) => r.status === "published").length, 1);
+    assert.ok(results.every((r) => ["published", "in-progress"].includes(r.status)));
+    assert.equal(s.ciCalls.length, 2);
+    assert.equal(s.pushes.length, 1);
+  });
+
+  it("still protects a holder in the middle of a step", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    s.ciFails = 1;
+    await publish(s);
+    let release;
+    const input = s.input();
+    const slow = new Promise((resolve) => (release = resolve));
+    const running = publishCorrection({
+      ...input,
+      requestCi: async () => {
+        await slow;
+        return true;
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal((await publish(s)).status, "in-progress");
+    release();
+    assert.equal((await running).status, "published");
   });
 
   it("does not count a refresh that still sees the old head as done", async () => {
@@ -584,6 +614,107 @@ describe("an intent to push is recorded first", () => {
     assert.equal(out.status, "refused");
     assert.equal(out.code, "push-unconfirmed");
     assert.equal(s.pushes.length, 1);
+  });
+
+  const diesAfterPush = (s) => {
+    const process = dies(s);
+    const real = s.git;
+    s.git = new Proxy(real, {
+      get(target, name) {
+        if (name !== "push") return target[name].bind(target);
+        return (...args) => {
+          const ok = real.push(...args);
+          process.die();
+          return ok;
+        };
+      },
+    });
+    return process;
+  };
+
+  it("keeps a pushing claim when a takeover cannot read the branch once, so no retry publishes twice", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    const process = diesAfterPush(s);
+    await publish(s);
+    w.reset(s.head);
+    process.revive();
+    let thrown = false;
+    const real = s.rawGit;
+    s.git = new Proxy(real, {
+      get(target, name) {
+        if (name !== "landed") return target[name].bind(target);
+        return (...args) => {
+          if (!thrown) {
+            thrown = true;
+            throw new PublishGitError("remote-unreadable");
+          }
+          return target.landed(...args);
+        };
+      },
+    });
+    s.time += CLAIM_LEASE_MS + 1;
+    assert.equal((await publish(s)).status, "refused");
+    assert.equal(s.storage.map.get(claimKey("prop-1")).state, "pushing");
+    s.time += CLAIM_LEASE_MS + 1;
+    const out = await publish(s);
+    assert.equal(out.code, "push-unconfirmed");
+    assert.equal(s.pushes.length, 1);
+    assert.equal(agentCommits(w).length, 0);
+  });
+
+  it("keeps a pushing claim when the push fails with no word from the remote", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    s.git = new Proxy(s.rawGit, {
+      get(target, name) {
+        if (name !== "push") return target[name].bind(target);
+        return () => "unknown";
+      },
+    });
+    const out = await publish(s);
+    assert.equal(out.code, "push-unconfirmed");
+    assert.equal(s.storage.map.get(claimKey("prop-1")).state, "pushing");
+    s.git = s.rawGit;
+    s.time += CLAIM_LEASE_MS + 1;
+    assert.equal((await publish(s)).code, "push-unconfirmed");
+    assert.equal(s.pushes.length, 0);
+  });
+
+  it("finishes from the branch when an unknown push outcome turns out to have landed", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    s.git = new Proxy(s.rawGit, {
+      get(target, name) {
+        if (name !== "push") return target[name].bind(target);
+        return (...args) => {
+          target.push(...args);
+          return "unknown";
+        };
+      },
+    });
+    const out = await publish(s);
+    assert.equal(out.status, "published");
+    assert.equal(agentCommits(w).length, 1);
+  });
+
+  it("treats push-unconfirmed as final for that proposal: a new approval publishes under its own claim", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    const process = diesAfterPush(s);
+    await publish(s);
+    w.reset(s.head);
+    process.revive();
+    s.time += CLAIM_LEASE_MS + 1;
+    assert.equal((await publish(s)).code, "push-unconfirmed");
+    const old = s.storage.map.get(claimKey("prop-1"));
+    const next = await makeScenario(w, { storage: s.storage, id: "prop-2" });
+    next.time = s.time;
+    const out = await publishCorrection(next.input());
+    assert.equal(out.status, "published");
+    assert.notEqual(out.commit, old.commit);
+    assert.equal(agentCommits(w).length, 1);
+    assert.equal(s.storage.map.get(claimKey("prop-1")).state, "pushing");
   });
 
   it("leaves no claim stuck when the remote definitely refuses the push", async () => {

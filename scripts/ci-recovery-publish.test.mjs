@@ -8,7 +8,7 @@ import {
   treeRefusal,
 } from "../cli/src/ci-recovery/publish-checks.mjs";
 import { claimKey, isClaim, publishCorrection } from "../cli/src/ci-recovery/publish.mjs";
-import { isBranchName } from "../cli/src/ci-recovery/publish-git.mjs";
+import { createGit, isBranchName } from "../cli/src/ci-recovery/publish-git.mjs";
 
 const edit = (path = "src/a.js", extra = "") =>
   `diff --git a/${path} b/${path}\n${extra}--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`;
@@ -190,5 +190,36 @@ describe("publishCorrection input", () => {
     for (const ok of ["feature", "agent/issue-9", "a.b-c"]) assert.ok(isBranchName(ok));
     for (const bad of ["", "-x", "a..b", "a b", "x.lock", "a//b", "a/", "$(x)", "a;b", null])
       assert.equal(isBranchName(bad), false);
+  });
+});
+
+describe("what a failed push tells", () => {
+  const A = "a".repeat(40);
+  const B = "b".repeat(40);
+  const pushWith = (result) =>
+    createGit({ runner: () => result, cwd: "." }).push({ branch: "fix/x", commit: B, expect: A });
+
+  it("reads a pushed commit", () => {
+    assert.equal(pushWith({ status: 0, stdout: "" }), "pushed");
+  });
+
+  for (const line of [
+    "!\trefs/heads/fix/x:refs/heads/fix/x\t[rejected] (stale info)",
+    "!\trefs/heads/fix/x:refs/heads/fix/x\t[remote rejected] (protected branch hook declined)",
+  ]) {
+    it(`reads the remote's refusal: ${line.split("\t")[2]}`, () => {
+      assert.equal(pushWith({ status: 1, stdout: `To origin\n${line}\nDone\n` }), "rejected");
+    });
+  }
+
+  it("does not read a failure with no word from the remote as a refusal", () => {
+    assert.equal(pushWith({ status: 128, stdout: "" }), "unknown");
+    assert.equal(pushWith({ status: 1, stdout: "To origin\n" }), "unknown");
+    assert.equal(pushWith({ status: null, stdout: "" }), "unknown");
+  });
+
+  it("does not take another ref's refusal for this push's", () => {
+    const other = "!\trefs/heads/other:refs/heads/other\t[rejected] (stale info)";
+    assert.equal(pushWith({ status: 1, stdout: `${other}\n` }), "unknown");
   });
 });

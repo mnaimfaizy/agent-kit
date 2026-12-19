@@ -188,8 +188,11 @@ function verifyBuilt(input, checked, built) {
   });
 }
 
-async function release(storage, claim, code, now) {
+// A `pushing` claim says a push may have reached the remote, so only a definite refusal of that
+// push frees it; any other release could let a retry publish a second time.
+async function release(storage, claim, code, now, { refused = false } = {}) {
   if (claim.state === "pushed") return;
+  if (claim.state === "pushing" && !refused) return;
   await writeClaim(
     storage,
     { ...claim, state: "released", failure: code, claimedMs: now },
@@ -233,6 +236,9 @@ async function afterPush(input, claim) {
   if (requested === "lost") return { status: "in-progress", commit: held.commit };
   if (!held.refreshed || !held.ci) {
     const pending = [...(held.refreshed ? [] : ["refresh"]), ...(held.ci ? [] : ["ci"])];
+    // No step is running now and the push cannot repeat, so the next retry may finish at once.
+    const given = await writeClaim(storage, { ...held, claimedMs: 0 }, held.revision);
+    if (given.lost) return { status: "in-progress", commit: held.commit };
     return { status: "pushed-incomplete", commit: held.commit, pending };
   }
   const done = await writeClaim(
@@ -248,8 +254,8 @@ async function afterPush(input, claim) {
 // commit is the one the claim names.
 async function proceed(input, claim) {
   const { storage, git, branch } = input;
-  const refuse = async (code, extra, held = claim) => {
-    await release(storage, held, code, input.clock());
+  const refuse = async (code, extra, held = claim, options) => {
+    await release(storage, held, code, input.clock(), options);
     return { status: "refused", code, ...extra };
   };
   try {
@@ -294,8 +300,11 @@ async function proceed(input, claim) {
       claim.revision,
     );
     if (intent.lost) return { status: "in-progress", commit: claim.commit };
-    if (!git.push({ branch, commit: claim.commit, expect: claim.head })) {
-      if (!git.landed(branch, claim.commit)) return await refuse("branch-moved", {}, intent.claim);
+    const pushed = git.push({ branch, commit: claim.commit, expect: claim.head });
+    if (pushed !== "pushed" && !git.landed(branch, claim.commit)) {
+      if (pushed === "rejected")
+        return await refuse("branch-moved", {}, intent.claim, { refused: true });
+      return { status: "refused", code: "push-unconfirmed" };
     }
     const wrote = await writeClaim(
       storage,
@@ -389,8 +398,10 @@ async function acquire(input, previous) {
  * Publish an approved CI correction to the pull request's own branch, at most once. The claim is
  * a conditional write of this module's own record, so of any number of publishers one wins; the
  * rest see `in-progress` until the claim's lease runs out, and then one of them takes over by the
- * same conditional write. A claim never needs clearing by hand: a refusal releases it, a lease
- * expires, and the branch itself says whether the commit landed.
+ * same conditional write. A refusal releases the claim, a lease expires, and the branch itself
+ * says whether the commit landed. A claim whose push outcome is unknown stays `pushing`, and a
+ * retry answers `push-unconfirmed` for that proposal until the commit shows on the branch; if
+ * the correction is still wanted, a person approves a new proposal, which has its own claim.
  *
  * Nothing here calls a model or any GitHub write: the refresh and the CI request are injected.
  * @param {{ storage: object, id: string, pr: number, branch: string, git: object, clock: () => number, live: () => Promise<object>, permission: (login: string) => Promise<string>, refresh: (input: { pr: number }) => Promise<{ result: string, head?: string }>, requestCi: (input: { pr: number, head: string }) => Promise<boolean>, leaseMs?: number }} input

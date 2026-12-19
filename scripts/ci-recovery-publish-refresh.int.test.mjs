@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 
-import { CLAIM_LEASE_MS, publishCorrection } from "../cli/src/ci-recovery/publish.mjs";
+import { publishCorrection } from "../cli/src/ci-recovery/publish.mjs";
 import { refreshPullRequest } from "../cli/src/pull-request/refresh-run.mjs";
 import { readState } from "../cli/src/pull-request/refresh.mjs";
 import { renderStageResult } from "../cli/src/pull-request/structured.mjs";
@@ -94,7 +94,6 @@ it("reports a refresh the pull request refused, then finishes it without a secon
   const first = await publishCorrection(input());
   assert.equal(first.status, "pushed-incomplete");
   assert.equal(s.ciCalls.length, 0);
-  s.time += CLAIM_LEASE_MS + 1;
   const second = await publishCorrection(input());
   assert.equal(second.status, "published");
   assert.equal(w.count(), 2);

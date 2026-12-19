@@ -157,6 +157,7 @@ const PATCH_CHANGE = {
  */
 export async function makeScenario(world, options = {}) {
   const storage = options.storage ?? memory();
+  const id = options.id ?? "prop-1";
   const head = world.tip();
   const patch = options.patch ?? world.patchOf(options.change ?? PATCH_CHANGE);
   const resolved = () =>
@@ -193,13 +194,13 @@ export async function makeScenario(world, options = {}) {
     policy,
     verification: { status: "verified", approvals: [] },
     now: T0,
-    id: "prop-1",
+    id,
   });
   if (made.status !== "stored") throw new Error(`proposal not stored: ${JSON.stringify(made)}`);
   const current = { pr: 7, head, policy, allowedPaths };
   const approved = await decideProposal({
     storage,
-    id: "prop-1",
+    id,
     command: "approve",
     actor: WRITER,
     comment: 11,
@@ -240,7 +241,7 @@ export async function makeScenario(world, options = {}) {
   scenario.git = scenario.rawGit;
   scenario.input = () => ({
     storage: scenario.storage,
-    id: "prop-1",
+    id,
     pr: 7,
     branch: BRANCH,
     git: scenario.git,
