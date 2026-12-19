@@ -1,0 +1,42 @@
+{
+  "repo": { "defaultBranch": "main", "branches": ["main"] },
+  "runs": [
+    {
+      "id": "1",
+      "workflow": "CI",
+      "event": "pull_request",
+      "conclusion": "failure",
+      "checks": [
+        { "job": "Tests", "conclusion": "failure" },
+        { "job": "lint", "conclusion": "success" }
+      ]
+    },
+    {
+      "id": "2",
+      "workflow": "CI",
+      "event": "pull_request",
+      "fork": true,
+      "conclusion": "failure",
+      "checks": [{ "job": "lint", "conclusion": "failure" }]
+    },
+    {
+      "id": "3",
+      "workflow": "Release",
+      "event": "push",
+      "branch": "main",
+      "conclusion": "failure",
+      "checks": [
+        { "job": "publish", "conclusion": "failure" },
+        { "job": "build", "conclusion": "failure" }
+      ]
+    },
+    {
+      "id": "4",
+      "workflow": "CI",
+      "event": "push",
+      "branch": "main",
+      "conclusion": "success",
+      "checks": []
+    }
+  ]
+}

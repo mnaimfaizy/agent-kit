@@ -77,6 +77,19 @@ The sweep pauses a task in the running state of such a Stage whose live Claim ha
 
 **Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again and no Attempt was used: a review or security Stage on the same head; a plan Stage from `factory:queued`; a build Stage from `factory:planned`, under a new Claim on a new `factory/<issue>/attempt-<n>` branch; a review-respond or resolve Stage from its own state, on the same head. A refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
 
+## Quieting CI incident notices
+
+This is separate from pausing a task: it quiets the notices for a [CI incident](../../GLOSSARY.md), never the incident itself. `cli/src/ci-recovery/remind.mjs` is a library that nothing calls yet, so no installation changes until a later ticket wires it in.
+
+An acknowledgement quiets reminders until it is withdrawn, or until the incident recovers or reopens. A snooze quiets reminders and pauses automated repair for one incident until its end time; it has a limit and cannot be open-ended. A maintenance window selects a branch, workflow or check, and quiets first notices and reminders and pauses automated repair until its end time or until it is cancelled.
+
+- A quieted notice is not delivered, so it does not use up the reminder cap, and it is planned again when its control ends.
+- A recovery is always announced, during a snooze, an acknowledgement or a maintenance window alike.
+- Failures during a maintenance window stay in the incident ledger; `failuresDuring` lists them.
+- None of them resolves an incident or grants permission to repair. Only a pass of the check on the branch's current tip ends an incident.
+- Monitoring health (the last observation, permission problems and failed deliveries of incidents that are still open) goes in the workflow summary and the `ci-recovery-health` doctor check. A failed delivery is a report, never an incident or a repair, and the check's own conclusion is passed through unchanged.
+- Whoever writes a control record must first check that the person may act; the library records the login and trusts the caller.
+
 ## The Kill switch drain
 
 The Kill switch is the repository variable `AGENT_KIT_FACTORY_ENABLED`. Only exactly `true` turns the Factory on; unset, empty, `TRUE`, `true ` and anything else **drains** it. A drained sweep reads nothing and returns one notice, so it makes:

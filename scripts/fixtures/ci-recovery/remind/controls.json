@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "acknowledgements": {
+    "0123456789abcdef": { "by": "maintainer", "at": 1000, "cycle": 0 }
+  },
+  "snoozes": {
+    "fedcba9876543210": { "by": "maintainer", "at": 1000, "until": 3600000 }
+  },
+  "maintenance": [
+    {
+      "id": "db-upgrade",
+      "by": "maintainer",
+      "from": 1000,
+      "until": 7200000,
+      "match": { "branch": "main", "workflow": "CI" }
+    }
+  ]
+}

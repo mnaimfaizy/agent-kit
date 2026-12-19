@@ -38,6 +38,10 @@ Create a GitHub issue.
 
 Read it as in **Read an issue** above.
 
+## CI incident notices
+
+`cli/src/ci-recovery/notify.mjs` plans one comment per notice on the incident's issue (`ci-incident` label, opened by `incident.mjs`), each carrying a `<!-- ci-recovery:notice ... -->` marker, and an optional webhook payload. The caller supplies `github.comment(issue, body)`; the module writes nothing itself. Nothing calls it yet. See [CI recovery notifications](../security-model.md#ci-recovery-notifications).
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.

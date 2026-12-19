@@ -1,0 +1,26 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm run build
+  publish:
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          npm run build && \
+            npm publish --access public
+  announce:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo done
+  notify:
+    needs: announce
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo notified
