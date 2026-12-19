@@ -2,8 +2,11 @@
 // sanitiser cannot prove safe is left out and reported as a gap, never guessed safe.
 // See ADR 0066.
 
-import { ANTHROPIC_PREFIX, CREDENTIAL_VARS } from "../deep-scan/credential.mjs";
-import { GITHUB_TOKEN_VARS } from "../deep-scan/preflight.mjs";
+import {
+  ANTHROPIC_PREFIX,
+  CREDENTIAL_VARS,
+  GITHUB_TOKEN_VARS,
+} from "../deep-scan/credential-names.mjs";
 
 export const EVIDENCE_VERSION = 1;
 export const ACCESS_MODES = ["metadata", "sanitised", "local-only"];
@@ -85,7 +88,7 @@ const ANSI = [
   /\x1b[@-Z\\^_]/g,
   /\x1b[0-?`-~]/g,
 ];
-const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+const EVIDENCE_CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
 
 const entropy = (word) => {
   const counts = new Map();
@@ -159,7 +162,7 @@ export function sanitiseStepLog(raw, limits = DEFAULT_LIMITS) {
     if (physical.length > limits.lineChars * 16) return exclude("oversized-line");
     const stripped = stripTerminal(physical);
     if (stripped.includes("\x1b")) return exclude("unterminated-escape");
-    const line = stripped.replace(CONTROL, "").replace(/\s+$/, "");
+    const line = stripped.replace(EVIDENCE_CONTROL, "").replace(/\s+$/, "");
     if (inKey) {
       withheld.credential += 1;
       if (PEM_END.test(line)) inKey = false;
@@ -215,7 +218,7 @@ export function sanitiseStepLog(raw, limits = DEFAULT_LIMITS) {
   return { lines, withheld, truncated };
 }
 
-const cleaned = (value) => redact(stripTerminal(String(value ?? "")).replace(CONTROL, ""));
+const cleaned = (value) => redact(stripTerminal(String(value ?? "")).replace(EVIDENCE_CONTROL, ""));
 const NAME_WITHHELD = "[name withheld]";
 
 export function inert(value) {
