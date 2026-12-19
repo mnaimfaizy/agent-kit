@@ -17,6 +17,8 @@ agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--on
 
 <!-- /generated:factory-dashboard-options -->
 
+`--recovery-records <path>` and `--recovery-identity <login>` supply stored CI recovery records, as for [`factory report`](report.md); see [CI recovery](#ci-recovery).
+
 Exit codes: `0` stopped with Ctrl-C (or the file written), `1` the read failed with `--once` or the port could not be bound (taken, or not allowed; `--port 0` picks a free one), `2` usage error. It works for both engines: the Workflow engine's Claims are written by `github-actions[bot]`, the Orchestrate engine's by the login of its token (`AGENT_KIT_FACTORY_IDENTITY`, else your own `gh` login).
 
 ## The token
@@ -148,6 +150,10 @@ The report trusts one login at a time, so the panel builds the report once for t
 Between those polls the panel carries the last figures and the time of the read. The multiple is fixed (there is no flag for it; `--once` reads once). A read that fails keeps the last good figures, marked stale with the error, on this panel alone; the other panels and the poll go on, and the next scheduled report read tries again.
 
 **Cost.** Measured on 2026-12-07 against `mnaimfaizy/agent-kit` with a `gh` login, as the `remaining` of `gh api graphql -f query='{ rateLimit { cost remaining } }'` before and after one run, each run being one full read (every poll is one read). `agent-kit factory dashboard --once --repo mnaimfaizy/agent-kit` (the four panels it had then, before the Specs panel) took the remaining from 4998 to 4764, 233 points once the measuring query's own point is taken off. The same read without this panel (`readModel()` with no analytics reader) took it from 4764 to 4620, 143 points. So the report's reads cost about 90 GraphQL points, and are spent once per scheduled report read. These figures do not include the Specs panel: it adds one `readSplitParent()` GraphQL query per open spec that has sub-issues to every poll, and was not measured. The counts grow with the closed Factory issues of the window, so measure again on a busy repository.
+
+## CI recovery
+
+A sixth panel, present only when the tracker holds a CI repair note or you supply [stored recovery records](report.md#supplying-the-stored-records), shows the same rows as the report's CI recovery section: active holds (late by the sweep's own `inherited_holds` escalation time, and by none when the config cannot be read), repair runs by category and outcome, recovery time, tokens measured apart from the estimated price, proposal acceptance and monitoring health. A figure that is unknown reads `unknown`, with its reason on hover; an estimate carries an `estimated` label; a rate shows its count and its denominator. The panel reads the open tasks the other panels already read and the records file, if you pass `--recovery-records <path>` (and `--recovery-identity <login>`), again on every poll. It writes nothing and starts nothing. Details: [CI recovery in the report and dashboard](report.md#ci-recovery).
 
 ## Adding a panel
 

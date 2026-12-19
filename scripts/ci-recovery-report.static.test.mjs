@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { RECORD_KEYS } from "../cli/src/factory/report/recovery-load.mjs";
 import { buildReport } from "../cli/src/factory/report/build.mjs";
 import { renderText } from "../cli/src/factory/report/render.mjs";
 
@@ -117,5 +118,27 @@ test("every existing report fixture gives a report with no CI recovery section",
     });
     assert.equal("ci_recovery" in report, false, name);
     assert.doesNotMatch(renderText(report), /CI recovery/, name);
+  }
+});
+
+test("the page names every record the loader reads, and the flags the usage text and pages list", () => {
+  const page = read("../docs/factory/report.md");
+  const listed = [...page.matchAll(/^\| `(\w+)` +\|/gm)].map((m) => m[1]);
+  for (const key of RECORD_KEYS)
+    assert.ok(listed.includes(key), `${key} is not in the page's table`);
+  assert.deepEqual(
+    listed.filter((k) => !RECORD_KEYS.includes(k)),
+    [],
+    "the page names a record the loader does not read",
+  );
+  for (const flag of ["--recovery-records", "--recovery-identity"]) {
+    for (const file of [
+      "../cli/src/cli.mjs",
+      "../docs/factory/report.md",
+      "../docs/factory/dashboard.md",
+      "../cli/README.md",
+    ]) {
+      assert.ok(read(file).includes(flag), `${flag} missing from ${file}`);
+    }
   }
 });

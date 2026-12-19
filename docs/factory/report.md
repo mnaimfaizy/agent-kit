@@ -4,14 +4,17 @@ A maintainer judges the Factory from the tracker with their own `gh` login ([ADR
 
 ```bash
 agent-kit factory report [--repo owner/name] [--since 30d] [--json] [--gate]
+                         [--recovery-records path] [--recovery-identity login]
 ```
 
-| Option    | Does                                                                                                          |
-| --------- | ------------------------------------------------------------------------------------------------------------- |
-| `--repo`  | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                   |
-| `--since` | The window of tasks that reached a terminal state: any `<n>d`, a whole number of days (`30d` is the default). |
-| `--json`  | Print the [`factory-report/1`](#the---json-shape) object alone on stdout, with nothing before it.             |
-| `--gate`  | Add the shadow-to-on bar per tier from the merge gate's comments (the `gate` key in `--json`).                |
+| Option                | Does                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `--repo`              | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                     |
+| `--since`             | The window of tasks that reached a terminal state: any `<n>d`, a whole number of days (`30d` is the default).   |
+| `--json`              | Print the [`factory-report/1`](#the---json-shape) object alone on stdout, with nothing before it.               |
+| `--gate`              | Add the shadow-to-on bar per tier from the merge gate's comments (the `gate` key in `--json`).                  |
+| `--recovery-records`  | A local file or folder of stored CI recovery records, read only ([CI recovery](#supplying-the-stored-records)). |
+| `--recovery-identity` | The login that writes CI recovery's decision lines on pull requests; only its unedited lines count.             |
 
 Exit codes: `0` reported, `1` a read failed (no numbers are printed), `2` usage error.
 
@@ -175,7 +178,91 @@ The tracker does not say when Phase 1 began, so the window `--since` stands in f
 }
 ```
 
-Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only with `--gate`. `rollout.next` is `null` when there is no next phase or the phase is unknown; `met` is `null` for 0 to 1. `warnings` lists what the report could not read (a page cut at the search limit, a thread of more than 100 comments, a pull request's checks, who has write access, the config): a number printed beside a warning may be low.
+Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only with `--gate`. `ci_recovery` is present only when there is something to show ([CI recovery](#ci-recovery)). `rollout.next` is `null` when there is no next phase or the phase is unknown; `met` is `null` for 0 to 1. `warnings` lists what the report could not read (a page cut at the search limit, a thread of more than 100 comments, a pull request's checks, who has write access, the config): a number printed beside a warning may be low.
+
+## CI recovery
+
+When the tracker holds a CI repair note, or you supply stored recovery records (below), the report adds a CI recovery section after the Rollout phase. In `--json` it is the optional `ci_recovery` key, added before `warnings`. The report also reads the open tasks, for the holds a task is under now; a failed read leaves the holds unknown with its reason.
+
+The CI recovery views are **read only**: nothing in them starts, retries, publishes, posts or changes anything, and a record they cannot read is shown as unknown and never starts a repair. They are part of [spec #1006](https://github.com/mnaimfaizy/agent-kit/issues/1006) and follow [ADR 0044](../adr/0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md): the figures come from the tracker and from records you supply, never from the Sink. The dashboard's [CI recovery panel](dashboard.md#ci-recovery) draws the same rows.
+
+Nothing changes until there is something to show. With no repair note on the tracker and no records supplied, `factory report` prints, and the dashboard draws, exactly what they did before.
+
+### Three kinds of figure
+
+Every figure is one of three things, and the text, the JSON and the dashboard say which.
+
+| Kind          | Means                                                                                                | Shown as                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| **Known**     | Counted from a record that was read. Zero is a real answer here.                                     | `2 of 5 (40%)`, `0 of 0 (no rate)`            |
+| **Unknown**   | No record was supplied, or it could not be read, or a later version wrote it. The reason is printed. | `unknown (the incident ledger is unreadable)` |
+| **Estimated** | A price worked out from a list price and measured tokens. Informational: nothing enforces or saves.  | `about $1.50 (...; priced 1 of 3 runs)`       |
+
+A rate always carries the count and the denominator it came from. With a denominator of 0 there is no rate: the figure reads `0 of 0 (no rate)`, never `0%`. Measured tokens and an estimated price are separate lines. A run whose token total never came back is counted as unmeasured and charged at its reservation; it is not added to the measured figure. The views claim no saving.
+
+### What is shown, and from where
+
+| Figure                                                                                                                             | Comes from                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Active holds, and how many are past the escalation time                                                                            | The engine's inherited-failure notes on open tasks, read with the sweep's own rule and `inherited_holds` setting |
+| Repair runs, and per category how each ended (transient, pushed, still red after a push, push unknown, nothing pushed, unfinished) | The engine's repair notes on the tasks read                                                                      |
+| Time from the failure note to the repair's push                                                                                    | The failure note and the repair's push note                                                                      |
+| Incidents, and how many are resolved                                                                                               | The incident ledger you supply                                                                                   |
+| Recovery time                                                                                                                      | The incident ledger: first failure to resolution, for an incident that never reopened                            |
+| Tokens (measured), refused runs, estimated price                                                                                   | The budget ledger, audit records and price estimates you supply                                                  |
+| Proposals accepted                                                                                                                 | The proposal records you supply, and the recovery identity's decision lines on pull requests                     |
+| Monitoring health                                                                                                                  | The incident ledger, delivery history and, if given, the controls and last observation you supply                |
+
+A note counts only when the engine, or the recovery identity you name, wrote it and nobody else edited it afterwards. A note anyone else wrote, or that an untrusted login edited, counts for nothing.
+
+The escalation time is the sweep's `inherited_holds.escalate_after_hours`, read from the same config the sweep reads. When that config cannot be read, the holds are still listed, and none is called past the escalation time.
+
+### What no record can prove yet
+
+These are shown as unknown, with the reason, and never as zero:
+
+- **Corrected in one round.** No tracker note or stored record says CI passed after a repair. Only "pushed" and "still red after a push" are counted.
+- **Recovery time of a reopened incident.** The ledger does not say which failure began the current cycle, so such an incident is counted as having no provable start. It is never measured from the first time it opened.
+- **CI recovery's own failure categories.** No stored incident or budget record carries one. The categories shown are the Factory repair notes'.
+- **Every figure from the stored records**, until you supply them. No store for them is chosen yet, so nothing supplies them for you.
+- **Active holds in `factory report`, when the open tasks cannot be read.** The report reads them with one extra read; a failure or a cut-short page is shown as unknown, with its reason, and is not a warning when no CI recovery note exists anywhere.
+
+### Supplying the stored records
+
+```bash
+agent-kit factory report --recovery-records ./recovery --recovery-identity ci-recovery-bot[bot]
+agent-kit factory dashboard --recovery-records ./recovery
+```
+
+`--recovery-records <path>` names a file or a folder. A file is one JSON object. A folder holds one `<name>.json` per record. The names are the report's own:
+
+`incidents`, `budget`, `history`, `controls`, `proposals`, `audits`, `estimates`, `lastObservation`, `permissionProblems`.
+
+| Record               | Is                                                             |
+| -------------------- | -------------------------------------------------------------- |
+| `incidents`          | The CI incident ledger.                                        |
+| `budget`             | The CI recovery token budget ledger.                           |
+| `history`            | The notification delivery history.                             |
+| `controls`           | The acknowledgements, snoozes and maintenance windows.         |
+| `proposals`          | A list of stored proposals.                                    |
+| `audits`             | A list of audit records.                                       |
+| `estimates`          | A list of price estimates, as the audit module computes them.  |
+| `lastObservation`    | `{ "at": <milliseconds> }`, when monitoring last saw a result. |
+| `permissionProblems` | A list of permission problems monitoring found.                |
+
+Each record is optional. One that is missing is unknown. One that is damaged, over the size limit, not a plain file or written by a later version is unknown too, with that reason, and the rest of the report is still printed. A path that names nothing, or a link, is refused with a usage error before anything is read. The command only reads the files: it never writes, and it follows no link.
+
+`--recovery-identity <login>` names the login that writes CI recovery's decision lines on pull requests. Only its unedited lines count toward proposal acceptance. Without it no decision line is read, and acceptance comes from the `proposals` record alone, or is unknown. On the dashboard the records are read again on every poll, so a copy you refresh shows up without a restart.
+
+Every other `factory` command refuses these flags.
+
+### Public and private
+
+The default output holds no branch, workflow or check name. The counts are enough to read it, and a name from a failure can carry text an agent might later read. The model keeps the names apart as a drill-down, through the evidence sanitiser, and no command prints it.
+
+### JSON
+
+The report's JSON stays [`factory-report/1`](#the---json-shape). One key is added, `ci_recovery`, before `warnings`, and only when there is something to show. It has two parts: `tracker` (read from the tracker) and `records` (from the records you supplied, or one unknown figure that says none were). Each figure in them has a `state` of `known`, `unknown` or `estimated`. The text and the dashboard draw the same rows from the same model, so they cannot disagree.
 
 ## Known limits
 
@@ -199,4 +286,5 @@ Each `tiers.<tier>` holds the same keys as `overall`. `gate` is present only wit
 | The report object                             | `cli/src/factory/report/build.mjs`                                                                                           |
 | The `gh` reads                                | `cli/src/factory/report/reads.mjs`                                                                                           |
 | Text, JSON and the command                    | `cli/src/factory/report/render.mjs`, `command.mjs`; routed in `cli/src/cli.mjs`                                              |
+| CI recovery section                           | `cli/src/factory/report/recovery-*.mjs`, `cli/src/ci-recovery/report.mjs`                                                    |
 | Tests                                         | `scripts/factory-report.static.test.mjs`, `scripts/factory-cli.int.test.mjs`, fixtures in `scripts/fixtures/factory/report/` |

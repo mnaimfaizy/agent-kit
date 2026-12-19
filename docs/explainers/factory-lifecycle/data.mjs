@@ -972,7 +972,7 @@ export const DATA = {
           msg: "read 30 days",
           caption: "Report reads 30 days of release comments, gate comments and merges.",
           delta: [{ zone: "report", key: "window", value: "30d" }],
-          refs: [RC + ":1-3", RC + ":17-24", ADR44 + ":7"],
+          refs: [RC + ":1-3", RC + ":18-25", ADR44 + ":7"],
           detail: {
             shape:
               "agent-kit factory report [--since 30d] [--json] [--gate]\nreads and never posts: every gh call is a GET or a GraphQL query",
@@ -1203,7 +1203,7 @@ export const DATA = {
       title: "Report window",
       shape:
         "agent-kit factory report [--since 30d] [--json] [--gate]\ndefault window 30d; counted over tasks that reached a terminal state in it\nreads the tracker only, with the maintainer's own gh; never posts",
-      refs: [RC + ":1-3", RC + ":17-24", ADR44 + ":11"],
+      refs: [RC + ":1-3", RC + ":18-25", ADR44 + ":11"],
     },
     "report:metrics": {
       title: "Metrics",

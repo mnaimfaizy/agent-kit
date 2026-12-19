@@ -448,7 +448,7 @@ Options for factory report (reads only; never posts):
                   A local file (one JSON object) or folder (one <name>.json each) of
                   stored CI recovery records: incidents, budget, history, controls,
                   proposals, audits, estimates, lastObservation, permissionProblems.
-                  Read only. A record that is missing, damaged, over 2 MiB or from a
+                  Read only. A record that is missing, damaged, over the size limit or from a
                   later version shows as unknown, never as zero. Without it those
                   figures are unknown. No private name is printed.
   --recovery-identity <login>
