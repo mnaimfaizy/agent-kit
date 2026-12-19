@@ -42,6 +42,12 @@ Read it as in **Read an issue** above.
 
 `cli/src/ci-recovery/notify.mjs` plans one comment per notice on the incident's issue (`ci-incident` label, opened by `incident.mjs`), each carrying a `<!-- ci-recovery:notice ... -->` marker, and an optional webhook payload. The caller supplies `github.comment(issue, body)`; the module writes nothing itself. Nothing calls it yet. See [CI recovery notifications](../security-model.md#ci-recovery-notifications).
 
+## CI corrective drafts
+
+`cli/src/ci-recovery/corrective.mjs` decides, and runs through injected steps, the one corrective draft pull request for a branch incident. It opens a draft only for a branch in explicit `draft-pr` mode with recovery enabled, and only with a reproduction on the branch's current commit and allowed paths from trusted policy or a plan a person approved for that incident; without them it offers a suggestion. It records its intent with a conditional write before any branch or pull request exists, so a repeated or interrupted run reaches the same draft, and a push or open whose result is unknown stays as it was until a person checks. It allows one repair round on that pull request, then escalates, and it never starts from a failure on its own branch, writes to the affected branch, approves, marks ready or merges. A maintainer's push to the corrective branch ends its ownership and keeps their commits.
+
+The draft names the incident issue as `Related to #<issue>`, never with a closing keyword: the incident stays open, whether the draft is open or merged, until the affected check passes on the branch's current commit. A revert is prepared only with a recorded human approval for that incident and commit, and never for a migration, a published release or an irreversible external effect. Nothing calls this module yet, so existing installations are unchanged.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
