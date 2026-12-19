@@ -1,0 +1,36 @@
+{
+  "note": "text written for the head the gate updated from stands",
+  "facts": {
+    "carriedFrom": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "text": {
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "outcome": "complete",
+      "risk": "low",
+      "required": [],
+      "records": []
+    },
+    "statuses": [
+      {
+        "context": "factory/review",
+        "state": "success",
+        "description": "review passed (carried from bbbbbbb)",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/qa",
+        "state": "success",
+        "description": "passed (carried from bbbbbbb)",
+        "creator": "github-actions[bot]"
+      },
+      {
+        "context": "factory/security",
+        "state": "success",
+        "description": "passed (carried from bbbbbbb)",
+        "creator": "github-actions[bot]"
+      }
+    ]
+  },
+  "expect": {
+    "decision": "merge"
+  }
+}

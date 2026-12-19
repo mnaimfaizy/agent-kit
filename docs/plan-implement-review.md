@@ -155,9 +155,14 @@ One issue has one pull request. Replanning, a retry and a restart all work on it
 - verify commands are caller-owned inputs
 - branch naming is caller-owned: `branch_prefix` (default `{{harness}}/`, which fills in `claude` on `claude-code` and the harness's own name otherwise; at most 24 characters once filled in) and `branch_name_template` (must contain `{{entityNumber}}`; a re-run whose name already exists falls back to default naming, unless the issue has an open pull request of the kit's, whose branch the run builds on), checked before the agent runs
 
+## Keeping the pull request's text true
+
+The kit owns two blocks of the pull request body, the Evidence block and the Merge risk block, plus one state line (head, outcome, Risk tier, evidence owed, validated records). It rewrites them after every push, QA result and conflict resolution, and on request with `agent-kit pr open --refresh-pr <number>`. Text a person writes stays; a person's edit inside a block is kept in a `<details>` beside the fresh block. See [refreshing the text](factory/build.md#refreshing-the-text). In the Factory, [the merge gate](factory/merge-gate.md#what-the-pull-request-says) holds a draft, partial work, high risk and unmet required evidence.
+
 ## Reviewer contract
 
 - on-demand review of a pull request (`pr_number`, `head_sha`, `base_sha`, `base_ref`)
+- the reviewer checks the current diff, the acceptance, the scope, the evidence, the recovery and the risk itself, and reads the issue from `Closes`, `Fixes`, `Resolves` or `Related to #<issue>` ([the Factory's review](factory/review.md#what-the-review-checks-on-its-own))
 - report three axes: Standards, Spec, Correctness
 - every finding, on all three axes and nits included, is an inline review thread, anchored on the changed line that causes it ([ADR 0011](adr/0011-every-review-finding-is-a-thread.md)); a finding about an unchanged line or a missing file goes on the changed line that causes it and names the real location in its first sentence, and one with no fitting line goes on the first changed line of the most relevant changed file
 - the Standards axis also reports a **Docs-impact finding** when the diff leaves a doc page saying the old thing; it does not block the change. A Consumer can steer which pages the reviewer reads with a **Docs map** (one that `AGENTS.md` or `CLAUDE.md` names, else a file named `docs-map.md`); without one, or for a changed path the map does not cover, it searches the docs. Like every finding, it is an inline review thread ([ADR 0011](adr/0011-every-review-finding-is-a-thread.md))

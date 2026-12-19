@@ -1,0 +1,16 @@
+{
+  "note": "text written for another head is rechecked: it holds until refreshed",
+  "facts": {
+    "text": {
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "outcome": "complete",
+      "risk": "low",
+      "required": [],
+      "records": []
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["pull request text is for bbbbbbb, not this head"]
+  }
+}

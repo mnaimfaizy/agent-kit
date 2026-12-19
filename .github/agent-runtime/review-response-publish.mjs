@@ -6,7 +6,7 @@
 //
 // See ADR 0026.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
@@ -22,6 +22,47 @@ export const MAX_RESULT_BYTES = 150_000;
 const MAX_BUNDLE_BYTES = 100 * 1024 * 1024;
 /** The Work list is rebuilt by the publish job from GitHub, never taken from the launch job's artifact; this bounds a bad one. */
 const MAX_WORK_LIST_BYTES = 4 * 1024 * 1024;
+
+/**
+ * After a Factory push: the kit's blocks of the pull request on `headRef`, written again for
+ * the head it has now (the bundle's `open-pr --refresh-pr`). A person's text stays. It is the
+ * job token's, so it needs no App token; a failure is returned, never thrown, because the push
+ * is done and the merge gate holds on text written for another head.
+ * @returns {{ refreshed: boolean, why?: string }}
+ */
+export function refreshPullRequestText({
+  headRef,
+  env = process.env,
+  run = spawnSync,
+  bundle = ".github/agent-factory/sweep.mjs",
+  exists = existsSync,
+}) {
+  const repo = env.GITHUB_REPOSITORY ?? "";
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo))
+    return { refreshed: false, why: "the repository is not known" };
+  if (!exists(bundle)) return { refreshed: false, why: `${bundle} is not on the default branch` };
+  const owner = repo.split("/")[0];
+  const found = run(
+    "gh",
+    ["api", `repos/${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(headRef)}`],
+    { encoding: "utf8", env },
+  );
+  let number;
+  try {
+    number = JSON.parse(found.stdout || "[]")[0]?.number;
+  } catch {
+    number = undefined;
+  }
+  if (found.status !== 0 || !Number.isInteger(number))
+    return { refreshed: false, why: "the pull request was not found" };
+  const done = run(process.execPath, [bundle, "open-pr", "--refresh-pr", String(number)], {
+    encoding: "utf8",
+    env,
+  });
+  return done.status === 0
+    ? { refreshed: true }
+    : { refreshed: false, why: "the refresh was refused or failed" };
+}
 
 /** The thread ids of the Work list as publish rebuilt it from GitHub. */
 export function openThreads(text) {
@@ -288,6 +329,11 @@ async function push({
     return;
   }
   console.log(`Pushed ${round.commits.length} commit(s), tip ${round.tip}.`);
+  if (inFactory) {
+    const text = refreshPullRequestText({ headRef });
+    if (!text.refreshed)
+      note(`The pull request text was not refreshed for the new head: ${text.why}.`);
+  }
   writeFileSync(out, JSON.stringify(round));
   output({ round: out, tip: round.tip });
 }

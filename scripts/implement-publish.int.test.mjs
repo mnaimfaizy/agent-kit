@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { checkPullRequestBody, PR_REVERSIBLE_NOT_ASSESSED } from "../cli/src/pull-request/body.mjs";
+import { checkPullRequestBody } from "../cli/src/pull-request/body.mjs";
 import { IDENTITY, invalid as launcherInvalid } from "../cli/src/stage/implement.mjs";
 import { invalidResult, neutralise } from "../.github/agent-runtime/implement-publish.mjs";
 
@@ -416,7 +416,15 @@ describe("implement publish: the draft pull request", () => {
     assert.equal(input.title, "Add the thing");
     assert.deepEqual(checkPullRequestBody(input.body), []);
     assert.equal(section(input.body, "Issues"), "Closes #7");
-    assert.equal(section(input.body, "Merge risk"), PR_REVERSIBLE_NOT_ASSESSED);
+    // The runner assessed the diff: the kit's Merge risk sits in its managed block and ends in
+    // the Reversible line, and the agent's own text is not in it.
+    const risk = section(input.body, "Merge risk");
+    assert.match(risk, /^<!-- agent-kit:managed v=1 id=merge-risk sha=[0-9a-f]{12} -->\n/);
+    assert.match(
+      risk,
+      /\n\*\*Reversible:\*\* (?:yes|no) — [^\n]+\n<!-- \/agent-kit:managed id=merge-risk -->$/,
+    );
+    assert.doesNotMatch(risk, /trust me/);
     assert.match(section(input.body, "Changes"), /Written by agent-kit:/);
     assert.match(section(input.body, "Changes"), /^> It adds the thing\.$/m);
     assert.match(section(input.body, "Test plan"), /verify commands passed/i);
@@ -446,7 +454,9 @@ describe("implement publish: the draft pull request", () => {
     const { input } = created(r);
     assert.equal(input.title, "--draft");
     assert.deepEqual(checkPullRequestBody(input.body), []);
-    assert.equal(section(input.body, "Merge risk"), PR_REVERSIBLE_NOT_ASSESSED);
+    const risk = section(input.body, "Merge risk");
+    assert.match(risk, /^<!-- agent-kit:managed v=1 id=merge-risk /);
+    assert.doesNotMatch(risk, /trust me/);
   });
 
   it("leaves the agent's body no HTML tag to close the quote or fold away what follows", () => {
@@ -460,7 +470,9 @@ describe("implement publish: the draft pull request", () => {
     const r = open({ title: "t", body });
     assert.equal(r.code, 0, r.text);
     // CommonMark reads a tag only where one of these follows the `<` at once.
-    assert.doesNotMatch(created(r).input.body, /<[A-Za-z/!?]/);
+    // The kit's own managed markers are the only comments, and the refresh's <details> the only tag.
+    const own = created(r).input.body.replace(/<!-- \/?agent-kit:[^>]*-->/g, "");
+    assert.doesNotMatch(own, /<[A-Za-z/!?]/);
   });
 
   it("opens nothing when the branch moved after it was verified", () => {

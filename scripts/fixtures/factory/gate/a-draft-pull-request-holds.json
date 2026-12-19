@@ -1,0 +1,10 @@
+{
+  "note": "a draft pull request holds",
+  "facts": {
+    "draft": true
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["draft pull request"]
+  }
+}

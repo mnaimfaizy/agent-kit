@@ -40,6 +40,11 @@ import {
   resolveReviewSettings,
   verifiedPlan,
 } from "../review/brief.mjs";
+import {
+  allowedPathsOf,
+  independentChecks,
+  renderIndependentChecks,
+} from "../review/independent.mjs";
 import { runReviewCheck, runReviewStart, runReviewTarget } from "../review/command.mjs";
 import {
   AUDIT_PROMPT,
@@ -790,7 +795,8 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
     const pull = ctx.gh(["api", `repos/${ctx.repo}/issues/${pr}`]);
     if (pull.status !== 0) throw new Error("the pull request could not be read");
     const { title, body } = JSON.parse(pull.stdout);
-    const spec = verifiedPlan(ctx.tracker.readComments(ctx.issue), ctx.identity);
+    const comments = ctx.tracker.readComments(ctx.issue);
+    const spec = verifiedPlan(comments, ctx.identity);
     const names = co.git(["diff", "--name-only", `${base}...HEAD`]);
     const diff = co.git(["diff", "--text", "--no-ext-diff", "--no-textconv", `${base}...HEAD`]);
     const log = co.git(["log", "--oneline", `${base}..HEAD`]);
@@ -799,9 +805,29 @@ async function reviewOn(ctx, commands, { sha, base, pr, dir, runId }, co) {
     }
     ctx.writeFile(diffPath, String(diff.stdout));
     ctx.writeFile(logPath, String(log.stdout));
+    let rulesText = null;
+    try {
+      rulesText = ctx.tracker.readFile(".github/factory/risk-rules.json", base);
+    } catch {
+      rulesText = null;
+    }
+    const changedPaths = String(names.stdout).split("\n").filter(Boolean);
+    const kitChecks = renderIndependentChecks(
+      independentChecks({
+        head: sha,
+        body: String(body ?? ""),
+        files: changedPaths,
+        lines: String(diff.stdout)
+          .split("\n")
+          .filter((l) => /^[+-](?![+-]{2})/.test(l)).length,
+        rulesText,
+        allowedPaths: allowedPathsOf(comments, ctx.identity),
+      }),
+    );
     ctx.writeFile(
       briefPath,
       buildReviewBrief({
+        kitChecks,
         base,
         head: sha,
         pr,

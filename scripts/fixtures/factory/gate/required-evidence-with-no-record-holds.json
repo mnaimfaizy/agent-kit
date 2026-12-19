@@ -1,0 +1,16 @@
+{
+  "note": "required evidence with no record holds",
+  "facts": {
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "complete",
+      "risk": "low",
+      "required": ["cli-output"],
+      "records": []
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["required evidence not met: cli-output (no record)"]
+  }
+}

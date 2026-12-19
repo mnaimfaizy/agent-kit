@@ -1,0 +1,15 @@
+{
+  "note": "a risk found higher than the text records holds, and is not a tier only hold",
+  "facts": {
+    "files": [".github/workflows/x.yml"],
+    "plan": {
+      "risk": "low",
+      "allowed_paths": [".github/**", "src/**"],
+      "size": "s"
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "tier": "high"
+  }
+}

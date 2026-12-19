@@ -1482,7 +1482,7 @@ None.
 changedPaths  every path of the pull request's final diff
 appPaths      qa.app_paths from the factory config on the default branch</pre>
                 <p>This plan is the Factory's plan comment on the issue, not the QA Plan.</p>
-                <p class="refs">Refs: <code>cli/src/factory/qa/decide.mjs:26</code>, <code>cli/src/factory/qa/decide.mjs:70</code>, <code>cli/src/factory/qa/command.mjs:180-185</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/qa/decide.mjs:26</code>, <code>cli/src/factory/qa/decide.mjs:70</code>, <code>cli/src/factory/qa/command.mjs:197-202</code></p>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> The plan says qa: none, but the diff touches an app path. What does the engine post? Choices: QA Report: no manual QA needed · A held report: passed, one left for a person · QA Report: result=failed.
@@ -1536,7 +1536,7 @@ result=failed                  → failure   failed
 result=passed, left-for-person=0 → success passed
 result=passed, left-for-person=n → success passed; held n</pre>
                 <p>It reads the newest report comment whose author is the engine's identity: anyone can type a header.</p>
-                <p class="refs">Refs: <code>cli/src/factory/checks/qa.mjs:72-84</code>, <code>cli/src/factory/checks/stage-check.mjs:10</code>, <code>cli/src/factory/qa/command.mjs:152-161</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/checks/qa.mjs:72-84</code>, <code>cli/src/factory/checks/stage-check.mjs:10</code>, <code>cli/src/factory/qa/command.mjs:153-162</code></p>
               </div>
             </li>
             <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: A person reviews the held item and merges. Gate action: “A person reviews and merges”. <p class="refs">Refs: <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:15</code></p></li>
@@ -1575,7 +1575,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li>Both readers accept <code>&lt;n&gt;</code> as <code>0</code>, or one to six digits with no leading zero. <span class="refs">(<code>cli/src/factory/checks/qa.mjs:26</code>, <code>skills/manual-qa/report.mjs:44</code>)</span></li>
             <li><code>report.mjs</code> skips a <code>**Stale:**</code> line before the header; <code>checks/qa.mjs</code> does not, by design, so a report marked stale reads as <code>error</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:101</code>, <code>cli/src/factory/checks/qa.mjs:13-16</code>)</span></li>
             <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1121-1123</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
-            <li>The Factory's <code>factory/qa</code> check reads only the newest report comment its engine's identity wrote. <span class="refs">(<code>cli/src/factory/qa/command.mjs:152-161</code>)</span></li>
+            <li>The Factory's <code>factory/qa</code> check reads only the newest report comment its engine's identity wrote. <span class="refs">(<code>cli/src/factory/qa/command.mjs:153-162</code>)</span></li>
             <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.static.test.mjs:98</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
             <li>A malformed header, or counts that disagree with the list, means no report. <span class="refs">(<code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:21</code>)</span></li>
           </ul>
@@ -1673,12 +1673,12 @@ result=passed, left-for-person=n → success passed; held n</pre>
         <div class="ref-body" id="ref-factory">
           <p class="settles">Settles: what does the Factory do, and what does it never do?</p>
           <ul>
-            <li>The Caller <code>factory-qa.yml</code> has the jobs <code>target</code>, <code>start</code>, <code>qa</code>, <code>check</code>, <code>release</code>, <code>record</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:45</code>, <code>.github/workflows/factory-qa.yml:77</code>, <code>.github/workflows/factory-qa.yml:95</code>, <code>.github/workflows/factory-qa.yml:107</code>, <code>.github/workflows/factory-qa.yml:134</code>, <code>.github/workflows/factory-qa.yml:169</code>)</span></li>
+            <li>The Caller <code>factory-qa.yml</code> has the jobs <code>target</code>, <code>start</code>, <code>qa</code>, <code>check</code>, <code>release</code>, <code>record</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:45</code>, <code>.github/workflows/factory-qa.yml:77</code>, <code>.github/workflows/factory-qa.yml:95</code>, <code>.github/workflows/factory-qa.yml:107</code>, <code>.github/workflows/factory-qa.yml:135</code>, <code>.github/workflows/factory-qa.yml:170</code>)</span></li>
             <li><code>qa</code> calls the reusable <code>factory-qa-reusable.yml</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:101</code>)</span></li>
             <li>The reusable's one job, <code>declare</code>, holds <code>contents: read</code>, <code>issues: read</code>, <code>pull-requests: write</code>, takes no secret and runs no agent. <span class="refs">(<code>.github/workflows/factory-qa-reusable.yml:44-50</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:13</code>)</span></li>
             <li>It runs <code>sweep.mjs qa-declare</code> from the default branch's bundle. <span class="refs">(<code>.github/workflows/factory-qa-reusable.yml:53-55</code>, <code>.github/workflows/factory-qa-reusable.yml:63</code>)</span></li>
-            <li><code>check</code> runs <code>sweep.mjs qa-check</code> with <code>statuses: write</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:118</code>, <code>.github/workflows/factory-qa.yml:130</code>)</span></li>
-            <li>The decision reads the <code>qa</code> sentence of the latest valid engine-authored plan comment, the paths of the final diff, and the rule <code>qa.app_paths</code>. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:26</code>, <code>cli/src/factory/qa/decide.mjs:63-70</code>, <code>cli/src/factory/qa/command.mjs:180-185</code>)</span></li>
+            <li><code>check</code> runs <code>sweep.mjs qa-check</code> with <code>statuses: write</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:119</code>, <code>.github/workflows/factory-qa.yml:131</code>)</span></li>
+            <li>The decision reads the <code>qa</code> sentence of the latest valid engine-authored plan comment, the paths of the final diff, and the rule <code>qa.app_paths</code>. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:26</code>, <code>cli/src/factory/qa/decide.mjs:63-70</code>, <code>cli/src/factory/qa/command.mjs:197-202</code>)</span></li>
             <li>It gives <code>none-needed</code> only when the sentence is <code>none</code> and the rule finds no app path; four other cases are held. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:70-85</code>)</span></li>
             <li>A missing rule fails closed: every path counts as an app path. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:75-79</code>)</span></li>
             <li>One renderer writes the engine's report: never <code>failed</code>, and <code>passed</code> only with the one held item. <span class="refs">(<code>cli/src/factory/qa/report.mjs:9-10</code>, <code>cli/src/factory/qa/report.mjs:23-49</code>)</span></li>
@@ -1882,7 +1882,7 @@ QA Report: no manual QA needed; commit=&lt;sha&gt;
             <dd><p class="refs">Refs: <code>cli/src/factory/qa/decide.mjs:70</code>, <code>cli/src/factory/checks/qa.mjs:72</code></p></dd>
             <dd><strong>decideQa's verdict</strong> <span class="muted">(verdict)</span><pre class="shape">{ kind: &quot;none-needed&quot; } | { kind: &quot;held&quot;, text }</pre><p class="refs">Refs: <code>cli/src/factory/qa/decide.mjs:70-85</code></p></dd>
             <dd><strong>The header the check read</strong> <span class="muted">(header read ▣ contract)</span><pre class="shape">QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0
-from the newest report comment the engine's identity wrote</pre><p class="refs">Refs: <code>cli/src/factory/checks/qa.mjs:42-62</code>, <code>cli/src/factory/qa/command.mjs:152-161</code></p></dd>
+from the newest report comment the engine's identity wrote</pre><p class="refs">Refs: <code>cli/src/factory/checks/qa.mjs:42-62</code>, <code>cli/src/factory/qa/command.mjs:153-162</code></p></dd>
             <dd><strong>factory/qa</strong> <span class="muted">(factory/qa)</span><pre class="shape">started                        → pending   qa started
 no valid header                → error     no valid qa result
 header for another commit      → error     qa result is for another commit
@@ -3077,7 +3077,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "refs": [
       "cli/src/factory/qa/decide.mjs:26",
       "cli/src/factory/qa/decide.mjs:70",
-      "cli/src/factory/qa/command.mjs:180-185"
+      "cli/src/factory/qa/command.mjs:197-202"
      ],
      "detail": {
       "shape": "planQa        the qa sentence of the latest valid engine-authored plan comment\nchangedPaths  every path of the pull request's final diff\nappPaths      qa.app_paths from the factory config on the default branch",
@@ -3169,7 +3169,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "refs": [
       "cli/src/factory/checks/qa.mjs:72-84",
       "cli/src/factory/checks/stage-check.mjs:10",
-      "cli/src/factory/qa/command.mjs:152-161"
+      "cli/src/factory/qa/command.mjs:153-162"
      ],
      "detail": {
       "shape": "started                        → pending   qa started\nno valid header                → error     no valid qa result\nheader for another commit      → error     qa result is for another commit\nno manual QA needed            → success   passed\nresult=failed                  → failure   failed\nresult=passed, left-for-person=0 → success passed\nresult=passed, left-for-person=n → success passed; held n",
@@ -3504,7 +3504,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "shape": "QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0\nfrom the newest report comment the engine's identity wrote",
    "refs": [
     "cli/src/factory/checks/qa.mjs:42-62",
-    "cli/src/factory/qa/command.mjs:152-161"
+    "cli/src/factory/qa/command.mjs:153-162"
    ]
   },
   "factory:status": {
@@ -3636,19 +3636,19 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": ".github/workflows/factory-qa.yml",
    "start": "check:"
   },
-  ".github/workflows/factory-qa.yml:118": {
+  ".github/workflows/factory-qa.yml:119": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "statuses: write"
   },
-  ".github/workflows/factory-qa.yml:130": {
+  ".github/workflows/factory-qa.yml:131": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "run: node .github/agent-factory/sweep.mjs qa-check --pr \"$PR\" --sha \"$HEAD_SHA\""
   },
-  ".github/workflows/factory-qa.yml:134": {
+  ".github/workflows/factory-qa.yml:135": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "release:"
   },
-  ".github/workflows/factory-qa.yml:169": {
+  ".github/workflows/factory-qa.yml:170": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "record:"
   },
@@ -3708,12 +3708,12 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "cli/src/factory/checks/stage-check.mjs",
    "start": "qa: \"factory/qa\","
   },
-  "cli/src/factory/qa/command.mjs:152-161": {
+  "cli/src/factory/qa/command.mjs:153-162": {
    "file": "cli/src/factory/qa/command.mjs",
    "start": "// The newest QA Report the engine's identity wrote: anyone can type a",
    "end": ".at(-1);"
   },
-  "cli/src/factory/qa/command.mjs:180-185": {
+  "cli/src/factory/qa/command.mjs:197-202": {
    "file": "cli/src/factory/qa/command.mjs",
    "start": "function qaPlanSentence(comments, isEngine) {",
    "end": "}"

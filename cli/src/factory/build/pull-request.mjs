@@ -18,10 +18,20 @@ export const PR_BODY_CAP = 20_000;
  * checked Rulings: the engine renders them into a trusted block under Decisions,
  * and the builder's own text can never carry one (a `<!--` of its own is
  * defused). The review Stage holds each Ruling against its evidence.
- * @param {{ issue: number, result: object, rulings?: Array<object> }} input
+ * With the pushed `head`, the body carries the state line and managed blocks the merge gate
+ * reads and a refresh rewrites; `revisionEvidence` (the kit's records for that head) and the
+ * `requiredEvidence` kinds put revision-specific evidence in it.
+ * @param {{ issue: number, result: object, rulings?: Array<object>, head?: string, revisionEvidence?: {records: object[], head: string}, requiredEvidence?: string[] }} input
  * @returns {{ title: string, body: string }}
  */
-export function factoryPullRequestText({ issue, result, rulings = [] }) {
+export function factoryPullRequestText({
+  issue,
+  result,
+  rulings = [],
+  head,
+  revisionEvidence,
+  requiredEvidence,
+}) {
   // The block's own heading would read as a section of the body.
   const decisions = renderRulingsBlock(rulings).replace("\n## Rulings\n", "\n");
   const { title, body } = renderStageResult({
@@ -30,6 +40,9 @@ export function factoryPullRequestText({ issue, result, rulings = [] }) {
     // The caller checked a legacy result's two texts, and a blank title takes the kit's.
     result: "version" in result ? normaliseStageResult(result) : legacyStageResult(result),
     decisions,
+    ...(head === undefined ? {} : { head }),
+    ...(revisionEvidence === undefined ? {} : { revisionEvidence }),
+    ...(requiredEvidence === undefined ? {} : { requiredEvidence }),
   });
   return { title, body };
 }

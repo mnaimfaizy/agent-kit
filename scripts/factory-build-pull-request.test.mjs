@@ -6,7 +6,9 @@ import { test } from "node:test";
 import { runBuildPr } from "../cli/src/factory/build/command.mjs";
 import { checkPullRequestBody } from "../cli/src/pull-request/body.mjs";
 import { factoryPullRequestText } from "../cli/src/factory/build/pull-request.mjs";
+import { readState } from "../cli/src/pull-request/refresh.mjs";
 import { neutralisePullRequestText } from "../cli/src/pull-request/structured.mjs";
+import { readFileSync } from "node:fs";
 
 const SHA = "a".repeat(40);
 
@@ -375,5 +377,67 @@ test("a failed read of the open pull requests fails nothing", () => {
   assert.equal(
     r.outputs.some((l) => l.startsWith("earlier=")),
     false,
+  );
+});
+
+const recordOn = (head) => {
+  const record = JSON.parse(
+    readFileSync(new URL("./fixtures/evidence/records/verified.json", import.meta.url), "utf8"),
+  );
+  return { ...record, head: { ...record.head, revision: head } };
+};
+
+test("with the pushed head the body carries the state line, and records show revision-specific evidence", () => {
+  const { body } = factoryPullRequestText({
+    issue: 506,
+    result: { title: "t", body: "What changed." },
+    head: SHA,
+    revisionEvidence: { head: SHA, records: [recordOn(SHA)] },
+    requiredEvidence: ["cli-output"],
+  });
+  assert.deepEqual(checkPullRequestBody(body), []);
+  const state = readState(body);
+  assert.equal(state.head, SHA);
+  assert.deepEqual(state.required, ["cli-output"]);
+  assert.match(body, /### Revision evidence/);
+  assert.match(body, /#### CLI output: verified/);
+  assert.doesNotMatch(body, /Required and not yet met/);
+});
+
+test("evidence owed and not recorded, and records of another head, show as unmet", () => {
+  const other = "b".repeat(40);
+  const stale = factoryPullRequestText({
+    issue: 506,
+    result: { title: "t", body: "c" },
+    head: SHA,
+    revisionEvidence: { head: SHA, records: [recordOn(other)] },
+    requiredEvidence: ["cli-output"],
+  }).body;
+  assert.match(stale, /Required and not yet met:\n\n- CLI output: outdated: taken on another head/);
+  const none = factoryPullRequestText({
+    issue: 506,
+    result: { title: "t", body: "c" },
+    head: SHA,
+    requiredEvidence: ["cli-output"],
+  }).body;
+  assert.match(none, /- CLI output: no record/);
+});
+
+test("without a head the body is as it was, with no state line", () => {
+  const { body } = factoryPullRequestText({ issue: 506, result: { title: "t", body: "c" } });
+  assert.equal(readState(body), null);
+  assert.doesNotMatch(body, /<!-- \/?agent-kit:/);
+});
+
+test("a record the schema refuses stops the text, so no body claims evidence it cannot show", () => {
+  assert.throws(
+    () =>
+      factoryPullRequestText({
+        issue: 506,
+        result: { title: "t", body: "c" },
+        head: SHA,
+        revisionEvidence: { head: SHA, records: [{ version: 1 }] },
+      }),
+    /not valid/,
   );
 });

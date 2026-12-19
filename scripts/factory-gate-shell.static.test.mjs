@@ -11,6 +11,7 @@ import { mergeFromConfig } from "../cli/src/factory/gate/config.mjs";
 import { attachGateFacts } from "../cli/src/factory/gate/reads.mjs";
 import { renderPlanComment } from "../cli/src/factory/plan/comment.mjs";
 import { runSweep } from "../cli/src/factory/sweep/shell.mjs";
+import { kitBody } from "./fixtures/factory/gate/kit-body.mjs";
 
 const BOT = "github-actions[bot]";
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -55,6 +56,8 @@ function fakeTracker({ pullHead = H, behind = 0, fail = {}, comments = [], statu
         mergeable: true,
         files: ["docs/x.md"],
         lines: 5,
+        draft: false,
+        body: kitBody({ head: pullHead }),
       };
     },
     readComments(n) {

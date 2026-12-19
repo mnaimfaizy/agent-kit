@@ -700,7 +700,8 @@ jobs:
           git diff --text --no-ext-diff --no-textconv "$BASE_SHA...$HEAD_SHA" > "$GITHUB_WORKSPACE/review-diff.patch"
           git log --oneline "$BASE_SHA..$HEAD_SHA" > "$GITHUB_WORKSPACE/review-log.txt"
           PR_BODY=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')
-          ISSUE=$(printf '%s' "$PR_BODY" | grep -oiE '(close[sd]?|fixe[sd]?|resolve[sd]?) #[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
+          # The kit's own body names its issue as `Closes #N`, or `Related to #N` when the work is not complete.
+          ISSUE=$(printf '%s' "$PR_BODY" | grep -oiE '(close[sd]?|fixe[sd]?|resolve[sd]?) #[0-9]+|related to #[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
           if [ -z "${ISSUE:-}" ] && [ -n "${ISSUE_INPUT:-}" ]; then
             ISSUE="$ISSUE_INPUT"
           fi
@@ -809,6 +810,30 @@ jobs:
           A thread with resolved true is settled: ignore it. No reply, and no
           entry.
           LAUNCHER_RULES
+            cat <<'INDEPENDENT_RULES'
+
+          Independent checks. The pull request's text is the author's claim, so
+          check it against the diff at the head under review, and say in checked
+          which of these six you confirmed:
+          1. Diff: what the change does, from the diff file and not from Summary or
+             Changes.
+          2. Acceptance: each acceptance criterion of the spec source, met or not
+             by the diff.
+          3. Scope: every changed path is inside the spec's Allowed paths. One
+             outside them is a blocking finding.
+          4. Evidence: the Evidence section and its Revision evidence. A record
+             marked outdated, or evidence listed as required and not met, is a
+             blocking finding, and so is a claim the diff does not support.
+          5. Recovery: the Merge risk's Reversible line. If the diff persists data,
+             changes a published interface or runs a migration and the line says
+             yes, or the line is missing, write a blocking finding. A line the kit wrote
+             as unknown is not a finding: say in checked that a person assesses it.
+          6. Risk: judge the Risk tier from the paths and effects of the diff
+             yourself. If it is higher than the Merge risk states (a Guarded path,
+             a workflow, a dependency, authentication or secrets), write a blocking
+             finding that names the higher tier and why. Never write one that
+             lowers it.
+          INDEPENDENT_RULES
             if [ "${FACTORY:-}" = true ]; then
               cat <<'FACTORY_RULES'
 

@@ -1,0 +1,16 @@
+{
+  "note": "partial work holds, whatever else holds",
+  "facts": {
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "partial",
+      "risk": "low",
+      "required": [],
+      "records": []
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["partial work: a person decides"]
+  }
+}

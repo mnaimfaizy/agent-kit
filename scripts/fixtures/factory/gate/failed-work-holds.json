@@ -1,0 +1,16 @@
+{
+  "note": "a failed run holds",
+  "facts": {
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "failed",
+      "risk": "low",
+      "required": [],
+      "records": []
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["failed work: a person decides"]
+  }
+}

@@ -7,8 +7,8 @@
 // See ADR 0063.
 
 import { evidenceRecordProblem } from "../evidence/record.mjs";
-import { renderRevisionEvidence } from "../evidence/render.mjs";
 import { PR_REVERSIBLE_NOT_ASSESSED, renderPullRequestBody } from "./body.mjs";
+import { evidenceBlockText, managedBlock } from "./refresh.mjs";
 
 export const STRUCTURED_TITLE_CAP = 200;
 export const STRUCTURED_BODY_CAP = 20_000;
@@ -114,7 +114,27 @@ function issuesSection(outcome, issue, result) {
   return lines.join("\n");
 }
 
-function evidenceSection(result, revisionEvidence) {
+/** How the evidence block quotes a command's output and names a one-line value: inert, as the rest of the body is. */
+export const EVIDENCE_TEXT = Object.freeze({
+  quote: (s) => quoteAgentText(s, ITEM_TEXT_CAP * 4),
+  line: itemLine,
+});
+
+/** The head a body is written for, when the caller gave one. */
+function bodyStateOf({ result, head, revisionEvidence, riskTier, requiredEvidence }) {
+  const at = head ?? revisionEvidence?.head;
+  if (at === undefined) return null;
+  if (!/^[0-9a-f]{40}$/.test(at)) throw new Error("the head is not a full revision");
+  return {
+    head: at,
+    outcome: result.outcome,
+    risk: riskTier,
+    required: [...new Set(revisionEvidence?.requirements?.required ?? requiredEvidence)],
+    records: revisionEvidence?.records ?? [],
+  };
+}
+
+function evidenceSection(result, revisionEvidence, state) {
   const e = result.evidence;
   if (revisionEvidence) {
     if (!/^[0-9a-f]{40}$/.test(revisionEvidence.head ?? ""))
@@ -124,11 +144,9 @@ function evidenceSection(result, revisionEvidence) {
       if (problem) throw new Error(`an evidence record is not valid: ${problem}`);
     }
   }
-  const recorded = revisionEvidence
-    ? renderRevisionEvidence({
-        ...revisionEvidence,
-        text: { quote: (s) => quoteAgentText(s, ITEM_TEXT_CAP * 4), line: itemLine },
-      })
+  // The kit's own block: refreshed after a push, a QA result or a conflict resolution.
+  const recorded = state
+    ? managedBlock("revision-evidence", evidenceBlockText({ state, text: EVIDENCE_TEXT }))
     : "";
   const withRecorded = (text) => (recorded ? `${text}\n\n${recorded}` : text);
   if (!e) {
@@ -210,15 +228,17 @@ function changesSection(source, result) {
   return lines.join("\n");
 }
 
-function mergeRiskSection(result, trusted) {
-  if (trusted) return trusted;
-  if (!result.risk) return PR_REVERSIBLE_NOT_ASSESSED;
+function mergeRiskSection(result, trusted, managed) {
+  // The kit's assessment, or its "not assessed" line, is the block a refresh rewrites; it ends the section.
+  const kit = (text) => (managed ? managedBlock("merge-risk", text) : text);
+  if (trusted) return kit(trusted);
+  if (!result.risk) return kit(PR_REVERSIBLE_NOT_ASSESSED);
   return [
     agentNote("The risk note below is"),
     "",
     quoteAgentText(result.risk),
     "",
-    PR_REVERSIBLE_NOT_ASSESSED,
+    kit(PR_REVERSIBLE_NOT_ASSESSED),
   ].join("\n");
 }
 
@@ -234,8 +254,12 @@ function mergeRiskSection(result, trusted) {
  * @param {"passed" | "none" | "unknown"} [input.verified]
  * @param {string} [input.decisions]
  * @param {string} [input.mergeRisk]
- * @param {{records: object[], head: string, requirements?: object | null}} [input.revisionEvidence]
+ * @param {{records: object[], head: string, requirements?: {required: string[]}}} [input.revisionEvidence]
  *   the kit's own evidence records (`cli/src/evidence/`), for the head the body is written for
+ * @param {string} [input.head] the head the body is written for; with it the body carries the
+ *   state line and managed blocks a refresh and the merge gate read (`refresh.mjs`)
+ * @param {"low" | "medium" | "high" | "unknown"} [input.riskTier] the Risk tier the Merge risk states
+ * @param {string[]} [input.requiredEvidence] the evidence kinds this change owes
  * @returns {{ title: string, body: string, outcome: string }}
  */
 export function renderStageResult({
@@ -246,6 +270,9 @@ export function renderStageResult({
   decisions = "",
   mergeRisk = "",
   revisionEvidence,
+  head,
+  riskTier = "unknown",
+  requiredEvidence = [],
 }) {
   if (!Object.hasOwn(PR_SOURCES, source))
     throw new Error(`unknown pull request source "${source}"`);
@@ -258,6 +285,7 @@ export function renderStageResult({
     .slice(0, STRUCTURED_TITLE_CAP);
   const title = line || `${verb} the verified plan for #${issue}`;
 
+  const state = bodyStateOf({ result, head, revisionEvidence, riskTier, requiredEvidence });
   const agentDecisions = result.decisions
     ? [agentNote("The decisions below are"), "", quoteAgentText(result.decisions)].join("\n")
     : "";
@@ -273,11 +301,11 @@ export function renderStageResult({
         : ["What changed is the agent's own account, quoted under Changes."]),
     ].join("\n"),
     changes: changesSection(source, result),
-    evidence: evidenceSection(result, revisionEvidence),
+    evidence: evidenceSection(result, revisionEvidence, state),
     issues: issuesSection(outcome, issue, result),
     decisions: [decisions.trim(), agentDecisions].filter(Boolean).join("\n\n"),
     testPlan: testPlanSection(source, verified, result),
-    mergeRisk: mergeRiskSection(result, mergeRisk.trim()),
+    mergeRisk: mergeRiskSection(result, mergeRisk.trim(), state !== null),
   });
   if (outcome !== "complete" && CLOSING_KEYWORD.test(body)) {
     throw new Error("the rendered body would close an issue for work that is not complete");

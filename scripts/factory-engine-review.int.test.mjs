@@ -11,6 +11,7 @@ import { reviewStageCheck } from "../cli/src/factory/checks/review.mjs";
 import { createPipelines, TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import {
   REVIEW_FACTORY_RULES,
+  REVIEW_INDEPENDENT_RULES,
   REVIEW_LAUNCHER_RULES,
   REVIEW_SKILL,
   REVIEW_THREADS_SCRIPT,
@@ -227,6 +228,11 @@ test("the brief is the trusted rules, the skill, and the pull request fenced as 
   const brief = [...written].find(([p]) => p.endsWith("review-brief.md"))[1];
   assert.ok(brief.includes(REVIEW_LAUNCHER_RULES));
   assert.ok(brief.includes(REVIEW_FACTORY_RULES));
+  assert.ok(brief.includes(REVIEW_INDEPENDENT_RULES));
+  assert.match(
+    brief,
+    /<kit_checks>[\s\S]*- \[finding\] text: The pull request text carries no readable/,
+  );
   assert.match(
     brief,
     /This review's result is the Factory's\nreview Stage check on this head: the merge gate reads it/,
@@ -496,6 +502,7 @@ test("the brief's rules are the reusable workflow's, word for word", () => {
   };
   assert.equal(REVIEW_LAUNCHER_RULES, heredoc("LAUNCHER_RULES"));
   assert.equal(REVIEW_FACTORY_RULES, heredoc("FACTORY_RULES"));
+  assert.equal(REVIEW_INDEPENDENT_RULES, heredoc("INDEPENDENT_RULES"));
   assert.ok(buildReviewBrief);
 });
 

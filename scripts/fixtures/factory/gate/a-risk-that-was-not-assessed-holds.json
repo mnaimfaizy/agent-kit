@@ -1,0 +1,16 @@
+{
+  "note": "a Merge risk the kit did not assess holds",
+  "facts": {
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "complete",
+      "risk": "unknown",
+      "required": [],
+      "records": []
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["Merge risk was not assessed"]
+  }
+}

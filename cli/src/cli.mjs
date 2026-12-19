@@ -148,6 +148,12 @@ Options for pr open (--merge-base, and --title and --body-file or --result-file 
                           --verified passed|none|unknown. Only a complete
                           outcome closes the issue; others open a draft.
   --merge-base <sha>      The full SHA git merge-base origin/<base> HEAD prints.
+  --evidence-file <path>  With --result-file: JSON {records, required?} of the
+                          evidence to show in the body.
+  --refresh-pr <number>   Rewrite the kit's managed blocks of that open pull
+                          request for its current head; opens nothing.
+  --replace-body          On an update, send the new body whole instead of
+                          keeping the person's text.
   --base <branch>         The base branch (default: origin's HEAD, else main).
   --label <name>          A label on the allowlist (repeatable).
   --reviewer <login>      A reviewer to request (repeatable; none by default).

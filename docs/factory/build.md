@@ -58,6 +58,25 @@ The Stage result has an outcome: `complete`, `partial`, `blocked` or `failed`. O
 
 The same renderer opens the normal workflow's draft, and a local or Orchestrate pull request given `--result-file`, so a body that reads one way in one path reads that way in the rest. A body from before the Evidence section, with no such heading, is still accepted.
 
+### Evidence and risk in the body
+
+Given the pushed `head`, the renderer adds two **managed blocks** and one **state line** to the body. The `### Revision evidence` block, under `## Evidence`, shows the kit's own records for that head ([QA's revision evidence](qa.md#revision-evidence)): each comparison's status, revisions, storage, and what is still owed and unmet. The kit's Merge risk, the last thing under `## Merge risk`, is the Risk tier and reasons the shared runner reassessed from the diff against the base branch's rules ([risk](risk.md)), ending in the `**Reversible:**` line. The state line, one HTML comment inside the evidence block, holds the head, the outcome, the tier, the evidence kinds owed and the validated records themselves, so a later refresh and [the merge gate](merge-gate.md#what-the-pull-request-says) read the same facts.
+
+`agent-kit pr open --result-file` takes the records from `--evidence-file`, a JSON file `{ "records": [...], "required": ["cli-output"] }`, and `factoryPullRequestText` takes the same two things (`revisionEvidence` and `requiredEvidence`). The Factory's build route passes the pushed `head` but no records yet, because nothing stores a head's records outside the body once a run ends, so a Factory pull request shows what is owed and no record until `--evidence-file` or a later refresh supplies them. A record kept local (`local-only` storage) is carried in the state line without its output, only a digest of it, so the body never publishes what the record says stays on the machine. A record the schema refuses stops the text, so a body never claims evidence it cannot show. Without records, a kind the change owes shows as "no record" and the gate holds the merge.
+
+### Refreshing the text
+
+After a push, a QA result or a conflict resolution the head has moved, and records taken on the old head are outdated. The kit writes the two blocks again for the new head, and only those: after a review-response push and a conflict resolution on both engines, after QA's check, and on request with `agent-kit pr open --refresh-pr <number>`. The refresh reads the pull request, reassesses the tier on the diff it has now (a tier recorded is never lowered by a refresh), marks each record outdated for the new head, and writes nothing when nothing changed.
+
+A person's words are not the kit's to replace:
+
+- Text written **beside** a block, in any section, stays where it is. Text a person left after the Merge risk block moves above it, because the `**Reversible:**` line must end that section.
+- Text written **inside** a block is replaced by the fresh block and kept whole in a `<details>` beside it, headed "Your edit to the ... block, kept by agent-kit", so a collision shows both versions.
+- A `##` heading a person added becomes a bold line, because the body has one fixed list of sections.
+- A body with no readable state line (not written by the kit, or its line edited) is refused, and nothing is written.
+
+Updating a pull request the kit wrote through `pr open` follows the same rule: the new text's managed blocks replace the old, and everything else of the old text stays. `--replace-body` sends the new text whole instead. A refresh that fails (a token that cannot edit the pull request, a refused body) leaves the text for the old head, which [the merge gate](merge-gate.md#what-the-pull-request-says) holds on until someone refreshes it.
+
 ## What the sweep does now
 
 | The issue                                                                       | The sweep                                                                                                                        |
