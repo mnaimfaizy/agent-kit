@@ -59,6 +59,8 @@ A push that brings a workflow file change from the base into the branch can be r
 
 `publish` runs no agent. It merges the two commits itself and refuses a result whose tree differs from that merge anywhere other than the conflicted files and the files the result lists, then commits the tree under its own message and identity ([ADR 0026](adr/0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md)).
 
+After a push, where the repository has the Factory's `sweep.mjs` on its default branch, `publish` also refreshes the pull request body: it rewrites the kit's managed Evidence and Merge risk blocks for the new head, with the job's own `github.token`. A pull request whose text the kit did not write is refused, which prints a notice and fails nothing.
+
 ## The resolver through the Launcher
 
 The resolver runs as `agent-kit stage resolve`, in a gVisor sandbox behind the model proxy. `claude-code`, `codex`, `gemini` and `antigravity` run it. Set the harness, model and effort with `AGENT_KIT_RESOLVE_HARNESS`, `AGENT_KIT_RESOLVE_MODEL` and `AGENT_KIT_RESOLVE_EFFORT`, or the shared `AGENT_KIT_*` variables. Every harness is at Support Level `documented` for this Stage ([Support Levels](harnesses.md#support-levels)), so a run warns that none has been recorded.
