@@ -15,7 +15,6 @@ import { randomBytes } from "node:crypto";
 import { firstLine } from "../exec.mjs";
 import { ADAPTERS, adapterFor, DEFAULT_HARNESS } from "../harness/adapters.mjs";
 import { textFor } from "./harness-text.mjs";
-import { ANTHROPIC_PREFIX } from "./credential-names.mjs";
 import { GITHUB_TOKEN_VARS } from "./preflight.mjs";
 
 /**
@@ -71,6 +70,7 @@ export const CREDENTIAL_VARS = Object.freeze([
 
 /** How a Claude subscription (OAuth) token starts; an API key starts sk-ant-api. */
 const OAUTH_TOKEN_PREFIX = "sk-ant-oat";
+import { ANTHROPIC_PREFIX } from "./credential-names.mjs";
 export { ANTHROPIC_PREFIX };
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
