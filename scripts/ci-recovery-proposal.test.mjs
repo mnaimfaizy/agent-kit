@@ -33,16 +33,32 @@ const PATCH =
 const WRITER = { login: "alice", permission: "write" };
 const MAINTAINER = { login: "mia", permission: "maintain" };
 
-function memory({ secure = true } = {}) {
+function memory({ secure = true, conditional = true, readers = 1 } = {}) {
   const map = new Map();
+  let waiting = [];
   return {
     secure,
+    conditional,
     map,
     async get(id) {
-      return map.get(id);
+      const copy = structuredClone(map.get(id));
+      if (readers > 1) {
+        await new Promise((resolve) => {
+          waiting.push(resolve);
+          if (waiting.length >= readers) {
+            const all = waiting;
+            waiting = [];
+            for (const go of all) go();
+          }
+        });
+      }
+      return copy;
     },
-    async put(id, value) {
+    async put(id, value, { expect } = {}) {
+      const have = map.get(id);
+      if ((have?.revision ?? null) !== expect) return false;
       map.set(id, structuredClone(value));
+      return true;
     },
   };
 }
@@ -138,6 +154,10 @@ test("bad inputs are refused, never stored", async () => {
     [{ head: "abc" }, "bad-head"],
     [{ patch: "" }, "empty-patch"],
     [{ allowedPaths: "src" }, "bad-scope"],
+    [{ policy: undefined }, "bad-policy"],
+    [{ policy: null }, "bad-policy"],
+    [{ policy: [] }, "bad-policy"],
+    [{ policy: "x" }, "bad-policy"],
     [{ now: "soon" }, "bad-clock"],
     [{ id: "a b" }, "bad-id"],
   ]) {
@@ -191,6 +211,7 @@ test("without secure storage only a suggestion comes back: nothing stored, nothi
 test("a failing store is refused, not thrown", async () => {
   const broken = {
     secure: true,
+    conditional: true,
     get: async () => undefined,
     put: async () => {
       throw new Error("disk full ghp_x");
@@ -597,4 +618,163 @@ test("a proposal nobody touches loses its patch at expiry, never before", async 
   assert.equal((await sweep(T0 + MAX_LIFETIME_MS + 1)).swept, false);
   assert.equal((await decide(storage, { now: T0 + 5 })).code, "invalidated");
   assert.equal((await sweepProposal({ storage, id: "nope-1", now: T0 })).code, "unknown");
+});
+
+const base = (storage, extra = {}) => ({
+  storage,
+  id: "prop-1",
+  actor: WRITER,
+  now: T0 + 1000,
+  current: live(),
+  ...extra,
+});
+
+async function raced(readers, make) {
+  const storage = memory({ readers });
+  const seed = await stored({}, memory());
+  storage.map.set("prop-1", seed.storage.map.get("prop-1"));
+  return { storage, results: await Promise.all(make(storage)) };
+}
+
+for (const order of [
+  ["reject", "approve"],
+  ["approve", "reject"],
+]) {
+  test(`a concurrent ${order.join(" and ")} has one winner, and a rejection that won stays`, async () => {
+    const { storage, results } = await raced(2, (s) =>
+      order.map((command, i) => decideProposal(base(s, { command, comment: 21 + i }))),
+    );
+    const won = results.filter((r) => r.decision !== "refuse");
+    assert.equal(won.length, 1);
+    const lost = results.find((r) => r.decision === "refuse");
+    assert.equal(lost.code, "storage-conflict");
+    assert.equal(lost.record, undefined);
+    const record = storage.map.get("prop-1");
+    assert.equal(record.state, order[0] === "reject" ? "rejected" : "approved");
+    assert.equal(record.patch, order[0] === "reject" ? null : PATCH);
+    assert.equal(record.revision, 2);
+  });
+}
+
+test("two concurrent approvals produce one grant line", async () => {
+  const { storage, results } = await raced(2, (s) => [
+    decideProposal(base(s, { command: "approve", comment: 31 })),
+    decideProposal(base(s, { command: "approve", comment: 32, actor: MAINTAINER })),
+  ]);
+  assert.deepEqual(results.map((r) => r.decision).sort(), ["approve", "refuse"]);
+  assert.equal(results.filter((r) => r.record).length, 1);
+  assert.equal(storage.map.get("prop-1").decision.approver, "alice");
+});
+
+test("a late recheck invalidation and a rejection have one winner", async () => {
+  for (const rejectFirst of [true, false]) {
+    const storage = memory({ readers: 2 });
+    const seed = await approved();
+    storage.map.set("prop-1", seed.map.get("prop-1"));
+    const reject = () => decideProposal(base(storage, { command: "reject", comment: 41 }));
+    const late = () =>
+      recheckForPublication({
+        storage,
+        id: "prop-1",
+        now: T0 + 2000,
+        current: live({ head: MOVED }),
+        authority: () => true,
+      });
+    const [a, b] = await Promise.all(rejectFirst ? [reject(), late()] : [late(), reject()]);
+    const [rejection, recheckResult] = rejectFirst ? [a, b] : [b, a];
+    const record = storage.map.get("prop-1");
+    assert.equal(record.patch, null);
+    if (rejectFirst) {
+      assert.equal(rejection.decision, "reject");
+      assert.deepEqual(recheckResult, { ok: false, code: "storage-conflict" });
+      assert.equal(record.state, "rejected");
+    } else {
+      assert.deepEqual(rejection, { decision: "refuse", code: "storage-conflict" });
+      assert.deepEqual(recheckResult, { ok: false, code: "branch-moved" });
+      assert.equal(record.state, "invalidated");
+    }
+  }
+});
+
+test("a decision and a sweep have one winner", async () => {
+  for (const decideFirst of [true, false]) {
+    const storage = memory({ readers: 2 });
+    const seed = await stored();
+    storage.map.set("prop-1", seed.storage.map.get("prop-1"));
+    const approve = () => decideProposal(base(storage, { command: "approve", comment: 51 }));
+    const sweep = () => sweepProposal({ storage, id: "prop-1", now: T0 + MAX_LIFETIME_MS });
+    const [a, b] = await Promise.all(decideFirst ? [approve(), sweep()] : [sweep(), approve()]);
+    const [decision, swept] = decideFirst ? [a, b] : [b, a];
+    const record = storage.map.get("prop-1");
+    if (decideFirst) {
+      assert.equal(decision.decision, "approve");
+      assert.deepEqual(swept, { swept: false, code: "storage-conflict" });
+      assert.equal(record.state, "approved");
+    } else {
+      assert.deepEqual(decision, { decision: "refuse", code: "storage-conflict" });
+      assert.deepEqual(swept, { swept: true });
+      assert.equal(record.state, "invalidated");
+      assert.equal(record.patch, null);
+    }
+  }
+});
+
+test("two creations with one id have one winner", async () => {
+  const storage = memory({ readers: 2 });
+  const make = (patch) =>
+    createProposal({
+      storage,
+      pr: 7,
+      head: HEAD,
+      patch,
+      allowedPaths: PATH,
+      policy: POLICY,
+      verification: verified,
+      now: T0,
+      id: "prop-1",
+    });
+  const [a, b] = await Promise.all([make("first"), make("second")]);
+  assert.equal(a.status, "stored");
+  assert.deepEqual(b, { status: "refused", reason: "id-taken" });
+  assert.equal(storage.map.get("prop-1").patch, "first");
+});
+
+test("a store that does not honour the condition is no usable storage", async () => {
+  const unconditional = { ...memory(), conditional: false };
+  const made = await createProposal({
+    storage: unconditional,
+    pr: 7,
+    head: HEAD,
+    patch: PATCH,
+    allowedPaths: PATH,
+    policy: POLICY,
+    verification: verified,
+    now: T0,
+  });
+  assert.equal(made.status, "suggestion-only");
+  const { storage } = await stored();
+  const liar = { ...storage, put: async (id, value) => void storage.map.set(id, value) };
+  const out = await decide(liar);
+  assert.deepEqual(out, { decision: "refuse", code: "storage-conflict" });
+});
+
+test("a failed write returns no grant line and no patch", async () => {
+  const { storage } = await stored();
+  const failing = {
+    ...storage,
+    put: async () => {
+      throw new Error("down");
+    },
+  };
+  assert.deepEqual(await decide(failing), { decision: "refuse", code: "storage-error" });
+  const done = await approved();
+  const flaky = { ...done, put: async () => false };
+  const out = await recheckForPublication({
+    storage: flaky,
+    id: "prop-1",
+    now: T0,
+    current: live({ head: MOVED }),
+    authority: () => true,
+  });
+  assert.deepEqual(out, { ok: false, code: "storage-conflict" });
 });

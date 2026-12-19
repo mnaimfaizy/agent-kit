@@ -1,8 +1,3 @@
-// Stores one verified CI repair as a proposal a person can approve or reject by id. The patch is
-// kept byte for byte and is never regenerated: nothing here can start a model, so what a caller
-// gets back after approval is exactly what the approver was shown. Storage is injected and the
-// module writes nothing else.
-
 import { createHash, randomBytes } from "node:crypto";
 
 import { mayApprove } from "../plan/approval.mjs";
@@ -75,9 +70,20 @@ export function parseCiRecord(body) {
   };
 }
 
-const secure = (storage) => plain(storage) && storage.secure === true;
+const secure = (storage) =>
+  plain(storage) && storage.secure === true && storage.conditional === true;
 
-// Rules and statuses come from fixed lists, so nothing the repair wrote reaches the record.
+// A store that ignores `expect` would let two writers both win, so only a literal `true` counts
+// as written.
+async function commit(storage, id, next, expect) {
+  try {
+    const wrote = await storage.put(id, { ...next, revision: (expect ?? 0) + 1 }, { expect });
+    return wrote === true ? null : "storage-conflict";
+  } catch {
+    return "storage-error";
+  }
+}
+
 function summarise(verification) {
   const rules = [];
   const found = verification.approvals ?? verification.findings;
@@ -100,6 +106,7 @@ export function isProposal(value) {
   if (!DIGEST.test(value.scopeDigest ?? "") || !DIGEST.test(value.policyDigest ?? "")) return false;
   if (!Number.isSafeInteger(value.createdMs) || !Number.isSafeInteger(value.expiresMs))
     return false;
+  if (!Number.isSafeInteger(value.revision) || value.revision < 1) return false;
   if (!Array.isArray(value.comments) || !plain(value.verification)) return false;
   if (value.state === "pending" || value.state === "approved")
     return typeof value.patch === "string" && Array.isArray(value.allowedPaths);
@@ -109,7 +116,7 @@ export function isProposal(value) {
 /**
  * Store a verified repair for approval. Without secure storage nothing is stored and only the
  * suggestion comes back.
- * @param {{ storage: { secure: boolean, get: Function, put: Function }, pr: number, head: string, patch: string, allowedPaths: string[], policy: unknown, verification: { status: string, approvals?: object[] }, now: number, lifetimeMs?: number, id?: string }} input
+ * @param {{ storage: { secure: boolean, conditional: boolean, get: Function, put: Function }, pr: number, head: string, patch: string, allowedPaths: string[], policy: unknown, verification: { status: string, approvals?: object[] }, now: number, lifetimeMs?: number, id?: string }} input
  * @returns {Promise<{ status: "stored", id: string, expiresMs: number } | { status: "suggestion-only", patch: string, reasons: string[] } | { status: "refused", reason: string }>}
  */
 export async function createProposal(input) {
@@ -126,6 +133,7 @@ export async function createProposal(input) {
   if (!SHA.test(head ?? "")) return refuse("bad-head");
   if (typeof patch !== "string" || patch === "") return refuse("empty-patch");
   if (!Array.isArray(allowedPaths)) return refuse("bad-scope");
+  if (!plain(policy)) return refuse("bad-policy");
   if (!Number.isSafeInteger(now)) return refuse("bad-clock");
   if (!VERIFIED.includes(verification?.status)) return refuse("not-verified");
   const asked = input.lifetimeMs;
@@ -154,14 +162,14 @@ export async function createProposal(input) {
   };
   try {
     if ((await storage.get(id)) != null) return refuse("id-taken");
-    await storage.put(id, record);
   } catch {
     return refuse("storage-error");
   }
+  const failed = await commit(storage, id, record, null);
+  if (failed) return refuse(failed === "storage-conflict" ? "id-taken" : failed);
   return { status: "stored", id, expiresMs: record.expiresMs };
 }
 
-// A finished or abandoned proposal keeps its record and loses its patch.
 const closed = (record, state, code, now) => ({
   ...record,
   state,
@@ -169,8 +177,6 @@ const closed = (record, state, code, now) => ({
   invalidated: state === "invalidated" ? { code, atMs: now } : record.invalidated,
 });
 
-// A caller mistake is refused and changes nothing: only a comparison against complete live
-// state may invalidate a proposal.
 function liveGap(current, { full }) {
   if (!Number.isSafeInteger(current.pr) || current.pr < 1) return "missing-pull-request";
   if (!full) return null;
@@ -235,16 +241,10 @@ export async function decideProposal(input) {
     ...next,
     comments: [...record.comments, comment].slice(-COMMENTS_KEPT),
   });
-  const save = async (next) => {
-    try {
-      await storage.put(id, keep(next));
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const save = (next) => commit(storage, id, keep(next), record.revision);
   if (why) {
-    if (!(await save(closed(record, "invalidated", why, now)))) return refuse("storage-error");
+    const failed = await save(closed(record, "invalidated", why, now));
+    if (failed) return refuse(failed);
     return { decision: "invalidate", code: why };
   }
   const person = mayApprove(actor, { sensitive: command === "approve" && record.sensitive });
@@ -265,12 +265,14 @@ export async function decideProposal(input) {
       ...closed(record, "rejected", "rejected", now),
       decision: { ...base, kind: "reject" },
     };
-    if (!(await save(next))) return refuse("storage-error");
+    const failed = await save(next);
+    if (failed) return refuse(failed);
     return { decision: "reject", record: line };
   }
   const line = renderCiRecord({ kind: "grant", ...base, expires: record.expiresMs });
   const next = { ...record, state: "approved", decision: { ...base, kind: "grant" } };
-  if (!(await save(next))) return refuse("storage-error");
+  const failed = await save(next);
+  if (failed) return refuse(failed);
   return { decision: "approve", record: line };
 }
 
@@ -294,12 +296,13 @@ export async function recheckForPublication({ storage, id, now, current, authori
   if (current.pr !== record.pr) return no("wrong-pull-request");
   if (record.state !== "approved" || !record.decision) return no(record.state);
   const invalidate = async (code) => {
-    try {
-      await storage.put(id, closed(record, "invalidated", code, now));
-    } catch {
-      return no("storage-error");
-    }
-    return no(code);
+    const failed = await commit(
+      storage,
+      id,
+      closed(record, "invalidated", code, now),
+      record.revision,
+    );
+    return no(failed ?? code);
   };
   const why = staleness(record, current, now);
   if (why) return invalidate(why);
@@ -330,10 +333,11 @@ export async function sweepProposal({ storage, id, now }) {
   if (found.refusal) return { swept: false, code: found.refusal };
   const { record } = found;
   if (record.patch === null || now < record.expiresMs) return { swept: false, code: "live" };
-  try {
-    await storage.put(id, closed(record, "invalidated", "expired", now));
-  } catch {
-    return { swept: false, code: "storage-error" };
-  }
-  return { swept: true };
+  const failed = await commit(
+    storage,
+    id,
+    closed(record, "invalidated", "expired", now),
+    record.revision,
+  );
+  return failed ? { swept: false, code: failed } : { swept: true };
 }
