@@ -29,6 +29,14 @@ import {
   runResolvePush,
   runResolveTarget,
 } from "../build/resolve.mjs";
+import {
+  runCiRepairCheck,
+  runCiRepairNote,
+  runCiRepairPrepare,
+  runCiRepairPush,
+  runCiRepairTarget,
+} from "../ci-repair/steps.mjs";
+import { createCiRepairStage } from "../engine/ci-repair.mjs";
 import { RESOLVE_TRUSTED_READS, createResolveStage } from "../engine/resolve.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
 import { runQaCheck, runQaDeclare, runQaStart, runQaTarget } from "../qa/command.mjs";
@@ -91,6 +99,11 @@ export const COMMANDS = Object.freeze({
   resolveCheck: runResolveCheck,
   resolvePush: runResolvePush,
   resolveFailed: runResolveFailed,
+  ciRepairTarget: runCiRepairTarget,
+  ciRepairPrepare: runCiRepairPrepare,
+  ciRepairCheck: runCiRepairCheck,
+  ciRepairPush: runCiRepairPush,
+  ciRepairNote: runCiRepairNote,
 });
 
 export { limitFlagsOf };
@@ -1046,5 +1059,6 @@ export function createPipelines(overrides = {}, { factory = false, pumpMs } = {}
     review: (ctx) => review(ctx, c),
     security: (ctx) => security(ctx, c),
     resolve: createResolveStage({ commands: c, step, release, onHead }),
+    "ci-repair": createCiRepairStage({ commands: c, step, release, onHead }),
   };
 }

@@ -12867,7 +12867,7 @@ const REPAIR_CALLER_PATH = ".github/workflows/factory-ci-repair.yml";
 const REPAIR_LABEL = "factory:repairing-ci";
 
 /**
- * @param {{ enabled: unknown, engine: { stages?: unknown }, readCaller: () => string | null, labelExists: () => boolean }} input
+ * @param {{ enabled: unknown, engine: { stages?: unknown, repairCaller?: unknown }, readCaller: () => string | null, labelExists: () => boolean }} input
  * @returns {{ ciRepair: boolean, why: string | null }}
  */
 function repairSupport({ enabled, engine, readCaller, labelExists }) {
@@ -12876,14 +12876,18 @@ function repairSupport({ enabled, engine, readCaller, labelExists }) {
   // An engine that lists its Stages and leaves this one out cannot run it.
   if (Array.isArray(engine?.stages) && !engine.stages.includes("ci-repair"))
     return { ciRepair: false, why: "this engine does not run the ci-repair Stage" };
-  let caller;
-  try {
-    caller = readCaller();
-  } catch {
-    return { ciRepair: false, why: `${REPAIR_CALLER_PATH} could not be read` };
+  // Only a literal `false` skips the Caller: an engine that runs from the CLI has no Actions file, and
+  // one that says nothing, or something else, is checked like the Workflow engine.
+  if (engine?.repairCaller !== false) {
+    let caller;
+    try {
+      caller = readCaller();
+    } catch {
+      return { ciRepair: false, why: `${REPAIR_CALLER_PATH} could not be read` };
+    }
+    if (typeof caller !== "string" || caller.trim() === "")
+      return { ciRepair: false, why: `${REPAIR_CALLER_PATH} is missing` };
   }
-  if (typeof caller !== "string" || caller.trim() === "")
-    return { ciRepair: false, why: `${REPAIR_CALLER_PATH} is missing` };
   let label;
   try {
     label = labelExists();

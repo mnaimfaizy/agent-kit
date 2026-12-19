@@ -52,6 +52,8 @@ export function createLocalEngine({
     name: LOCAL_ENGINE_NAME,
     identity,
     assignee: identity,
+    // This engine runs from the CLI, so the repair capability check does not ask for an Actions Caller.
+    repairCaller: false,
     stages: Object.keys(pipelines),
     finished,
     cancelled,
