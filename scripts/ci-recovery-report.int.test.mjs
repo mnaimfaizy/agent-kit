@@ -8,6 +8,7 @@ import { buildReport } from "../cli/src/factory/report/build.mjs";
 import { repairsOf, recoveryFactsOf } from "../cli/src/factory/report/recovery-facts.mjs";
 import { recoveryRowsOf } from "../cli/src/factory/report/recovery-render.mjs";
 import { renderJson, renderText } from "../cli/src/factory/report/render.mjs";
+import { readOpenTasks } from "../cli/src/factory/report/open-read.mjs";
 import { readTracker } from "../cli/src/factory/report/reads.mjs";
 import { STATES } from "../cli/src/factory/sweep/states.mjs";
 import { renderUnknownPush } from "../cli/src/factory/ci-repair/notes.mjs";
@@ -352,15 +353,17 @@ function fakeGh({ openFails = false, truncated = false } = {}) {
   return { gh, calls };
 }
 
-const readOpen = (fake) =>
-  readTracker({
+const readOpen = (fake) => ({
+  ...readOpenTasks({ gh: fake.gh, repo: "o/r" }),
+  ...readTracker({
     gh: fake.gh,
     repo: "o/r",
     since: NOW - 30 * 86_400_000,
     env: {},
     identity: ENGINE,
     log() {},
-  });
+  }),
+});
 
 test("factory report reads the open tasks, and only reads", () => {
   const fake = fakeGh();

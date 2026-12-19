@@ -273,23 +273,9 @@ export function readTracker({ gh, repo, since, env, identity, log }) {
   for (const i of specs) {
     if (i.commentsTruncated) warnings.push(`#${i.number}: only the first 100 comments were read`);
   }
-  // The open tasks, as the dashboard reads them, for the holds a task is under now. A failure stays
-  // out of `warnings`, so a repository with no CI recovery note prints the report it always did.
-  let openIssues = null;
-  let openIssuesProblem = null;
-  try {
-    const state = tracker.readState();
-    if (state.truncated?.length)
-      openIssuesProblem = `more than 100 open issues in ${state.truncated.join(", ")}: the rest were not read`;
-    else openIssues = state.issues ?? [];
-  } catch (error) {
-    openIssuesProblem = `the open tasks could not be read (${error.message})`;
-  }
   log(`read ${issues.length} closed Factory issues and ${specs.length} specs`);
   return {
     issues,
-    openIssues,
-    openIssuesProblem,
     specs,
     writers,
     configText,

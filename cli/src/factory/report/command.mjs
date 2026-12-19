@@ -12,6 +12,7 @@ import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "./build.mjs";
 import { DAY } from "./facts.mjs";
 import { loadRecoveryRecords } from "./recovery-load.mjs";
+import { readOpenTasks } from "./open-read.mjs";
 import { readTracker } from "./reads.mjs";
 import { renderJson, renderText } from "./render.mjs";
 
@@ -80,6 +81,7 @@ export function runFactoryReport({
     err(`factory report: ${error.message}`);
     return 1;
   }
+  Object.assign(read, readOpenTasks({ gh, repo: slug }));
   if (recoveryRecords !== undefined) {
     // The pull request comments the tasks carry are where the recovery identity's decision lines are.
     const comments = (read.issues ?? []).flatMap((i) =>
