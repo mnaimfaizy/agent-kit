@@ -497,7 +497,7 @@ function push(c, { pulls, commitSha = "3".repeat(40), noteFails = false, pushSta
   const live = [...(pulls ?? [pullOf(c)])];
   const gh = (args, input) => {
     if (args.at(-1) === "-") {
-      calls.push(["note", JSON.parse(input).body]);
+      calls.push(["note", JSON.parse(input).body, args.join(" ")]);
       return { status: noteFails ? 1 : 0, stdout: "", stderr: "" };
     }
     calls.push(["read", args.at(-1)]);
@@ -535,6 +535,18 @@ test("a push notes the classification, reads the head again, notes its intent, t
   assert.deepEqual(got.kinds, ["note", "read", "note", "push"]);
   assert.match(got.calls[2][1], /ci-repaired v=1 repair=repair7/);
   assert.equal(got.calls[3][1], `${"3".repeat(40)}:refs/heads/${BRANCH}`);
+});
+
+test("a push of a partial draft's repair writes only issue comments and the branch, never the draft or its text", () => {
+  const c = failedHead();
+  const got = push(c, { pulls: [{ ...pullOf(c), draft: true }] });
+  assert.equal(got.code, 0, got.log);
+  for (const call of got.calls.filter((x) => x[0] === "note"))
+    assert.match(call[2], /repos\/o\/r\/issues\/7\/comments/, "a note is an issue comment");
+  assert.deepEqual(
+    got.calls.filter((x) => x[0] === "push").map((x) => x[1]),
+    [`${"3".repeat(40)}:refs/heads/${BRANCH}`],
+  );
 });
 
 test("a head that moved, a closed pull request or an unreadable one publishes nothing", () => {
