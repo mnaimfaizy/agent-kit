@@ -12,6 +12,7 @@ The skill's own files are the reference; this page is the walkthrough:
 - [`RUN.md`](../skills/orchestrate/RUN.md): the run folder, the board, the states, `--resume` and `--status`; Run Events and the Run Record, its upload and the raw folder's, the past-runs dashboard, the live board and its server, and pruning.
 - [`SINKS.md`](../skills/orchestrate/SINKS.md), [`sinks/github.md`](../skills/orchestrate/sinks/github.md), [`sinks/gitlab.md`](../skills/orchestrate/sinks/gitlab.md) and [`sinks/s3.md`](../skills/orchestrate/sinks/s3.md): the Sink operations Run Records are uploaded and read through, and how each is done on each Sink.
 - [`records.mjs`](../skills/orchestrate/records.mjs) and [`pages/`](../skills/orchestrate/pages/): the records script (Run Events, the Run Record, uploads, pruning, the dashboard, the live board and its server) and the pages it renders.
+- [`relay.mjs`](../skills/orchestrate/relay.mjs): the read-only script that decides whether a red CI head is relayed to a Delegation's builder ([below](#when-ci-goes-red)).
 - [`HARNESSES.md`](../skills/orchestrate/HARNESSES.md): how the skill starts, messages and waits for an Executor on each harness.
 - [`CONFIG.md`](../skills/orchestrate/CONFIG.md): every config key and its default.
 - [`DESIGN.md`](../skills/orchestrate/DESIGN.md): the reason behind each rule.
@@ -123,6 +124,10 @@ The Chief of Staff never waits on one signal alone. Each wait pairs the harness'
 - **A harness with no way to start another agent:** there is no heartbeat. You say when a session has written its report.
 
 Nothing local runs while the computer sleeps. Before leaving a desktop run unattended, turn on **Keep computer awake** in the Claude desktop app's **Settings > Desktop app**; a closed lid still sleeps. The Dispatch Plan reminds you.
+
+### When CI goes red
+
+When CI fails on a building Delegation's pull request, the Chief of Staff does not fix it. It saves the check runs of the pull request's head and of the default branch's tip, and runs `relay.mjs check`, which says whether the failing head is still the branch's head, whether the Delegation is in a state that can act, and whether the failure is the builder's rather than the default branch's or the infrastructure's. A red head that qualifies goes to the original builder as check names and links only; the builder diagnoses it, edits inside its scope fence and pushes, or raises a Decision Request for a change outside it. The rules are in [`SKILL.md`](../skills/orchestrate/SKILL.md#relaying-a-red-head).
 
 ## QA
 
