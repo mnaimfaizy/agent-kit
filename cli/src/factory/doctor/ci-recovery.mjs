@@ -24,6 +24,18 @@ const title = (id) => CI_RECOVERY_CHECKS.find(([k]) => k === id)[1];
 const BRANCH = /^[A-Za-z0-9._/-]+$/;
 const REGULAR_FILE = new Set(["100644", "100755"]);
 const REPAIR_CALLER = "factory-ci-repair.yml";
+const NO_NAME = "origin/HEAD is not set in this checkout, so its default branch is not known";
+
+// A checkout from actions/checkout holds one fetched ref and no origin/HEAD, so with no name to fetch
+// the default branch is read from the remote itself.
+const FETCH_UNNAMED = `git fetch origin "$(git ls-remote --symref origin HEAD | awk '/^ref:/{sub("refs/heads/","",$2);print $2}')"`;
+const fetchSteps = (name) => [
+  name ? `git fetch origin ${name}` : FETCH_UNNAMED,
+  "git remote set-head origin --auto",
+];
+
+const plain = (text) =>
+  text === null ? null : text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 
 /**
  * The policy file at the tip of `origin/<default branch>`, read as a git object. A checkout's own
@@ -37,7 +49,7 @@ export function readTrustedBase({ runner, cwd, defaultBranch }) {
     !BRANCH.test(defaultBranch) ||
     defaultBranch[0] === "-"
   ) {
-    return { state: "unreadable", why: "the default branch has no usable name" };
+    return { state: "unreadable", why: NO_NAME };
   }
   const tip = git(
     "rev-parse",
@@ -75,6 +87,21 @@ export function readTrustedBase({ runner, cwd, defaultBranch }) {
 }
 
 /**
+ * Every branch of the repository, from GitHub: a checkout holds only the refs it fetched, and keeps
+ * ones that were deleted since.
+ * @returns {{ state: "read", names: string[] } | { state: "unreadable", why: string }}
+ */
+export function readRepoBranches({ github, repo }) {
+  try {
+    const names = github.getLines(`repos/${repo}/branches?per_page=100`, ".[].name");
+    if (names.length === 0) return { state: "unreadable", why: "GitHub listed no branches" };
+    return { state: "read", names };
+  } catch (err) {
+    return { state: "unreadable", why: firstLine(err?.message ?? err) };
+  }
+}
+
+/**
  * The two switches, each read on its own: one that cannot be read says so for itself and leaves the
  * other as it is.
  * @returns {{ monitoring: object, recovery: object }}
@@ -90,6 +117,14 @@ export function readRecoveryVariables({ github, repo }) {
     }
   };
   return { monitoring: one(MONITORING_VARIABLE), recovery: one(RECOVERY_VARIABLE) };
+}
+
+/** The plain branch names a policy relies on existing. */
+function namedBranches(text) {
+  const policy = parsePolicy(text).policy;
+  if (!policy) return [];
+  const names = [policy.branches.default, ...policy.branches.additional.map((e) => e.pattern)];
+  return names.filter((n) => typeof n === "string" && !/[*?]/.test(n));
 }
 
 /** The default branch from the checkout's own record of origin, for a run that cannot ask GitHub. */
@@ -183,12 +218,20 @@ function repairGap(mode, facts) {
  * @param {{
  *   base: ReturnType<typeof readTrustedBase>,
  *   head: string | null,
- *   defaultBranch: string,
+ *   defaultBranch: string | null,
+ *   remoteBranches?: ReturnType<typeof readRepoBranches> | null,
  *   variables: ReturnType<typeof readRecoveryVariables>,
  *   facts: ReturnType<typeof recoveryFacts>,
  * }} input
  */
-export function ciRecoveryResults({ base, head, defaultBranch, variables, facts }) {
+export function ciRecoveryResults({
+  base,
+  head,
+  defaultBranch,
+  remoteBranches = null,
+  variables,
+  facts,
+}) {
   if (base.state === "absent" && head === null) return [];
   if (base.state === "unreadable" && head === null) return [];
 
@@ -214,22 +257,39 @@ export function ciRecoveryResults({ base, head, defaultBranch, variables, facts 
         title("ci-recovery-policy"),
         "warn",
         `the trusted base could not be read, so no policy is trusted: automation is refused (${base.why})`,
-        { fix: [`git fetch origin ${defaultBranch}`] },
+        { fix: fetchSteps(defaultBranch) },
       ),
       monitoring,
-      switchResult("ci-recovery-automation", RECOVERY_VARIABLE, variables.recovery, {
-        on: `${RECOVERY_VARIABLE} is true, but with no readable policy nothing is automated`,
-        off: "nothing is automated, whatever the policy says",
-      }),
+      isTrue(variables.recovery)
+        ? result(
+            "ci-recovery-automation",
+            title("ci-recovery-automation"),
+            "fail",
+            `${RECOVERY_VARIABLE} is true but automation is refused`,
+            { details: [`the trusted base could not be read: ${base.why}`] },
+          )
+        : switchResult("ci-recovery-automation", RECOVERY_VARIABLE, variables.recovery, {
+            on: `${RECOVERY_VARIABLE} is true`,
+            off: "nothing is automated, whatever the policy says",
+          }),
     );
     return out;
   }
 
   const baseText = base.state === "present" ? base.text : null;
+  // A branch only the repository can vouch for is judged by GitHub's list; with no such list it is
+  // unconfirmed, and never counted as missing.
+  const unconfirmed =
+    remoteBranches?.state === "read"
+      ? []
+      : namedBranches(baseText).filter((n) => !base.branches.includes(n));
+  const branches =
+    remoteBranches?.state === "read" ? remoteBranches.names : [...base.branches, ...unconfirmed];
+  const sameAsBase = head !== null && plain(head) === plain(baseText);
   const resolved = resolvePolicy({
     base: baseText,
-    head: head ?? undefined,
-    repo: { defaultBranch, branches: base.branches },
+    head: head === null || sameAsBase ? undefined : head,
+    repo: { defaultBranch, branches },
     env,
   });
 
@@ -240,6 +300,20 @@ export function ciRecoveryResults({ base, head, defaultBranch, variables, facts 
         title("ci-recovery-policy"),
         "skip",
         `no ${POLICY_PATH} on origin/${defaultBranch}; CI recovery is not set up`,
+      ),
+    );
+  } else if (resolved.status === "valid" && unconfirmed.length) {
+    const why =
+      remoteBranches?.state === "unreadable"
+        ? `GitHub could not list the branches (${remoteBranches.why})`
+        : "this checkout holds only the branches it fetched, and GitHub was not asked";
+    out.push(
+      result(
+        "ci-recovery-policy",
+        title("ci-recovery-policy"),
+        "warn",
+        `the policy on origin/${defaultBranch} is valid, but ${unconfirmed.length === 1 ? "a branch it names" : "branches it names"} could not be confirmed`,
+        { details: unconfirmed.map((n) => `${n}: not confirmed to exist; ${why}`) },
       ),
     );
   } else if (resolved.status === "valid") {
@@ -304,7 +378,7 @@ export function ciRecoveryResults({ base, head, defaultBranch, variables, facts 
     );
   }
 
-  if (head !== null && head !== baseText) {
+  if (head !== null && !sameAsBase) {
     const next = parsePolicy(head);
     const relaxations = resolved.proposal?.relaxations ?? [];
     const changeId = "ci-recovery-change";

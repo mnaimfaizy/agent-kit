@@ -52,6 +52,7 @@ import {
   ciRecoveryResults,
   localDefaultBranch,
   readRecoveryVariables,
+  readRepoBranches,
   readTrustedBase,
   recoveryFacts,
   factoryFileResults,
@@ -349,25 +350,23 @@ function guardedCiRecovery({ runner, root, info, mode, modeReason }) {
     const defaultBranch = info?.defaultBranch ?? localDefaultBranch({ runner, cwd: root });
     const base = readTrustedBase({ runner, cwd: root, defaultBranch });
     const head = reads.read(POLICY_PATH);
-    // The variables are read only for an installation that has a policy file to judge.
+    // A gh call for an installation that has no policy file would be a call it never needed.
     if (base.state !== "present" && head === null) return [];
-    const variables =
-      mode === "local"
-        ? readRecoveryVariables({
-            github: createGitHub(runner, { cwd: root, hostname: info.host ?? null }),
-            repo: info.repo,
-          })
-        : {
-            monitoring: {
-              state: "skipped",
-              why: `CI mode (${modeReason}): needs an admin gh login`,
-            },
-            recovery: { state: "skipped", why: `CI mode (${modeReason}): needs an admin gh login` },
-          };
+    const github =
+      mode === "local" ? createGitHub(runner, { cwd: root, hostname: info.host ?? null }) : null;
+    const skipped = {
+      state: "skipped",
+      why: `CI mode (${modeReason}): needs an admin gh login`,
+    };
+    const variables = github
+      ? readRecoveryVariables({ github, repo: info.repo })
+      : { monitoring: skipped, recovery: skipped };
+    const remoteBranches = github ? readRepoBranches({ github, repo: info.repo }) : null;
     return ciRecoveryResults({
       base,
       head,
       defaultBranch,
+      remoteBranches,
       variables,
       facts: recoveryFacts(reads),
     });

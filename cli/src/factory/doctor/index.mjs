@@ -18,6 +18,7 @@ export {
   ciRecoveryResults,
   localDefaultBranch,
   readRecoveryVariables,
+  readRepoBranches,
   readTrustedBase,
   recoveryFacts,
 } from "./ci-recovery.mjs";

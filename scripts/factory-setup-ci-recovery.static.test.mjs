@@ -66,4 +66,12 @@ describe("the doctor page", () => {
     const page = text("docs/factory/doctor.md");
     for (const [id] of CI_RECOVERY_CHECKS) assert.ok(page.includes(`\`${id}\``), id);
   });
+
+  it("lists no CI recovery check id that doctor no longer has", async () => {
+    const { CI_RECOVERY_CHECKS } = await import("../cli/src/factory/doctor/ci-recovery.mjs");
+    const known = new Set(CI_RECOVERY_CHECKS.map(([id]) => id));
+    const rows = text("docs/factory/doctor.md").match(/^\| `ci-recovery-[a-z-]+`/gm) ?? [];
+    assert.equal(rows.length, known.size);
+    for (const row of rows) assert.ok(known.has(row.slice(3, -1)), row);
+  });
 });
