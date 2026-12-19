@@ -110,6 +110,7 @@ export function runSweep({
   engine,
   config,
   killSwitch,
+  capabilities,
   clock,
   run,
   nonce,
@@ -168,7 +169,7 @@ export function runSweep({
     config,
     killSwitch,
     now: clock(),
-    ctx: { engine: { name: engine.name, identity: engine.identity }, run, nonce },
+    ctx: { engine: { name: engine.name, identity: engine.identity }, run, nonce, capabilities },
   });
   const actions = withoutUnsupportedStages(planned, engine.stages);
 

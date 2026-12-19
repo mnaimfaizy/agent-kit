@@ -7,6 +7,7 @@ import { budgetFromConfig } from "../budget/budget.mjs";
 import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { sweepKnobsFromConfig } from "./knobs.mjs";
+import { repairSupportOf } from "./repair-support.mjs";
 import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { readTracker } from "../report/reads.mjs";
@@ -92,6 +93,14 @@ export function runFromEnvironment({
   // default, and says so.
   const knobs = sweepKnobsFromConfig(configText);
   for (const problem of knobs.problems) out(`notice: ${problem}: the default stands`);
+  const support = repairSupportOf({
+    enabled: knobs.value.ci_repair?.enabled,
+    engine,
+    tracker,
+    gh,
+    slug,
+  });
+  if (support.why) out(`notice: ci_repair is on but ${support.why}: a red head is rebuilt`);
   const dailyOverride = killOn ? dailyOverrideOf({ gh, env, slug }) : undefined;
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
@@ -105,6 +114,7 @@ export function runFromEnvironment({
       daily_override: dailyOverride,
     },
     killSwitch: env.AGENT_KIT_FACTORY_ENABLED,
+    capabilities: { ciRepair: support.ciRepair },
     clock,
     run,
     nonce:

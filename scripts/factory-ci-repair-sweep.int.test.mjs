@@ -100,3 +100,117 @@ test("a green head is never handed off", () => {
   );
   assert.ok(!k.includes("claim"));
 });
+
+// Opted in, but an installation without the Caller or the label (or an engine that lists its Stages
+// without this one) must write no repair Claim, note or deferred release.
+import { repairSupport, repairSupportOf } from "../cli/src/factory/sweep/repair-support.mjs";
+
+const facts = ({ caller = "name: x\n", label = true, stages } = {}) =>
+  repairSupport({
+    enabled: true,
+    engine: { stages },
+    readCaller: () => caller,
+    labelExists: () => label,
+  });
+
+test("capability facts: every missing or unreadable one is unsupported with its reason", () => {
+  assert.equal(facts().ciRepair, true);
+  for (const [name, input] of [
+    ["no Caller", { caller: null }],
+    ["empty Caller", { caller: "  " }],
+    ["no label", { label: false }],
+    ["a non-boolean label read", { label: "yes" }],
+    ["an engine whose list lacks the Stage", { stages: ["build"] }],
+  ]) {
+    const got = facts(input);
+    assert.equal(got.ciRepair, false, name);
+    assert.ok(got.why, name);
+  }
+  const throws = () => {
+    throw new Error("boom");
+  };
+  assert.equal(
+    repairSupport({ enabled: true, engine: {}, readCaller: throws, labelExists: () => true })
+      .ciRepair,
+    false,
+  );
+  assert.equal(
+    repairSupport({ enabled: true, engine: {}, readCaller: () => "x", labelExists: throws })
+      .ciRepair,
+    false,
+  );
+});
+
+test("an installation that has not opted in reads nothing", () => {
+  const throws = () => assert.fail("read");
+  for (const enabled of [undefined, false, "true", 1])
+    assert.deepEqual(
+      repairSupport({ enabled, engine: {}, readCaller: throws, labelExists: throws }),
+      { ciRepair: false, why: null },
+    );
+});
+
+test("the tracker and gh wiring asks for the Caller on the default branch and the label by name", () => {
+  const seen = [];
+  const tracker = {
+    defaultBranch: () => "main",
+    readFile: (path, ref) => (seen.push(["file", path, ref]), "name: x\n"),
+  };
+  const gh = (args) => (seen.push(["gh", args[1]]), { status: 0 });
+  const got = repairSupportOf({ enabled: true, engine: {}, tracker, gh, slug: "o/r" });
+  assert.equal(got.ciRepair, true);
+  assert.deepEqual(seen, [
+    ["file", ".github/workflows/factory-ci-repair.yml", "main"],
+    ["gh", "repos/o/r/labels/factory%3Arepairing-ci"],
+  ]);
+  const missing = repairSupportOf({
+    enabled: true,
+    engine: {},
+    tracker: { ...tracker, readFile: () => null },
+    gh,
+    slug: "o/r",
+  });
+  assert.equal(missing.ciRepair, false);
+});
+
+test("opted in without the Caller or the label: no repair Claim, note or deferred release, and today's rebuild", () => {
+  const today = kinds(run(building()));
+  for (const input of [{ caller: null }, { label: false }]) {
+    const support = facts(input);
+    const got = run(building(), {
+      config: { ci_repair: { enabled: true } },
+      capabilities: { ciRepair: support.ciRepair },
+    });
+    assert.deepEqual(kinds(got), today);
+    assert.ok(!got.some((a) => a.type === "claim" || a.reason === "deferred"));
+    assert.ok(!got.some((a) => a.type === "comment" && /factory:handoff/.test(a.body)));
+  }
+});
+
+const handedOff = (release, ci) =>
+  task(
+    ["factory:repairing-ci"],
+    [
+      comment(3, marker("b1", "build", 1, LIVE, "deferred")),
+      comment(4, renderHandoffNote({ claim: "b1", repair: "r1", head: HEAD })),
+      comment(
+        5,
+        `${marker("r1", "ci-repair", 1, LIVE, release)}\n${link}\nFactory claim: ci-repair`,
+      ),
+    ],
+    ci,
+  );
+
+test("a repair that ended done on the unchanged head with fresh green CI returns the task to review", () => {
+  assert.deepEqual(kinds(run(handedOff("done", "SUCCESS"), ON)), ["set-state:repair-verified"]);
+});
+
+test("a repair that ended done while CI is still red is charged once and the task is rebuilt", () => {
+  const k = kinds(run(handedOff("done", "FAILURE"), ON));
+  assert.deepEqual(k.slice(0, 2), ["comment", "set-state:repair-failed"]);
+});
+
+test("a failed repair moves the task back once; a Stage infrastructure error does the same without a note", () => {
+  assert.deepEqual(kinds(run(handedOff("failed", "FAILURE"), ON)), ["set-state:repair-failed"]);
+  assert.deepEqual(kinds(run(handedOff("error", "FAILURE"), ON)), ["set-state:repair-error"]);
+});
