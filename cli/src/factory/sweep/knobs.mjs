@@ -77,6 +77,32 @@ export function sweepKnobsFromConfig(text) {
       if (Object.keys(given).length) value.inherited_holds = given;
     }
   }
+  if ("ci_repair" in data) {
+    const repair = data.ci_repair;
+    if (!knobIsObject(repair)) {
+      problems.push("ci_repair is not an object");
+    } else {
+      const given = {};
+      // Only a literal `true` turns the repair on: any other value reads as off.
+      if ("enabled" in repair) {
+        if (typeof repair.enabled === "boolean") given.enabled = repair.enabled;
+        else
+          problems.push(
+            `ci_repair.enabled is ${JSON.stringify(repair.enabled)}, not true or false`,
+          );
+      }
+      // Extra limits: the sweep only ever tightens the built-in rounds with them.
+      for (const key of ["rounds_per_attempt", "rounds_per_task"]) {
+        if (!(key in repair)) continue;
+        if (knobWhole(repair[key])) given[key] = repair[key];
+        else
+          problems.push(
+            `ci_repair.${key} is ${JSON.stringify(repair[key])}, not a whole number of 1 or more`,
+          );
+      }
+      if (Object.keys(given).length) value.ci_repair = given;
+    }
+  }
   if ("limits" in data) {
     if (!knobIsObject(data.limits)) {
       problems.push("limits is not an object");

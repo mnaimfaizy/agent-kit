@@ -64,6 +64,11 @@
   },
   "expect": [
     {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:ci-failed v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nCI failed on pull request #40, so this build Attempt failed. The failed checks could not be read.\nIts checks are on pull request #40."
+    },
+    {
       "type": "set-state",
       "issue": 7,
       "from": "repairing-ci",

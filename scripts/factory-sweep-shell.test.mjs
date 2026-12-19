@@ -1271,3 +1271,54 @@ test("a reader's `/agent approve` leaves the task waiting", () => {
   sweepOnce(tracker, fakeEngine());
   assert.ok(tracker.state.get(7).labels.includes("factory:needs-decision"));
 });
+
+test("a Caller that went missing between the capability check and the dispatch ends the repair Claim as a free error, and the task is rebuilt", () => {
+  const HEAD = "a".repeat(40);
+  const claimOf = (stage, nonce, released = "") =>
+    `<!-- factory:claim v=1 engine=workflow claim=${nonce} stage=${stage} attempt=1 run=9 expires=2026-12-02T12:00:00Z${released ? ` released=${released}` : ""} -->`;
+  const tracker = fakeTracker([
+    {
+      number: 7,
+      labels: ["factory:building"],
+      comments: [{ id: 1, author: BOT, body: claimOf("build", "b7") }],
+      pulls: [
+        { number: 9, state: "OPEN", branch: "factory/7/attempt-1", head: HEAD, ci: "FAILURE" },
+      ],
+    },
+  ]);
+  const engine = fakeEngine();
+  engine.startStage = () => {
+    throw Object.assign(new Error("HTTP 404"), {
+      name: "CallerMissingError",
+      file: "factory-ci-repair.yml",
+    });
+  };
+  const sweepNow = (capabilities) =>
+    runSweep({
+      tracker,
+      engine,
+      killSwitch: "true",
+      config: { ci_repair: { enabled: true } },
+      capabilities,
+      clock: () => NOW,
+      run: "1001",
+      nonce: (i, a) => `n${i}a${a}`,
+    });
+  sweepNow({ ciRepair: true });
+  const repair = tracker.state.get(7).comments.find((c) => c.body.includes("stage=ci-repair"));
+  assert.equal(
+    parseClaim(repair.body).released,
+    "error",
+    "nothing ran: a free infrastructure error",
+  );
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:repairing-ci"]);
+
+  // The next sweep reads the settled repair: back to planned, the failure not charged as a correction.
+  sweepNow({ ciRepair: false });
+  assert.deepEqual(tracker.state.get(7).labels, ["factory:planned"]);
+  assert.equal(
+    tracker.state.get(7).comments.filter((c) => c.body.includes("stage=ci-repair")).length,
+    1,
+    "no second repair Claim",
+  );
+});

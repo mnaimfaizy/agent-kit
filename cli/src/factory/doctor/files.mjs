@@ -52,6 +52,7 @@ const TOP_KEYS = [
   "max_resolutions",
   "review_respond",
   "inherited_holds",
+  "ci_repair",
   "plan_approval",
   "limits",
   "budget",
@@ -127,6 +128,17 @@ export function configProblems(text) {
     }
     for (const p of sweepKnobsFromConfig(text).problems) {
       if (p.startsWith("inherited_holds")) problems.push(`${p}.`);
+    }
+  }
+  if ("ci_repair" in data) {
+    if (isObject(data.ci_repair)) {
+      for (const key of Object.keys(data.ci_repair)) {
+        if (!["enabled", "rounds_per_attempt", "rounds_per_task"].includes(key))
+          problems.push(`ci_repair.${key} is not a ci_repair key.`);
+      }
+    }
+    for (const p of sweepKnobsFromConfig(text).problems) {
+      if (p.startsWith("ci_repair")) problems.push(`${p}.`);
     }
   }
   const approval = planApprovalFromConfig(text);
