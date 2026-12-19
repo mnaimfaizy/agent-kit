@@ -416,3 +416,17 @@ test("the dashboard trusts the recovery identity's notes only when it is named",
   // Every task's notes now come from the named login, so the held ones all count.
   assert.equal(panelOf(RECOVERY).tracker.holds.active, 3);
 });
+
+test("readTracker, which the sweep bundle carries, makes no open-task read", () => {
+  const fake = fakeGh();
+  const read = readTracker({
+    gh: fake.gh,
+    repo: "o/r",
+    since: NOW - 30 * 86_400_000,
+    env: {},
+    identity: ENGINE,
+    log() {},
+  });
+  assert.equal("openIssues" in read, false);
+  assert.equal("openIssuesProblem" in read, false);
+});
