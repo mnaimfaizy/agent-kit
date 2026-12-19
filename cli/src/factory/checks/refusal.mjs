@@ -143,6 +143,11 @@ function whyNotRun(name, stage) {
  */
 function harnessVariables(workflow, stage) {
   if (stage === "security") return "`AGENT_KIT_FACTORY_SECURITY_HARNESS`";
+  // The repair Stage reads its own variable, then the CI recovery one, then the generic one
+  // (docs/factory/ci-repair.md, Settings): the order the harness resolves them in.
+  if (stage === "ci-repair") {
+    return "`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`";
+  }
   const own = {
     plan: "AGENT_KIT_PLAN_HARNESS",
     build: workflow ? "AGENT_KIT_IMPLEMENT_HARNESS" : "AGENT_KIT_BUILD_HARNESS",

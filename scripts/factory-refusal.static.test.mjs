@@ -137,6 +137,25 @@ test("the harness fix names each Stage's own variable on each engine (#687)", ()
   assert.match(comment, /AGENT_KIT_FACTORY_SECURITY_HARNESS/);
 });
 
+test("the repair Stage's harness fix names its three variables in the order the harness reads them (#1083)", () => {
+  for (const engine of ["workflow", "orchestrate"]) {
+    const fix = refusalFix("harness:opencode", engine, "ci-repair");
+    assert.match(
+      fix,
+      /`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`/,
+      engine,
+    );
+    assert.doesNotMatch(fix, /<STAGE>/, engine);
+  }
+  const comment = renderRefusalComment({
+    stage: "ci-repair",
+    claim: "r1",
+    value: "harness:opencode",
+    engine: "workflow",
+  });
+  assert.match(comment, /the build Stage runs again, on a new branch; the repair is not retried\./);
+});
+
 test("the security audit's harness fix names the Support Level, not wiring (#814)", () => {
   for (const engine of ["workflow", "orchestrate"]) {
     const fix = refusalFix("harness:gemini", engine, "security");

@@ -3436,6 +3436,11 @@ function whyNotRun(name, stage) {
  */
 function harnessVariables(workflow, stage) {
   if (stage === "security") return "`AGENT_KIT_FACTORY_SECURITY_HARNESS`";
+  // The repair Stage reads its own variable, then the CI recovery one, then the generic one
+  // (docs/factory/ci-repair.md, Settings): the order the harness resolves them in.
+  if (stage === "ci-repair") {
+    return "`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`";
+  }
   const own = {
     plan: "AGENT_KIT_PLAN_HARNESS",
     build: workflow ? "AGENT_KIT_IMPLEMENT_HARNESS" : "AGENT_KIT_BUILD_HARNESS",
@@ -14580,7 +14585,7 @@ function taskPathsOverlap(paths, others) {
 // again by its marker. Everything written comes from the closed list
 // (checks/refusal.mjs) and the Stage's name: nothing a run, a pull request or a log said.
 
-/** The Stages a refusal can pause: the six that start a Launcher run. */
+/** The Stages a refusal can pause: the seven that start a Launcher run. */
 const REFUSABLE_STAGES = Object.freeze([
   "plan",
   "build",
@@ -14588,6 +14593,7 @@ const REFUSABLE_STAGES = Object.freeze([
   "review-respond",
   "security",
   "resolve",
+  "ci-repair",
 ]);
 
 /**
@@ -14656,6 +14662,7 @@ const RESUMES = Object.freeze({
   "review-respond": "the review-respond Stage runs again on the same head.",
   security: "the security Stage runs again on the same head.",
   resolve: "the resolve Stage runs again on the same head.",
+  "ci-repair": "the build Stage runs again, on a new branch; the repair is not retried.",
 });
 
 /**
@@ -15201,7 +15208,7 @@ const WIDER_PATHS_REQUEST = new RegExp(
 // (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
 // review or security Claim that is live or was released `paused` and is not newer
 // than the check; for a plan or build Claim (no check), the engine's release comment
-// for it with a `Refused:` line of the same list (resolve is read the same way).
+// for it with a `Refused:` line of the same list (resolve, review-respond and a repair Claim a handoff names are read the same way).
 // Anyone else's is no evidence.
 //
 // A label ranked above the evidence is a forward jump. A label below it is the
@@ -15290,7 +15297,7 @@ function evidenceOf({ issue, rawComments, claims, statuses, isEngine, nowMs }) {
 
   // A plan or build Stage has no check: its Claim's release comment carries the refusal
   // (claims/release.mjs `Refused:`), written by the engine for that Claim and Stage.
-  for (const stage of ["plan", "build", "review-respond", "resolve"]) {
+  for (const stage of ["plan", "build", "review-respond", "resolve", "ci-repair"]) {
     const claim = of(stage).at(-1);
     if (refusal || !claim) continue;
     if (claim.released !== undefined && claim.released !== "paused") continue;
@@ -16802,8 +16809,8 @@ function liveClaimsOf({ read, config, engine, now }) {
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
 //   description of the closed list (checks/refusal.mjs), newer than its live Claim; or a
-//   running plan or build Stage (no check) whose live Claim has the engine's release comment
-//   with a `Refused:` line of the same list
+//   running plan, build or repair Stage (no check) whose live Claim has the engine's release comment
+//   with a `Refused:` line of the same list (a repair Claim only when a handoff note names it)
 //                              -> comment (once per Claim), add-label factory:paused, release
 //                                 (paused): never an Attempt, never retried; a plain `error`
 //                                 keeps the retry rule above
@@ -18275,6 +18282,17 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           code: "repairing-ci-without-repair",
           message: "In factory:repairing-ci with no repair Claim of this engine: left alone.",
         });
+        continue;
+      }
+      // A repair Stage refused before it started: the same pause as the other Stages, for the one repair
+      // Claim the handoff names and only while it is unexpired (an expired one keeps its failed Attempt).
+      const liveRepair = unexpired.find((c) => c.claim === current.repair.claim);
+      const refusal = liveRepair ? releaseRefusal(issue, liveRepair, isEngine) : null;
+      if (refusal) {
+        actions.push(
+          ...refusalPauseActions({ issue, claim: liveRepair, value: refusal, isEngine }),
+        );
+        running -= 1;
         continue;
       }
       if (current.status === "pending") continue;

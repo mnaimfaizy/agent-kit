@@ -166,3 +166,63 @@ test("an inherited failure decides the same on both engines and claims and charg
   assert.ok(asked.includes("post-decision-request"));
   assert.ok(!asked.some((a) => a.includes("ci-failed")), "no failed Attempt");
 });
+
+// A repair Stage refused before it started pauses the task the same way on both engines, with the
+// repair Claim released `paused` and no Attempt charged.
+const refusedRepair = (engine) => {
+  const m = (c, stage, released) =>
+    `<!-- factory:claim v=1 engine=${engine} claim=${c} stage=${stage} attempt=1 run=9 expires=${LIVE}${released ? ` released=${released}` : ""} -->`;
+  return {
+    number: 7,
+    title: "Issue 7",
+    labels: ["factory:repairing-ci"],
+    comments: [
+      comment(1, marker(engine, "c7", "plan", "2026-12-02T07:00:00Z", "done")),
+      comment(2, PLAN),
+      comment(3, m("b1", "build", "deferred")),
+      comment(
+        4,
+        `<!-- factory:handoff v=1 claim=b1 repair=r1 head=${HEAD} -->\nFactory handoff: the failed head ${HEAD} passed to a repair Claim.`,
+      ),
+      comment(
+        5,
+        `${m("r1", "ci-repair")}\n<!-- factory:repair-link v=1 origin=b1 head=${HEAD} -->`,
+      ),
+      comment(
+        6,
+        "<!-- factory:release v=1 claim=r1 stage=ci-repair attempt=1 outcome=failed tokens=0 -->\nFactory release: ci-repair stage, attempt 1, outcome failed, tokens 0.\nRefused: credential:anthropic_api_key",
+      ),
+    ],
+    pulls: [
+      { number: 12, state: "OPEN", branch: "factory/7/attempt-1", ci: "FAILURE", head: HEAD },
+    ],
+  };
+};
+
+test("a refused repair pauses the task with the same actions on both engines", () => {
+  const decide = (engine) =>
+    sweep({
+      read: { issues: [refusedRepair(engine.name)] },
+      config: { max_attempts: 1, ci_repair: { enabled: true } },
+      killSwitch: "true",
+      now: "2026-12-02T10:00:00Z",
+      ctx: {
+        engine: { name: engine.name, identity: BOT },
+        run: "1",
+        nonce: (i, a) => `n${i}a${a}`,
+        capabilities: { ciRepair: true },
+      },
+    }).filter((a) => a.type !== "notice");
+  const workflow = decide(ENGINES.workflow);
+  const orchestrate = decide(ENGINES.orchestrate);
+  assert.deepEqual(
+    workflow.map((a) => a.type + (a.reason ? `:${a.reason}` : "")),
+    ["comment", "add-label:refused", "release:paused"],
+  );
+  assert.deepEqual(
+    orchestrate.map((a) => a.type + (a.reason ? `:${a.reason}` : "")),
+    ["comment", "add-label:refused", "release:paused"],
+  );
+  assert.match(workflow[0].body, /repository secret/);
+  assert.match(orchestrate[0].body, /engine's environment/);
+});

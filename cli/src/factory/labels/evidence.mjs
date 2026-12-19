@@ -90,7 +90,7 @@ const WIDER_PATHS_REQUEST = new RegExp(
 // (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
 // review or security Claim that is live or was released `paused` and is not newer
 // than the check; for a plan or build Claim (no check), the engine's release comment
-// for it with a `Refused:` line of the same list (resolve is read the same way).
+// for it with a `Refused:` line of the same list (resolve, review-respond and a repair Claim a handoff names are read the same way).
 // Anyone else's is no evidence.
 //
 // A label ranked above the evidence is a forward jump. A label below it is the
@@ -179,7 +179,7 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
 
   // A plan or build Stage has no check: its Claim's release comment carries the refusal
   // (claims/release.mjs `Refused:`), written by the engine for that Claim and Stage.
-  for (const stage of ["plan", "build", "review-respond", "resolve"]) {
+  for (const stage of ["plan", "build", "review-respond", "resolve", "ci-repair"]) {
     const claim = of(stage).at(-1);
     if (refusal || !claim) continue;
     if (claim.released !== undefined && claim.released !== "paused") continue;

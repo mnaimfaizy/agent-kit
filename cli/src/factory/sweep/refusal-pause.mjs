@@ -18,7 +18,7 @@ import { parseReleaseComment } from "../claims/release.mjs";
 import { hasNote, noteMarker } from "./markers.mjs";
 import { PAUSED_LABEL } from "./states.mjs";
 
-/** The Stages a refusal can pause: the six that start a Launcher run. */
+/** The Stages a refusal can pause: the seven that start a Launcher run. */
 const REFUSABLE_STAGES = Object.freeze([
   "plan",
   "build",
@@ -26,6 +26,7 @@ const REFUSABLE_STAGES = Object.freeze([
   "review-respond",
   "security",
   "resolve",
+  "ci-repair",
 ]);
 
 /**
@@ -94,6 +95,7 @@ const RESUMES = Object.freeze({
   "review-respond": "the review-respond Stage runs again on the same head.",
   security: "the security Stage runs again on the same head.",
   resolve: "the resolve Stage runs again on the same head.",
+  "ci-repair": "the build Stage runs again, on a new branch; the repair is not retried.",
 });
 
 /**
