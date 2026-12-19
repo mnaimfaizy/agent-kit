@@ -1,0 +1,54 @@
+{
+  "note": "Holds on, 25 hours in: one Decision Request, no rebuild, no Attempt.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "inherited_holds": {
+      "enabled": true
+    }
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:planned"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 6,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:inherited-failure v=1 incident=i1 -->\nFactory hold: a CI failure inherited from the base is confirmed, so no new build starts.",
+            "createdAt": "2026-12-01T09:00:00Z"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=attempts -->\n## Decision Request: A confirmed inherited CI failure holds this task\n\nThe task has waited 24 hours or more on a confirmed inherited CI failure. No Attempt was counted. The task is moved to factory:needs-decision.\n\n### Q1: Should the Factory keep waiting, or should the task be investigated or redirected?\n\n**Options:**\n\n1. Keep waiting: queue the task again. It stays held until the failure recovers, then is judged on the current base and head.\n2. Investigate or redirect: leave the task here, or withdraw it.\n\n**Evidence:**\n\n> The engine's inherited-failure note on this issue.\n\n**Recommendation:** 1, unless the failure on the base is not being fixed.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "planned",
+      "to": "needs-decision",
+      "reason": "inherited-ci-failure"
+    }
+  ]
+}

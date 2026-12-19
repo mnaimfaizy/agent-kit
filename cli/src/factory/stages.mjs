@@ -6,4 +6,5 @@ export const FACTORY_STAGES = Object.freeze([
   "qa",
   "security",
   "resolve",
+  "ci-repair",
 ]);

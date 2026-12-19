@@ -42,7 +42,7 @@ _Avoid_: step, phase, pipeline
 
 <!-- generated:factory-stages -->
 
-Factory Stages are `plan`, `build`, `review`, `review-respond`, `qa`, `security` and `resolve`.
+Factory Stages are `plan`, `build`, `review`, `review-respond`, `qa`, `security`, `resolve` and `ci-repair`.
 
 <!-- /generated:factory-stages -->
 
@@ -486,7 +486,7 @@ The deterministic loop inside a Factory engine that claims, locks, retries and c
 _Avoid_: orchestrator, scheduler, Chief of Staff
 
 **Factory state**:
-The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` and `factory:spec` modifiers may sit beside it, and are not states), naming where the task stands: queued, planning, planned, building, reviewing, review-responding, checking, resolving, ready to merge, merged, or needs decision.
+The one `factory:*` state label a Factory task's issue carries at a time (the `factory:paused` and `factory:spec` modifiers may sit beside it, and are not states), naming where the task stands: queued, planning, planned, building, reviewing, review-responding, checking, resolving, repairing CI, ready to merge, merged, or needs decision.
 _Avoid_: status, stage (a Stage is a run, not a state)
 
 **Modifier label**:
@@ -546,7 +546,7 @@ The files a Consumer copies once from Agent-kit to set up a Factory and owns fro
 _Avoid_: factory template, starter kit, scaffold
 
 **Slot**:
-One of the `max_running` places for a Factory task's Stage to run at once; a task in planning, building, reviewing, review-responding, checking or resolving holds one whatever its Stage, and a paused task holds none.
+One of the `max_running` places for a Factory task's Stage to run at once; a task in planning, building, reviewing, review-responding, checking, resolving or repairing CI holds one whatever its Stage, and a paused task holds none.
 _Avoid_: lane, worker, concurrency
 
 **Spec issue**:
