@@ -3436,8 +3436,7 @@ function whyNotRun(name, stage) {
  */
 function harnessVariables(workflow, stage) {
   if (stage === "security") return "`AGENT_KIT_FACTORY_SECURITY_HARNESS`";
-  // The repair Stage reads its own variable, then the CI recovery one, then the generic one
-  // (docs/factory/ci-repair.md, Settings): the order the harness resolves them in.
+  // The repair Stage falls back through three variables, which the one-variable table below cannot name.
   if (stage === "ci-repair") {
     return "`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`";
   }
@@ -15208,7 +15207,7 @@ const WIDER_PATHS_REQUEST = new RegExp(
 // (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
 // review or security Claim that is live or was released `paused` and is not newer
 // than the check; for a plan or build Claim (no check), the engine's release comment
-// for it with a `Refused:` line of the same list (resolve, review-respond and a repair Claim a handoff names are read the same way).
+// for it with a `Refused:` line of the same list (resolve is read the same way).
 // Anyone else's is no evidence.
 //
 // A label ranked above the evidence is a forward jump. A label below it is the

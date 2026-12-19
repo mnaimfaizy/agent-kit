@@ -90,7 +90,7 @@ const WIDER_PATHS_REQUEST = new RegExp(
 // (checks/refusal.mjs) on the build Attempt's pull request's current head, for a
 // review or security Claim that is live or was released `paused` and is not newer
 // than the check; for a plan or build Claim (no check), the engine's release comment
-// for it with a `Refused:` line of the same list (resolve, review-respond and a repair Claim a handoff names are read the same way).
+// for it with a `Refused:` line of the same list (resolve is read the same way).
 // Anyone else's is no evidence.
 //
 // A label ranked above the evidence is a forward jump. A label below it is the

@@ -137,7 +137,7 @@ test("the harness fix names each Stage's own variable on each engine (#687)", ()
   assert.match(comment, /AGENT_KIT_FACTORY_SECURITY_HARNESS/);
 });
 
-test("the repair Stage's harness fix names its three variables in the order the harness reads them (#1083)", () => {
+test("the repair Stage's harness fix names its three variables in the order the harness reads them", () => {
   for (const engine of ["workflow", "orchestrate"]) {
     const fix = refusalFix("harness:opencode", engine, "ci-repair");
     assert.match(
