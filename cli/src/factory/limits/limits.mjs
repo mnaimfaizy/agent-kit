@@ -58,9 +58,7 @@ export function mergedLimits(limits) {
  * When the work that gives QA a Launcher run lands (a headless `qa-plan` or `manual-qa`, see
  * docs/factory/qa.md), make this return true for `qa` and the Daily cap reserves its cap again.
  */
-// A Stage no engine runs yet reserves and counts nothing: its Caller, and this line, arrive together.
-const UNRUN_STAGES = Object.freeze(["ci-repair"]);
-export const stageSpendsTokens = (stage) => stage !== "qa" && !UNRUN_STAGES.includes(stage);
+export const stageSpendsTokens = (stage) => stage !== "qa";
 export const TOKEN_STAGES = Object.freeze(FACTORY_STAGES.filter(stageSpendsTokens));
 
 const wholeNumber = (v) => Number.isSafeInteger(v) && v > 0;

@@ -1,0 +1,593 @@
+name: factory-ci-repair-reusable
+
+# The Factory's ci-repair Stage: one bounded repair round of a task's red pull request
+# head, called by the `factory-ci-repair` Caller. The repair agent runs in a Launcher
+# sandbox with no GitHub credential; the publish job, where no agent runs, alone mints the
+# Factory App's token, for the push. Guide: docs/factory/ci-repair.md. See ADR 0071.
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: "The task's issue number."
+        required: true
+        type: string
+      attempt:
+        description: "The Attempt number of the repair Claim."
+        required: true
+        type: string
+      claim:
+        description: "The repair Claim's nonce."
+        required: true
+        type: string
+      kill_switch:
+        description: "Set true to disable every job."
+        required: false
+        type: boolean
+        default: false
+      harness:
+        description: "The harness that runs the repair agent: claude-code (the default), codex, gemini or antigravity."
+        required: false
+        type: string
+        default: "claude-code"
+      model:
+        description: "The model. Empty takes the harness's default."
+        required: false
+        type: string
+        default: ""
+      effort:
+        description: "The reasoning effort. Empty takes the harness's default; gemini has none."
+        required: false
+        type: string
+        default: ""
+      test_command:
+        description: "The command the repair should pass before it commits. Empty leaves the agent to find the repository's own."
+        required: false
+        type: string
+        default: ""
+      setup_commands:
+        description: "Commands that install your toolchain in the sandbox before the network cut (ADR 0029)."
+        required: false
+        type: string
+        default: ""
+      setup_registries:
+        description: "The registries the setup commands may reach, one per line. The proxy sees only the host, not what is sent, so a listed host that also takes uploads lets setup's code send the copy of your code to it under an account of its own. `registry.npmjs.org` serves packages and takes `npm publish` on one host: listing it accepts that risk, and a read-only mirror avoids it. Never list a host that only takes uploads, such as `upload.pypi.org`."
+        required: false
+        type: string
+        default: ""
+      setup_paths:
+        description: "Paths outside the workspace that the setup commands fill and the repair agent needs."
+        required: false
+        type: string
+        default: ""
+      app_id:
+        description: "Your own GitHub App's id. Callers pass `vars.AGENT_KIT_APP_ID`. Required: its token pushes the repaired head."
+        required: false
+        type: string
+        default: ""
+    secrets:
+      claude_code_oauth_token:
+        required: false
+      anthropic_api_key:
+        required: false
+      openai_api_key:
+        required: false
+      gemini_api_key:
+        required: false
+      app_private_key:
+        description: "Private key of the GitHub App in app_id. Callers pass their AGENT_KIT_APP_PRIVATE_KEY secret."
+        required: false
+    outputs:
+      stage_code:
+        description: "The Launcher's exit code, empty when it did not run."
+        value: ${{ jobs.repair.outputs.stage_code }}
+      stage_usage:
+        description: "The Launcher's usage: counts, a model id and a credential kind, no agent text."
+        value: ${{ jobs.repair.outputs.stage_usage }}
+      refused:
+        description: "Why the Stage was refused before the Launcher started: `credential:<secret input name>` or `harness:<name>`, else empty."
+        value: ${{ jobs.target.outputs.refused }}
+      head_sha:
+        description: "The pull request head the Stage set out to repair."
+        value: ${{ jobs.target.outputs.head_sha }}
+      ending:
+        description: "`ok` when the repaired head was pushed, `transient` when the failure was classified as not the code's and nothing was pushed, `unknown` when the push may or may not have landed, else `failed`."
+        value: ${{ jobs.publish.outputs.ending }}
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    if: ${{ !inputs.kill_switch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      refused: ${{ steps.settings.outputs.refused }}
+      app_missing: ${{ steps.app.outputs.missing }}
+      harness: ${{ steps.settings.outputs.harness }}
+      model: ${{ steps.settings.outputs.model }}
+      effort: ${{ steps.settings.outputs.effort }}
+      pr_number: ${{ steps.target.outputs.pr_number }}
+      branch: ${{ steps.target.outputs.branch }}
+      head_sha: ${{ steps.target.outputs.head_sha }}
+      base_ref: ${{ steps.target.outputs.base_ref }}
+      retried: ${{ steps.target.outputs.retried }}
+      ending: ${{ steps.target.outputs.ending }}
+      unknown: ${{ steps.target.outputs.unknown }}
+      note: ${{ steps.target.outputs.note }}
+      limit_flags: ${{ steps.limits.outputs.flags }}
+    steps:
+      # First: a harness not wired for the Stage, or a missing secret, costs nothing.
+      - name: Check the harness, model, effort and credential
+        id: settings
+        env:
+          HARNESS: ${{ inputs.harness }}
+          MODEL: ${{ inputs.model }}
+          EFFORT: ${{ inputs.effort }}
+          # Whether each model secret was passed, never its value.
+          HAS_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token != '' }}
+          HAS_API_KEY: ${{ secrets.anthropic_api_key != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.openai_api_key != '' }}
+          HAS_GEMINI_KEY: ${{ secrets.gemini_api_key != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          harness="${HARNESS:-claude-code}"
+          unknown() {
+            echo "::error title=Unknown harness::The harness input is not one of claude-code, codex, gemini, antigravity, opencode, cursor, custom:<name>."
+            exit 1
+          }
+          refuse() {
+            echo "refused=$1" >> "$GITHUB_OUTPUT"
+            echo "::error title=CI repair refused::$2"
+            exit 1
+          }
+          case "$harness" in
+            claude-code | codex | gemini | antigravity) ;;
+            opencode | cursor)
+              refuse "harness:$harness" "The $harness harness is not wired for the ci-repair Stage. claude-code, codex, gemini and antigravity run it: set one of them (AGENT_KIT_FACTORY_CI_REPAIR_HARNESS or AGENT_KIT_HARNESS)."
+              ;;
+            custom:*)
+              [[ "$harness" =~ ^custom:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || unknown
+              refuse "harness:custom" "A Custom harness is not wired for the ci-repair Stage. claude-code, codex, gemini and antigravity run it: set one of them (AGENT_KIT_FACTORY_CI_REPAIR_HARNESS or AGENT_KIT_HARNESS)."
+              ;;
+            *) unknown ;;
+          esac
+          model="$MODEL"
+          if [ -z "$model" ]; then
+            case "$harness" in
+              codex) model=gpt-6.2-sol ;;
+              gemini) model=auto ;;
+              antigravity) model=gemini-3.1-pro ;;
+              *) model=claude-opus-5-5 ;;
+            esac
+          fi
+          model_pattern='^[A-Za-z0-9][]A-Za-z0-9._:@/[-]*$'
+          if ! [[ "$model" =~ $model_pattern ]]; then
+            echo "::error title=Invalid model input::The model input is not a plain model id (letters, digits and . _ : @ / [ ] -)."
+            exit 1
+          fi
+          case "$harness:$EFFORT" in
+            *: | claude-code:low | claude-code:medium | claude-code:high | claude-code:xhigh | claude-code:max) ;;
+            codex:low | codex:medium | codex:high | codex:xhigh | codex:max | codex:ultra) ;;
+            antigravity:low | antigravity:medium | antigravity:high | antigravity:xhigh | antigravity:max) ;;
+            *)
+              echo "::error title=Invalid effort input::The effort is not one the $harness harness accepts."
+              exit 1
+              ;;
+          esac
+          case "$harness" in
+            codex)
+              [ "$HAS_OPENAI_KEY" = true ] || refuse credential:openai_api_key "The codex harness needs the openai_api_key secret."
+              ;;
+            gemini | antigravity)
+              [ "$HAS_GEMINI_KEY" = true ] || refuse credential:gemini_api_key "The $harness harness needs the gemini_api_key secret."
+              ;;
+            *)
+              [ "$HAS_OAUTH_TOKEN" = true ] || [ "$HAS_API_KEY" = true ] || refuse credential:claude_code_oauth_token "The claude-code harness needs the claude_code_oauth_token or anthropic_api_key secret."
+              ;;
+          esac
+          {
+            echo "harness=$harness"
+            echo "model=$model"
+            echo "effort=$EFFORT"
+          } >> "$GITHUB_OUTPUT"
+
+      # Without the App's id nothing could be pushed, so no agent runs and publish notes
+      # why. Its key is checked in publish, the one job that sees the secret.
+      - name: Check the App id is set
+        id: app
+        env:
+          APP_ID: ${{ inputs.app_id }}
+        run: |
+          if [ -z "$APP_ID" ]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+            echo "::error title=GitHub App missing::The ci-repair Stage pushes with the Factory's GitHub App: set AGENT_KIT_APP_ID (agent-kit factory setup does). No repair agent runs."
+          fi
+
+      # The Kit-owned bundle, from the default branch's tip.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      # The repair Claim's pinned head, held to the task's open pull request. A head that
+      # moved, a closed pull request or a push that may have landed ends here with a note.
+      - name: Find the pull request head to repair
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          CLAIM: ${{ inputs.claim }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: node .github/agent-factory/sweep.mjs ci-repair-target --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --paths-out "$RUNNER_TEMP/allowed-paths.txt"
+      # `limits.ci-repair` of the factory config on the default branch.
+      - name: Read the Factory's limits
+        id: limits
+        if: steps.target.outputs.ending != 'failed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HARNESS: ${{ steps.settings.outputs.harness }}
+        run: node .github/agent-factory/sweep.mjs stage-limits --stage ci-repair --harness "$HARNESS"
+      # Handed over before the agent starts, so nothing it does can change what its commits are
+      # checked against: the plan's Allowed paths and the failed check names (data).
+      - name: Hand over the Allowed paths
+        if: steps.target.outputs.ending != 'failed'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-kit-ci-repair-plan
+          path: |
+            ${{ runner.temp }}/allowed-paths.txt
+            ${{ runner.temp }}/repair-evidence.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  repair:
+    needs: target
+    # A head that cannot be repaired is noted before any agent runs.
+    if: ${{ !inputs.kill_switch && needs.target.outputs.ending != 'failed' && needs.target.outputs.app_missing != 'true' && needs.target.outputs.refused == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      stage_code: ${{ steps.launch.outputs.code }}
+      stage_usage: ${{ steps.launch.outputs.usage }}
+    steps:
+      # The bundle and the setup always come from the default branch's tip.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the Allowed paths
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-ci-repair-plan
+          path: ${{ runner.temp }}/repair-plan
+
+      # The task, the failed check names and the brief, written by trusted code before the
+      # agent starts.
+      - name: Prepare the repair agent's files
+        env:
+          ISSUE: ${{ inputs.issue }}
+          PR: ${{ needs.target.outputs.pr_number }}
+          BRANCH: ${{ needs.target.outputs.branch }}
+          BASE_REF: ${{ needs.target.outputs.base_ref }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+          TEST_COMMAND: ${{ inputs.test_command }}
+        run: |
+          node .github/agent-factory/sweep.mjs ci-repair-prepare --issue "$ISSUE" --pr "$PR" \
+            --head "$HEAD_SHA" --branch "$BRANCH" --base-ref "$BASE_REF" \
+            --paths "$RUNNER_TEMP/repair-plan/allowed-paths.txt" \
+            --test-command "$TEST_COMMAND" --out "$RUNNER_TEMP/repair-in"
+
+      - name: Install gVisor (pinned, checksum-verified)
+        # The runtime the launcher accepts on a Linux runner: runsc, registered
+        # as a Docker runtime. A dated release, checked against its published
+        # SHA-512 (pinned here) before anything in it runs.
+        shell: bash
+        run: |
+          set -euo pipefail
+          GVISOR_RELEASE="20261102"
+          GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
+          if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
+            echo "::error title=gVisor install failed::The pinned gVisor is x86_64 Linux; this runner is $(uname -s)/$(uname -m)."
+            exit 1
+          fi
+          work="$RUNNER_TEMP/gvisor-download"
+          rm -rf "$work"
+          mkdir -p "$work"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 300 --output "$work/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $work/gvisor.tar.bz2" | sha512sum --check --strict -
+          tar -xjf "$work/gvisor.tar.bz2" -C "$work" runsc
+          sudo install -m 755 "$work/runsc" /usr/local/bin/runsc
+          rm -rf "$work"
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+          if ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+            echo "::error title=gVisor install failed::Docker does not list runsc as a runtime."
+            exit 1
+          fi
+          runsc --version | head -n 1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          # No cache: setup-node turns one on by itself when package.json
+          # names a packageManager, and a cache outlives the job.
+          package-manager-cache: false
+
+      - name: Install the agent-kit CLI (pinned)
+        id: cli
+        env:
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          # The commit this run started on, the default branch's.
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This tag's CLI, installed without the model secret in reach, with
+          # install scripts off, and from outside the checkout, so no .npmrc of
+          # the checkout's is read.
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then
+            # Agent-kit's own dogfood resolve runs the CLI it is proving: the
+            # trusted commit's cli/, read from git and unpacked outside the
+            # checkout. Never the working tree: only committed, trusted code runs
+            # beside the model key. The CLI has no
+            # dependencies to install.
+            mkdir -p "$prefix/src" "$prefix/bin"
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
+            chmod 755 "$prefix/bin/agent-kit"
+            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+            "$prefix/bin/agent-kit" --version
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.21"
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+
+      - name: Run the repair agent (agent-kit stage ci-repair)
+        id: launch
+        env:
+          # The model credential: this step alone. The Launcher keeps it in its
+          # model proxy, removes it from every command it runs, and refuses to
+          # start if GH_TOKEN or GITHUB_TOKEN is set.
+          ANTHROPIC_API_KEY: ${{ secrets.anthropic_api_key }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
+          OPENAI_API_KEY: ${{ secrets.openai_api_key }}
+          GEMINI_API_KEY: ${{ secrets.gemini_api_key }}
+          HARNESS: ${{ needs.target.outputs.harness }}
+          MODEL: ${{ needs.target.outputs.model }}
+          EFFORT: ${{ needs.target.outputs.effort }}
+          AGENT_KIT: ${{ steps.cli.outputs.bin }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+          SETUP_COMMANDS: ${{ inputs.setup_commands }}
+          SETUP_REGISTRIES: ${{ inputs.setup_registries }}
+          SETUP_PATHS: ${{ inputs.setup_paths }}
+          FACTORY_FLAGS: ${{ needs.target.outputs.limit_flags }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$HARNESS" in
+            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY ;;
+            gemini | antigravity) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY ;;
+            *)
+              unset OPENAI_API_KEY GEMINI_API_KEY
+              if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
+              ;;
+          esac
+          flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+ --scan-minutes [0-9]+$'
+          if [[ ! "$FACTORY_FLAGS" =~ $flags_re ]]; then
+            echo "::error title=Factory limits missing::the Factory's limit flags must be --max-turns <n> --max-tokens <n> --scan-minutes <n>."
+            exit 1
+          fi
+          read -r -a limit_flags <<< "$FACTORY_FLAGS"
+          IN="$RUNNER_TEMP/repair-in"
+          OUT="$RUNNER_TEMP/repair-stage"
+          PRIVATE="$RUNNER_TEMP/repair-logs"
+          rm -rf "$OUT" "$PRIVATE"
+          mkdir -m 700 "$OUT" "$PRIVATE"
+          # The sandbox gets the pinned head, which is checked out. Checkout runs nothing of
+          # it. The harness's instruction files come from the trusted commit.
+          git fetch --quiet --no-tags origin "$HEAD_SHA" || true
+          git checkout --quiet --detach "$HEAD_SHA"
+          args=(--harness "$HARNESS" --model "$MODEL" --trusted-ref "$GITHUB_SHA"
+            --brief "$IN/brief.md"
+            --result "$OUT/ci-repair.json" --bundle "$OUT/branch.bundle"
+            --transcript "$PRIVATE/session.log" --error-log "$PRIVATE/cli.log"
+            "${limit_flags[@]}" --usage "$OUT/usage.json")
+          for file in "$IN"/inputs/*; do args+=(--input "$file"); done
+          # Caller code, as a file. It opens with the settings that keep dependency install
+          # scripts off: it installs for the pull request's head.
+          if [ -n "${SETUP_COMMANDS//[[:space:]]/}" ]; then
+            {
+              echo "export npm_config_ignore_scripts=true YARN_ENABLE_SCRIPTS=false"
+              printf '%s\n' "$SETUP_COMMANDS"
+            } > "$RUNNER_TEMP/setup-commands.sh"
+            args+=(--setup-commands "$RUNNER_TEMP/setup-commands.sh" --setup-registries "$SETUP_REGISTRIES"
+              --setup-paths "$SETUP_PATHS")
+          fi
+          if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
+          set +e
+          "$AGENT_KIT" stage ci-repair "${args[@]}"
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\r\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
+          exit "$code"
+
+      - name: Hand over the repair
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-kit-ci-repair-stage
+          path: |
+            ${{ runner.temp }}/repair-stage/ci-repair.json
+            ${{ runner.temp }}/repair-stage/branch.bundle
+          # A transient or unrepairable result leaves no bundle.
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 3
+
+  # No agent runs here. Whatever the agent did, this job ends in one of four ways: the
+  # repaired head pushed, a transient classification noted, a note of why nothing was
+  # pushed, or a note telling a person what to check when a push may have landed.
+  publish:
+    needs: [target, repair]
+    if: ${{ !cancelled() && !inputs.kill_switch && needs.target.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The App's key is read from the `factory-publish` environment `agent-kit factory setup`
+    # stores it in.
+    environment: factory-publish
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      ending: ${{ (steps.push.outputs.code == '0' && 'ok') || (steps.push.outputs.code == '3' && 'unknown') || (needs.target.outputs.unknown == 'true' && 'unknown') || (steps.check.outputs.ending == 'transient' && steps.note.outcome == 'success' && 'transient') || 'failed' }}
+    steps:
+      # The Kit-owned bundle, from the default branch's tip. The agent's commits arrive as
+      # objects and stay objects.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the Allowed paths
+        if: needs.repair.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-ci-repair-plan
+          path: ${{ runner.temp }}/repair-plan
+
+      - name: Fetch the repair
+        if: needs.repair.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-kit-ci-repair-stage
+          path: ${{ runner.temp }}/repair-stage
+
+      # The pinned head is fetched as git objects, so the check reads the agent's commits
+      # against the head and nothing of the pull request runs.
+      - name: Fetch the pinned head
+        if: needs.repair.result == 'success'
+        env:
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+        run: git fetch --quiet --no-tags origin "$HEAD_SHA"
+
+      # Before any token exists: the commits are read as git objects, held to the plan's
+      # Allowed paths and to the repair rules.
+      - name: Check the repair
+        id: check
+        if: needs.repair.result == 'success'
+        continue-on-error: true
+        env:
+          CLAIM: ${{ inputs.claim }}
+          ATTEMPT: ${{ inputs.attempt }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+          RETRIED: ${{ needs.target.outputs.retried }}
+        run: |
+          IN="$RUNNER_TEMP/repair-stage"
+          node .github/agent-factory/sweep.mjs ci-repair-check --claim "$CLAIM" --attempt "$ATTEMPT" \
+            --head "$HEAD_SHA" --paths "$RUNNER_TEMP/repair-plan/allowed-paths.txt" \
+            --bundle "$IN/branch.bundle" --result "$IN/ci-repair.json" --retried "$RETRIED"
+
+      - name: Check the App key is set
+        id: app
+        if: steps.check.outputs.ending == 'ok'
+        env:
+          # Whether the secret was passed, never its value.
+          HAS_APP_KEY: ${{ secrets.app_private_key != '' }}
+        run: |
+          if [ "$HAS_APP_KEY" != true ]; then
+            echo "::error title=GitHub App missing::The ci-repair Stage pushes with the Factory's GitHub App: set the AGENT_KIT_APP_PRIVATE_KEY secret (agent-kit factory setup does)."
+            exit 1
+          fi
+
+      # The Consumer's own GitHub App: a token for this repository alone, with no `workflows`
+      # permission, minted right before the push and revoked when the job ends.
+      - name: Mint the GitHub App token
+        id: app-token
+        if: steps.check.outputs.ending == 'ok'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.app_private_key }}
+          permission-contents: write
+
+      # The classification is noted first, the pull request is read again, the intent is
+      # noted, and only then the plain push of the commit: a moved head publishes nothing.
+      - name: Push the repaired head
+        id: push
+        if: steps.check.outputs.ending == 'ok'
+        continue-on-error: true
+        env:
+          # The notes are the engine's; APP_TOKEN reaches git's push alone.
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUE: ${{ inputs.issue }}
+          CLAIM: ${{ inputs.claim }}
+          ATTEMPT: ${{ inputs.attempt }}
+          PR: ${{ needs.target.outputs.pr_number }}
+          BRANCH: ${{ needs.target.outputs.branch }}
+          HEAD_SHA: ${{ needs.target.outputs.head_sha }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+          CLASS_NOTE: ${{ steps.check.outputs.note }}
+        run: |
+          set +e
+          node .github/agent-factory/sweep.mjs ci-repair-push --issue "$ISSUE" --pr "$PR" \
+            --claim "$CLAIM" --attempt "$ATTEMPT" --branch "$BRANCH" --head "$HEAD_SHA" \
+            --commit "$COMMIT" --class-note "$CLASS_NOTE"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
+
+      # The text's evidence and risk belong to a head, and the push moved it: the kit's own
+      # blocks are written again for the new head, a person's text stays. A refresh that
+      # fails leaves text for the old head, which the merge gate holds on.
+      - name: Refresh the pull request text
+        if: steps.push.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.target.outputs.pr_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f .github/agent-factory/sweep.mjs ]; then
+            echo "::notice title=Pull request text not refreshed::.github/agent-factory/sweep.mjs is not on the default branch."
+            exit 0
+          fi
+          node .github/agent-factory/sweep.mjs open-pr --refresh-pr "$PR" || echo "::notice title=Pull request text not refreshed::the step log above says why; the text stays as it was."
+
+      # Nothing was pushed, and no push step ran to say so: the check's note (a classification
+      # with, if the repair failed, why), the target's note, or why a setup step stopped the run.
+      - name: Note why nothing was pushed
+        id: note
+        if: ${{ always() && steps.push.outcome != 'success' && steps.push.outcome != 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          CLAIM: ${{ inputs.claim }}
+          ATTEMPT: ${{ inputs.attempt }}
+          NOTE: ${{ steps.check.outputs.note || needs.target.outputs.note }}
+          # The App setup step that stopped the run, if one did, so the note names it.
+          SETUP: ${{ (needs.target.outputs.app_missing == 'true' && 'app-id') || (steps.app.outcome == 'failure' && 'app-key') || (steps.app-token.outcome == 'failure' && 'app-token') || '' }}
+        run: |
+          node .github/agent-factory/sweep.mjs ci-repair-note --issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" \
+            --note "$NOTE" --setup "$SETUP"

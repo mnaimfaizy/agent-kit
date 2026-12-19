@@ -8,13 +8,10 @@
 import { callerFile } from "../engine/workflow-engine.mjs";
 import { FACTORY_STAGES } from "../stages.mjs";
 
-// Its Caller workflow arrives with the Stage that runs it; a stop cannot dispatch or cancel a file that is not there.
-const CALLERLESS_STAGES = Object.freeze(["ci-repair"]);
-
 /** The workflows a stop reaches: the Dispatcher, then each Stage's Caller and the merge gate's. */
 export const STOP_WORKFLOWS = Object.freeze([
   "factory-dispatcher.yml",
-  ...FACTORY_STAGES.filter((stage) => !CALLERLESS_STAGES.includes(stage)).map(callerFile),
+  ...FACTORY_STAGES.map(callerFile),
   "factory-merge.yml",
 ]);
 

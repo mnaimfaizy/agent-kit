@@ -62,7 +62,7 @@ export const BUNDLE_OPTIONAL = true;
 
 export const RESULT_NAME = "ci-repair.json";
 
-export const DOCS_PAGE = "ci-repair.md#the-repair-agent-through-the-launcher";
+export const DOCS_PAGE = "factory/ci-repair.md#the-repair-agent-through-the-launcher";
 
 /** A stopped run may have left half a repair, so nothing of it is published. */
 export const markStopped = (data) => data;

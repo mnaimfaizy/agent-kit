@@ -31,7 +31,9 @@ import { isControlBody } from "../init/blueprint.mjs";
 import { APP_PERMISSIONS } from "../setup/app.mjs";
 import { isSinkRepo, SINK_DOCS, SINK_TOKEN, SINK_VARIABLE } from "../setup/sink.mjs";
 import { BRANCH_POLICIES_JQ, listsBranch } from "../setup/reads.mjs";
-import { SETUP_LABELS } from "../setup/labels.mjs";
+import { labelsFor } from "../setup/labels.mjs";
+import { ciRepairEnabled } from "../ci-repair/enabled.mjs";
+import { CONFIG_PATH } from "../init/blueprint.mjs";
 import { threatPackFix, threatPackStatus } from "../security/threat-pack.mjs";
 import { orchestrateLocalChecks } from "./orchestrate.mjs";
 import {
@@ -124,18 +126,32 @@ function hasWrite(github, repo, login) {
   }
 }
 
-function checkLabels({ github, repo }) {
+/** Whether the config on the default branch turns CI repair on; a read that fails says no. */
+function repairOn({ github, repo, defaultBranch }) {
+  try {
+    const [content] = github.getLines(
+      `repos/${repo}/contents/${CONFIG_PATH}?ref=${encodeURIComponent(defaultBranch)}`,
+      ".content",
+    );
+    return ciRepairEnabled(Buffer.from(String(content ?? "").trim(), "base64").toString("utf8"));
+  } catch {
+    return false;
+  }
+}
+
+function checkLabels({ github, repo, defaultBranch }) {
   const have = new Set(
     github.getLines(`repos/${repo}/labels`, ".[].name").map((n) => n.toLowerCase()),
   );
-  const missing = SETUP_LABELS.map((l) => l.name).filter((n) => !have.has(n.toLowerCase()));
+  const wanted = labelsFor({ ciRepair: repairOn({ github, repo, defaultBranch }) });
+  const missing = wanted.map((l) => l.name).filter((n) => !have.has(n.toLowerCase()));
   if (missing.length) {
     return make("factory-labels", "fail", `${missing.length} Factory label(s) do not exist.`, {
       details: missing.map((n) => (LABEL_PATTERN.test(n) ? n : JSON.stringify(n))),
       fix: ["agent-kit factory setup"],
     });
   }
-  return make("factory-labels", "pass", `All ${SETUP_LABELS.length} Factory labels exist.`);
+  return make("factory-labels", "pass", `All ${wanted.length} Factory labels exist.`);
 }
 
 function checkControl({ github, runner, cwd, repo, host, now }) {

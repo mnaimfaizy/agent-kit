@@ -3186,9 +3186,7 @@ function mergedLimits(limits) {
  * When the work that gives QA a Launcher run lands (a headless `qa-plan` or `manual-qa`, see
  * docs/factory/qa.md), make this return true for `qa` and the Daily cap reserves its cap again.
  */
-// A Stage no engine runs yet reserves and counts nothing: its Caller, and this line, arrive together.
-const UNRUN_STAGES = Object.freeze(["ci-repair"]);
-const stageSpendsTokens = (stage) => stage !== "qa" && !UNRUN_STAGES.includes(stage);
+const stageSpendsTokens = (stage) => stage !== "qa";
 const TOKEN_STAGES = Object.freeze(FACTORY_STAGES.filter(stageSpendsTokens));
 
 const wholeNumber = (v) => Number.isSafeInteger(v) && v > 0;
@@ -10055,7 +10053,8 @@ function failedCheckNames(comments, isEngine, head) {
 //                      `retried=` (whether this failure's one transient retry is used). Beside
 //                      `--paths-out` it writes `repair-evidence.json`. A head that moved, a
 //                      pull request that is closed, or a repair whose push may have landed
-//                      is `ending=failed` with a `note=`: no agent runs.
+//                      is `ending=failed` with a `note=` and exit 0, so the publish job posts the note: no
+//                      agent runs.
 //   ci-repair-prepare  --issue <n> --pr <n> --head <sha> --branch <b> --base-ref <b> --paths <file>
 //                      --out <dir> [--test-command <command>]
 //                      the brief and, in `inputs/`, the task and the evidence the agent is given.
@@ -10089,12 +10088,13 @@ function runCiRepairTarget({ gh, env, args, writeFile, appendOutput, out, err, t
   const v = a.values;
   const issue = Number(v.issue);
   const stop = (reasons) => {
-    err(`::error title=No repair to run::${reasons[0]}`);
+    // Exit 0: the publish job posts the note, and a failed target job would skip it.
+    err(`::warning title=No repair to run::${reasons[0]}`);
     appendOutput("ending=failed");
     appendOutput(
       `note=${repairBase64(renderRepairFailure({ claim: v.claim, attempt: Number(v.attempt), reasons }))}`,
     );
-    return 1;
+    return 0;
   };
   try {
     const api = (...rest) => {
@@ -10127,8 +10127,8 @@ function runCiRepairTarget({ gh, env, args, writeFile, appendOutput, out, err, t
       appendOutput("ending=failed");
       appendOutput("unknown=true");
       appendOutput(`note=${repairBase64(note)}`);
-      err("::error title=Push result unknown::an earlier run of this repair noted a push");
-      return 1;
+      err("::warning title=Push result unknown::an earlier run of this repair noted a push");
+      return 0;
     }
     if (!pull || !STAGE_SHA.test(pull.head?.sha ?? "")) {
       return stop(["the task has no open pull request to repair"]);

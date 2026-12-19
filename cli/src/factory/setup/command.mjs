@@ -22,7 +22,7 @@ import { openKitTag } from "../../kit-tag.mjs";
 import { firstLine } from "../../exec.mjs";
 import { createGitHub } from "../../github.mjs";
 import { installUrl, runManifestFlow } from "./app.mjs";
-import { SETUP_LABELS } from "./labels.mjs";
+import { labelsFor } from "./labels.mjs";
 import * as read from "./reads.mjs";
 import { secretPrompt } from "./secret-prompt.mjs";
 import { ORCHESTRATE_STILL_TO_SET, stillToSet, threatPackLines } from "./still-to-set.mjs";
@@ -212,7 +212,8 @@ export async function runFactorySetup({
   try {
     // Labels.
     const have = await read.readLabels(gh, slug);
-    const missing = SETUP_LABELS.filter((l) => !have.has(l.name));
+    const ciRepair = await read.readCiRepairEnabled(gh, slug, info.defaultBranch);
+    const missing = labelsFor({ ciRepair }).filter((l) => !have.has(l.name));
     if (!missing.length) out("\nLabels: all present.");
     else {
       await step(

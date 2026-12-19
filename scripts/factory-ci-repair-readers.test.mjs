@@ -77,13 +77,13 @@ test("the Stage and state are in the shared lists and the state is running and h
   assert.equal(STAGE_OF_STATE["repairing-ci"], "ci-repair");
 });
 
-test("factory setup does not create the repairing-ci label and a stop reaches no missing Caller", () => {
+test("factory setup creates the repairing-ci label only for an opted-in installation, and a stop reaches the Caller", () => {
   const names = SETUP_LABELS.map((l) => l.name);
   assert.equal(names.includes("factory:repairing-ci"), false);
   for (const state of STATES.filter((s) => s !== "repairing-ci")) {
     assert.ok(names.includes(`factory:${state}`), state);
   }
-  assert.equal(STOP_WORKFLOWS.includes("factory-ci-repair.yml"), false);
+  assert.ok(STOP_WORKFLOWS.includes("factory-ci-repair.yml"));
   assert.ok(STOP_WORKFLOWS.includes("factory-resolve.yml"));
 });
 

@@ -6,12 +6,12 @@ import { PAUSED_LABEL, READY_LABEL, SPEC_LABEL, STATES, stateLabel } from "../sw
 
 const STATE_COLOR = "0E8A16";
 
-// The sweep reads this state before any writer exists; creating its label here would
-// switch it on in an installation that has not opted in.
-const UNWRITTEN_STATES = Object.freeze(["repairing-ci"]);
+// Created and required only once `ci_repair.enabled` is true: an installation that has not
+// opted in sees the same labels, and the same doctor result, as before the repair Stage.
+const REPAIR_STATE = "repairing-ci";
 
 export const SETUP_LABELS = Object.freeze([
-  ...STATES.filter((state) => !UNWRITTEN_STATES.includes(state))
+  ...STATES.filter((state) => state !== REPAIR_STATE)
     .map(stateLabel)
     .map((name) => ({
       name,
@@ -34,3 +34,13 @@ export const SETUP_LABELS = Object.freeze([
   },
   { name: READY_LABEL, color: "5319E7", description: "Ready for an agent to pick up" },
 ]);
+
+export const REPAIR_STATE_LABEL = Object.freeze({
+  name: stateLabel(REPAIR_STATE),
+  color: STATE_COLOR,
+  description: "Agent-kit Factory: the task's state (the Dispatcher moves it)",
+});
+
+/** The labels a repository needs: the Factory's, and the repair state's when repairs are on. */
+export const labelsFor = ({ ciRepair }) =>
+  ciRepair ? Object.freeze([...SETUP_LABELS, REPAIR_STATE_LABEL]) : SETUP_LABELS;

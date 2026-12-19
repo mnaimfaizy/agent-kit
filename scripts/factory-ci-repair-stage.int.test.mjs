@@ -228,7 +228,7 @@ test("a repair Claim nobody linked, or one the handoff note does not name, runs 
     ],
   ]) {
     const got = target(c, { comments });
-    assert.equal(got.code, 1, why);
+    assert.equal(got.code, 0, why);
     assert.equal(got.outputs.ending, "failed", why);
     assert.equal(got.outputs.head_sha, undefined, why);
   }
@@ -239,10 +239,10 @@ test("a pull request whose head moved, or that is closed, is not repaired", () =
   const moved = target(c, {
     pull: pullOf(c, { head: { ref: BRANCH, sha: "1".repeat(40), repo: { full_name: "o/r" } } }),
   });
-  assert.equal(moved.code, 1);
+  assert.equal(moved.code, 0);
   assert.match(decoded(moved.outputs), /no longer the failed head/);
   const closed = target(c, { pull: pullOf(c, { state: "closed" }) });
-  assert.equal(closed.code, 1);
+  assert.equal(closed.code, 0);
   assert.match(decoded(closed.outputs), /no open pull request/);
 });
 
@@ -255,7 +255,8 @@ test("a rerun of a repair that noted its push is sent to a person and starts no 
     pull: 9,
   });
   const got = target(c, { comments: [...c.comments, { id: 9, author: ENGINE, body: intent }] });
-  assert.equal(got.code, 1);
+  assert.equal(got.code, 0);
+  assert.equal(got.outputs.ending, "failed");
   assert.equal(got.outputs.unknown, "true");
   assert.match(decoded(got.outputs), /could not tell whether its push reached pull request #9/);
   assert.equal(got.outputs.head_sha, undefined);

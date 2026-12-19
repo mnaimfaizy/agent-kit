@@ -63,6 +63,7 @@ STAGE_WORKFLOWS = {
     "implement": "agent-implement-reusable.yml",
     "review-response": "agent-review-response-reusable.yml",
     "resolve": "agent-resolve-conflicts-reusable.yml",
+    "ci-repair": "factory-ci-repair-reusable.yml",
 }
 STAGE_LAUNCHER_DOCS = {
     "deep-scan": "security-audit.md#deep-mode",
@@ -72,6 +73,7 @@ STAGE_LAUNCHER_DOCS = {
     "implement": "plan-implement-review.md#the-implementer-through-the-launcher",
     "review-response": "review-response.md#the-responder-through-the-launcher",
     "resolve": "resolve-conflicts.md#the-resolver-through-the-launcher",
+    "ci-repair": "factory/ci-repair.md#the-repair-agent-through-the-launcher",
 }
 # A reusable workflow's check step: the harnesses it sends through the Launcher.
 LAUNCHER_CASE = re.compile(r"^\s*([a-z0-9| -]+)\) launcher=true ;;$", re.MULTILINE)
@@ -560,16 +562,10 @@ def factory_limit_stages(sources: Sources) -> str:
     )
 
 
-# A Stage whose Caller arrives with the ticket that runs it: none exists to read yet.
-CALLERLESS_FACTORY_STAGES = frozenset({"ci-repair"})
-
-
 def factory_refusing_reusables(sources: Sources) -> str:
     stages = []
     workflows = sources.root / ".github/workflows"
     for stage in sources.js["factory-stages"]["FACTORY_STAGES"]:
-        if stage in CALLERLESS_FACTORY_STAGES:
-            continue
         caller_path = workflows / f"factory-{stage}.yml"
         if not caller_path.is_file():
             raise SystemExit(f"{caller_path.relative_to(sources.root).as_posix()} is missing for the {stage} Stage")

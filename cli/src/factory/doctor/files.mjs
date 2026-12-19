@@ -12,6 +12,7 @@ import { planApprovalFromConfig } from "../decision/plan.mjs";
 import { resolveConfig } from "../engine/resolve-config.mjs";
 import { CONTROL_PATHS, TRUST_ANCHOR_PATHS } from "../gate/guarded.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
+import { ciRepairEnabled } from "../ci-repair/enabled.mjs";
 import { CONFIG_PATH, RISK_RULES_PATH } from "../init/blueprint.mjs";
 import { LIMIT_STAGES, stageLimits, TASK_SIZES } from "../limits/limits.mjs";
 import { taskCapShare } from "./task-caps.mjs";
@@ -360,7 +361,10 @@ const CLI_PIN = /@mnaimfaizy\/agent-kit@([0-9][0-9A-Za-z.+-]*)/g;
 /** The `@mnaimfaizy/agent-kit@<version>` pins of a Caller's text, with their version. */
 export const cliPinsOf = (text) => [...String(text).matchAll(CLI_PIN)].map((m) => m[1]);
 
-function checkCallers({ engine, list, read, tag }) {
+/** The Caller of the repair Stage, required only once the config turns repairs on. */
+const REPAIR_CALLER = "factory-ci-repair";
+
+function checkCallers({ engine, list, read, tag, repair }) {
   if (engine === "orchestrate") {
     return make(
       "factory-callers",
@@ -373,7 +377,12 @@ function checkCallers({ engine, list, read, tag }) {
       .filter((f) => CALLER_FILE.test(f))
       .map((f) => f.replace(/\.ya?ml$/, "")),
   );
-  const missing = FACTORY_CALLERS.filter((n) => !have.has(n));
+  // A Caller present without the opt-in is accepted, and pinned like the others.
+  const callers = [
+    ...FACTORY_CALLERS,
+    ...(repair || have.has(REPAIR_CALLER) ? [REPAIR_CALLER] : []),
+  ];
+  const missing = callers.filter((n) => !have.has(n));
   if (missing.length) {
     return make("factory-callers", "fail", `${missing.length} Factory Caller(s) are missing.`, {
       details: [
@@ -388,7 +397,7 @@ function checkCallers({ engine, list, read, tag }) {
   const version = versionForTag(tag);
   const problems = [];
   let pinned = 0;
-  for (const name of FACTORY_CALLERS) {
+  for (const name of callers) {
     const path = `${WORKFLOWS_DIR}/${name}.yml`;
     const text = read(path) ?? read(`${WORKFLOWS_DIR}/${name}.yaml`) ?? "";
     for (const m of text.matchAll(
@@ -416,7 +425,7 @@ function checkCallers({ engine, list, read, tag }) {
   return make(
     "factory-callers",
     "pass",
-    `All ${FACTORY_CALLERS.length} Factory Callers are present, and their ${pinned} pins name ${tag}.`,
+    `All ${callers.length} Factory Callers are present, and their ${pinned} pins name ${tag}.`,
   );
 }
 
@@ -433,6 +442,6 @@ export function factoryFileChecks({ read, exists, list, tag = null }) {
     checkTaskCaps(configText),
     checkAutoTiers(configText),
     checkRiskRules(read(RISK_RULES_PATH)),
-    checkCallers({ engine, list, read, tag }),
+    checkCallers({ engine, list, read, tag, repair: ciRepairEnabled(configText) }),
   ];
 }

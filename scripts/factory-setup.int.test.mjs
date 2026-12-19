@@ -46,6 +46,8 @@ function fakeGitHub({
   sinks = {},
   // The login cannot list the repository's Actions secrets (only an admin can).
   secretsUnlistable = false,
+  // The factory config on the default branch: null is no file, else the text GitHub serves.
+  config = null,
 } = {}) {
   const state = {
     labels: new Set(["bug"]),
@@ -105,6 +107,14 @@ function fakeGitHub({
       if (state.orgUnreadable) return fail("gh: Resource not accessible (HTTP 403)");
       const kind = /secrets$/.test(args.find((x) => /^repos\//.test(x)));
       return ok(`${[...(kind ? state.orgSecrets : state.orgVariables)].join("\n")}\n`);
+    }
+    if (
+      a === "api" &&
+      args.some((x) => /contents\/\.github\/factory\/config\.json\?ref=trunk$/.test(x))
+    ) {
+      return config === null
+        ? fail("gh: Not Found (HTTP 404)")
+        : ok(`${Buffer.from(config).toString("base64")}\n`);
     }
     if (a === "label" && b === "list")
       return ok(JSON.stringify([...state.labels].map((name) => ({ name }))));
@@ -312,6 +322,40 @@ describe("factory setup refusals", () => {
     assert.equal((await setup(fake, { args: ["--engine", "cloud"] })).code, 2);
     assert.equal((await setup(fake, { args: ["--dry-run"] })).code, 2);
     assert.equal(fake.calls.length, 0);
+  });
+});
+
+describe("factory setup and the repair state's label (dr15)", () => {
+  const created = (fake) =>
+    fake.calls
+      .filter(({ args }) => args[0] === "label" && args[1] === "create")
+      .map(({ args }) => args[2]);
+
+  it("creates factory:repairing-ci only when the config on the default branch turns repairs on", async () => {
+    for (const config of [
+      null,
+      "not json",
+      "[]",
+      JSON.stringify({ ci_repair: { enabled: false } }),
+      JSON.stringify({ ci_repair: { enabled: "true" } }),
+      JSON.stringify({ ci_repair: { enabled: 1 } }),
+    ]) {
+      const fake = fakeGitHub({ config });
+      assert.equal((await setup(fake)).code, 0);
+      assert.ok(!created(fake).includes("factory:repairing-ci"), String(config));
+      assert.equal(created(fake).length, SETUP_LABELS.length, String(config));
+    }
+    const on = fakeGitHub({ config: JSON.stringify({ ci_repair: { enabled: true } }) });
+    assert.equal((await setup(on)).code, 0);
+    assert.ok(created(on).includes("factory:repairing-ci"));
+    assert.equal(created(on).length, SETUP_LABELS.length + 1);
+  });
+
+  it("leaves a label that is there alone, with repairs on or off", async () => {
+    const fake = fakeGitHub({ config: JSON.stringify({ ci_repair: { enabled: true } }) });
+    fake.state.labels.add("factory:repairing-ci");
+    assert.equal((await setup(fake)).code, 0);
+    assert.ok(!created(fake).includes("factory:repairing-ci"));
   });
 });
 
