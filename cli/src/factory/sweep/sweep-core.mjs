@@ -1641,7 +1641,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         comments: issue.comments,
         isEngine,
         nowMs,
-        pullOf: (origin) => originPullOf(issue, claims, origin),
+        // Only a task still in `repairing-ci` is judged by its pull request's CI: once it leaves, the
+        // repair is settled and a later red head must not turn a free repair into a charge.
+        pullOf:
+          state === "repairing-ci" ? (origin) => originPullOf(issue, claims, origin) : undefined,
       }).map((h) => [h.origin.claim, h]),
     );
     const failedOf = (stage) => {

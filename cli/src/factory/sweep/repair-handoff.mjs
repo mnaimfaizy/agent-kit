@@ -20,10 +20,11 @@ const MINUTE_MS = 60_000;
 const sameHead = (a, b) => typeof a === "string" && a === b;
 
 /**
- * `pullOf(origin)` is the open pull request of the build Attempt the originating Claim worked on. A
+ * `pullOf(origin)`, passed only while the task is in `repairing-ci`, is the open pull request of the build Attempt the originating Claim worked on. A
  * repair that ended `done` while that pull request's CI is red did not correct the failure: it
  * settles as `failed`. The sweep that moves the task writes the engine's `repair-settled` note, and
- * from then on the note alone says so (`recorded`), whatever the pull request does.
+ * from then on the note alone says so (`recorded`), whatever the pull request does. Without `pullOf`
+ * (the task has left `repairing-ci`) an unrecorded `done` repair costs zero: only a record charges.
  *
  * @param {{ claims: object[], comments: object[], isEngine: (login: string) => boolean, nowMs: number, pullOf?: (origin: object) => ({ ci?: string } | undefined) }} input
  * @returns {Handoff[]}
