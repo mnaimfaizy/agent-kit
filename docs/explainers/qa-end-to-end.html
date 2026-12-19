@@ -1673,11 +1673,11 @@ result=passed, left-for-person=n → success passed; held n</pre>
         <div class="ref-body" id="ref-factory">
           <p class="settles">Settles: what does the Factory do, and what does it never do?</p>
           <ul>
-            <li>The Caller <code>factory-qa.yml</code> has the jobs <code>target</code>, <code>start</code>, <code>qa</code>, <code>check</code>, <code>release</code>, <code>record</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:45</code>, <code>.github/workflows/factory-qa.yml:77</code>, <code>.github/workflows/factory-qa.yml:95</code>, <code>.github/workflows/factory-qa.yml:107</code>, <code>.github/workflows/factory-qa.yml:134</code>, <code>.github/workflows/factory-qa.yml:169</code>)</span></li>
+            <li>The Caller <code>factory-qa.yml</code> has the jobs <code>target</code>, <code>start</code>, <code>qa</code>, <code>check</code>, <code>release</code>, <code>record</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:45</code>, <code>.github/workflows/factory-qa.yml:77</code>, <code>.github/workflows/factory-qa.yml:95</code>, <code>.github/workflows/factory-qa.yml:107</code>, <code>.github/workflows/factory-qa.yml:135</code>, <code>.github/workflows/factory-qa.yml:170</code>)</span></li>
             <li><code>qa</code> calls the reusable <code>factory-qa-reusable.yml</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:101</code>)</span></li>
             <li>The reusable's one job, <code>declare</code>, holds <code>contents: read</code>, <code>issues: read</code>, <code>pull-requests: write</code>, takes no secret and runs no agent. <span class="refs">(<code>.github/workflows/factory-qa-reusable.yml:44-50</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:13</code>)</span></li>
             <li>It runs <code>sweep.mjs qa-declare</code> from the default branch's bundle. <span class="refs">(<code>.github/workflows/factory-qa-reusable.yml:53-55</code>, <code>.github/workflows/factory-qa-reusable.yml:63</code>)</span></li>
-            <li><code>check</code> runs <code>sweep.mjs qa-check</code> with <code>statuses: write</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:118</code>, <code>.github/workflows/factory-qa.yml:130</code>)</span></li>
+            <li><code>check</code> runs <code>sweep.mjs qa-check</code> with <code>statuses: write</code>. <span class="refs">(<code>.github/workflows/factory-qa.yml:119</code>, <code>.github/workflows/factory-qa.yml:131</code>)</span></li>
             <li>The decision reads the <code>qa</code> sentence of the latest valid engine-authored plan comment, the paths of the final diff, and the rule <code>qa.app_paths</code>. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:26</code>, <code>cli/src/factory/qa/decide.mjs:63-70</code>, <code>cli/src/factory/qa/command.mjs:197-202</code>)</span></li>
             <li>It gives <code>none-needed</code> only when the sentence is <code>none</code> and the rule finds no app path; four other cases are held. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:70-85</code>)</span></li>
             <li>A missing rule fails closed: every path counts as an app path. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:75-79</code>)</span></li>
@@ -3636,19 +3636,19 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": ".github/workflows/factory-qa.yml",
    "start": "check:"
   },
-  ".github/workflows/factory-qa.yml:118": {
+  ".github/workflows/factory-qa.yml:119": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "statuses: write"
   },
-  ".github/workflows/factory-qa.yml:130": {
+  ".github/workflows/factory-qa.yml:131": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "run: node .github/agent-factory/sweep.mjs qa-check --pr \"$PR\" --sha \"$HEAD_SHA\""
   },
-  ".github/workflows/factory-qa.yml:134": {
+  ".github/workflows/factory-qa.yml:135": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "release:"
   },
-  ".github/workflows/factory-qa.yml:169": {
+  ".github/workflows/factory-qa.yml:170": {
    "file": ".github/workflows/factory-qa.yml",
    "start": "record:"
   },

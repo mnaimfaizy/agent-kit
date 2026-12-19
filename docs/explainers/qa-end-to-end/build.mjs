@@ -453,11 +453,11 @@ ${list([
     "The Factory QA Stage",
     "what does the Factory do, and what does it never do?",
     `${list([
-      `The Caller ${c("factory-qa.yml")} has the jobs ${cs(["target", "start", "qa", "check", "release", "record"])}. ${r([CAW + ":45", CAW + ":77", CAW + ":95", CAW + ":107", CAW + ":134", CAW + ":169"])}`,
+      `The Caller ${c("factory-qa.yml")} has the jobs ${cs(["target", "start", "qa", "check", "release", "record"])}. ${r([CAW + ":45", CAW + ":77", CAW + ":95", CAW + ":107", CAW + ":135", CAW + ":170"])}`,
       `${c("qa")} calls the reusable ${c("factory-qa-reusable.yml")}. ${r([CAW + ":101"])}`,
       `The reusable's one job, ${c("declare")}, holds ${cs(["contents: read", "issues: read", "pull-requests: write"])}, takes no secret and runs no agent. ${r([RUW + ":44-50", A48 + ":13"])}`,
       `It runs ${c("sweep.mjs qa-declare")} from the default branch's bundle. ${r([RUW + ":53-55", RUW + ":63"])}`,
-      `${c("check")} runs ${c("sweep.mjs qa-check")} with ${c("statuses: write")}. ${r([CAW + ":118", CAW + ":130"])}`,
+      `${c("check")} runs ${c("sweep.mjs qa-check")} with ${c("statuses: write")}. ${r([CAW + ":119", CAW + ":131"])}`,
       `The decision reads the ${c("qa")} sentence of the latest valid engine-authored plan comment, the paths of the final diff, and the rule ${c(M.factoryQaRuleKey)}. ${r([DEC + ":26", DEC + ":63-70", FCO + ":197-202"])}`,
       `It gives ${c("none-needed")} only when the sentence is ${c("none")} and the rule finds no app path; four other cases are held. ${r([DEC + ":70-85"])}`,
       `A missing rule fails closed: every path counts as an app path. ${r([DEC + ":75-79"])}`,
