@@ -275,3 +275,39 @@ export function checkResolveEntry(entry, { issue, branch, head, ending }) {
   }
   return ending === shape.ending ? { ok: true } : refuse("the resolution did not pass the checks");
 }
+
+/** The ci-repair Stage's three kinds, with the keys of each, and the check's ending each needs. */
+const REPAIR_ENTRIES = {
+  push: { keys: ["kind", "bundle", "base", "branch"], ending: "ok" },
+  transient: { keys: ["kind"], ending: "transient" },
+  giveup: { keys: ["kind"], ending: "failed" },
+};
+
+/**
+ * The ci-repair Stage's one Outbox entry: a `push` of the commits, a `transient` classification
+ * (nothing to push) or a `giveup` of an agent that cannot correct the failure. `ending` is what
+ * ci-repair-check made of the bundle and the result, read as git objects.
+ * @param {unknown} entry
+ * @param {{ branch: string, head: string, ending?: string }} state the pull request's branch, the
+ *   head the Stage set out to repair, and the check's ending
+ * @returns {{ ok: true } | { ok: false, reason: string }}
+ */
+export function checkRepairEntry(entry, { branch, head, ending }) {
+  const refuse = (reason) => ({ ok: false, reason });
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry))
+    return refuse("an entry is an object");
+  if (!Object.hasOwn(REPAIR_ENTRIES, entry.kind))
+    return refuse("a repair entry is a push, a transient or a giveup");
+  const shape = REPAIR_ENTRIES[entry.kind];
+  const stray = Object.keys(entry).find((k) => !shape.keys.includes(k));
+  if (stray !== undefined)
+    return refuse(`${entry.kind} has no key ${JSON.stringify(stray.slice(0, 40))}`);
+  if (entry.kind === "push") {
+    if (entry.branch !== branch) return refuse("a push reaches the pull request's branch only");
+    if (!FULL_SHA.test(head) || entry.base !== head)
+      return refuse("base is not the head this Stage repaired");
+    if (!safeRelative(entry.bundle))
+      return refuse("the bundle is a relative path inside the outbox");
+  }
+  return ending === shape.ending ? { ok: true } : refuse("the repair did not pass the checks");
+}

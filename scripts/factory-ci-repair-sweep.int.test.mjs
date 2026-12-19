@@ -164,6 +164,40 @@ test("capability facts: every missing or unreadable one is unsupported with its 
   );
 });
 
+test("an engine that declares it needs no Caller skips that check alone, and only for a literal false", () => {
+  const noCaller = (repairCaller, over = {}) =>
+    repairSupport({
+      enabled: true,
+      engine: { stages: ["ci-repair"], repairCaller },
+      readCaller: () => {
+        throw new Error("the Caller was read");
+      },
+      labelExists: () => true,
+      ...over,
+    });
+  assert.equal(noCaller(false).ciRepair, true);
+  // The label check stays, and so does the Stage list.
+  assert.equal(noCaller(false, { labelExists: () => false }).ciRepair, false);
+  assert.equal(
+    noCaller(false, { engine: { stages: ["build"], repairCaller: false } }).ciRepair,
+    false,
+  );
+  for (const value of [undefined, true, null, 0, "", "false", [], {}]) {
+    assert.equal(noCaller(value).ciRepair, false, `${JSON.stringify(value)} is still checked`);
+    assert.match(String(noCaller(value).why), /factory-ci-repair\.yml/, JSON.stringify(value));
+  }
+  const workflow = { stages: ["ci-repair"], repairCaller: undefined };
+  assert.equal(
+    repairSupport({
+      enabled: true,
+      engine: workflow,
+      readCaller: () => null,
+      labelExists: () => true,
+    }).ciRepair,
+    false,
+  );
+});
+
 test("an installation that has not opted in reads nothing", () => {
   const throws = () => assert.fail("read");
   for (const enabled of [undefined, false, "true", 1])
