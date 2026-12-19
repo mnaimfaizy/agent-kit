@@ -13,9 +13,9 @@ import { ALLOWED_SHAPE } from "../cli/src/kit-owned-paths.mjs";
 import { openKitRepo } from "../cli/src/kit-tag.mjs";
 import {
   parsePolicy,
-  POLICY_PATH,
+  CI_RECOVERY_POLICY_PATH,
   renderPreset,
-  resolvePolicy,
+  resolveRecoveryPolicy,
 } from "../cli/src/ci-recovery/policy.mjs";
 import {
   callerText,
@@ -35,7 +35,10 @@ before(() => {
   tmp = mkdtempSync(join(tmpdir(), "agent-kit-upgrade-ci-recovery-"));
   kitUrl = makeKit(tmp);
   const kit = join(tmp, "kit");
-  writeFileSync(join(kit, "kit-owned-paths.txt"), `.github/agent-factory/\n${POLICY_PATH}\n`);
+  writeFileSync(
+    join(kit, "kit-owned-paths.txt"),
+    `.github/agent-factory/\n${CI_RECOVERY_POLICY_PATH}\n`,
+  );
   git(kit, "add", "-A");
   git(kit, "commit", "-qm", "lists the policy");
   git(kit, "tag", "-a", LISTS_POLICY_TAG, "-m", LISTS_POLICY_TAG);
@@ -62,7 +65,7 @@ const FACTORY_CONFIG = `${JSON.stringify(
   2,
 )}\n`;
 const MINE = {
-  [POLICY_PATH]: POLICY,
+  [CI_RECOVERY_POLICY_PATH]: POLICY,
   "src/app.mjs": "export const mine = 1;\n",
   ".github/workflows/ci.yml":
     "name: CI\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n",
@@ -128,7 +131,7 @@ for (const [name, make] of Object.entries(CONSUMERS)) {
       const res = await upgrade(dir, ["--tag", TAG, "--yes"]);
       assert.equal(res.code, 0, res.text);
       for (const [path, text] of Object.entries(before)) assert.equal(read(dir, path), text, path);
-      assert.equal(read(dir, POLICY_PATH), POLICY);
+      assert.equal(read(dir, CI_RECOVERY_POLICY_PATH), POLICY);
     });
 
     it("changes only the pins of a Caller: no permission, input or switch moves", async () => {
@@ -154,16 +157,16 @@ for (const [name, make] of Object.entries(CONSUMERS)) {
       const dir = make();
       const repo = { defaultBranch: "main", branches: ["main"] };
       const env = { AGENT_KIT_CI_RECOVERY_ENABLED: "true" };
-      const wasText = read(dir, POLICY_PATH);
+      const wasText = read(dir, CI_RECOVERY_POLICY_PATH);
       await upgrade(dir, ["--tag", TAG, "--yes"]);
-      const was = resolvePolicy({ base: wasText, repo, env });
-      const now = resolvePolicy({ base: read(dir, POLICY_PATH), repo, env });
+      const was = resolveRecoveryPolicy({ base: wasText, repo, env });
+      const now = resolveRecoveryPolicy({ base: read(dir, CI_RECOVERY_POLICY_PATH), repo, env });
       assert.equal(now.status, "valid");
       assert.deepEqual(now, was);
       assert.equal(now.policy.restrictions.maxFiles, 2);
       assert.equal(now.policy.restrictions.maxLines, 40);
       assert.deepEqual(now.policy.restrictions.protectedPaths, ["migrations/**"]);
-      assert.equal(parsePolicy(read(dir, POLICY_PATH)).status, "valid");
+      assert.equal(parsePolicy(read(dir, CI_RECOVERY_POLICY_PATH)).status, "valid");
     });
 
     it("writes no policy file, preset or switch for an installation that had none", async () => {
@@ -177,7 +180,7 @@ for (const [name, make] of Object.entries(CONSUMERS)) {
       });
       const res = await upgrade(dir, ["--tag", TAG, "--yes"]);
       assert.equal(res.code, 0, res.text);
-      assert.equal(existsSync(join(dir, POLICY_PATH)), false);
+      assert.equal(existsSync(join(dir, CI_RECOVERY_POLICY_PATH)), false);
       assert.equal(existsSync(join(dir, "examples/ci-recovery-presets")), false);
       assert.doesNotMatch(res.text.replaceAll(dir, ""), /ci-recovery|CI recovery|AGENT_KIT_CI_/);
     });
@@ -205,11 +208,15 @@ describe("a tag cannot take the Consumer's policy", () => {
     const res = await upgrade(dir, ["--tag", LISTS_POLICY_TAG, "--yes", "--from", OLD_TAG]);
     assert.equal(res.code, 1, res.text);
     assert.match(res.text, /ci-recovery\.config\.yml/);
-    assert.equal(read(dir, POLICY_PATH), POLICY);
+    assert.equal(read(dir, CI_RECOVERY_POLICY_PATH), POLICY);
   });
 
   it("is outside every shape a manifest may delete, the policy file and the presets included", () => {
-    for (const path of [POLICY_PATH, "examples/ci-recovery-presets/", "ci-recovery.config.yml/"]) {
+    for (const path of [
+      CI_RECOVERY_POLICY_PATH,
+      "examples/ci-recovery-presets/",
+      "ci-recovery.config.yml/",
+    ]) {
       assert.equal(ALLOWED_SHAPE.test(path), false, path);
     }
   });
