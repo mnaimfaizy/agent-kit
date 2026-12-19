@@ -5,12 +5,18 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { git, makeWorld } from "../fix-ci/repo.mjs";
 
-const posix = { skip: process.platform === "win32" && "the checks are shell commands" };
+const WORLD = new URL("../fix-ci/repo.mjs", import.meta.url);
+const { git, makeWorld } = existsSync(WORLD) ? await import(WORLD.href) : {};
+
+const posix = {
+  skip:
+    (!makeWorld && "fix-ci is not beside this skill") ||
+    (process.platform === "win32" && "the checks are shell commands"),
+};
 
 const FILES = {
   "src/a.mjs": "export const a = 1;   \n",

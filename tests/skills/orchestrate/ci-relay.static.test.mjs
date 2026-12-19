@@ -5,10 +5,10 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { resolveProvenance } from "../../../cli/src/ci-recovery/route.mjs";
 
+const ROUTE = new URL("../../../cli/src/ci-recovery/route.mjs", import.meta.url);
 const read = (path) => readFileSync(new URL(`../../../skills/${path}`, import.meta.url), "utf8");
 const SKILL = read("orchestrate/SKILL.md");
 const BRIEF = read("orchestrate/BRIEF.md");
@@ -76,12 +76,17 @@ describe("the relay", () => {
 });
 
 describe("no duplicate recovery", () => {
-  test("the owner comes from a trusted record only, as the text says", () => {
-    const pr = { number: 7, draft: false, head: { repo: "o/r" }, base: { repo: "o/r" } };
-    assert.equal(resolveProvenance(pr).owner.kind, "pull-request");
-    const owned = resolveProvenance(pr, { orchestrate: { 7: "d1028" } });
-    assert.equal(owned.owner.kind, "orchestrate-delegation");
-  });
+  test(
+    "the owner comes from a trusted record only, as the text says",
+    { skip: !existsSync(ROUTE) && "the routing code is not beside this skill" },
+    async () => {
+      const { resolveProvenance } = await import(ROUTE.href);
+      const pr = { number: 7, draft: false, head: { repo: "o/r" }, base: { repo: "o/r" } };
+      assert.equal(resolveProvenance(pr).owner.kind, "pull-request");
+      const owned = resolveProvenance(pr, { orchestrate: { 7: "d1028" } });
+      assert.equal(owned.owner.kind, "orchestrate-delegation");
+    },
+  );
 
   test("the text says plainly that nothing enforces it yet", () => {
     assert.match(relay, /nothing in the merged code writes that record from a run/);
