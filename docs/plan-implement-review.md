@@ -146,6 +146,18 @@ One issue has one pull request. Replanning, a retry and a restart all work on it
 - **Partial work stays in draft** on both paths: the draft keeps `Related to #<issue>` and lists what is outstanding. See [the Factory's pull request](factory/build.md#the-pull-request).
 - **Simultaneous retries** open one pull request. The `draft-pr` jobs of runs for one issue run one at a time, and the later one finds the earlier one's pull request and opens none. GitHub keeps one running and one pending job per group, so with three runs the middle run's job is cancelled and its status comment says another run took over. A branch a later run pushed stays for a person to delete.
 
+## CI recovery on the implementation branch
+
+Off by default. `cli/src/ci-recovery/recover.mjs` decides what recovery does next when the verify commands or CI fail on the implementation branch, before a pull request exists, and on an ordinary pull request afterwards ([design](design/ci-recovery.md)). It is a library: it reads nothing, writes nothing and calls no model, and today no run calls it, so an installation's behaviour is what this page describes everywhere else. The Stage's adapter, `cli/src/ci-recovery/recover-implement.mjs`, resolves the policy from the environment, so while `AGENT_KIT_CI_RECOVERY_ENABLED` is not true the answer is "none".
+
+- **Who may be repaired.** The owner comes from a trusted record, never a branch name or a description. A Factory task is the Dispatcher's and an Orchestrate Delegation is its builder's: both are refused.
+- **Retry** needs three things, and each missing one refuses on its own: recovery enabled, the job's own retry permission in the policy, and every dependant of the job listed and safe. A dependant that is not marked safe counts as unsafe.
+- **A separable fix goes ahead** while another failure waits for a person. Only a failure the pull request introduced, in a category a repair can correct, with named paths, is separable; the pull request is still reported as blocked, and the decision says the draft stays a draft.
+- **An author's push ends an unpublished correction**, including one under verification, and keeps the author's commits. Only the repair's own published commit is not an author's push.
+- **Fresh CI is required** after a push: a result for any other commit changes nothing, and recovery is reported only when CI passes on the head the repair published.
+- **Recovery stops** when a repaired failure is still failing (no progress), when a failure appears that was not there before and is not plainly someone else's (a new regression), and when any round limit that applies is spent: the strictest decides. A repair push carries the count of the head it repaired, so it never renews a budget, and a round the agent started is spent whatever follows.
+- **A failed correction publishes nothing.** Whether a push landed is unknown after some refusals; the state then stays stopped and a person is told. A stop of this module's own clears only when a person resumes it.
+
 ## Implementer contract
 
 - implement only from Verified plan
