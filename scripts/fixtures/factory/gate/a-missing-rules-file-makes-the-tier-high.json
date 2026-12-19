@@ -1,7 +1,14 @@
 {
   "note": "a missing rules file makes the tier high",
   "facts": {
-    "rulesText": null
+    "rulesText": null,
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "complete",
+      "risk": "high",
+      "required": [],
+      "records": []
+    }
   },
   "expect": {
     "decision": "hold",

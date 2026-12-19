@@ -27,19 +27,19 @@
       "file": ".github/workflows/factory-qa.yml",
       "start": "check:"
     },
-    ".github/workflows/factory-qa.yml:118": {
+    ".github/workflows/factory-qa.yml:119": {
       "file": ".github/workflows/factory-qa.yml",
       "start": "statuses: write"
     },
-    ".github/workflows/factory-qa.yml:130": {
+    ".github/workflows/factory-qa.yml:131": {
       "file": ".github/workflows/factory-qa.yml",
       "start": "run: node .github/agent-factory/sweep.mjs qa-check --pr \"$PR\" --sha \"$HEAD_SHA\""
     },
-    ".github/workflows/factory-qa.yml:134": {
+    ".github/workflows/factory-qa.yml:135": {
       "file": ".github/workflows/factory-qa.yml",
       "start": "release:"
     },
-    ".github/workflows/factory-qa.yml:169": {
+    ".github/workflows/factory-qa.yml:170": {
       "file": ".github/workflows/factory-qa.yml",
       "start": "record:"
     },
@@ -99,12 +99,12 @@
       "file": "cli/src/factory/checks/stage-check.mjs",
       "start": "qa: \"factory/qa\","
     },
-    "cli/src/factory/qa/command.mjs:152-161": {
+    "cli/src/factory/qa/command.mjs:153-162": {
       "file": "cli/src/factory/qa/command.mjs",
       "start": "// The newest QA Report the engine's identity wrote: anyone can type a",
       "end": ".at(-1);"
     },
-    "cli/src/factory/qa/command.mjs:180-185": {
+    "cli/src/factory/qa/command.mjs:197-202": {
       "file": "cli/src/factory/qa/command.mjs",
       "start": "function qaPlanSentence(comments, isEngine) {",
       "end": "}"

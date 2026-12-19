@@ -29,6 +29,7 @@
 // Exit 2 is a usage error. The write token is the job's GITHUB_TOKEN, with
 // `statuses: write`, so the creator is the Workflow engine's identity.
 
+import { refreshPullRequest } from "../../pull-request/refresh-run.mjs";
 import { checkPlanHeader } from "../checks/plan-header.mjs";
 import { parseQaHeader, qaStageCheck, QA_REPORT_MARKER } from "../checks/qa.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
@@ -169,10 +170,26 @@ export function runQaCheck({ gh, env, args, out, err, appendOutput, tracker }) {
     });
     appendOutput(`state=${check.state}`);
     out(`factory/qa: ${check.state} (${check.description})`);
+    refreshText({ gh, repo: c.repo, pr, out });
     return 0;
   } catch (error) {
     err(qaFailure(error));
     return 1;
+  }
+}
+
+/**
+ * The pull request's managed blocks, written again once QA has a result: the evidence and risk
+ * belong to the head QA judged. Only a notice on failure, because the Stage check is the result
+ * and the merge gate holds on text written for another head.
+ */
+function refreshText({ gh, repo, pr, out }) {
+  try {
+    const done = refreshPullRequest({ gh, repo, number: pr });
+    if (done.result === "refused")
+      out(`notice: the pull request text was not refreshed: ${done.reason}`);
+  } catch (error) {
+    out(`notice: the pull request text was not refreshed (${error.message})`);
   }
 }
 
@@ -268,6 +285,7 @@ export function runQaDeclare({ gh, env, args, out, err, tracker }) {
         ? "QA Report: no manual QA needed"
         : "QA Report: held for a person",
     );
+    refreshText({ gh, repo: c.repo, pr, out });
     return 0;
   } catch (error) {
     err(qaFailure(error, "QA Report not posted"));

@@ -409,7 +409,7 @@ export function runBuildPr({ gh, git, env, args, readFile, appendOutput, out, er
       git,
       config: pullRequestConfigText({ git, readFile }),
       repo,
-      ...factoryPullRequestText({ issue: Number(issue), result }),
+      ...factoryPullRequestText({ issue: Number(issue), result, head: sha }),
       mergeBase,
       base,
       head: branch,

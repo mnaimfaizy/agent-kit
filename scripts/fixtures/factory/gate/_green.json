@@ -47,5 +47,13 @@
   "behind": false,
   "conflict": false,
   "mergeTaken": false,
-  "lines": 12
+  "lines": 12,
+  "draft": false,
+  "text": {
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "outcome": "complete",
+    "risk": "low",
+    "required": [],
+    "records": []
+  }
 }

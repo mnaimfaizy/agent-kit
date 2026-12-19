@@ -1,0 +1,10 @@
+{
+  "note": "a draft flag the shell could not read holds",
+  "facts": {
+    "draft": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["draft state unreadable"]
+  }
+}

@@ -1364,7 +1364,7 @@ const CHECK_STAGES = [&quot;qa&quot;, &quot;security&quot;];</pre>
               <div class="detail">
                 <pre>gateActions({ issue, pull, read, cfg, … }) → decideGate(facts) → actions</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:34-42</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:35-43</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="merge-2">
@@ -1373,11 +1373,11 @@ const CHECK_STAGES = [&quot;qa&quot;, &quot;security&quot;];</pre>
                 <pre>gateTier({ plan, rulesText, files, lines, labels }) → { tier, reasons }
 unreadable plan, diff or size → high; Guarded path → high</pre>
                 <p>This story's task is low, the premise of the prediction that follows.</p>
-                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:83-113</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:84-114</code></p>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> Review, QA and security passed and the tier is low. In agent-kit today, does the gate merge? Choices: Yes: low is in auto_tiers · No: the mode is shadow, so it only comments and a person merges · No: every merge needs plan approval.
-              <div class="detail"><p>Answer: No: the mode is shadow, so it only comments and a person merges. agent-kit's config sets merge.mode to shadow; only on dispatches a merge.</p><p class="refs">Refs: <code>.github/factory/config.json:52</code>, <code>cli/src/factory/gate/task.mjs:193</code></p></div>
+              <div class="detail"><p>Answer: No: the mode is shadow, so it only comments and a person merges. agent-kit's config sets merge.mode to shadow; only on dispatches a merge.</p><p class="refs">Refs: <code>.github/factory/config.json:52</code>, <code>cli/src/factory/gate/task.mjs:196</code></p></div>
             </li>
             <li class="log-beat" data-beat="merge-3">
               <a class="log-go" href="#story" data-go-beat="merge-3"><span class="n">7.3</span> <span class="actor" title="Dispatcher action"><span aria-hidden="true">■</span><span class="sr-only">Dispatcher action:</span></span> <span class="route">in Merge gate</span> <span class="cap">All facts hold; mode is shadow, so decision is comment-only.</span></a>
@@ -1385,7 +1385,7 @@ unreadable plan, diff or size → high; Guarded path → high</pre>
                 <pre>{ decision: &quot;merge&quot;, head, tier: &quot;low&quot;, mode: &quot;shadow&quot; }
 merge → gate-comment, then in `on` a merge action; in `shadow` the comment alone (&quot;would merge&quot;)</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:47-59</code>, <code>cli/src/factory/gate/task.mjs:41-42</code>, <code>.github/factory/config.json:52</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:48-60</code>, <code>cli/src/factory/gate/task.mjs:42-43</code>, <code>.github/factory/config.json:52</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="merge-4">
@@ -1395,7 +1395,7 @@ merge → gate-comment, then in `on` a merge action; in `shadow` the comment alo
 if (merges) actions.push({ type: &quot;merge&quot;, … });   // not in shadow
 comment line in shadow: &quot;Would merge at &lt;sha&gt;.&quot;</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:41-42</code>, <code>cli/src/factory/gate/task.mjs:193-196</code>, <code>cli/src/factory/gate/comment.mjs:55</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:42-43</code>, <code>cli/src/factory/gate/task.mjs:196-199</code>, <code>cli/src/factory/gate/comment.mjs:55</code></p>
               </div>
             </li>
             <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> A person merges the pull request. Gate action: “Merge the pull request”. <p class="refs">Refs: <code>cli/src/factory/labels/moves.mjs:6-7</code></p></li>
@@ -1404,7 +1404,7 @@ comment line in shadow: &quot;Would merge at &lt;sha&gt;.&quot;</pre>
               <div class="detail">
                 <pre>pull request state: OPEN → MERGED</pre>
                 <p>No forward jump is a Human move: a person who wants to merge merges (cli/src/factory/labels/moves.mjs:6-7).</p>
-                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:170</code>, <code>cli/src/factory/labels/moves.mjs:6-7</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:221</code>, <code>cli/src/factory/labels/moves.mjs:6-7</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="merge-6">
@@ -1412,7 +1412,7 @@ comment line in shadow: &quot;Would merge at &lt;sha&gt;.&quot;</pre>
               <div class="detail">
                 <pre>{ type: &quot;set-state&quot;, issue, from: &quot;ready-to-merge&quot;, to: &quot;merged&quot;, reason: &quot;merged-by-a-person&quot; }</pre>
 
-                <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:36</code>, <code>cli/src/factory/gate/task.mjs:64-70</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:37</code>, <code>cli/src/factory/gate/task.mjs:65-71</code></p>
               </div>
             </li>
           </ol>
@@ -1472,7 +1472,7 @@ SHADOW_BAR = { decisions: 20, days: 14, revert_days: 7 }</pre>
                 <pre>.github/factory/config.json
   &quot;merge&quot;: { &quot;mode&quot;: &quot;on&quot;, &quot;auto_tiers&quot;: [&quot;low&quot;] }</pre>
                 <p>The config is a Guarded path: touching it raises the tier to high and is a hold reason, and high is never an auto tier, so the gate never merges it.</p>
-                <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:11-26</code>, <code>cli/src/factory/gate/gate-core.mjs:110</code>, <code>cli/src/factory/gate/gate-core.mjs:228</code>, <code>cli/src/factory/gate/gate-core.mjs:64-68</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:11-26</code>, <code>cli/src/factory/gate/gate-core.mjs:111</code>, <code>cli/src/factory/gate/gate-core.mjs:289</code>, <code>cli/src/factory/gate/gate-core.mjs:65-69</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="tune-6">
@@ -1481,7 +1481,7 @@ SHADOW_BAR = { decisions: 20, days: 14, revert_days: 7 }</pre>
                 <pre>gateMode(&quot;on&quot;, { state: &quot;none&quot; }) → { mode: &quot;on&quot; }
 merge decision in on → gate comment, then a merge action (factory-merge)</pre>
                 <p>The trip is read only where the gate can merge: when merge.mode is on (cli/src/factory/sweep/shell.mjs:145-146).</p>
-                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:47-59</code>, <code>cli/src/factory/gate/task.mjs:193-196</code>, <code>cli/src/factory/gate/gate-core.mjs:36</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:48-60</code>, <code>cli/src/factory/gate/task.mjs:196-199</code>, <code>cli/src/factory/gate/gate-core.mjs:37</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="tune-7">
@@ -1499,7 +1499,7 @@ merge decision in on → gate comment, then a merge action (factory-merge)</pre>
 cleared only by a person with write access editing state=tripped to state=cleared,
 and on returns only once the shadow bar is met again, counted from the trip</pre>
                 <p>The report still reads Phase 3 from the config values alone (cli/src/factory/report/rollout.mjs:54-64); &quot;acting as 2&quot; is this page's reading of the gate acting as shadow.</p>
-                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:47-59</code>, <code>cli/src/factory/gate/trip.mjs:8-11</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code></p>
+                <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:48-60</code>, <code>cli/src/factory/gate/trip.mjs:8-11</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code></p>
               </div>
             </li>
           </ol>
@@ -1558,7 +1558,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
               <tr><td>↩ <code>review-responding</code> → <code>building</code></td><td>The round cannot run (the gate refused it, no open pull request, or its Caller is missing): a build Attempt starts from main instead.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2422-2434</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2536</code></td></tr>
               <tr><td>✋ <code>reviewing</code> / <code>review-responding</code> → <code>needs-decision</code></td><td>Only declined Blocking threads fail the review, or a round pushed nothing: one Decision Request of kind <code>review-respond</code>.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2243</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2581</code></td></tr>
               <tr><td>↩ <code>checking</code> → <code>building</code></td><td><code>factory/qa</code> or <code>factory/security</code> failed: a new build Attempt starts.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2964-2988</code></td></tr>
-              <tr><td>↩ <code>ready-to-merge</code> → <code>checking</code></td><td>The gate found no passing QA and security checks on the head: the head moved.</td><td><code>cli/src/factory/gate/task.mjs:182-189</code>, <code>cli/src/factory/gate/gate-core.mjs:185-186</code></td></tr>
+              <tr><td>↩ <code>ready-to-merge</code> → <code>checking</code></td><td>The gate found no passing QA and security checks on the head: the head moved.</td><td><code>cli/src/factory/gate/task.mjs:185-192</code>, <code>cli/src/factory/gate/gate-core.mjs:236-237</code></td></tr>
               <tr><td>↩ <code>planning</code> → <code>queued</code>, <code>building</code> → <code>planned</code></td><td><code>factory:paused</code> was removed after a pause (resumed). No Attempt was spent.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:1796-1805</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2083-2091</code></td></tr>
               <tr><td>✋ <code>planning</code> → <code>needs-decision</code></td><td>The planner asked questions, or the plan is held by <code>plan_approval</code>.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:1873-1885</code>, <code>cli/src/factory/decision/plan.mjs:47-52</code>, <code>cli/src/factory/decision/plan.mjs:98-128</code></td></tr>
               <tr><td>✋ <code>building</code> → <code>needs-decision</code></td><td>The builder asked for wider Allowed paths, or ended on build questions. Not an Attempt.</td><td><code>cli/src/factory/sweep/sweep-core.mjs:2118-2130</code></td></tr>
@@ -1613,45 +1613,51 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
         <div class="ref-body" id="ref-gate">
           <p class="settles">Settles: why is my PR held?</p>
           <ul>
-            <li>The modes are <code>off</code>, <code>shadow</code> and <code>on</code>. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:34</code></p></li>
-            <li>In <code>shadow</code> the gate decides and comments ("Would merge at &lt;sha&gt;."); it never merges. <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:41-42</code>, <code>cli/src/factory/gate/comment.mjs:55</code></p></li>
-            <li>Only <code>on</code> dispatches a merge, and only for a <code>merge</code> decision. <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:193-196</code></p></li>
-            <li><code>on</code> acts as <code>shadow</code> while the gate is tripped, while the trip cannot be read, or until the shadow bar is met again. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:47-59</code></p></li>
-            <li>A revert or regression of one of the gate's merges trips it (see "The control issue"). <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:126-128</code></p></li>
-            <li>The decisions are <code>merge</code>, <code>update</code>, <code>resolve</code>, <code>hold</code>, <code>back-to-checking</code> and <code>merged</code>. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:116-124</code></p></li>
-            <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a <code>risk:&lt;tier&gt;</code> label. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:83-113</code></p></li>
-            <li><code>high</code> is never an auto tier, whatever the config says. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:64-68</code>, <code>cli/src/factory/gate/config.mjs:49-50</code></p></li>
-            <li>The Guarded paths are <code>.github/factory/**</code>, <code>.github/workflows/**</code> and <code>.github/agent-factory/**</code>, and the trust anchors the security Stages read from the default branch: <code>.security/**</code>, <code>.agent-kit/harnesses/**</code>, <code>security/threat-model.md</code> and <code>security/findings-ledger.md</code>. Touching one raises the tier to <code>high</code> and is itself a hold reason. <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:11-26</code>, <code>cli/src/factory/gate/gate-core.mjs:110</code>, <code>cli/src/factory/gate/gate-core.mjs:228</code></p></li>
+            <li>The modes are <code>off</code>, <code>shadow</code> and <code>on</code>. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:35</code></p></li>
+            <li>In <code>shadow</code> the gate decides and comments ("Would merge at &lt;sha&gt;."); it never merges. <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:42-43</code>, <code>cli/src/factory/gate/comment.mjs:55</code></p></li>
+            <li>Only <code>on</code> dispatches a merge, and only for a <code>merge</code> decision. <p class="refs">Refs: <code>cli/src/factory/gate/task.mjs:196-199</code></p></li>
+            <li><code>on</code> acts as <code>shadow</code> while the gate is tripped, while the trip cannot be read, or until the shadow bar is met again. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:48-60</code></p></li>
+            <li>A revert or regression of one of the gate's merges trips it (see "The control issue"). <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:166-168</code></p></li>
+            <li>The decisions are <code>merge</code>, <code>update</code>, <code>resolve</code>, <code>hold</code>, <code>back-to-checking</code> and <code>merged</code>. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:156-164</code></p></li>
+            <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a <code>risk:&lt;tier&gt;</code> label. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:84-114</code></p></li>
+            <li><code>high</code> is never an auto tier, whatever the config says. <p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:65-69</code>, <code>cli/src/factory/gate/config.mjs:49-50</code></p></li>
+            <li>The Guarded paths are <code>.github/factory/**</code>, <code>.github/workflows/**</code> and <code>.github/agent-factory/**</code>, and the trust anchors the security Stages read from the default branch: <code>.security/**</code>, <code>.agent-kit/harnesses/**</code>, <code>security/threat-model.md</code> and <code>security/findings-ledger.md</code>. Touching one raises the tier to <code>high</code> and is itself a hold reason. <p class="refs">Refs: <code>cli/src/factory/gate/guarded.mjs:11-26</code>, <code>cli/src/factory/gate/gate-core.mjs:111</code>, <code>cli/src/factory/gate/gate-core.mjs:289</code></p></li>
           </ul>
           <h4>Every hold reason</h4>
           <p>The gate holds when any of these stands. The strings are verbatim; <code>&lt;…&gt;</code> is filled in.</p>
           <ul class="holds">
-            <li><code>pull request unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:173</span></li>
-            <li><code>Stage checks unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:176</span></li>
-            <li><code>review not passed</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:190</span></li>
-            <li><code>qa held &lt;n&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:195</span></li>
-            <li><code>qa not exactly passed</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:195</span></li>
-            <li><code>security not passed</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:198</span></li>
-            <li><code>required CI unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:201</span></li>
-            <li><code>no required CI in the ruleset</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:202</span></li>
-            <li><code>CI on the head unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:203</span></li>
-            <li><code>required CI not green: &lt;names&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:208</span></li>
-            <li><code>base CI unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:216</span></li>
-            <li><code>base not green</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:217</span></li>
-            <li><code>Allowed paths unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:222</span></li>
-            <li><code>outside Allowed paths: &lt;paths&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:225</span></li>
-            <li><code>Guarded path: &lt;paths&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:228</span></li>
-            <li><code>changed files unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:229</span></li>
-            <li><code>paused</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:231</span></li>
-            <li><code>Kill switch off</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:232</span></li>
-            <li><code>tier &lt;tier&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:235</span></li>
-            <li><code>up to date unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:240</span></li>
-            <li><code>conflicts with the base</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:238</span></li>
-            <li><code>conflict unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:243</span></li>
-            <li><code>behind the base</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:244</span></li>
-            <li><code>mode unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:247</span></li>
-            <li><code>mode off</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:249</span></li>
-            <li><code>another merge goes first in this sweep</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:262</span></li>
+            <li><code>pull request unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:224</span></li>
+            <li><code>draft pull request</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:128</span></li>
+            <li><code>draft state unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:129</span></li>
+            <li><code>pull request text is for &lt;sha7&gt;, not this head</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:135</span></li>
+            <li><code>&lt;outcome&gt; work: a person decides</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:136</span></li>
+            <li><code>Merge risk was not assessed</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:147</span></li>
+            <li><code>risk high in the pull request text</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:151</span></li>
+            <li><code>Stage checks unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:227</span></li>
+            <li><code>review not passed</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:241</span></li>
+            <li><code>qa held &lt;n&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:246</span></li>
+            <li><code>qa not exactly passed</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:246</span></li>
+            <li><code>security not passed</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:249</span></li>
+            <li><code>required CI unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:262</span></li>
+            <li><code>no required CI in the ruleset</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:263</span></li>
+            <li><code>CI on the head unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:264</span></li>
+            <li><code>required CI not green: &lt;names&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:269</span></li>
+            <li><code>base CI unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:277</span></li>
+            <li><code>base not green</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:278</span></li>
+            <li><code>Allowed paths unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:283</span></li>
+            <li><code>outside Allowed paths: &lt;paths&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:286</span></li>
+            <li><code>Guarded path: &lt;paths&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:289</span></li>
+            <li><code>changed files unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:290</span></li>
+            <li><code>paused</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:292</span></li>
+            <li><code>Kill switch off</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:293</span></li>
+            <li><code>tier &lt;tier&gt;</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:296</span></li>
+            <li><code>up to date unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:301</span></li>
+            <li><code>conflicts with the base</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:299</span></li>
+            <li><code>conflict unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:304</span></li>
+            <li><code>behind the base</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:305</span></li>
+            <li><code>mode unreadable</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:308</span></li>
+            <li><code>mode off</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:310</span></li>
+            <li><code>another merge goes first in this sweep</code> <span class="muted">cli/src/factory/gate/gate-core.mjs:323</span></li>
           </ul>
           <p>More: <a href="../factory/merge-gate.md">docs/factory/merge-gate.md</a>.</p>
         </div>
@@ -1665,7 +1671,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
             <tbody>
               <tr><td><code>plan_approval</code></td><td><code>high</code> <span class="muted">cli/src/factory/sweep/states.mjs:82; cli/src/factory/decision/plan.mjs:10, :25, :36</span></td><td><code>low</code>, holds every plan <span class="muted">cli/src/factory/decision/plan.mjs:26-42</span></td><td><code>low</code> <span class="muted">.github/factory/config.json:4</span></td><td><code>low</code> <span class="muted">examples/factory/factory-config.json:5</span></td></tr>
               <tr><td><code>merge.mode</code></td><td><code>off</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>shadow</code> <span class="muted">.github/factory/config.json:52</span></td><td><code>shadow</code> <span class="muted">examples/factory/factory-config.json:21</span></td></tr>
-              <tr><td><code>merge.auto_tiers</code></td><td><code>[&quot;low&quot;]</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/gate-core.mjs:36; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">.github/factory/config.json:53</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">examples/factory/factory-config.json:21</span></td></tr>
+              <tr><td><code>merge.auto_tiers</code></td><td><code>[&quot;low&quot;]</code> <span class="muted">cli/src/factory/sweep/states.mjs:84; cli/src/factory/gate/gate-core.mjs:37; cli/src/factory/gate/config.mjs:9</span></td><td><span class="muted">not covered here</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">.github/factory/config.json:53</span></td><td><code>[&quot;low&quot;]</code> <span class="muted">examples/factory/factory-config.json:21</span></td></tr>
               <tr><td><code>max_running</code></td><td><code>3</code> <span class="muted">cli/src/factory/sweep/states.mjs:75</span></td><td><span class="muted">not covered here</span></td><td><code>3</code> <span class="muted">.github/factory/config.json:2</span></td><td><code>3</code> <span class="muted">examples/factory/factory-config.json:2</span></td></tr>
               <tr><td><code>max_attempts</code></td><td><code>3</code> <span class="muted">cli/src/factory/sweep/states.mjs:76</span></td><td><span class="muted">not covered here</span></td><td><code>3</code> <span class="muted">.github/factory/config.json:3</span></td><td><code>3</code> <span class="muted">examples/factory/factory-config.json:3</span></td></tr>
               <tr><td><code>budget.daily_tokens</code></td><td><span class="muted">not covered here</span></td><td><span class="muted">not covered here</span></td><td><code>8000000</code> <span class="muted">.github/factory/config.json:48</span></td><td><code>40000000</code> <span class="muted">examples/factory/factory-config.json:20</span></td></tr>
@@ -1773,7 +1779,7 @@ and on returns only once the shadow bar is met again, counted from the trip</pre
           <ul>
             <li>One pinned issue, marked <code>&lt;!-- factory:control v=1 --&gt;</code>. <p class="refs">Refs: <code>cli/src/factory/init/blueprint.mjs:17-19</code></p></li>
             <li>The trip marker: <code>&lt;!-- factory:trip v=1 at=… state=(tripped|cleared) --&gt;</code>. <p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:6</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code></p></li>
-            <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, <code>on</code> acts as <code>shadow</code>. <p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:1-3</code>, <code>cli/src/factory/gate/gate-core.mjs:47-59</code></p></li>
+            <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, <code>on</code> acts as <code>shadow</code>. <p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:1-3</code>, <code>cli/src/factory/gate/gate-core.mjs:48-60</code></p></li>
             <li>A person with write access clears it by editing the marker to <code>state=cleared</code>; <code>on</code> returns only once the shadow bar is met again, counted from the trip. <p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:8-11</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code></p></li>
             <li>The trip is read only when <code>merge.mode</code> is <code>on</code>. <p class="refs">Refs: <code>cli/src/factory/sweep/shell.mjs:145-146</code></p></li>
             <li>Daily cap notices are posted at 80% and 100% of the cap, once per threshold per UTC day, marked <code>factory:budget-notice</code>. <p class="refs">Refs: <code>cli/src/factory/budget/budget.mjs:22</code>, <code>cli/src/factory/budget/budget.mjs:212-214</code></p></li>
@@ -1832,7 +1838,7 @@ a paused task holds none</pre><p class="refs">Refs: <code>cli/src/factory/sweep/
             <dd><p class="refs">Refs: <code>cli/src/factory/init/blueprint.mjs:17-19</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code>, <code>cli/src/factory/budget/budget.mjs:22</code></p></dd>
             <dd><strong>Trip marker</strong> <span class="muted">(trip)</span><pre class="shape">&lt;!-- factory:trip v=1 at=&lt;ISO&gt; state=(tripped|cleared) --&gt;
 written by the engine on the control issue; cleared by a person with write access
-read only when merge.mode is on; while tripped, on acts as shadow</pre><p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:6</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code>, <code>cli/src/factory/sweep/shell.mjs:145-146</code>, <code>cli/src/factory/gate/gate-core.mjs:47-59</code></p></dd>
+read only when merge.mode is on; while tripped, on acts as shadow</pre><p class="refs">Refs: <code>cli/src/factory/gate/trip.mjs:6</code>, <code>cli/src/factory/gate/trip.mjs:20-22</code>, <code>cli/src/factory/gate/trip.mjs:76-86</code>, <code>cli/src/factory/sweep/shell.mjs:145-146</code>, <code>cli/src/factory/gate/gate-core.mjs:48-60</code></p></dd>
             <dd><strong>Daily cap notices</strong> <span class="muted">(cap notices)</span><pre class="shape">BUDGET_THRESHOLDS = [80, 100] percent
 &lt;!-- factory:budget-notice v=1 day=&lt;UTC day&gt; threshold=&lt;80|100&gt; --&gt;
 one comment per threshold per UTC day
@@ -1854,7 +1860,7 @@ states: pending, success, failure, error
 counts only when the engine's identity wrote it; a new head has none
 security passes only as success with description exactly &quot;passed&quot;
 review and security may be error carrying a refusal</pre><p class="refs">Refs: <code>cli/src/factory/checks/stage-check.mjs:8-15</code>, <code>cli/src/factory/sweep/sweep-core.mjs:2208-2210</code>, <code>cli/src/factory/checks/security.mjs:112-117</code>, <code>cli/src/factory/checks/review.mjs:59-60</code>, <code>cli/src/factory/checks/security.mjs:59-60</code></p></dd>
-            <dd><strong>Pull request state</strong> <span class="muted">(state)</span><pre class="shape">open → MERGED; in shadow a person merges</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:170</code>, <code>.github/factory/config.json:52</code></p></dd>
+            <dd><strong>Pull request state</strong> <span class="muted">(state)</span><pre class="shape">open → MERGED; in shadow a person merges</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:221</code>, <code>.github/factory/config.json:52</code></p></dd>
             <dt>Stage job <span class="muted">(never moves a label)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:65-72</code></p></dd>
             <dd><strong>Stage job</strong> <span class="muted">(running)</span><pre class="shape">planning → plan, building → build, reviewing → review,
@@ -1863,19 +1869,19 @@ never moves a label: the plan arrives as a comment; review, QA and
 security results arrive as Stage checks written by a trusted step
 refused → paused, not an Attempt (plan, build, review, review-respond, security, resolve; never qa)</pre><p class="refs">Refs: <code>cli/src/factory/sweep/states.mjs:64-72</code>, <code>GLOSSARY.md (Stage check writer)</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:21-22</code>, <code>cli/src/factory/sweep/refusal-pause.mjs:104-131</code></p></dd>
             <dt>Merge gate <span class="muted">(ready-to-merge only)</span></dt>
-            <dd><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:116-124</code>, <code>cli/src/factory/gate/gate-core.mjs:34</code></p></dd>
+            <dd><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:156-164</code>, <code>cli/src/factory/gate/gate-core.mjs:35</code></p></dd>
             <dd><strong>Gate mode</strong> <span class="muted">(mode)</span><pre class="shape">off | shadow | on
 agent-kit: shadow (decides and comments, never merges)
 on acts as shadow while tripped, while the trip is unreadable,
-or until the shadow bar is met again since the trip</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:34</code>, <code>.github/factory/config.json:52</code>, <code>cli/src/factory/gate/task.mjs:41-42</code>, <code>cli/src/factory/gate/gate-core.mjs:47-59</code></p></dd>
+or until the shadow bar is met again since the trip</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:35</code>, <code>.github/factory/config.json:52</code>, <code>cli/src/factory/gate/task.mjs:42-43</code>, <code>cli/src/factory/gate/gate-core.mjs:48-60</code></p></dd>
             <dd><strong>Config phase (page reading)</strong> <span class="muted">(config phase)</span><pre class="shape">the Rollout phase the config values match; not a gate setting
 agent-kit: plan_approval low, merge.mode shadow → Phase 0 or 1 (the Kill switch decides)
 the code defaults (high, off) match no phase</pre><p class="refs">Refs: <code>cli/src/factory/report/rollout.mjs:16-36</code>, <code>cli/src/factory/report/rollout.mjs:54-65</code>, <code>.github/factory/config.json:4</code>, <code>.github/factory/config.json:52</code>, <code>cli/src/factory/sweep/states.mjs:82</code>, <code>cli/src/factory/sweep/states.mjs:84</code></p></dd>
             <dd><strong>Risk tier</strong> <span class="muted">(tier)</span><pre class="shape">highest of: the plan's tier, the risk rules on the final diff, a risk:&lt;tier&gt; label
-Guarded path, or an unreadable plan, diff or size → high</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:83-113</code></p></dd>
+Guarded path, or an unreadable plan, diff or size → high</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:84-114</code></p></dd>
             <dd><strong>Gate comment</strong> <span class="muted">(decision)</span><pre class="shape">decision: merge | update | hold | back-to-checking | merged
 carries tier and reasons, and the mode it acted in
-shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt;t&gt; only (would merge at &lt;sha&gt;).&quot;</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:115-129</code>, <code>cli/src/factory/gate/comment.mjs:55</code>, <code>cli/src/factory/gate/comment.mjs:66</code></p></dd>
+shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt;t&gt; only (would merge at &lt;sha&gt;).&quot;</pre><p class="refs">Refs: <code>cli/src/factory/gate/gate-core.mjs:155-169</code>, <code>cli/src/factory/gate/comment.mjs:55</code>, <code>cli/src/factory/gate/comment.mjs:66</code></p></dd>
           </dl>
         </div>
       </section>
@@ -1966,8 +1972,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "label": "Merge gate",
    "role": "ready-to-merge only",
    "refs": [
-    "cli/src/factory/gate/gate-core.mjs:116-124",
-    "cli/src/factory/gate/gate-core.mjs:34"
+    "cli/src/factory/gate/gate-core.mjs:156-164",
+    "cli/src/factory/gate/gate-core.mjs:35"
    ]
   }
  ],
@@ -3161,7 +3167,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      "caption": "Sweep runs the gate on the PR's exact head.",
      "delta": [],
      "refs": [
-      "cli/src/factory/gate/task.mjs:34-42"
+      "cli/src/factory/gate/task.mjs:35-43"
      ],
      "detail": {
       "shape": "gateActions({ issue, pull, read, cfg, … }) → decideGate(facts) → actions"
@@ -3180,7 +3186,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/gate-core.mjs:83-113"
+      "cli/src/factory/gate/gate-core.mjs:84-114"
      ],
      "detail": {
       "shape": "gateTier({ plan, rulesText, files, lines, labels }) → { tier, reasons }\nunreadable plan, diff or size → high; Guarded path → high",
@@ -3200,8 +3206,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/gate-core.mjs:47-59",
-      "cli/src/factory/gate/task.mjs:41-42",
+      "cli/src/factory/gate/gate-core.mjs:48-60",
+      "cli/src/factory/gate/task.mjs:42-43",
       ".github/factory/config.json:52"
      ],
      "detail": {
@@ -3223,8 +3229,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/task.mjs:41-42",
-      "cli/src/factory/gate/task.mjs:193-196",
+      "cli/src/factory/gate/task.mjs:42-43",
+      "cli/src/factory/gate/task.mjs:196-199",
       "cli/src/factory/gate/comment.mjs:55"
      ],
      "detail": {
@@ -3251,7 +3257,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/gate-core.mjs:170",
+      "cli/src/factory/gate/gate-core.mjs:221",
       "cli/src/factory/labels/moves.mjs:6-7"
      ],
      "detail": {
@@ -3274,8 +3280,8 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/task.mjs:36",
-      "cli/src/factory/gate/task.mjs:64-70"
+      "cli/src/factory/gate/task.mjs:37",
+      "cli/src/factory/gate/task.mjs:65-71"
      ],
      "detail": {
       "shape": "{ type: \"set-state\", issue, from: \"ready-to-merge\", to: \"merged\", reason: \"merged-by-a-person\" }"
@@ -3432,9 +3438,9 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
      ],
      "refs": [
       "cli/src/factory/gate/guarded.mjs:11-26",
-      "cli/src/factory/gate/gate-core.mjs:110",
-      "cli/src/factory/gate/gate-core.mjs:228",
-      "cli/src/factory/gate/gate-core.mjs:64-68"
+      "cli/src/factory/gate/gate-core.mjs:111",
+      "cli/src/factory/gate/gate-core.mjs:289",
+      "cli/src/factory/gate/gate-core.mjs:65-69"
      ],
      "detail": {
       "shape": ".github/factory/config.json\n  \"merge\": { \"mode\": \"on\", \"auto_tiers\": [\"low\"] }",
@@ -3459,9 +3465,9 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/gate-core.mjs:47-59",
-      "cli/src/factory/gate/task.mjs:193-196",
-      "cli/src/factory/gate/gate-core.mjs:36"
+      "cli/src/factory/gate/gate-core.mjs:48-60",
+      "cli/src/factory/gate/task.mjs:196-199",
+      "cli/src/factory/gate/gate-core.mjs:37"
      ],
      "detail": {
       "shape": "gateMode(\"on\", { state: \"none\" }) → { mode: \"on\" }\nmerge decision in on → gate comment, then a merge action (factory-merge)",
@@ -3511,7 +3517,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
       }
      ],
      "refs": [
-      "cli/src/factory/gate/gate-core.mjs:47-59",
+      "cli/src/factory/gate/gate-core.mjs:48-60",
       "cli/src/factory/gate/trip.mjs:8-11",
       "cli/src/factory/gate/trip.mjs:76-86"
      ],
@@ -3569,7 +3575,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "why": "agent-kit's config sets merge.mode to shadow; only on dispatches a merge.",
    "refs": [
     ".github/factory/config.json:52",
-    "cli/src/factory/gate/task.mjs:193"
+    "cli/src/factory/gate/task.mjs:196"
    ]
   },
   {
@@ -3719,7 +3725,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
     "cli/src/factory/gate/trip.mjs:20-22",
     "cli/src/factory/gate/trip.mjs:76-86",
     "cli/src/factory/sweep/shell.mjs:145-146",
-    "cli/src/factory/gate/gate-core.mjs:47-59"
+    "cli/src/factory/gate/gate-core.mjs:48-60"
    ]
   },
   "control:budget": {
@@ -3771,7 +3777,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "title": "Pull request state",
    "shape": "open → MERGED; in shadow a person merges",
    "refs": [
-    "cli/src/factory/gate/gate-core.mjs:170",
+    "cli/src/factory/gate/gate-core.mjs:221",
     ".github/factory/config.json:52"
    ]
   },
@@ -3789,10 +3795,10 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "title": "Gate mode",
    "shape": "off | shadow | on\nagent-kit: shadow (decides and comments, never merges)\non acts as shadow while tripped, while the trip is unreadable,\nor until the shadow bar is met again since the trip",
    "refs": [
-    "cli/src/factory/gate/gate-core.mjs:34",
+    "cli/src/factory/gate/gate-core.mjs:35",
     ".github/factory/config.json:52",
-    "cli/src/factory/gate/task.mjs:41-42",
-    "cli/src/factory/gate/gate-core.mjs:47-59"
+    "cli/src/factory/gate/task.mjs:42-43",
+    "cli/src/factory/gate/gate-core.mjs:48-60"
    ]
   },
   "gate:phase": {
@@ -3811,14 +3817,14 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "title": "Risk tier",
    "shape": "highest of: the plan's tier, the risk rules on the final diff, a risk:\u003ctier> label\nGuarded path, or an unreadable plan, diff or size → high",
    "refs": [
-    "cli/src/factory/gate/gate-core.mjs:83-113"
+    "cli/src/factory/gate/gate-core.mjs:84-114"
    ]
   },
   "gate:decision": {
    "title": "Gate comment",
    "shape": "decision: merge | update | hold | back-to-checking | merged\ncarries tier and reasons, and the mode it acted in\nshadow: \"Would merge at \u003csha>.\"  tier only: \"Held: tier \u003ct> only (would merge at \u003csha>).\"",
    "refs": [
-    "cli/src/factory/gate/gate-core.mjs:115-129",
+    "cli/src/factory/gate/gate-core.mjs:155-169",
     "cli/src/factory/gate/comment.mjs:55",
     "cli/src/factory/gate/comment.mjs:66"
    ]
@@ -4230,153 +4236,177 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "cli/src/factory/gate/config.mjs",
    "start": "export const DEFAULT_MERGE = Object.freeze({ mode: \"off\", auto_tiers: [\"low\"], method: \"squash\" });"
   },
-  "cli/src/factory/gate/gate-core.mjs:110": {
+  "cli/src/factory/gate/gate-core.mjs:111": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "else if (guardedTouched(files).length) raise(\"high\", \"Guarded path\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:115-129": {
+  "cli/src/factory/gate/gate-core.mjs:128": {
+   "file": "cli/src/factory/gate/gate-core.mjs",
+   "start": "if (draft === true) reasons.push(\"draft pull request\");"
+  },
+  "cli/src/factory/gate/gate-core.mjs:129": {
+   "file": "cli/src/factory/gate/gate-core.mjs",
+   "start": "else if (!known(draft)) reasons.push(\"draft state unreadable\");"
+  },
+  "cli/src/factory/gate/gate-core.mjs:135": {
+   "file": "cli/src/factory/gate/gate-core.mjs",
+   "start": "if (stale) reasons.push(`pull request text is for ${text.head.slice(0, 7)}, not this head`);"
+  },
+  "cli/src/factory/gate/gate-core.mjs:136": {
+   "file": "cli/src/factory/gate/gate-core.mjs",
+   "start": "if (text.outcome !== \"complete\") reasons.push(`${text.outcome} work: a person decides`);"
+  },
+  "cli/src/factory/gate/gate-core.mjs:147": {
+   "file": "cli/src/factory/gate/gate-core.mjs",
+   "start": "if (text.risk === \"unknown\") reasons.push(\"Merge risk was not assessed\");"
+  },
+  "cli/src/factory/gate/gate-core.mjs:151": {
+   "file": "cli/src/factory/gate/gate-core.mjs",
+   "start": "reasons.push(\"risk high in the pull request text\");"
+  },
+  "cli/src/factory/gate/gate-core.mjs:155-169": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "// Decisions:",
    "end": "// A hold or a merge carries `tierOnly` when the Risk tier is the only thing in the way."
   },
-  "cli/src/factory/gate/gate-core.mjs:116-124": {
+  "cli/src/factory/gate/gate-core.mjs:156-164": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "// { decision: \"merge\", head } every fact holds (acted on only in `on`: the sweep dispatches factory-merge)",
    "end": "// { decision: \"merged\" } a person merged the pull request"
   },
-  "cli/src/factory/gate/gate-core.mjs:126-128": {
+  "cli/src/factory/gate/gate-core.mjs:166-168": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "// gate acted in, which is `shadow` for a configured `on` while the gate is tripped",
    "end": "// marker but not yet met the shadow bar again, or cannot read the trip."
   },
-  "cli/src/factory/gate/gate-core.mjs:170": {
+  "cli/src/factory/gate/gate-core.mjs:221": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (pull?.state === \"MERGED\") return { ...base, decision: \"merged\" };"
   },
-  "cli/src/factory/gate/gate-core.mjs:173": {
+  "cli/src/factory/gate/gate-core.mjs:224": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "return hold([\"pull request unreadable\"]);"
   },
-  "cli/src/factory/gate/gate-core.mjs:176": {
+  "cli/src/factory/gate/gate-core.mjs:227": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (!known(facts.statuses)) return hold([\"Stage checks unreadable\"]);"
   },
-  "cli/src/factory/gate/gate-core.mjs:185-186": {
+  "cli/src/factory/gate/gate-core.mjs:236-237": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (qa?.state !== \"success\" || security?.state !== \"success\") {",
    "end": "return { ...base, decision: \"back-to-checking\" };"
   },
-  "cli/src/factory/gate/gate-core.mjs:190": {
+  "cli/src/factory/gate/gate-core.mjs:241": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (review?.state !== \"success\") reasons.push(\"review not passed\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:195": {
+  "cli/src/factory/gate/gate-core.mjs:246": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "reasons.push(held ? `qa held ${held[1]}` : \"qa not exactly passed\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:198": {
+  "cli/src/factory/gate/gate-core.mjs:249": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "reasons.push(\"security not passed\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:201": {
+  "cli/src/factory/gate/gate-core.mjs:262": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (!known(facts.required)) reasons.push(\"required CI unreadable\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:202": {
+  "cli/src/factory/gate/gate-core.mjs:263": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "else if (facts.required.length === 0) reasons.push(\"no required CI in the ruleset\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:203": {
+  "cli/src/factory/gate/gate-core.mjs:264": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "else if (!known(facts.headChecks)) reasons.push(\"CI on the head unreadable\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:208": {
+  "cli/src/factory/gate/gate-core.mjs:269": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (bad.length) reasons.push(`required CI not green: ${bad.join(\", \")}`);"
   },
-  "cli/src/factory/gate/gate-core.mjs:216": {
+  "cli/src/factory/gate/gate-core.mjs:277": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (!known(facts.baseGreen)) standing(\"base CI unreadable\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:217": {
+  "cli/src/factory/gate/gate-core.mjs:278": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "else if (!facts.baseGreen) standing(\"base not green\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:222": {
+  "cli/src/factory/gate/gate-core.mjs:283": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (!Array.isArray(allowed)) standing(\"Allowed paths unreadable\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:225": {
+  "cli/src/factory/gate/gate-core.mjs:286": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (outside.length) standing(`outside Allowed paths: ${outside.join(\", \")}`);"
   },
-  "cli/src/factory/gate/gate-core.mjs:228": {
+  "cli/src/factory/gate/gate-core.mjs:289": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (guarded.length) standing(`Guarded path: ${guarded.join(\", \")}`);"
   },
-  "cli/src/factory/gate/gate-core.mjs:229": {
+  "cli/src/factory/gate/gate-core.mjs:290": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "} else standing(\"changed files unreadable\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:231": {
+  "cli/src/factory/gate/gate-core.mjs:292": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (facts.paused) standing(\"paused\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:232": {
+  "cli/src/factory/gate/gate-core.mjs:293": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (facts.killSwitch !== undefined && facts.killSwitch !== \"true\") standing(\"Kill switch off\");"
   },
-  "cli/src/factory/gate/gate-core.mjs:235": {
+  "cli/src/factory/gate/gate-core.mjs:296": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "mode !== \"off\" && !autoTiersOf(facts.autoTiers).includes(tier) ? `tier ${tier}` : null;"
   },
-  "cli/src/factory/gate/gate-core.mjs:238": {
+  "cli/src/factory/gate/gate-core.mjs:299": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "? \"conflicts with the base\""
   },
-  "cli/src/factory/gate/gate-core.mjs:240": {
+  "cli/src/factory/gate/gate-core.mjs:301": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "? \"up to date unreadable\""
   },
-  "cli/src/factory/gate/gate-core.mjs:243": {
+  "cli/src/factory/gate/gate-core.mjs:304": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "? \"conflict unreadable\""
   },
-  "cli/src/factory/gate/gate-core.mjs:244": {
+  "cli/src/factory/gate/gate-core.mjs:305": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": ": \"behind the base\""
   },
-  "cli/src/factory/gate/gate-core.mjs:247": {
+  "cli/src/factory/gate/gate-core.mjs:308": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "? \"mode unreadable\""
   },
-  "cli/src/factory/gate/gate-core.mjs:249": {
+  "cli/src/factory/gate/gate-core.mjs:310": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "? \"mode off\""
   },
-  "cli/src/factory/gate/gate-core.mjs:262": {
+  "cli/src/factory/gate/gate-core.mjs:323": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "if (facts.mergeTaken) return hold([\"another merge goes first in this sweep\"]);"
   },
-  "cli/src/factory/gate/gate-core.mjs:34": {
+  "cli/src/factory/gate/gate-core.mjs:35": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "export const MERGE_MODES = Object.freeze([\"off\", \"shadow\", \"on\"]);"
   },
-  "cli/src/factory/gate/gate-core.mjs:36": {
+  "cli/src/factory/gate/gate-core.mjs:37": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "export const DEFAULT_AUTO_TIERS = Object.freeze([\"low\"]);"
   },
-  "cli/src/factory/gate/gate-core.mjs:47-59": {
+  "cli/src/factory/gate/gate-core.mjs:48-60": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "export function gateMode(mode, trip) {",
    "end": "}"
   },
-  "cli/src/factory/gate/gate-core.mjs:64-68": {
+  "cli/src/factory/gate/gate-core.mjs:65-69": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "/** The tiers the gate may merge: `high` is never one, whatever the config says. */",
    "end": ": [...DEFAULT_AUTO_TIERS];"
   },
-  "cli/src/factory/gate/gate-core.mjs:83-113": {
+  "cli/src/factory/gate/gate-core.mjs:84-114": {
    "file": "cli/src/factory/gate/gate-core.mjs",
    "start": "/**",
    "end": "}"
@@ -4386,35 +4416,35 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "export const CONTROL_PATHS = Object.freeze([",
    "end": "export const GUARDED_PATHS = Object.freeze([...CONTROL_PATHS, ...TRUST_ANCHOR_PATHS]);"
   },
-  "cli/src/factory/gate/task.mjs:182-189": {
+  "cli/src/factory/gate/task.mjs:185-192": {
    "file": "cli/src/factory/gate/task.mjs",
    "start": "if (decision.decision === \"back-to-checking\") {",
    "end": "});"
   },
-  "cli/src/factory/gate/task.mjs:193": {
+  "cli/src/factory/gate/task.mjs:196": {
    "file": "cli/src/factory/gate/task.mjs",
    "start": "const merges = decision.decision === \"merge\" && decision.mode === \"on\";"
   },
-  "cli/src/factory/gate/task.mjs:193-196": {
+  "cli/src/factory/gate/task.mjs:196-199": {
    "file": "cli/src/factory/gate/task.mjs",
    "start": "const merges = decision.decision === \"merge\" && decision.mode === \"on\";",
    "end": "type: \"merge\","
   },
-  "cli/src/factory/gate/task.mjs:34-42": {
+  "cli/src/factory/gate/task.mjs:35-43": {
    "file": "cli/src/factory/gate/task.mjs",
    "start": "// What each decision becomes:",
    "end": "// factory-merge job); in `shadow` the comment alone (\"would merge\")"
   },
-  "cli/src/factory/gate/task.mjs:36": {
+  "cli/src/factory/gate/task.mjs:37": {
    "file": "cli/src/factory/gate/task.mjs",
    "start": "// merged -> set-state merged (a person merged it)"
   },
-  "cli/src/factory/gate/task.mjs:41-42": {
+  "cli/src/factory/gate/task.mjs:42-43": {
    "file": "cli/src/factory/gate/task.mjs",
    "start": "// merge -> gate-comment, then in `on` a `merge` action (the sweep dispatches the",
    "end": "// factory-merge job); in `shadow` the comment alone (\"would merge\")"
   },
-  "cli/src/factory/gate/task.mjs:64-70": {
+  "cli/src/factory/gate/task.mjs:65-71": {
    "file": "cli/src/factory/gate/task.mjs",
    "start": "if (mergedPull || pull?.state === \"MERGED\") {",
    "end": "reason: \"merged-by-a-person\","

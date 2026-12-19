@@ -137,7 +137,7 @@ evidence:
 
 **A push makes evidence outdated.** Each record names the head it was taken on. When the pull request's head is another, the renderer marks it `outdated` with both heads. After a review fix, `refreshEvidence` retakes each outdated record on the new head through the caller's `recapture`: a retaken record leaves its old storage (the new file has not been uploaded), and one that cannot be retaken keeps its old head, so it stays outdated, with its Before (which is still valid) and the reason, and leaves its storage too; a later retake makes it `verified` again. Refreshing the same head twice changes nothing.
 
-**Not wired yet.** The modules and the renderer are built; no command passes records to `agent-kit pr open` or the Factory's build route yet, so a pull request shows none until a caller does; #998 adds that. The agent's own `evidence` text in the Stage result is unchanged, and still "as the agent reports it".
+**Where a pull request gets them.** `agent-kit pr open --result-file` takes records from `--evidence-file`, and the Factory's build route passes the pushed head, with no records of its own yet ([the body](build.md#evidence-and-risk-in-the-body)). They live in the body's managed block and its state line, so every refresh reads them back, marks each outdated for the new head and names what is owed. `qa-declare` and `qa-check` refresh the text once QA has a result ([refreshing](build.md#refreshing-the-text)), and [the merge gate](merge-gate.md#what-the-pull-request-says) holds a pull request whose required evidence is not verified on its head. The agent's own `evidence` text in the Stage result is unchanged, and still "as the agent reports it".
 
 ## Known limits of this slice
 

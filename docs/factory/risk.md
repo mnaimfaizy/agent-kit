@@ -1,6 +1,6 @@
 # Risk and recovery from the diff
 
-A pull request's **Risk tier** is reassessed on the paths the change really touches, not left at the plan's estimate. The plan's tier is a proposal ([the risk rules](plan.md#the-risk-rules)); the assessment in `cli/src/plan/risk-assessment.mjs` is the answer a reviewer reads under `## Merge risk` ([ADR 0063](../adr/0063-pull-requests-show-change-specific-risk-and-evidence.md)). It is a pure function, and no step calls it yet: the shared pull request runner and the gate hold are the callers to come. A caller hands it the rules file (read from the base branch), the changed paths and the findings, and it spends no tokens. A separate model run is not part of it.
+A pull request's **Risk tier** is reassessed on the paths the change really touches, not left at the plan's estimate. The plan's tier is a proposal ([the risk rules](plan.md#the-risk-rules)); the assessment in `cli/src/plan/risk-assessment.mjs` is the answer a reviewer reads under `## Merge risk` ([ADR 0063](../adr/0063-pull-requests-show-change-specific-risk-and-evidence.md)). It is a pure function. The shared pull request runner calls it on the real diff when it opens, updates or [refreshes](build.md#refreshing-the-text) a pull request, and [the merge gate](merge-gate.md#what-the-pull-request-says) holds on the tier it gives. A caller hands it the rules file (read from the base branch), the changed paths and the findings, and it spends no tokens. A separate model run is not part of it.
 
 ## What it combines
 

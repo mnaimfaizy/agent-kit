@@ -206,153 +206,177 @@
       "file": "cli/src/factory/gate/config.mjs",
       "start": "export const DEFAULT_MERGE = Object.freeze({ mode: \"off\", auto_tiers: [\"low\"], method: \"squash\" });"
     },
-    "cli/src/factory/gate/gate-core.mjs:110": {
+    "cli/src/factory/gate/gate-core.mjs:111": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "else if (guardedTouched(files).length) raise(\"high\", \"Guarded path\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:115-129": {
+    "cli/src/factory/gate/gate-core.mjs:128": {
+      "file": "cli/src/factory/gate/gate-core.mjs",
+      "start": "if (draft === true) reasons.push(\"draft pull request\");"
+    },
+    "cli/src/factory/gate/gate-core.mjs:129": {
+      "file": "cli/src/factory/gate/gate-core.mjs",
+      "start": "else if (!known(draft)) reasons.push(\"draft state unreadable\");"
+    },
+    "cli/src/factory/gate/gate-core.mjs:135": {
+      "file": "cli/src/factory/gate/gate-core.mjs",
+      "start": "if (stale) reasons.push(`pull request text is for ${text.head.slice(0, 7)}, not this head`);"
+    },
+    "cli/src/factory/gate/gate-core.mjs:136": {
+      "file": "cli/src/factory/gate/gate-core.mjs",
+      "start": "if (text.outcome !== \"complete\") reasons.push(`${text.outcome} work: a person decides`);"
+    },
+    "cli/src/factory/gate/gate-core.mjs:147": {
+      "file": "cli/src/factory/gate/gate-core.mjs",
+      "start": "if (text.risk === \"unknown\") reasons.push(\"Merge risk was not assessed\");"
+    },
+    "cli/src/factory/gate/gate-core.mjs:151": {
+      "file": "cli/src/factory/gate/gate-core.mjs",
+      "start": "reasons.push(\"risk high in the pull request text\");"
+    },
+    "cli/src/factory/gate/gate-core.mjs:155-169": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "// Decisions:",
       "end": "// A hold or a merge carries `tierOnly` when the Risk tier is the only thing in the way."
     },
-    "cli/src/factory/gate/gate-core.mjs:116-124": {
+    "cli/src/factory/gate/gate-core.mjs:156-164": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "// { decision: \"merge\", head } every fact holds (acted on only in `on`: the sweep dispatches factory-merge)",
       "end": "// { decision: \"merged\" } a person merged the pull request"
     },
-    "cli/src/factory/gate/gate-core.mjs:126-128": {
+    "cli/src/factory/gate/gate-core.mjs:166-168": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "// gate acted in, which is `shadow` for a configured `on` while the gate is tripped",
       "end": "// marker but not yet met the shadow bar again, or cannot read the trip."
     },
-    "cli/src/factory/gate/gate-core.mjs:170": {
+    "cli/src/factory/gate/gate-core.mjs:221": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (pull?.state === \"MERGED\") return { ...base, decision: \"merged\" };"
     },
-    "cli/src/factory/gate/gate-core.mjs:173": {
+    "cli/src/factory/gate/gate-core.mjs:224": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "return hold([\"pull request unreadable\"]);"
     },
-    "cli/src/factory/gate/gate-core.mjs:176": {
+    "cli/src/factory/gate/gate-core.mjs:227": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (!known(facts.statuses)) return hold([\"Stage checks unreadable\"]);"
     },
-    "cli/src/factory/gate/gate-core.mjs:185-186": {
+    "cli/src/factory/gate/gate-core.mjs:236-237": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (qa?.state !== \"success\" || security?.state !== \"success\") {",
       "end": "return { ...base, decision: \"back-to-checking\" };"
     },
-    "cli/src/factory/gate/gate-core.mjs:190": {
+    "cli/src/factory/gate/gate-core.mjs:241": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (review?.state !== \"success\") reasons.push(\"review not passed\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:195": {
+    "cli/src/factory/gate/gate-core.mjs:246": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "reasons.push(held ? `qa held ${held[1]}` : \"qa not exactly passed\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:198": {
+    "cli/src/factory/gate/gate-core.mjs:249": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "reasons.push(\"security not passed\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:201": {
+    "cli/src/factory/gate/gate-core.mjs:262": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (!known(facts.required)) reasons.push(\"required CI unreadable\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:202": {
+    "cli/src/factory/gate/gate-core.mjs:263": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "else if (facts.required.length === 0) reasons.push(\"no required CI in the ruleset\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:203": {
+    "cli/src/factory/gate/gate-core.mjs:264": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "else if (!known(facts.headChecks)) reasons.push(\"CI on the head unreadable\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:208": {
+    "cli/src/factory/gate/gate-core.mjs:269": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (bad.length) reasons.push(`required CI not green: ${bad.join(\", \")}`);"
     },
-    "cli/src/factory/gate/gate-core.mjs:216": {
+    "cli/src/factory/gate/gate-core.mjs:277": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (!known(facts.baseGreen)) standing(\"base CI unreadable\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:217": {
+    "cli/src/factory/gate/gate-core.mjs:278": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "else if (!facts.baseGreen) standing(\"base not green\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:222": {
+    "cli/src/factory/gate/gate-core.mjs:283": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (!Array.isArray(allowed)) standing(\"Allowed paths unreadable\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:225": {
+    "cli/src/factory/gate/gate-core.mjs:286": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (outside.length) standing(`outside Allowed paths: ${outside.join(\", \")}`);"
     },
-    "cli/src/factory/gate/gate-core.mjs:228": {
+    "cli/src/factory/gate/gate-core.mjs:289": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (guarded.length) standing(`Guarded path: ${guarded.join(\", \")}`);"
     },
-    "cli/src/factory/gate/gate-core.mjs:229": {
+    "cli/src/factory/gate/gate-core.mjs:290": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "} else standing(\"changed files unreadable\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:231": {
+    "cli/src/factory/gate/gate-core.mjs:292": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (facts.paused) standing(\"paused\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:232": {
+    "cli/src/factory/gate/gate-core.mjs:293": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (facts.killSwitch !== undefined && facts.killSwitch !== \"true\") standing(\"Kill switch off\");"
     },
-    "cli/src/factory/gate/gate-core.mjs:235": {
+    "cli/src/factory/gate/gate-core.mjs:296": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "mode !== \"off\" && !autoTiersOf(facts.autoTiers).includes(tier) ? `tier ${tier}` : null;"
     },
-    "cli/src/factory/gate/gate-core.mjs:238": {
+    "cli/src/factory/gate/gate-core.mjs:299": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "? \"conflicts with the base\""
     },
-    "cli/src/factory/gate/gate-core.mjs:240": {
+    "cli/src/factory/gate/gate-core.mjs:301": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "? \"up to date unreadable\""
     },
-    "cli/src/factory/gate/gate-core.mjs:243": {
+    "cli/src/factory/gate/gate-core.mjs:304": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "? \"conflict unreadable\""
     },
-    "cli/src/factory/gate/gate-core.mjs:244": {
+    "cli/src/factory/gate/gate-core.mjs:305": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": ": \"behind the base\""
     },
-    "cli/src/factory/gate/gate-core.mjs:247": {
+    "cli/src/factory/gate/gate-core.mjs:308": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "? \"mode unreadable\""
     },
-    "cli/src/factory/gate/gate-core.mjs:249": {
+    "cli/src/factory/gate/gate-core.mjs:310": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "? \"mode off\""
     },
-    "cli/src/factory/gate/gate-core.mjs:262": {
+    "cli/src/factory/gate/gate-core.mjs:323": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "if (facts.mergeTaken) return hold([\"another merge goes first in this sweep\"]);"
     },
-    "cli/src/factory/gate/gate-core.mjs:34": {
+    "cli/src/factory/gate/gate-core.mjs:35": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "export const MERGE_MODES = Object.freeze([\"off\", \"shadow\", \"on\"]);"
     },
-    "cli/src/factory/gate/gate-core.mjs:36": {
+    "cli/src/factory/gate/gate-core.mjs:37": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "export const DEFAULT_AUTO_TIERS = Object.freeze([\"low\"]);"
     },
-    "cli/src/factory/gate/gate-core.mjs:47-59": {
+    "cli/src/factory/gate/gate-core.mjs:48-60": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "export function gateMode(mode, trip) {",
       "end": "}"
     },
-    "cli/src/factory/gate/gate-core.mjs:64-68": {
+    "cli/src/factory/gate/gate-core.mjs:65-69": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "/** The tiers the gate may merge: `high` is never one, whatever the config says. */",
       "end": ": [...DEFAULT_AUTO_TIERS];"
     },
-    "cli/src/factory/gate/gate-core.mjs:83-113": {
+    "cli/src/factory/gate/gate-core.mjs:84-114": {
       "file": "cli/src/factory/gate/gate-core.mjs",
       "start": "/**",
       "end": "}"
@@ -362,35 +386,35 @@
       "start": "export const CONTROL_PATHS = Object.freeze([",
       "end": "export const GUARDED_PATHS = Object.freeze([...CONTROL_PATHS, ...TRUST_ANCHOR_PATHS]);"
     },
-    "cli/src/factory/gate/task.mjs:182-189": {
+    "cli/src/factory/gate/task.mjs:185-192": {
       "file": "cli/src/factory/gate/task.mjs",
       "start": "if (decision.decision === \"back-to-checking\") {",
       "end": "});"
     },
-    "cli/src/factory/gate/task.mjs:193": {
+    "cli/src/factory/gate/task.mjs:196": {
       "file": "cli/src/factory/gate/task.mjs",
       "start": "const merges = decision.decision === \"merge\" && decision.mode === \"on\";"
     },
-    "cli/src/factory/gate/task.mjs:193-196": {
+    "cli/src/factory/gate/task.mjs:196-199": {
       "file": "cli/src/factory/gate/task.mjs",
       "start": "const merges = decision.decision === \"merge\" && decision.mode === \"on\";",
       "end": "type: \"merge\","
     },
-    "cli/src/factory/gate/task.mjs:34-42": {
+    "cli/src/factory/gate/task.mjs:35-43": {
       "file": "cli/src/factory/gate/task.mjs",
       "start": "// What each decision becomes:",
       "end": "// factory-merge job); in `shadow` the comment alone (\"would merge\")"
     },
-    "cli/src/factory/gate/task.mjs:36": {
+    "cli/src/factory/gate/task.mjs:37": {
       "file": "cli/src/factory/gate/task.mjs",
       "start": "// merged -> set-state merged (a person merged it)"
     },
-    "cli/src/factory/gate/task.mjs:41-42": {
+    "cli/src/factory/gate/task.mjs:42-43": {
       "file": "cli/src/factory/gate/task.mjs",
       "start": "// merge -> gate-comment, then in `on` a `merge` action (the sweep dispatches the",
       "end": "// factory-merge job); in `shadow` the comment alone (\"would merge\")"
     },
-    "cli/src/factory/gate/task.mjs:64-70": {
+    "cli/src/factory/gate/task.mjs:65-71": {
       "file": "cli/src/factory/gate/task.mjs",
       "start": "if (mergedPull || pull?.state === \"MERGED\") {",
       "end": "reason: \"merged-by-a-person\","

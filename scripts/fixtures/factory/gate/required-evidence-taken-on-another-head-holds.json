@@ -1,0 +1,46 @@
+{
+  "note": "required evidence taken on another head holds",
+  "facts": {
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "complete",
+      "risk": "low",
+      "required": ["cli-output"],
+      "records": [
+        {
+          "version": 1,
+          "id": "cli-1",
+          "kind": "cli-output",
+          "status": "verified",
+          "base": {
+            "revision": "1111111111111111111111111111111111111111",
+            "observation": {
+              "command": "agent-kit plan",
+              "exitCode": 1,
+              "output": "Cannot start.\n"
+            }
+          },
+          "head": {
+            "revision": "2222222222222222222222222222222222222222",
+            "observation": {
+              "command": "agent-kit plan",
+              "exitCode": 1,
+              "output": "No current plan. Apply agent:plan.\n"
+            }
+          },
+          "storage": {
+            "type": "local-only",
+            "access": "this-machine",
+            "retention": {
+              "policy": "working-folder"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["required evidence not met: cli-output (outdated: taken on another head)"]
+  }
+}

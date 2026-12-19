@@ -79,7 +79,7 @@ export const OPERATIONS = Object.freeze({
   },
   "read-pull": {
     implemented: true,
-    does: "A pull request's state, head, base, changed paths and lines, and whether it merges cleanly (the merge gate).",
+    does: "A pull request's state, head, base, changed paths and lines, whether it is a draft, its body, and whether it merges cleanly (the merge gate).",
     github: "REST `GET repos/{r}/pulls/{n}` and `.../files` (paginated); a diff cut short throws.",
   },
   "read-compare": {

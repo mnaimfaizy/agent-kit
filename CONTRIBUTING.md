@@ -305,11 +305,12 @@ git merge-base origin/main HEAD
 node cli/bin/agent-kit.mjs pr open --title "<title>" --body-file <path> --merge-base <sha> --draft
 ```
 
-`<sha>` is what the second command prints. The Kit-owned runner pushes the branch and opens its pull request, or updates the one already open for it. It refuses:
+`<sha>` is what the second command prints. The Kit-owned runner pushes the branch and opens its pull request, or updates the one already open for it. On an update of a body the kit wrote, it keeps a person's text and replaces only the kit's managed blocks; `--replace-body` sends the new body whole. It refuses:
 
 - a merge base that is not the branch's;
 - a body without the [template](.github/pull_request_template.md)'s sections in order: Why, Summary, Changes, optionally Evidence (Before and After), Issues, optionally Decisions, Test plan, Merge risk;
 - a Merge risk section that does not end with `**Reversible:** yes|no — <reason>`;
+- an update whose kept text no longer fits the body's sections (fix the text, or add `--replace-body`);
 - a `--label` that [.github/agent-kit/pull-request.yml](.github/agent-kit/pull-request.yml) does not list.
 
 Say `no` for each case under `irreversible:` in that file. A reviewer is requested only with `--reviewer <login>`. After a rebase, add `--force-with-lease`. An agent follows the [create-pull-request skill](.agents/skills/create-pull-request/SKILL.md), which drafts the body and runs the same command.

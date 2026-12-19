@@ -823,7 +823,7 @@ export const DATA = {
           actor: "factory",
           caption: "decideQa reads the plan's qa sentence, the diff paths, qa.app_paths.",
           delta: [],
-          refs: [DEC + ":26", DEC + ":70", FCO + ":180-185"],
+          refs: [DEC + ":26", DEC + ":70", FCO + ":197-202"],
           detail: {
             shape:
               "planQa        the qa sentence of the latest valid engine-authored plan comment\nchangedPaths  every path of the pull request's final diff\nappPaths      qa.app_paths from the factory config on the default branch",
@@ -884,7 +884,7 @@ export const DATA = {
             { zone: "factory", key: "header", value: HEADER_SHORT },
             { zone: "factory", key: "status", value: "◐ success · passed; held 1" },
           ],
-          refs: [CQA + ":72-84", STC + ":10", FCO + ":152-161"],
+          refs: [CQA + ":72-84", STC + ":10", FCO + ":153-162"],
           detail: {
             shape: MAPPING,
             note: "It reads the newest report comment whose author is the engine's identity: anyone can type a header.",
@@ -1134,7 +1134,7 @@ export const DATA = {
     "factory:header": {
       title: "The header the check read",
       shape: HEADER + "\nfrom the newest report comment the engine's identity wrote",
-      refs: [CQA + ":42-62", FCO + ":152-161"],
+      refs: [CQA + ":42-62", FCO + ":153-162"],
     },
     "factory:status": {
       title: "factory/qa",

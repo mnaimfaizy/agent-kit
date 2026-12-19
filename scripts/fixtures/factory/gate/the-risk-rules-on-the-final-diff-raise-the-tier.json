@@ -1,7 +1,14 @@
 {
   "note": "the risk rules on the final diff raise the tier",
   "facts": {
-    "files": ["src/auth/login.mjs"]
+    "files": ["src/auth/login.mjs"],
+    "text": {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "outcome": "complete",
+      "risk": "high",
+      "required": [],
+      "records": []
+    }
   },
   "expect": {
     "decision": "hold",

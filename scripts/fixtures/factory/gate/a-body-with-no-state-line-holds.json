@@ -1,0 +1,10 @@
+{
+  "note": "a pull request body with no agent-kit state line holds",
+  "facts": {
+    "text": null
+  },
+  "expect": {
+    "decision": "hold",
+    "reasons": ["pull request text unreadable: no agent-kit state line"]
+  }
+}

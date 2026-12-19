@@ -9,6 +9,7 @@ import { QA_CONTEXT } from "../checks/qa.mjs";
 import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import { SECURITY_CONTEXT } from "../checks/security.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
+import { readState } from "../../pull-request/refresh.mjs";
 import { latestPlan } from "../plan/comment.mjs";
 import { resolvedNotes } from "../sweep/resolve-notes.mjs";
 import { parseGateComment, renderGateComment } from "./comment.mjs";
@@ -123,6 +124,8 @@ export function gateActions(input) {
     isEngine,
     statuses,
     carriedFrom,
+    draft: typeof facts?.draft === "boolean" ? facts.draft : null,
+    text: typeof facts?.body === "string" ? readState(facts.body) : null,
     plan: checked?.ok
       ? {
           risk: checked.header.risk,

@@ -421,7 +421,7 @@ const back = table(
     [
       `↩ ${c("ready-to-merge")} → ${c("checking")}`,
       "The gate found no passing QA and security checks on the head: the head moved.",
-      `${c(GT + ":182-189")}, ${c(GC + ":185-186")}`,
+      `${c(GT + ":185-192")}, ${c(GC + ":236-237")}`,
     ],
     [
       `↩ ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")}`,
@@ -477,32 +477,38 @@ const moves = table(
 
 // Every hold reason decideGate can return, verbatim, with its line.
 const holdReasons = [
-  ["pull request unreadable", 173],
-  ["Stage checks unreadable", 176],
-  ["review not passed", 190],
-  ["qa held <n>", 195],
-  ["qa not exactly passed", 195],
-  ["security not passed", 198],
-  ["required CI unreadable", 201],
-  ["no required CI in the ruleset", 202],
-  ["CI on the head unreadable", 203],
-  ["required CI not green: <names>", 208],
-  ["base CI unreadable", 216],
-  ["base not green", 217],
-  ["Allowed paths unreadable", 222],
-  ["outside Allowed paths: <paths>", 225],
-  ["Guarded path: <paths>", 228],
-  ["changed files unreadable", 229],
-  ["paused", 231],
-  ["Kill switch off", 232],
-  ["tier <tier>", 235],
-  ["up to date unreadable", 240],
-  ["conflicts with the base", 238],
-  ["conflict unreadable", 243],
-  ["behind the base", 244],
-  ["mode unreadable", 247],
-  ["mode off", 249],
-  ["another merge goes first in this sweep", 262],
+  ["pull request unreadable", 224],
+  ["draft pull request", 128],
+  ["draft state unreadable", 129],
+  ["pull request text is for <sha7>, not this head", 135],
+  ["<outcome> work: a person decides", 136],
+  ["Merge risk was not assessed", 147],
+  ["risk high in the pull request text", 151],
+  ["Stage checks unreadable", 227],
+  ["review not passed", 241],
+  ["qa held <n>", 246],
+  ["qa not exactly passed", 246],
+  ["security not passed", 249],
+  ["required CI unreadable", 262],
+  ["no required CI in the ruleset", 263],
+  ["CI on the head unreadable", 264],
+  ["required CI not green: <names>", 269],
+  ["base CI unreadable", 277],
+  ["base not green", 278],
+  ["Allowed paths unreadable", 283],
+  ["outside Allowed paths: <paths>", 286],
+  ["Guarded path: <paths>", 289],
+  ["changed files unreadable", 290],
+  ["paused", 292],
+  ["Kill switch off", 293],
+  ["tier <tier>", 296],
+  ["up to date unreadable", 301],
+  ["conflicts with the base", 299],
+  ["conflict unreadable", 304],
+  ["behind the base", 305],
+  ["mode unreadable", 308],
+  ["mode off", 310],
+  ["another merge goes first in this sweep", 323],
 ];
 const holdList = `          <ul class="holds">
 ${holdReasons.map(([s, l]) => `            <li>${c(s)} <span class="muted">${esc(GC)}:${l}</span></li>`).join("\n")}
@@ -533,7 +539,7 @@ const cfgTable = table(
     ],
     [
       c("merge.auto_tiers"),
-      `${c('["low"]')} ${m(ST + ":84; " + GC + ":36; cli/src/factory/gate/config.mjs:9")}`,
+      `${c('["low"]')} ${m(ST + ":84; " + GC + ":37; cli/src/factory/gate/config.mjs:9")}`,
       m("not covered here"),
       `${c('["low"]')} ${m(CFG + ":53")}`,
       `${c('["low"]')} ${m(EX + ":21")}`,
@@ -666,15 +672,15 @@ ${back}`,
     "Merge gate modes and holds",
     "why is my PR held?",
     `          <ul>
-            <li>The modes are ${c("off")}, ${c("shadow")} and ${c("on")}. ${refs([GC + ":34"])}</li>
-            <li>In ${c("shadow")} the gate decides and comments ("Would merge at &lt;sha&gt;."); it never merges. ${refs([GT + ":41-42", "cli/src/factory/gate/comment.mjs:55"])}</li>
-            <li>Only ${c("on")} dispatches a merge, and only for a ${c("merge")} decision. ${refs([GT + ":193-196"])}</li>
-            <li>${c("on")} acts as ${c("shadow")} while the gate is tripped, while the trip cannot be read, or until the shadow bar is met again. ${refs([GC + ":47-59"])}</li>
-            <li>A revert or regression of one of the gate's merges trips it (see "The control issue"). ${refs([GC + ":126-128"])}</li>
-            <li>The decisions are ${c("merge")}, ${c("update")}, ${c("resolve")}, ${c("hold")}, ${c("back-to-checking")} and ${c("merged")}. ${refs([GC + ":116-124"])}</li>
-            <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a ${c("risk:<tier>")} label. ${refs([GC + ":83-113"])}</li>
-            <li>${c("high")} is never an auto tier, whatever the config says. ${refs([GC + ":64-68", "cli/src/factory/gate/config.mjs:49-50"])}</li>
-            <li>The Guarded paths are ${c(".github/factory/**")}, ${c(".github/workflows/**")} and ${c(".github/agent-factory/**")}, and the trust anchors the security Stages read from the default branch: ${c(".security/**")}, ${c(".agent-kit/harnesses/**")}, ${c("security/threat-model.md")} and ${c("security/findings-ledger.md")}. Touching one raises the tier to ${c("high")} and is itself a hold reason. ${refs([GU + ":11-26", GC + ":110", GC + ":228"])}</li>
+            <li>The modes are ${c("off")}, ${c("shadow")} and ${c("on")}. ${refs([GC + ":35"])}</li>
+            <li>In ${c("shadow")} the gate decides and comments ("Would merge at &lt;sha&gt;."); it never merges. ${refs([GT + ":42-43", "cli/src/factory/gate/comment.mjs:55"])}</li>
+            <li>Only ${c("on")} dispatches a merge, and only for a ${c("merge")} decision. ${refs([GT + ":196-199"])}</li>
+            <li>${c("on")} acts as ${c("shadow")} while the gate is tripped, while the trip cannot be read, or until the shadow bar is met again. ${refs([GC + ":48-60"])}</li>
+            <li>A revert or regression of one of the gate's merges trips it (see "The control issue"). ${refs([GC + ":166-168"])}</li>
+            <li>The decisions are ${c("merge")}, ${c("update")}, ${c("resolve")}, ${c("hold")}, ${c("back-to-checking")} and ${c("merged")}. ${refs([GC + ":156-164"])}</li>
+            <li>The Risk tier is the highest of the plan's tier, the risk rules on the final diff and a ${c("risk:<tier>")} label. ${refs([GC + ":84-114"])}</li>
+            <li>${c("high")} is never an auto tier, whatever the config says. ${refs([GC + ":65-69", "cli/src/factory/gate/config.mjs:49-50"])}</li>
+            <li>The Guarded paths are ${c(".github/factory/**")}, ${c(".github/workflows/**")} and ${c(".github/agent-factory/**")}, and the trust anchors the security Stages read from the default branch: ${c(".security/**")}, ${c(".agent-kit/harnesses/**")}, ${c("security/threat-model.md")} and ${c("security/findings-ledger.md")}. Touching one raises the tier to ${c("high")} and is itself a hold reason. ${refs([GU + ":11-26", GC + ":111", GC + ":289"])}</li>
           </ul>
           <h4>Every hold reason</h4>
           <p>The gate holds when any of these stands. The strings are verbatim; ${c("<…>")} is filled in.</p>
@@ -764,7 +770,7 @@ ${refusalTable}
     `          <ul>
             <li>One pinned issue, marked ${c("<!-- factory:control v=1 -->")}. ${refs([BP + ":17-19"])}</li>
             <li>The trip marker: ${c("<!-- factory:trip v=1 at=… state=(tripped|cleared) -->")}. ${refs([TR + ":6", TR + ":20-22"])}</li>
-            <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, ${c("on")} acts as ${c("shadow")}. ${refs([TR + ":1-3", GC + ":47-59"])}</li>
+            <li>A revert of a pull request the gate merged, or a regression issue linking one, within 7 days of the merge, trips the gate; while tripped, ${c("on")} acts as ${c("shadow")}. ${refs([TR + ":1-3", GC + ":48-60"])}</li>
             <li>A person with write access clears it by editing the marker to ${c("state=cleared")}; ${c("on")} returns only once the shadow bar is met again, counted from the trip. ${refs([TR + ":8-11", TR + ":76-86"])}</li>
             <li>The trip is read only when ${c("merge.mode")} is ${c("on")}. ${refs([SH + ":145-146"])}</li>
             <li>Daily cap notices are posted at 80% and 100% of the cap, once per threshold per UTC day, marked ${c("factory:budget-notice")}. ${refs([BU + ":22", BU + ":212-214"])}</li>
