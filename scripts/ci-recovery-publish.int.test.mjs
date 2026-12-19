@@ -7,7 +7,8 @@ import { afterEach, describe, it } from "node:test";
 
 import { decideProposal } from "../cli/src/ci-recovery/proposal.mjs";
 import { CLAIM_LEASE_MS, claimKey, publishCorrection } from "../cli/src/ci-recovery/publish.mjs";
-import { PublishGitError } from "../cli/src/ci-recovery/publish-git.mjs";
+import { runnerFor } from "../cli/src/exec.mjs";
+import { createGit, PublishGitError } from "../cli/src/ci-recovery/publish-git.mjs";
 import { AGENT_COMMIT_IDENTITY } from "../cli/src/factory/checks/bundle-paths.mjs";
 import {
   BRANCH,
@@ -715,6 +716,31 @@ describe("an intent to push is recorded first", () => {
     assert.notEqual(out.commit, old.commit);
     assert.equal(agentCommits(w).length, 1);
     assert.equal(s.storage.map.get(claimKey("prop-1")).state, "pushing");
+  });
+
+  it("keeps a pushing claim when the push lands, the branch is reset, and git lost the remote's report", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    const real = runnerFor("factory-run");
+    const lost = createGit({
+      cwd: w.pub,
+      runner: (cmd, args, o) => {
+        const out = real(cmd, args, o);
+        if (args[0] !== "push") return out;
+        s.pushes.push(args);
+        w.reset(s.head);
+        const line = `!\t${args.at(-1)}\t[remote failure] (remote failed to report status)`;
+        return { ...out, status: 1, stdout: `To origin\n${line}\n` };
+      },
+    });
+    s.git = lost;
+    assert.equal((await publish(s)).code, "push-unconfirmed");
+    assert.equal(s.storage.map.get(claimKey("prop-1")).state, "pushing");
+    s.git = s.rawGit;
+    s.time += CLAIM_LEASE_MS + 1;
+    assert.equal((await publish(s)).code, "push-unconfirmed");
+    assert.equal(s.pushes.length, 1);
+    assert.equal(agentCommits(w).length, 0);
   });
 
   it("leaves no claim stuck when the remote definitely refuses the push", async () => {

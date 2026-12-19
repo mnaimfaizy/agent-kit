@@ -196,7 +196,7 @@ export function createGit({ runner, cwd, pushEnv = {}, remote = "origin" }) {
      * Move the branch from exactly `expect` to `commit`. The lease passes only when the remote
      * holds `expect`, and `commit` is a child of it, so the push is a fast-forward and can
      * overwrite nothing; a branch that moved or was reset fails it.
-     * Answers "pushed", "rejected" when the remote named this ref as refused, or "unknown" for
+     * Answers "pushed", "rejected" when git reports the ref was not updated, or "unknown" for
      * any other failure, a lost connection included, which may still have reached the remote.
      */
     push({ branch, commit, expect }) {
@@ -205,12 +205,19 @@ export function createGit({ runner, cwd, pushEnv = {}, remote = "origin" }) {
       const ref = `refs/heads/${branch}`;
       const out = run(
         ["push", "--porcelain", `--force-with-lease=${ref}:${expect}`, remote, `${commit}:${ref}`],
-        { extraEnv: pushEnv },
+        { extraEnv: { ...pushEnv, LC_ALL: "C" } },
       );
       if (out.status === 0) return "pushed";
-      const refused = out.stdout
-        .split("\n")
-        .some((line) => line.startsWith("!\t") && line.split("\t")[1]?.endsWith(`:${ref}`));
+      // Only these two say the ref was not updated; a lost report ("[remote failure]") or any
+      // text not recognised may still have landed.
+      const refused = out.stdout.split("\n").some((line) => {
+        const [mark, refs, summary = ""] = line.split("\t");
+        return (
+          mark === "!" &&
+          refs?.endsWith(`:${ref}`) &&
+          (summary.startsWith("[rejected]") || summary.startsWith("[remote rejected]"))
+        );
+      });
       return refused ? "rejected" : "unknown";
     },
   };

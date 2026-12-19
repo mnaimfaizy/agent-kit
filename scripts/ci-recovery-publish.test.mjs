@@ -218,6 +218,17 @@ describe("what a failed push tells", () => {
     assert.equal(pushWith({ status: null, stdout: "" }), "unknown");
   });
 
+  for (const summary of [
+    "[remote failure] (remote failed to report status)",
+    "[unexpected] (something new)",
+    "",
+  ]) {
+    it(`does not read "${summary}" as a refusal`, () => {
+      const line = `!\trefs/heads/fix/x:refs/heads/fix/x\t${summary}`;
+      assert.equal(pushWith({ status: 1, stdout: `${line}\n` }), "unknown");
+    });
+  }
+
   it("does not take another ref's refusal for this push's", () => {
     const other = "!\trefs/heads/other:refs/heads/other\t[rejected] (stale info)";
     assert.equal(pushWith({ status: 1, stdout: `${other}\n` }), "unknown");
