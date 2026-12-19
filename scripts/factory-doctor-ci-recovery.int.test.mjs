@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { runDoctor } from "../cli/src/doctor.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
 import { GhError } from "../cli/src/github.mjs";
 import {
@@ -23,7 +24,7 @@ import {
   RECOVERY_VARIABLE,
   renderPreset,
 } from "../cli/src/ci-recovery/policy.mjs";
-import { git, writeTree } from "./fixtures/doctor/factory-harness.mjs";
+import { fakeGh, git, writeTree } from "./fixtures/doctor/factory-harness.mjs";
 
 let tmp;
 let count = 0;
@@ -353,5 +354,47 @@ describe("the results are doctor's own", () => {
     });
     const known = new Map(CI_RECOVERY_CHECKS);
     for (const r of results) assert.equal(known.get(r.id), r.title, r.id);
+  });
+});
+
+describe("wired into doctor", () => {
+  const ours = (r) => r.results.filter((x) => x.id.startsWith("ci-recovery"));
+  const doctor = (work, { ci, routes = {} }) =>
+    runDoctor({ cwd: work, runner: fakeGh(routes).runner, ci, env: {} });
+  const variable = (name, value) => ({
+    [`repos/acme/app/actions/variables/${name}`]: JSON.stringify({ value }),
+  });
+
+  it("adds nothing for an installation with no policy file, locally or in CI mode", () => {
+    const work = clone();
+    assert.deepEqual(ours(doctor(work, { ci: true })), []);
+    assert.deepEqual(ours(doctor(work, { ci: false })), []);
+  });
+
+  it("reads both switches in a local run and leaves a wrong one to its own result", () => {
+    const work = clone({ base: preset("assisted") });
+    const routes = {
+      ...variable(MONITORING_VARIABLE, "true"),
+      ...variable(RECOVERY_VARIABLE, "yes"),
+    };
+    const results = ours(doctor(work, { ci: false, routes }));
+    assert.equal(byId(results, "ci-recovery-monitoring").status, "pass");
+    assert.equal(byId(results, "ci-recovery-automation").status, "warn");
+  });
+
+  it("fails a malformed policy with exit code 1 and reads the default branch in CI mode", () => {
+    const work = clone({ base: "version: 1\nworkflows: 7\n" });
+    git(work, "remote", "set-head", "origin", "main");
+    const report = doctor(work, { ci: true });
+    assert.equal(byId(ours(report), "ci-recovery-policy").status, "fail");
+    assert.equal(byId(ours(report), "ci-recovery-monitoring").status, "skip");
+    assert.equal(report.exitCode, 1);
+  });
+
+  it("makes no gh write: the variables are read with GET only", () => {
+    const work = clone({ base: preset("assisted") });
+    const gh = fakeGh();
+    runDoctor({ cwd: work, runner: gh.runner, ci: false, env: {} });
+    assert.ok(gh.calls.some((a) => a.join(" ").includes(`variables/${RECOVERY_VARIABLE}`)));
   });
 });

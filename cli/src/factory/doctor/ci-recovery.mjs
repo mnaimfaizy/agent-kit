@@ -94,6 +94,13 @@ export function readRecoveryVariables({ github, repo }) {
   return { monitoring: one(MONITORING_VARIABLE), recovery: one(RECOVERY_VARIABLE) };
 }
 
+/** The default branch from the checkout's own record of origin, for a run that cannot ask GitHub. */
+export function localDefaultBranch({ runner, cwd }) {
+  const r = runner("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { cwd });
+  const m = /^origin\/(.+)$/.exec(String(r.stdout ?? "").trim());
+  return r.status === 0 && m ? m[1] : null;
+}
+
 /** What the installed engine and Callers can run, read from the checkout alone. */
 export function recoveryFacts(reads) {
   const factory = factoryPresent(reads);
@@ -110,6 +117,9 @@ const state = (v) => (v?.state === "set" ? v.value.trim() : null);
 const isTrue = (v) => /^true$/i.test(state(v) ?? "");
 
 function switchResult(id, name, variable, { on, off }) {
+  if (variable?.state === "skipped") {
+    return result(id, title(id), "skip", `${name} not read: ${variable.why}`);
+  }
   if (variable?.state === "unreadable") {
     return result(id, title(id), "warn", `${name} could not be read: ${variable.why}`, {
       details: ["It is judged off until it can be read."],

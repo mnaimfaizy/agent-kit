@@ -32,6 +32,9 @@ test("nothing outside the module imports it, so existing installations are uncha
   const root = new URL("../cli/src/", import.meta.url);
   const users = readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith(".mjs") && !e.parentPath.includes("ci-recovery"))
+    // Doctor's CI recovery checks and the doctor that calls them read the policy, never the contracts.
+    .filter((e) => !(e.parentPath.endsWith("factory/doctor") && e.name === "ci-recovery.mjs"))
+    .filter((e) => !(/cli\/src\/*$/.test(e.parentPath) && e.name === "doctor.mjs"))
     .filter((e) => readFileSync(`${e.parentPath}/${e.name}`, "utf8").includes("ci-recovery/"));
   assert.deepEqual(users, []);
 });

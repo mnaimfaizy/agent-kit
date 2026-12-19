@@ -48,11 +48,18 @@ import {
   engineOf,
   FACTORY_FILE_CHECKS,
   FACTORY_LOCAL_CHECKS,
+  CI_RECOVERY_CHECKS,
+  ciRecoveryResults,
+  localDefaultBranch,
+  readRecoveryVariables,
+  readTrustedBase,
+  recoveryFacts,
   factoryFileResults,
   factoryLocalChecks,
   diskReads,
   hasFactory,
 } from "./factory/doctor/index.mjs";
+import { POLICY_PATH } from "./ci-recovery/policy.mjs";
 import { createGitHub } from "./github.mjs";
 import { openKitTag, PreManifestTagError, serverFromEnv } from "./kit-tag.mjs";
 
@@ -235,6 +242,7 @@ export function runDoctor({
     const engine = factory ? engineOf(diskReads(root)) : null;
     if (factory) results.push(...guardedFactoryFiles({ root, tag: pins.tag }));
     results.push(...guardedContractFiles({ root }));
+    results.push(...guardedCiRecovery({ runner, root, info, mode, modeReason }));
 
     if (mode === "ci") {
       results.push(
@@ -331,6 +339,47 @@ function guardedFactoryFiles({ root, tag }) {
         details: ["This is a bug in doctor; the other checks still ran."],
       }),
     );
+  }
+}
+
+/** The CI recovery checks: none for a checkout with no policy file; a crash is one failed check. */
+function guardedCiRecovery({ runner, root, info, mode, modeReason }) {
+  try {
+    const reads = diskReads(root);
+    const defaultBranch = info?.defaultBranch ?? localDefaultBranch({ runner, cwd: root });
+    const base = readTrustedBase({ runner, cwd: root, defaultBranch });
+    const variables =
+      mode === "local"
+        ? readRecoveryVariables({
+            github: createGitHub(runner, { cwd: root, hostname: info.host ?? null }),
+            repo: info.repo,
+          })
+        : {
+            monitoring: {
+              state: "skipped",
+              why: `CI mode (${modeReason}): needs an admin gh login`,
+            },
+            recovery: { state: "skipped", why: `CI mode (${modeReason}): needs an admin gh login` },
+          };
+    return ciRecoveryResults({
+      base,
+      head: reads.read(POLICY_PATH),
+      defaultBranch,
+      variables,
+      facts: recoveryFacts(reads),
+    });
+  } catch (err) {
+    return [
+      result(
+        CI_RECOVERY_CHECKS[0][0],
+        CI_RECOVERY_CHECKS[0][1],
+        "fail",
+        `Check crashed: ${firstLine(err?.message ?? err)}`,
+        {
+          details: ["This is a bug in doctor; the other checks still ran."],
+        },
+      ),
+    ];
   }
 }
 

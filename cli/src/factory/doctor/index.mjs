@@ -16,6 +16,7 @@ export { ORCHESTRATE_LOCAL_CHECKS } from "./orchestrate.mjs";
 export {
   CI_RECOVERY_CHECKS,
   ciRecoveryResults,
+  localDefaultBranch,
   readRecoveryVariables,
   readTrustedBase,
   recoveryFacts,

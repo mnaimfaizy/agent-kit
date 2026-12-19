@@ -180,7 +180,7 @@ Move the `uses:` pins and the copied files to the new tag in the same commit. Re
 
 ### CI recovery settings across an upgrade
 
-`upgrade` never touches `ci-recovery.config.yml`, the repository variables `AGENT_KIT_CI_MONITORING_ENABLED` and `AGENT_KIT_CI_RECOVERY_ENABLED`, or your harness and model choices, whether you have the Factory or not, and it adds no permission, raises no limit and turns nothing on. An installation with no recovery policy is upgraded exactly as before. Nothing runs CI recovery in this release, so setting either variable does not start a workflow; the policy and presets (`examples/ci-recovery-presets/`) are for when a later release connects one. Going back with `upgrade --tag <old-tag>` leaves the policy and the variables as they are. Details: [upgrade](factory/upgrade.md#ci-recovery-settings).
+`upgrade` never touches `ci-recovery.config.yml`, the repository variables `AGENT_KIT_CI_MONITORING_ENABLED` and `AGENT_KIT_CI_RECOVERY_ENABLED`, or your harness and model choices, whether you have the Factory or not, and it adds no permission, raises no limit and turns nothing on. An installation with no recovery policy is upgraded exactly as before. Nothing runs CI recovery in this release, so setting either variable does not start a workflow; the policy and presets (`examples/ci-recovery-presets/`) are for when a later release connects one. Going back with `upgrade --tag <old-tag>` leaves the policy and the variables as they are. `doctor` judges them after the upgrade, the policy from the default branch and each switch on its own ([doctor](factory/doctor.md#ci-recovery)). Details: [upgrade](factory/upgrade.md#ci-recovery-settings).
 
 ### Migrating to the versioned contracts
 

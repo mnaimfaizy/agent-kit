@@ -59,3 +59,11 @@ describe("the examples", () => {
     assert.ok(!files("examples").some((p) => p.endsWith(POLICY_PATH)));
   });
 });
+
+describe("the doctor page", () => {
+  it("names every CI recovery check id", async () => {
+    const { CI_RECOVERY_CHECKS } = await import("../cli/src/factory/doctor/ci-recovery.mjs");
+    const page = text("docs/factory/doctor.md");
+    for (const [id] of CI_RECOVERY_CHECKS) assert.ok(page.includes(`\`${id}\``), id);
+  });
+});

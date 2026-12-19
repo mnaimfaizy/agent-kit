@@ -80,6 +80,22 @@ These are `doctor`'s general checks, which run on the Factory's Callers too; the
 
 [`factory setup`](setup.md#agent-kit-factory-setup) and the live-run wizard end with the same findings as a "still to set" list, built from this resolution; the Orchestrate engine checks its own environment when `factory run` starts; and the Dispatcher checks none ([what is checked where](setup.md#what-is-checked-where)).
 
+## CI recovery
+
+`doctor` checks [CI recovery](../design/ci-recovery.md#consumer-setup) for any checkout, with the Factory or without it, but only when a `ci-recovery.config.yml` exists on the default branch's tip or in the working tree. **A checkout with neither is checked exactly as before:** no CI recovery check runs and none is listed, whatever the two repository variables say.
+
+The policy is read from `origin/<default branch>` as a git object, never from the working tree or the branch under test, so a branch cannot grant itself authority. The default branch comes from `gh` in a local run and from the checkout's own `origin/HEAD` in `--ci` mode. A base that is not fetched, or a policy file that is a link or a folder there, is never read as "no policy": the check warns that automation is refused and prints `git fetch origin <branch>`. A checkout whose base cannot be read and whose working tree has no policy file says nothing.
+
+| Check id                 | Reports                                                                                                                                                                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci-recovery-policy`     | The base's policy: valid, absent (skipped), or **failed** when it is malformed, a version this CLI does not read or names a default branch the repository lacks, with the policy reader's own reasons. A failed policy refuses every agent-driven action; monitoring is judged separately.                                |
+| `ci-recovery-monitoring` | `AGENT_KIT_CI_MONITORING_ENABLED` alone: on only for the value `true`; unset or `false` is a skip; any other value is a warning that says it counts as off; a variable that cannot be read is a warning. The recovery variable and the policy never change this result.                                                   |
+| `ci-recovery-automation` | `AGENT_KIT_CI_RECOVERY_ENABLED` alone, the same way. It **fails** when the variable is `true` but automation is refused (a policy that is not valid), and names why.                                                                                                                                                      |
+| `ci-recovery-capability` | A warning, never a failure, naming what a switch that is on asks for and the installation cannot run, as unsupported rather than enabled: monitoring (no workflow runs it yet), a repair or a default-branch mode that nothing runs, and a Factory repair whose switch or Caller is missing. Orchestrate needs no Caller. |
+| `ci-recovery-change`     | Only when the working tree's policy differs from the base's: a warning that names a file that is not valid or that widens what recovery may do, and the note that it takes effect only after a person merges it.                                                                                                          |
+
+In `--ci` mode, or with a login that is not an admin, the two switch checks are skipped and say why: the variables are read through `gh`. Every read is a `GET`. The tests are `scripts/factory-doctor-ci-recovery.int.test.mjs`.
+
 ## Reports, never failures
 
 Three local checks describe deliberate state. The first two always pass (they fail only if the variable cannot be read at all); the Sink check is a pass or a warning and never a failure (it is skipped where it has nothing to read: on the Orchestrate engine, or when it cannot read `AGENT_KIT_RECORDS_SINK`):
