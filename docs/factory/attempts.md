@@ -62,6 +62,10 @@ The same holds for a task already in `factory:building` or `factory:resolving` w
 
 The `inherited_holds` key of the factory config sets it: `enabled` (default `false`) and `escalate_after_hours` (default 24). With holds on, the task waits quietly and asks once, after the threshold, whether to keep waiting, investigate or redirect. With holds off, the sweep asks at once. The request (kind `attempts`, title "A confirmed inherited CI failure holds this task") moves the task to `factory:needs-decision` and counts nothing. A person who answers and re-queues the task sends it back to waiting; it does not ask again for the same incident.
 
+### Handing a red head to a repair
+
+The `ci_repair` key of the factory config sets it: `enabled` (default `false`), and `rounds_per_attempt` and `rounds_per_task`, which can only lower the built-in rounds. With the key off, or an engine that cannot run the `ci-repair` Stage, nothing here applies: a red head counts one failed Attempt and the task returns to `planned`, as above. With it on and the Stage supported, a red build head is handed to one repair instead. The sweep writes four records in order: the repair Claim (naming the originating Claim and the failed head), the handoff note, the originating Claim's `deferred` release, then the move to `factory:repairing-ci`. A sweep that ends after any one of them finds the rest by the recorded identifiers and finishes the handoff; it never writes a second repair Claim for the same originating Claim. A repair Claim that expired before the handoff finished is not resumed, and its round counts as used. Review-response and resolve heads are not handed off yet.
+
 ## Cancelling by nonce
 
 Each Stage's Caller names its run `factory-<stage> #<issue> attempt <n> claim=<nonce>`. The Workflow engine lists the Caller's queued and running runs and cancels the one whose name ends `claim=<nonce>` exactly (`claim=abc` never matches `claim=abcd`). No such run, or one that ended meanwhile (HTTP 409), is done. A cancel that fails is logged and does not hold the release: the Claim is still released, and whatever the run still posts is a late result.

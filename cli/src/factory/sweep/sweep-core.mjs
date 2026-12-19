@@ -96,6 +96,7 @@ import {
 } from "./markers.mjs";
 import { inheritedHold } from "./inherited-hold.mjs";
 import { repairHandoffs } from "./repair-handoff.mjs";
+import { repairHandoffPlan, repairLabelMove } from "./repair-dispatch.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
@@ -466,6 +467,7 @@ export function effectiveConfig(config = {}) {
     },
     merge: { ...DEFAULT_CONFIG.merge, ...(config.merge ?? {}) },
     inherited_holds: { ...DEFAULT_CONFIG.inherited_holds, ...(config.inherited_holds ?? {}) },
+    ci_repair: { ...(config.ci_repair ?? {}) },
   };
 }
 
@@ -2299,6 +2301,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // A release `deferred` that landed before the move left the label behind: the writer moves it.
+      const stuck = repairLabelMove({
+        issueNumber: issue.number,
+        state: "building",
+        handoffs: [...handoffOf.values()],
+      });
+      if (stuck && live.every((c) => c.stage === "ci-repair")) {
+        actions.push(stuck);
+        continue;
+      }
       if (live.length === 0) {
         actions.push({
           type: "notice",
@@ -2369,6 +2381,27 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           if (inherited) {
             actions.push(...inherited);
             running -= 1;
+            continue;
+          }
+          // An opted-in installation hands the red head to one repair first; every other case
+          // leaves the failure to the rule below (one failed Attempt, back to `planned`).
+          const handoff = repairHandoffPlan({
+            issue,
+            origin: current,
+            pull,
+            claims,
+            comments: issue.comments,
+            isEngine,
+            cfg,
+            supported: ctx.capabilities?.ciRepair === true,
+            fromState: "building",
+            newRepairClaim: () =>
+              newClaim("ci-repair", issue.number, current.attempt, applyVoid(issue, isEngine)),
+            admit: () => admit(issue, "ci-repair"),
+            nowMs,
+          });
+          if (handoff.kind === "handoff") {
+            actions.push(...handoff.actions);
             continue;
           }
           // One note per head says which checks failed, for the next Attempt's brief.
