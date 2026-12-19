@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "mode": "custom",
+  "scope_paths": ["src/**", "docs/**"],
+  "approval_required_paths": ["infra/**"]
+}
