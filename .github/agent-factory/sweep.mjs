@@ -15066,9 +15066,16 @@ function repairHandoffPlan({
  * that wrote the release ended before the move. The writer moves it (and then starts the Stage); the
  * readers do not.
  */
-function repairLabelMove({ issue, state, handoffs }) {
+function repairLabelMove({ issue, state, handoffs, claims }) {
+  // Only the newest Claim of the state's stage can have left its label behind: an older handoff of
+  // the same stage is history, and a later Claim that ended in the crash window is not a repair's.
+  const newest = (claims ?? [])
+    .filter((c) => !c.voided && c.stage === STAGE_OF_STATE[state])
+    .at(-1);
   const waiting = handoffs.find(
     (h) =>
+      newest &&
+      h.origin.claim === newest.claim &&
       h.repair &&
       (h.status === "pending" || h.status === "settled") &&
       STAGE_OF_STATE[state] === h.origin.stage,
@@ -17283,6 +17290,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         issue,
         state: "building",
         handoffs: [...handoffOf.values()],
+        claims,
       });
       if (stuck.length && live.every((c) => c.stage === "ci-repair")) {
         actions.push(...stuck);
@@ -17489,12 +17497,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         }
         continue;
       }
-      // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
-      // sweep that moves the task, so the charge is durable and a sweep that ends between them
-      // finds it and writes nothing twice.
       const redPull = originPullOf(issue, claims, current.origin);
       const failedNote = redPull ? missingCiFailedNote(issue, isEngine, redPull) : null;
       if (failedNote) actions.push({ type: "comment", issue: issue.number, body: failedNote });
+      // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
+      // sweep that moves the task, so the charge is durable and a sweep that ends between them
+      // finds it and writes nothing twice.
       if (current.repair.released === "done" && !current.recorded) {
         actions.push({
           type: "comment",
@@ -17738,6 +17746,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         issue,
         state: "review-responding",
         handoffs: [...handoffOf.values()],
+        claims,
       });
       if (stuckRound.length && live.every((c) => c.stage === "ci-repair")) {
         actions.push(...stuckRound);
@@ -18379,6 +18388,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         issue,
         state: "resolving",
         handoffs: [...handoffOf.values()],
+        claims,
       });
       if (stuckResolve.length && live.every((c) => c.stage === "ci-repair")) {
         actions.push(...stuckResolve);

@@ -529,3 +529,86 @@ test("the Stage starts last, and a crash just before it starts nothing twice", (
   );
   assert.ok(!later.some((a) => a.type === "claim" || a.type === "start-stage"));
 });
+
+// An older repair of the same stage, settled long ago, then a later Claim that ended in the crash window.
+const oldRepair = (origin, stage, released) => [
+  comment(6, marker(origin, stage, 1, LIVE, "deferred")),
+  comment(7, renderHandoffNote({ claim: origin, repair: "r0", head: HEAD })),
+  comment(
+    8,
+    `${marker("r0", "ci-repair", 1, LIVE, released)}\n${renderRepairLink({ origin, head: HEAD })}\nFactory claim: ci-repair`,
+  ),
+];
+const earlierBuild = comment(3, marker("b1", "build", 1, "2026-12-02T07:30:00Z", "done"));
+const staleCases = (released) => [
+  [
+    "review-responding",
+    task(
+      ["factory:review-responding"],
+      [
+        earlierBuild,
+        ...oldRepair("q1", "review-respond", released),
+        comment(9, marker("q2", "review-respond", 2, LIVE, "done")),
+        comment(10, `<!-- factory:review-response v=1 head=${"c".repeat(40)} next=${HEAD} -->`),
+      ],
+      "SUCCESS",
+    ),
+    "reviewing",
+  ],
+  [
+    "resolving",
+    task(
+      ["factory:resolving"],
+      [
+        earlierBuild,
+        ...oldRepair("x1", "resolve", released),
+        comment(9, marker("x2", "resolve", 2, LIVE, "done")),
+        comment(
+          10,
+          `<!-- factory:resolved v=1 claim=x2 from=${"c".repeat(40)} head=${HEAD} base=${"d".repeat(40)} -->\nresolved`,
+        ),
+      ],
+      "SUCCESS",
+    ),
+    "checking",
+  ],
+];
+
+for (const released of ["failed", "done"]) {
+  for (const [name, issue, to] of staleCases(released)) {
+    test(`${name}: an older settled repair (${released}) is not a handoff of the newest Claim, so the move is today's`, () => {
+      const got = run(issue, ON);
+      assert.ok(!got.some((a) => a.type === "set-state" && a.to === "repairing-ci"));
+      assert.ok(!got.some((a) => a.type === "start-stage"));
+      assert.ok(got.some((a) => a.type === "set-state" && a.to === to));
+    });
+  }
+  test(`building: an older settled repair (${released}) does not move a later failed Attempt to repairing-ci`, () => {
+    const issue = task(
+      ["factory:building"],
+      [...oldRepair("b1", "build", released), comment(9, marker("b2", "build", 2, LIVE, "failed"))],
+    );
+    issue.pulls.push({ ...issue.pulls[0], number: 13, branch: "factory/7/attempt-2" });
+    const got = run(issue, ON);
+    assert.ok(!got.some((a) => a.type === "set-state" && a.to === "repairing-ci"));
+    assert.ok(!got.some((a) => a.type === "comment"));
+    assert.ok(got.some((a) => a.type === "notice" && a.code === "building-without-claim"));
+  });
+}
+
+test("the real interrupted move still moves and starts the Stage when an older settled handoff of the stage exists", () => {
+  const issue = task(
+    ["factory:resolving"],
+    [
+      earlierBuild,
+      ...oldRepair("x1", "resolve", "failed"),
+      comment(9, marker("x2", "resolve", 2, LIVE, "deferred")),
+      comment(
+        10,
+        `${marker("r2", "ci-repair", 2, LIVE)}\n${renderRepairLink({ origin: "x2", head: HEAD })}\nFactory claim: ci-repair`,
+      ),
+      comment(11, renderHandoffNote({ claim: "x2", repair: "r2", head: HEAD })),
+    ],
+  );
+  assert.deepEqual(kinds(run(issue, ON)), ["set-state:repair-handoff", "start-stage"]);
+});

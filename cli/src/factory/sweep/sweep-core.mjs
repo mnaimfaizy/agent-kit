@@ -2320,6 +2320,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         issue,
         state: "building",
         handoffs: [...handoffOf.values()],
+        claims,
       });
       if (stuck.length && live.every((c) => c.stage === "ci-repair")) {
         actions.push(...stuck);
@@ -2526,12 +2527,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         }
         continue;
       }
-      // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
-      // sweep that moves the task, so the charge is durable and a sweep that ends between them
-      // finds it and writes nothing twice.
       const redPull = originPullOf(issue, claims, current.origin);
       const failedNote = redPull ? missingCiFailedNote(issue, isEngine, redPull) : null;
       if (failedNote) actions.push({ type: "comment", issue: issue.number, body: failedNote });
+      // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
+      // sweep that moves the task, so the charge is durable and a sweep that ends between them
+      // finds it and writes nothing twice.
       if (current.repair.released === "done" && !current.recorded) {
         actions.push({
           type: "comment",
@@ -2775,6 +2776,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         issue,
         state: "review-responding",
         handoffs: [...handoffOf.values()],
+        claims,
       });
       if (stuckRound.length && live.every((c) => c.stage === "ci-repair")) {
         actions.push(...stuckRound);
@@ -3416,6 +3418,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         issue,
         state: "resolving",
         handoffs: [...handoffOf.values()],
+        claims,
       });
       if (stuckResolve.length && live.every((c) => c.stage === "ci-repair")) {
         actions.push(...stuckResolve);

@@ -189,9 +189,16 @@ export function repairHandoffPlan({
  * that wrote the release ended before the move. The writer moves it (and then starts the Stage); the
  * readers do not.
  */
-export function repairLabelMove({ issue, state, handoffs }) {
+export function repairLabelMove({ issue, state, handoffs, claims }) {
+  // Only the newest Claim of the state's stage can have left its label behind: an older handoff of
+  // the same stage is history, and a later Claim that ended in the crash window is not a repair's.
+  const newest = (claims ?? [])
+    .filter((c) => !c.voided && c.stage === STAGE_OF_STATE[state])
+    .at(-1);
   const waiting = handoffs.find(
     (h) =>
+      newest &&
+      h.origin.claim === newest.claim &&
       h.repair &&
       (h.status === "pending" || h.status === "settled") &&
       STAGE_OF_STATE[state] === h.origin.stage,

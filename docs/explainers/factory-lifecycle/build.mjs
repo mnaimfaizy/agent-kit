@@ -398,12 +398,12 @@ const back = table(
     [
       `↩ ${c("building")} → ${c("planned")}`,
       "Red CI, a failure note, or an expired Claim: one failed Attempt.",
-      `${c(SC + ":2431-2433")}, ${c(SC + ":2392-2433")}, ${c(SC + ":932")}`,
+      `${c(SC + ":2432-2434")}, ${c(SC + ":2393-2434")}, ${c(SC + ":932")}`,
     ],
     [
       `→ ${c("reviewing")} → ${c("review-responding")}`,
       `${c("factory/review")} failed: a Response round starts on the pull request, with no new build Attempt.`,
-      `${c(SC + ":2661")}, ${c(SC + ":1907-1934")}`,
+      `${c(SC + ":2662")}, ${c(SC + ":1907-1934")}`,
     ],
     [
       `↩ ${c("reviewing")} → ${c("building")}`,
@@ -413,17 +413,17 @@ const back = table(
     [
       `↩ ${c("review-responding")} → ${c("building")}`,
       "The round cannot run (the gate refused it, no open pull request, or its Caller is missing): a build Attempt starts from main instead.",
-      `${c(SC + ":2802-2815")}, ${c(SC + ":2956")}`,
+      `${c(SC + ":2804-2817")}, ${c(SC + ":2958")}`,
     ],
     [
       `✋ ${c("reviewing")} / ${c("review-responding")} → ${c("needs-decision")}`,
       `Only declined Blocking threads fail the review, or a round pushed nothing: one Decision Request of kind ${c("review-respond")}.`,
-      `${c(SC + ":2606")}, ${c(SC + ":3002")}`,
+      `${c(SC + ":2607")}, ${c(SC + ":3004")}`,
     ],
     [
       `↩ ${c("checking")} → ${c("building")}`,
       `${c("factory/qa")} or ${c("factory/security")} failed: a new build Attempt starts.`,
-      c(SC + ":3385-3409"),
+      c(SC + ":3387-3411"),
     ],
     [
       `↩ ${c("ready-to-merge")} → ${c("checking")}`,
@@ -443,22 +443,22 @@ const back = table(
     [
       `✋ ${c("building")} → ${c("needs-decision")}`,
       "The builder asked for wider Allowed paths, or ended on build questions. Not an Attempt.",
-      c(SC + ":2361-2373"),
+      c(SC + ":2362-2374"),
     ],
     [
       `✋ ${c("resolving")} → ${c("needs-decision")}`,
       "The resolver asked how to resolve a conflict, or for wider Allowed paths. Not an Attempt.",
-      c(SC + ":3462-3473"),
+      c(SC + ":3465-3476"),
     ],
     [
       `✋ ${c("queued")} / ${c("reviewing")} / ${c("checking")} → ${c("needs-decision")}`,
       `${c("max_attempts")} failed Attempts.`,
-      `${c(SC + ":3876-3886")}, ${c(SC + ":2642-2656")}, ${c(SC + ":3355-3370")}`,
+      `${c(SC + ":3879-3889")}, ${c(SC + ":2643-2657")}, ${c(SC + ":3357-3372")}`,
     ],
     [
       `✋ ${c("queued")} → ${c("needs-decision")}`,
       `No ${c("ready-for-agent")}, or an empty answer to a Decision Request.`,
-      `${c(SC + ":3685-3701")}, ${c(SC + ":3720-3740")}`,
+      `${c(SC + ":3688-3704")}, ${c(SC + ":3723-3743")}`,
     ],
   ],
 );
@@ -654,10 +654,10 @@ ${back}`,
     "why won't it retry forever?",
     `          <ul>
             <li>A failed Attempt is counted for a failed build, changes requested, a failed check, or an expired Claim. ${refs(["GLOSSARY.md (Attempt)"])}</li>
-            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3876-3886", SC + ":2642-2656", SC + ":3355-3370"])}</li>
+            <li>At ${c("max_attempts")} (3 in code and in both configs) the sweep posts one Decision Request of kind ${c("attempts")} and moves the task to ${c("needs-decision")}. ${refs([SC + ":3879-3889", SC + ":2643-2657", SC + ":3357-3372"])}</li>
             <li>Successful resolutions have their own cap, ${c("max_resolutions")} (3 by default): the next conflict posts a Decision Request of kind ${c("resolutions")} instead of starting the resolve Stage, and moves the task to ${c("needs-decision")}. ${refs([SC + ":1874-1890"])}</li>
             <li>A person's answer starts the Attempt count again. ${refs([SC + ":965-967"])}</li>
-            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":2361-2373"])}</li>
+            <li>A request for wider Allowed paths and unresolved build questions are not Attempts. ${refs([SC + ":2362-2374"])}</li>
             <li>A refused Stage is not an Attempt either: it is paused (see "When a Stage is refused"). ${refs([SC + ":1942-1959"])}</li>
             <li>More: <a href="../factory/attempts.md">docs/factory/attempts.md</a>.</li>
           </ul>`,
@@ -732,11 +732,11 @@ ${holdList}
 ${refusalTable}
           <ul>
             <li>Plan and build have no Stage check: the sweep reads the refusal from the engine's release comment for the live Claim, its ${c("Refused:")} line. ${refs([SC + ":1942-1959", RP + ":50-59", REL + ":251"])}</li>
-            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2708-2719", SC + ":3228-3237", SC + ":3283-3286"])}</li>
+            <li>Review and security write an ${c("error")} Stage check whose description is the refusal; the sweep reads it from the engine's check, newer than the live Claim. ${refs(["cli/src/factory/checks/review.mjs:59-60", SEC + ":59-60", SC + ":2709-2720", SC + ":3230-3239", SC + ":3285-3288"])}</li>
             <li>The sweep's actions, in order: one engine comment naming the Stage, the refusal and the fix (marker reason ${c("refused-<stage>-<claim>")}); add ${c("factory:paused")} (reason ${c("refused")}); release the Claim ${c("paused")}. ${refs([RP + ":65-66", RP + ":69-83", RP + ":104-131"])}</li>
             <li>The comment tells the person to remove ${c("factory:paused")} once it is fixed. ${refs([RP + ":81"])}</li>
             <li>The refused run's release comment reads ${c("refused before it started")} and carries ${c("tokens=0")}; its marker keeps outcome ${c("failed")}, so older readers still parse it. The Daily cap and the report count it at 0. The sweep still releases the Claim ${c("paused")}, so no Attempt is spent. ${refs(["cli/src/factory/claims/command.mjs:181-194", REL + ":244-251"])}</li>
-            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1961-1970", SC + ":2308-2316", SC + ":2292", SC + ":2758-2768"])}</li>
+            <li>Resume after the label is removed: ${c("planning")} → ${c("queued")}, ${c("building")} → ${c("planned")} (the next build is a new Attempt number, so a new branch); review and security claim again. ${refs([SC + ":1961-1970", SC + ":2308-2316", SC + ":2292", SC + ":2759-2769"])}</li>
           </ul>`,
   ),
   panel(

@@ -224,14 +224,15 @@ test("a task left in its old state after the deferred release has its label move
     comment(4, repairClaim(4, { origin: "b1", head: HEAD }).body),
     comment(5, renderHandoffNote({ claim: "b1", repair: "r4", head: HEAD })),
   ];
+  const claims = claimsOf(written);
   const handoffs = repairHandoffs({
-    claims: claimsOf(written),
+    claims,
     comments: written,
     isEngine,
     nowMs: NOW,
   });
   const issue = { number: 7 };
-  assert.deepEqual(repairLabelMove({ issue, state: "building", handoffs }), [
+  assert.deepEqual(repairLabelMove({ issue, state: "building", handoffs, claims }), [
     {
       type: "set-state",
       issue: 7,
@@ -241,8 +242,8 @@ test("a task left in its old state after the deferred release has its label move
     },
     { type: "start-stage", issue: 7, stage: "ci-repair", attempt: 1, claim: "r4" },
   ]);
-  assert.deepEqual(repairLabelMove({ issue, state: "reviewing", handoffs }), []);
-  assert.deepEqual(repairLabelMove({ issue, state: "planned", handoffs }), []);
+  assert.deepEqual(repairLabelMove({ issue, state: "reviewing", handoffs, claims }), []);
+  assert.deepEqual(repairLabelMove({ issue, state: "planned", handoffs, claims }), []);
 });
 
 test("the config knob: only literal booleans and whole rounds are read, a bad value says why", async () => {
