@@ -16,7 +16,7 @@ import * as recover from "../cli/src/ci-recovery/recover.mjs";
 const PROBE = "probe-entry.mjs";
 const RECOVERY = ["cli/src/ci-recovery/evidence.mjs", "cli/src/ci-recovery/recover.mjs"];
 
-// The entry is a probe that reaches the sweep and both recovery modules; nothing is written.
+// A probe entry reaches the sweep and both recovery modules together, since a collision shows only when they share one bundle; it writes nothing.
 const read = (path) => {
   if (path === PROBE) {
     return [ENTRY, ...RECOVERY].map((p) => `import "./${p}";\n`).join("");
