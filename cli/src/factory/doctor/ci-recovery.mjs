@@ -360,22 +360,43 @@ export function ciRecoveryResults({
       monitoringOn: isTrue(variables.monitoring),
       recoveryOn: isTrue(variables.recovery),
     });
-    out.push(
-      gaps.length
-        ? result(
-            "ci-recovery-capability",
-            title("ci-recovery-capability"),
-            "warn",
-            "the policy asks for automation this installation cannot run; it is unsupported, not enabled",
-            { details: gaps },
-          )
-        : result(
-            "ci-recovery-capability",
-            title("ci-recovery-capability"),
-            "pass",
-            "nothing the policy and the switches ask for is beyond this installation",
-          ),
-    );
+    const unread = [
+      [MONITORING_VARIABLE, variables.monitoring],
+      [RECOVERY_VARIABLE, variables.recovery],
+    ].filter(([, v]) => v?.state === "skipped" || v?.state === "unreadable");
+    const names = unread.map(([name]) => name).join(" and ");
+    const id = "ci-recovery-capability";
+    if (gaps.length) {
+      out.push(
+        result(
+          id,
+          title(id),
+          "warn",
+          `the policy asks for automation this installation cannot run; it is unsupported, not enabled${unread.length ? ` (${names} not read, judged off)` : ""}`,
+          { details: gaps },
+        ),
+      );
+    } else if (unread.length) {
+      const unreadable = unread.some(([, v]) => v.state === "unreadable");
+      out.push(
+        result(
+          id,
+          title(id),
+          unreadable ? "warn" : "skip",
+          `not judged: ${names} not read, so what the switches ask for is unknown`,
+          { details: unread.map(([name, v]) => `${name}: ${v.why}`) },
+        ),
+      );
+    } else {
+      out.push(
+        result(
+          id,
+          title(id),
+          "pass",
+          "nothing the policy and the switches ask for is beyond this installation",
+        ),
+      );
+    }
   }
 
   if (head !== null && !sameAsBase) {

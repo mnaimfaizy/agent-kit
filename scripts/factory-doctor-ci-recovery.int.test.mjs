@@ -343,6 +343,31 @@ describe("what the installation can run is named, never assumed", () => {
     assert.equal(byId(run(work), "ci-recovery-capability").status, "pass");
   });
 
+  it("passes nothing for a switch it never read: --ci skips, an unreadable variable warns, each naming the switch", () => {
+    const work = clone({ base: preset("monitor") });
+    const skipped = { state: "skipped", why: "CI mode" };
+    const unreadable = { state: "unreadable", why: "HTTP 500" };
+    const both = byId(
+      run(work, { variables: { monitoring: skipped, recovery: skipped } }),
+      "ci-recovery-capability",
+    );
+    assert.equal(both.status, "skip");
+    assert.match(both.summary, new RegExp(`${MONITORING_VARIABLE}.*${RECOVERY_VARIABLE}`));
+    const one = byId(
+      run(work, { variables: { monitoring: SET("true"), recovery: unreadable } }),
+      "ci-recovery-capability",
+    );
+    assert.equal(one.status, "warn");
+    assert.match(one.summary, new RegExp(RECOVERY_VARIABLE));
+    assert.doesNotMatch(one.summary, new RegExp(MONITORING_VARIABLE));
+    assert.match(one.details.join("\n"), /monitoring: no workflow/);
+    const unread = byId(
+      run(work, { variables: { monitoring: UNSET, recovery: unreadable } }),
+      "ci-recovery-capability",
+    );
+    assert.equal(unread.status, "warn");
+  });
+
   it("is not judged for a policy it cannot trust", () => {
     const work = clone({ base: "version: 4\n" });
     assert.equal(byId(run(work, { variables: on }), "ci-recovery-capability"), undefined);
