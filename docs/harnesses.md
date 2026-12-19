@@ -19,6 +19,7 @@ A Stage runs on the harnesses its reusable workflow is wired for (`wired` in [`c
 | [implement](plan-implement-review.md#the-implementer-through-the-launcher) | `claude-code`, `codex`, `gemini`, `antigravity` or `cursor`   | every one            |
 | [Review response](review-response.md#the-responder-through-the-launcher)   | `claude-code`, `codex`, `gemini` or `antigravity`             | every one            |
 | [resolve](resolve-conflicts.md#the-resolver-through-the-launcher)          | `claude-code`, `codex`, `gemini` or `antigravity`             | every one            |
+| [ci-repair](factory/ci-repair.md#the-repair-agent-through-the-launcher)    | `claude-code`, `codex`, `gemini` or `antigravity`             | every one            |
 
 <!-- /generated:stage-harnesses -->
 
@@ -45,6 +46,7 @@ A pair whose Guard probe fails has no level, and is refused. A level changes onl
 | implement             | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46833250256) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47023347347) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47068557808) | `documented` | `documented`                                                                |
 | Review response       | [`verified`](https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621) | [`tried`](https://github.com/mnaimfaizy/agent-kit/actions/runs/47070131711) | `documented` | `documented`                                                                |
 | resolve               | `documented`                                                                             | `documented`                                                                | `documented`                                                                | `documented`                                                                | `documented` | `documented`                                                                |
+| ci-repair             | `documented`                                                                             | `documented`                                                                | `documented`                                                                | `documented`                                                                | `documented` | `documented`                                                                |
 
 <!-- /generated:support-levels -->
 

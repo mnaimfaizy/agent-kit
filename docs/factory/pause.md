@@ -47,7 +47,7 @@ A Stage can be refused before the Launcher starts, for a reason only a maintaine
 
 <!-- generated:factory-refusing-reusables -->
 
-The reusable workflows for `plan`, `build`, `review`, `security` and `resolve` expose a `refused` output.
+The reusable workflows for `plan`, `build`, `review`, `security`, `resolve` and `ci-repair` expose a `refused` output.
 
 <!-- /generated:factory-refusing-reusables -->
 

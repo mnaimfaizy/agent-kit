@@ -74,6 +74,8 @@ test("nothing outside the CI recovery files imports the policy, so existing inst
     .filter((e) => e.isFile() && e.name.endsWith(".mjs"))
     .map((e) => `${e.parentPath}/${e.name}`)
     .filter((p) => !p.includes("/ci-recovery/") && !p.endsWith("checks/ci-recovery-policy.mjs"))
+    // The repair Stage's copy of the patch rules names the policy file it must never edit.
+    .filter((p) => !p.endsWith("factory/ci-repair/inspect.mjs"))
     .filter((p) => /ci-recovery/.test(readFileSync(p, "utf8")));
   assert.deepEqual(users, []);
 });

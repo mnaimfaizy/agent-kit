@@ -108,7 +108,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     security: Object.freeze({ minutes: 45 }),
     // The resolve Stage runs the agent, pushes, and then waits for the resolved head's CI.
     resolve: Object.freeze({ minutes: 60 }),
-    ci_repair: Object.freeze({ minutes: 20 }),
+    // The same as `limits.ci_repair.minutes` of DEFAULT_STAGE_LIMITS, which says why.
+    ci_repair: Object.freeze({ minutes: 60 }),
   }),
 });
 

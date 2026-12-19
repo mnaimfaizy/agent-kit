@@ -364,7 +364,7 @@ const states = table(
     ],
     [
       c("factory:repairing-ci"),
-      "ci-repair: no Caller ships yet; off by default, the sweep hands a red head here only when ci_repair is on and the Stage is supported",
+      "ci-repair: the factory-ci-repair Caller runs it; off by default, the sweep hands a red head here only when ci_repair is on and the Stage is supported",
       yes,
       yes,
       "→ reviewing once the repair ended done and the head's CI is green. ↩ planned when the repair fails, errors or expires. Only a repair Claim that a deferred Claim's handoff names supports the label.",
@@ -574,7 +574,7 @@ const cfgTable = table(
     ],
     [
       c("CLAIM_GRACE_MINUTES"),
-      `${c("15")} ${m(ST + ":115")}`,
+      `${c("15")} ${m(ST + ":116")}`,
       m("not a config key"),
       m("not a config key"),
       m("not a config key"),

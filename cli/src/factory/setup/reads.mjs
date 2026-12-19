@@ -4,7 +4,8 @@
 
 import { REPO_PATTERN } from "../../checks/result.mjs";
 import { fnmatchToRegExp } from "../../checks/rulesets.mjs";
-import { isControlBody } from "../init/blueprint.mjs";
+import { ciRepairEnabled } from "../ci-repair/enabled.mjs";
+import { CONFIG_PATH, isControlBody } from "../init/blueprint.mjs";
 import { isSinkRepo } from "./sink.mjs";
 
 export class ReadError extends Error {}
@@ -58,6 +59,21 @@ export async function readRepo(gh, repo) {
     inOrganization: Boolean(data.isInOrganization),
     defaultBranch: data.defaultBranchRef?.name ?? "main",
   };
+}
+
+/**
+ * Whether the factory config on the default branch switches CI repair on. A config that is
+ * missing, unreadable or not literally `true` is off: setup then does what it did before.
+ */
+export async function readCiRepairEnabled(gh, repo, branch) {
+  const r = await gh([
+    "api",
+    `repos/${repo}/contents/${CONFIG_PATH}?ref=${encodeURIComponent(branch)}`,
+    "--jq",
+    ".content",
+  ]);
+  if (r.status !== 0) return false;
+  return ciRepairEnabled(Buffer.from(String(r.stdout ?? "").trim(), "base64").toString("utf8"));
 }
 
 export async function readLabels(gh, repo) {

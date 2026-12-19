@@ -292,6 +292,83 @@ describe("file checks (run in CI mode too)", () => {
     assert.equal(r.status, "PASS", r.text);
   });
 
+  describe("the repair Stage's label and Caller (ci_repair.enabled)", () => {
+    const REPAIR_CALLER = ".github/workflows/factory-ci-repair.yml";
+    const configFile = (value) => config((c) => (value === undefined ? c : (c.ci_repair = value)));
+
+    it("an installation that never opted in passes factory-callers with or without the Caller", async () => {
+      for (const enabled of [undefined, { enabled: false }, { enabled: "true" }]) {
+        const without = makeConsumer(tmp, {
+          files: { ".github/factory/config.json": configFile(enabled) },
+        });
+        assert.equal((await check("factory-callers", { ci: true }, without)).status, "PASS");
+        const withIt = makeConsumer(tmp, {
+          files: {
+            ".github/factory/config.json": configFile(enabled),
+            [REPAIR_CALLER]: callerText("ci-repair"),
+          },
+        });
+        const r = await check("factory-callers", { ci: true }, withIt);
+        assert.equal(r.status, "PASS", r.text);
+      }
+    });
+
+    it("an opted-in installation without the Caller fails factory-callers and names it", async () => {
+      const dir = makeConsumer(tmp, {
+        files: { ".github/factory/config.json": configFile({ enabled: true }) },
+      });
+      const r = await check("factory-callers", { ci: true }, dir);
+      assert.equal(r.status, "FAIL", r.text);
+      assert.match(r.text, /factory-ci-repair\.yml is not there/);
+    });
+
+    it("an opted-in installation with the Caller passes, and a Caller on another tag is not a pass", async () => {
+      const dir = makeConsumer(tmp, {
+        files: {
+          ".github/factory/config.json": configFile({ enabled: true }),
+          [REPAIR_CALLER]: callerText("ci-repair"),
+        },
+      });
+      assert.equal((await check("factory-callers", { ci: true }, dir)).status, "PASS");
+      const stale = makeConsumer(tmp, {
+        files: {
+          ".github/factory/config.json": configFile({ enabled: true }),
+          [REPAIR_CALLER]: callerText("ci-repair", "v0.0.1"),
+        },
+      });
+      assert.notEqual((await check("factory-callers", { ci: true }, stale)).status, "PASS");
+    });
+
+    const configRoute = (value) => ({
+      "repos/acme/app/contents/.github/factory/config.json?ref=main": (
+        Buffer.from(JSON.stringify(value))
+          .toString("base64")
+          .match(/.{1,16}/g) ?? []
+      ).map((line) => line),
+    });
+    const labels = SETUP_LABELS.map((l) => l.name);
+
+    it("factory-labels requires factory:repairing-ci only once the config on the default branch turns repairs on", async () => {
+      const dir = makeConsumer(tmp);
+      for (const off of [
+        {},
+        { ci_repair: { enabled: false } },
+        { ci_repair: { enabled: "true" } },
+      ]) {
+        const routes = { ...goodRoutes(), ...configRoute(off) };
+        assert.equal((await check("factory-labels", { routes }, dir)).status, "PASS");
+        const present = { ...routes, "repos/acme/app/labels": [...labels, "factory:repairing-ci"] };
+        assert.equal((await check("factory-labels", { routes: present }, dir)).status, "PASS");
+      }
+      const on = { ...goodRoutes(), ...configRoute({ ci_repair: { enabled: true } }) };
+      const missing = await check("factory-labels", { routes: on }, dir);
+      assert.equal(missing.status, "FAIL", missing.text);
+      assert.match(missing.text, /factory:repairing-ci/);
+      const present = { ...on, "repos/acme/app/labels": [...labels, "factory:repairing-ci"] };
+      assert.equal((await check("factory-labels", { routes: present }, dir)).status, "PASS");
+    });
+  });
+
   it("a missing review-respond Caller fails factory-callers and names it", async () => {
     const dir = makeConsumer(tmp, {
       files: { ".github/workflows/factory-review-respond.yml": null },

@@ -569,7 +569,7 @@
       "start": "export function neutralisePullRequestText(text) {",
       "end": "}"
     },
-    "cli/src/stage.mjs:960-962": {
+    "cli/src/stage.mjs:962-964": {
       "file": "cli/src/stage.mjs",
       "start": "// The Snapshot is read-only only to a user that is not root: check the harness's user",
       "end": "if (link) await requireNonRootHarness(driver);"

@@ -25,6 +25,7 @@ export const STAGES = Object.freeze([
   "implement",
   "review-response",
   "resolve",
+  "ci-repair",
 ]);
 
 /** The Stages refused on a pair below `tried`, outside a Proving run. */
@@ -53,6 +54,7 @@ const WIRED = Object.freeze({
     "implement",
     "review-response",
     "resolve",
+    "ci-repair",
   ],
   gemini: STAGES,
   antigravity: STAGES,
@@ -96,6 +98,7 @@ const LEVELS = {
       run: "https://github.com/mnaimfaizy/agent-kit/issues/791#issuecomment-7568681997",
     },
     resolve: documented(),
+    "ci-repair": documented(),
   },
   codex: {
     "deep-scan": documented(),
@@ -120,6 +123,7 @@ const LEVELS = {
       run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/46837975839",
     },
     resolve: documented(),
+    "ci-repair": documented(),
   },
   gemini: {
     "deep-scan": documented(),
@@ -141,6 +145,7 @@ const LEVELS = {
       run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47027665621",
     },
     resolve: documented(),
+    "ci-repair": documented(),
   },
   antigravity: {
     "deep-scan": documented(),
@@ -162,6 +167,7 @@ const LEVELS = {
       run: "https://github.com/mnaimfaizy/agent-kit/actions/runs/47070131711",
     },
     resolve: documented(),
+    "ci-repair": documented(),
   },
   opencode: {
     "deep-scan": documented(),
@@ -171,6 +177,7 @@ const LEVELS = {
     implement: documented(),
     "review-response": documented(),
     resolve: documented(),
+    "ci-repair": documented(),
   },
   cursor: {
     "deep-scan": documented(),
@@ -183,6 +190,7 @@ const LEVELS = {
     implement: documented(),
     "review-response": documented(),
     resolve: documented(),
+    "ci-repair": documented(),
   },
 };
 

@@ -479,7 +479,17 @@ test("typical use: each Stage and each build size shows cap, median, runs and bo
   const row = (label) => typical.rows.find((r) => r.label === label);
   assert.deepEqual(
     typical.rows.map((r) => r.label),
-    ["plan", "build s", "build m", "build l", "review", "review-respond", "security", "resolve"],
+    [
+      "plan",
+      "build s",
+      "build m",
+      "build l",
+      "review",
+      "review-respond",
+      "security",
+      "resolve",
+      "ci-repair",
+    ],
   );
   // The median of the 8 plan runs, one of a build m's four counted apart.
   assert.deepEqual(

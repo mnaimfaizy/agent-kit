@@ -35,10 +35,14 @@ const STAGE_OF = {
   "deep-scan-reusable.yml": "deep-scan",
   "agent-resolve-conflicts-reusable.yml": "resolve",
   "factory-resolve-reusable.yml": "resolve",
+  "factory-ci-repair-reusable.yml": "ci-repair",
 };
 
 /** A Factory-only reusable, so its Caller jobs pass no `factory: true`. */
-const FACTORY_REUSABLE = "factory-resolve-reusable.yml";
+const FACTORY_REUSABLES = new Set([
+  "factory-resolve-reusable.yml",
+  "factory-ci-repair-reusable.yml",
+]);
 
 // The accepted names, as every reusable workflow's first step checks them.
 const HARNESS_NAMES = ["claude-code", "codex", "gemini", "antigravity", "opencode", "cursor"];
@@ -61,9 +65,9 @@ function wiredHarness(snapshot, file) {
 
 const isHarnessName = (name) => HARNESS_NAMES.includes(name) || CUSTOM_NAME.test(name);
 
-/** `REVIEW_RESPONSE` in `AGENT_KIT_REVIEW_RESPONSE_MODEL`. */
+/** `REVIEW_RESPONSE` in `AGENT_KIT_REVIEW_RESPONSE_MODEL`; the repair Stage's own start with `FACTORY`. */
 const stageVariable = (stage, setting) =>
-  `AGENT_KIT_${stage.replaceAll("-", "_").toUpperCase()}_${setting}`;
+  `AGENT_KIT_${stage === "ci-repair" ? "FACTORY_" : ""}${stage.replaceAll("-", "_").toUpperCase()}_${setting}`;
 
 /**
  * The pinned tag's harness facts, or null when the tag has no harnesses.json,
@@ -214,7 +218,7 @@ function stageJobs(callers, values, facts) {
         entry: valid && Object.hasOwn(facts.harnesses, name) ? facts.harnesses[name] : null,
         // Whether the Caller runs the Stage as the Factory's (`factory: true`, or the
         // Factory's own resolve reusable).
-        factory: job.uses.file === FACTORY_REUSABLE || (!hidden && isFactoryJob(job)),
+        factory: FACTORY_REUSABLES.has(job.uses.file) || (!hidden && isFactoryJob(job)),
       });
     }
   }

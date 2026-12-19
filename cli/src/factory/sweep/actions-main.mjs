@@ -15,6 +15,13 @@ import {
   runResolvePush,
   runResolveTarget,
 } from "../build/resolve.mjs";
+import {
+  runCiRepairCheck,
+  runCiRepairNote,
+  runCiRepairPrepare,
+  runCiRepairPush,
+  runCiRepairTarget,
+} from "../ci-repair/steps.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
@@ -97,7 +104,9 @@ const io = {
 // own jobs): see cli/src/factory/security/command.mjs. `resolve-target`,
 // `resolve-prepare`, `resolve-check`, `resolve-push` and `resolve-failed` are the
 // resolve Stage's (factory-resolve-reusable.yml): see
-// cli/src/factory/build/resolve.mjs. `stage-limits` and
+// cli/src/factory/build/resolve.mjs. `ci-repair-target`, `ci-repair-prepare`,
+// `ci-repair-check`, `ci-repair-push` and `ci-repair-note` are the ci-repair
+// Stage's: see cli/src/factory/ci-repair/steps.mjs. `stage-limits` and
 // `stage-release` bound and measure every Stage run: see
 // cli/src/factory/claims/command.mjs. `merge-run` and `merge-record` are the merge
 // gate's two steps (the `factory-merge` Caller): see cli/src/factory/merge/command.mjs.
@@ -175,6 +184,28 @@ if (command === undefined) {
   process.exitCode = runResolvePush({ ...io, args: rest, git, readFile });
 } else if (command === "resolve-failed") {
   process.exitCode = runResolveFailed({ ...io, args: rest });
+} else if (command === "ci-repair-target") {
+  process.exitCode = runCiRepairTarget({
+    ...io,
+    args: rest,
+    writeFile: writeFileSync,
+    appendOutput,
+  });
+} else if (command === "ci-repair-prepare") {
+  const makeDir = (path) => mkdirSync(path, { recursive: true });
+  process.exitCode = runCiRepairPrepare({
+    ...io,
+    args: rest,
+    readFile,
+    writeFile: writeFileSync,
+    makeDir,
+  });
+} else if (command === "ci-repair-check") {
+  process.exitCode = runCiRepairCheck({ ...io, args: rest, git, readFile, appendOutput });
+} else if (command === "ci-repair-push") {
+  process.exitCode = runCiRepairPush({ ...io, args: rest, git });
+} else if (command === "ci-repair-note") {
+  process.exitCode = runCiRepairNote({ ...io, args: rest });
 } else if (command === "stage-limits") {
   process.exitCode = runStageLimits({ ...io, args: rest, appendOutput });
 } else if (command === "stage-release") {
@@ -185,7 +216,7 @@ if (command === undefined) {
   process.exitCode = runMergeRecord({ ...io, args: rest });
 } else {
   io.err(
-    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or open-pr, plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-fix-check, security-fix-push, security-fix-mark, security-suggest, security-check, resolve-target, resolve-prepare, resolve-check, resolve-push, resolve-failed, stage-limits, stage-release, merge-run or merge-record`,
+    `unknown command ${JSON.stringify(command)}: run with no argument to sweep, or open-pr, plan-publish, plan-answers, build-plan, build-check, build-pr, review-target, review-start, review-check, qa-target, qa-start, qa-declare, qa-check, security-target, security-start, security-fix-check, security-fix-push, security-fix-mark, security-suggest, security-check, resolve-target, resolve-prepare, resolve-check, resolve-push, resolve-failed, ci-repair-target, ci-repair-prepare, ci-repair-check, ci-repair-push, ci-repair-note, stage-limits, stage-release, merge-run or merge-record`,
   );
   process.exitCode = 2;
 }

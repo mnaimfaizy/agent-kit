@@ -76,6 +76,11 @@ export function resolveHarness({ stage, flag, env = {} }) {
       refused: `${from} names Cursor CLI, which runs no Conflict resolution: that Stage runs the branch's code beside the key, and Cursor CLI's key sits in the sandbox (ADR 0025).`,
     };
   }
+  if (harness === "cursor" && stage === "ci-repair") {
+    return {
+      refused: `${from} names Cursor CLI, which runs no CI repair: that Stage runs the branch's code beside the key, and Cursor CLI's key sits in the sandbox (ADR 0025).`,
+    };
+  }
   if (harness === "opencode" && stage !== "deep-scan") {
     return {
       refused: `${from} names opencode, which this version runs on the Deep scan alone.`,

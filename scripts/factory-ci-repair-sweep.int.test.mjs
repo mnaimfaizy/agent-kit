@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  parseHandoffNote,
   parseRepairLink,
   renderHandoffNote,
   renderRepairLink,
 } from "../cli/src/factory/sweep/markers.mjs";
 import { repairSupport, repairSupportOf } from "../cli/src/factory/sweep/repair-support.mjs";
+import { decideGate } from "../cli/src/factory/gate/gate-core.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const BOT = "github-actions[bot]";
@@ -611,4 +613,114 @@ test("the real interrupted move still moves and starts the Stage when an older s
     ],
   );
   assert.deepEqual(kinds(run(issue, ON)), ["set-state:repair-handoff", "start-stage"]);
+});
+
+// The Daily cap, real: the repair's own reservation must fit before any of the handoff is written.
+
+const capped = (issue, daily_tokens) =>
+  sweep({
+    read: { issues: [issue], spend: { comments: [] } },
+    config: { ...ON.config, budget: { daily_tokens } },
+    killSwitch: "true",
+    now: "2026-12-02T10:00:00Z",
+    ctx: {
+      engine: { name: "workflow", identity: BOT },
+      run: "1",
+      nonce: (i, a) => `n${i}a${a}`,
+      capabilities: ON.capabilities,
+    },
+  });
+const TOO_SMALL = 1_000_000;
+const ROOMY = 100_000_000;
+const origins = [
+  ["build", () => building(), "set-state:ci-failed"],
+  ["review-respond", () => responding(), "set-state:response-pushed"],
+  ["resolve", () => failedPull(resolving()), "set-state:ci-failed"],
+];
+
+for (const [name, issueOf, instead] of origins) {
+  test(`a repair that does not fit the Daily cap starts nothing from a ${name} head, and says why`, () => {
+    const got = capped(issueOf(), TOO_SMALL);
+    const k = kinds(got);
+    assert.ok(!k.includes("claim"), "no repair Claim");
+    assert.ok(!k.includes("start-stage") && !k.includes("set-state:repair-handoff"));
+    assert.ok(!k.includes("release:deferred"), "no deferred release");
+    assert.ok(
+      !got.some((a) => a.type === "comment" && parseHandoffNote(a.body)),
+      "no handoff note",
+    );
+    assert.ok(k.includes(instead), `today's path instead: ${instead}`);
+    const why = got.find((a) => a.type === "notice" && a.code === "daily-cap-wait");
+    assert.match(why?.message ?? "", /Daily cap \(\d+ tokens, budget.daily_tokens\)/);
+  });
+
+  test(`a repair that fits the Daily cap starts from a ${name} head`, () => {
+    const got = capped(issueOf(), ROOMY);
+    const k = kinds(got);
+    assert.ok(k.includes("claim") && k.includes("start-stage"));
+    assert.ok(k.includes("set-state:repair-handoff"));
+    assert.ok(!got.some((a) => a.code === "daily-cap-wait"));
+  });
+}
+
+// A partial build opens a draft whose state line says so; a repair may fix its CI, never its status.
+
+const GREEN_GATE = (draftHead) => ({
+  mode: "shadow",
+  autoTiers: ["low"],
+  killSwitch: "true",
+  paused: false,
+  pull: { state: "OPEN", head: draftHead },
+  statuses: ["factory/review", "factory/qa", "factory/security"].map((context) => ({
+    context,
+    state: "success",
+    description: context === "factory/review" ? "review passed" : "passed",
+    creator: BOT,
+  })),
+  carriedFrom: null,
+  plan: { risk: "low", allowed_paths: ["src/**"], size: "s" },
+  rulesText: '{ "rules": [] }',
+  labels: [],
+  files: ["src/a.mjs"],
+  required: ["ci"],
+  headChecks: [{ name: "ci", state: "success" }],
+  baseGreen: true,
+  behind: false,
+  conflict: false,
+  mergeTaken: false,
+  lines: 12,
+  isEngine: (login) => login === BOT,
+});
+
+test("a red partial draft is repaired like any red build head: the sweep never reads the draft flag", () => {
+  const draft = building();
+  draft.pulls[0].draft = true;
+  assert.deepEqual(kinds(run(draft, ON)), kinds(run(building(), ON)));
+  assert.deepEqual(kinds(run(draft)), kinds(run(building())));
+});
+
+test("a repaired partial draft with fresh green CI is still held by the merge gate", () => {
+  const repaired = "b".repeat(40);
+  const text = { head: HEAD, outcome: "partial", risk: "low", required: [], records: [] };
+  const held = decideGate({
+    ...GREEN_GATE(repaired),
+    draft: true,
+    text: { ...text, head: repaired },
+  });
+  assert.equal(held.decision, "hold");
+  assert.ok(held.reasons.includes("draft pull request"), held.reasons.join());
+  assert.ok(held.reasons.includes("partial work: a person decides"), held.reasons.join());
+  // The repair pushes a new head and leaves the text alone: the stale text holds as well.
+  const untouched = decideGate({ ...GREEN_GATE(repaired), draft: true, text });
+  assert.equal(untouched.decision, "hold");
+  assert.ok(untouched.reasons.includes("draft pull request"));
+  assert.ok(untouched.reasons.includes("partial work: a person decides"));
+  // The same facts for a finished, ready pull request are not held on these two.
+  const finished = decideGate({
+    ...GREEN_GATE(repaired),
+    draft: false,
+    text: { ...text, head: repaired, outcome: "complete" },
+  });
+  assert.ok(!finished.reasons?.includes("draft pull request"));
+  assert.ok(!finished.reasons?.includes("partial work: a person decides"));
 });

@@ -77,21 +77,21 @@ test("the Stage and state are in the shared lists and the state is running and h
   assert.equal(STAGE_OF_STATE["repairing-ci"], "ci-repair");
 });
 
-test("factory setup does not create the repairing-ci label and a stop reaches no missing Caller", () => {
+test("factory setup creates the repairing-ci label only for an opted-in installation, and a stop reaches the Caller", () => {
   const names = SETUP_LABELS.map((l) => l.name);
   assert.equal(names.includes("factory:repairing-ci"), false);
   for (const state of STATES.filter((s) => s !== "repairing-ci")) {
     assert.ok(names.includes(`factory:${state}`), state);
   }
-  assert.equal(STOP_WORKFLOWS.includes("factory-ci-repair.yml"), false);
+  assert.ok(STOP_WORKFLOWS.includes("factory-ci-repair.yml"));
   assert.ok(STOP_WORKFLOWS.includes("factory-resolve.yml"));
 });
 
 test("a config with no ci_repair row is valid and gets the default", () => {
   const text = JSON.stringify({ limits: { plan: { turns: 5, minutes: 5, tokens: 5 } } });
   const row = stageLimits({ configText: text, stage: "ci_repair" });
-  assert.deepEqual(row, { limits: { turns: 60, minutes: 20, tokens: 2_000_000 } });
-  assert.equal(effectiveConfig({}).limits.ci_repair.minutes, 20);
+  assert.deepEqual(row, { limits: { turns: 60, minutes: 60, tokens: 2_000_000 } });
+  assert.equal(effectiveConfig({}).limits.ci_repair.minutes, 60);
   const own = JSON.stringify({ limits: { ci_repair: { turns: 1, minutes: 2, tokens: 3 } } });
   assert.deepEqual(stageLimits({ configText: own, stage: "ci_repair" }), {
     limits: { turns: 1, minutes: 2, tokens: 3 },
