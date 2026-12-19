@@ -1,5 +1,5 @@
-// The rules a repair patch is held to before any push. They are the recovery module's
-// (cli/src/ci-recovery/verify.mjs) in one respect only: every finding is a refusal here, since
+// The rules a repair patch is held to before any push. They are the verify module's of the CI
+// recovery library in one respect only: every finding is a refusal here, since
 // the Stage has no person to ask. A copy and not an import because the bundled sweep cannot hold
 // that module (two modules declare one name); scripts/factory-ci-repair-inspect.static.test.mjs
 // runs both over one corpus, so the copy cannot stop refusing what the module refuses.
