@@ -816,7 +816,9 @@ function workflowPath(c, { agent = agentOf(c), pull = {}, comments = c.comments 
 const shape = (value, c) =>
   JSON.stringify(value)
     .replaceAll(c.head, "<head>")
-    .replace(/[0-9a-f]{40}/g, "<sha>");
+    .replace(/[0-9a-f]{40}/g, "<sha>")
+    // Notes quote a commit by its first seven characters, and each repository has its own commits.
+    .replace(/`[0-9a-f]{7}`/g, "`<short>`");
 
 test("the same fixtures give the same notes and the same push on the Workflow path and this engine", async () => {
   const oldHead = "1".repeat(40);
