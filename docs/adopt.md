@@ -178,6 +178,10 @@ Move the `uses:` pins and the copied files to the new tag in the same commit. Re
 
 `npx @mnaimfaizy/agent-kit upgrade --tag <new-tag>` does both for you, from pins on `v1.0.0-alpha.11` or later. It replaces each Kit-owned path the new tag lists (delete, then copy), deletes paths only the old tag listed, rewrites only the `@<tag>` of the Agent-kit `uses:` pins, prints the `examples/` diff for you to apply to your Callers by hand, and finishes with the `doctor --ci` checks. It writes only local files, commits nothing, and refuses before changing anything if a path it would replace has uncommitted changes (unless `--force`).
 
+### CI recovery settings across an upgrade
+
+`upgrade` never touches `ci-recovery.config.yml`, the repository variables `AGENT_KIT_CI_MONITORING_ENABLED` and `AGENT_KIT_CI_RECOVERY_ENABLED`, or your harness and model choices, whether you have the Factory or not, and it adds no permission, raises no limit and turns nothing on. An installation with no recovery policy is upgraded exactly as before. Nothing runs CI recovery in this release, so setting either variable does not start a workflow; the policy and presets (`examples/ci-recovery-presets/`) are for when a later release connects one. Going back with `upgrade --tag <old-tag>` leaves the policy and the variables as they are. Details: [upgrade](factory/upgrade.md#ci-recovery-settings).
+
 ### Migrating to the versioned contracts
 
 An upgrade across the contracts of [spec #988](https://github.com/mnaimfaizy/agent-kit/issues/988) needs no edit of your own files: the plan header, the implementation policy, the risk rules, the pull request config and the evidence policy all have defaults, and `upgrade` never writes them. After `upgrade --tag <new-tag>`, read the five contract lines under `Checks (as doctor --ci)`; each failure names its recovery. To go back, run `agent-kit upgrade --tag <old-tag>`: it restores the Kit-owned paths and every pin from the old tag (it prints `Note: <old-tag> is older`), and your policy and rules files stay as they are. Worked examples: [upgrade](factory/upgrade.md#migration-examples).
