@@ -259,3 +259,14 @@ test("the section's key is added at the end, so the existing keys keep their ord
   );
   assert.deepEqual(after.slice(-2), ["ci_recovery", "warnings"]);
 });
+
+test("the first classification of a repair run stands over a later note for the same run", () => {
+  const issue = closedTask();
+  const first = issue.comments.find((c) => /repair=r1 /.test(c.body));
+  issue.comments.push({
+    ...first,
+    id: 999,
+    body: first.body.replace("category=test", "category=lint"),
+  });
+  assert.equal(repairsOf(issue, trusted)[0].category, "test");
+});

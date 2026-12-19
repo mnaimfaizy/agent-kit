@@ -46,7 +46,8 @@ export function repairsOf(issue, isTrusted) {
   for (const c of comments) {
     const body = String(c.body ?? "");
     const classified = parseClassification(body);
-    if (classified)
+    // The first classification of a run stands: a later note cannot move it to another category.
+    if (classified && !run(classified.repair).classified)
       Object.assign(run(classified.repair), { classified, classifiedAt: ms(c.createdAt) });
     const intent = parseRepairIntent(body);
     if (intent) Object.assign(run(intent.repair), { intent, pushedAt: ms(c.createdAt) });
