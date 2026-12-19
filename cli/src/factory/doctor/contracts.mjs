@@ -86,6 +86,14 @@ function checkPolicy(text) {
 }
 
 function checkRisk(text, { factory }) {
+  if (factory) {
+    // A Factory's risk rules are already checked, against the Guarded paths, by factory-risk-rules.
+    return make(
+      "contract-risk-rules",
+      "skip",
+      "A Factory checkout: factory-risk-rules checks this file.",
+    );
+  }
   const parsed = parseRiskRules(text);
   if (parsed.status === "missing") {
     return make(
@@ -94,9 +102,7 @@ function checkRisk(text, { factory }) {
       `No ${RISK_RULES_PATH}: pull requests are left unassessed.`,
       {
         details: [
-          factory
-            ? "A Factory without rules judges every plan `high`: copy examples/factory/risk-rules.json."
-            : "To assess each pull request's risk from its diff, copy examples/factory/risk-rules.json to that path on the default branch.",
+          "To assess each pull request's risk from its diff, copy examples/factory/risk-rules.json to that path on the default branch.",
         ],
       },
     );

@@ -96,9 +96,15 @@ describe("contract-risk-rules", () => {
     assert.match(none.details.join("\n"), /copy examples\/factory\/risk-rules.json/);
   });
 
-  it("tells a Factory with no rules that every plan is judged high", () => {
+  it("leaves a Factory's rules to factory-risk-rules, so the file is not reported twice", () => {
     const c = run({}, { factory: true })["contract-risk-rules"];
-    assert.match(c.details.join("\n"), /judges every plan `high`/);
+    assert.equal(c.status, "skip");
+    assert.match(c.summary, /factory-risk-rules/);
+  });
+
+  it("counts zero rules, and fails an empty file", () => {
+    assert.match(run({ [RULES]: '{"rules":[]}' })["contract-risk-rules"].summary, /0 rules/);
+    assert.equal(run({ [RULES]: "" })["contract-risk-rules"].status, "fail");
   });
 
   it("fails rules that do not parse, and says how to recover", () => {
@@ -119,6 +125,12 @@ describe("contract-pull-request-config", () => {
     const ok = run({ [PR]: "labels:\n  - agent\nirreversible:\n  - Drops a column\n" });
     assert.match(ok["contract-pull-request-config"].summary, /1 label\(s\), 1 irreversible/);
     assert.match(run()["contract-pull-request-config"].summary, /no label is allowed/);
+  });
+
+  it("fails a flow-style list, and an empty file passes as no config", () => {
+    assert.equal(run({ [PR]: "labels:\n  - 1\n" })["contract-pull-request-config"].status, "pass");
+    assert.equal(run({ [PR]: "labels: [1]\n" })["contract-pull-request-config"].status, "fail");
+    assert.equal(run({ [PR]: "" })["contract-pull-request-config"].status, "pass");
   });
 
   it("fails an unknown key and a value that is not a list, naming the file", () => {

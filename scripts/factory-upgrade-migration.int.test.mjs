@@ -4,13 +4,21 @@
 // git runs for real against local repositories; no `gh` call is made.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
 import { systemRunner } from "../cli/src/exec.mjs";
-import { CONTRACT_FILE_CHECKS } from "../cli/src/factory/doctor/index.mjs";
+import { CONTRACT_FILE_CHECKS, contractFileResults } from "../cli/src/factory/doctor/index.mjs";
 import { evaluatePlan } from "../cli/src/plan/evaluate.mjs";
 import { openKitRepo, openKitTag } from "../cli/src/kit-tag.mjs";
 import {
@@ -111,7 +119,11 @@ describe("the pinned Consumer fixture, upgraded end to end", () => {
     const dir = pinned();
     await upgrade(dir, ["--tag", TAG, "--yes"]);
     const { code, text } = await doctorCi(dir);
-    for (const [, title] of CONTRACT_FILE_CHECKS) assert.match(text, new RegExp(`PASS  ${title}`));
+    for (const [id, title] of CONTRACT_FILE_CHECKS) {
+      // A Factory's rules are checked by factory-risk-rules, so this one is skipped there.
+      const status = id === "contract-risk-rules" ? "SKIP" : "PASS";
+      assert.match(text, new RegExp(`${status}  ${title}`));
+    }
     assert.equal(code, 0, text);
   });
 
@@ -225,5 +237,50 @@ describe("rollback to the prior pin", () => {
     await upgrade(dir, ["--tag", OLD_TAG, "--yes"]);
     const { code, text } = await doctorCi(dir);
     assert.equal(code, 0, text);
+  });
+});
+
+describe("repeated and unusual runs", () => {
+  it("prints no rollback line when the pins already name the tag, and changes nothing the second time", async () => {
+    const dir = pinned();
+    await upgrade(dir, ["--tag", TAG, "--yes"]);
+    git(dir, "add", "-A");
+    git(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "upgrade");
+    const again = await upgrade(dir, ["--tag", TAG, "--yes"]);
+    assert.equal(again.code, 0, again.text);
+    assert.doesNotMatch(again.text, /To roll back/);
+    assert.equal(read(dir, ".github/workflows/factory-plan.yml"), callerText("plan", TAG));
+  });
+
+  it("reads a policy that starts with a byte-order mark, as the platform does", () => {
+    const dir = makeConsumer(tmp, {
+      tag: OLD_TAG,
+      bundle: OLD_BUNDLE,
+      files: {
+        ...MINE,
+        ".github/agent-kit/implementation.json": `\ufeff${MINE[".github/agent-kit/implementation.json"]}`,
+      },
+    });
+    const policy = contractFileResults({ root: dir }).find(
+      (r) => r.id === "contract-implementation-policy",
+    );
+    assert.equal(policy.status, "pass", policy.summary);
+  });
+
+  it("treats a folder at the policy path as no policy rather than crashing", () => {
+    const dir = makeConsumer(tmp, { tag: OLD_TAG, bundle: OLD_BUNDLE, files: MINE });
+    rmSync(join(dir, ".github/agent-kit/implementation.json"));
+    mkdirSync(join(dir, ".github/agent-kit/implementation.json"));
+    const policy = contractFileResults({ root: dir }).find(
+      (r) => r.id === "contract-implementation-policy",
+    );
+    assert.equal(policy.status, "pass");
+    assert.match(policy.summary, /restricted/);
+  });
+
+  it("leaves a Factory's rules to factory-risk-rules in the upgrade output", async () => {
+    const res = await upgrade(pinned(), ["--tag", TAG, "--yes"]);
+    assert.match(res.text, /SKIP {2}Risk rules assess pull requests/);
+    assert.match(res.text, /PASS {2}Risk rules make every Guarded path high/);
   });
 });
