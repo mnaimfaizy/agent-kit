@@ -5,11 +5,11 @@
 //   node relay.mjs check --pr <n> --failing-head <sha> --pr-head <sha> --repo <dir> --branch <name>
 //     --state <running|reported|sent-back|stopped|ended> --checks <file.json>
 //   prints JSON `{ answer, reasons, message? }`; exit 0 for an answer, 1 for a refusal, 2 for usage.
-//   `--checks` is a list of `{ name, link, conclusion, baseConclusion? }`.
+//   `--checks` lists `{ name, link, conclusion, baseConclusion }`; a failed one needs `baseConclusion`.
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 export const STATES = ["running", "reported", "sent-back", "stopped", "ended"];
 const HOLDING = new Set(["stopped", "ended"]);
@@ -45,8 +45,14 @@ function parseChecks(raw) {
     if (typeof check.link !== "string" || !LINK.test(check.link))
       refuse(`check ${i + 1} has no https link`);
     if (typeof check.conclusion !== "string") refuse(`check ${i + 1} has no conclusion`);
-    if (check.baseConclusion !== undefined && typeof check.baseConclusion !== "string")
-      refuse(`check ${i + 1} has a base conclusion that is not text`);
+    if (check.conclusion === "failure" && !Object.hasOwn(check, "baseConclusion"))
+      refuse(`failed check ${i + 1} has no baseConclusion: look at the default branch first`);
+    if (
+      Object.hasOwn(check, "baseConclusion") &&
+      check.baseConclusion !== null &&
+      typeof check.baseConclusion !== "string"
+    )
+      refuse(`check ${i + 1} has a base conclusion that is neither text nor null`);
     return check;
   });
 }
@@ -95,15 +101,22 @@ export function decide(input) {
   const reasons = [];
   checks.forEach((check, i) => {
     const label = safeName(check.name, i, checks.length);
+    if (check.conclusion === "success") return;
     if (check.conclusion !== "failure")
       reasons.push(
         `${label}: ${check.conclusion}, not a failure of the code: report it, rerun nothing`,
       );
-    else if (check.baseConclusion !== undefined && check.baseConclusion !== "success")
+    else if (check.baseConclusion !== null && check.baseConclusion !== "success")
       reasons.push(
         `${label}: not green on the default branch either: report it, work around nothing`,
       );
-    else relayable.push({ label, link: check.link });
+    else {
+      if (check.baseConclusion === null)
+        reasons.push(
+          `${label}: the default branch has no result for this check, so the failure is relayed unconfirmed`,
+        );
+      relayable.push({ label, link: check.link });
+    }
   });
   if (relayable.length === 0) return { answer: "report", reasons };
 
@@ -162,5 +175,13 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+// Compared as real paths, so a skills folder reached through a link still counts as running this file.
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1]))
   process.exitCode = main(process.argv.slice(2));

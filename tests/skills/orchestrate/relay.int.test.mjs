@@ -5,12 +5,21 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  symlinkSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-const RELAY = new URL("../../../skills/orchestrate/relay.mjs", import.meta.url).pathname;
+const RELAY = fileURLToPath(new URL("../../../skills/orchestrate/relay.mjs", import.meta.url));
 const GIT_ENV = {
   ...process.env,
   GIT_CONFIG_GLOBAL: devNull,
@@ -27,7 +36,13 @@ const git = (cwd, ...args) => {
 };
 
 const LINK = "https://github.com/octo/app/actions/runs/1/job/2";
-const failure = (name, extra = {}) => ({ name, link: LINK, conclusion: "failure", ...extra });
+const failure = (name, extra = {}) => ({
+  name,
+  link: LINK,
+  conclusion: "failure",
+  baseConclusion: "success",
+  ...extra,
+});
 
 /** A repository whose branch `delegation` holds one commit, with stubs that log any `gh` or model call. */
 function world(t) {
@@ -177,6 +192,10 @@ test("an input it cannot trust is refused, never relayed", (t) => {
     },
     "a check with no conclusion": { checks: [{ name: "T", link: LINK }] },
     "a checks list that is null": { raw: "null" },
+    "a failed check with no baseConclusion": {
+      checks: [{ name: "T", link: LINK, conclusion: "failure" }],
+    },
+    "a base conclusion that is a number": { checks: [failure("T", { baseConclusion: 1 })] },
     "a missing checks file": { file: join(tmpdir(), "relay-no-such-file.json") },
   };
   for (const [what, options] of Object.entries(cases)) {
@@ -196,4 +215,41 @@ test("a missing argument is a usage error", () => {
   const run = spawnSync(process.execPath, [RELAY, "check", "--pr", "1"], { encoding: "utf8" });
   assert.equal(run.status, 2);
   assert.equal(run.stdout, "");
+});
+
+test("a failed check with no default-branch result is relayed, and says so", (t) => {
+  const w = world(t);
+  const result = w.check({ checks: [failure("Tests", { baseConclusion: null })] });
+  assert.equal(result.json.answer, "relay");
+  assert.match(result.json.reasons.join("\n"), /no result for this check/);
+  const passing = w.check({
+    checks: [{ name: "Lint", link: LINK, conclusion: "success" }, failure("Tests")],
+  });
+  assert.equal(passing.json.answer, "relay");
+});
+
+test("it answers when run through a symlinked skill folder", (t) => {
+  const w = world(t);
+  const link = join(tmpdir(), `relay-link-${process.pid}`);
+  try {
+    symlinkSync(dirname(RELAY), link, "dir");
+  } catch {
+    t.skip("links cannot be made here");
+    return;
+  }
+  t.after(() => rmSync(link, { force: true }));
+  const file = join(w.repo, "..", "linked-checks.json");
+  writeFileSync(file, JSON.stringify([failure("Tests")]));
+  const run = spawnSync(
+    process.execPath,
+    [
+      join(link, "relay.mjs"),
+      "check",
+      ...["--pr", "12", "--failing-head", w.head, "--pr-head", w.head, "--repo", w.repo],
+      ...["--branch", "delegation", "--state", "reported", "--checks", file],
+    ],
+    { env: GIT_ENV, encoding: "utf8" },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(JSON.parse(run.stdout).answer, "relay");
 });
