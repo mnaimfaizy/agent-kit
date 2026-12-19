@@ -58,6 +58,7 @@ Each of harness, model and effort resolves **on its own**, and takes the first t
 ## Known limits
 
 - **A transient failure is classified, not re-run.** The Factory does not re-run CI itself: a real re-run is tracked in issue #1079. Re-running the failed jobs needs `actions: write` and a GitHub write this Stage does not have, so a `transient` result pushes nothing and records its classification. If the head's checks turn green meanwhile (a person or another job re-ran them), the task resumes as for a verified repair; red CI charges the originating Attempt once.
+- **The pull request text is refreshed after a push that landed.** The `publish` job writes the text's managed blocks again for the repaired head with the job's own token, so the merge gate's stale-text hold clears. A refresh that fails changes nothing about how the repair ended; a draft and a partial outcome still hold ([the merge gate](merge-gate.md#what-the-pull-request-says)).
 - **A push of unknown result goes to a person.** The note names the branch and the two commits to compare.
 - **The repair rules are a copy.** The recovery module's rules cannot be bundled into the Kit-owned sweep, so `cli/src/factory/ci-repair/inspect.mjs` holds the same rules, and a test runs both over one corpus.
 - **The agent sees failed check names, not error text.** Excerpts of the failing logs are withheld until they can be sanitised: [issue #1081](https://github.com/mnaimfaizy/agent-kit/issues/1081).

@@ -66,7 +66,7 @@ Given the pushed `head`, the renderer adds two **managed blocks** and one **stat
 
 ### Refreshing the text
 
-After a push, a QA result or a conflict resolution the head has moved, and records taken on the old head are outdated. The kit writes the two blocks again for the new head, and only those: after a review-response push and a conflict resolution on both engines, after QA's check, and on request with `agent-kit pr open --refresh-pr <number>`. The refresh reads the pull request, reassesses the tier on the diff it has now (a tier recorded is never lowered by a refresh), marks each record outdated for the new head, and writes nothing when nothing changed.
+After a push, a QA result or a conflict resolution the head has moved, and records taken on the old head are outdated. The kit writes the two blocks again for the new head, and only those: after a review-response push, a CI repair push and a conflict resolution on both engines, after QA's check, and on request with `agent-kit pr open --refresh-pr <number>`. The refresh reads the pull request, reassesses the tier on the diff it has now (a tier recorded is never lowered by a refresh), marks each record outdated for the new head, and writes nothing when nothing changed.
 
 A person's words are not the kit's to replace:
 

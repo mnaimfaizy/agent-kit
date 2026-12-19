@@ -125,6 +125,16 @@ def test_the_publish_job_alone_mints_a_contents_only_token_right_before_the_push
         assert "actions" not in job["permissions"]
 
 
+def test_the_pull_request_text_is_refreshed_only_after_a_push_that_landed_and_never_changes_the_ending() -> None:
+    refresh = step("publish", "Refresh the pull request text")
+    assert refresh["if"] == "steps.push.outcome == 'success'"
+    assert refresh["continue-on-error"] is True
+    assert refresh["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert "steps.app-token.outputs.token" not in json.dumps(refresh)
+    assert "--refresh-pr" in refresh["run"]
+    assert names("publish").index("Refresh the pull request text") > names("publish").index(PUSH)
+
+
 def test_the_token_reaches_the_push_step_alone_and_only_after_the_check_passes() -> None:
     holders = [s["name"] for s in jobs()["publish"]["steps"] if "steps.app-token.outputs.token" in json.dumps(s)]
     assert holders == [PUSH]
