@@ -56,10 +56,14 @@ function trackerRows(t) {
               : `${h.waiting} waiting, ${h.overdue} past the escalation time of ${h.escalate_after_hours}h`
           })`,
         ),
-    row("Repair runs", "known", `${r.runs}; ${listed(r.outcomes)}`),
-    ofFigure("Repairs pushed, of all runs", r.pushed),
-    ofFigure("Still red after a push", r.still_red),
-    ofFigure("Corrected in one round", r.correction),
+    ...(r.state === "unknown"
+      ? [ofFigure("Repair runs", r)]
+      : [
+          row("Repair runs", "known", `${r.runs}; ${listed(r.outcomes)}`),
+          ofFigure("Repairs pushed, of all runs", r.pushed),
+          ofFigure("Still red after a push", r.still_red),
+          ofFigure("Corrected in one round", r.correction),
+        ]),
     spanRow("Failure note to repair push", t.push_seconds),
   ];
 }
@@ -127,7 +131,7 @@ function recordRows(rec) {
 export function recoveryRowsOf(section) {
   return {
     rows: [...trackerRows(section.tracker), ...recordRows(section.records)],
-    categories: Object.entries(section.tracker.repairs.categories)
+    categories: Object.entries(section.tracker.repairs.categories ?? {})
       .filter(([, c]) => c.runs)
       .map(([name, c]) => ({ name, runs: c.runs, outcomes: listed(c.outcomes) })),
   };

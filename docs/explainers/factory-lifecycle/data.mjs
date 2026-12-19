@@ -975,7 +975,7 @@ export const DATA = {
           refs: [RC + ":1-3", RC + ":19-26", ADR44 + ":7"],
           detail: {
             shape:
-              "agent-kit factory report [--since 30d] [--json] [--gate]\nreads and never posts: every gh call is a GET or a GraphQL query",
+              "agent-kit factory report [--since 30d] [--json] [--gate] [--recovery-records <path>] [--recovery-identity <login>]\nreads and never posts: every gh call is a GET or a GraphQL query",
             note:
               "The tracker is the source of truth for metrics: the report computes from release comments, gate comments, Stage checks, label events and pull requests, never from the Run Record sink (" +
               ADR44 +
@@ -1202,7 +1202,7 @@ export const DATA = {
     "report:window": {
       title: "Report window",
       shape:
-        "agent-kit factory report [--since 30d] [--json] [--gate]\ndefault window 30d; counted over tasks that reached a terminal state in it\nreads the tracker only, with the maintainer's own gh; never posts",
+        "agent-kit factory report [--since 30d] [--json] [--gate] [--recovery-records <path>] [--recovery-identity <login>]\ndefault window 30d; counted over tasks that reached a terminal state in it\nreads the tracker, and local record files only when --recovery-records is given, with the maintainer's own gh; never posts",
       refs: [RC + ":1-3", RC + ":19-26", ADR44 + ":11"],
     },
     "report:metrics": {

@@ -120,6 +120,9 @@ export function readDashboard({
   }
 
   const identities = { workflow: WORKFLOW_IDENTITY, orchestrate };
+  // Notes count as `factory report` counts them: the configured engine only, never the viewer's own
+  // login that `orchestrate` falls back to.
+  const recoveryEngine = env.AGENT_KIT_FACTORY_IDENTITY || WORKFLOW_IDENTITY;
 
   // The Daily cap's inputs, read as the sweep reads them: `budget` and `limits` of the same
   // config, the owner's variable, and (only when a cap can be read) today's release comments.
@@ -160,6 +163,7 @@ export function readDashboard({
     killSwitch,
     control,
     identities,
+    recoveryEngine,
     warnings,
     now,
     priceList,

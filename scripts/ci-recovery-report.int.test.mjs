@@ -67,14 +67,13 @@ test("the unknown-push note is told from a failure note by its own words", () =>
 test("a category no list names is counted in its own row, and the prototype is never indexed", () => {
   const facts = recoveryFactsOf({
     issues: [closedTask()],
-    open: null,
+    open: [],
     isTrusted: trusted,
     now: NOW,
   });
   assert.equal(facts.repairs.categories.unrecognised.runs, 1);
   assert.equal(Object.getPrototypeOf(facts.repairs.categories), Object.prototype);
   assert.equal(facts.repairs.categories.test.runs, 2);
-  assert.equal(facts.holds.state, "unknown", "the open tasks were not read");
 });
 
 test("holds come from the engine's unedited inherited-failure notes on open tasks", () => {
@@ -105,7 +104,7 @@ test("holds come from the engine's unedited inherited-failure notes on open task
 test("the failure note to the repair's push is measured per run, and a missing note is unmeasured", () => {
   const facts = recoveryFactsOf({
     issues: [closedTask()],
-    open: null,
+    open: [],
     isTrusted: trusted,
     now: NOW,
   });
@@ -429,4 +428,77 @@ test("readTracker, which the sweep bundle carries, makes no open-task read", () 
   });
   assert.equal("openIssues" in read, false);
   assert.equal("openIssuesProblem" in read, false);
+});
+
+const asLogin = (tasks, login) =>
+  tasks.map((t) => ({ ...t, comments: t.comments.map((c) => ({ ...c, author: login })) }));
+
+test("the report and the dashboard trust the configured engine alike, and never the viewer's own login", () => {
+  const configured = "factory-bot";
+  const issues = asLogin(openTasks(), configured);
+  const panelOf = (recoveryEngine) =>
+    dashboardOf(
+      {
+        issues,
+        identities: { workflow: ENGINE, orchestrate: "the-viewer" },
+        ...(recoveryEngine ? { recoveryEngine } : {}),
+        killSwitch: "true",
+        control: null,
+        escalateAfterHours: 24,
+        config: {},
+      },
+      { repo: "o/r", now: NOW },
+    ).repos["o/r"].panels.recovery;
+  const report = buildReport(
+    { issues: [], openIssues: issues },
+    { ...options, identity: configured, recoveryIdentity: undefined },
+  );
+  assert.equal(panelOf(configured).tracker.holds.active, report.ci_recovery.tracker.holds.active);
+  assert.equal(panelOf(configured).tracker.holds.active, 3);
+  assert.equal(panelOf(undefined), undefined, "the viewer's login is not the engine");
+  const viewerNotes = asLogin(openTasks(), "the-viewer");
+  const viewer = dashboardOf(
+    {
+      issues: viewerNotes,
+      identities: { workflow: ENGINE, orchestrate: "the-viewer" },
+      killSwitch: "true",
+      control: null,
+      escalateAfterHours: 24,
+      config: {},
+    },
+    { repo: "o/r", now: NOW },
+  ).repos["o/r"].panels.recovery;
+  assert.equal(viewer, undefined, "notes by the viewer's own login count for nothing");
+});
+
+test("repair figures are unknown, not counts over closed tasks, when the open tasks were not read", () => {
+  const read = {
+    issues: [closedTask()],
+    openIssues: null,
+    openIssuesProblem: "the open read failed",
+  };
+  const { tracker } = buildReport(read, options).ci_recovery;
+  assert.equal(tracker.repairs.state, "unknown");
+  assert.equal(tracker.push_seconds.state, "unknown");
+  assert.match(tracker.repairs.reason, /open read failed/);
+  const text = renderText(buildReport(read, options));
+  assert.match(text, /Repair runs: unknown \(the open read failed\)/);
+  assert.doesNotMatch(text, /Repairs pushed, of all runs/);
+
+  const model = dashboardOf(
+    {
+      issues: [],
+      openProblem: "more than 100 open issues in x: the rest were not read",
+      identities: { workflow: ENGINE, orchestrate: null },
+      recoveryRecords: full().recoveryRecords,
+      killSwitch: "true",
+      control: null,
+      escalateAfterHours: 24,
+      config: {},
+    },
+    { repo: "o/r", now: NOW },
+  );
+  const rows = model.repos["o/r"].panels.recovery.rows;
+  assert.match(rows.find((r) => r.label === "Repair runs").text, /^unknown \(more than 100/);
+  assert.equal(rows.find((r) => r.label === "Repair runs").state, "unknown");
 });

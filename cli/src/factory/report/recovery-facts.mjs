@@ -1,7 +1,3 @@
-// A note counts only when the engine, or the recovery identity, wrote it and nobody edited it
-// afterwards, and no name of a branch, workflow or check is carried, so the default output holds
-// nothing private.
-
 import {
   REPAIR_CATEGORIES,
   parseClassification,
@@ -11,6 +7,7 @@ import {
 import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
 import { inheritedHold } from "../sweep/inherited-hold.mjs";
 import { parseRepairSettled } from "../sweep/markers.mjs";
+import { bare } from "./facts.mjs";
 import { ratio, spanOf, unknown } from "./recovery-figure.mjs";
 
 /** The categories the rows are kept for, and the row for a note that names none of them. */
@@ -136,6 +133,13 @@ function holdsOf(open, isTrusted, now, hours) {
  *   `inherited_holds.escalate_after_hours`, or null when the config could not be read.
  * @returns {object | null} null when the tracker holds no recovery note at all (and `force` is off), so nothing is added
  */
+/** The one rule for whose notes count, so the report and the dashboard cannot disagree on it. */
+export const trustedBy =
+  ({ engine, recoveryIdentity }) =>
+  (login) =>
+    bare(login) === bare(engine) ||
+    (recoveryIdentity ? bare(login) === bare(recoveryIdentity) : false);
+
 export function recoveryFactsOf({
   issues,
   open,
@@ -172,6 +176,10 @@ export function recoveryFactsOf({
   const categories = Object.fromEntries(
     [...byCategory].map(([name, outcomes]) => [name, rowOf(outcomes)]),
   );
+  // Repair runs on tasks still open are missing when the open read is, so no count or rate over the
+  // closed tasks alone may stand in for them.
+  const noOpen = unknown(openProblem ?? "the open tasks were not read");
+  if (open === null) return { holds, repairs: noOpen, push_seconds: noOpen };
   return {
     holds,
     repairs: {

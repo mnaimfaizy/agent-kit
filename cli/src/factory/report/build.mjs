@@ -11,7 +11,7 @@ import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
 import { gateSection } from "./gate-section.mjs";
 import { computeMetrics } from "./metrics.mjs";
 import { unknown } from "./recovery-figure.mjs";
-import { recoveryFactsOf } from "./recovery-facts.mjs";
+import { recoveryFactsOf, trustedBy } from "./recovery-facts.mjs";
 import { rolloutOf } from "./rollout.mjs";
 import { countSpecs } from "./specs.mjs";
 
@@ -63,8 +63,7 @@ export function buildReport(read, { repo, identity, recoveryIdentity, now, days,
     issues: terminal,
     open: read.openIssues ?? null,
     openProblem: read.openIssuesProblem ?? null,
-    isTrusted: (login) =>
-      ctx.isEngine(login) || (recoveryIdentity ? bare(login) === bare(recoveryIdentity) : false),
+    isTrusted: trustedBy({ engine: identity, recoveryIdentity }),
     now,
     escalateAfterHours: read.configProblem ? null : escalationOf(read.configText ?? null),
     force: records !== null,

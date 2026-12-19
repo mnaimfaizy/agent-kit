@@ -82,6 +82,10 @@ const facts = {
     ...(await constants("cli/src/factory/limits/limits.mjs", ["LIMIT_STAGES", "TASK_SIZES"])),
   },
   "factory-dashboard": dashboard,
+  "ci-recovery-report": {
+    ...(await constants("cli/src/factory/report/recovery-load.mjs", ["RECORD_KEYS"])),
+    ...(await constants("cli/src/factory/report/recovery-facts.mjs", ["OUTCOMES"])),
+  },
   "review-response-protected-paths": await constants(
     ".github/agent-review-response/review-response.mjs",
     ["PROTECTED_FILES", "PROTECTED_DIRS_ANY_DEPTH", "PROTECTED_ROOT_DIRS", "KIT_OWNED_PATHS"],

@@ -202,16 +202,31 @@ A rate always carries the count and the denominator it came from. With a denomin
 
 ### What is shown, and from where
 
-| Figure                                                                                                                             | Comes from                                                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Active holds, and how many are past the escalation time                                                                            | The engine's inherited-failure notes on open tasks, read with the sweep's own rule and `inherited_holds` setting |
-| Repair runs, and per category how each ended (transient, pushed, still red after a push, push unknown, nothing pushed, unfinished) | The engine's repair notes on the tasks read                                                                      |
-| Time from the failure note to the repair's push                                                                                    | The failure note and the repair's push note                                                                      |
-| Incidents, and how many are resolved                                                                                               | The incident ledger you supply                                                                                   |
-| Recovery time                                                                                                                      | The incident ledger: first failure to resolution, for an incident that never reopened                            |
-| Tokens (measured), refused runs, estimated price                                                                                   | The budget ledger, audit records and price estimates you supply                                                  |
-| Proposals accepted                                                                                                                 | The proposal records you supply, and the recovery identity's decision lines on pull requests                     |
-| Monitoring health                                                                                                                  | The incident ledger, delivery history and, if given, the controls and last observation you supply                |
+| Figure                                                                       | Comes from                                                                                                       |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Active holds, and how many are past the escalation time                      | The engine's inherited-failure notes on open tasks, read with the sweep's own rule and `inherited_holds` setting |
+| Repair runs, and per category how each ended (the outcomes are listed below) | The engine's repair notes on the tasks read                                                                      |
+| Time from the failure note to the repair's push                              | The failure note and the repair's push note                                                                      |
+| Incidents, and how many are resolved                                         | The incident ledger you supply                                                                                   |
+| Recovery time                                                                | The incident ledger: first failure to resolution, for an incident that never reopened                            |
+| Tokens (measured), refused runs, estimated price                             | The budget ledger, audit records and price estimates you supply                                                  |
+| Proposals accepted                                                           | The proposal records you supply, and the recovery identity's decision lines on pull requests                     |
+| Monitoring health                                                            | The incident ledger, delivery history and, if given, the controls and last observation you supply                |
+
+How a repair run can end:
+
+<!-- generated:ci-recovery-outcomes -->
+
+| Outcome            | Means                                                                |
+| ------------------ | -------------------------------------------------------------------- |
+| `transient`        | Classified as transient, so there was nothing to repair.             |
+| `pushed`           | A repair was pushed.                                                 |
+| `pushed-still-red` | A repair was pushed and a later note says CI was still red.          |
+| `push-unknown`     | The repair could not tell whether its push reached the pull request. |
+| `nothing-pushed`   | The repair failed with nothing pushed.                               |
+| `unfinished`       | Classified, and no note says more yet.                               |
+
+<!-- /generated:ci-recovery-outcomes -->
 
 A note counts only when the engine, or the recovery identity you name, wrote it and nobody else edited it afterwards. A note anyone else wrote, or that an untrusted login edited, counts for nothing.
 
@@ -225,6 +240,7 @@ These are shown as unknown, with the reason, and never as zero:
 - **Recovery time of a reopened incident.** The ledger does not say which failure began the current cycle, so such an incident is counted as having no provable start. It is never measured from the first time it opened.
 - **CI recovery's own failure categories.** No stored incident or budget record carries one. The categories shown are the Factory repair notes'.
 - **Every figure from the stored records**, until you supply them. No store for them is chosen yet, so nothing supplies them for you.
+- **Repair runs and the push time, when the open tasks cannot be read.** A run on a task that is still open is missing then, so no count, rate or time over the closed tasks alone is shown: the figures read unknown with the reason. The holds are unknown for the same reason.
 - **Active holds in `factory report`, when the open tasks cannot be read.** The report reads them with one extra read; a failure or a cut-short page is shown as unknown, with its reason, and is not a warning when no CI recovery note exists anywhere.
 
 ### Supplying the stored records
@@ -236,7 +252,7 @@ agent-kit factory dashboard --recovery-records ./recovery
 
 `--recovery-records <path>` names a file or a folder. A file is one JSON object. A folder holds one `<name>.json` per record. The names are the report's own:
 
-`incidents`, `budget`, `history`, `controls`, `proposals`, `audits`, `estimates`, `lastObservation`, `permissionProblems`.
+<!-- generated:ci-recovery-records -->
 
 | Record               | Is                                                             |
 | -------------------- | -------------------------------------------------------------- |
@@ -249,6 +265,8 @@ agent-kit factory dashboard --recovery-records ./recovery
 | `estimates`          | A list of price estimates, as the audit module computes them.  |
 | `lastObservation`    | `{ "at": <milliseconds> }`, when monitoring last saw a result. |
 | `permissionProblems` | A list of permission problems monitoring found.                |
+
+<!-- /generated:ci-recovery-records -->
 
 Each record is optional. One that is missing is unknown. One that is damaged, over the size limit, not a plain file or written by a later version is unknown too, with that reason, and the rest of the report is still printed. A path that names nothing, or a link, is refused with a usage error before anything is read. The command only reads the files: it never writes, and it follows no link.
 

@@ -1,7 +1,3 @@
-// The three states a CI recovery figure may be in, kept apart so a missing record is never read as
-// zero and an estimate is never read as a measurement. A figure with a rate always carries the count
-// it came from and the denominator under it.
-
 import { median, percentile } from "./metrics.mjs";
 
 export const FIGURE_STATES = Object.freeze(["known", "unknown", "estimated"]);

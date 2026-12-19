@@ -10,6 +10,7 @@ import { standingLease } from "../engine/lease.mjs";
 import { feedOf } from "../sweep/feed.mjs";
 import { liveClaimsOf } from "../sweep/sweep-core.mjs";
 import { bare } from "../report/facts.mjs";
+import { trustedBy } from "../report/recovery-facts.mjs";
 import { runOfClaim } from "./actions-run.mjs";
 import { budgetPanelOf } from "./budget-panel.mjs";
 import { recoveryPanelOf } from "./recovery-panel.mjs";
@@ -27,7 +28,7 @@ const withoutTypical = ({ typical, ...analytics }) => analytics;
  *   killSwitch: string | null, control: { number: number, comments: object[] } | null,
  *   identities: { workflow: string, orchestrate: string | null },
  *   runs?: Record<string, object[] | { error: string }>,
- *   recoveryIdentity?: string, escalateAfterHours?: number | null, recoveryRecords?: object, // `recoveryRecordsReport()`'s report, read by the shell
+ *   recoveryEngine?: string, recoveryIdentity?: string, escalateAfterHours?: number | null, recoveryRecords?: object, // `recoveryRecordsReport()`'s report, read by the shell
  *   analytics?: object, // the Analytics reader's answer; its `typical` feeds the Daily cap section
  *   spend?: { comments: object[] } | { error: string },
  *   specs?: Record<number, { children: object[] } | { error: string }>,
@@ -108,10 +109,10 @@ export function dashboardOf(read, { repo, now }) {
           ...recoveryPanelOf({
             open: read.openProblem ? null : tracker.issues,
             openProblem: read.openProblem ?? null,
-            isTrusted: (login) =>
-              [read.identities.workflow, read.recoveryIdentity].some(
-                (id) => id && bare(id) === bare(login),
-              ),
+            isTrusted: trustedBy({
+              engine: read.recoveryEngine ?? read.identities.workflow,
+              recoveryIdentity: read.recoveryIdentity,
+            }),
             now,
             escalateAfterHours: read.escalateAfterHours ?? null,
             records: read.recoveryRecords ?? null,

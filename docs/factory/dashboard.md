@@ -3,17 +3,19 @@
 The **Factory dashboard** is a read-only page on your own machine that shows what one repository's Factory is doing. It reads the tracker with a read-only token, serves a page on `127.0.0.1` and pushes each change to it. It posts nothing and the page has no control that writes. The design is [spec #705](https://github.com/mnaimfaizy/agent-kit/issues/705); the research is [the live Factory dashboard note](../research/live-factory-dashboard.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
 
 ```bash
-agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--once]
+agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--once] [--recovery-records <path>] [--recovery-identity <login>]
 ```
 
 <!-- generated:factory-dashboard-options -->
 
-| Option       | Does                                                                                                             |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `--repo`     | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                      |
-| `--port`     | The port on `127.0.0.1` (default `7705`; `0` picks a free one).                                                  |
-| `--interval` | How often the tracker is read: `90s`, `2m` (default `2m`, at least `10s`).                                       |
-| `--once`     | Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only) and exit `0`. |
+| Option                | Does                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `--repo`              | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                                           |
+| `--port`              | The port on `127.0.0.1` (default `7705`; `0` picks a free one).                                                                       |
+| `--interval`          | How often the tracker is read: `90s`, `2m` (default `2m`, at least `10s`).                                                            |
+| `--once`              | Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only) and exit `0`.                      |
+| `--recovery-records`  | A file or folder of stored CI recovery records, read again on every poll (see [CI recovery](report.md#supplying-the-stored-records)). |
+| `--recovery-identity` | The login whose CI recovery notes and decision lines count like the engine's.                                                         |
 
 <!-- /generated:factory-dashboard-options -->
 

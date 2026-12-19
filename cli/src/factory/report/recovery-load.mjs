@@ -1,8 +1,4 @@
-// Reads the CI recovery records a person points the report at: one JSON file holding them all, or a
-// folder with one `<key>.json` each. No store is chosen for them yet, so a local copy is the
-// only way to supply them. It only reads: it never follows a link, and a
-// file that is too big, damaged or not a plain file is unknown rather than an error that hides the
-// rest of the report.
+// A file that is too big or damaged is unknown, not an error, so one bad record cannot hide the rest of the report.
 
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
