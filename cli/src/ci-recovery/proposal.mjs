@@ -305,3 +305,22 @@ export async function recheckForPublication({ storage, id, now, current, authori
     approver: record.decision.approver,
   };
 }
+
+/**
+ * Drop the patch of a proposal that is past its expiry and was never touched again, so nothing
+ * is kept longer than its lifetime. A caller that lists its storage calls this for each id.
+ * @returns {Promise<{ swept: boolean, code?: string }>}
+ */
+export async function sweepProposal({ storage, id, now }) {
+  if (!Number.isSafeInteger(now)) return { swept: false, code: "bad-input" };
+  const found = await load(storage, id);
+  if (found.refusal) return { swept: false, code: found.refusal };
+  const { record } = found;
+  if (record.patch === null || now < record.expiresMs) return { swept: false, code: "live" };
+  try {
+    await storage.put(id, closed(record, "invalidated", "expired", now));
+  } catch {
+    return { swept: false, code: "storage-error" };
+  }
+  return { swept: true };
+}

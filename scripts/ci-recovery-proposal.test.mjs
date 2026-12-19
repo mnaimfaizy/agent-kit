@@ -16,6 +16,7 @@ import {
   isProposal,
   parseCiRecord,
   recheckForPublication,
+  sweepProposal,
   renderCiRecord,
   sha256,
 } from "../cli/src/ci-recovery/proposal.mjs";
@@ -516,4 +517,16 @@ test("a CI record rejects hostile fields", () => {
   ]) {
     assert.throws(() => renderCiRecord({ ...ok, ...bad }));
   }
+});
+
+test("a proposal nobody touches loses its patch at expiry, never before", async () => {
+  const { storage } = await stored();
+  const sweep = (now) => sweepProposal({ storage, id: "prop-1", now });
+  assert.deepEqual(await sweep(T0 + MAX_LIFETIME_MS - 1), { swept: false, code: "live" });
+  assert.equal(storage.map.get("prop-1").patch, PATCH);
+  assert.deepEqual(await sweep(T0 + MAX_LIFETIME_MS), { swept: true });
+  assert.equal(storage.map.get("prop-1").patch, null);
+  assert.equal((await sweep(T0 + MAX_LIFETIME_MS + 1)).swept, false);
+  assert.equal((await decide(storage, { now: T0 + 5 })).code, "invalidated");
+  assert.equal((await sweepProposal({ storage, id: "nope-1", now: T0 })).code, "unknown");
 });
