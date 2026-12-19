@@ -5710,7 +5710,6 @@ function reconcileBody(current, fresh) {
       body,
       id === "merge-risk" ? "Merge risk" : "Evidence",
       managedBlock(id, fresh[id]),
-      id === "merge-risk",
     );
     notes.push(`added the ${id} block`);
   }
@@ -5746,7 +5745,7 @@ function hoistAboveRiskBlock(body) {
 }
 
 /** Add `text` at the end of the named `##` section (the end of the body when it has none, but never past Merge risk's last line). */
-function insertIntoSection(body, title, text, last) {
+function insertIntoSection(body, title, text) {
   const lines = body.split("\n");
   let from = -1;
   let to = lines.length;
@@ -5764,7 +5763,6 @@ function insertIntoSection(body, title, text, last) {
   if (from === -1) return `${body.replace(/\n*$/, "\n")}\n## ${title}\n\n${text}\n`;
   const before = lines.slice(0, to);
   while (before.length && before.at(-1).trim() === "") before.pop();
-  void last;
   return [...before, "", ...text.split("\n"), "", ...lines.slice(to)].join("\n");
 }
 
