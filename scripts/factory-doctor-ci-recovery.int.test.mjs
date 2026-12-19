@@ -368,7 +368,9 @@ describe("wired into doctor", () => {
   it("adds nothing for an installation with no policy file, locally or in CI mode", () => {
     const work = clone();
     assert.deepEqual(ours(doctor(work, { ci: true })), []);
-    assert.deepEqual(ours(doctor(work, { ci: false })), []);
+    const gh = fakeGh();
+    assert.deepEqual(ours(runDoctor({ cwd: work, runner: gh.runner, ci: false, env: {} })), []);
+    assert.ok(!gh.calls.some((a) => a.join(" ").includes("AGENT_KIT_CI_")));
   });
 
   it("reads both switches in a local run and leaves a wrong one to its own result", () => {

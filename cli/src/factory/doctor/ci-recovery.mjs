@@ -1,5 +1,3 @@
-// Doctor's CI recovery checks. Docs: docs/factory/doctor.md (CI recovery).
-
 import { checkCiRecoveryPolicy } from "../../checks/ci-recovery-policy.mjs";
 import { firstLine } from "../../exec.mjs";
 import { result } from "../../checks/result.mjs";

@@ -348,6 +348,9 @@ function guardedCiRecovery({ runner, root, info, mode, modeReason }) {
     const reads = diskReads(root);
     const defaultBranch = info?.defaultBranch ?? localDefaultBranch({ runner, cwd: root });
     const base = readTrustedBase({ runner, cwd: root, defaultBranch });
+    const head = reads.read(POLICY_PATH);
+    // The variables are read only for an installation that has a policy file to judge.
+    if (base.state !== "present" && head === null) return [];
     const variables =
       mode === "local"
         ? readRecoveryVariables({
@@ -363,7 +366,7 @@ function guardedCiRecovery({ runner, root, info, mode, modeReason }) {
           };
     return ciRecoveryResults({
       base,
-      head: reads.read(POLICY_PATH),
+      head,
       defaultBranch,
       variables,
       facts: recoveryFacts(reads),

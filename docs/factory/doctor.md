@@ -94,7 +94,7 @@ The policy is read from `origin/<default branch>` as a git object, never from th
 | `ci-recovery-capability` | A warning, never a failure, naming what a switch that is on asks for and the installation cannot run, as unsupported rather than enabled: monitoring (no workflow runs it yet), a repair or a default-branch mode that nothing runs, and a Factory repair whose switch or Caller is missing. Orchestrate needs no Caller. |
 | `ci-recovery-change`     | Only when the working tree's policy differs from the base's: a warning that names a file that is not valid or that widens what recovery may do, and the note that it takes effect only after a person merges it.                                                                                                          |
 
-In `--ci` mode, or with a login that is not an admin, the two switch checks are skipped and say why: the variables are read through `gh`. Every read is a `GET`. The tests are `scripts/factory-doctor-ci-recovery.int.test.mjs`.
+In `--ci` mode, or with a login that is not an admin, the two switch checks are skipped and say why: the variables are read through `gh`. Every read is a `GET`, and the variables are read only when a policy file exists. A variable set only at the organization is not read, so it shows as unset. The tests are `scripts/factory-doctor-ci-recovery.int.test.mjs`.
 
 ## Reports, never failures
 
