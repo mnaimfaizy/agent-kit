@@ -888,3 +888,37 @@ test("once back in planned, the paused repair costs no Attempt: the build runs a
   assert.equal(claim.claim.attempt, 2);
   assert.ok(!got.some((a) => a.type === "post-decision-request"), "not asked about Attempts");
 });
+
+// A refused repair ran nothing, so it uses no repair round (a person's pause of a running repair still does).
+const afterResume = ({ refusal = true, by = BOT } = {}) => {
+  const issue = task(
+    ["factory:building"],
+    [
+      comment(3, marker("b1", "build", 1, "2026-12-02T09:00:00Z", "deferred")),
+      comment(4, renderHandoffNote({ claim: "b1", repair: "r1", head: HEAD })),
+      comment(
+        5,
+        `${marker("r1", "ci-repair", 1, LIVE, "paused")}\n${link}\nFactory claim: ci-repair`,
+      ),
+      ...(refusal ? [{ ...comment(6, releaseComment("r1")), author: by }] : []),
+      comment(7, marker("b2", "build", 2, LIVE)),
+    ],
+  );
+  issue.pulls[0].branch = "factory/7/attempt-2";
+  return issue;
+};
+const oneRound = { ...ON, config: { ci_repair: { enabled: true, rounds_per_task: 1 } } };
+
+test("after a refused repair and a resume, the next red head is handed to a repair", () => {
+  assert.ok(kinds(run(afterResume(), oneRound)).includes("set-state:repair-handoff"));
+});
+
+test("a repair a person paused, with no refusal, still spends its round", () => {
+  const got = kinds(run(afterResume({ refusal: false }), oneRound));
+  assert.ok(!got.includes("set-state:repair-handoff"), got.join());
+});
+
+test("a refusal comment of someone else does not make a paused repair free", () => {
+  const got = kinds(run(afterResume({ by: "someone" }), oneRound));
+  assert.ok(!got.includes("set-state:repair-handoff"), got.join());
+});

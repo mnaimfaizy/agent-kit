@@ -15842,10 +15842,13 @@ function repairHandoffPlan({
   if (!resumable) {
     if (repairs.some((r) => r.link.origin !== origin.claim && isLive(r.claim, nowMs)))
       return rebuild("busy");
-    // A Claim that lost a race wrote nothing and costs no round; one origin is one round.
+    // A Claim that lost a race wrote nothing and costs no round; one origin is one round. A repair
+    // paused for a refusal the engine itself wrote never started its agent, so it costs none either.
+    const refused = (r) =>
+      r.claim.released === "paused" && releaseRefusal({ comments }, r.claim, isEngine) !== null;
     const rounds = new Map();
     for (const r of repairs)
-      if (r.claim.released !== "lost-race" && spent(r))
+      if (r.claim.released !== "lost-race" && !refused(r) && spent(r))
         rounds.set(
           r.link.origin,
           originOf.has(r.link.origin)
