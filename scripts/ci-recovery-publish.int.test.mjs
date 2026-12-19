@@ -457,6 +457,30 @@ describe("after the push", () => {
   });
 });
 
+describe("a release that raced a push", () => {
+  it("finishes from the branch instead of refusing for good", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    s.ciFails = 1;
+    assert.equal((await publish(s)).status, "pushed-incomplete");
+    const key = claimKey("prop-1");
+    const held = s.storage.map.get(key);
+    s.storage.map.set(key, { ...held, state: "released", revision: held.revision + 1 });
+    const out = await publish(s);
+    assert.equal(out.status, "published");
+    assert.equal(s.pushes.length, 1);
+    assert.equal(agentCommits(w).length, 1);
+  });
+
+  it("answers a live state it cannot read with a refusal, not an exception", async () => {
+    const w = world();
+    const s = await makeScenario(w);
+    const out = await publish(s, { live: async () => ({ pr: 7, head: s.head }) });
+    assert.equal(out.status, "refused");
+    assert.equal(s.pushes.length, 0);
+  });
+});
+
 describe("what the branch already holds", () => {
   it("refuses an out-of-scope commit of the kit's even when a later commit reverts it", async () => {
     const w = world();

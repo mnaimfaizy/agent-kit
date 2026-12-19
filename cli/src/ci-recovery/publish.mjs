@@ -298,6 +298,29 @@ async function proceed(input, claim) {
 async function acquire(input, previous) {
   const { storage, id, pr, branch, git } = input;
   const now = input.clock();
+  // A release that raced a push must not hide a commit that landed: the head the proposal was
+  // approved at is gone, so the gate below would refuse for good.
+  if (previous) {
+    let landed = false;
+    try {
+      landed = git.landed(branch, previous.commit);
+    } catch {
+      return { status: "refused", code: "git-unavailable" };
+    }
+    if (landed) {
+      const taken = await writeClaim(
+        storage,
+        {
+          ...previous,
+          state: "claimed",
+          holder: randomBytes(9).toString("base64url"),
+          claimedMs: now,
+        },
+        previous.revision,
+      );
+      return taken.lost ? { lost: true } : proceed(input, taken.claim);
+    }
+  }
   const checked = await gate(input, now);
   if (!checked.ok) return { status: "refused", code: checked.code, reasons: checked.reasons };
   let built;
@@ -355,6 +378,14 @@ async function acquire(input, previous) {
 export async function publishCorrection(input) {
   const bad = checkInput(input);
   if (bad) return { status: "refused", code: bad };
+  try {
+    return await publishChecked(input);
+  } catch {
+    return { status: "refused", code: "publish-failed" };
+  }
+}
+
+async function publishChecked(input) {
   const lease =
     Number.isSafeInteger(input.leaseMs) && input.leaseMs > 0 ? input.leaseMs : CLAIM_LEASE_MS;
   for (let tries = 0; tries < 3; tries += 1) {
