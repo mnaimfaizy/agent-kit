@@ -146,7 +146,7 @@ const opened = (over = {}) => ({
   ownHeads: [C1],
   ...over,
 });
-const failedCi = { head: C1, ci: "failed" };
+const failedCi = { head: C1, pr: 9, ci: "failed" };
 
 describe("a draft for a branch incident", () => {
   it("records the intent, edits on the Stub model, pushes only the corrective branch and opens one draft", async () => {
@@ -421,7 +421,7 @@ describe("one repair round", () => {
         input({
           state: states.get(),
           live: { tip: TIP, correctiveCommits: [C1, C2] },
-          observed: { head: C2, ci: "failed" },
+          observed: { head: C2, pr: 9, ci: "failed" },
         }),
         again.steps,
       );

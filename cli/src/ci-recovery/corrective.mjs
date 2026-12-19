@@ -139,7 +139,7 @@ const result = (action, code, state, extra = {}) => ({
  *   live: { tip: string, passed?: boolean, merged?: boolean, correctiveCommits: string[] | null },
  *   evidence?: { tip: string, reproduced: boolean },
  *   scope?: object | null,
- *   observed?: { head: string, ci: string },
+ *   observed?: { head: string, pr: number, ci: string },
  *   state?: object,
  * }} input
  */
@@ -166,6 +166,9 @@ export function planCorrective(input) {
   const draftExists = ["pushing", "pushed", "opened"].includes(state.phase);
 
   // Whoever else wrote to the corrective branch owns it from then on, and their commits stay.
+  // A branch listing the caller left out cannot show the branch is still ours, so it is refused.
+  if (state.phase !== "pushing" && draftExists && !Array.isArray(live.correctiveCommits))
+    return result("refuse", "live-state-missing", state);
   if (draftExists && Array.isArray(live.correctiveCommits)) {
     const ours = new Set([...state.ownHeads, state.commit]);
     if (live.correctiveCommits.some((c) => !ours.has(c)))
@@ -243,7 +246,8 @@ export function planCorrective(input) {
 
   const seen = input.observed;
   const head = state.ownHeads.at(-1);
-  if (!plain(seen) || seen.head !== head) return result("wait", "stale-ci", state);
+  if (!plain(seen) || seen.head !== head || seen.pr !== state.pr)
+    return result("wait", "stale-ci", state);
   if (seen.ci === "pending") return result("wait", "ci-pending", state);
   if (seen.ci === "passed") return result("wait", "awaiting-check-on-tip", state);
   if (seen.ci !== "failed") return result("wait", "ci-unknown", state);

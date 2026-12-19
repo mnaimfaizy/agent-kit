@@ -41,6 +41,7 @@ const input = (over = {}) => ({
   scope,
   ...over,
 });
+const mine = { tip: TIP, correctiveCommits: [OWN] };
 const opened = (over = {}) => ({
   ...emptyCorrective(incident.id),
   phase: "opened",
@@ -208,9 +209,9 @@ describe("races and recursion", () => {
 });
 
 describe("one repair round", () => {
-  const failed = { head: OWN, ci: "failed" };
+  const failed = { head: OWN, pr: 9, ci: "failed" };
   it("repairs once on the same pull request, then escalates with no second one", () => {
-    const first = planCorrective(input({ state: opened(), observed: failed }));
+    const first = planCorrective(input({ state: opened(), live: mine, observed: failed }));
     assert.deepEqual([first.action, first.head], ["repair", OWN]);
     const spent = opened({
       recovery: {
@@ -218,27 +219,45 @@ describe("one repair round", () => {
         rounds: { total: 1, watch: 0, byHead: { [OWN]: 1 } },
       },
     });
-    const second = planCorrective(input({ state: spent, observed: failed }));
+    const second = planCorrective(input({ state: spent, live: mine, observed: failed }));
     assert.deepEqual(
       [second.action, second.code, second.anotherPullRequest, second.state.phase],
       ["needs-person", "round-failed", false, "escalated"],
     );
   });
 
+  it("refuses a missing branch listing and waits on a result for another pull request", () => {
+    const missing = planCorrective(input({ state: opened(), observed: failed }));
+    assert.equal(missing.code, "live-state-missing");
+    const other = planCorrective(
+      input({
+        state: opened(),
+        live: { tip: TIP, correctiveCommits: [OWN] },
+        observed: { ...failed, pr: 10 },
+      }),
+    );
+    assert.equal(other.code, "stale-ci");
+  });
+
   it("waits on a stale, pending or passing result and changes nothing", () => {
     assert.equal(
-      planCorrective(input({ state: opened(), observed: { head: TIP, ci: "failed" } })).code,
+      planCorrective(input({ state: opened(), live: mine, observed: { head: TIP, ci: "failed" } }))
+        .code,
       "stale-ci",
     );
     assert.equal(
-      planCorrective(input({ state: opened(), observed: { head: OWN, ci: "pending" } })).code,
+      planCorrective(
+        input({ state: opened(), live: mine, observed: { head: OWN, pr: 9, ci: "pending" } }),
+      ).code,
       "ci-pending",
     );
     assert.equal(
-      planCorrective(input({ state: opened(), observed: { head: OWN, ci: "passed" } })).code,
+      planCorrective(
+        input({ state: opened(), live: mine, observed: { head: OWN, pr: 9, ci: "passed" } }),
+      ).code,
       "awaiting-check-on-tip",
     );
-    assert.equal(planCorrective(input({ state: opened() })).code, "stale-ci");
+    assert.equal(planCorrective(input({ state: opened(), live: mine })).code, "stale-ci");
   });
 
   it("leaves the incident to the check: merged or open, it is never closed here", () => {
