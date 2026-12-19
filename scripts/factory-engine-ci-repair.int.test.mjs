@@ -23,7 +23,6 @@ import { after, test } from "node:test";
 import {
   runCiRepairCheck,
   runCiRepairNote,
-  runCiRepairPrepare,
   runCiRepairPush,
   runCiRepairTarget,
 } from "../cli/src/factory/ci-repair/steps.mjs";
@@ -32,6 +31,7 @@ import { ciRepairStageSettings, repairEntryOf } from "../cli/src/factory/engine/
 import { checkRepairEntry } from "../cli/src/factory/outbox/check.mjs";
 import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
 import { DEFAULT_STAGE_LIMITS } from "../cli/src/factory/limits/limits.mjs";
+import { STAGE_SETTING } from "../cli/src/factory/run/command.mjs";
 import { createPipelines } from "../cli/src/factory/run/pipelines.mjs";
 import { createCheckouts } from "../cli/src/factory/run/worktree.mjs";
 import {
@@ -669,12 +669,32 @@ test("the Outbox entry: a push to the pull request's branch on the pinned head, 
 
 test("the repair Claim outlasts the longest run it covers, from the real numbers", () => {
   const minutes = DEFAULT_STAGE_LIMITS.ci_repair.minutes;
-  // The engine's whole run: the agent's setup and scan, plus the trusted steps before and after it.
-  const trustedSteps = 5 + 10;
+  // This engine's whole run is the agent's setup and scan; the trusted steps around them take seconds.
   assert.ok(
-    minutes + CLAIM_GRACE_MINUTES >= LIMITS.setupMinutes + LIMITS.scanMinutes + trustedSteps,
+    minutes + CLAIM_GRACE_MINUTES >= LIMITS.setupMinutes + LIMITS.scanMinutes,
     `a ${minutes} minute Claim with ${CLAIM_GRACE_MINUTES} of grace is shorter than the run`,
   );
+});
+
+test("the engine's Stage environment passes the repair Stage's variables and no others of its prefix", () => {
+  for (const name of [
+    "AGENT_KIT_FACTORY_CI_REPAIR_HARNESS",
+    "AGENT_KIT_FACTORY_CI_REPAIR_MODEL",
+    "AGENT_KIT_FACTORY_CI_REPAIR_EFFORT",
+    "AGENT_KIT_CI_RECOVERY_HARNESS",
+    "AGENT_KIT_CI_RECOVERY_MODEL",
+    "AGENT_KIT_CI_RECOVERY_EFFORT",
+  ]) {
+    assert.ok(STAGE_SETTING.test(name), name);
+  }
+  for (const name of [
+    "AGENT_KIT_FACTORY_CI_REPAIR_TOKEN",
+    "AGENT_KIT_CI_RECOVERY_SECRET",
+    "AGENT_KIT_FACTORY_CI_REPAIR_",
+    "XAGENT_KIT_CI_RECOVERY_MODEL",
+  ]) {
+    assert.ok(!STAGE_SETTING.test(name), name);
+  }
 });
 
 test("the engine lists ci-repair only when its pipelines hold it", () => {

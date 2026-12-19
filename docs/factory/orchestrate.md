@@ -76,7 +76,7 @@ The [ci-repair Stage](ci-repair.md#opting-in-on-the-orchestrate-engine) uses the
 | ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `push`      | the branch is the pull request's, `base` is the pinned head, and the check accepted the commits | notes the classification and the intent, reads the pull request again, pushes |
 | `transient` | the result is `transient`, the check accepted it, and it is the head's first                    | notes the classification, pushes nothing                                      |
-| `giveup`    | the result is `unrepairable`, or the check refused the result                                   | notes why, pushes nothing                                                     |
+| `giveup`    | the result is `unrepairable`                                                                    | notes why, pushes nothing                                                     |
 
 A refused entry pushes nothing and is one failed Attempt.
 
