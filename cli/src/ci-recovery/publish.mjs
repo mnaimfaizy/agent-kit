@@ -91,7 +91,8 @@ async function gate(input, now) {
   } catch {
     return no("live-unreadable");
   }
-  if (!plain(live)) return no("live-unreadable");
+  if (!plain(live) || !plain(live.state) || !SHA.test(String(live.baseSha ?? "")))
+    return no("live-unreadable");
   const authority = async (login) => WRITERS.has(await input.permission(login));
   const current = {
     pr: live.pr,

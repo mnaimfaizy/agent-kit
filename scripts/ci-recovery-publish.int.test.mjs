@@ -477,6 +477,7 @@ describe("a release that raced a push", () => {
     const s = await makeScenario(w);
     const out = await publish(s, { live: async () => ({ pr: 7, head: s.head }) });
     assert.equal(out.status, "refused");
+    assert.equal(out.code, "live-unreadable");
     assert.equal(s.pushes.length, 0);
   });
 });
