@@ -862,6 +862,16 @@ export function manualSteps({ flows, tag, kitRepo, serverUrl, callers = "", harn
         `${serverUrl}/${kitRepo}/blob/${tag}/docs/plan-implement-review.md`,
     );
   }
+  if (pipeline) {
+    step(
+      "Implementation scope is `restricted` until you say otherwise: the agent may change ordinary " +
+        "source, never workflows, instruction files, skills or the runtime. To allow those under a " +
+        "person's approval, commit .github/agent-kit/implementation.json to the default branch " +
+        '(`"mode": "supervised"`, or `"custom"` with `scope_paths`). Pull requests are assessed for ' +
+        "risk only once .github/factory/risk-rules.json exists on the default branch. `doctor` " +
+        `reports both. See ${serverUrl}/${kitRepo}/blob/${tag}/docs/plan-implement-review.md#scope-modes`,
+    );
+  }
   // Offered only where a Caller names it: an older tag's workflows take none.
   const appInCallers = (pipeline || response) && /\bAGENT_KIT_APP_ID\b/.test(callers);
   const callerNames = `the ${[...(pipeline ? ["pipeline"] : []), ...(response ? ["Review response"] : [])].join(" and ")} ${pipeline && response ? "Callers" : "Caller"}`;

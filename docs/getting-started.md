@@ -281,7 +281,7 @@ It reads the tag from your Callers' `uses:` pins and fetches that tag from GitHu
 
 For a tag that ships `cli/harnesses.json`, `doctor` also lists the [harness](harnesses.md), model and effort each Stage would run with, and where each comes from, then checks them the way the run's preflight does: the harness's credential, the effort, the [Support Level](harnesses.md#support-levels), and whether `AGENT_KIT_MODEL` reaches a Stage on another harness. Run it after you change a harness, model or effort variable.
 
-`doctor --ci` runs only the checks that need no GitHub login: the Kit-owned paths match the pinned tag, every `uses:` pin agrees, and the [Scan recipe](security-audit.md#scan-recipe), if you have one, is valid. On a Linux runner it also reads the runner's `runsc --version` (when installed) and warns when it is older than the [gVisor minimum](security-audit.md#sandbox-runtimes), which `--strict` turns into a failure. It is also what `doctor` falls back to when your `gh` login is not an admin. Add it as a check on pull requests that touch the kit, so a pin bump without a re-copy fails before it merges:
+`doctor --ci` runs only the checks that need no GitHub login: the Kit-owned paths match the pinned tag, every `uses:` pin agrees, the [Scan recipe](security-audit.md#scan-recipe), if you have one, is valid, and the [contract checks](factory/doctor.md#contract-checks) pass (plan version, implementation policy, risk rules, pull request config, evidence policy). On a Linux runner it also reads the runner's `runsc --version` (when installed) and warns when it is older than the [gVisor minimum](security-audit.md#sandbox-runtimes), which `--strict` turns into a failure. It is also what `doctor` falls back to when your `gh` login is not an admin. Add it as a check on pull requests that touch the kit, so a pin bump without a re-copy fails before it merges:
 
 ```yaml
 name: agent-kit doctor
@@ -341,13 +341,15 @@ Once the flows above run, the opt-in Agentic Software Factory can drive them fro
 
 Read the [CHANGELOG](../CHANGELOG.md) entries between your tag and the new one first; Major bumps require Caller changes.
 
+After `upgrade`, read the contract checks it prints (plan version, implementation policy, risk rules, pull request config, evidence policy); each failure names its recovery, and `agent-kit upgrade --tag <old-tag>` rolls back to the prior pin. See [Migrating to the versioned contracts](adopt.md#migrating-to-the-versioned-contracts).
+
 **With the CLI** (from the CLI's `v1.0.0-beta.1`; your current pins must be `v1.0.0-alpha.11` or later), on a branch with no uncommitted changes in the Kit-owned paths:
 
 ```bash
 npx @mnaimfaizy/agent-kit upgrade --tag <new-tag>
 ```
 
-It does steps 1 to 3 below for you and changes only local files: it replaces each Kit-owned path whole from the new tag, deletes any path the new tag no longer lists, and rewrites the `@<tag>` of every Agent-kit `uses:` pin (nothing else in your workflows). It then prints the `examples/` diff between the two tags, for step 4, and runs the [`doctor --ci`](#check-the-setup-with-doctor) file and pin checks. It refuses, before changing anything, when the pins disagree, when the old tag has no `kit-owned-paths.txt`, or when a path it would replace has uncommitted changes (`--force` discards them). Ignored files inside those paths are deleted with them; the plan lists them. It asks before writing; `--yes` skips the question, and is required when there is no terminal. Review `git diff`, then commit.
+It does steps 1 to 3 below for you and changes only local files: it replaces each Kit-owned path whole from the new tag, deletes any path the new tag no longer lists, and rewrites the `@<tag>` of every Agent-kit `uses:` pin (nothing else in your workflows). It then prints the `examples/` diff between the two tags, for step 4, and runs the [`doctor --ci`](#check-the-setup-with-doctor) file, pin and [contract](factory/doctor.md#contract-checks) checks, and prints the command that rolls back to the old tag. It refuses, before changing anything, when the pins disagree, when the old tag has no `kit-owned-paths.txt`, or when a path it would replace has uncommitted changes (`--force` discards them). Ignored files inside those paths are deleted with them; the plan lists them. It asks before writing; `--yes` skips the question, and is required when there is no terminal. Review `git diff`, then commit.
 
 **By hand:**
 
