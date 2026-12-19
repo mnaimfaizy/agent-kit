@@ -146,6 +146,21 @@ One issue has one pull request. Replanning, a retry and a restart all work on it
 - **Partial work stays in draft** on both paths: the draft keeps `Related to #<issue>` and lists what is outstanding. See [the Factory's pull request](factory/build.md#the-pull-request).
 - **Simultaneous retries** open one pull request. The `draft-pr` jobs of runs for one issue run one at a time, and the later one finds the earlier one's pull request and opens none. GitHub keeps one running and one pending job per group, so with three runs the middle run's job is cancelled and its status comment says another run took over. A branch a later run pushed stays for a person to delete.
 
+## CI recovery on the implementation branch
+
+**Nothing calls this yet, so recovery does nothing in a real run, even with `AGENT_KIT_CI_RECOVERY_ENABLED` on.** The Stage, its workflow and the trusted publish job are not wired to it, and no store for its state or for approved proposals is chosen. What exists is a decision library with tests: `cli/src/ci-recovery/recover.mjs` decides what recovery would do next when the verify commands or CI fail on the implementation branch, before a pull request exists, and on an ordinary pull request afterwards ([design](design/ci-recovery.md)). It reads nothing, writes only through steps the caller injects and calls no model. Its Stage adapter, `cli/src/ci-recovery/recover-implement.mjs`, resolves the policy from the environment, so while the variable is not true the answer is "none".
+
+What it decides, once a caller wires it:
+
+- **Who may be repaired.** The owner comes from a trusted record, never a branch name or a description. A Factory task is the Dispatcher's and an Orchestrate Delegation is its builder's: both are refused, and the Stage adapter refuses a run whose kind it cannot read.
+- **Retry** needs recovery enabled, the job's own retry permission in the policy, every dependant of the job listed and safe, a current failed CI result for the live head, and a named job whose failure is transient (the categories are the `TRANSIENT` set in `cli/src/ci-recovery/recover.mjs`; an inherited failure never is), and the policy's own retry check for that job (selected workflow, fork rule, a job excluded from recovery, the mode). Each missing one refuses on its own. A retry is recorded per failure and head, so the same failure is not retried a second time on that commit.
+- **A separable fix goes ahead** while another failure waits for a person. Only a failure the pull request introduced, in a category the `REPAIRABLE` set in `cli/src/ci-recovery/recover.mjs` allows, with named paths, from a job not excluded from recovery, is separable; the pull request is still reported as blocked, and the decision says the draft stays a draft.
+- **An author's push ends an unpublished correction**, including one under verification, and keeps the author's commits. Only the repair's own published commit is not an author's push.
+- **Fresh CI is required** after a push: a result for any other commit changes nothing, and recovery is reported only when CI passes on the head the repair published.
+- **Recovery stops** when a repaired failure is still failing (no progress), when a failure appears that was not there before and is not plainly someone else's (a new regression), and when any round limit that applies is spent: the strictest decides. A repair push carries the count of the head it repaired, so it never renews a budget.
+- **A round is recorded before the agent starts**, by a conditional write the caller supplies. If that write loses or fails no agent starts, so a killed run has still spent its round and two runs reading the same state start one agent.
+- **A failed correction publishes nothing.** Whether a push landed is unknown after some refusals; the state then stays stopped and a person is told. A stop of this module's own clears only when a person resumes it.
+
 ## Implementer contract
 
 - implement only from Verified plan
