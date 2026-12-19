@@ -27,7 +27,6 @@ const REPAIRABLE = new Set([
   "contract",
   "documentation",
 ]);
-const TRANSIENT = new Set(["flaky", "infrastructure"]);
 // A failure that an unknown value could hide must count as ours, never as someone else's.
 const NOT_OURS = new Set(["inherited", "external"]);
 
@@ -70,7 +69,7 @@ export function limitsLeft(state, { head, watch = false, extra = {} }) {
     "per-pull-request": WATCH_LIMITS.repairsPerPullRequest - state.rounds.total,
   };
   if (watch) left["per-watch"] = WATCH_LIMITS.repairsPerWatch - state.rounds.watch;
-  for (const [name, value] of Object.entries(extra)) {
+  for (const [name, value] of Object.entries(plain(extra) ? extra : {})) {
     // A limit the caller could not read is the empty one, never a missing one.
     left[name] = Number.isSafeInteger(value) ? value : 0;
   }
@@ -131,6 +130,10 @@ function gateRetry(input, policy) {
   const jobs = Array.isArray(input.retry?.jobs) ? input.retry.jobs : [];
   if (jobs.length === 0) reasons.push("no-job-named");
   for (const job of jobs) {
+    if (!plain(job) || typeof job.name !== "string") {
+      reasons.push("no-job-named");
+      continue;
+    }
     const declared = policy.policy?.jobs?.find((j) => j.name === job.name);
     if (declared?.retry !== true) reasons.push("retry-not-permitted");
     // Dependants must be listed and each literally safe: an omission is never a yes.
@@ -201,12 +204,6 @@ export function planRecovery(input) {
     return fail("bad-input", state);
   const pr = Number.isInteger(target.pr) && target.pr > 0 ? target.pr : null;
 
-  if (input.retry) {
-    const reasons = gateRetry(input, policy);
-    if (reasons.length) return fail(reasons[0], state, { reasons });
-    return { action: "retry", jobs: input.retry.jobs.map((j) => j.name), reasons: [], state };
-  }
-
   if (state.stop)
     return { action: "stop", code: state.stop.reason, reasons: [state.stop.reason], state };
   const route = pr !== null && plain(input.routeState) ? blockedBy(input.routeState, pr) : null;
@@ -217,6 +214,12 @@ export function planRecovery(input) {
       reasons: [`recovery is stopped (${route.scope})`],
       state,
     };
+
+  if (input.retry) {
+    const reasons = gateRetry(input, policy);
+    if (reasons.length) return fail(reasons[0], state, { reasons });
+    return { action: "retry", jobs: input.retry.jobs.map((j) => j.name), reasons: [], state };
+  }
 
   // A person's push while a correction is unpublished ends that correction and keeps the push.
   const flight = input.inFlight;
@@ -372,7 +375,14 @@ export async function runRecovery(input, steps) {
       discard: "unpublished-correction",
       preserve: "author-commits",
     });
-  const moved = async () => (await steps.liveHead()) !== head;
+  // A head that cannot be read cannot be shown unchanged, so nothing is published on it.
+  const moved = async () => {
+    try {
+      return (await steps.liveHead()) !== head;
+    } catch {
+      return true;
+    }
+  };
   const failed = () => {
     state = stopped(state, "failed-correction");
     return done({ action: "stop", code: "failed-correction", reasons: ["failed-correction"] });

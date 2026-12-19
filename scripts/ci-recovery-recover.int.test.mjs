@@ -163,6 +163,17 @@ describe("author pushes", () => {
     });
   });
 
+  it("publishes nothing when the live head cannot be read", async () => {
+    await withSandbox(async (sandbox) => {
+      const { steps, calls } = harness(sandbox);
+      steps.liveHead = async () => {
+        throw new Error("offline");
+      };
+      assert.equal((await runRecovery(input(), steps)).action, "abandon");
+      assert.equal(calls.publish, 0);
+    });
+  });
+
   it("abandons when the author pushed while the agent ran", async () => {
     await withSandbox(async (sandbox) => {
       const { steps, calls } = harness(sandbox, { heads: [H3] });

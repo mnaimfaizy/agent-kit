@@ -232,6 +232,11 @@ describe("retry", () => {
       "dependants-unknown",
     );
   });
+  it("is stopped by a stop in force and refuses a damaged job entry", () => {
+    const stopped = { ...emptyRecovery(), stop: { reason: "no-progress" } };
+    assert.equal(planRecovery(input({ retry: retry(), state: stopped })).action, "stop");
+    assert.equal(planRecovery(input({ retry: { jobs: [null] } })).code, "no-job-named");
+  });
   it("refuses a request that names no job, and an inherited job name", () => {
     assert.equal(planRecovery(input({ retry: { jobs: [] } })).code, "no-job-named");
     assert.equal(
@@ -252,6 +257,9 @@ describe("round limits", () => {
   it("lets an extra caller limit be the strictest, and an unreadable one is empty", () => {
     assert.equal(planRecovery(input({ limits: { "factory-slot": 0 } })).limit.name, "factory-slot");
     assert.equal(planRecovery(input({ limits: { "factory-slot": "many" } })).code, "round-limit");
+  });
+  it("reads a damaged limits value as no extra limit rather than throwing", () => {
+    assert.equal(planRecovery(input({ limits: null })).action, "repair");
   });
   it("counts a watch only when one is running", () => {
     const left = limitsLeft(emptyRecovery(), { head: H1, watch: true });
