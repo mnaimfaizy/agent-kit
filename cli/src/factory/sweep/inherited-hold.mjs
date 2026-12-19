@@ -8,7 +8,7 @@ export const DEFAULT_HOLD_ESCALATE_HOURS = 24;
 
 const HOLD_VALUE = "[A-Za-z0-9._:+-]+";
 const HOLD_CONFIRMED = new RegExp(
-  `^<!-- factory:inherited-failure${VERSION_PATTERN} incident=(${HOLD_VALUE}) -->`,
+  `^<!-- factory:inherited-failure${VERSION_PATTERN} incident=(${HOLD_VALUE})(?: checks=([A-Za-z0-9%._~!*'()-]+(?:,[A-Za-z0-9%._~!*'()-]+)*))? -->`,
 );
 const HOLD_RECOVERED = new RegExp(
   `^<!-- factory:inherited-recovered${VERSION_PATTERN} incident=(${HOLD_VALUE}) -->`,
@@ -20,22 +20,48 @@ const plainIncident = (incident) => {
   return incident;
 };
 
-/** The engine's note that a failure on the task's base is confirmed inherited. */
-export const renderInheritedFailure = (incident) =>
-  `<!-- factory:inherited-failure${VERSION_TOKEN} incident=${plainIncident(incident)} -->\nFactory hold: a CI failure inherited from the base is confirmed, so no new build starts.`;
+/**
+ * The engine's note that a failure on the task's base is confirmed inherited. `checks` names the
+ * base's failing checks it covers; a note without them covers every red head of the task.
+ */
+export const renderInheritedFailure = (incident, { checks } = {}) =>
+  `<!-- factory:inherited-failure${VERSION_TOKEN} incident=${plainIncident(incident)}${
+    checks?.length ? ` checks=${checks.map(encodeURIComponent).join(",")}` : ""
+  } -->\nFactory hold: a CI failure inherited from the base is confirmed, so no new build starts.`;
 
 /** The engine's note that the incident recovered: the hold ends and the task is judged afresh. */
 export const renderInheritedRecovered = (incident) =>
   `<!-- factory:inherited-recovered${VERSION_TOKEN} incident=${plainIncident(incident)} -->\nFactory hold: the inherited CI failure recovered.`;
 
+const decodeChecks = (text) => {
+  if (text === undefined) return null;
+  try {
+    return text.split(",").map(decodeURIComponent);
+  } catch {
+    // A name that does not decode is no evidence it covers anything: the note then covers nothing.
+    return [];
+  }
+};
+
 /**
- * @param {{ comments: object[], isEngine: (login: string) => boolean, nowMs: number, enabled?: boolean, escalateAfterHours?: number }} input
+ * `failedChecks`, when given, is the names of the checks that failed on a head being judged: only a
+ * note that covers them counts, and with no names read (an empty list) a note that names checks
+ * covers nothing, so the failure is charged as before.
+ *
+ * @param {{ comments: object[], isEngine: (login: string) => boolean, nowMs: number, enabled?: boolean, escalateAfterHours?: number, failedChecks?: string[] }} input
  * @returns {{ kind: "none" } | { kind: "recovered" } | { kind: "hold" | "ask", incident: string, why: "disabled" | "overdue" | "waiting", sinceMs: number }}
  *   `recovered` names no base or head: the caller reads the current ones, never the incident's.
  *   `ask` is a Decision Request due now (holds off or unsupported, or the threshold passed); `hold`
  *   waits. Whether the request was already posted is the caller's to say (`asked`).
  */
-export function inheritedHold({ comments, isEngine, nowMs, enabled = false, escalateAfterHours }) {
+export function inheritedHold({
+  comments,
+  isEngine,
+  nowMs,
+  enabled = false,
+  escalateAfterHours,
+  failedChecks,
+}) {
   const hours =
     Number.isFinite(escalateAfterHours) && escalateAfterHours > 0
       ? escalateAfterHours
@@ -47,13 +73,25 @@ export function inheritedHold({ comments, isEngine, nowMs, enabled = false, esca
     const confirmed = HOLD_CONFIRMED.exec(String(comment.body ?? ""));
     if (confirmed) {
       const sinceMs = Date.parse(comment.createdAt);
-      open.set(confirmed[1], { id: comment.id, sinceMs: Number.isNaN(sinceMs) ? nowMs : sinceMs });
+      open.set(confirmed[1], {
+        id: comment.id,
+        sinceMs: Number.isNaN(sinceMs) ? nowMs : sinceMs,
+        checks: decodeChecks(confirmed[2]),
+      });
       continue;
     }
     const done = HOLD_RECOVERED.exec(String(comment.body ?? ""));
     if (done && open.has(done[1])) {
       open.delete(done[1]);
       recovered = true;
+    }
+  }
+  if (Array.isArray(failedChecks)) {
+    for (const [incident, { checks }] of [...open]) {
+      const covers =
+        checks === null ||
+        (failedChecks.length > 0 && failedChecks.every((name) => checks.includes(name)));
+      if (!covers) open.delete(incident);
     }
   }
   if (open.size === 0) return recovered ? { kind: "recovered" } : { kind: "none" };

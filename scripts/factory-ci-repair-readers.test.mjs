@@ -46,7 +46,10 @@ const comment = (id, body, extra = {}) => ({
   ...extra,
 });
 
-function handoffs(release, { repairBody, comments = [], expires = "2026-12-02T09:00:00Z" } = {}) {
+function handoffs(
+  release,
+  { repairBody, comments = [], expires = "2026-12-02T09:00:00Z", pullOf } = {},
+) {
   const list = [
     comment(3, marker("b1", "build", 1, "2026-12-02T09:00:00Z", "deferred")),
     comment(4, renderHandoffNote({ claim: "b1", repair: "r1", head: HEAD })),
@@ -60,7 +63,7 @@ function handoffs(release, { repairBody, comments = [], expires = "2026-12-02T09
   const claims = list
     .map((c) => ({ ...parseClaim(c.body), commentId: c.id, createdAt: c.createdAt }))
     .filter((c) => c.claim);
-  return repairHandoffs({ claims, comments: list, isEngine, nowMs: NOW })[0];
+  return repairHandoffs({ claims, comments: list, isEngine, nowMs: NOW, pullOf })[0];
 }
 
 test("the Stage and state are in the shared lists and the state is running and held", () => {
@@ -343,4 +346,35 @@ test("the tracker read asks for the repairing-ci label as one more state query",
 test("a sweep over a read with no repairing-ci issue decides as it did before the state existed", () => {
   const task = plannedTask([]);
   assert.deepEqual(types(run(task, {})), ["claim", "set-state", "start-stage"]);
+});
+
+test("a repair that ended done with red CI on the pull request settles as failed, green or unread as done", () => {
+  const outcome = (ci) =>
+    handoffs("done", { pullOf: () => (ci === undefined ? undefined : { ci }) }).outcome;
+  assert.equal(outcome("FAILURE"), "failed");
+  assert.equal(outcome("ERROR"), "failed");
+  assert.equal(outcome("SUCCESS"), "done");
+  assert.equal(outcome("PENDING"), "done");
+  assert.equal(outcome(undefined), "done");
+});
+
+test("an inherited note that names checks covers only a head whose failed checks are all among them", () => {
+  const note = (checks) => ({
+    id: 1,
+    author: BOT,
+    body: renderInheritedFailure("i1", { checks }),
+    createdAt: "2026-12-02T09:00:00Z",
+  });
+  const kind = (checks, failedChecks) =>
+    inheritedHold({ comments: [note(checks)], isEngine, nowMs: NOW, enabled: true, failedChecks })
+      .kind;
+  assert.equal(kind(["lint", "a,b %"], ["a,b %"]), "hold", "a name round-trips whatever it holds");
+  assert.equal(kind(["lint"], ["lint", "deploy"]), "none");
+  assert.equal(kind(["lint"], []), "none", "unread names cover nothing");
+  assert.equal(kind(undefined, []), "hold", "a note naming none covers any red head");
+  assert.equal(
+    inheritedHold({ comments: [note(["lint"])], isEngine, nowMs: NOW, enabled: true }).kind,
+    "hold",
+    "no head being judged: the planned task holds as before",
+  );
 });

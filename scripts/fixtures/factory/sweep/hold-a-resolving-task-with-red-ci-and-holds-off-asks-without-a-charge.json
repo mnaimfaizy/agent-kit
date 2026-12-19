@@ -1,0 +1,77 @@
+{
+  "note": "Red CI on the resolved head, holds off: one Decision Request, no charge.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:resolving"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->",
+            "createdAt": "2026-12-01T07:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:note v=1 reason=conflict head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nnoted"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=v7 stage=resolve attempt=1 run=900 expires=2026-12-02T11:00:00Z -->",
+            "createdAt": "2026-12-02T09:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:resolved v=1 claim=v7 from=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa head=cccccccccccccccccccccccccccccccccccccccc base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -->\nresolved"
+          },
+          {
+            "id": 50,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:inherited-failure v=1 incident=i1 -->\nFactory hold: a CI failure inherited from the base is confirmed, so no new build starts.",
+            "createdAt": "2026-12-02T09:00:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "cccccccccccccccccccccccccccccccccccccccc",
+            "ci": "FAILURE",
+            "mergeable": true,
+            "baseTip": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ]
+      }
+    ],
+    "statuses": {}
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=attempts -->\n## Decision Request: A confirmed inherited CI failure holds this task\n\nThe base has a confirmed CI failure this task inherits, and holds are not turned on for this repository. No build started and no Attempt was counted. The task is moved to factory:needs-decision.\n\n### Q1: Should the Factory keep waiting, or should the task be investigated or redirected?\n\n**Options:**\n\n1. Keep waiting: queue the task again. It stays held until the failure recovers, then is judged on the current base and head.\n2. Investigate or redirect: leave the task here, or withdraw it.\n\n**Evidence:**\n\n> The engine's inherited-failure note on this issue.\n\n**Recommendation:** 1, unless the failure on the base is not being fixed.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "release",
+      "issue": 7,
+      "commentId": 3,
+      "reason": "question"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "resolving",
+      "to": "needs-decision",
+      "reason": "inherited-ci-failure"
+    }
+  ]
+}

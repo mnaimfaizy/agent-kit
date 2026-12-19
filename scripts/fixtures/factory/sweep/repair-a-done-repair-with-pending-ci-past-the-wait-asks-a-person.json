@@ -1,0 +1,73 @@
+{
+  "note": "The repair ended done, CI never answered: after the wait a person is asked, and no Attempt is counted.",
+  "now": "2026-12-02T12:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_attempts": 3
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:repairing-ci"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b1 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=deferred -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:handoff v=1 claim=b1 repair=r1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory handoff: the failed head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa passed to a repair Claim.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=ci-repair attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->\n<!-- factory:repair-link v=1 origin=b1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          }
+        ],
+        "pulls": [
+          {
+            "number": 40,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "PENDING"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": [
+    {
+      "type": "post-decision-request",
+      "issue": 7,
+      "body": "<!-- factory:decision-request v=1 attempt=1 -->\n<!-- factory:decision-context v=1 plan=1 kinds=attempts -->\n## Decision Request: A finished CI repair has no green check\n\nThe CI repair ended, but pull request #40 has no green CI after the wait. No Attempt was counted for it. The task is moved to factory:needs-decision.\n\n### Q1: Should the Factory plan and build this task again, or should it stop?\n\n**Options:**\n\n1. Build again: the task is queued again and judged afresh.\n2. Stop: leave the task here, or withdraw it.\n\n**Evidence:**\n\n> The engine's handoff note and the repair Claim on this issue.\n\n**Recommendation:** 1, after you have looked at the pull request and its checks.\n\n**How to answer.** Reply with a new comment: copy the block below and fill in every `A<n>:`. To pick an option, its number (such as `1`) or its word (such as `Yes`) both work. Only a reply from someone with write access counts, so do not edit this comment. Then swap `factory:needs-decision` for `factory:queued`: answering alone does not restart the task, and an empty answer sends it back here.\n\n```text\nA1:\n```"
+    },
+    {
+      "type": "set-state",
+      "issue": 7,
+      "from": "repairing-ci",
+      "to": "needs-decision",
+      "reason": "repair-ci-unconfirmed"
+    }
+  ]
+}

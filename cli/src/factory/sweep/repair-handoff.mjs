@@ -20,10 +20,14 @@ const MINUTE_MS = 60_000;
 const sameHead = (a, b) => typeof a === "string" && a === b;
 
 /**
- * @param {{ claims: object[], comments: object[], isEngine: (login: string) => boolean, nowMs: number }} input
+ * `pullOf(origin)` is the open pull request on the originating Attempt's branch. A repair that ended
+ * `done` while that pull request's CI is red did not correct the failure: it settles as `failed`, so
+ * the original failure is charged once, and a later sweep reads the same.
+ *
+ * @param {{ claims: object[], comments: object[], isEngine: (login: string) => boolean, nowMs: number, pullOf?: (origin: object) => ({ ci?: string } | undefined) }} input
  * @returns {Handoff[]}
  */
-export function repairHandoffs({ claims, comments, isEngine, nowMs }) {
+export function repairHandoffs({ claims, comments, isEngine, nowMs, pullOf }) {
   const byId = new Map((comments ?? []).map((c) => [String(c.id), c]));
   const notes = (comments ?? []).filter((c) => isEngine(c.author) && !c.voided);
   const out = [];
@@ -68,7 +72,9 @@ export function repairHandoffs({ claims, comments, isEngine, nowMs }) {
       const live = Date.parse(repair.expires) > nowMs;
       out.push({ ...base, status: live ? "pending" : "settled", outcome: live ? null : "expired" });
     } else if (repair.released === "done") {
-      out.push({ ...base, status: "settled", outcome: "done" });
+      const ci = pullOf?.(origin)?.ci;
+      const red = ci === "FAILURE" || ci === "ERROR";
+      out.push({ ...base, status: "settled", outcome: red ? "failed" : "done" });
     } else if (repair.released === "failed" || repair.released === "expired") {
       out.push({ ...base, status: "settled", outcome: repair.released });
     } else if (repair.released === "error" || repair.released === "engine-restart") {
