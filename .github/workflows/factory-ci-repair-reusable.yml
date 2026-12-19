@@ -232,7 +232,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HARNESS: ${{ steps.settings.outputs.harness }}
-        run: node .github/agent-factory/sweep.mjs stage-limits --stage ci-repair --harness "$HARNESS"
+        run: node .github/agent-factory/sweep.mjs stage-limits --stage ci_repair --harness "$HARNESS"
       # Handed over before the agent starts, so nothing it does can change what its commits are
       # checked against: the plan's Allowed paths and the failed check names (data).
       - name: Hand over the Allowed paths

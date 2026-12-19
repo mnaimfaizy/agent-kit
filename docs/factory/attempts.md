@@ -29,7 +29,7 @@ A **successful** resolution is no Attempt, but it has a cap of its own: [`max_re
 
 ## A deferred Claim and its repair
 
-[ADR 0071](../adr/0071-the-dispatcher-owns-ci-repair-on-the-active-pull-request.md) lets a failed head be repaired on its own pull request before the task is rebuilt. The sweep **writes** the handoff for a red build, review-respond or resolve head only when an installation turns it on and the Stage can run ([below](#handing-a-red-head-to-a-repair)); the Stage that does the repair is not shipped yet, so no installation can turn it on in practice, and none sees a change.
+[ADR 0071](../adr/0071-the-dispatcher-owns-ci-repair-on-the-active-pull-request.md) lets a failed head be repaired on its own pull request before the task is rebuilt. The sweep **writes** the handoff for a red build, review-respond or resolve head only when an installation turns it on and the Stage can run ([below](#handing-a-red-head-to-a-repair)); the Stage that does the repair is [the ci-repair Stage](ci-repair.md), and an installation that has not turned it on sees no change.
 
 A build, review-respond or resolve Claim released `deferred` hands its failed head to a repair Claim (Stage `ci-repair`). Two records from the engine make the handoff, and the sweep trusts neither alone:
 

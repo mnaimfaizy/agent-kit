@@ -141,7 +141,7 @@ def test_the_pinned_head_and_the_failed_check_names_are_handed_over_before_the_a
 
 
 def test_the_stage_reads_the_ci_repair_limits_and_hands_them_to_the_launcher() -> None:
-    assert "--stage ci-repair" in step("target", "Read the Factory's limits")["run"]
+    assert "--stage ci_repair " in step("target", "Read the Factory's limits")["run"]
     launch = step("repair", LAUNCH)
     assert launch["env"]["FACTORY_FLAGS"] == "${{ needs.target.outputs.limit_flags }}"
     assert "stage ci-repair" in launch["run"]
