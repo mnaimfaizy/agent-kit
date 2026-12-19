@@ -1,10 +1,10 @@
-// The Factory's vocabulary as constants: the eleven Factory states and the two
+// The Factory's vocabulary as constants: the twelve Factory states and the two
 // modifier labels, the one label the sweep reads besides them, and the Stage names.
 // Pure data. GLOSSARY.md (Factory section) names each term.
 
 export const STATE_PREFIX = "factory:";
 
-/** The eleven Factory states, in lifecycle order. */
+/** The twelve Factory states, in lifecycle order. */
 export const STATES = Object.freeze([
   "queued",
   "planning",
@@ -14,6 +14,7 @@ export const STATES = Object.freeze([
   "review-responding",
   "checking",
   "resolving",
+  "repairing-ci",
   "ready-to-merge",
   "merged",
   "needs-decision",
@@ -27,6 +28,7 @@ export const RUNNING_STATES = Object.freeze([
   "review-responding",
   "checking",
   "resolving",
+  "repairing-ci",
 ]);
 
 /**
@@ -39,6 +41,7 @@ export const HELD_STATES = Object.freeze([
   "review-responding",
   "checking",
   "resolving",
+  "repairing-ci",
   "ready-to-merge",
 ]);
 
@@ -69,6 +72,7 @@ export const STAGE_OF_STATE = Object.freeze({
   "review-responding": "review-respond",
   checking: "qa",
   resolving: "resolve",
+  "repairing-ci": "ci-repair",
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -82,6 +86,9 @@ export const DEFAULT_CONFIG = Object.freeze({
   plan_approval: "high",
   // The merge gate: `off` until a person changes the factory config.
   merge: Object.freeze({ mode: "off", auto_tiers: Object.freeze(["low"]), method: "squash" }),
+  // Holds a confirmed inherited CI failure puts on new builds: off until a person turns them on.
+  // A task waiting this many hours on one asks a person instead.
+  inherited_holds: Object.freeze({ enabled: false, escalate_after_hours: 24 }),
   // Minutes a Stage's job may run, by Stage. The Claim expires this long after
   // it is written, plus CLAIM_GRACE_MINUTES. The same as `limits.<stage>.minutes` of
   // `examples/factory/factory-config.json`; the build row is keyed by Task size.
@@ -101,6 +108,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     security: Object.freeze({ minutes: 45 }),
     // The resolve Stage runs the agent, pushes, and then waits for the resolved head's CI.
     resolve: Object.freeze({ minutes: 60 }),
+    ci_repair: Object.freeze({ minutes: 20 }),
   }),
 });
 

@@ -52,6 +52,31 @@ export function sweepKnobsFromConfig(text) {
         );
     }
   }
+  if ("inherited_holds" in data) {
+    const holds = data.inherited_holds;
+    if (!knobIsObject(holds)) {
+      problems.push("inherited_holds is not an object");
+    } else {
+      const given = {};
+      // Only a literal `true` turns holds on: any other value reads as off.
+      if ("enabled" in holds) {
+        if (typeof holds.enabled === "boolean") given.enabled = holds.enabled;
+        else
+          problems.push(
+            `inherited_holds.enabled is ${JSON.stringify(holds.enabled)}, not true or false`,
+          );
+      }
+      if ("escalate_after_hours" in holds) {
+        if (knobWhole(holds.escalate_after_hours))
+          given.escalate_after_hours = holds.escalate_after_hours;
+        else
+          problems.push(
+            `inherited_holds.escalate_after_hours is ${JSON.stringify(holds.escalate_after_hours)}, not a whole number of 1 or more`,
+          );
+      }
+      if (Object.keys(given).length) value.inherited_holds = given;
+    }
+  }
   if ("limits" in data) {
     if (!knobIsObject(data.limits)) {
       problems.push("limits is not an object");

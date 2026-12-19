@@ -32,6 +32,7 @@ A late result from the cancelled run is ignored: its nonce no longer matches a l
 | `building`          | back to `factory:planned` (reason `resumed`); the build Stage runs again, on a fresh branch                                                                                     |
 | `reviewing`         | no Claim is live, so the review Stage is claimed again                                                                                                                          |
 | `checking`          | no Claim is live, so the QA and security Stages are claimed again, and review too on a head the [security Stage pushed](security.md#when-the-audit-writes-a-fix) or a later one |
+| `repairing-ci`      | back to `factory:planned` (reason `resumed`) once no Claim is live; a repair Claim released `done`, `failed` or expired is settled as in [Attempts](attempts.md) first          |
 | `resolving`         | no Claim is live, so the resolve Stage is claimed again; a head that no longer conflicts goes to `factory:reviewing`                                                            |
 | `review-responding` | no Claim is live, so the review-respond Stage is claimed again on the same head; a head that moved goes to `factory:reviewing`                                                  |
 | `ready-to-merge`    | no Stage Claim was held; the [merge gate](merge-gate.md) goes on as before                                                                                                      |

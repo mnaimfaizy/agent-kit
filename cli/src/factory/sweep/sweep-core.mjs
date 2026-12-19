@@ -86,7 +86,16 @@ import { evidenceOf } from "../labels/evidence.mjs";
 import { reconcileIssue } from "../labels/reconcile.mjs";
 import { restartsOf } from "../labels/revert.mjs";
 import { applyVoid, editedByOther } from "../labels/voided.mjs";
-import { ciFailedMarker, hasNote, noteMarker, parseClaim, renderClaimComment } from "./markers.mjs";
+import {
+  ciFailedMarker,
+  hasNote,
+  noteMarker,
+  parseClaim,
+  renderClaimComment,
+  renderRepairSettled,
+} from "./markers.mjs";
+import { inheritedHold } from "./inherited-hold.mjs";
+import { repairHandoffs } from "./repair-handoff.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { parseReleaseComment } from "../claims/release.mjs";
 import {
@@ -135,6 +144,24 @@ const buildPullOf = (issue, claims) => {
         (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, lastBuild.attempt),
       )
     : undefined;
+};
+
+/**
+ * The open pull request of the build Attempt an originating Claim worked on: its own for a build, else
+ * the newest build Attempt before it. A later build Attempt never changes which one an older repair is judged by.
+ */
+const originPullOf = (issue, claims, origin) => {
+  const attempt =
+    origin.stage === "build"
+      ? origin.attempt
+      : claims
+          .filter((c) => c.stage === "build" && Number(c.commentId) < Number(origin.commentId))
+          .at(-1)?.attempt;
+  return attempt === undefined
+    ? undefined
+    : (issue.pulls ?? []).find(
+        (p) => p.state === "OPEN" && p.branch === buildBranch(issue.number, attempt),
+      );
 };
 
 /** The note reason of the engine's comment on a pull request that a rebuild's pull request replaced. */
@@ -261,6 +288,112 @@ const failedCheckHeads = (issue, isEngine, counts) =>
       ),
   );
 
+const INHERITED_HOLD_TITLE = "A confirmed inherited CI failure holds this task";
+
+/** The one Decision Request of an inherited CI failure: it rebuilds nothing and charges no Attempt. */
+const inheritedHoldRequest = ({ plan, why, hours }) =>
+  renderDecisionRequest({
+    attempt: 1,
+    plan,
+    kinds: ["attempts"],
+    title: INHERITED_HOLD_TITLE,
+    intro:
+      why === "disabled"
+        ? `The base has a confirmed CI failure this task inherits, and holds are not turned on for this repository. No build started and no Attempt was counted. The task is moved to ${stateLabel("needs-decision")}.`
+        : `The task has waited ${hours} hours or more on a confirmed inherited CI failure. No Attempt was counted. The task is moved to ${stateLabel("needs-decision")}.`,
+    questions: [
+      {
+        question:
+          "Should the Factory keep waiting, or should the task be investigated or redirected?",
+        options: [
+          "Keep waiting: queue the task again. It stays held until the failure recovers, then is judged on the current base and head.",
+          "Investigate or redirect: leave the task here, or withdraw it.",
+        ],
+        recommendation: "1, unless the failure on the base is not being fixed.",
+        evidence: "The engine's inherited-failure note on this issue.",
+      },
+    ],
+  });
+
+/**
+ * What a red head does when a confirmed inherited failure covers its failed checks: the Claims are
+ * released free (`question`) and the task goes back to `planned`, where the hold waits and asks, or
+ * to `needs-decision` with the one request when that is due. Nothing is charged and nothing rebuilt.
+ * Returns null when no note covers the head, which is charged as ever.
+ */
+const inheritedRedHead = ({ issue, isEngine, nowMs, cfg, pull, plan, from, releases }) => {
+  const hold = inheritedHold({
+    comments: issue.comments,
+    isEngine,
+    nowMs,
+    enabled: cfg.inherited_holds.enabled === true,
+    escalateAfterHours: cfg.inherited_holds.escalate_after_hours,
+    failedChecks: Array.isArray(pull.failedChecks) ? pull.failedChecks : [],
+  });
+  if (hold.kind !== "ask" && hold.kind !== "hold") return null;
+  const asked = (issue.comments ?? []).some(
+    (c) =>
+      isEngine(c.author) &&
+      Date.parse(c.createdAt) >= hold.sinceMs &&
+      String(c.body).includes(INHERITED_HOLD_TITLE),
+  );
+  const ask = hold.kind === "ask" && !asked;
+  const move = {
+    type: "set-state",
+    issue: issue.number,
+    from,
+    to: ask ? "needs-decision" : "planned",
+    reason: "inherited-ci-failure",
+  };
+  return [
+    ...(ask
+      ? [
+          {
+            type: "post-decision-request",
+            issue: issue.number,
+            body: inheritedHoldRequest({
+              plan,
+              why: hold.why,
+              hours: cfg.inherited_holds.escalate_after_hours,
+            }),
+          },
+        ]
+      : []),
+    ...releases,
+    move,
+  ];
+};
+
+const REPAIR_AWAIT_TITLE = "A finished CI repair has no green check";
+
+/** How long a repair that ended `done` may wait for green CI on its pull request before a person is asked. */
+export const REPAIR_CI_WAIT_HOURS = 2;
+
+/** The one Decision Request of a repair that ended `done` with no green CI to show for it: no Attempt is counted. */
+const repairAwaitRequest = ({ plan, pull }) =>
+  renderDecisionRequest({
+    attempt: 1,
+    plan,
+    kinds: ["attempts"],
+    title: REPAIR_AWAIT_TITLE,
+    intro: `The CI repair ended, but ${
+      pull
+        ? `pull request #${pull.number} has no green CI after the wait`
+        : "the build Attempt's pull request is missing or closed"
+    }. No Attempt was counted for it. The task is moved to ${stateLabel("needs-decision")}.`,
+    questions: [
+      {
+        question: "Should the Factory plan and build this task again, or should it stop?",
+        options: [
+          "Build again: the task is queued again and judged afresh.",
+          "Stop: leave the task here, or withdraw it.",
+        ],
+        recommendation: "1, after you have looked at the pull request and its checks.",
+        evidence: "The engine's handoff note and the repair Claim on this issue.",
+      },
+    ],
+  });
+
 /** The one Decision Request of a security suggestion (ADR 0055). It names no finding. */
 const securitySuggestionRequest = ({ attempt, plan, pull }) =>
   renderDecisionRequest({
@@ -332,6 +465,7 @@ export function effectiveConfig(config = {}) {
       build: { ...DEFAULT_CONFIG.limits.build, ...(config.limits?.build ?? {}) },
     },
     merge: { ...DEFAULT_CONFIG.merge, ...(config.merge ?? {}) },
+    inherited_holds: { ...DEFAULT_CONFIG.inherited_holds, ...(config.inherited_holds ?? {}) },
   };
 }
 
@@ -1499,18 +1633,33 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         .filter((release) => release?.outcome.startsWith("stopped:"))
         .map((release) => `${release.stage}:${release.claim}`),
     );
+    // A Claim released `deferred` costs what its repair Claim's release says, never the repair
+    // Claim itself: `done` is zero, `failed` is one against the originating Attempt.
+    const handoffOf = new Map(
+      repairHandoffs({
+        claims,
+        comments: issue.comments,
+        isEngine,
+        nowMs,
+        // Only a task still in `repairing-ci` is judged by its pull request's CI: once it leaves, the
+        // repair is settled and a later red head must not turn a free repair into a charge.
+        pullOf:
+          state === "repairing-ci" ? (origin) => originPullOf(issue, claims, origin) : undefined,
+      }).map((h) => [h.origin.claim, h]),
+    );
     const failedOf = (stage) => {
       let count = 0;
       let streak = 0;
       for (const c of claims) {
         if (c.stage !== stage || !afterRequest(c)) continue;
         // An engine restart that released the Claim is an `error` (docs/factory/engine.md).
-        const raw = outcomeOf(c);
+        const handoff = c.released === "deferred" ? handoffOf.get(c.claim) : undefined;
+        const raw = c.released === "deferred" ? (handoff?.outcome ?? null) : outcomeOf(c);
         const outcome = raw === "engine-restart" ? "error" : raw;
-        if (
-          ["error", "expired", "failed"].includes(outcome) &&
-          stoppedRuns.has(`${c.stage}:${c.claim}`)
-        ) {
+        const ranAs = handoff?.repair
+          ? `ci-repair:${handoff.repair.claim}`
+          : `${c.stage}:${c.claim}`;
+        if (["error", "expired", "failed"].includes(outcome) && stoppedRuns.has(ranAs)) {
           streak = 0;
           count += 1;
           continue;
@@ -2044,6 +2193,66 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
+      // A deferred Claim whose repair is still on its way (or whose handoff is not finished) leaves the
+      // failure unsettled: a rebuild now would be a second writer on the head.
+      const unsettled = [...handoffOf.values()].find(
+        (h) => h.status === "pending" || h.status === "waiting",
+      );
+      if (unsettled) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "repair-handoff-unsettled",
+          message:
+            "Waiting to build: a deferred Claim's repair has not ended, so its failure is not settled.",
+        });
+        continue;
+      }
+      // A confirmed inherited CI failure holds the build: no Claim, no Attempt, no rebuild. A person is
+      // asked once when holds are off or the wait is overdue. `factory:paused` is judged apart, above.
+      const hold = inheritedHold({
+        comments: issue.comments,
+        isEngine,
+        nowMs,
+        enabled: cfg.inherited_holds.enabled === true,
+        escalateAfterHours: cfg.inherited_holds.escalate_after_hours,
+      });
+      if (hold.kind === "ask" || hold.kind === "hold") {
+        const asked = (issue.comments ?? []).some(
+          (c) =>
+            isEngine(c.author) &&
+            Date.parse(c.createdAt) >= hold.sinceMs &&
+            String(c.body).includes(INHERITED_HOLD_TITLE),
+        );
+        if (hold.kind === "ask" && !asked) {
+          actions.push(
+            {
+              type: "post-decision-request",
+              issue: issue.number,
+              body: inheritedHoldRequest({
+                plan: plan.n,
+                why: hold.why,
+                hours: cfg.inherited_holds.escalate_after_hours,
+              }),
+            },
+            {
+              type: "set-state",
+              issue: issue.number,
+              from: "planned",
+              to: "needs-decision",
+              reason: "inherited-ci-failure",
+            },
+          );
+          continue;
+        }
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "inherited-ci-failure-hold",
+          message: "Waiting to build: a confirmed inherited CI failure holds new builds.",
+        });
+        continue;
+      }
       if (running >= cfg.max_running) continue;
       // Two builds never collide: wait while a task that holds a build overlaps.
       const mine = checkPlanHeader(plan.data, { trusted: true }).header.allowed_paths;
@@ -2147,6 +2356,21 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           continue;
         }
         if (pull?.ci === "FAILURE" || pull?.ci === "ERROR") {
+          const inherited = inheritedRedHead({
+            issue,
+            isEngine,
+            nowMs,
+            cfg,
+            pull,
+            plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+            from: "building",
+            releases: [release("question")],
+          });
+          if (inherited) {
+            actions.push(...inherited);
+            running -= 1;
+            continue;
+          }
           // One note per head says which checks failed, for the next Attempt's brief.
           if (/^[0-9a-f]{40}$/.test(String(pull.head))) {
             const marker = ciFailedMarker(pull.head);
@@ -2178,6 +2402,86 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         running -= 1;
       }
+      continue;
+    }
+
+    // `factory:repairing-ci`: read, never started here. Only a repair Claim that a
+    // deferred Claim's handoff names holds the label (labels/evidence.mjs), so with none the label is
+    // a person's mistake and reconciliation has already put it back.
+    if (state === "repairing-ci") {
+      const current = [...handoffOf.values()].filter((h) => h.repair).at(-1);
+      if (!current) {
+        actions.push({
+          type: "notice",
+          issue: issue.number,
+          code: "repairing-ci-without-repair",
+          message: "In factory:repairing-ci with no repair Claim of this engine: left alone.",
+        });
+        continue;
+      }
+      if (current.status === "pending") continue;
+      const move = (to, reason) => ({
+        type: "set-state",
+        issue: issue.number,
+        from: "repairing-ci",
+        to,
+        reason,
+      });
+      // The repair's own Claim, expired with no release: released here, and the original failure
+      // is charged once through its deferred Claim (`failedOf`), never through this one.
+      if (live.some((c) => c.claim === current.repair.claim)) {
+        actions.push(...cancelAndRelease(issue, current.repair));
+      }
+      if (current.outcome === "done") {
+        const pull = originPullOf(issue, claims, current.origin);
+        if (pull?.ci === "SUCCESS") {
+          actions.push(move("reviewing", "repair-verified"));
+          running -= 1;
+        } else if (nowMs >= Date.parse(current.repair.expires) + REPAIR_CI_WAIT_HOURS * 3_600_000) {
+          // Pending CI, or no open pull request, for good: the label would hold a Slot and the path
+          // locks for ever, and no Attempt is counted (red CI never gets here: it settles as `failed`).
+          actions.push(
+            {
+              type: "post-decision-request",
+              issue: issue.number,
+              body: repairAwaitRequest({
+                plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+                pull,
+              }),
+            },
+            move("needs-decision", "repair-ci-unconfirmed"),
+          );
+          running -= 1;
+        } else {
+          actions.push({
+            type: "notice",
+            issue: issue.number,
+            code: "repairing-ci-awaiting-ci",
+            message: "The repair ended done; waiting for green CI on the pull request's head.",
+          });
+        }
+        continue;
+      }
+      if (current.outcome === null) {
+        // Paused or stopped: no result, no Attempt. Back one state once nothing is live, as a pause is lifted.
+        if (live.length === 0 && resumed) {
+          actions.push(move("planned", "resumed"));
+          running -= 1;
+        }
+        continue;
+      }
+      // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
+      // sweep that moves the task, so the charge is durable and a sweep that ends between them
+      // finds it and writes nothing twice.
+      if (current.repair.released === "done" && !current.recorded) {
+        actions.push({
+          type: "comment",
+          issue: issue.number,
+          body: renderRepairSettled({ claim: current.origin.claim, repair: current.repair.claim }),
+        });
+      }
+      actions.push(move("planned", current.outcome === "error" ? "repair-error" : "repair-failed"));
+      running -= 1;
       continue;
     }
 
@@ -3044,6 +3348,21 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
       if (pushed && (pull.ci === "FAILURE" || pull.ci === "ERROR")) {
+        const inherited = inheritedRedHead({
+          issue,
+          isEngine,
+          nowMs,
+          cfg,
+          pull,
+          plan: latestPlan(issue.comments, isEngine)?.n ?? 1,
+          from: "resolving",
+          releases: resolveClaims.map((claim) => release(claim, "question")),
+        });
+        if (inherited) {
+          actions.push(...inherited);
+          running -= 1;
+          continue;
+        }
         const marker = ciFailedMarker(pull.head);
         if (!(issue.comments ?? []).some((c) => isEngine(c.author) && c.body.includes(marker))) {
           actions.push({ type: "comment", issue: issue.number, body: ciFailedNote(pull) });

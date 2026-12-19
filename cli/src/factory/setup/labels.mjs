@@ -1,17 +1,23 @@
 // The labels `factory setup` creates, each one only when it is missing: the
-// eleven Factory states and the two modifiers, the three Risk tiers, and
+// Factory states and the two modifiers, the three Risk tiers, and
 // the two labels beside them the Dispatcher reads.
 
 import { PAUSED_LABEL, READY_LABEL, SPEC_LABEL, STATES, stateLabel } from "../sweep/states.mjs";
 
 const STATE_COLOR = "0E8A16";
 
+// The sweep reads this state before any writer exists; creating its label here would
+// switch it on in an installation that has not opted in.
+const UNWRITTEN_STATES = Object.freeze(["repairing-ci"]);
+
 export const SETUP_LABELS = Object.freeze([
-  ...STATES.map(stateLabel).map((name) => ({
-    name,
-    color: STATE_COLOR,
-    description: "Agent-kit Factory: the task's state (the Dispatcher moves it)",
-  })),
+  ...STATES.filter((state) => !UNWRITTEN_STATES.includes(state))
+    .map(stateLabel)
+    .map((name) => ({
+      name,
+      color: STATE_COLOR,
+      description: "Agent-kit Factory: the task's state (the Dispatcher moves it)",
+    })),
   { name: PAUSED_LABEL, color: "FBCA04", description: "Agent-kit Factory: freeze this task" },
   {
     name: SPEC_LABEL,

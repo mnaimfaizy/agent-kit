@@ -8,7 +8,7 @@ The factory config (`.github/factory/config.json`, a Guarded path) sets the Stag
 
 <!-- generated:factory-limit-stages -->
 
-The `limits.<stage>` row holds `{turns, minutes, tokens}` for `plan`, `review`, `review_respond`, `qa`, `security` and `resolve`. `limits.build` holds one row per Task size (`s`, `m` and `l`).
+The `limits.<stage>` row holds `{turns, minutes, tokens}` for `plan`, `review`, `review_respond`, `qa`, `security`, `resolve` and `ci_repair`. `limits.build` holds one row per Task size (`s`, `m` and `l`).
 
 <!-- /generated:factory-limit-stages -->
 
