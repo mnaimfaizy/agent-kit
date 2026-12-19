@@ -2,8 +2,7 @@
 // vY. It replaces each Kit-owned path whole (delete, then copy from vY),
 // deletes paths only the old tag listed, rewrites the `@ref` of every
 // Agent-kit `uses:` pin, prints the examples/ diff for the Consumer to apply
-// by hand, and then runs doctor's file and pin checks.
-//
+// by hand, and then runs doctor's file, pin and contract checks.
 // Plan first, then write: every file is read from the tag and every refusal
 // is checked before anything on disk changes, so a refusal never leaves a
 // half-upgraded checkout. It writes only local files.
@@ -391,6 +390,14 @@ export async function runUpgrade({
       fileAndPinChecks({ runner, root, snap: newSnap, factory }),
     );
     out("");
+    // The old tag is still fetchable, so the same command in the other direction is the rollback.
+    if (oldTag !== newTag) {
+      out(
+        `To roll back, run \`agent-kit upgrade --tag ${oldTag}\`: it restores the Kit-owned paths and every pin ` +
+          `from ${oldTag}. Your own files (policy, risk rules, config) are never changed by either direction.`,
+      );
+      out("");
+    }
     out(
       failed
         ? "Result: a check failed (exit 1)."
