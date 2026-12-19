@@ -3,7 +3,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { renderHandoffNote, renderRepairLink } from "../cli/src/factory/sweep/markers.mjs";
+import {
+  parseRepairLink,
+  renderHandoffNote,
+  renderRepairLink,
+} from "../cli/src/factory/sweep/markers.mjs";
 import { repairSupport, repairSupportOf } from "../cli/src/factory/sweep/repair-support.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
@@ -61,12 +65,25 @@ test("opted in but the engine cannot run the Stage: the same bounded rebuild", (
 
 test("opted in and supported: repair Claim, note, deferred release, then the move", () => {
   const k = kinds(run(building(), ON));
-  assert.deepEqual(k, ["claim", "comment", "release:deferred", "set-state:repair-handoff"]);
+  assert.deepEqual(k, [
+    "comment",
+    "claim",
+    "comment",
+    "release:deferred",
+    "set-state:repair-handoff",
+    "start-stage",
+  ]);
 });
 
 test("crash after the repair Claim: the next sweep writes the rest and no second Claim", () => {
   const k = kinds(run(building(comment(4, repairBody)), ON));
-  assert.deepEqual(k, ["comment", "release:deferred", "set-state:repair-handoff"]);
+  assert.deepEqual(k, [
+    "comment",
+    "comment",
+    "release:deferred",
+    "set-state:repair-handoff",
+    "start-stage",
+  ]);
 });
 
 test("crash after the note: the release and the move", () => {
@@ -79,7 +96,7 @@ test("crash after the note: the release and the move", () => {
       ON,
     ),
   );
-  assert.deepEqual(k, ["release:deferred", "set-state:repair-handoff"]);
+  assert.deepEqual(k, ["comment", "release:deferred", "set-state:repair-handoff", "start-stage"]);
 });
 
 test("crash after the deferred release: the label is moved, nothing rebuilds", () => {
@@ -91,8 +108,12 @@ test("crash after the deferred release: the label is moved, nothing rebuilds", (
       comment(5, renderHandoffNote({ claim: "b1", repair: "r1", head: HEAD })),
     ],
   );
-  assert.deepEqual(kinds(run(issue, ON)), ["set-state:repair-handoff"]);
-  assert.deepEqual(kinds(run(issue)), ["set-state:repair-handoff"], "even once the switch is off");
+  assert.deepEqual(kinds(run(issue, ON)), ["set-state:repair-handoff", "start-stage"]);
+  assert.deepEqual(
+    kinds(run(issue)),
+    ["set-state:repair-handoff", "start-stage"],
+    "even once the switch is off",
+  );
 });
 
 test("a green head is never handed off", () => {
@@ -207,10 +228,247 @@ test("a repair that ended done on the unchanged head with fresh green CI returns
 
 test("a repair that ended done while CI is still red is charged once and the task is rebuilt", () => {
   const k = kinds(run(handedOff("done", "FAILURE"), ON));
-  assert.deepEqual(k.slice(0, 2), ["comment", "set-state:repair-failed"]);
+  assert.deepEqual(k, ["comment", "comment", "set-state:repair-failed"]);
 });
 
 test("a failed repair moves the task back once; a Stage infrastructure error does the same without a note", () => {
-  assert.deepEqual(kinds(run(handedOff("failed", "FAILURE"), ON)), ["set-state:repair-failed"]);
-  assert.deepEqual(kinds(run(handedOff("error", "FAILURE"), ON)), ["set-state:repair-error"]);
+  assert.deepEqual(kinds(run(handedOff("failed", "FAILURE"), ON)), [
+    "comment",
+    "set-state:repair-failed",
+  ]);
+  assert.deepEqual(kinds(run(handedOff("error", "FAILURE"), ON)), [
+    "comment",
+    "set-state:repair-error",
+  ]);
+});
+
+// The failed checks are never lost: one `ci-failed` note per head, on every path.
+
+const ciNotes = (actions) =>
+  actions.filter((a) => a.type === "comment" && /factory:ci-failed/.test(a.body));
+const failedPull = (issue) => {
+  issue.pulls[0].failedChecks = ["Tests", "Lint"];
+  return issue;
+};
+
+test("the handoff writes the ci-failed note first, once per head", () => {
+  const got = run(failedPull(building()), ON);
+  assert.equal(kinds(got)[0], "comment");
+  assert.match(ciNotes(got)[0].body, /`Tests`, `Lint`/);
+  assert.equal(ciNotes(got).length, 1);
+  const noted = failedPull(building(comment(4, ciNotes(got)[0].body)));
+  assert.equal(ciNotes(run(noted, ON)).length, 0, "a crash after the note never writes a second");
+  assert.deepEqual(kinds(run(noted, ON)).slice(0, 2), ["claim", "comment"]);
+});
+
+test("a failed repair leaves the failed checks for the rebuild when no note exists", () => {
+  const issue = failedPull(handedOff("failed", "FAILURE"));
+  assert.equal(ciNotes(run(issue, ON)).length, 1);
+  const noted = failedPull(handedOff("failed", "FAILURE"));
+  noted.comments.push(comment(9, ciNotes(run(issue, ON))[0].body));
+  assert.equal(ciNotes(run(noted, ON)).length, 0);
+});
+
+// A handoff begun and abandoned leaves a live repair Claim that ran nothing: it is released
+// `lost-race`, which is no round and no Attempt, whichever way the task goes on.
+
+const strayRelease = (actions) =>
+  actions.filter((a) => a.type === "release" && a.commentId === 4 && a.reason === "lost-race");
+const halfHandoff = (ci = "FAILURE", labels = ["factory:building"], ...more) =>
+  task(labels, [comment(3, marker("b1", "build", 1, LIVE)), comment(4, repairBody), ...more], ci);
+
+test("an abandoned handoff is released free when CI turns green, with or without the note", () => {
+  const note = comment(5, renderHandoffNote({ claim: "b1", repair: "r1", head: HEAD }));
+  for (const issue of [
+    halfHandoff("SUCCESS"),
+    halfHandoff("SUCCESS", ["factory:building"], note),
+  ]) {
+    const got = run(issue, ON);
+    assert.equal(strayRelease(got).length, 1);
+    assert.deepEqual(kinds(got), [
+      "cancel-stage",
+      "release:lost-race",
+      "set-state:head-verified",
+      "release:done",
+    ]);
+  }
+});
+
+test("an abandoned handoff is released free when the switch goes off or the capability goes", () => {
+  for (const opts of [{}, { ...ON, capabilities: {} }]) {
+    const got = run(halfHandoff(), opts);
+    assert.equal(strayRelease(got).length, 1);
+    assert.ok(kinds(got).includes("set-state:ci-failed"));
+  }
+});
+
+test("a pause releases the repair Claim with the build Claim, with no round and no Attempt", () => {
+  const got = run(halfHandoff("FAILURE", ["factory:building", "factory:paused"]), ON);
+  assert.deepEqual(
+    got.filter((a) => a.type === "release").map((a) => [a.commentId, a.reason]),
+    [
+      [3, "paused"],
+      [4, "paused"],
+    ],
+  );
+  // The pause is lifted: both Claims are released `paused`, and the red head hands off again.
+  const resumed = task(
+    ["factory:building"],
+    [
+      comment(3, marker("b1", "build", 1, LIVE, "paused")),
+      comment(4, repairBody.replace(`expires=${LIVE}`, `expires=${LIVE} released=paused`)),
+    ],
+  );
+  assert.ok(kinds(run(resumed, ON)).includes("set-state:repair-handoff") === false);
+  const again = task(
+    ["factory:building"],
+    [
+      comment(3, marker("b1", "build", 1, "2026-12-02T09:00:00Z", "paused")),
+      comment(4, repairBody.replace(`expires=${LIVE}`, `expires=${LIVE} released=paused`)),
+      comment(6, marker("b2", "build", 2, LIVE)),
+    ],
+  );
+  again.pulls[0].branch = "factory/7/attempt-2";
+  const oneRound = { ...ON, config: { ci_repair: { enabled: true, rounds_per_task: 1 } } };
+  assert.ok(kinds(run(again, oneRound)).includes("set-state:repair-handoff"), "no round was spent");
+});
+
+test("a pause on a task already in repairing-ci releases the live repair Claim too", () => {
+  const issue = handedOff("pending-placeholder", "FAILURE");
+  issue.comments[4] = comment(5, repairBody);
+  issue.labels.push("factory:paused");
+  assert.deepEqual(
+    run(issue, ON)
+      .filter((a) => a.type === "release")
+      .map((a) => a.reason),
+    ["paused"],
+  );
+});
+
+test("a repair Claim of an expired build Claim that never started is released free", () => {
+  const issue = task(
+    ["factory:building"],
+    [comment(3, marker("b1", "build", 1, "2026-12-02T09:30:00Z")), comment(4, repairBody)],
+    "PENDING",
+  );
+  assert.equal(strayRelease(run(issue, ON)).length, 1);
+});
+
+// Resolve and review-response heads go through the same plan.
+
+const resolving = (...more) =>
+  task(
+    ["factory:resolving"],
+    [
+      comment(3, marker("b1", "build", 1, "2026-12-02T07:30:00Z", "done")),
+      comment(4, marker("x1", "resolve", 1, LIVE)),
+      comment(
+        5,
+        `<!-- factory:resolved v=1 claim=x1 from=${"c".repeat(40)} head=${HEAD} base=${"d".repeat(40)} -->\nresolved`,
+      ),
+      ...more,
+    ],
+    "FAILURE",
+  );
+
+test("a resolve head hands off from resolving, on its own Claim, pull request and head", () => {
+  const got = run(failedPull(resolving()), ON);
+  const claim = got.find((a) => a.type === "claim");
+  assert.equal(claim.claim.stage, "ci-repair");
+  assert.deepEqual(parseRepairLink(claim.body), { origin: "x1", head: HEAD });
+  const move = got.find((a) => a.type === "set-state");
+  assert.deepEqual(
+    [move.from, move.to, move.reason],
+    ["resolving", "repairing-ci", "repair-handoff"],
+  );
+  assert.equal(got.find((a) => a.reason === "deferred").commentId, 4);
+  assert.equal(got.at(-1).type, "start-stage");
+  assert.equal(ciNotes(got).length, 1);
+});
+
+test("a resolve head with the switch off or no support is charged as today", () => {
+  const got = run(resolving(), {});
+  assert.ok(got.some((a) => a.type === "set-state" && a.reason === "ci-failed"));
+  assert.ok(!got.some((a) => a.type === "claim"));
+});
+
+test("a task left in resolving after the deferred release has its label moved, then the Stage starts", () => {
+  const note = (r) => renderHandoffNote({ claim: "x1", repair: r, head: HEAD });
+  const issue = task(
+    ["factory:resolving"],
+    [
+      comment(3, marker("b1", "build", 1, "2026-12-02T07:30:00Z", "done")),
+      comment(4, marker("x1", "resolve", 1, LIVE, "deferred")),
+      comment(
+        5,
+        `${marker("r1", "ci-repair", 1, LIVE)}\n${renderRepairLink({ origin: "x1", head: HEAD })}\nFactory claim: ci-repair`,
+      ),
+      comment(6, note("r1")),
+    ],
+  );
+  assert.deepEqual(kinds(run(issue, ON)), ["set-state:repair-handoff", "start-stage"]);
+});
+
+const responding = (ci = "FAILURE", ...more) =>
+  task(
+    ["factory:review-responding"],
+    [
+      comment(3, marker("b1", "build", 1, "2026-12-02T07:30:00Z", "done")),
+      comment(4, marker("q1", "review-respond", 1, LIVE)),
+      comment(5, `<!-- factory:review-response v=1 head=${"c".repeat(40)} next=${HEAD} -->`),
+      ...more,
+    ],
+    ci,
+  );
+
+test("a review-response head hands off from review-responding, on the round's Claim", () => {
+  const got = run(responding(), { ...ON, config: { ci_repair: { enabled: true } } });
+  const claim = got.find((a) => a.type === "claim");
+  assert.deepEqual(parseRepairLink(claim.body), { origin: "q1", head: HEAD });
+  const move = got.find((a) => a.type === "set-state");
+  assert.deepEqual([move.from, move.to], ["review-responding", "repairing-ci"]);
+  assert.equal(got.find((a) => a.reason === "deferred").commentId, 4);
+});
+
+test("a review-response head with the switch off goes to review as before", () => {
+  const got = run(responding(), {});
+  assert.ok(got.some((a) => a.type === "set-state" && a.to === "reviewing"));
+  assert.ok(!got.some((a) => a.type === "claim"));
+});
+
+// Nothing starts the Stage unless the handoff's last write does.
+
+test("the Stage starts last, and a crash just before it starts nothing twice", () => {
+  const got = run(building(), ON);
+  assert.equal(got.at(-1).type, "start-stage");
+  assert.equal(got.at(-1).claim, got.find((a) => a.type === "claim").claim.claim);
+  // The sweep ended after the move: the task is in repairing-ci with a live repair Claim. It is
+  // waited for, never written again, and when it expires the failure is charged once.
+  const crashed = task(
+    ["factory:repairing-ci"],
+    [
+      comment(3, marker("b1", "build", 1, LIVE, "deferred")),
+      comment(4, renderHandoffNote({ claim: "b1", repair: "r1", head: HEAD })),
+      comment(5, repairBody),
+    ],
+  );
+  const waiting = run(crashed, ON);
+  assert.ok(!waiting.some((a) => a.type === "claim" || a.type === "start-stage"));
+  const later = sweep({
+    read: { issues: [crashed] },
+    config: ON.config,
+    killSwitch: "true",
+    now: "2026-12-02T12:00:00Z",
+    ctx: {
+      engine: { name: "workflow", identity: BOT },
+      run: "1",
+      nonce: (i, a) => `n${i}a${a}`,
+      capabilities: ON.capabilities,
+    },
+  });
+  assert.deepEqual(
+    kinds(later).filter((k) => k.startsWith("set-state")),
+    ["set-state:repair-failed"],
+  );
+  assert.ok(!later.some((a) => a.type === "claim" || a.type === "start-stage"));
 });

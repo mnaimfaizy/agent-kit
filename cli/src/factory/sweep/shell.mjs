@@ -299,6 +299,14 @@ function apply(action, { tracker, engine, clock, log }) {
         if (error?.name === "CallerMissingError" && action.stage === REVIEW_RESPOND_STAGE) {
           return tracker.comment(action.issue, callerMissingNotice(error.file));
         }
+        // The Caller went between the capability check and the dispatch: nothing ran, so the repair Claim
+        // ends as a Stage infrastructure error (the first in a row is free) and the task is rebuilt.
+        if (error?.name === "CallerMissingError" && action.stage === "ci-repair") {
+          const repair = claimsOf({ comments: tracker.readClaim(action.issue) }, engine).find(
+            (c) => c.stage === "ci-repair" && c.claim === action.claim && c.released === undefined,
+          );
+          if (repair) return tracker.release(repair.commentId, "error");
+        }
         throw error;
       }
     case "cancel-stage":

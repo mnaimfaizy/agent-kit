@@ -72,6 +72,11 @@
     {
       "type": "comment",
       "issue": 7,
+      "body": "<!-- factory:ci-failed v=1 head=dddddddddddddddddddddddddddddddddddddddd -->\nCI failed on pull request #10, so this build Attempt failed. The failed checks could not be read.\nIts checks are on pull request #10."
+    },
+    {
+      "type": "comment",
+      "issue": 7,
       "body": "<!-- factory:repair-settled v=1 claim=o1 repair=r1 outcome=failed -->\nFactory repair: the repair ended done but CI is still red, so the original failure counts once."
     },
     {

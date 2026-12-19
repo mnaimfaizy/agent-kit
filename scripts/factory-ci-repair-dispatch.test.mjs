@@ -10,7 +10,11 @@ import {
   renderHandoffNote,
   renderRepairLink,
 } from "../cli/src/factory/sweep/markers.mjs";
-import { repairHandoffPlan, repairLabelMove } from "../cli/src/factory/sweep/repair-dispatch.mjs";
+import {
+  repairHandoffPlan,
+  repairLabelMove,
+  strayRepairClaims,
+} from "../cli/src/factory/sweep/repair-dispatch.mjs";
 import { repairHandoffs } from "../cli/src/factory/sweep/repair-handoff.mjs";
 
 const BOT = "github-actions[bot]";
@@ -72,10 +76,11 @@ function plan(comments, extra = {}) {
 const types = (p) => p.actions.map((a) => a.type + (a.reason ? `:${a.reason}` : ""));
 
 test("nothing is configured: the old path stands, silently", () => {
-  assert.deepEqual(plan([origin], { cfg: {} }), { kind: "rebuild", why: "off" });
+  assert.deepEqual(plan([origin], { cfg: {} }), { kind: "rebuild", why: "off", strays: [] });
   assert.deepEqual(plan([origin], { cfg: { ci_repair: { enabled: "true" } } }), {
     kind: "rebuild",
     why: "off",
+    strays: [],
   });
 });
 
@@ -87,8 +92,19 @@ test("an engine without the Stage keeps the bounded rebuild", () => {
 test("the handoff writes the repair Claim, the note, the deferred release, then the move, in that order", () => {
   const p = plan([origin]);
   assert.equal(p.kind, "handoff");
-  assert.deepEqual(types(p), ["claim", "comment", "release:deferred", "set-state:repair-handoff"]);
-  const [claim, note_, release, move] = p.actions;
+  assert.deepEqual(types(p), [
+    "claim",
+    "comment",
+    "release:deferred",
+    "set-state:repair-handoff",
+    "start-stage",
+  ]);
+  const [claim, note_, release, move, start] = p.actions;
+  assert.deepEqual(
+    [start.stage, start.claim, start.attempt],
+    ["ci-repair", "rNEW", 1],
+    "the Stage starts last, on the repair Claim",
+  );
   assert.equal(parseRepairLink(claim.body).origin, "b1");
   assert.equal(parseRepairLink(claim.body).head, HEAD);
   assert.deepEqual(parseHandoffNote(note_.body), { claim: "b1", repair: "rNEW", head: HEAD });
@@ -118,23 +134,32 @@ test("what the sweep writes is what the reader accepts as one trusted repair", (
 test("a sweep that ended after the repair Claim resumes with the note, never a second Claim", () => {
   const p = plan([origin, repairClaim(5, { origin: "b1", head: HEAD })]);
   assert.equal(p.kind, "handoff");
-  assert.deepEqual(types(p), ["comment", "release:deferred", "set-state:repair-handoff"]);
+  assert.deepEqual(types(p), [
+    "comment",
+    "release:deferred",
+    "set-state:repair-handoff",
+    "start-stage",
+  ]);
   assert.equal(parseHandoffNote(p.actions[0].body).repair, "r5");
+  assert.equal(p.actions.at(-1).claim, "r5");
 });
 
 test("a sweep that ended after the note resumes with the release and the move", () => {
   const p = plan([origin, repairClaim(5, { origin: "b1", head: HEAD }), note(6)]);
-  assert.deepEqual(types(p), ["release:deferred", "set-state:repair-handoff"]);
+  assert.deepEqual(types(p), ["release:deferred", "set-state:repair-handoff", "start-stage"]);
 });
 
-test("a repair Claim that expired before the handoff finished is not resumed or replaced", () => {
+test("a repair Claim that expired before the handoff finished ran nothing: it is no round, and not resumed", () => {
   const p = plan([origin, repairClaim(5, { origin: "b1", head: HEAD }, GONE)]);
-  assert.deepEqual(p, { kind: "rebuild", why: "round-used" });
+  assert.equal(p.kind, "handoff");
+  assert.equal(p.actions.find((a) => a.type === "claim").claim.claim, "rNEW");
 });
 
-test("a repair Claim for another head of the same origin is not resumed", () => {
+test("a live repair Claim for another head of the same origin is released, never resumed", () => {
   const other = "b".repeat(40);
-  assert.equal(plan([origin, repairClaim(5, { origin: "b1", head: other })]).why, "round-used");
+  const p = plan([origin, repairClaim(5, { origin: "b1", head: other })]);
+  assert.deepEqual(types(p).slice(0, 4), ["cancel-stage", "release:lost-race", "claim", "comment"]);
+  assert.equal(p.actions.filter((a) => a.type === "claim").length, 1);
 });
 
 test("one automatic round per build Attempt, two per task", () => {
@@ -205,15 +230,19 @@ test("a task left in its old state after the deferred release has its label move
     isEngine,
     nowMs: NOW,
   });
-  assert.deepEqual(repairLabelMove({ issueNumber: 7, state: "building", handoffs }), {
-    type: "set-state",
-    issue: 7,
-    from: "building",
-    to: "repairing-ci",
-    reason: "repair-handoff",
-  });
-  assert.equal(repairLabelMove({ issueNumber: 7, state: "reviewing", handoffs }), null);
-  assert.equal(repairLabelMove({ issueNumber: 7, state: "planned", handoffs }), null);
+  const issue = { number: 7 };
+  assert.deepEqual(repairLabelMove({ issue, state: "building", handoffs }), [
+    {
+      type: "set-state",
+      issue: 7,
+      from: "building",
+      to: "repairing-ci",
+      reason: "repair-handoff",
+    },
+    { type: "start-stage", issue: 7, stage: "ci-repair", attempt: 1, claim: "r4" },
+  ]);
+  assert.deepEqual(repairLabelMove({ issue, state: "reviewing", handoffs }), []);
+  assert.deepEqual(repairLabelMove({ issue, state: "planned", handoffs }), []);
 });
 
 test("the config knob: only literal booleans and whole rounds are read, a bad value says why", async () => {

@@ -14890,16 +14890,67 @@ function inheritedHold({
 const REPAIR_ROUNDS_PER_ATTEMPT = 1;
 const REPAIR_ROUNDS_PER_TASK = 2;
 
+/**
+ * The build Attempt an originating Claim worked on: its own for a build, else the newest build
+ * Attempt before it. Rounds are counted against it, so a resolution's repair is a round of the build
+ * Attempt whose pull request it repairs.
+ */
+const buildAttemptOf = (claims, origin) =>
+  origin.stage === "build"
+    ? origin.attempt
+    : claims
+        .filter((c) => c.stage === "build" && Number(c.commentId) < Number(origin.commentId))
+        .at(-1)?.attempt;
+
 const PINNED_HEAD = /^[0-9a-f]{40}$/;
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const tightenRounds = (builtIn, given) =>
   Number.isSafeInteger(given) && given >= 1 ? Math.min(builtIn, given) : builtIn;
 
+const repairsOf = (claims, comments) => {
+  const byId = new Map((comments ?? []).map((c) => [String(c.id), c]));
+  return claims
+    .filter((c) => c.stage === "ci-repair" && !c.voided)
+    .map((c) => ({ claim: c, link: parseRepairLink(byId.get(String(c.commentId))?.body) }))
+    .filter((r) => r.link);
+};
+/** The Stage starts last, after the label move, as every other Stage does. */
+const startRepair = (issue, claim, attempt) => ({
+  type: "start-stage",
+  issue: issue.number,
+  stage: "ci-repair",
+  attempt,
+  claim,
+});
+
+/** A release that costs nothing: the repair Claim never ran. */
+const strayRelease = (issue, claim) => [
+  { type: "cancel-stage", issue: issue.number, stage: "ci-repair", claim: claim.claim },
+  { type: "release", issue: issue.number, commentId: claim.commentId, reason: "lost-race" },
+];
+
+const isLive = (c, nowMs) => c.released === undefined && Date.parse(c.expires) > nowMs;
+
+/**
+ * The live repair Claims linked to an originating Claim that is not released `deferred`: a handoff
+ * that was begun and never finished. Nothing ran for them, so the caller releases them `lost-race`,
+ * which costs no round and no Attempt.
+ */
+function strayRepairClaims({ claims, comments, origin, nowMs = Date.now() }) {
+  return repairsOf(claims, comments)
+    .filter((r) => r.link.origin === origin.claim && isLive(r.claim, nowMs))
+    .map((r) => r.claim);
+}
+
 /**
  * Decide whether a red head goes to a repair, and if so write the whole handoff.
  *
- * @returns {{ kind: "rebuild", why: string } | { kind: "handoff", actions: object[] }}
- *   `rebuild` leaves the caller's old path (one failed Attempt, back to `planned`) untouched.
+ * `failedNote` is the body of the `ci-failed` note this head still lacks, or null: it is written
+ * first, so a handoff that ends early still leaves the failed checks for the next Attempt's brief.
+ *
+ * @returns {{ kind: "rebuild", why: string, strays: object[] } | { kind: "handoff", actions: object[] }}
+ *   `rebuild` leaves the caller's old path (one failed Attempt, back to `planned`) untouched; `strays` are
+ *   the live repair Claims of this origin the caller must release.
  */
 function repairHandoffPlan({
   issue,
@@ -14912,14 +14963,17 @@ function repairHandoffPlan({
   supported,
   fromState,
   newRepairClaim,
+  failedNote = null,
   admit,
   nowMs = Date.now(),
 }) {
   if (!Array.isArray(claims)) throw new Error("repair dispatch: claims is not a list");
   if (!isRecord(cfg)) throw new Error("repair dispatch: cfg is not an object");
+  const strays = isRecord(origin) ? strayRepairClaims({ claims, comments, origin, nowMs }) : [];
+  const rebuild = (why) => ({ kind: "rebuild", why, strays });
   // Only a literal `true` turns it on: any other value reads as off.
-  if (cfg.ci_repair?.enabled !== true) return { kind: "rebuild", why: "off" };
-  if (supported !== true) return { kind: "rebuild", why: "unsupported" };
+  if (cfg.ci_repair?.enabled !== true) return rebuild("off");
+  if (supported !== true) return rebuild("unsupported");
   // The head and the pull request number pin the repair; a fact left out is a refusal, not a match.
   if (
     !isRecord(pull) ||
@@ -14927,36 +14981,48 @@ function repairHandoffPlan({
     !PINNED_HEAD.test(String(pull.head)) ||
     !Number.isSafeInteger(pull.number)
   )
-    return { kind: "rebuild", why: "no-pin" };
-  if (!isRecord(origin) || typeof origin.claim !== "string")
-    return { kind: "rebuild", why: "no-pin" };
+    return rebuild("no-pin");
+  if (typeof origin.claim !== "string") return rebuild("no-pin");
 
-  const byId = new Map((comments ?? []).map((c) => [String(c.id), c]));
-  const repairs = claims
-    .filter((c) => c.stage === "ci-repair" && !c.voided)
-    .map((c) => ({ claim: c, link: parseRepairLink(byId.get(String(c.commentId))?.body) }))
-    .filter((r) => r.link);
-  const live = (c) => c.released === undefined && Date.parse(c.expires) > nowMs;
+  const repairs = repairsOf(claims, comments);
+  const originOf = new Map(claims.map((c) => [c.claim, c]));
+  // A round is spent only once its origin was released `deferred`: a Claim written and abandoned
+  // before that ran nothing, whatever released it. An origin that cannot be found counts as spent.
+  const spent = (r) => {
+    const o = originOf.get(r.link.origin);
+    return !o || o.released === "deferred";
+  };
 
-  const own = repairs.filter((r) => r.link.origin === origin.claim);
-  const resumable = own.find((r) => r.link.head === pull.head && live(r.claim));
-  if (own.length > 0 && !resumable) return { kind: "rebuild", why: "round-used" };
+  const own = repairs.filter((r) => r.link.origin === origin.claim && isLive(r.claim, nowMs));
+  const resumable = own.find((r) => r.link.head === pull.head);
+  // A live Claim for another head is a stale writer: it is released and a new one written.
+  const stale = own.filter((r) => r !== resumable).map((r) => r.claim);
 
   if (!resumable) {
-    if (repairs.some((r) => live(r.claim))) return { kind: "rebuild", why: "busy" };
+    if (repairs.some((r) => r.link.origin !== origin.claim && isLive(r.claim, nowMs)))
+      return rebuild("busy");
     // A Claim that lost a race wrote nothing and costs no round; one origin is one round.
     const rounds = new Map();
     for (const r of repairs)
-      if (r.claim.released !== "lost-race") rounds.set(r.link.origin, r.claim.attempt);
-    const perAttempt = [...rounds.values()].filter((attempt) => attempt === origin.attempt).length;
+      if (r.claim.released !== "lost-race" && spent(r))
+        rounds.set(
+          r.link.origin,
+          originOf.has(r.link.origin)
+            ? buildAttemptOf(claims, originOf.get(r.link.origin))
+            : undefined,
+        );
+    const thisAttempt = buildAttemptOf(claims, origin);
+    const perAttempt = [...rounds.values()].filter((attempt) => attempt === thisAttempt).length;
     if (perAttempt >= tightenRounds(REPAIR_ROUNDS_PER_ATTEMPT, cfg.ci_repair.rounds_per_attempt))
-      return { kind: "rebuild", why: "round-used" };
+      return rebuild("round-used");
     if (rounds.size >= tightenRounds(REPAIR_ROUNDS_PER_TASK, cfg.ci_repair.rounds_per_task))
-      return { kind: "rebuild", why: "round-limit" };
-    if (admit() !== true) return { kind: "rebuild", why: "budget" };
+      return rebuild("round-limit");
+    if (admit() !== true) return rebuild("budget");
   }
 
   const actions = [];
+  if (failedNote) actions.push({ type: "comment", issue: issue.number, body: failedNote });
+  for (const claim of stale) actions.push(...strayRelease(issue, claim));
   let repairId;
   if (resumable) {
     repairId = resumable.claim.claim;
@@ -14990,29 +15056,35 @@ function repairHandoffPlan({
       to: "repairing-ci",
       reason: "repair-handoff",
     },
+    startRepair(issue, repairId, origin.attempt),
   );
   return { kind: "handoff", actions };
 }
 
 /**
  * A task whose originating Claim was released `deferred` but whose label was not moved: the sweep
- * that wrote the release ended before the move. The writer moves it; the readers do not.
+ * that wrote the release ended before the move. The writer moves it (and then starts the Stage); the
+ * readers do not.
  */
-function repairLabelMove({ issueNumber, state, handoffs }) {
+function repairLabelMove({ issue, state, handoffs }) {
   const waiting = handoffs.find(
     (h) =>
       h.repair &&
       (h.status === "pending" || h.status === "settled") &&
       STAGE_OF_STATE[state] === h.origin.stage,
   );
-  if (!waiting || state === "repairing-ci") return null;
-  return {
+  if (!waiting || state === "repairing-ci") return [];
+  const move = {
     type: "set-state",
-    issue: issueNumber,
+    issue: issue.number,
     from: state,
     to: "repairing-ci",
     reason: "repair-handoff",
   };
+  // The Stage never started if the move did not land, so it starts after it; one already settled is only moved.
+  return waiting.status === "pending"
+    ? [move, startRepair(issue, waiting.repair.claim, waiting.repair.attempt)]
+    : [move];
 }
 
 // ---- cli/src/factory/sweep/sweep-core.mjs
@@ -15049,12 +15121,7 @@ const buildPullOf = (issue, claims) => {
  * the newest build Attempt before it. A later build Attempt never changes which one an older repair is judged by.
  */
 const originPullOf = (issue, claims, origin) => {
-  const attempt =
-    origin.stage === "build"
-      ? origin.attempt
-      : claims
-          .filter((c) => c.stage === "build" && Number(c.commentId) < Number(origin.commentId))
-          .at(-1)?.attempt;
+  const attempt = buildAttemptOf(claims, origin);
   return attempt === undefined
     ? undefined
     : (issue.pulls ?? []).find(
@@ -15142,6 +15209,19 @@ const ciFailedNote = (pull) => {
   let count = Math.min(names.length, CI_FAILED_NAMES);
   while (count > 0 && text(count).length > FINDING_CAP) count -= 1;
   return `${ciFailedMarker(pull.head)}\n${text(count)}`;
+};
+
+/** The `ci-failed` note a red head still lacks: one per head, whichever path ends its Attempt. */
+const missingCiFailedNote = (issue, isEngine, pull) => {
+  if (!/^[0-9a-f]{40}$/.test(String(pull?.head))) return null;
+  const marker = ciFailedMarker(pull.head);
+  const noted = (issue.comments ?? []).some(
+    (c) =>
+      isEngine(c.author) &&
+      (String(c.body).includes(marker) ||
+        String(c.body).includes(marker.replace(VERSION_TOKEN, ""))),
+  );
+  return noted ? null : ciFailedNote(pull);
 };
 
 /** The Stages that run from `checking`, each under its own Claim. */
@@ -17200,12 +17280,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       }
       // A release `deferred` that landed before the move left the label behind: the writer moves it.
       const stuck = repairLabelMove({
-        issueNumber: issue.number,
+        issue,
         state: "building",
         handoffs: [...handoffOf.values()],
       });
-      if (stuck && live.every((c) => c.stage === "ci-repair")) {
-        actions.push(stuck);
+      if (stuck.length && live.every((c) => c.stage === "ci-repair")) {
+        actions.push(...stuck);
         continue;
       }
       if (live.length === 0) {
@@ -17220,6 +17300,14 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // The build Stage's result, for the newest Claim that has not expired.
       const current = unexpired.filter((c) => c.stage === "build").at(-1);
       if (current) {
+        // A repair Claim written for this Claim whose handoff never finished ran nothing: whichever
+        // way the task goes on, it is released with no round and no Attempt (the handoff keeps its own).
+        const strays = strayRepairClaims({
+          claims,
+          comments: issue.comments,
+          origin: current,
+          nowMs,
+        }).flatMap((claim) => strayRelease(issue, claim));
         const release = (reason) => ({
           type: "release",
           issue: issue.number,
@@ -17236,19 +17324,19 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         if (widerPathsRequestFor(issue.comments, isEngine, current.claim)) {
           // The builder asked for wider Allowed paths: a Decision Request is
           // posted, and the choice is a person's.
-          actions.push(move("needs-decision", "wider-paths"), release("question"));
+          actions.push(...strays, move("needs-decision", "wider-paths"), release("question"));
           running -= 1;
           continue;
         }
         if (buildQuestionsFor(issue.comments, isEngine, current.claim)) {
           // A factory-mode Chief of Staff ended on questions it cannot rule on
           // (ADR 0040): not a failed Attempt. Re-queuing re-plans with the answers.
-          actions.push(move("needs-decision", "build-questions"), release("question"));
+          actions.push(...strays, move("needs-decision", "build-questions"), release("question"));
           running -= 1;
           continue;
         }
         if (buildFailureFor(issue.comments, isEngine, current.claim)) {
-          actions.push(release("failed"), move("planned", "build-failed"));
+          actions.push(...strays, release("failed"), move("planned", "build-failed"));
           running -= 1;
           continue;
         }
@@ -17258,7 +17346,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         );
         if (pull?.ci === "SUCCESS") {
           // A verified head: pushed, a pull request that closes the issue, CI green.
-          actions.push(move("reviewing", "head-verified"), release("done"));
+          actions.push(...strays, move("reviewing", "head-verified"), release("done"));
           // After the move: a close that fails never holds it (the shell lets it fail alone).
           actions.push(...supersededClosures(issue, claims, isEngine, pull));
           running -= 1;
@@ -17276,10 +17364,11 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             releases: [release("question")],
           });
           if (inherited) {
-            actions.push(...inherited);
+            actions.push(...strays, ...inherited);
             running -= 1;
             continue;
           }
+          const failedNote = missingCiFailedNote(issue, isEngine, pull);
           // An opted-in installation hands the red head to one repair first; every other case
           // leaves the failure to the rule below (one failed Attempt, back to `planned`).
           const handoff = repairHandoffPlan({
@@ -17294,6 +17383,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             fromState: "building",
             newRepairClaim: () =>
               newClaim("ci-repair", issue.number, current.attempt, applyVoid(issue, isEngine)),
+            failedNote,
             admit: () => admit(issue, "ci-repair"),
             nowMs,
           });
@@ -17302,25 +17392,24 @@ function sweep({ read, config, killSwitch, now, ctx }) {
             continue;
           }
           // One note per head says which checks failed, for the next Attempt's brief.
-          if (/^[0-9a-f]{40}$/.test(String(pull.head))) {
-            const marker = ciFailedMarker(pull.head);
-            const noted = (issue.comments ?? []).some(
-              (c) =>
-                isEngine(c.author) &&
-                (String(c.body).includes(marker) ||
-                  String(c.body).includes(marker.replace(VERSION_TOKEN, ""))),
-            );
-            if (!noted) {
-              actions.push({ type: "comment", issue: issue.number, body: ciFailedNote(pull) });
-            }
-          }
-          actions.push(release("failed"), move("planned", "ci-failed"));
+          if (failedNote) actions.push({ type: "comment", issue: issue.number, body: failedNote });
+          actions.push(...strays, release("failed"), move("planned", "ci-failed"));
           running -= 1;
           continue;
         }
       }
       for (const claim of expiredNow) {
         actions.push(...cancelAndRelease(issue, claim));
+        // A repair Claim written for an expired Claim never started (its handoff did not finish).
+        if (claim.stage === "build") {
+          for (const stray of strayRepairClaims({
+            claims,
+            comments: issue.comments,
+            origin: claim,
+            nowMs,
+          }))
+            if (!expiredNow.includes(stray)) actions.push(...strayRelease(issue, stray));
+        }
       }
       if (expiredNow.length && unexpired.length === 0) {
         actions.push({
@@ -17403,6 +17492,9 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       // A `done` repair read as failed by its pull request's red CI: the note is written first, in the
       // sweep that moves the task, so the charge is durable and a sweep that ends between them
       // finds it and writes nothing twice.
+      const redPull = originPullOf(issue, claims, current.origin);
+      const failedNote = redPull ? missingCiFailedNote(issue, isEngine, redPull) : null;
+      if (failedNote) actions.push({ type: "comment", issue: issue.number, body: failedNote });
       if (current.repair.released === "done" && !current.recorded) {
         actions.push({
           type: "comment",
@@ -17641,6 +17733,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     if (state === "review-responding") {
+      // A release `deferred` that landed before the move left the label behind: the writer moves it.
+      const stuckRound = repairLabelMove({
+        issue,
+        state: "review-responding",
+        handoffs: [...handoffOf.values()],
+      });
+      if (stuckRound.length && live.every((c) => c.stage === "ci-repair")) {
+        actions.push(...stuckRound);
+        continue;
+      }
       const pull = buildPullOf(issue, claims);
       const roundClaims = live.filter((c) => c.stage === REVIEW_RESPOND_STAGE);
       const move = (to, reason) => ({
@@ -17744,6 +17846,32 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       )
         continue;
       if (failure?.state !== "failure" && !unsettled) {
+        // The round pushed a head and its CI is red: the same plan as a build head, from this round's Claim.
+        const roundOrigin = unexpired.filter((c) => c.stage === REVIEW_RESPOND_STAGE).at(-1);
+        if (response && roundOrigin && (pull.ci === "FAILURE" || pull.ci === "ERROR")) {
+          const failedNote = missingCiFailedNote(issue, isEngine, pull);
+          const handoff = repairHandoffPlan({
+            issue,
+            origin: roundOrigin,
+            pull,
+            claims,
+            comments: issue.comments,
+            isEngine,
+            cfg,
+            supported: ctx.capabilities?.ciRepair === true,
+            fromState: "review-responding",
+            newRepairClaim: () =>
+              newClaim("ci-repair", issue.number, roundOrigin.attempt, applyVoid(issue, isEngine)),
+            failedNote,
+            admit: () => admit(issue, "ci-repair"),
+            nowMs,
+          });
+          if (handoff.kind === "handoff") {
+            actions.push(...handoff.actions);
+            continue;
+          }
+          actions.push(...handoff.strays.flatMap((claim) => strayRelease(issue, claim)));
+        }
         for (const claim of roundClaims) {
           actions.push(
             ...(response
@@ -18224,6 +18352,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
     }
 
     if (state === "resolving") {
+      // A release `deferred` that landed before the move left the label behind: the writer moves it.
+      const stuckResolve = repairLabelMove({
+        issue,
+        state: "resolving",
+        handoffs: [...handoffOf.values()],
+      });
+      if (stuckResolve.length && live.every((c) => c.stage === "ci-repair")) {
+        actions.push(...stuckResolve);
+        continue;
+      }
       const pull = buildPullOf(issue, claims);
       if (!pull?.head) {
         actions.push({
@@ -18253,6 +18391,12 @@ function sweep({ read, config, killSwitch, now, ctx }) {
         to,
         reason,
       });
+      // A repair Claim written for a resolve Claim whose handoff never finished ran nothing: released free.
+      const strays = resolveClaims.flatMap((claim) =>
+        strayRepairClaims({ claims, comments: issue.comments, origin: claim, nowMs }).flatMap(
+          (stray) => strayRelease(issue, stray),
+        ),
+      );
       // Whether the newest resolve Claim's publish job pushed the head the pull request has
       // now. An earlier resolution's note says nothing about this run: its head can conflict again.
       const newest = claims.filter((c) => c.stage === "resolve").at(-1);
@@ -18273,7 +18417,7 @@ function sweep({ read, config, killSwitch, now, ctx }) {
       );
       if (pushed && pull.ci === "SUCCESS") {
         // A verified resolved head. No Stage check is carried over: checking earns them all.
-        actions.push(move("checking", "head-verified"));
+        actions.push(...strays, move("checking", "head-verified"));
         actions.push(...resolveClaims.map((claim) => release(claim, "done")));
         continue;
       }
@@ -18289,14 +18433,42 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           releases: resolveClaims.map((claim) => release(claim, "question")),
         });
         if (inherited) {
-          actions.push(...inherited);
+          actions.push(...strays, ...inherited);
           running -= 1;
           continue;
         }
-        const marker = ciFailedMarker(pull.head);
-        if (!(issue.comments ?? []).some((c) => isEngine(c.author) && c.body.includes(marker))) {
-          actions.push({ type: "comment", issue: issue.number, body: ciFailedNote(pull) });
+        const resolveOrigin = unexpired.filter((c) => c.stage === "resolve").at(-1);
+        const failedNote = missingCiFailedNote(issue, isEngine, pull);
+        // The same plan as a build head: a repair is a round of the build Attempt whose pull request this is.
+        const handoff = resolveOrigin
+          ? repairHandoffPlan({
+              issue,
+              origin: resolveOrigin,
+              pull,
+              claims,
+              comments: issue.comments,
+              isEngine,
+              cfg,
+              supported: ctx.capabilities?.ciRepair === true,
+              fromState: "resolving",
+              newRepairClaim: () =>
+                newClaim(
+                  "ci-repair",
+                  issue.number,
+                  resolveOrigin.attempt,
+                  applyVoid(issue, isEngine),
+                ),
+              failedNote,
+              admit: () => admit(issue, "ci-repair"),
+              nowMs,
+            })
+          : null;
+        if (handoff?.kind === "handoff") {
+          actions.push(...handoff.actions);
+          continue;
         }
+        if (failedNote) actions.push({ type: "comment", issue: issue.number, body: failedNote });
+        actions.push(...strays);
         actions.push(...resolveClaims.map((claim) => release(claim, "failed")));
         actions.push(move("planned", "ci-failed"));
         running -= 1;
@@ -19223,6 +19395,14 @@ function apply(action, { tracker, engine, clock, log }) {
         // The sweep after this one reads the notice and rebuilds, so no Attempt waits on a run that never started.
         if (error?.name === "CallerMissingError" && action.stage === REVIEW_RESPOND_STAGE) {
           return tracker.comment(action.issue, callerMissingNotice(error.file));
+        }
+        // The Caller went between the capability check and the dispatch: nothing ran, so the repair Claim
+        // ends as a Stage infrastructure error (the first in a row is free) and the task is rebuilt.
+        if (error?.name === "CallerMissingError" && action.stage === "ci-repair") {
+          const repair = claimsOf({ comments: tracker.readClaim(action.issue) }, engine).find(
+            (c) => c.stage === "ci-repair" && c.claim === action.claim && c.released === undefined,
+          );
+          if (repair) return tracker.release(repair.commentId, "error");
         }
         throw error;
       }
