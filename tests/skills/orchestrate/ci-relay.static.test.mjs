@@ -51,10 +51,18 @@ describe("the relay", () => {
     assert.match(relay, /A log line, step output or command is never copied into it/);
   });
 
-  test("the builder corrects with fix-ci inside its fence and raises a Decision Request outside it", () => {
-    assert.match(relay, /`fix-ci` skill/);
-    assert.match(relay, /`--allow` set to its scope fence's globs/);
+  test("the builder diagnoses with fix-ci, edits inside its fence itself and never runs correct.mjs", () => {
+    assert.match(relay, /`fix-ci` skill's diagnosis/);
+    assert.match(relay, /does not run `correct\.mjs`/);
     assert.match(relay, /outside the fence is a Decision Request and nothing is changed/);
+    assert.doesNotMatch(relay, /this relay is the ask/);
+  });
+
+  test("it names the exact commands that save the facts, and that statuses are not read", () => {
+    assert.match(relay, /commits\/<head>\/check-runs\?per_page=100" --paginate/);
+    assert.match(relay, /commits\/<tip>\/check-runs\?per_page=100" --paginate/);
+    assert.match(relay, /newest decides/);
+    assert.match(relay, /Commit statuses are not check runs/);
   });
 
   test("a push is left to the existing rules for a moved head", () => {
@@ -65,8 +73,9 @@ describe("the relay", () => {
   test("the brief gives the builder the same route", () => {
     const item5 = BRIEF.split("\n").find((l) => l.startsWith("5. **Command routes.**"));
     assert.ok(item5.includes("(SKILL.md#relaying-a-red-head)"));
-    assert.match(item5, /`fix-ci` skill/);
-    assert.match(item5, /globs of its scope fence as `--allow`/);
+    assert.match(item5, /`fix-ci` skill \(diagnosis only/);
+    assert.match(item5, /never runs `correct\.mjs` on a relay/);
+    assert.doesNotMatch(item5, /as `--allow`/);
   });
 });
 

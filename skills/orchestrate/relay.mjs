@@ -1,18 +1,44 @@
 // Decides whether a red head is relayed to a Delegation's builder, and writes the message. Read-only:
-// the only command it runs is `git rev-parse`, and it imports nothing outside Node, because the
-// skill is installed without the Kit's own sources.
+// the only command it runs is `git rev-parse`, and it imports only Node, as the skill is installed alone.
 //
 //   node relay.mjs check --pr <n> --failing-head <sha> --pr-head <sha> --repo <dir> --branch <name>
-//     --state <running|reported|sent-back|stopped|ended> --checks <file.json>
+//     --state "<board state>" --head-runs <file> --base-runs <file>
 //   prints JSON `{ answer, reasons, message? }`; exit 0 for an answer, 1 for a refusal, 2 for usage.
-//   `--checks` lists `{ name, link, conclusion, baseConclusion }`; a failed one needs `baseConclusion`.
+//   The files are saved `gh api repos/<owner>/<repo>/commits/<sha>/check-runs --paginate` responses.
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const STATES = ["running", "reported", "sent-back", "stopped", "ended"];
-const HOLDING = new Set(["stopped", "ended"]);
+// The board's own spellings (RUN.md, States). A Delegation that is not working, or waits on an
+// answer, starts nothing because CI is red, so only a state with a live branch to correct relays.
+export const STATE_ANSWERS = new Map([
+  ...[
+    "running",
+    "reported",
+    "sent back",
+    "verified",
+    "awaiting Ruling Review",
+    "ready to merge",
+  ].map((state) => [state, "relay"]),
+  ...[
+    "planned",
+    "parked",
+    "waiting",
+    "stalled",
+    "crashed",
+    "merged",
+    "dropped",
+    "landed",
+    "reviewed",
+    "analysed",
+    "passed",
+    "failed",
+    "void",
+  ].map((state) => [state, "hold"]),
+]);
+// A skipped or neutral job did not fail, on either commit.
+const PASSING = new Set(["success", "skipped", "neutral"]);
 const NAME_LIMIT = 100;
 const RELAY_LIMIT = 50;
 const SHA = /^[0-9a-f]{40}$/;
@@ -23,8 +49,9 @@ const refuse = (why) => {
   throw new Refusal(why);
 };
 
-// A name is written by whoever wrote the workflow, so anything that could pass for more than a name
-// is replaced by its position and never quoted.
+// A line break, a backtick or a long text in a name could end the quoting or bury the framing line,
+// so those are replaced by the check's position. A short plain name is quoted as it is: the framing
+// line is what says it is data.
 const safeName = (name, index, total) =>
   name.length === 0 || name.length > NAME_LIMIT || /[\p{C}\p{Zl}\p{Zp}`]/u.test(name)
     ? `check ${index + 1} of ${total}`
@@ -57,7 +84,8 @@ function parseChecks(raw) {
   });
 }
 
-/** The head of `branch` in `repo`, from git alone. */
+// The local ref, not the pull request's head: a push the pull request has not shown yet must void
+// the relay too.
 function branchHead(repo, branch) {
   const run = spawnSync(
     "git",
@@ -71,19 +99,16 @@ function branchHead(repo, branch) {
   return run.stdout.trim();
 }
 
-/**
- * @param {{ pr: number, failingHead: string, prHead: string, branchHead: string, state: string, checks: unknown }} input
- * @returns {{ answer: "relay" | "void-moved" | "hold" | "report", reasons: string[], message?: string }}
- */
 export function decide(input) {
   if (!Number.isSafeInteger(input.pr) || input.pr < 1) refuse("pr is not a pull request number");
   const failing = sha(input.failingHead, "failing head");
   const live = sha(input.prHead, "pull request head");
   const branch = sha(input.branchHead, "branch head");
-  if (!STATES.includes(input.state)) refuse(`state must be one of ${STATES.join(", ")}`);
+  if (typeof input.state !== "string" || !STATE_ANSWERS.has(input.state))
+    refuse(`state ${JSON.stringify(input.state)} is not a state on the board (RUN.md, States)`);
   const checks = parseChecks(input.checks);
 
-  if (HOLDING.has(input.state))
+  if (STATE_ANSWERS.get(input.state) === "hold")
     return {
       answer: "hold",
       reasons: [`the Delegation is ${input.state}: nothing is relayed or started`],
@@ -96,17 +121,20 @@ export function decide(input) {
       ],
     };
 
-  // Only a literal `failure` that the default branch does not share is the builder's to fix.
+  // A cancelled or timed-out job says nothing about the code, and a failure the default branch
+  // shares is not this branch's to fix.
   const relayable = [];
   const reasons = [];
   checks.forEach((check, i) => {
     const label = safeName(check.name, i, checks.length);
-    if (check.conclusion === "success") return;
-    if (check.conclusion !== "failure")
+    if (PASSING.has(check.conclusion)) return;
+    if (check.conclusion === "pending")
+      reasons.push(`${label}: still running: wait for it before judging it`);
+    else if (check.conclusion !== "failure")
       reasons.push(
         `${label}: ${check.conclusion}, not a failure of the code: report it, rerun nothing`,
       );
-    else if (check.baseConclusion !== null && check.baseConclusion !== "success")
+    else if (check.baseConclusion !== null && !PASSING.has(check.baseConclusion))
       reasons.push(
         `${label}: not green on the default branch either: report it, work around nothing`,
       );
@@ -118,7 +146,10 @@ export function decide(input) {
       relayable.push({ label, link: check.link });
     }
   });
-  if (relayable.length === 0) return { answer: "report", reasons };
+  if (relayable.length === 0) {
+    if (reasons.length === 0) reasons.push("no check failed on this head: nothing to relay");
+    return { answer: "report", reasons };
+  }
 
   const shown = relayable.slice(0, RELAY_LIMIT);
   const more = relayable.length - shown.length;
@@ -129,9 +160,84 @@ export function decide(input) {
     ...(more > 0
       ? [`- and ${more} more failed checks: list them with \`gh pr checks ${input.pr}\``]
       : []),
-    "Diagnose and correct with the fix-ci skill inside your scope fence; raise a Decision Request for any change outside it.",
+    "Diagnose with the fix-ci skill (diagnosis only), then make your own edit inside your scope fence, run its touched tests and commit by your commit route. Raise a Decision Request for any change outside the fence.",
   ].join("\n");
   return { answer: "relay", reasons, message };
+}
+
+// `gh api --paginate` prints one JSON document per page, back to back, so the file is read as a stream.
+function jsonValues(text, what) {
+  const values = [];
+  let i = 0;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) {
+      i += 1;
+      continue;
+    }
+    if (text[i] !== "{" && text[i] !== "[") refuse(`${what} is not JSON`);
+    let depth = 0;
+    let inString = false;
+    let j = i;
+    for (; j < text.length; j += 1) {
+      const c = text[j];
+      if (inString) {
+        if (c === "\\") j += 1;
+        else if (c === '"') inString = false;
+      } else if (c === '"') inString = true;
+      else if (c === "{" || c === "[") depth += 1;
+      else if ((c === "}" || c === "]") && --depth === 0) break;
+    }
+    if (depth !== 0) refuse(`${what} is not JSON`);
+    try {
+      values.push(JSON.parse(text.slice(i, j + 1)));
+    } catch {
+      refuse(`${what} is not JSON`);
+    }
+    i = j + 1;
+  }
+  return values;
+}
+
+/** The newest check run for each name: a rerun has a higher id, and it decides. */
+export function latestRuns(text, what) {
+  const runs = jsonValues(text, what).flatMap((value) => {
+    if (Array.isArray(value)) return value;
+    if (value !== null && Array.isArray(value.check_runs)) return value.check_runs;
+    return [value];
+  });
+  const latest = new Map();
+  for (const run of runs) {
+    if (
+      run === null ||
+      typeof run !== "object" ||
+      typeof run.name !== "string" ||
+      typeof run.status !== "string" ||
+      !Number.isSafeInteger(run.id) ||
+      (run.conclusion !== null && typeof run.conclusion !== "string")
+    )
+      refuse(`${what} holds an entry that is not a check run`);
+    const seen = latest.get(run.name);
+    if (seen === undefined || run.id > seen.id) latest.set(run.name, run);
+  }
+  if (latest.size === 0) refuse(`${what} holds no check runs`);
+  return latest;
+}
+
+/**
+ * The checks of the pull request's head, each with the default branch's result for the same name.
+ * Commit statuses are not check runs and are not read.
+ */
+export function checksFrom(headText, baseText) {
+  const base = latestRuns(baseText, "the default branch's check runs");
+  return [...latestRuns(headText, "the head's check runs").values()].map((run) => {
+    const seen = base.get(run.name);
+    return {
+      name: run.name,
+      link: run.html_url,
+      conclusion: run.status === "completed" ? run.conclusion : "pending",
+      baseConclusion: seen !== undefined && seen.status === "completed" ? seen.conclusion : null,
+    };
+  });
 }
 
 function main(argv) {
@@ -144,18 +250,29 @@ function main(argv) {
     }
     flags.set(rest[i], rest[i + 1]);
   }
-  const need = ["--pr", "--failing-head", "--pr-head", "--repo", "--branch", "--state", "--checks"];
+  const need = [
+    "--pr",
+    "--failing-head",
+    "--pr-head",
+    "--repo",
+    "--branch",
+    "--state",
+    "--head-runs",
+    "--base-runs",
+  ];
   if (mode !== "check" || need.some((f) => !flags.has(f)) || flags.size !== need.length) {
     process.stderr.write(`usage: relay.mjs check ${need.map((f) => `${f} <value>`).join(" ")}\n`);
     return 2;
   }
   try {
-    let checks;
-    try {
-      checks = JSON.parse(readFileSync(flags.get("--checks"), "utf8"));
-    } catch {
-      refuse("the checks file cannot be read as JSON");
-    }
+    const read = (flag) => {
+      try {
+        return readFileSync(flags.get(flag), "utf8");
+      } catch {
+        return refuse(`${flag} cannot be read`);
+      }
+    };
+    const checks = checksFrom(read("--head-runs"), read("--base-runs"));
     const result = decide({
       pr: /^[0-9]+$/.test(flags.get("--pr")) ? Number(flags.get("--pr")) : NaN,
       failingHead: flags.get("--failing-head"),
