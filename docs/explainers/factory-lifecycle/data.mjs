@@ -88,7 +88,7 @@ export const DATA = {
       refs: [BP + ":17-19", TR + ":20-22", BU + ":22"],
     },
     { id: "person", label: "Person", role: "write access", refs: [MV + ":1-7"] },
-    { id: "pr", label: "Pull request", role: "head commit", refs: [ST + ":123", CK + ":8-12"] },
+    { id: "pr", label: "Pull request", role: "head commit", refs: [ST + ":124", CK + ":8-12"] },
     { id: "stage", label: "Stage job", role: "never moves a label", refs: [ST + ":68-76"] },
     {
       id: "gate",
@@ -224,7 +224,7 @@ export const DATA = {
               ST +
               ":92-94, " +
               ST +
-              ":115).",
+              ":116).",
           },
         },
         {
@@ -457,7 +457,7 @@ export const DATA = {
             { zone: "pr", key: "head", value: "<sha>" },
             { zone: "pr", key: "state", value: "open" },
           ],
-          refs: [ST + ":117-123"],
+          refs: [ST + ":118-124"],
           detail: {
             shape: "buildBranch = (issue, attempt) => `factory/${issue}/attempt-${attempt}`",
           },
@@ -1239,7 +1239,7 @@ export const DATA = {
       title: "Claim comment",
       shape:
         "engine, Stage, Attempt, expiry; read back after writing; never a state\nread back against the Claims of the same Stage only\nexpiry = the Stage's minutes + CLAIM_GRACE_MINUTES (15)",
-      refs: ["GLOSSARY.md (Claim)", SH + ":82-91", ST + ":92-94", ST + ":115"],
+      refs: ["GLOSSARY.md (Claim)", SH + ":82-91", ST + ":92-94", ST + ":116"],
     },
     "issue:note": {
       title: "Plan comment or Decision Request",
@@ -1281,7 +1281,7 @@ export const DATA = {
       title: "Build branch",
       shape:
         "factory/<issue>/attempt-<n>\nonly the open PR on this Attempt's branch answers the build Claim\nonce it is verified, the earlier Attempts' open PRs are closed (branches kept)",
-      refs: [SC + ":169-212", ST + ":117-123", SC + ":2381-2384"],
+      refs: [SC + ":169-212", ST + ":118-124", SC + ":2381-2384"],
     },
     "pr:head": {
       title: "Head commit and CI",

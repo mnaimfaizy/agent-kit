@@ -574,7 +574,7 @@ const cfgTable = table(
     ],
     [
       c("CLAIM_GRACE_MINUTES"),
-      `${c("15")} ${m(ST + ":115")}`,
+      `${c("15")} ${m(ST + ":116")}`,
       m("not a config key"),
       m("not a config key"),
       m("not a config key"),
