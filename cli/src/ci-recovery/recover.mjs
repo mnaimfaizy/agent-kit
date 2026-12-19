@@ -74,7 +74,9 @@ export function limitsLeft(state, { head, watch = false, extra = {} }) {
   if (watch) left["per-watch"] = WATCH_LIMITS.repairsPerWatch - state.rounds.watch;
   for (const [name, value] of Object.entries(plain(extra) ? extra : {})) {
     // A limit the caller could not read is the empty one, never a missing one.
-    left[name] = Number.isSafeInteger(value) ? value : 0;
+    // An extra limit only tightens: a built-in name keeps the smaller count.
+    const given = Number.isSafeInteger(value) ? value : 0;
+    left[name] = Object.hasOwn(left, name) ? Math.min(left[name], given) : given;
   }
   return left;
 }
@@ -127,7 +129,7 @@ function refuseDamaged(code) {
   return { action: "refuse", code, reasons: [code], state: null };
 }
 
-function gateRetry(input, policy) {
+function gateRetry(input, policy, target) {
   const reasons = [];
   if (policy.enablement?.recovery !== true) reasons.push("recovery-not-enabled");
   const jobs = Array.isArray(input.retry?.jobs) ? input.retry.jobs : [];
@@ -139,6 +141,15 @@ function gateRetry(input, policy) {
     }
     const declared = policy.policy?.jobs?.find((j) => j.name === job.name);
     if (declared?.retry !== true) reasons.push("retry-not-permitted");
+    // The policy's own gate: selected workflow, fork rule, excluded job and the mode floor.
+    const verdict = authorise(policy, {
+      action: "retry-job",
+      workflow: input.workflow,
+      job: job.name,
+      target: { kind: "pull-request", fork: target?.fork === true },
+    });
+    if (!verdict.allowed)
+      reasons.push(...verdict.reasons.filter((r) => !r.endsWith("has no retry permission")));
     // Dependants must be listed and each literally safe: an omission is never a yes.
     if (!Array.isArray(job.dependants)) reasons.push("dependants-unknown");
     else if (job.dependants.some((d) => d?.safe !== true)) reasons.push("dependants-unsafe");
@@ -150,7 +161,7 @@ function gateRetry(input, policy) {
 const TRANSIENT = new Set(["flaky", "infrastructure"]);
 
 function planRetry(input, policy, state, failures, head) {
-  const reasons = gateRetry(input, policy);
+  const reasons = gateRetry(input, policy, input.target);
   const jobs = Array.isArray(input.retry?.jobs) ? input.retry.jobs.filter(plain) : [];
   const targets = [];
   for (const job of jobs) {
@@ -296,8 +307,12 @@ export function planRecovery(input) {
     next = { ...state, awaiting: null };
   } else if (state.awaiting) next = { ...state, awaiting: null };
 
+  const excluded = new Set(
+    (policy.policy?.jobs ?? []).filter((j) => !j.recover).map((j) => j.name),
+  );
   const fixable = failures.filter(
     (f) =>
+      !excluded.has(f.job) &&
       f.origin === "introduced" &&
       REPAIRABLE.has(f.category) &&
       Array.isArray(f.paths) &&
@@ -460,23 +475,26 @@ export async function runRecovery(input, steps) {
     published = { status: "refused", code: "publish-failed" };
   }
   const status = published?.status;
-  if (status === "in-progress")
+  // A pushed commit is known even when the publication is not complete: it is this module's own.
+  const own = SHA.test(published?.commit ?? "") ? published.commit : null;
+  const carried = () => {
+    state = carryRound(state, { from: head, to: own });
+    state = {
+      ...state,
+      awaiting: { head: own, fixed: plan.fixes, before: [...plan.fixes, ...plan.waiting] },
+    };
+  };
+  if (status === "in-progress") {
+    if (own) carried();
     return done({
       action: "wait",
       code: "publication-in-progress",
       reasons: ["publication-in-progress"],
     });
+  }
   if (status === "published" || status === "already-published") {
     if (!SHA.test(published.commit ?? "")) return needsPerson("unreadable-commit");
-    state = carryRound(state, { from: head, to: published.commit });
-    state = {
-      ...state,
-      awaiting: {
-        head: published.commit,
-        fixed: plan.fixes,
-        before: [...plan.fixes, ...plan.waiting],
-      },
-    };
+    carried();
     return done({
       action: "published",
       commit: published.commit,
@@ -484,9 +502,11 @@ export async function runRecovery(input, steps) {
       reasons: [],
     });
   }
-  if (MAYBE_PUSHED(published))
-    // Whether the push landed is unknown, so the safe state is a stop and a person is told.
+  if (MAYBE_PUSHED(published)) {
+    // A commit is carried when known; otherwise whether the push landed is unknown, so stop.
+    if (own) carried();
     return needsPerson(typeof published?.code === "string" ? published.code : "push-unconfirmed");
+  }
   state = stopped(state, published.code);
   return done({ action: "stop", code: published.code, reasons: [published.code] });
 

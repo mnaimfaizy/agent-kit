@@ -250,8 +250,22 @@ describe("publication answers", () => {
         const out = await runRecovery(input(), harness(sandbox, { publish }).steps);
         assert.equal(out.action, "needs-person");
         assert.equal(out.state.stop.reason, out.code);
+        if (publish.commit) {
+          assert.deepEqual(out.state.ownHeads, [H2]);
+          assert.equal(out.state.rounds.byHead[H2], 1);
+        }
       });
     }
+  });
+  it("carries the round of a commit already pushed while publication is in progress", async () => {
+    await withSandbox(async (sandbox) => {
+      const out = await runRecovery(
+        input(),
+        harness(sandbox, { publish: { status: "in-progress", commit: H2 } }).steps,
+      );
+      assert.equal(out.action, "wait");
+      assert.deepEqual(out.state.ownHeads, [H2]);
+    });
   });
   it("stops on a plain refusal and waits on one already in progress", async () => {
     await withSandbox(async (sandbox) => {

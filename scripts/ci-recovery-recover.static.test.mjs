@@ -45,5 +45,5 @@ test("no module here writes, spawns or reaches the network: every effect is an i
 
 test("the Stage adapter has no caller in the Stage yet, so nothing runs it", () => {
   const callers = ["../cli/src/stage.mjs", "../cli/src/stage/implement.mjs"].map(read).join("\n");
-  assert.doesNotMatch(callers, /implement\/recover\.mjs|implementRecoveryPlan/);
+  assert.doesNotMatch(callers, /recover-implement\.mjs|implementRecoveryPlan/);
 });

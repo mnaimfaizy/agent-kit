@@ -19,6 +19,12 @@ const POLICY = (mode = "repair", env = { AGENT_KIT_CI_RECOVERY_ENABLED: "true" }
     repo: { defaultBranch: "main", branches: ["main"] },
     env,
   });
+const POLICY_JOBS = (jobs, forks = "off") =>
+  resolvePolicy({
+    base: `version: 1\nworkflows:\n  - "CI"\nbranches:\n  default: main\npull_requests:\n  mode: repair\n  forks: "${forks}"\njobs:\n${jobs}evidence:\n  access: metadata\n`,
+    repo: { defaultBranch: "main", branches: ["main"] },
+    env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },
+  });
 const OWNER = { kind: "implementation", id: "issue-7", source: "trusted-record" };
 const lint = {
   id: "lint-1",
@@ -127,6 +133,18 @@ describe("mixed blockers", () => {
     assert.equal(plan.blocked, true);
   });
 
+  it("leaves a failure of a job excluded from recovery waiting, not repaired", () => {
+    const policy = POLICY_JOBS('  - name: "release-notes"\n    recover: false\n');
+    const skipped = { ...lint, id: "lint-2", job: "release-notes" };
+    const plan = planRecovery(
+      input({ policy, observed: { head: H1, ci: "failed", failures: [lint, skipped] } }),
+    );
+    assert.deepEqual([plan.action, plan.fixes, plan.waiting], ["repair", ["lint-1"], ["lint-2"]]);
+    const only = planRecovery(
+      input({ policy, observed: { head: H1, ci: "failed", failures: [skipped] } }),
+    );
+    assert.deepEqual([only.action, only.code], ["blocked", "no-separable-fix"]);
+  });
   it("holds when no failure is separable", () => {
     const plan = planRecovery(
       input({ observed: { head: H1, ci: "failed", failures: [inherited] } }),
@@ -231,6 +249,17 @@ describe("retry", () => {
   it("refuses without recovery enablement", () => {
     assert.equal(planRecovery(ask({ policy: POLICY("repair", {}) })).action, "none");
   });
+  it("applies the policy's own retry check: unselected workflow, fork, excluded job, mode", () => {
+    const code = (over) => planRecovery(ask(over));
+    assert.equal(code({ workflow: "Deploy" }).action, "refuse");
+    assert.equal(code({ target: { pr: 3, fork: true } }).action, "refuse");
+    const excluded = POLICY_JOBS('  - name: "flaky-e2e"\n    retry: true\n    recover: false\n');
+    assert.equal(code({ policy: excluded }).action, "refuse");
+    assert.equal(code({ policy: POLICY("diagnose"), target: { pr: 3 } }).action, "refuse");
+  });
+  it("refuses a retry of a branch failure under a mode below the retry floor", () => {
+    assert.equal(planRecovery(ask({ policy: POLICY("off") })).action, "refuse");
+  });
   it("refuses a job with no retry permission", () => {
     const unit = { ...flaky, job: "unit" };
     const plan = planRecovery(
@@ -291,6 +320,14 @@ describe("round limits", () => {
   it("lets an extra caller limit be the strictest, and an unreadable one is empty", () => {
     assert.equal(planRecovery(input({ limits: { "factory-slot": 0 } })).limit.name, "factory-slot");
     assert.equal(planRecovery(input({ limits: { "factory-slot": "many" } })).code, "round-limit");
+  });
+  it("lets an extra limit tighten a built-in counter, never loosen it", () => {
+    const state = startRound(emptyRecovery(), { head: H1 });
+    assert.equal(planRecovery(input({ state, limits: { "per-push": 5 } })).code, "round-limit");
+    assert.equal(
+      limitsLeft(emptyRecovery(), { head: H1, extra: { "per-push": 0 } })["per-push"],
+      0,
+    );
   });
   it("reads a damaged limits value as no extra limit rather than throwing", () => {
     assert.equal(planRecovery(input({ limits: null })).action, "repair");
