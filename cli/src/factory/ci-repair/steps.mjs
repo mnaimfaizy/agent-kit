@@ -99,33 +99,9 @@ function failedCheckNames(comments, isEngine, head) {
     .slice(0, REPAIR_MAX_CHECKS);
 }
 
-// The Stage's commands, run by factory-ci-repair-reusable.yml:
-//
-//   ci-repair-target   --issue <n> --claim <nonce> --attempt <n> --paths-out <file>
-//                      the repair Claim's pinned head, held to the task's open pull request:
-//                      prints `pr_number=`, `branch=`, `head_sha=`, `base_ref=`, `origin=` and
-//                      `retried=` (whether this failure's one transient retry is used). Beside
-//                      `--paths-out` it writes `repair-evidence.json`. A head that moved, a
-//                      pull request that is closed, or a repair whose push may have landed
-//                      is `ending=failed` with a `note=` and exit 0, so the publish job posts the note: no
-//                      agent runs.
-//   ci-repair-prepare  --issue <n> --pr <n> --head <sha> --branch <b> --base-ref <b> --paths <file>
-//                      --out <dir> [--test-command <command>]
-//                      the brief and, in `inputs/`, the task and the evidence the agent is given.
-//   ci-repair-check    --claim <nonce> --attempt <n> --head <sha> --paths <file> --bundle <file>
-//                      --result <file> --retried <true|false>
-//                      accepts a `repaired` result only as a straight line of commits on the
-//                      pinned head inside the Allowed paths with no weakened check. Prints
-//                      `ending=ok` and `commit=`, `ending=transient` (nothing to push), or
-//                      `ending=failed`; always `note=` (base64).
-//   ci-repair-push     --issue <n> --pr <n> --claim <nonce> --attempt <n> --branch <b>
-//                      --head <sha> --commit <sha> --class-note <base64>
-//                      reads the pull request again, notes its intent, and pushes the commit
-//                      with the App's token (APP_TOKEN, git alone) only when the head is still
-//                      the pinned one.
-//   ci-repair-note     --issue <n> --claim <nonce> --attempt <n> [--note <base64>] [--setup <step>]
-//                      posts the note of a run that pushed nothing.
-// Exit 2 is a usage error.
+// Each command is one trusted step of factory-ci-repair-reusable.yml, which passes its flags.
+// A stop that must still reach the issue is exit 0 with `ending=failed` and a `note=`, because a
+// failed step would skip the publish job that posts it. Exit 2 is a usage error.
 
 export function runCiRepairTarget({ gh, env, args, writeFile, appendOutput, out, err, tracker }) {
   const a = repairArgs(args, {
@@ -542,13 +518,16 @@ export function runCiRepairNote({ gh, env, args, out, err }) {
     return 2;
   }
   const given = a.option("note");
-  const body = given
-    ? Buffer.from(given, "base64").toString("utf8")
-    : renderRepairFailure({
-        claim: v.claim,
-        attempt: Number(v.attempt),
-        reasons: [REPAIR_SETUP_REASONS[setup] ?? "the repair run ended without a result to check"],
-      });
+  const body =
+    given && setup === undefined
+      ? Buffer.from(given, "base64").toString("utf8")
+      : renderRepairFailure({
+          claim: v.claim,
+          attempt: Number(v.attempt),
+          reasons: [
+            REPAIR_SETUP_REASONS[setup] ?? "the repair run ended without a result to check",
+          ],
+        });
   if (!postNote({ gh, repo, issue: v.issue, body })) {
     err("::error title=Note not posted::The repair's note could not be posted.");
     return 1;

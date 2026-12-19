@@ -87,9 +87,10 @@ jobs:
           # Why the Stage was refused before it started, if it was (a value of a closed list, else empty).
           REFUSED: ${{ needs.repair.outputs.refused }}
           ENDING: ${{ needs.repair.outputs.ending }}
+          REPAIR_RESULT: ${{ needs.repair.result }}
         run: |
           args=(--issue "$ISSUE" --claim "$CLAIM" --attempt "$ATTEMPT" --stage ci-repair)
-          if [ -z "$STAGE_CODE" ] && [ -z "$REFUSED" ] && [ -n "${ENDING:-}" ]; then
+          if [ -z "$STAGE_CODE" ] && [ -z "$REFUSED" ] && [ -n "${ENDING:-}" ] && [ "$REPAIR_RESULT" != failure ]; then
             # Ended before the Launcher ran (a head that moved, a closed pull request, a push
             # that may have landed): no model token was spent, and nothing was repaired.
             printf '{"stopped":null,"tokens":0}' > "$RUNNER_TEMP/usage.json"

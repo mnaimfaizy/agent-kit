@@ -340,9 +340,11 @@ describe("file checks (run in CI mode too)", () => {
     });
 
     const configRoute = (value) => ({
-      "repos/acme/app/contents/.github/factory/config.json?ref=main": [
-        Buffer.from(JSON.stringify(value)).toString("base64"),
-      ],
+      "repos/acme/app/contents/.github/factory/config.json?ref=main": (
+        Buffer.from(JSON.stringify(value))
+          .toString("base64")
+          .match(/.{1,16}/g) ?? []
+      ).map((line) => line),
     });
     const labels = SETUP_LABELS.map((l) => l.name);
 

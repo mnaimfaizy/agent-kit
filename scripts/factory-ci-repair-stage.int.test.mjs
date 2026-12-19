@@ -615,6 +615,8 @@ test("the note step posts the check's note, or a failure that names the setup st
   assert.equal(posted.at(-1), "given");
   assert.equal(run(["--setup", "app-key"]), 0);
   assert.match(posted.at(-1), /AGENT_KIT_APP_PRIVATE_KEY/);
+  assert.equal(run(["--note", Buffer.from("given").toString("base64"), "--setup", "app-token"]), 0);
+  assert.match(posted.at(-1), /could not be minted/);
   assert.equal(run(["--setup", "constructor"]), 2);
   assert.equal(run([]), 0);
   assert.match(posted.at(-1), /ended without a result/);

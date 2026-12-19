@@ -488,7 +488,7 @@ jobs:
         if: needs.repair.result == 'success'
         env:
           HEAD_SHA: ${{ needs.target.outputs.head_sha }}
-        run: git fetch --quiet --no-tags origin "$HEAD_SHA"
+        run: git fetch --quiet --no-tags origin "$HEAD_SHA" || true
 
       # Before any token exists: the commits are read as git objects, held to the plan's
       # Allowed paths and to the repair rules.

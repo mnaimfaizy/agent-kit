@@ -49,7 +49,7 @@ Each of harness, model and effort resolves **on its own**, and takes the first t
 | Model   | `AGENT_KIT_FACTORY_CI_REPAIR_MODEL`   | `AGENT_KIT_CI_RECOVERY_MODEL`   | `AGENT_KIT_MODEL`   | the harness's own |
 | Effort  | `AGENT_KIT_FACTORY_CI_REPAIR_EFFORT`  | `AGENT_KIT_CI_RECOVERY_EFFORT`  | `AGENT_KIT_EFFORT`  | the harness's own |
 
-`claude-code`, `codex`, `gemini` and `antigravity` run the Stage; every harness is at Support Level `documented` for it ([Support Levels](../harnesses.md#support-levels)). The Caller's `with:` holds the order. The limits are the `limits.ci_repair` row of the config ([limits](limits.md)): The rounds are the `ci_repair` key's: one per build Attempt and two per task, lowered but never raised by `rounds_per_attempt` and `rounds_per_task`. A task has one live repair Claim at a time, so one repair agent runs per task.
+`claude-code`, `codex`, `gemini` and `antigravity` run the Stage; every harness is at Support Level `documented` for it ([Support Levels](../harnesses.md#support-levels)). The Caller's `with:` holds the order. The limits are the `limits.ci_repair` row of the config ([limits](limits.md)). The rounds are the `ci_repair` key's, lowered but never raised by `rounds_per_attempt` and `rounds_per_task` (see [attempts](attempts.md)). A task has one live repair Claim at a time, so one repair agent runs per task.
 
 ## The repair agent through the Launcher
 
@@ -60,6 +60,7 @@ Each of harness, model and effort resolves **on its own**, and takes the first t
 - **A transient failure is classified, not re-run.** The Factory does not re-run CI itself: a real re-run is tracked in issue #1079. Re-running the failed jobs needs `actions: write` and a GitHub write this Stage does not have, so a `transient` result pushes nothing and records its classification. If the head's checks turn green meanwhile (a person or another job re-ran them), the task resumes as for a verified repair; red CI charges the originating Attempt once.
 - **A push of unknown result goes to a person.** The note names the branch and the two commits to compare.
 - **The repair rules are a copy.** The recovery module's rules cannot be bundled into the Kit-owned sweep, so `cli/src/factory/ci-repair/inspect.mjs` holds the same rules, and a test runs both over one corpus.
+- **The agent sees failed check names, not error text.** Excerpts of the failing logs are withheld until they can be sanitised: [issue #1081](https://github.com/mnaimfaizy/agent-kit/issues/1081).
 - **Priority for a confirmed blocking incident** is not part of this Stage: [issue #1078](https://github.com/mnaimfaizy/agent-kit/issues/1078).
 
 ## Where it lives

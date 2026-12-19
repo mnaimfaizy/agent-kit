@@ -129,11 +129,13 @@ function hasWrite(github, repo, login) {
 /** Whether the config on the default branch turns CI repair on; a read that fails says no. */
 function repairOn({ github, repo, defaultBranch }) {
   try {
-    const [content] = github.getLines(
-      `repos/${repo}/contents/${CONFIG_PATH}?ref=${encodeURIComponent(defaultBranch)}`,
-      ".content",
-    );
-    return ciRepairEnabled(Buffer.from(String(content ?? "").trim(), "base64").toString("utf8"));
+    const content = github
+      .getLines(
+        `repos/${repo}/contents/${CONFIG_PATH}?ref=${encodeURIComponent(defaultBranch)}`,
+        ".content",
+      )
+      .join("");
+    return ciRepairEnabled(Buffer.from(content.trim(), "base64").toString("utf8"));
   } catch {
     return false;
   }
