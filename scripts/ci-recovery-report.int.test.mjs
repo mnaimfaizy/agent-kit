@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { recoveryRecordsReport } from "../cli/src/ci-recovery/report.mjs";
 import { renderPage } from "../cli/src/factory/dashboard/page.mjs";
 import { dashboardOf } from "../cli/src/factory/dashboard/model.mjs";
+import { readDashboard } from "../cli/src/factory/dashboard/read.mjs";
 import { buildReport } from "../cli/src/factory/report/build.mjs";
 import { repairsOf, recoveryFactsOf } from "../cli/src/factory/report/recovery-facts.mjs";
 import { recoveryRowsOf } from "../cli/src/factory/report/recovery-render.mjs";
@@ -481,6 +482,8 @@ test("repair figures are unknown, not counts over closed tasks, when the open ta
   assert.equal(tracker.repairs.state, "unknown");
   assert.equal(tracker.push_seconds.state, "unknown");
   assert.match(tracker.repairs.reason, /open read failed/);
+  assert.equal(tracker.holds.state, "unknown", "the holds need the open tasks too");
+  assert.match(tracker.holds.reason, /open read failed/);
   const text = renderText(buildReport(read, options));
   assert.match(text, /Repair runs: unknown \(the open read failed\)/);
   assert.doesNotMatch(text, /Repairs pushed, of all runs/);
@@ -501,4 +504,34 @@ test("repair figures are unknown, not counts over closed tasks, when the open ta
   const rows = model.repos["o/r"].panels.recovery.rows;
   assert.match(rows.find((r) => r.label === "Repair runs").text, /^unknown \(more than 100/);
   assert.equal(rows.find((r) => r.label === "Repair runs").state, "unknown");
+});
+
+test("the dashboard's own read names the engine whose notes count, and ignores the viewer's login", () => {
+  const configured = "factory-bot";
+  const tracker = (author) => ({
+    readState: () => ({ issues: asLogin(openTasks(), author) }),
+    readHeadStatuses: () => ({}),
+    defaultBranch: () => "main",
+    readFile: () => null,
+    readControl: () => null,
+  });
+  const gh = (args) =>
+    args.join(" ").startsWith("api user")
+      ? { status: 0, stdout: "the-viewer\n", stderr: "" }
+      : { status: 1, stdout: "", stderr: "HTTP 404" };
+  const read = (env, author) =>
+    readDashboard({ gh, repo: "o/r", env, clock: () => NOW, tracker: tracker(author) });
+
+  const set = read({ AGENT_KIT_FACTORY_IDENTITY: configured }, configured);
+  assert.equal(set.recoveryEngine, configured);
+  const panel = dashboardOf(set, { repo: "o/r", now: NOW }).repos["o/r"].panels.recovery;
+  assert.equal(panel.tracker.holds.active, 3, "the configured engine's hold notes are counted");
+
+  const unset = read({}, "the-viewer");
+  assert.equal(unset.identities.orchestrate, "the-viewer", "orchestrate falls back to the viewer");
+  assert.equal(unset.recoveryEngine, ENGINE);
+  assert.equal(
+    dashboardOf(unset, { repo: "o/r", now: NOW }).repos["o/r"].panels.recovery,
+    undefined,
+  );
 });

@@ -126,13 +126,6 @@ function holdsOf(open, isTrusted, now, hours) {
   };
 }
 
-/**
- * @param {{ issues: object[], open: object[] | null, isTrusted: (login: string) => boolean, now: number, escalateAfterHours?: number | null }} input
- *   `issues` are the tasks whose repairs are counted; `open` is the open tasks the holds are read
- *   from, or null when the read never looked at them. `escalateAfterHours` is the sweep's own
- *   `inherited_holds.escalate_after_hours`, or null when the config could not be read.
- * @returns {object | null} null when the tracker holds no recovery note at all (and `force` is off), so nothing is added
- */
 /** The one rule for whose notes count, so the report and the dashboard cannot disagree on it. */
 export const trustedBy =
   ({ engine, recoveryIdentity }) =>
@@ -140,6 +133,13 @@ export const trustedBy =
     bare(login) === bare(engine) ||
     (recoveryIdentity ? bare(login) === bare(recoveryIdentity) : false);
 
+/**
+ * @param {{ issues: object[], open: object[] | null, isTrusted: (login: string) => boolean, now: number, escalateAfterHours?: number | null }} input
+ *   `issues` are the tasks whose repairs are counted; `open` is the open tasks the holds are read
+ *   from, or null when the read never looked at them. `escalateAfterHours` is the sweep's own
+ *   `inherited_holds.escalate_after_hours`, or null when the config could not be read.
+ * @returns {object | null} null when the tracker holds no recovery note at all (and `force` is off), so nothing is added
+ */
 export function recoveryFactsOf({
   issues,
   open,
