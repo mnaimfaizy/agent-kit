@@ -1,5 +1,7 @@
 // The report as text for a person, and as stable JSON. Pure.
 
+import { recoveryLines } from "./recovery-render.mjs";
+
 const pct = (r) => (r === null ? "n/a" : `${Math.round(r * 1000) / 10}%`);
 const num = (n) => (n === null ? "n/a" : String(n));
 
@@ -126,6 +128,7 @@ export function renderText(report) {
       for (const c of s.checks) out.push(`    ${c.met ? "[x]" : "[ ]"} ${c.name}: ${c.value}`);
     }
   }
+  out.push(...recoveryLines(report.ci_recovery));
   for (const w of report.warnings) out.push("", `warning: ${w}`);
   return out.join("\n");
 }

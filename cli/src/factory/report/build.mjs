@@ -8,6 +8,8 @@ import { DEFAULT_STAGE_LIMITS, limitKeyOf, stageLimits } from "../limits/limits.
 import { bare, DAY, gateDecisions, isoOf, taskFacts } from "./facts.mjs";
 import { gateSection } from "./gate-section.mjs";
 import { computeMetrics } from "./metrics.mjs";
+import { unknown } from "./recovery-figure.mjs";
+import { recoveryFactsOf } from "./recovery-facts.mjs";
 import { rolloutOf } from "./rollout.mjs";
 import { countSpecs } from "./specs.mjs";
 
@@ -25,10 +27,10 @@ function capOf(configText) {
 }
 
 /**
- * @param {{ issues: object[], specs?: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
- * @param {{ repo: string, identity: string, now: number, days: number, gate?: boolean }} options
+ * @param {{ issues: object[], openIssues?: object[], recoveryRecords?: object, specs?: object[], writers?: string[], configText?: string | null, configProblem?: string | null, killSwitch?: "true" | "false" | null, warnings?: string[] }} read
+ * @param {{ repo: string, identity: string, recoveryIdentity?: string, now: number, days: number, gate?: boolean }} options
  */
-export function buildReport(read, { repo, identity, now, days, gate = false }) {
+export function buildReport(read, { repo, identity, recoveryIdentity, now, days, gate = false }) {
   const since = now - days * DAY;
   const ctx = {
     isEngine: (login) => bare(login) === bare(identity),
@@ -46,6 +48,22 @@ export function buildReport(read, { repo, identity, now, days, gate = false }) {
     terminal.flatMap((i) => gateDecisions(i, ctx)),
     { now },
   );
+
+  // CI recovery shows only where the tracker or a supplied record holds some: otherwise the report is
+  // the one it always was.
+  const records = read.recoveryRecords ?? null;
+  const facts = recoveryFactsOf({
+    issues: terminal,
+    open: read.openIssues ?? null,
+    isTrusted: (login) =>
+      ctx.isEngine(login) || (recoveryIdentity ? bare(login) === bare(recoveryIdentity) : false),
+    now,
+    force: records !== null,
+  });
+  const ciRecovery =
+    facts || records
+      ? { tracker: facts, records: records ?? unknown("no CI recovery records were provided") }
+      : null;
 
   const problems = [];
   const text = read.configProblem ? UNREADABLE : (read.configText ?? null);
@@ -89,6 +107,7 @@ export function buildReport(read, { repo, identity, now, days, gate = false }) {
     specs,
     rollout,
     ...(gate ? { gate: gateRead } : {}),
+    ...(ciRecovery ? { ci_recovery: ciRecovery } : {}),
     warnings: read.warnings ?? [],
   };
 }

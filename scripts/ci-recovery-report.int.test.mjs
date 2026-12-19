@@ -1,0 +1,261 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { recoveryRecordsReport } from "../cli/src/ci-recovery/report.mjs";
+import { renderPage } from "../cli/src/factory/dashboard/page.mjs";
+import { dashboardOf } from "../cli/src/factory/dashboard/model.mjs";
+import { buildReport } from "../cli/src/factory/report/build.mjs";
+import { repairsOf, recoveryFactsOf } from "../cli/src/factory/report/recovery-facts.mjs";
+import { recoveryRowsOf } from "../cli/src/factory/report/recovery-render.mjs";
+import { renderJson, renderText } from "../cli/src/factory/report/render.mjs";
+import { renderUnknownPush } from "../cli/src/factory/ci-repair/notes.mjs";
+import {
+  DAYS,
+  ENGINE,
+  NOW,
+  RECOVERY,
+  closedTask,
+  openTasks,
+  records,
+} from "./ci-recovery-report-fixtures.mjs";
+
+const trusted = (login) => login === ENGINE;
+const options = { repo: "o/r", identity: ENGINE, recoveryIdentity: RECOVERY, now: NOW, days: DAYS };
+const full = () => ({
+  issues: [closedTask()],
+  openIssues: openTasks(),
+  recoveryRecords: recoveryRecordsReport(records().input).report,
+});
+
+test("the repair notes of the tracker give each run's outcome, from the engine's unedited notes only", () => {
+  const runs = repairsOf(closedTask(), trusted);
+  assert.deepEqual(
+    runs.map((r) => [r.category, r.outcome]),
+    [
+      ["test", "pushed"],
+      ["lint", "transient"],
+      ["build", "nothing-pushed"],
+      ["test", "pushed-still-red"],
+      ["constructor", "push-unknown"],
+    ],
+  );
+  // A person's note, an edited note and another app's note were never counted (r6, r7, r8).
+  assert.equal(runs.length, 5);
+});
+
+test("the unknown-push note is told from a failure note by its own words", () => {
+  const note = renderUnknownPush({
+    claim: "z",
+    pull: 3,
+    branch: "b",
+    from: "a".repeat(40),
+    head: "b".repeat(40),
+  });
+  const issue = {
+    number: 1,
+    comments: [{ author: ENGINE, body: note, createdAt: "2026-12-01T00:00:00Z", editedAt: null }],
+  };
+  assert.deepEqual(
+    repairsOf(issue, trusted).map((r) => r.outcome),
+    ["push-unknown"],
+  );
+});
+
+test("a category no list names is counted in its own row, and the prototype is never indexed", () => {
+  const facts = recoveryFactsOf({
+    issues: [closedTask()],
+    open: null,
+    isTrusted: trusted,
+    now: NOW,
+  });
+  assert.equal(facts.repairs.categories.unrecognised.runs, 1);
+  assert.equal(Object.getPrototypeOf(facts.repairs.categories), Object.prototype);
+  assert.equal(facts.repairs.categories.test.runs, 2);
+  assert.equal(facts.holds.state, "unknown", "the open tasks were not read");
+});
+
+test("holds come from the engine's unedited inherited-failure notes on open tasks", () => {
+  const { holds } = recoveryFactsOf({
+    issues: [],
+    open: openTasks(),
+    isTrusted: trusted,
+    now: NOW,
+  });
+  // Of the four open tasks, one hold is fresh and one is past the escalation time; one recovered and one note is a person's.
+  assert.deepEqual(
+    holds.held.map((h) => h.issue),
+    [201, 202],
+  );
+  assert.equal(holds.waiting, 1);
+  assert.equal(holds.overdue, 1);
+  assert.deepEqual(holds.tasks, { state: "known", count: 2, denominator: 4, rate: 0.5 });
+  const edited = openTasks();
+  edited[0].comments[0].editedAt = "2026-12-20T11:00:00Z";
+  assert.equal(
+    recoveryFactsOf({ issues: [], open: edited, isTrusted: trusted, now: NOW }).holds.active,
+    1,
+    "an edited note holds nothing",
+  );
+});
+
+test("the failure note to the repair's push is measured per run, and a missing note is unmeasured", () => {
+  const facts = recoveryFactsOf({
+    issues: [closedTask()],
+    open: null,
+    isTrusted: trusted,
+    now: NOW,
+  });
+  // r1: 10 minutes after the failure; r4: 30 minutes after. r5's push is not proved, so no time.
+  assert.equal(facts.push_seconds.measured, 2);
+  assert.equal(facts.push_seconds.median, 1200);
+  assert.equal(facts.push_seconds.unmeasured, 0);
+});
+
+test("the text, the JSON and the dashboard are drawn from the same rows of the same events", () => {
+  const report = buildReport(full(), options);
+  const json = JSON.parse(renderJson(report));
+  const text = renderText(report);
+  const { rows, categories } = recoveryRowsOf(json.ci_recovery);
+  assert.ok(rows.length >= 12);
+  for (const r of rows) assert.ok(text.includes(`${r.label}: ${r.text}`), r.label);
+  for (const c of categories) assert.ok(text.includes(`${c.name}: ${c.runs} (${c.outcomes})`));
+
+  const model = dashboardOf(
+    {
+      issues: openTasks(),
+      identities: { workflow: ENGINE, orchestrate: null },
+      killSwitch: "true",
+      control: null,
+      recoveryRecords: full().recoveryRecords,
+      config: {},
+    },
+    { repo: "o/r", now: NOW },
+  );
+  const panel = model.repos["o/r"].panels.recovery;
+  assert.ok(panel, "the panel is present");
+  // The dashboard reads open tasks only, so its holds are the report's; its repair rows are its own.
+  const dashHolds = panel.rows.find((r) => r.label === "Active holds");
+  assert.equal(dashHolds.text, rows.find((r) => r.label === "Active holds").text);
+  assert.deepEqual(
+    panel.rows.filter((r) =>
+      /^(Incidents|Recovery time|Tokens|Price|Proposals|Monitoring)/.test(r.label),
+    ),
+    rows.filter((r) =>
+      /^(Incidents|Recovery time|Tokens|Price|Proposals|Monitoring)/.test(r.label),
+    ),
+  );
+});
+
+test("zero, unknown and estimated are told apart in the text, the JSON and the page", () => {
+  const withoutRecords = buildReport({ issues: [closedTask()], openIssues: openTasks() }, options);
+  assert.equal(withoutRecords.ci_recovery.records.state, "unknown");
+  assert.match(
+    renderText(withoutRecords),
+    /Recovery records: unknown \(no CI recovery records were provided\)/,
+  );
+
+  const known = buildReport(full(), options);
+  const text = renderText(known);
+  assert.match(text, /Corrected in one round: unknown \(/);
+  assert.match(text, /Price, estimated: about \$1\.50 \(/);
+  assert.match(text, /Tokens, measured: 920000 over 2 of 3 runs/);
+  assert.match(text, /Runs refused by a budget: 1 of 2 \(50%\)/);
+
+  const model = dashboardOf(
+    {
+      issues: openTasks(),
+      identities: { workflow: ENGINE, orchestrate: null },
+      killSwitch: "true",
+      control: null,
+      recoveryRecords: full().recoveryRecords,
+      config: {},
+    },
+    { repo: "o/r", now: NOW },
+  );
+  const html = renderPage({ state: model, mode: "static", repo: "o/r" });
+  assert.match(html, /CI recovery/);
+  assert.match(html, /ak-unknown/);
+  assert.match(html, /"state":"estimated"/);
+});
+
+test("denominators are shown, and a denominator of zero gives no rate", () => {
+  const none = buildReport(
+    {
+      issues: [],
+      openIssues: [],
+      recoveryRecords: recoveryRecordsReport({
+        now: NOW,
+        days: DAYS,
+        incidents: { version: 1, incidents: {} },
+      }).report,
+    },
+    options,
+  );
+  const text = renderText(none);
+  assert.match(text, /Active holds: 0 of 0 \(no rate\) open tasks/);
+  assert.match(text, /Repairs pushed, of all runs: 0 of 0 \(no rate\)/);
+  assert.match(text, /Still red after a push: 0 of 0 \(no rate\)/);
+  assert.doesNotMatch(text, /NaN|Infinity|\bsav(e|ing)/i);
+});
+
+test("a monitoring failure is shown in the report and invokes nothing", () => {
+  const damaged = { ...records().input, history: "{broken" };
+  const report = buildReport(
+    { issues: [], openIssues: [], recoveryRecords: recoveryRecordsReport(damaged).report },
+    options,
+  );
+  const text = renderText(report);
+  assert.match(
+    text,
+    /Monitoring: unknown \(monitoring health needs the incident ledger and delivery history: unreadable\)/,
+  );
+  assert.match(text, /Incidents: 3 in the window/, "the rest of the report is still shown");
+  const ok = renderText(buildReport(full(), options));
+  assert.match(ok, /Monitoring: warn;.*1 notification failures/);
+});
+
+test("only the engine's notes count: an unrelated identity gets a recovery identity or nothing", () => {
+  const forged = closedTask();
+  for (const c of forged.comments) c.author = "somebody";
+  const report = buildReport({ issues: [forged], openIssues: [] }, options);
+  assert.equal(report.ci_recovery, undefined, "forged notes make no section at all");
+
+  const asRecovery = closedTask();
+  for (const c of asRecovery.comments) c.author = RECOVERY;
+  const trustedByIdentity = buildReport({ issues: [asRecovery], openIssues: [] }, options);
+  // r6 and r8 now come from a trusted login too; r7 stays out, as it was edited.
+  assert.equal(trustedByIdentity.ci_recovery.tracker.repairs.runs, 7);
+  const without = buildReport(
+    { issues: [asRecovery], openIssues: [] },
+    { ...options, recoveryIdentity: undefined },
+  );
+  assert.equal(without.ci_recovery, undefined);
+});
+
+test("with no recovery note and no record, the report and the page read as they did", () => {
+  const plain = { ...closedTask(), comments: [] };
+  const report = buildReport({ issues: [plain], openIssues: openTasks().slice(3) }, options);
+  assert.equal("ci_recovery" in report, false);
+  assert.doesNotMatch(renderText(report), /CI recovery/);
+  const model = dashboardOf(
+    {
+      issues: [],
+      identities: { workflow: ENGINE, orchestrate: null },
+      killSwitch: "true",
+      control: null,
+      config: {},
+    },
+    { repo: "o/r", now: NOW },
+  );
+  assert.equal("recovery" in model.repos["o/r"].panels, false);
+});
+
+test("the section's key is added at the end, so the existing keys keep their order", () => {
+  const before = Object.keys(buildReport({ issues: [], openIssues: [] }, options));
+  const after = Object.keys(buildReport(full(), options));
+  assert.deepEqual(
+    after.filter((k) => k !== "ci_recovery"),
+    before,
+  );
+  assert.deepEqual(after.slice(-2), ["ci_recovery", "warnings"]);
+});

@@ -12,6 +12,7 @@ import { liveClaimsOf } from "../sweep/sweep-core.mjs";
 import { bare } from "../report/facts.mjs";
 import { runOfClaim } from "./actions-run.mjs";
 import { budgetPanelOf } from "./budget-panel.mjs";
+import { recoveryPanelOf } from "./recovery-panel.mjs";
 import { specParentsOf, specsPanelOf } from "./specs-panel.mjs";
 
 export const DASHBOARD_SCHEMA = "factory-dashboard/1";
@@ -26,6 +27,7 @@ const withoutTypical = ({ typical, ...analytics }) => analytics;
  *   killSwitch: string | null, control: { number: number, comments: object[] } | null,
  *   identities: { workflow: string, orchestrate: string | null },
  *   runs?: Record<string, object[] | { error: string }>,
+ *   recoveryRecords?: object, // `recoveryRecordsReport()`'s report, read by the shell
  *   analytics?: object, // the Analytics reader's answer; its `typical` feeds the Daily cap section
  *   spend?: { comments: object[] } | { error: string },
  *   specs?: Record<number, { children: object[] } | { error: string }>,
@@ -102,6 +104,14 @@ export function dashboardOf(read, { repo, now }) {
             : {}),
           // `typical` is the Daily cap section's input, not the Analytics panel's: it stays out of the page's data.
           ...(read.analytics ? { analytics: withoutTypical(read.analytics) } : {}),
+          // Only where the tracker or a supplied record holds some CI recovery, as with the analytics.
+          ...recoveryPanelOf({
+            open: tracker.issues,
+            isTrusted: (login) =>
+              Object.values(read.identities).some((id) => id && bare(id) === bare(login)),
+            now,
+            records: read.recoveryRecords ?? null,
+          }),
           running: {
             claims: withRun,
             checks,
