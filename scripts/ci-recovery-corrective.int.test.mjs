@@ -83,7 +83,8 @@ function world(sandbox, over = {}) {
   const commits = [C1, C2];
   const steps = {
     saveState: states.saveState,
-    live: async () => (lives.length > 1 ? lives.shift() : (lives[0] ?? { tip: TIP })),
+    live: async () =>
+      lives.length > 1 ? lives.shift() : (lives[0] ?? { tip: TIP, correctiveCommits: [C1] }),
     edit: async () => {
       calls.edit += 1;
       const ran = await runIsolated({

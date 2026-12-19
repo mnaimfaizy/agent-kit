@@ -36,8 +36,9 @@ const REVERSIBLE_KINDS = new Set(["code", "test", "docs"]);
 // A refusal after the push began says nothing of what landed.
 const UNKNOWN_EFFECT = new Set(["push-unconfirmed", "publish-failed"]);
 
-export const correctiveBranch = (incidentId) =>
-  `${CORRECTIVE_PREFIX}${sha256(String(incidentId)).slice(0, 16)}`;
+// Cycle 0 keeps the plain name; a later cycle hashes its number in so it cannot meet the old branch.
+export const correctiveBranch = (incidentId, cycle = 0) =>
+  `${CORRECTIVE_PREFIX}${sha256(cycle === 0 ? String(incidentId) : `${incidentId}|${cycle}`).slice(0, 16)}`;
 export const revertBranch = (incidentId, commit) =>
   `${REVERT_PREFIX}${sha256(`${incidentId}|${commit}`).slice(0, 16)}`;
 export const isCorrectiveBranch = (name) =>
@@ -49,6 +50,7 @@ export const emptyCorrective = (incident) => ({
   incident,
   phase: "none",
   cycle: 0,
+  claims: 0,
   branch: correctiveBranch(incident),
   base: null,
   commit: null,
@@ -67,7 +69,9 @@ export function parseCorrective(state) {
     state.incident !== "" &&
     PHASES.has(state.phase) &&
     Number.isSafeInteger(state.cycle) &&
-    state.branch === correctiveBranch(state.incident) &&
+    state.cycle >= 0 &&
+    Number.isSafeInteger(state.claims) &&
+    state.branch === correctiveBranch(state.incident, state.cycle) &&
     (state.base === null || SHA.test(state.base)) &&
     (state.commit === null || SHA.test(state.commit)) &&
     (state.pr === null || (Number.isSafeInteger(state.pr) && state.pr > 0)) &&
@@ -159,10 +163,25 @@ export function planCorrective(input) {
   if (policy.enablement?.recovery !== true) return result("none", "recovery-not-enabled", state);
   if (isCorrectiveBranch(incident.branch)) return result("stop", "no-recursion", state);
   if (!SHA.test(live.tip ?? "")) return result("refuse", "bad-input", state);
-  if (state.stop) return result("stop", state.stop.reason, state);
-
   const cycle = incident.reopened ?? 0;
-  const fresh = state.phase === "none" || (state.phase === "cancelled" && state.cycle !== cycle);
+  const reopened = cycle > state.cycle;
+  // An escalation or a maintainer's takeover stays with a person even when the incident reopens.
+  const withPerson = reopened ? { reopened: "stays-with-a-person" } : {};
+  if (state.stop) return result("stop", state.stop.reason, state, withPerson);
+
+  // A reopened incident starts a new cycle on a new branch only when nothing of the old cycle is
+  // live: no draft or push is open, or the draft was merged. Two active drafts never exist.
+  const finished =
+    ["none", "cancelled", "intended"].includes(state.phase) ||
+    (state.phase === "opened" && live.merged === true);
+  if (reopened && finished)
+    state = {
+      ...emptyCorrective(incident.id),
+      cycle,
+      claims: state.claims,
+      branch: correctiveBranch(incident.id, cycle),
+    };
+  const fresh = state.phase === "none";
   const draftExists = ["pushing", "pushed", "opened"].includes(state.phase);
 
   // Whoever else wrote to the corrective branch owns it from then on, and their commits stay.
@@ -182,7 +201,7 @@ export function planCorrective(input) {
 
   if (live.passed === true) {
     if (fresh || state.phase === "intended")
-      return result("cancel", "branch-recovered", { ...state, phase: "cancelled", cycle });
+      return result("cancel", "branch-recovered", { ...state, phase: "cancelled" });
     return result("done", "check-passed", state, { owner: "incident" });
   }
   if (incident.status !== "open") return result("none", "incident-not-open", state);
@@ -190,7 +209,12 @@ export function planCorrective(input) {
     return result("wait", "awaiting-check-on-tip", state);
 
   if (["escalated", "released"].includes(state.phase))
-    return result("stop", state.phase === "released" ? "maintainer-push" : "round-failed", state);
+    return result(
+      "stop",
+      state.phase === "released" ? "maintainer-push" : "round-failed",
+      state,
+      withPerson,
+    );
   if (state.phase === "cancelled" && !fresh) return result("none", "branch-recovered", state);
 
   const paths = scopePaths(input.scope, incident);
@@ -228,17 +252,22 @@ export function planCorrective(input) {
     return result("needs-person", "push-unconfirmed", state);
   }
 
+  // A branch that was pushed is never forgotten. Its proposal was verified against the old base, so
+  // a person decides what happens to it; the state stays `pushed` and the maintainer check stays on.
+  if (state.phase === "pushed" && state.base !== live.tip)
+    return result("needs-person", "base-moved-after-push", state);
+
   const evidence = input.evidence;
   if (state.phase !== "opened") {
     if (!plain(evidence) || evidence.tip !== live.tip)
       return result("wait", "stale-evidence", state);
-    if (state.base !== null && state.base !== live.tip)
+    if (state.phase === "intended" && state.base !== null && state.base !== live.tip)
       return result("wait", "stale-evidence", { ...state, phase: "none", base: null });
     if (evidence.reproduced !== true) return result("suggest", "no-reproduction", state);
   }
 
   if (fresh || state.phase === "intended") {
-    const intent = { ...state, phase: "intended", cycle, base: live.tip };
+    const intent = { ...state, phase: "intended", base: live.tip, claims: state.claims + 1 };
     return result("open-draft", null, intent, { allowedPaths: paths, fresh });
   }
   if (state.phase === "pushed")
@@ -289,7 +318,14 @@ export const closesAnIssue = (text) => CLOSING.test(String(text).replace(/[​\u
  * module's withholding, and the incident is linked in words that cannot close it.
  * @returns {{ title: string, body: string }}
  */
-export function renderCorrective({ incident, issue, paths, commands = [], risk = "high" }) {
+export function renderCorrective({
+  incident,
+  issue,
+  paths,
+  commands = [],
+  risk = "high",
+  branch: correctiveName = correctiveBranch(incident.id, incident.reopened ?? 0),
+}) {
   const branch = cleanName(incident.branch);
   const check = cleanName(incident.check);
   const workflow = cleanName(incident.workflow);
@@ -306,7 +342,7 @@ export function renderCorrective({ incident, issue, paths, commands = [], risk =
     testPlan: commands.length
       ? `Verified before this draft opened:\n\n${list(commands)}`
       : "Verified before this draft opened by the failing check's own reproduction.",
-    mergeRisk: `Risk tier: ${cleanName(risk)}. Recovery can write one branch, \`${correctiveBranch(incident.id)}\`, and this draft; it never writes to \`${branch}\`. Closing the draft leaves that branch behind for a person to delete.\n\n${PR_REVERSIBLE_NOT_ASSESSED}`,
+    mergeRisk: `Risk tier: ${cleanName(risk)}. Recovery can write one branch, \`${correctiveName}\`, and this draft; it never writes to \`${branch}\`. Closing the draft leaves that branch behind for a person to delete.\n\n${PR_REVERSIBLE_NOT_ASSESSED}`,
   });
   const problems = checkPullRequestBody(body);
   if (problems.length > 0)
@@ -363,7 +399,10 @@ async function firstDraft(ctx, stored) {
   const { input, steps, save, plan, incident } = ctx;
   let state = plan.state;
   if (plan.action === "open-draft") {
-    if (plan.fresh && !(await save(stored, state)))
+    // The agent only runs on a claim that was saved. A run that finds an intent left by a crashed
+    // one takes it over; it cannot tell a crash from a live run, so both may spend the agent, but
+    // only the run whose claim is stored can save the push.
+    if (JSON.stringify(state) !== JSON.stringify(stored) && !(await save(stored, state)))
       return result("refuse", "duplicate-run", plan.state, { monitoring: "continues" });
     const stopped = (reason, extra = {}) => {
       const next = { ...state, stop: { reason } };
@@ -463,6 +502,7 @@ async function firstDraft(ctx, stored) {
     issue: incident.issue,
     paths: ctx.paths,
     commands: ctx.commands ?? [],
+    branch: state.branch,
   });
   let opened;
   try {
@@ -497,22 +537,36 @@ async function repairRound(ctx, stored) {
     return result("needs-person", code, next, { recorded, anotherPullRequest: false, ...extra });
   };
 
+  // Looked at again before verification and again before publication: what was true when the
+  // round began may not be after the agent and the checks have run.
+  const lookAgain = async () => {
+    const live = await readLive(steps);
+    const discard = { discard: "unpublished-correction" };
+    if (live === null || live.tip !== input.live.tip)
+      return result("wait", "stale-evidence", state, discard);
+    if (!Array.isArray(live.correctiveCommits))
+      return result("refuse", "live-state-missing", state, discard);
+    if (live.correctiveCommits.some((c) => !state.ownHeads.includes(c))) {
+      const released = { ...state, phase: "released" };
+      return result("release", "maintainer-push", released, {
+        preserve: "author-commits",
+        recorded: await save(state, released),
+      });
+    }
+    if (live.passed === true)
+      return result("done", "check-passed", state, { owner: "incident", ...discard });
+    if (live.merged === true) return result("wait", "awaiting-check-on-tip", state, discard);
+    return null;
+  };
+
   let ran;
   try {
     ran = await steps.edit({ allowedPaths: plan.allowedPaths, base: head, pr: state.pr });
   } catch {
     ran = { status: "error" };
   }
-  const live = await readLive(steps);
-  if (live === null || live.tip !== input.live.tip)
-    return result("wait", "stale-evidence", state, { discard: "unpublished-correction" });
-  if (live.correctiveCommits?.some((c) => !state.ownHeads.includes(c)))
-    return result(
-      "release",
-      "maintainer-push",
-      { ...state, phase: "released" },
-      { preserve: "author-commits", recorded: await save(state, { ...state, phase: "released" }) },
-    );
+  const moved = await lookAgain();
+  if (moved) return moved;
   if (ran?.status !== "done" || !SHA.test(ran.proposed ?? "")) return escalate();
 
   const inspection = inspectPatch({
@@ -528,6 +582,8 @@ async function repairRound(ctx, stored) {
     verification = { status: "inconclusive" };
   }
   if (verification?.status !== "verified") return escalate();
+  const late = await lookAgain();
+  if (late) return late;
 
   let published;
   try {
@@ -590,8 +646,17 @@ export function planRevert(input) {
       reasons: ["needs-approval"],
       commit,
     };
-  if (plain(input.state?.revert) && input.state.revert.commit === commit)
-    return { action: "wait", code: "already-prepared", reasons: ["already-prepared"], commit };
+  if (plain(input.state?.revert) && input.state.revert.commit === commit) {
+    // An intent with no draft behind it is a crash: nothing says whether the revert was prepared.
+    const code =
+      input.state.revert.phase === "intended" ? "revert-unconfirmed" : "already-prepared";
+    return {
+      action: code === "already-prepared" ? "wait" : "needs-person",
+      code,
+      reasons: [code],
+      commit,
+    };
+  }
   return {
     action: "prepare-revert",
     reasons: [],
