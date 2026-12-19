@@ -66,7 +66,7 @@ The **Outbox** holds one entry, which the engine writes from what the sandbox le
 | `push`     | the branch is the task's attempt branch, `base` is the head the Stage set out to resolve, and the bundle is one merge commit of the base into it, inside Allowed paths | pushes the merge commit and comments the resolution     |
 | `decision` | the result is a well-formed `needs-decision` or `wider-paths`                                                                                                          | posts the Decision Request on the issue, pushes nothing |
 
-A refused entry pushes nothing and is **one failed Attempt**, unlike a build's refused entry: the resolver has ended and cannot correct it.
+A refused entry pushes nothing and is **one failed Attempt**.
 
 ## The ci-repair Stage's Snapshot and Outbox
 
@@ -74,19 +74,7 @@ The [ci-repair Stage](ci-repair.md#opting-in-on-the-orchestrate-engine) uses the
 
 An entry is accepted or refused by `checkRepairEntry`, which holds the rules for each kind of entry and for how each one ends. Only an accepted entry that asks for a push is followed by a push: the engine notes it, reads the pull request again and pushes. The other accepted kinds are notes only.
 
-A refused entry pushes nothing and is **one failed Attempt**, unlike a build's refused entry: the resolver has ended and cannot correct it.
-
-## The ci-repair Stage's Snapshot and Outbox
-
-The [ci-repair Stage](ci-repair.md#opting-in-on-the-orchestrate-engine) uses the same boundary for one repair agent. Its **Snapshot** is `snapshot.json`: `version`, `repo`, `issue`, `claim`, the pull request (`number`, `branch`, `head`), the base `ref` and `allowed_paths`, with no text a person or CI wrote; the failed check names are in `repair-evidence.json`, as on the Workflow engine. Its **Outbox** holds one entry, which `checkRepairEntry` in `cli/src/factory/outbox/check.mjs` judges against what [`ci-repair-check`](ci-repair.md#the-run) read of the bundle and result as git objects:
-
-| Kind        | Accepted when                                                                                   | The engine then                                                               |
-| ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `push`      | the branch is the pull request's, `base` is the pinned head, and the check accepted the commits | notes the classification and the intent, reads the pull request again, pushes |
-| `transient` | the result is `transient`, the check accepted it, and it is the head's first                    | notes the classification, pushes nothing                                      |
-| `giveup`    | the result is `unrepairable`                                                                    | notes why, pushes nothing                                                     |
-
-A refused entry pushes nothing and is one failed Attempt.
+A refused entry pushes nothing and is **one failed Attempt**.
 
 ## Rulings
 

@@ -518,11 +518,11 @@ The commit status (`pending`, `success`, `failure` or `error`) one Stage (review
 _Avoid_: verdict (a Verdict answers one review thread), gate result, approval
 
 **Snapshot**:
-The GitHub reads an Orchestrate engine writes into an agent's sandbox, refreshed every sweep for a build and written once for a resolve **Stage**, so the agent learns what the tracker says without holding a GitHub credential.
+The GitHub reads an Orchestrate engine writes into an agent's sandbox, refreshed every sweep for a build and written once for a resolve or ci-repair **Stage**, so the agent learns what the tracker says without holding a GitHub credential.
 _Avoid_: mirror, cache, context dump
 
 **Outbox**:
-Where an agent on the Orchestrate engine asks the engine for a GitHub write or a new Delegation (a resolve **Stage**'s one request is the engine's reading of what its sandbox left); the engine checks each request before it acts, and refuses any it does not allow.
+Where an agent on the Orchestrate engine asks the engine for a GitHub write or a new Delegation (a resolve or ci-repair **Stage**'s one request is the engine's reading of what its sandbox left); the engine checks each request before it acts, and refuses any it does not allow.
 _Avoid_: mailbox, bridge, broker
 
 **Factory mode**:
