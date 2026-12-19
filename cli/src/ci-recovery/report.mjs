@@ -17,6 +17,10 @@ const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const time = (v) => Number.isFinite(v) && v >= 0;
 const count = (v) => Number.isSafeInteger(v) && v >= 0;
 
+/** A stored record the caller could not take in, with the reason: shown as unknown, never as zero. */
+export const UNREADABLE = Symbol("unreadable recovery record");
+export const unreadableRecord = (reason) => ({ [UNREADABLE]: String(reason) });
+
 const WITHHELD = "[text withheld]";
 // A branch, workflow or check name is untrusted text an agent may read later: one that carries an
 // instruction is dropped, and the rest is made inert.
@@ -31,6 +35,7 @@ const withhold = (value) => {
  */
 function readRecord(input, supported, parse) {
   if (input === undefined || input === null) return { reason: "not provided" };
+  if (plain(input) && typeof input[UNREADABLE] === "string") return { reason: input[UNREADABLE] };
   let raw = input;
   try {
     if (typeof raw === "string") raw = JSON.parse(raw);

@@ -71,14 +71,37 @@ test("the report's own files name no network, process, clock, file or write API"
   }
 });
 
-test("the factory side imports nothing from CI recovery, so existing installations stay as they are", () => {
-  for (const file of READ_ONLY.filter((f) => f.includes("/factory/"))) {
-    assert.doesNotMatch(read(file), /ci-recovery\//, file);
+test("only the loader reaches from the factory into CI recovery, and only for the report model", () => {
+  const dirs = ["../cli/src/factory/report/", "../cli/src/factory/dashboard/"];
+  for (const d of dirs) {
+    for (const name of readdirSync(new URL(d, import.meta.url)).filter((n) => n.endsWith(".mjs"))) {
+      const names = /ci-recovery\//.test(read(`${d}${name}`));
+      assert.equal(names, name === "recovery-load.mjs", `${d}${name}`);
+    }
   }
-  for (const file of ["build.mjs", "render.mjs"]) {
-    assert.doesNotMatch(read(`../cli/src/factory/report/${file}`), /ci-recovery\//, file);
+  assert.deepEqual(
+    importsOf(read("../cli/src/factory/report/recovery-load.mjs")).filter((i) =>
+      i.includes("ci-recovery"),
+    ),
+    ["../../ci-recovery/report.mjs"],
+  );
+});
+
+test("the loader reads files and never writes, follows a link or runs anything", () => {
+  const source = read("../cli/src/factory/report/recovery-load.mjs");
+  assert.match(source, /import \{ lstatSync, readdirSync, readFileSync \} from "node:fs"/);
+  for (const banned of [
+    "writeFile",
+    "appendFile",
+    "unlink",
+    "rm(",
+    "child_process",
+    "spawn",
+    "process.",
+    "fetch(",
+  ]) {
+    assert.ok(!source.includes(banned), banned);
   }
-  assert.doesNotMatch(read("../cli/src/factory/dashboard/model.mjs"), /ci-recovery\//);
 });
 
 test("every existing report fixture gives a report with no CI recovery section", () => {

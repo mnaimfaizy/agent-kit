@@ -15,6 +15,7 @@ import { pricesFromConfig, SHIPPED_PRICE_LIST } from "../prices/prices.mjs";
 import { SWEEP_CONFIG_PATH } from "../sweep/run.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
+import { unknown } from "../report/recovery-figure.mjs";
 import { runsPath } from "./actions-run.mjs";
 import { dashboardOf, WORKFLOW } from "./model.mjs";
 import { specParentsOf } from "./specs-panel.mjs";
@@ -238,6 +239,11 @@ export function readModel(deps) {
       now: read.now,
       identities: read.identities,
     });
+  }
+  // The recovery records, on their own: a copy that cannot be read is one unknown figure, never a failed poll.
+  if (deps.recovery) {
+    const loaded = deps.recovery({ now: read.now });
+    read.recoveryRecords = loaded.refusal ? unknown(loaded.refusal) : loaded.report;
   }
   const options = { repo: deps.repo, now: read.now };
   const first = dashboardOf(read, options);
