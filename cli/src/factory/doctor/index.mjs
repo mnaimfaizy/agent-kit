@@ -13,6 +13,15 @@ export { FACTORY_FILE_CHECKS, factoryFileChecks, engineOf, factoryPresent } from
 export { CONTRACT_FILE_CHECKS, contractFileChecks } from "./contracts.mjs";
 export { FACTORY_LOCAL_CHECKS, factoryLocalChecks } from "./local.mjs";
 export { ORCHESTRATE_LOCAL_CHECKS } from "./orchestrate.mjs";
+export {
+  CI_RECOVERY_CHECKS,
+  ciRecoveryResults,
+  localDefaultBranch,
+  readRecoveryVariables,
+  readRepoBranches,
+  readTrustedBase,
+  recoveryFacts,
+} from "./ci-recovery.mjs";
 
 /** Reads a checkout's files: a regular file's text or null, a folder's file names. */
 export function diskReads(root) {
