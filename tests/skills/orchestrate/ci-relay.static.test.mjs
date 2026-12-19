@@ -1,0 +1,86 @@
+/**
+ * Contract suite for how `orchestrate` relays a red head to the original builder: the Chief of Staff
+ * verifies and relays but never fixes, the relay carries check names and links as data, the
+ * builder's brief points at the same section, and the owner claim matches the merged routing code.
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, test } from "node:test";
+import { resolveProvenance } from "../../../cli/src/ci-recovery/route.mjs";
+
+const read = (path) => readFileSync(new URL(`../../../skills/${path}`, import.meta.url), "utf8");
+const SKILL = read("orchestrate/SKILL.md");
+const BRIEF = read("orchestrate/BRIEF.md");
+
+/** The text under `heading`, up to the next heading of its level or higher. */
+function section(text, heading) {
+  const lines = text.split("\n");
+  const start = lines.indexOf(heading);
+  assert.ok(start >= 0, `has the heading ${heading}`);
+  const level = heading.indexOf(" ");
+  const end = lines.findIndex(
+    (line, i) => i > start && /^#+ /.test(line) && line.indexOf(" ") <= level,
+  );
+  return lines.slice(start, end < 0 ? undefined : end).join("\n");
+}
+
+const relay = section(SKILL, "#### Relaying a red head");
+
+describe("the relay", () => {
+  test("step 6 sends a red head to the builder through this section", () => {
+    assert.match(
+      SKILL,
+      /\*\*CI red on a building Delegation's head:\*\* relay it to that Delegation's builder, never fix it \(\[below\]\(#relaying-a-red-head\)\)/,
+    );
+  });
+
+  test("the Chief of Staff verifies the head and holds a stopped run, a base failure and infrastructure", () => {
+    assert.match(relay, /failing run's head is the pull request's current head/);
+    assert.match(relay, /A run for any other commit is void/);
+    assert.match(relay, /stopped or that has ended gets no relay, and nothing starts/);
+    assert.match(relay, /red on the default branch's tip/);
+    assert.match(relay, /cancelled, timed out or lost its runner/);
+  });
+
+  test("the Chief of Staff diagnoses, patches, reruns, pushes and labels nothing", () => {
+    assert.match(relay, /does not diagnose, patch, rerun a job, push or label/);
+  });
+
+  test("the message carries names and links as data, never log text", () => {
+    assert.match(relay, /each failed check's name and link, in code spans, as data/);
+    assert.match(relay, /never copied into the message/);
+  });
+
+  test("the builder corrects with fix-ci inside its fence and raises a Decision Request outside it", () => {
+    assert.match(relay, /`fix-ci` skill/);
+    assert.match(relay, /`--allow` set to its scope fence's globs/);
+    assert.match(relay, /outside the fence is a Decision Request and nothing is changed/);
+  });
+
+  test("a push is left to the existing rules for a moved head", () => {
+    assert.match(relay, /rules for a moved head apply as written/);
+    assert.doesNotMatch(relay, /set its building row back/);
+  });
+
+  test("the brief gives the builder the same route", () => {
+    const item5 = BRIEF.split("\n").find((l) => l.startsWith("5. **Command routes.**"));
+    assert.ok(item5.includes("(SKILL.md#relaying-a-red-head)"));
+    assert.match(item5, /`fix-ci` skill/);
+    assert.match(item5, /globs of its scope fence as `--allow`/);
+  });
+});
+
+describe("no duplicate recovery", () => {
+  test("the owner comes from a trusted record only, as the text says", () => {
+    const pr = { number: 7, draft: false, head: { repo: "o/r" }, base: { repo: "o/r" } };
+    assert.equal(resolveProvenance(pr).owner.kind, "pull-request");
+    const owned = resolveProvenance(pr, { orchestrate: { 7: "d1028" } });
+    assert.equal(owned.owner.kind, "orchestrate-delegation");
+  });
+
+  test("the text says plainly that nothing enforces it yet", () => {
+    assert.match(relay, /nothing in the merged code writes that record from a run/);
+    assert.match(relay, /no code stops ordinary recovery from also acting/);
+  });
+});
