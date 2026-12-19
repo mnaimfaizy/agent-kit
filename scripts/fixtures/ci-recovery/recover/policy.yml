@@ -1,0 +1,16 @@
+version: 1
+workflows:
+  - "CI"
+branches:
+  default: main
+pull_requests:
+  mode: repair
+  forks: "off"
+default_branch:
+  mode: draft-pr
+jobs:
+  - name: "flaky-e2e"
+    retry: true
+  - name: "unit"
+evidence:
+  access: metadata
