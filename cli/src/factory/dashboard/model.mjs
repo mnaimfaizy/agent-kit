@@ -106,9 +106,10 @@ export function dashboardOf(read, { repo, now }) {
           ...(read.analytics ? { analytics: withoutTypical(read.analytics) } : {}),
           // Only where the tracker or a supplied record holds some CI recovery, as with the analytics.
           ...recoveryPanelOf({
-            open: tracker.issues,
+            open: read.openProblem ? null : tracker.issues,
+            openProblem: read.openProblem ?? null,
             isTrusted: (login) =>
-              [...Object.values(read.identities), read.recoveryIdentity].some(
+              [read.identities.workflow, read.recoveryIdentity].some(
                 (id) => id && bare(id) === bare(login),
               ),
             now,

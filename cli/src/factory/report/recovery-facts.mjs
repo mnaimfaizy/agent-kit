@@ -1,7 +1,6 @@
-// What the tracker alone says of CI recovery on Factory tasks, from the notes the engine writes
-// (docs/factory/ci-repair.md). A note counts only when the engine, or the recovery identity, wrote
-// it and nobody edited it afterwards. Pure: issues in, plain data out, no name of a branch, workflow
-// or check in it, so the default output holds nothing private.
+// A note counts only when the engine, or the recovery identity, wrote it and nobody edited it
+// afterwards, and no name of a branch, workflow or check is carried, so the default output holds
+// nothing private.
 
 import {
   REPAIR_CATEGORIES,
@@ -21,11 +20,11 @@ const CI_FAILED = new RegExp(`^<!-- factory:ci-failed${VERSION_PATTERN} head=([0
 const UNKNOWN_PUSH = /^CI repair could not tell whether its push reached pull request #/m;
 const ms = (iso) => (iso ? Date.parse(iso) : Number.NaN);
 
-/** The comments of an issue that count as the kit's: the engine's, unedited. */
 /** An edit by anyone but a trusted login voids a note; the closed-issue read names no editor, so there any edit does. */
 const voided = (c, isTrusted) =>
   Boolean(c.voided || c.editedAt || (c.editor && !isTrusted(c.editor)));
 
+/** The comments of an issue that count as the kit's: the engine's, unedited. */
 function trustedComments(issue, isTrusted) {
   return (issue.comments ?? []).filter((c) => isTrusted(c.author) && !voided(c, isTrusted));
 }

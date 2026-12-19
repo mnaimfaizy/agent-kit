@@ -292,6 +292,7 @@ export function records() {
       comments,
       isRecovery: (login) => login === RECOVERY,
       lastObservation: { at: NOW - 30 * MIN },
+      permissionProblems: [],
       estimates: [
         { kind: "estimate", usd: 1.5 },
         { kind: "not-billed" },

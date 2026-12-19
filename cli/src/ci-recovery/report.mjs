@@ -1,7 +1,5 @@
-// What the stored CI recovery records say, as one plain model for the Factory report and dashboard.
-// Pure: records in, figures out. It reads and decides nothing about recovery, and imports nothing that
-// could start, retry or publish: a record that cannot be read is shown as unknown and nothing else
-// happens (scripts/ci-recovery-report.static.test.mjs holds the import list).
+// Reporting must never be able to act on recovery, so this model imports nothing that could start,
+// retry or publish: a record that cannot be read is shown as unknown and nothing else happens.
 
 import { known, ratio, spanOf, unknown } from "../factory/report/recovery-figure.mjs";
 import { BUDGET_VERSION, dayOf, parseBudget } from "./budget.mjs";
@@ -92,7 +90,9 @@ function incidentsOf(ledger, since) {
 
 function costsOf(ledger, { since, audits, estimates }) {
   const first = dayOf(since);
-  const runs = Object.values(ledger.reservations).filter((r) => plain(r) && r.day >= first);
+  const all = Object.values(ledger.reservations);
+  const dated = all.filter((r) => plain(r) && typeof r.day === "string" && r.day !== "");
+  const runs = dated.filter((r) => r.day >= first);
   const settled = runs.filter((r) => r.state === "settled");
   const ran = settled.filter((r) => r.started === true);
   const measured = ran.filter((r) => count(r.measured));
@@ -107,6 +107,7 @@ function costsOf(ledger, { since, audits, estimates }) {
   const refused = Array.isArray(audits) ? audits.filter((a) => plain(a) && plain(a.hold)) : null;
   return {
     state: "known",
+    unreadable: all.length - dated.length,
     reservations: runs.length,
     settled: settled.length,
     still_reserved: runs.length - settled.length,
@@ -136,6 +137,8 @@ function priceOf(estimates) {
   const priced = estimates.filter(
     (e) => plain(e) && e.kind === "estimate" && Number.isFinite(e.usd),
   );
+  if (priced.length === 0)
+    return unknown("no estimate in the records priced a run (not billed or no list price)");
   const kind = (k) => estimates.filter((e) => plain(e) && e.kind === k).length;
   return {
     state: "estimated",
@@ -155,6 +158,8 @@ function monitoringOf({ ledger, history, controls, now, lastObservation, permiss
     );
   const given = controls?.value ?? emptyControls();
   const noControls = `the controls record is ${controls?.reason ?? "not provided"}`;
+  const noObservation = unknown("no last observation record was provided");
+  const noProblems = unknown("no permission problem record was provided");
   let health;
   try {
     health = monitoringHealth({
@@ -171,15 +176,20 @@ function monitoringOf({ ledger, history, controls, now, lastObservation, permiss
   const failures = health.notificationFailures;
   return {
     state: "known",
-    status: health.status,
-    last_observation: health.lastObservation.seen
-      ? {
-          seen: true,
-          stale: health.lastObservation.stale,
-          age_seconds: Math.round(health.lastObservation.ageMs / 1000),
-        }
-      : { seen: false, stale: true },
-    permission_problems: health.permissionProblems.length,
+    status:
+      lastObservation !== undefined && permissionProblems !== undefined ? health.status : "unknown",
+    last_observation:
+      lastObservation === undefined
+        ? noObservation
+        : health.lastObservation.seen
+          ? {
+              seen: true,
+              stale: health.lastObservation.stale,
+              age_seconds: Math.round(health.lastObservation.ageMs / 1000),
+            }
+          : { seen: false, stale: true },
+    permission_problems:
+      permissionProblems === undefined ? noProblems : known(health.permissionProblems.length),
     notification_failures: health.notificationFailureCount,
     gave_up: failures.filter((f) => f.exhausted).length,
     acknowledged: controls?.value ? known(health.incidents.acknowledged) : unknown(noControls),

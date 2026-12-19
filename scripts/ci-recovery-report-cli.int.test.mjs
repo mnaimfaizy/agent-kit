@@ -53,6 +53,7 @@ const bundle = {
   estimates: input.estimates,
   audits: input.audits,
   lastObservation: input.lastObservation,
+  permissionProblems: input.permissionProblems,
 };
 const put = (name, value) => {
   const path = join(dir, name);

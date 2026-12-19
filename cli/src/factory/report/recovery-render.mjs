@@ -1,5 +1,4 @@
-// The CI recovery section as rows of words, from the one plain model the JSON prints. The text
-// report, and the dashboard's panel, draw these same rows, so the forms cannot disagree. Pure.
+// The text report and the dashboard draw these same rows, so the two forms cannot disagree.
 
 const pct = (r) => `${Math.round(r * 1000) / 10}%`;
 
@@ -72,7 +71,7 @@ function costRows(c) {
     row(
       "Tokens, measured",
       "known",
-      `${m.value} over ${m.runs} of ${c.model_started} runs that started a model; ${c.unmeasured_runs} unmeasured, charged at their reservation (${c.charged_tokens} charged in all)`,
+      `${m.value} over ${m.runs} of ${c.model_started} runs that started a model; ${c.unmeasured_runs} unmeasured, charged at their reservation (${c.charged_tokens} charged in all)${c.unreadable ? `; ${c.unreadable} unreadable reservations not counted` : ""}`,
     ),
     ofFigure("Price, estimated", c.estimated_price),
     ofFigure("Runs refused by a budget", c.refusals),
@@ -81,15 +80,22 @@ function costRows(c) {
 
 function monitoringRow(m) {
   if (m.state === "unknown") return ofFigure("Monitoring", m);
-  const seen = m.last_observation.seen
-    ? m.last_observation.stale
-      ? "stale"
-      : "fresh"
-    : "none recorded";
+  const seen =
+    m.last_observation.state === "unknown"
+      ? `unknown (${m.last_observation.reason})`
+      : m.last_observation.seen
+        ? m.last_observation.stale
+          ? "stale"
+          : "fresh"
+        : "none recorded";
+  const problems =
+    m.permission_problems.state === "unknown"
+      ? `permission problems unknown (${m.permission_problems.reason})`
+      : `${m.permission_problems.value} permission problems`;
   return row(
     "Monitoring",
     "known",
-    `${m.status}; last observation ${seen}; ${m.permission_problems} permission problems; ${m.notification_failures} notification failures (${m.gave_up} gave up)`,
+    `${m.status}; last observation ${seen}; ${problems}; ${m.notification_failures} notification failures (${m.gave_up} gave up)`,
   );
 }
 

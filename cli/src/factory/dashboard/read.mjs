@@ -51,6 +51,9 @@ export function readDashboard({
       `more than 100 open issues in ${state.truncated.join(", ")}: the rest are not shown`,
     );
   }
+  if (state.truncated?.length) {
+    read.openProblem = `more than 100 open issues in ${state.truncated.join(", ")}: the rest were not read`;
+  }
   const heads = read.issues
     .flatMap((i) =>
       (i.pulls ?? [])

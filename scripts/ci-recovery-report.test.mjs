@@ -130,9 +130,20 @@ test("monitoring failures are shown, and a monitoring record that cannot be read
     assert.equal(report.monitoring.state, "unknown");
     assert.match(report.monitoring.reason, /needs the incident ledger and delivery history/);
   }
-  const quiet = run({ incidents: emptyIncidents(), history: emptyHistory() }).report.monitoring;
+  const quiet = run({
+    incidents: emptyIncidents(),
+    history: emptyHistory(),
+    controls: emptyControls(),
+    lastObservation: null,
+    permissionProblems: [],
+  }).report.monitoring;
   assert.equal(quiet.last_observation.seen, false);
   assert.equal(quiet.status, "warn", "no observation on record is a warning, not a pass");
+
+  const unsaid = run({ incidents: emptyIncidents(), history: emptyHistory() }).report.monitoring;
+  assert.equal(unsaid.status, "unknown", "inputs nobody supplied are not a pass");
+  assert.equal(unsaid.last_observation.state, "unknown");
+  assert.equal(unsaid.permission_problems.state, "unknown");
 });
 
 test("a controls record that is damaged leaves its counts unknown and the rest of monitoring shown", () => {
