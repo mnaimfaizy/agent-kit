@@ -1,7 +1,8 @@
-// The names of credentials, with no import, so a module bundled into the Factory sweep can
-// hold them (cli/src/factory/bundle.mjs joins only modules it can read in full). Each list
-// is a literal: a test in scripts/ holds it equal to the one computed from
-// the harness adapters (CREDENTIAL_VARS, in credential.mjs) and to preflight.mjs's own.
+// The names of credentials, with no import. The Factory sweep bundle (cli/src/factory/bundle.mjs)
+// joins every module a bundled file imports, so importing credential.mjs would pull the harness
+// adapters and what they import into the bundle. Each list is a literal: a test in scripts/ holds
+// it equal to the one computed from the harness adapters (CREDENTIAL_VARS, in credential.mjs)
+// and to preflight.mjs's own.
 
 /** Every harness's model credential variables: the harness adapters' `credentials.scrub`, together. */
 export const CREDENTIAL_VARS = Object.freeze([
