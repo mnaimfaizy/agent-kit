@@ -291,9 +291,34 @@ test("passing TAP, spec and pytest lines that say failed are not the first error
       "not ok 3 - broken",
     ],
     [
-      ["PASS src/failed-run.test.js", ...filler(150, "PASS src/a.test.js"), "FAILED src/b.test.js"],
-      "FAILED src/b.test.js",
+      [
+        "PASS src/failed-run.test.js",
+        ...filler(150, "PASS src/a.test.js"),
+        "FAIL src/b.test.js",
+        "  ● math › adds",
+        "    expect(received).toBe(expected)",
+      ],
+      "    expect(received).toBe(expected)",
     ],
+    [
+      [
+        " ✓ src/failed-run.test.ts (1 test) 2ms",
+        ...filler(150, " ✓ src/a.test.ts (3 tests) 2ms"),
+        " FAIL  src/b.test.ts > math > adds",
+        "AssertionError: expected 2 to be 3 // Object.is equality",
+      ],
+      "AssertionError: expected 2 to be 3 // Object.is equality",
+    ],
+    [
+      [
+        "--- PASS: TestFailedRun (0.00s)",
+        ...filler(150, "--- PASS: TestOk (0.00s)"),
+        "--- FAIL: TestAdd (0.00s)",
+        "    add_test.go:9: got 2, want 3",
+      ],
+      "    add_test.go:9: got 2, want 3",
+    ],
+    [["FAILED src/b.test.js", ...filler(150, "x"), "tail"], "FAILED src/b.test.js"],
     [
       [
         "tests/t.py::test_failed_run PASSED",
@@ -357,7 +382,19 @@ test("a step's closing line does not win over a real failure before or after it"
   assert.equal(linesOf(after)[1], "not ok 1 - real");
 });
 
-test("a log with no strong marker is cut as before", () => {
+test("a Jest console block is not a failure marker", () => {
+  const log = [
+    "● Console",
+    "  console.log a failed run",
+    ...filler(150, "PASS src/a.test.js"),
+    "FAIL src/b.test.js",
+    "  ● math › adds",
+  ].join("\n");
+  assert.ok(linesOf(log).includes("FAIL src/b.test.js"));
+  assert.ok(!linesOf(log).includes("● Console"));
+});
+
+test("a log with no strong marker is cut by the error-word fallback", () => {
   const log = [
     ...filler(5, "compiling"),
     "ok 1 - handles a failed run",
@@ -368,7 +405,7 @@ test("a log with no strong marker is cut as before", () => {
   assert.equal(lines[3], "ok 1 - handles a failed run");
 });
 
-test("a closing line alone still starts the window, as today's rule does", () => {
+test("a closing line alone still starts the window, through the error-word fallback", () => {
   const log = [...filler(150, "plain"), "##[error]Process completed with exit code 1."].join("\n");
   const lines = linesOf(log);
   assert.equal(lines[0], "plain 147");
@@ -466,6 +503,18 @@ test("a section header counts only at the start of a line, not inside a test nam
     "not ok 1 - real",
   ].join("\n");
   assert.ok(linesOf(log).includes("not ok 1 - real"));
+});
+
+test("finding FAIL costs no more than a plain line on long runs of spaces", () => {
+  const timeOf = (head) => {
+    const started = performance.now();
+    sanitiseStepLog(
+      Array.from({ length: 100 }, (_, i) => `${head}${" ".repeat(4000)}${i}`).join("\n"),
+    );
+    return performance.now() - started;
+  };
+  const plain = timeOf("PLAIN");
+  assert.ok(timeOf("FAIL") < plain * 3 + 500);
 });
 
 test("finding a section header is linear on long runs of equals signs", () => {

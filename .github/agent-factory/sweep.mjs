@@ -9807,7 +9807,7 @@ const INSTRUCTION = [
 
 const ERROR_LINE = /\b(?:error|fail(?:ed|ure|s)?|not ok|exception|panic|assert)/i;
 
-// A step's closing lines say that it failed, not why, so the failure-section and marker searches skip them; the fallback is today's rule and does not.
+// A step's closing lines say that it failed, not why, so the failure-section and marker searches skip them; the fallback, the first line with an error word anywhere, does not.
 const CLOSING_LINES = [
   /^##\[error\]Process completed with exit code \d+/i,
   /^npm (?:ERR!|error) (?:code ELIFECYCLE|errno\b|path\b|command\b|A complete log)/i,
@@ -9826,6 +9826,8 @@ const STRONG_FAILURE = [
   /^\s*##\[error\]/,
   /^\s*(?:E\s+)?AssertionError\b/,
   /^\s*FAILED\b/,
+  /^\s*FAIL +\S/,
+  /^\s*--- FAIL: /,
   /^(?:FAIL|ERROR): /,
   /^\s*[^\s:]+::\S+\s+FAILED\b/,
 ];
