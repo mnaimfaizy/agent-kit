@@ -56,9 +56,11 @@ const ALLOWLISTS = Object.freeze({
  *   `aborted` is true when `opts.signal` stopped the command; `truncated`
  *   when its output passed `opts.maxOutput`, and it was killed for it.
  * @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, stdin?: Buffer | string, signal?: AbortSignal, maxOutput?: number }) => Promise<StartResult>} Start
- * @typedef {((cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, encoding?: "utf8" | "buffer", maxBuffer?: number }) => RunResult) & { start: Start }} Runner
+ * @typedef {((cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, encoding?: "utf8" | "buffer", maxBuffer?: number, timeout?: number }) => RunResult) & { start: Start }} Runner
  *   With `encoding: "buffer"`, stdout is the raw bytes (a Buffer): use it for
- *   file contents, which need not be UTF-8. stderr is always text. `start`
+ *   file contents, which need not be UTF-8. stderr is always text. With a
+ *   finite `timeout` (milliseconds) a call that outlives it is killed with
+ *   SIGKILL and returns `status: null`; without one the call has no limit. `start`
  *   runs a command without blocking, feeds it `stdin`, and kills it when
  *   `signal` aborts.
  */
@@ -238,6 +240,9 @@ function makeRunner(list, who, spawn, spawnAsync = spawnChild, onlyArgs = null) 
       shell: false,
       windowsHide: true,
       maxBuffer: opts.maxBuffer ?? MAX_OUTPUT,
+      ...(Number.isFinite(opts.timeout) && opts.timeout > 0
+        ? { timeout: opts.timeout, killSignal: "SIGKILL" }
+        : {}),
     });
     const raw = opts.encoding === "buffer";
     if (result.error) {

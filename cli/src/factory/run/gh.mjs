@@ -9,21 +9,25 @@ import { join } from "node:path";
 
 /**
  * @param {{ runner: Function, token: string, tmp?: string }} deps
- * @returns {(args: string[], input?: string) => { status: number | null, stdout: string, stderr: string }}
+ * @returns {(args: string[], input?: string, options?: { timeout?: number }) => { status: number | null, stdout: string, stderr: string }}
  */
 export function createGh({ runner, token, tmp = tmpdir() }) {
-  return (args, input) => {
+  return (args, input, options) => {
     const env = { GH_TOKEN: token, GH_PROMPT_DISABLED: "1" };
-    if (input === undefined) return runner("gh", args, { env });
+    const call = {
+      env,
+      ...(Number.isFinite(options?.timeout) ? { timeout: options.timeout } : {}),
+    };
+    if (input === undefined) return runner("gh", args, call);
     const at = args.indexOf("--input");
-    if (at === -1 || args[at + 1] !== "-") return runner("gh", args, { env });
+    if (at === -1 || args[at + 1] !== "-") return runner("gh", args, call);
     const dir = mkdtempSync(join(tmp, "agent-kit-gh-"));
     const file = join(dir, "body.json");
     try {
       writeFileSync(file, input, { mode: 0o600 });
       const withFile = [...args];
       withFile[at + 1] = file;
-      return runner("gh", withFile, { env });
+      return runner("gh", withFile, call);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
