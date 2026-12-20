@@ -27,6 +27,7 @@ import { runInit } from "./init.mjs";
 import { PR_OPEN_OPTIONS } from "./pull-request/command.mjs";
 import { runPrOpen } from "./pull-request/local.mjs";
 import { runCommit } from "./commit/command.mjs";
+import { runRecoveryPlan } from "./recovery/command.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
@@ -117,6 +118,10 @@ Commands:
   commit     Agent-kit maintainers: validate staged paths and the message,
              then commit with installed hooks (--message-file <path>).
              Consumers: see https://github.com/mnaimfaizy/agent-kit/blob/main/docs/patterns/commit-pipeline.md
+  recovery   recovery plan: after the implement workflow's verify failed, the one
+             report on the issue of what CI recovery would do, with the job's
+             own GitHub token. Runs no agent and pushes nothing; reports nothing
+             unless the repository variable AGENT_KIT_CI_RECOVERY_ENABLED is true.
   pr         pr open: push the checked-out branch and open its pull request,
              or update the one already open, with your own gh login. Refuses
              a --merge-base that is not the branch's, a body without the one
@@ -127,6 +132,15 @@ Commands:
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
              no model credential.
+
+Options for recovery plan:
+  --issue <n>        The issue the implement run is for.
+  --head <sha>       The commit whose verify failed (the report is keyed by it).
+  --workflow <name>  The workflow name the recovery policy selects.
+  --run-kind <kind>  Only implementation is reported; any other is refused.
+  --policy-file <p>  The default branch's CI recovery policy file, as read from
+                     the trusted commit. Without it the policy counts as absent.
+  --repo <o/r>       The repository.
 
 Options for doctor:
   --ci            Check only Kit-owned paths, uses: pins, the Scan recipe and
@@ -492,6 +506,7 @@ const COMMAND_OPTIONS = {
   ],
   harness: ["trusted-ref", "default-branch"],
   pr: Object.keys(PR_OPEN_OPTIONS),
+  recovery: ["issue", "head", "run-kind", "workflow", "policy-file", "repo"],
   init: [
     "tag",
     "flows",
@@ -600,6 +615,9 @@ export async function main(argv, io) {
       options: {
         ...PR_OPEN_OPTIONS,
         "message-file": { type: "string" },
+        "run-kind": { type: "string" },
+        workflow: { type: "string" },
+        "policy-file": { type: "string" },
         ci: { type: "boolean" },
         strict: { type: "boolean" },
         repo: { type: "string" },
@@ -739,6 +757,11 @@ export async function main(argv, io) {
       stderr("harness takes `test custom:<name>`, as in: agent-kit harness test custom:mine");
       return 2;
     }
+  } else if (command === "recovery") {
+    if (rest.length !== 1 || rest[0] !== "plan") {
+      stderr("recovery takes `plan`, as in: agent-kit recovery plan --issue 7 --head <sha> ...");
+      return 2;
+    }
   } else if (command === "pr") {
     if (rest.length !== 1 || rest[0] !== "open") {
       stderr("pr takes `open`, as in: agent-kit pr open --title <text> --body-file <path>");
@@ -767,7 +790,7 @@ export async function main(argv, io) {
           ? rest[0] === "run"
             ? "factory-run"
             : "doctor"
-          : command === "pr" || command === "commit"
+          : command === "pr" || command === "commit" || command === "recovery"
             ? "doctor"
             : command,
       {
@@ -785,6 +808,16 @@ export async function main(argv, io) {
       cwd,
       runner,
       messageFile: values["message-file"],
+      out: stdout,
+      err: stderr,
+    });
+  }
+  if (command === "recovery") {
+    return runRecoveryPlan({
+      values,
+      runner,
+      cwd,
+      env: io.env ?? process.env,
       out: stdout,
       err: stderr,
     });
