@@ -353,6 +353,14 @@ const analytics = (data) => {
   return p;
 };
 
+// The rows arrive as words from the model: unknown stays unknown, an estimate says so, and a rate
+// carries its count and denominator.
+const recovery = (data) => panel("recovery", 12, "CI recovery", "read only", null,
+  h("div", { class: "ak-flush" }, table([{ label: "Figure", cls: "title" }, { label: "Value", cls: "wrap" }],
+    data.rows.map((r) => ({ cells: [r.label, r.state === "unknown" ? unknown(r.text) : r.state === "estimated" ? [pill("attention", "estimated"), " " + r.text] : r.text] })), { min: 480 })),
+  data.categories.length ? h("div", { class: "ak-flush" }, table([{ label: "Category", cls: "title" }, { label: "Runs", num: true }, { label: "Outcomes", cls: "wrap" }],
+    data.categories.map((c) => ({ cells: [c.name, c.runs, c.outcomes] })), { min: 480 })) : null);
+
 // One entry per panel, in page order. Another panel adds its own here.
 const PANELS = [
   { id: "running", title: "What's running now", render: running },
@@ -360,6 +368,7 @@ const PANELS = [
   { id: "budget", title: "Today against the Daily cap", render: budget },
   { id: "feed", title: "Recent pauses, refusals and escalations", render: feed },
   { id: "analytics", title: "Analytics", render: analytics },
+  { id: "recovery", title: "CI recovery", render: recovery },
 ];
 
 // The header's refresh control: what this page shows now, and Pause. Pause is kept for this tab

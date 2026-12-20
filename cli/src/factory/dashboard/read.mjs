@@ -10,10 +10,12 @@
 import { budgetDayStart, budgetFromConfig, effectiveCap } from "../budget/budget.mjs";
 import { UNREADABLE } from "../decision/plan.mjs";
 import { sweepKnobsFromConfig } from "../sweep/knobs.mjs";
+import { DEFAULT_CONFIG } from "../sweep/states.mjs";
 import { pricesFromConfig, SHIPPED_PRICE_LIST } from "../prices/prices.mjs";
 import { SWEEP_CONFIG_PATH } from "../sweep/run.mjs";
 import { createGithubTracker } from "../tracker/github.mjs";
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
+import { unknown } from "../report/recovery-figure.mjs";
 import { runsPath } from "./actions-run.mjs";
 import { dashboardOf, WORKFLOW } from "./model.mjs";
 import { specParentsOf } from "./specs-panel.mjs";
@@ -49,6 +51,9 @@ export function readDashboard({
       `more than 100 open issues in ${state.truncated.join(", ")}: the rest are not shown`,
     );
   }
+  if (state.truncated?.length) {
+    read.openProblem = `more than 100 open issues in ${state.truncated.join(", ")}: the rest were not read`;
+  }
   const heads = read.issues
     .flatMap((i) =>
       (i.pulls ?? [])
@@ -77,6 +82,13 @@ export function readDashboard({
       `${SWEEP_CONFIG_PATH} unread (${message(error)}): the default minutes decide overdue`,
     );
   }
+
+  // The sweep's own hold limit, or null when the config could not be read: no hold is then called late.
+  const escalateAfterHours =
+    configText === UNREADABLE
+      ? null
+      : (config?.inherited_holds?.escalate_after_hours ??
+        DEFAULT_CONFIG.inherited_holds.escalate_after_hours);
 
   // The Kill switch is the repository variable: the tracker's word, never this shell's environment.
   let killSwitch = null;
@@ -108,6 +120,9 @@ export function readDashboard({
   }
 
   const identities = { workflow: WORKFLOW_IDENTITY, orchestrate };
+  // Notes count as `factory report` counts them: the configured engine only, never the viewer's own
+  // login that `orchestrate` falls back to.
+  const recoveryEngine = env.AGENT_KIT_FACTORY_IDENTITY || WORKFLOW_IDENTITY;
 
   // The Daily cap's inputs, read as the sweep reads them: `budget` and `limits` of the same
   // config, the owner's variable, and (only when a cap can be read) today's release comments.
@@ -140,7 +155,19 @@ export function readDashboard({
       specs[parent.number] = { error: message(error) };
     }
   }
-  return { ...read, specs, config, killSwitch, control, identities, warnings, now, priceList };
+  return {
+    ...read,
+    specs,
+    config,
+    escalateAfterHours,
+    killSwitch,
+    control,
+    identities,
+    recoveryEngine,
+    warnings,
+    now,
+    priceList,
+  };
 }
 
 /**
@@ -219,6 +246,12 @@ export function readModel(deps) {
       now: read.now,
       identities: read.identities,
     });
+  }
+  // The recovery records, on their own: a copy that cannot be read is one unknown figure, never a failed poll.
+  if (deps.recoveryIdentity) read.recoveryIdentity = deps.recoveryIdentity;
+  if (deps.recovery) {
+    const loaded = deps.recovery({ now: read.now });
+    read.recoveryRecords = loaded.refusal ? unknown(loaded.refusal) : loaded.report;
   }
   const options = { repo: deps.repo, now: read.now };
   const first = dashboardOf(read, options);
