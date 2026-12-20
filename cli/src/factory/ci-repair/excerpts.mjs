@@ -10,6 +10,7 @@ export const MAX_EXCERPTS_BYTES = 192 * 1024;
 
 const EXCERPT_ACCESS = "sanitised";
 const EXCERPT_FAILING = new Set(["failure", "timed_out"]);
+const EXCERPT_DONE_OK = new Set(["success", "skipped", "neutral"]);
 // Reads are bounded in number, in size (the sanitiser's limits) and in time: the target job has 5
 // minutes, and a read that fails never fails it.
 const EXCERPT_LIMITS = Object.freeze({ jobs: 5, steps: 3 });
@@ -66,55 +67,84 @@ export function readRepairExcerpts({ gh, repo, head, matches, now = Date.now }) 
   const extra = [];
   const jobs = new Map();
   let reads = 0;
-  const api = (path) =>
-    gh(["api", "-H", "Accept: application/vnd.github+json", path], undefined, {
-      timeout: EXCERPT_CALL_MS,
+  const timedOut = () => now() - started > EXCERPT_BUDGET_MS;
+  /** One API call, held to what is left of the whole budget; null when none is left. */
+  const api = (path, flags = []) => {
+    const left = EXCERPT_BUDGET_MS - (now() - started);
+    if (left <= 0) return null;
+    return gh(["api", "-H", "Accept: application/vnd.github+json", ...flags, path], undefined, {
+      timeout: Math.min(EXCERPT_CALL_MS, left),
     });
+  };
+  const listing = (path) => {
+    const result = api(path);
+    if (result === null) throw new Error("time limit");
+    return excerptJson(result);
+  };
   const runs = [];
   if (!STAGE_REPO.test(repo) || !STAGE_SHA.test(head)) {
     extra.push({ kind: "log-unavailable", reason: "unreadable" });
   } else {
+    let refused = 0;
+    let listed = [];
     try {
-      const listed = excerptJson(api(`repos/${repo}/actions/runs?head_sha=${head}&per_page=100`));
-      const failed = (listed?.workflow_runs ?? []).filter(
-        (run) => EXCERPT_FAILING.has(run?.conclusion) && Number.isSafeInteger(run?.id),
-      );
-      let refused = 0;
-      for (const run of failed.slice(0, EXCERPT_MAX_RUNS)) {
-        const found = excerptJson(
-          api(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
-        );
-        const checks = [];
-        for (const item of found?.jobs ?? []) {
-          if (!EXCERPT_FAILING.has(item?.conclusion) || !Number.isSafeInteger(item?.id)) continue;
-          if (!matches(String(item.name ?? ""))) continue;
-          // A job's own head decides, not the run it was listed under.
-          if (item.head_sha !== head) {
-            refused += 1;
-            continue;
-          }
-          jobs.set(String(item.id), item);
-          checks.push({
-            name: String(item.name),
-            conclusion: item.conclusion,
-            job: String(item.id),
-          });
-        }
-        if (checks.length) runs.push({ runId: String(run.id), checks });
-      }
-      if (refused) extra.push({ kind: "job-refused", reason: "other-head", count: refused });
-      if (!runs.length && !refused)
-        extra.push({ kind: "log-unavailable", reason: "no-matching-job" });
+      listed =
+        listing(`repos/${repo}/actions/runs?head_sha=${head}&per_page=100`)?.workflow_runs ?? [];
     } catch {
-      extra.push({ kind: "log-unavailable", reason: "unreadable" });
+      extra.push({ kind: "log-unavailable", reason: timedOut() ? "time-limit" : "unreadable" });
+    }
+    // A job decides by its own conclusion: a head can be red while another job of its run still runs.
+    const candidates = listed.filter(
+      (run) => !EXCERPT_DONE_OK.has(run?.conclusion) && Number.isSafeInteger(run?.id),
+    );
+    let failedListings = 0;
+    for (const run of candidates.slice(0, EXCERPT_MAX_RUNS)) {
+      let found;
+      try {
+        found = listing(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
+      } catch {
+        if (timedOut()) {
+          extra.push({ kind: "log-unavailable", reason: "time-limit" });
+          break;
+        }
+        failedListings += 1;
+        continue;
+      }
+      const checks = [];
+      for (const item of found?.jobs ?? []) {
+        if (!EXCERPT_FAILING.has(item?.conclusion) || !Number.isSafeInteger(item?.id)) continue;
+        if (!matches(String(item.name ?? ""))) continue;
+        // A job's own head decides, not the run it was listed under.
+        if (item.head_sha !== head) {
+          refused += 1;
+          continue;
+        }
+        jobs.set(String(item.id), item);
+        checks.push({ name: String(item.name), conclusion: item.conclusion, job: String(item.id) });
+      }
+      if (checks.length) runs.push({ runId: String(run.id), checks });
+    }
+    if (failedListings) {
+      extra.push({ kind: "log-unavailable", reason: "unreadable", count: failedListings });
+    }
+    if (refused) extra.push({ kind: "job-refused", reason: "other-head", count: refused });
+    if (!runs.length && !refused && !extra.length) {
+      extra.push({ kind: "log-unavailable", reason: "no-matching-job" });
     }
   }
 
   const readStep = (job, number) => {
-    if (now() - started > EXCERPT_BUDGET_MS) return { unavailable: "time-limit" };
+    if (timedOut()) return { unavailable: "time-limit" };
     if (reads >= EXCERPT_MAX_READS) return { unavailable: "read-limit" };
     reads += 1;
-    const result = api(`repos/${repo}/actions/jobs/${job}/steps/${number}/logs`);
+    const path = `repos/${repo}/actions/jobs/${job}/steps/${number}/logs`;
+    // A real log holds terminal escape sequences, which `gh` refuses to print without the flag;
+    // the text goes to the sanitiser and nowhere else. A `gh` too old to know the flag is asked plainly.
+    let result = api(path, ["--allow-escape-sequences"]);
+    if (result !== null && result.status !== 0 && /unknown flag/i.test(String(result.stderr))) {
+      result = api(path);
+    }
+    if (result === null) return { unavailable: "time-limit" };
     if (result.status !== 0) return { unavailable: excerptReason(String(result.stderr)) };
     if (typeof result.stdout !== "string" || result.stdout === "") return { unavailable: "empty" };
     return { log: result.stdout };

@@ -22,6 +22,7 @@ import {
   runCiRepairPush,
   runCiRepairTarget,
 } from "../ci-repair/steps.mjs";
+import { spawnGh } from "../ci-repair/spawn-gh.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
@@ -40,14 +41,7 @@ import {
 import { gitEnvironment } from "../security/publish.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
-const gh = (args, input) => {
-  const result = spawnSync("gh", args, { encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024 });
-  return {
-    status: result.status,
-    stdout: result.stdout ?? "",
-    stderr: result.stderr ?? String(result.error ?? ""),
-  };
-};
+const gh = spawnGh;
 
 // APP_TOKEN reaches git for a push alone (gitEnvironment).
 const git = (args, { push = false } = {}) => {
