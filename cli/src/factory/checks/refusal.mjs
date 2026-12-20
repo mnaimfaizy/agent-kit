@@ -143,6 +143,10 @@ function whyNotRun(name, stage) {
  */
 function harnessVariables(workflow, stage) {
   if (stage === "security") return "`AGENT_KIT_FACTORY_SECURITY_HARNESS`";
+  // The repair Stage falls back through three variables, which the one-variable table below cannot name.
+  if (stage === "ci-repair") {
+    return "`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`";
+  }
   const own = {
     plan: "AGENT_KIT_PLAN_HARNESS",
     build: workflow ? "AGENT_KIT_IMPLEMENT_HARNESS" : "AGENT_KIT_BUILD_HARNESS",

@@ -1001,8 +1001,8 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
 //   description of the closed list (checks/refusal.mjs), newer than its live Claim; or a
-//   running plan or build Stage (no check) whose live Claim has the engine's release comment
-//   with a `Refused:` line of the same list
+//   running plan, build or repair Stage (no check) whose live Claim has the engine's release comment
+//   with a `Refused:` line of the same list (a repair Claim only when a handoff note names it)
 //                              -> comment (once per Claim), add-label factory:paused, release
 //                                 (paused): never an Attempt, never retried; a plain `error`
 //                                 keeps the retry rule above
@@ -2474,6 +2474,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           code: "repairing-ci-without-repair",
           message: "In factory:repairing-ci with no repair Claim of this engine: left alone.",
         });
+        continue;
+      }
+      // An expired repair Claim keeps its failed Attempt, so only an unexpired one is paused.
+      const liveRepair = unexpired.find((c) => c.claim === current.repair.claim);
+      const refusal = liveRepair ? releaseRefusal(issue, liveRepair, isEngine) : null;
+      if (refusal) {
+        actions.push(
+          ...refusalPauseActions({ issue, claim: liveRepair, value: refusal, isEngine }),
+        );
+        running -= 1;
         continue;
       }
       if (current.status === "pending") continue;

@@ -3436,6 +3436,10 @@ function whyNotRun(name, stage) {
  */
 function harnessVariables(workflow, stage) {
   if (stage === "security") return "`AGENT_KIT_FACTORY_SECURITY_HARNESS`";
+  // The repair Stage falls back through three variables, which the one-variable table below cannot name.
+  if (stage === "ci-repair") {
+    return "`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`";
+  }
   const own = {
     plan: "AGENT_KIT_PLAN_HARNESS",
     build: workflow ? "AGENT_KIT_IMPLEMENT_HARNESS" : "AGENT_KIT_BUILD_HARNESS",
@@ -14580,7 +14584,7 @@ function taskPathsOverlap(paths, others) {
 // again by its marker. Everything written comes from the closed list
 // (checks/refusal.mjs) and the Stage's name: nothing a run, a pull request or a log said.
 
-/** The Stages a refusal can pause: the six that start a Launcher run. */
+/** The Stages a refusal can pause: the seven that start a Launcher run. */
 const REFUSABLE_STAGES = Object.freeze([
   "plan",
   "build",
@@ -14588,6 +14592,7 @@ const REFUSABLE_STAGES = Object.freeze([
   "review-respond",
   "security",
   "resolve",
+  "ci-repair",
 ]);
 
 /**
@@ -14602,9 +14607,9 @@ function checkRefusal(check, claim) {
 }
 
 /**
- * The refusal a plan or build Claim's release comment carries (`Refused:` line, claims/release.mjs),
- * or null. Those Stages have no Stage check, so the engine's own release comment for this Claim
- * and Stage is the evidence: a comment of anyone else's is none.
+ * The refusal a Claim's release comment carries (`Refused:` line, claims/release.mjs),
+ * or null. Plan, build, review-respond, resolve and ci-repair have no Stage check, so the engine's
+ * own release comment for this Claim and Stage is the evidence: a comment of anyone else's is none.
  * @param {{ comments?: object[] }} issue
  * @param {{ stage: string, claim: string }} claim
  * @param {(login: string) => boolean} isEngine
@@ -14646,8 +14651,9 @@ function renderRefusalComment({ stage, claim, value, engine }) {
 
 /**
  * What removing the label does, by Stage: plan resumes from `queued` and build from
- * `planned` under a new Claim on a new attempt branch; review, security and resolve run again
- * on the same head (sweep-core's resume rules).
+ * `planned` under a new Claim on a new attempt branch, and so does a refused repair (the build
+ * Stage, not the repair); review, security and resolve run again on the same head (sweep-core's
+ * resume rules).
  */
 const RESUMES = Object.freeze({
   plan: "the plan Stage runs again.",
@@ -14656,6 +14662,7 @@ const RESUMES = Object.freeze({
   "review-respond": "the review-respond Stage runs again on the same head.",
   security: "the security Stage runs again on the same head.",
   resolve: "the resolve Stage runs again on the same head.",
+  "ci-repair": "the build Stage runs again, on a new branch; the repair is not retried.",
 });
 
 /**
@@ -15290,10 +15297,13 @@ function evidenceOf({ issue, rawComments, claims, statuses, isEngine, nowMs }) {
 
   // A plan or build Stage has no check: its Claim's release comment carries the refusal
   // (claims/release.mjs `Refused:`), written by the engine for that Claim and Stage.
-  for (const stage of ["plan", "build", "review-respond", "resolve"]) {
+  for (const stage of ["plan", "build", "review-respond", "resolve", "ci-repair"]) {
     const claim = of(stage).at(-1);
     if (refusal || !claim) continue;
     if (claim.released !== undefined && claim.released !== "paused") continue;
+    // A resume goes back to the build Stage, so a repair Claim is never superseded by a newer repair
+    // Claim: left counting, its old refusal would keep any later engine-actor pause.
+    if (stage === "ci-repair" && !(issue.labels ?? []).includes("factory:repairing-ci")) continue;
     const value = releaseRefusal(
       { comments: rawComments ?? issue.comments ?? [] },
       claim,
@@ -15832,10 +15842,13 @@ function repairHandoffPlan({
   if (!resumable) {
     if (repairs.some((r) => r.link.origin !== origin.claim && isLive(r.claim, nowMs)))
       return rebuild("busy");
-    // A Claim that lost a race wrote nothing and costs no round; one origin is one round.
+    // A Claim that lost a race wrote nothing and costs no round; one origin is one round. A repair
+    // paused for a refusal the engine itself wrote never started its agent, so it costs none either.
+    const refused = (r) =>
+      r.claim.released === "paused" && releaseRefusal({ comments }, r.claim, isEngine) !== null;
     const rounds = new Map();
     for (const r of repairs)
-      if (r.claim.released !== "lost-race" && spent(r))
+      if (r.claim.released !== "lost-race" && !refused(r) && spent(r))
         rounds.set(
           r.link.origin,
           originOf.has(r.link.origin)
@@ -16802,8 +16815,8 @@ function liveClaimsOf({ read, config, engine, now }) {
 //                                 (paused): never an Attempt; nothing else starts or moves
 //   a running review or security Stage whose newest engine check is `error` with a refusal
 //   description of the closed list (checks/refusal.mjs), newer than its live Claim; or a
-//   running plan or build Stage (no check) whose live Claim has the engine's release comment
-//   with a `Refused:` line of the same list
+//   running plan, build or repair Stage (no check) whose live Claim has the engine's release comment
+//   with a `Refused:` line of the same list (a repair Claim only when a handoff note names it)
 //                              -> comment (once per Claim), add-label factory:paused, release
 //                                 (paused): never an Attempt, never retried; a plain `error`
 //                                 keeps the retry rule above
@@ -18275,6 +18288,16 @@ function sweep({ read, config, killSwitch, now, ctx }) {
           code: "repairing-ci-without-repair",
           message: "In factory:repairing-ci with no repair Claim of this engine: left alone.",
         });
+        continue;
+      }
+      // An expired repair Claim keeps its failed Attempt, so only an unexpired one is paused.
+      const liveRepair = unexpired.find((c) => c.claim === current.repair.claim);
+      const refusal = liveRepair ? releaseRefusal(issue, liveRepair, isEngine) : null;
+      if (refusal) {
+        actions.push(
+          ...refusalPauseActions({ issue, claim: liveRepair, value: refusal, isEngine }),
+        );
+        running -= 1;
         continue;
       }
       if (current.status === "pending") continue;

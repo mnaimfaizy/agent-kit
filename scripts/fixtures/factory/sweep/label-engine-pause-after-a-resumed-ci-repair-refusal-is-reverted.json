@@ -1,0 +1,102 @@
+{
+  "note": "After a refused repair was resumed and the task rebuilt, the old paused repair Claim is no evidence: the engine's later factory:paused is reverted.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {
+    "max_attempts": 1
+  },
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "state": "OPEN",
+        "labels": ["factory:building", "factory:paused"],
+        "comments": [
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=c7 stage=plan attempt=1 run=900 expires=2026-12-02T09:00:00Z released=done -->",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it.",
+            "createdAt": "2026-12-02T08:00:00Z"
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b1 stage=build attempt=1 run=900 expires=2026-12-02T09:00:00Z released=deferred -->"
+          },
+          {
+            "id": 4,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:handoff v=1 claim=b1 repair=r1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory handoff: the failed head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa passed to a repair Claim."
+          },
+          {
+            "id": 5,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r1 stage=ci-repair attempt=1 run=900 expires=2026-12-02T10:20:00Z released=paused -->\n<!-- factory:repair-link v=1 origin=b1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->"
+          },
+          {
+            "id": 6,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:45:00Z",
+            "body": "<!-- factory:release v=1 claim=r1 stage=ci-repair attempt=1 outcome=failed tokens=0 -->\nFactory release: ci-repair stage, attempt 1, outcome failed, tokens 0.\nRefused: credential:anthropic_api_key"
+          },
+          {
+            "id": 7,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T08:00:00Z",
+            "body": "<!-- factory:note v=1 reason=refused-ci-repair-r1 -->\nsaid"
+          },
+          {
+            "id": 8,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:40:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b2 stage=build attempt=2 run=901 expires=2026-12-02T11:00:00Z -->"
+          }
+        ],
+        "pulls": [],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:building",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:41:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:paused",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:50:00Z"
+          }
+        ]
+      }
+    ],
+    "statuses": {},
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:revert v=1 label=factory:paused count=1 actor=github-actions at=2026-12-02T09:50:00Z -->\nThe Factory reverted a label move: `factory:paused` was set by github-actions and the evidence on this issue does not support it, so it was moved off the issue: the evidence supports no state. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add `factory:spec` to enter a spec; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
+    },
+    {
+      "type": "revert-label",
+      "issue": 7,
+      "add": [],
+      "remove": ["factory:paused"],
+      "label": "factory:paused",
+      "target": null,
+      "actor": "github-actions",
+      "reason": "wrong-move"
+    }
+  ]
+}
