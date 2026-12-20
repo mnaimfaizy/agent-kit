@@ -161,6 +161,44 @@ describe("proposals and claims over git refs", () => {
     assert.equal(w.tip("proposal", "prop-1"), commit);
   });
 
+  it("a proposal record over the size bound is damaged too: a refusal, not a thrown error", async () => {
+    const w = fresh();
+    const storage = proposalStorage(w.writer().refs);
+    const writer = w.writer();
+    const { execFileSync } = await import("node:child_process");
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "t",
+      GIT_AUTHOR_EMAIL: "t@x",
+      GIT_COMMITTER_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@x",
+      GIT_INDEX_FILE: `${writer.cwd}/ix`,
+    };
+    const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], {
+      cwd: writer.cwd,
+      input: `{"pad":"${"x".repeat(300 * 1024)}"}`,
+      encoding: "utf8",
+    }).trim();
+    execFileSync("git", ["update-index", "--add", "--cacheinfo", `100644,${blob},record.json`], {
+      cwd: writer.cwd,
+      env,
+    });
+    const tree = execFileSync("git", ["write-tree"], { cwd: writer.cwd, env, encoding: "utf8" });
+    const commit = execFileSync("git", ["commit-tree", tree.trim(), "-m", "x"], {
+      cwd: writer.cwd,
+      env,
+      encoding: "utf8",
+    }).trim();
+    execFileSync(
+      "git",
+      ["push", "--quiet", "origin", `${commit}:${w.refOf("proposal", "prop-1")}`],
+      { cwd: writer.cwd },
+    );
+    assert.deepEqual(await storage.get("prop-1"), { damaged: true });
+    assert.equal(await storage.put("prop-1", { revision: 2 }, { expect: 1 }), false);
+    assert.equal(w.tip("proposal", "prop-1"), commit);
+  });
+
   it("only a proposal id or a claim key is a name", async () => {
     const w = fresh();
     const storage = proposalStorage(w.writer().refs);

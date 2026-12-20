@@ -688,7 +688,7 @@ A temporary wait for a **CI incident** confirmed to affect a Factory task throug
 The versioned (`version: 1`), provider-neutral record of one failed run: the run and its checks, one **Finding record** per problem, and the **CI recovery owner**. It holds no provider call and writes nothing. Defined in `cli/src/ci-recovery/contracts.mjs`; nothing in an installation reads it until a later ticket opts in.
 
 **CI recovery store**:
-The records of **CI recovery** (proposals, publication claims, round and route state, the token ledger and the incident ledger) kept as ids, digests, counters and states in git refs of the same repository, `refs/agent-kit/ci-recovery/<kind>/<name>`, where a leased, non-force push lets only one of several writers win. It never holds a patch: a proposal holds a reference to the patch and its digest, and a sensitive patch is never stored at all. See [security model](docs/security-model.md#ci-recovery-store).
+The records of **CI recovery** kept as ids, digests, counters and states in git refs of the same repository, where a leased, non-force push lets only one of several writers win. It never holds a patch: a proposal holds a reference to the patch and its digest, and a sensitive patch is never stored at all. See [security model](docs/security-model.md#ci-recovery-store).
 
 **Finding record**:
 One **Failure category** and **Failure origin** for one failed check, with its **Failure signature** and the observations behind them. An observation the contract does not know is kept as it came; an unrecognised category or origin becomes `unknown` and the raw value stays as an observation. Not a review **Finding**.

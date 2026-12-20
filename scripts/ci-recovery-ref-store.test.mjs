@@ -540,6 +540,109 @@ describe("list and expire", () => {
     assert.equal(w.refs.read("note", "x").value.n, 2);
   });
 
+  describe("a record whose delete or read fails does not stop the sweep", () => {
+    const isDelete = (args, name) =>
+      args[0] === "push" && args.at(-1) === `:${world.refOf("note", name)}`;
+    const seed = () => {
+      const plain = world.writer().refs;
+      plain.write("note", "a", { n: 1, until: T0 });
+      plain.write("note", "b", { n: 1, until: T0 });
+      return plain;
+    };
+
+    it("a delete the server refuses is reported, and the later expired record still goes", () => {
+      seed();
+      const w = world.writer({
+        hooks: {
+          before: (args) =>
+            isDelete(args, "a")
+              ? {
+                  status: 1,
+                  stdout: `!\tabc:${world.refOf("note", "a")}\t[remote rejected] (reason)\n`,
+                }
+              : null,
+        },
+      });
+      const report = w.refs.expire({ now: T0 + 5 });
+      assert.deepEqual(report.removed, [{ kind: "note", name: "b" }]);
+      assert.deepEqual(report.failed, [{ kind: "note", name: "a", code: "push-refused" }]);
+      assert.deepEqual(report.damaged, []);
+      assert.ok(world.tip("note", "a"), "the stuck record is left as it is");
+      assert.equal(world.tip("note", "b"), null);
+    });
+
+    it("a delete whose outcome cannot be read back is reported as unconfirmed", () => {
+      seed();
+      let sent = false;
+      const w = world.writer({
+        hooks: {
+          before(args) {
+            if (isDelete(args, "a")) {
+              sent = true;
+              return { status: 128, stdout: "" };
+            }
+            if (sent && args[0] === "ls-remote" && args.at(-1) === world.refOf("note", "a"))
+              return { status: 128, stdout: "" };
+            return null;
+          },
+        },
+      });
+      const report = w.refs.expire({ now: T0 + 5 });
+      assert.deepEqual(report.failed, [{ kind: "note", name: "a", code: "write-unconfirmed" }]);
+      assert.deepEqual(report.removed, [{ kind: "note", name: "b" }]);
+    });
+
+    it("a record that cannot be fetched is reported as failed, not damaged, and the sweep goes on", () => {
+      seed();
+      const w = world.writer({
+        hooks: {
+          before: (args) =>
+            args[0] === "ls-remote" && args.at(-1) === world.refOf("note", "a")
+              ? { status: 128, stdout: "" }
+              : null,
+        },
+      });
+      const report = w.refs.expire({ now: T0 + 5 });
+      assert.deepEqual(report.failed, [{ kind: "note", name: "a", code: "remote-unreadable" }]);
+      assert.deepEqual(report.damaged, []);
+      assert.deepEqual(report.removed, [{ kind: "note", name: "b" }]);
+    });
+
+    it("a failure that is not the store's own still throws", () => {
+      seed();
+      const w = world.writer({
+        hooks: {
+          before(args) {
+            if (isDelete(args, "a")) throw new TypeError("bug");
+            return null;
+          },
+        },
+      });
+      assert.throws(() => w.refs.expire({ now: T0 + 5 }), TypeError);
+    });
+  });
+
+  it("a record over the size bound is damaged, not a failure", () => {
+    const w = world.writer();
+    const dir = w.cwd;
+    const big = JSON.stringify({
+      format: 1,
+      kind: "note",
+      name: "x",
+      writtenMs: T0,
+      value: { n: 1, pad: "x".repeat(MAX_RECORD_BYTES) },
+    });
+    pushRaw(
+      dir,
+      commitOf(dir, treeOf(dir, [["record.json", execBlob(dir, big)]])),
+      world.refOf("note", "x"),
+    );
+    const report = w.refs.expire({ now: T0 + 1e12 });
+    assert.deepEqual(report.damaged, [{ kind: "note", name: "x", code: "record-too-large" }]);
+    assert.deepEqual(report.failed, []);
+    assert.ok(world.tip("note", "x"));
+  });
+
   it("an unreadable remote is an error, not an empty list", () => {
     const w = world.writer({ hooks: { before: () => ({ status: 128, stdout: "" }) } });
     assert.equal(

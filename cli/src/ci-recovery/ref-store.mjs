@@ -25,6 +25,8 @@ const KIND = /^[a-z][a-z-]{0,23}$/;
 const PATCH_TEXT =
   /^(?:diff --git |@@ -\d|--- (?:a\/|\/dev\/null)|\+\+\+ (?:b\/|\/dev\/null)|GIT binary patch|index [0-9a-f]{7,}\.\.[0-9a-f]{7,})/m;
 const PATCH_KEYS = new Set(["patch", "diff"]);
+// The codes of a record that is itself wrong, as against a read or delete that did not happen.
+export const DAMAGE = new Set(["record-damaged", "record-too-large"]);
 
 /** A failure with a fixed code; git's own text can hold a remote URL and is never passed on. */
 export class RefStoreError extends Error {
@@ -318,19 +320,23 @@ export function createRefStore({
    * its parser, is reported and left alone: it is never judged expired, repaired or counted as
    * missing. A record rewritten since it was read is kept. `isFinished(kind, name)` says whether
    * the thing a record counts for (a pull request, an incident) is over; a kind that holds limits
-   * for it is removed only when the caller says so, and the default is to keep it.
-   * @returns {{ removed: { kind: string, name: string }[], kept: number, damaged: { kind: string, name: string, code: string }[] }}
+   * for it is removed only when the caller says so, and the default is to keep it. A record the
+   * store could not read or delete (the remote unreadable, a server refusal, an unproven delete) is
+   * reported in `failed` with its code and left, and the sweep goes on; only a failed list ends it.
+   * @returns {{ removed: { kind: string, name: string }[], kept: number, damaged: { kind: string, name: string, code: string }[], failed: { kind: string, name: string, code: string }[] }}
    */
   function expire({ now, isFinished = () => false }) {
     if (!Number.isSafeInteger(now)) throw new RefStoreError("bad-clock");
-    const report = { removed: [], kept: 0, damaged: [] };
+    const report = { removed: [], kept: 0, damaged: [], failed: [] };
     for (const kind of Object.keys(kinds)) {
       for (const name of list(kind)) {
         let record;
         try {
           record = read(kind, name);
         } catch (error) {
-          report.damaged.push({ kind, name, code: error.code ?? "record-damaged" });
+          if (!(error instanceof RefStoreError)) throw error;
+          const list = DAMAGE.has(error.code) ? report.damaged : report.failed;
+          list.push({ kind, name, code: error.code });
           continue;
         }
         if (!record.found) continue;
@@ -345,8 +351,19 @@ export function createRefStore({
         } catch {
           may = false;
         }
-        if (may && remove(kind, name, { expectSha: record.sha }))
-          report.removed.push({ kind, name });
+        if (!may) {
+          report.kept += 1;
+          continue;
+        }
+        let gone;
+        try {
+          gone = remove(kind, name, { expectSha: record.sha });
+        } catch (error) {
+          if (!(error instanceof RefStoreError)) throw error;
+          report.failed.push({ kind, name, code: error.code });
+          continue;
+        }
+        if (gone) report.removed.push({ kind, name });
         else report.kept += 1;
       }
     }

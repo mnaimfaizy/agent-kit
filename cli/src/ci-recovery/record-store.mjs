@@ -8,7 +8,7 @@ import { parseCorrective } from "./corrective.mjs";
 import { DEFAULT_RECURRENCE_DAYS, parseIncidents } from "./incident.mjs";
 import { ROUTE_VERSION } from "./route.mjs";
 import { RECOVER_VERSION } from "./recover.mjs";
-import { RefStoreError } from "./ref-store.mjs";
+import { DAMAGE, RefStoreError } from "./ref-store.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A claim is what stops a second push of one proposal, and a proposal cannot be approved or
@@ -141,8 +141,7 @@ export function proposalStorage(refs) {
         const found = refs.read(kind, name);
         return found.found ? found.value : undefined;
       } catch (error) {
-        if (error instanceof RefStoreError && error.code === "record-damaged")
-          return { damaged: true };
+        if (error instanceof RefStoreError && DAMAGE.has(error.code)) return { damaged: true };
         throw error;
       }
     },
@@ -152,7 +151,7 @@ export function proposalStorage(refs) {
       try {
         current = refs.read(kind, name);
       } catch (error) {
-        if (error instanceof RefStoreError && error.code === "record-damaged") return false;
+        if (error instanceof RefStoreError && DAMAGE.has(error.code)) return false;
         throw error;
       }
       const revision = current.found ? current.value.revision : null;
