@@ -227,7 +227,6 @@ export function createRefStore({
   // never a loss. A delete is a win when the ref is gone, a loss only when the ref still holds the
   // commit the delete was leased on, and unproven when it holds anything else.
   function settled(kind, name, outcome, commit, { deleting = false, expectSha = null } = {}) {
-    if (outcome.flag === "r") throw new RefStoreError("push-refused");
     if (outcome.flag === "!" || outcome.flag === "=") return false;
     if (outcome.flag === "*" || outcome.flag === " " || outcome.flag === "-") return true;
     const unconfirmed = new RefStoreError("write-unconfirmed");
@@ -236,6 +235,13 @@ export function createRefStore({
       tip = tipOf(refOf(kind, name));
     } catch {
       throw unconfirmed;
+    }
+    // The server's own ref lock answers an overlapping push with "[remote rejected]", the row a
+    // ruleset or a missing permission also gives. The push did not land either way; it is another
+    // writer's win when the ref moved on, and a refusal only when it is as it was leased.
+    if (outcome.flag === "r") {
+      if (tip === expectSha) throw new RefStoreError("push-refused");
+      return deleting && tip === null;
     }
     if (deleting) {
       if (tip === null) return true;
@@ -277,9 +283,13 @@ export function createRefStore({
     const stored = patchTextIn(value);
     if (stored) throw new RefStoreError(stored);
     if (!checked(kind, value)) throw new RefStoreError("bad-record");
+    if (expectSha !== null && run(["cat-file", "-e", `${expectSha}^{commit}`]).status !== 0)
+      must(["fetch", "--quiet", "--no-tags", remote, expectSha], "fetch-failed");
     const commit = build(kind, name, JSON.parse(json), expectSha);
     const outcome = push(ref, expectSha, commit);
-    return settled(kind, name, outcome, commit) ? { won: true, sha: commit } : { won: false };
+    return settled(kind, name, outcome, commit, { expectSha })
+      ? { won: true, sha: commit }
+      : { won: false };
   }
 
   function remove(kind, name, { expectSha }) {

@@ -67,3 +67,23 @@ test("the changelog holds one line for the store", () => {
   const unreleased = read("CHANGELOG.md").split(/^## /m)[1];
   assert.equal(unreleased.split("\n").filter((l) => l.includes("ref-store.mjs")).length, 1);
 });
+
+test("the security model's kinds and limits are the code's", async () => {
+  const { recordKinds, CLAIM_RETENTION_MS, IDLE_RETENTION_MS, LEDGER_RETENTION_MS } =
+    await import("../cli/src/ci-recovery/record-store.mjs");
+  const { MAX_RECORD_BYTES, MAX_STRING_LENGTH } =
+    await import("../cli/src/ci-recovery/ref-store.mjs");
+  const section = read("docs/security-model.md").split("## CI recovery store")[1].split("\n## ")[0];
+  const where = section.split("\n").find((l) => l.startsWith("- **Where.**"));
+  const named = [...where.matchAll(/`([a-z-]+)`/g)].map((m) => m[1]);
+  for (const kind of Object.keys(recordKinds())) assert.ok(named.includes(kind), `kind ${kind}`);
+  const hours = CLAIM_RETENTION_MS / 3_600_000;
+  assert.match(section, new RegExp(`${hours} hours after its last write`));
+  assert.match(section, new RegExp(`${IDLE_RETENTION_MS / 86_400_000} idle days`));
+  assert.match(
+    section,
+    new RegExp(`${LEDGER_RETENTION_MS / 86_400_000 === 2 ? "two" : "\\d+"} UTC days`),
+  );
+  assert.match(section, new RegExp(`over ${MAX_STRING_LENGTH / 1024} KiB`));
+  assert.match(section, new RegExp(`over ${MAX_RECORD_BYTES / 1024} KiB`));
+});

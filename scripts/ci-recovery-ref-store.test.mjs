@@ -232,18 +232,76 @@ describe("a push whose result is unknown", () => {
     );
   });
 
-  it("a refusal by the server is its own error, not a lost race", () => {
-    const refusing = (args, out) =>
-      args[0] === "push"
-        ? {
-            status: 1,
-            stdout: `!\tabc:${world.refOf("note", "x")}\t[remote rejected] (protected ref)\n`,
-          }
-        : out;
-    const w = world.writer({ hooks: { after: refusing } });
+  // Overlapping pushes pass the lease and the server's ref lock decides, which git reports as
+  // "[remote rejected]", the same row a ruleset gives; only the ref afterwards tells them apart.
+  const serverRow = () => ({
+    status: 1,
+    stdout: `!\tabc:${world.refOf("note", "x")}\t[remote rejected] (reason)\n`,
+  });
+
+  it("a server rejection while another writer won is a lost race, on create, update and delete", () => {
+    const rival = world.writer().refs;
+    const rivalWins = (act) => {
+      let armed = true;
+      return world.writer({
+        hooks: {
+          before(args) {
+            if (args[0] !== "push" || !armed) return null;
+            armed = false;
+            act();
+            return serverRow();
+          },
+        },
+      });
+    };
+    const create = rivalWins(() => rival.write("note", "x", { n: 2 }));
+    assert.equal(create.refs.write("note", "x", { n: 1 }).won, false);
+
+    const seen = rival.read("note", "x");
+    const update = rivalWins(() => rival.write("note", "x", { n: 3 }, { expectSha: seen.sha }));
+    assert.equal(update.refs.write("note", "x", { n: 4 }, { expectSha: seen.sha }).won, false);
+
+    const latest = rival.read("note", "x");
+    const del = rivalWins(() => rival.write("note", "x", { n: 5 }, { expectSha: latest.sha }));
+    assert.equal(del.refs.remove("note", "x", { expectSha: latest.sha }), false);
+    assert.equal(rival.read("note", "x").value.n, 5);
+  });
+
+  it("a server rejection with the ref unchanged is a refusal, on create, update and delete", () => {
+    const refusing = world.writer({
+      hooks: { before: (args) => (args[0] === "push" ? serverRow() : null) },
+    });
+    assert.equal(
+      codeOf(() => refusing.refs.write("note", "x", { n: 1 })),
+      "push-refused",
+    );
+    assert.equal(world.tip("note", "x"), null);
+    const first = world.writer().refs.write("note", "x", { n: 1, until: T0 });
+    assert.equal(
+      codeOf(() => refusing.refs.write("note", "x", { n: 2 }, { expectSha: first.sha })),
+      "push-refused",
+    );
+    assert.equal(
+      codeOf(() => refusing.refs.remove("note", "x", { expectSha: first.sha })),
+      "push-refused",
+    );
+    assert.equal(world.tip("note", "x"), first.sha);
+  });
+
+  it("a server rejection whose ref cannot be read back is unconfirmed", () => {
+    const w = world.writer({
+      hooks: {
+        before: (args) =>
+          args[0] === "ls-remote"
+            ? { status: 128, stdout: "" }
+            : args[0] === "push"
+              ? serverRow()
+              : null,
+      },
+    });
     assert.equal(
       codeOf(() => w.refs.write("note", "x", { n: 1 })),
-      "push-refused",
+      "write-unconfirmed",
     );
   });
 

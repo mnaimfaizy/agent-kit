@@ -371,15 +371,13 @@ export async function recheckForPublication({ storage, patches, id, now, current
       closed(record, "invalidated", code, now),
       record.revision,
     );
+    // Once the record is closed nothing names the patch any more, so it goes now or not at all.
+    if (!failed) await dropPatch(patches, record);
     return no(failed ?? code);
   };
   const stands = await standing(record, current, now, patches);
   if (stands.code === "patch-unavailable") return no(stands.code);
-  if (stands.code) {
-    const out = await invalidate(stands.code);
-    await dropPatch(patches, record);
-    return out;
-  }
+  if (stands.code) return invalidate(stands.code);
   let still;
   try {
     still = (await authority(record.decision.approver)) === true;

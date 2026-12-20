@@ -251,6 +251,49 @@ describe("a patch that is missing, expired or changed invalidates its proposal",
     assert.equal((await recheck(s)).ok, true);
   });
 
+  it("drops the patch on every path that closes the proposal", async () => {
+    const closing = {
+      "authority revoked": (s) => recheck(s, { authority: () => false }),
+      "branch moved": (s) => recheck(s, { current: { ...current, head: "b".repeat(40) } }),
+      "authority lookup fails": (s) =>
+        recheck(s, {
+          authority: () => {
+            throw new Error("down");
+          },
+        }),
+      "invalidated at approval": async (s) => {
+        const fresh = await made();
+        const out = await decide(fresh, { now: T0 + MAX_LIFETIME_MS });
+        assert.equal(out.decision, "invalidate");
+        assert.equal(fresh.patches.map.size, 0);
+        return s && { ok: false };
+      },
+    };
+    for (const [label, close] of Object.entries(closing)) {
+      const s = await made();
+      assert.equal((await decide(s)).decision, "approve");
+      const out = await close(s);
+      assert.equal(out.ok, false, label);
+      if (label !== "invalidated at approval") {
+        assert.equal(s.storage.map.get("prop-1").state, "invalidated", label);
+        assert.equal(s.patches.map.size, 0, `${label}: no patch is left behind`);
+      }
+    }
+  });
+
+  it("keeps the patch when the closing write loses a race", async () => {
+    const s = await made();
+    assert.equal((await decide(s)).decision, "approve");
+    const put = s.storage.put.bind(s.storage);
+    s.storage.put = async () => false;
+    assert.deepEqual(await recheck(s, { authority: () => false }), {
+      ok: false,
+      code: "storage-conflict",
+    });
+    assert.equal(s.patches.map.size, 1);
+    s.storage.put = put;
+  });
+
   it("drops the patch when the proposal ends, by rejection or expiry", async () => {
     const rejected = await made();
     await decide(rejected, { command: "reject" });
