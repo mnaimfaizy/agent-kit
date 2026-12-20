@@ -145,7 +145,7 @@ Resolve policy from the trusted base. Validate an explicit primary branch, other
 
 Default to check metadata. Log excerpts require explicit permission and the trusted sanitiser. Exclude uncertain text. Treat retained evidence as data. Never use commands copied from logs. Give the agent no publishing credentials or original workflow secrets. Independently verify approved commands and the proposed diff. Keep sensitive findings out of logs, artifacts and public text.
 
-Keep excerpts in the execution only. Store a proposal only in approved storage with access controls and expiry. Without it, offer suggestions without deferred publication. Keep signatures for 90 days by default and sanitised records under existing retention rules.
+Keep excerpts in the execution, except the opt-in Factory ci-repair excerpts, which travel in the `agent-kit-ci-repair-plan` hand-over artifact for one day; a sanitised excerpt is not a sensitive detail, because anyone who can read the repository can read its raw logs. Store a proposal only in approved storage with access controls and expiry. Without it, offer suggestions without deferred publication. Keep signatures for 90 days by default and sanitised records under existing retention rules.
 
 Reserve tokens before dispatch, including both Factory and recovery limits when applicable. Record decisions even when no model ran. When the token budget is exhausted, explain the hold and continue enabled deterministic monitoring. Report measured tokens separately from estimated prices. See [ADR 0073](../adr/0073-ci-recovery-reserves-tokens-before-starting-work.md).
 
