@@ -90,6 +90,34 @@ export function fileStore(path, { staleMs = STALE_LOCK_MS, lockTries = LOCK_TRIE
   };
 }
 
+/**
+ * The ledger in a ref store (record-store.mjs), under one record name. A write names the version it
+ * read and the ref's own commit is leased on, so of two writers that read the same version one
+ * wins. A ledger that does not exist reads as empty; one that is damaged or cannot be read throws,
+ * so the run is refused and the spend is never reset.
+ */
+export function refStore(refs, name = "ledger") {
+  const found = () => refs.read("ledger", name);
+  return {
+    async read() {
+      const at = found();
+      return at.found
+        ? { version: at.value.version, ledger: at.value.ledger }
+        : { version: 0, ledger: emptyBudget() };
+    },
+    async write(expected, ledger) {
+      const at = found();
+      if ((at.found ? at.value.version : 0) !== expected) return false;
+      return refs.write(
+        "ledger",
+        name,
+        { version: expected + 1, ledger },
+        { expectSha: at.found ? at.sha : null },
+      ).won;
+    },
+  };
+}
+
 class LedgerError extends Error {
   constructor(message, reason = "ledger-unreadable", options) {
     super(message, options);

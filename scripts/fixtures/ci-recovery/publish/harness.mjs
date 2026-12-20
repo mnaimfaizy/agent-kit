@@ -11,6 +11,7 @@ import { createGit } from "../../../../cli/src/ci-recovery/publish-git.mjs";
 import { runnerFor } from "../../../../cli/src/exec.mjs";
 import { emptyBudget } from "../../../../cli/src/ci-recovery/budget.mjs";
 import { memoryStore } from "../../../../cli/src/ci-recovery/budget-store.mjs";
+import { memoryPatchStore } from "../../../../cli/src/ci-recovery/patch-store.mjs";
 
 export const T0 = Date.parse("2026-12-19T00:00:00Z");
 export const HUMAN = { name: "Alice", email: "alice@example.com" };
@@ -157,6 +158,7 @@ const PATCH_CHANGE = {
  */
 export async function makeScenario(world, options = {}) {
   const storage = options.storage ?? memory();
+  const patches = options.patches ?? memoryPatchStore();
   const id = options.id ?? "prop-1";
   const head = world.tip();
   const patch = options.patch ?? world.patchOf(options.change ?? PATCH_CHANGE);
@@ -187,6 +189,7 @@ export async function makeScenario(world, options = {}) {
   });
   const made = await createProposal({
     storage,
+    patches,
     pr: 7,
     head,
     patch,
@@ -200,6 +203,7 @@ export async function makeScenario(world, options = {}) {
   const current = { pr: 7, head, policy, allowedPaths };
   const approved = await decideProposal({
     storage,
+    patches,
     id,
     command: "approve",
     actor: WRITER,
@@ -211,6 +215,7 @@ export async function makeScenario(world, options = {}) {
 
   const scenario = {
     storage,
+    patches,
     head,
     patch,
     switchOn: true,
@@ -241,6 +246,7 @@ export async function makeScenario(world, options = {}) {
   scenario.git = scenario.rawGit;
   scenario.input = () => ({
     storage: scenario.storage,
+    patches: scenario.patches,
     id,
     pr: 7,
     branch: BRANCH,

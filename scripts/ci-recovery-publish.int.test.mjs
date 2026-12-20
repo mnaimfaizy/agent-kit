@@ -270,6 +270,7 @@ describe("authority and switches arriving after the first check", () => {
     (s) =>
       decideProposal({
         storage: s.storage,
+        patches: s.patches,
         id: "prop-1",
         command: "reject",
         actor: WRITER,

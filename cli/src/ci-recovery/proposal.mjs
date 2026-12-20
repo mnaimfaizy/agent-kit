@@ -3,14 +3,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { mayApprove } from "../plan/approval.mjs";
 import { RULES } from "./verify.mjs";
 
-export const PROPOSAL_VERSION = 1;
+export const PROPOSAL_VERSION = 2;
 export const MAX_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export const PROPOSAL_ID = /^[A-Za-z0-9_-]{4,64}$/;
+// Where the patch lives, as the patch store named it: a reference, never the patch.
+export const PATCH_REF = /^[A-Za-z0-9][A-Za-z0-9._:/=-]{0,199}$/;
 
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const COMMENTS_KEPT = 20;
-const VERIFIED = ["verified", "needs-approval"];
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,58})(?:\[bot\])?$/;
 // The plan reader's marker is `agent-kit-approval`; this one differs before `v=` so neither
 // parser can match the other's line.
@@ -73,6 +74,43 @@ export function parseCiRecord(body) {
 const secure = (storage) =>
   plain(storage) && storage.secure === true && storage.conditional === true;
 
+const hasPatchStore = (patches) =>
+  plain(patches) &&
+  typeof patches.put === "function" &&
+  typeof patches.get === "function" &&
+  typeof patches.delete === "function";
+
+// A patch that cannot be removed now still expires with its own lifetime, so a failure here
+// changes nothing the record says.
+async function dropPatch(patches, record) {
+  if (!hasPatchStore(patches) || typeof record.patchRef !== "string") return;
+  try {
+    await patches.delete(record.patchRef);
+  } catch {
+    // Left to its own expiry.
+  }
+}
+
+/**
+ * The patch a proposal names, fetched and checked against its digest every time. A patch that is
+ * missing, past its own expiry or changed is a refusal with its code, and the caller invalidates.
+ * @returns {Promise<{ patch: string } | { code: "patch-missing" | "patch-expired" | "patch-changed" | "patch-unavailable" }>}
+ */
+async function fetchPatch(patches, record, now) {
+  let held;
+  try {
+    held = hasPatchStore(patches) ? await patches.get(record.patchRef) : null;
+  } catch {
+    // A store that cannot be reached says nothing about the patch, so the proposal stands.
+    return { code: "patch-unavailable" };
+  }
+  if (!plain(held) || typeof held.patch !== "string") return { code: "patch-missing" };
+  if (!Number.isSafeInteger(held.expiresMs) || now >= held.expiresMs)
+    return { code: "patch-expired" };
+  if (sha256(held.patch) !== record.patchDigest) return { code: "patch-changed" };
+  return { patch: held.patch };
+}
+
 // A store that ignores `expect` would let two writers both win, so only a literal `true` counts
 // as written.
 async function commit(storage, id, next, expect) {
@@ -108,34 +146,46 @@ export function isProposal(value) {
     return false;
   if (!Number.isSafeInteger(value.revision) || value.revision < 1) return false;
   if (!Array.isArray(value.comments) || !plain(value.verification)) return false;
+  // A proposal that still holds `patch` is the old shape, which kept the patch inside the record.
+  if (Object.hasOwn(value, "patch") || Object.hasOwn(value, "sensitive")) return false;
   if (value.state === "pending" || value.state === "approved")
-    return typeof value.patch === "string" && Array.isArray(value.allowedPaths);
-  return value.patch === null;
+    return (
+      typeof value.patchRef === "string" &&
+      PATCH_REF.test(value.patchRef) &&
+      Array.isArray(value.allowedPaths)
+    );
+  return value.patchRef === null;
 }
 
 /**
- * Store a verified repair for approval. Without secure storage nothing is stored and only the
- * suggestion comes back.
- * @param {{ storage: { secure: boolean, conditional: boolean, get: Function, put: Function }, pr: number, head: string, patch: string, allowedPaths: string[], policy: unknown, verification: { status: string, approvals?: object[] }, now: number, lifetimeMs?: number, id?: string }} input
+ * Store a verified repair for approval: the record holds the patch's reference and digest, and the
+ * patch goes to the patch store. Without secure storage or a patch store nothing is stored and only
+ * the suggestion comes back, and so it does for a sensitive patch (`needs-approval`), which is
+ * never stored and has no proposal to approve.
+ * @param {{ storage: { secure: boolean, conditional: boolean, get: Function, put: Function }, patches: { put: Function, get: Function, delete: Function }, pr: number, head: string, patch: string, allowedPaths: string[], policy: unknown, verification: { status: string, approvals?: object[] }, now: number, lifetimeMs?: number, id?: string }} input
  * @returns {Promise<{ status: "stored", id: string, expiresMs: number } | { status: "suggestion-only", patch: string, reasons: string[] } | { status: "refused", reason: string }>}
  */
 export async function createProposal(input) {
-  const { storage, pr, head, patch, allowedPaths, policy, verification, now } = input;
+  const { storage, patches, pr, head, patch, allowedPaths, policy, verification, now } = input;
   const refuse = (reason) => ({ status: "refused", reason });
-  if (!secure(storage)) {
-    return {
-      status: "suggestion-only",
-      patch: String(patch ?? ""),
-      reasons: ["no secure storage is available, so nothing is stored and nothing can be approved"],
-    };
-  }
+  const suggestion = (reason) => ({
+    status: "suggestion-only",
+    patch: String(patch ?? ""),
+    reasons: [reason],
+  });
+  if (verification?.status === "needs-approval")
+    return suggestion("a sensitive patch is never stored, so it is a suggestion only");
+  if (!secure(storage) || !hasPatchStore(patches))
+    return suggestion(
+      "no secure storage is available, so nothing is stored and nothing can be approved",
+    );
   if (!Number.isInteger(pr) || pr < 1) return refuse("bad-pull-request");
   if (!SHA.test(head ?? "")) return refuse("bad-head");
   if (typeof patch !== "string" || patch === "") return refuse("empty-patch");
   if (!Array.isArray(allowedPaths)) return refuse("bad-scope");
   if (!plain(policy)) return refuse("bad-policy");
   if (!Number.isSafeInteger(now)) return refuse("bad-clock");
-  if (!VERIFIED.includes(verification?.status)) return refuse("not-verified");
+  if (verification?.status !== "verified") return refuse("not-verified");
   const asked = input.lifetimeMs;
   const lifetime =
     Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, MAX_LIFETIME_MS) : MAX_LIFETIME_MS;
@@ -147,13 +197,12 @@ export async function createProposal(input) {
     pr,
     state: "pending",
     head,
-    patch,
+    patchRef: null,
     patchDigest: sha256(patch),
     allowedPaths: [...allowedPaths].map(String),
     scopeDigest: scopeDigest(allowedPaths),
     policyDigest: digestOf(policy),
     verification: summarise(verification),
-    sensitive: verification.status === "needs-approval",
     createdMs: now,
     expiresMs: now + lifetime,
     comments: [],
@@ -165,15 +214,27 @@ export async function createProposal(input) {
   } catch {
     return refuse("storage-error");
   }
+  let placed;
+  try {
+    placed = await patches.put({ patch, expiresMs: record.expiresMs });
+  } catch {
+    return refuse("patch-store-error");
+  }
+  if (!plain(placed) || typeof placed.ref !== "string" || !PATCH_REF.test(placed.ref))
+    return refuse("patch-store-error");
+  record.patchRef = placed.ref;
   const failed = await commit(storage, id, record, null);
-  if (failed) return refuse(failed === "storage-conflict" ? "id-taken" : failed);
+  if (failed) {
+    await dropPatch(patches, record);
+    return refuse(failed === "storage-conflict" ? "id-taken" : failed);
+  }
   return { status: "stored", id, expiresMs: record.expiresMs };
 }
 
 const closed = (record, state, code, now) => ({
   ...record,
   state,
-  patch: null,
+  patchRef: null,
   invalidated: state === "invalidated" ? { code, atMs: now } : record.invalidated,
 });
 
@@ -186,14 +247,15 @@ function liveGap(current, { full }) {
   return null;
 }
 
-/** Why a stored proposal no longer stands against the live state, or null. */
-function staleness(record, current, now) {
-  if (now >= record.expiresMs) return "expired";
-  if (sha256(record.patch) !== record.patchDigest) return "patch-changed";
-  if (current.head !== record.head) return "branch-moved";
-  if (digestOf(current.policy) !== record.policyDigest) return "policy-changed";
-  if (scopeDigest(current.allowedPaths) !== record.scopeDigest) return "scope-changed";
-  return null;
+/** The code that ends a stored proposal against the live state, or the patch it still stands on. */
+async function standing(record, current, now, patches) {
+  if (now >= record.expiresMs) return { code: "expired" };
+  const fetched = await fetchPatch(patches, record, now);
+  if (fetched.code) return fetched;
+  if (current.head !== record.head) return { code: "branch-moved" };
+  if (digestOf(current.policy) !== record.policyDigest) return { code: "policy-changed" };
+  if (scopeDigest(current.allowedPaths) !== record.scopeDigest) return { code: "scope-changed" };
+  return { patch: fetched.patch };
 }
 
 async function load(storage, id) {
@@ -214,11 +276,11 @@ async function load(storage, id) {
  * Approve or reject one proposal by id, from the pull request it was made for. An approved,
  * unpublished proposal may still be rejected, which ends it. A proposal that no longer matches the live head, policy,
  * scope or its own patch is invalidated, whoever asks. Replays change nothing.
- * @param {{ storage: object, id: string, command: "approve" | "reject", actor: { login: string, permission?: string | null, automation?: boolean, named?: boolean }, comment: number, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] } }} input
+ * @param {{ storage: object, patches: object, id: string, command: "approve" | "reject", actor: { login: string, permission?: string | null, automation?: boolean, named?: boolean }, comment: number, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] } }} input
  * @returns {Promise<{ decision: "approve" | "reject" | "invalidate" | "ignore" | "refuse", code?: string, record?: string }>}
  */
 export async function decideProposal(input) {
-  const { storage, id, command, actor, comment, now, current } = input;
+  const { storage, patches, id, command, actor, comment, now, current } = input;
   const refuse = (code) => ({ decision: "refuse", code });
   if (command !== "approve" && command !== "reject") return refuse("bad-command");
   if (!Number.isSafeInteger(now) || !Number.isInteger(comment) || comment < 1)
@@ -229,6 +291,7 @@ export async function decideProposal(input) {
   const { record } = found;
   const gap = liveGap(current, { full: command === "approve" });
   if (gap) return refuse(gap);
+  if (command === "approve" && !hasPatchStore(patches)) return refuse("no-patch-store");
   if (current.pr !== record.pr) return refuse("wrong-pull-request");
   if (record.comments.includes(comment)) return { decision: "ignore", code: "replay" };
 
@@ -236,18 +299,21 @@ export async function decideProposal(input) {
   if (record.state === "invalidated") return refuse("invalidated");
   if (record.state === "approved" && command === "approve") return refuse("already-approved");
 
-  const why = command === "approve" ? staleness(record, current, now) : null;
+  const why = command === "approve" ? (await standing(record, current, now, patches)).code : null;
   const keep = (next) => ({
     ...next,
     comments: [...record.comments, comment].slice(-COMMENTS_KEPT),
   });
   const save = (next) => commit(storage, id, keep(next), record.revision);
+  if (why === "patch-unavailable") return refuse(why);
   if (why) {
     const failed = await save(closed(record, "invalidated", why, now));
     if (failed) return refuse(failed);
+    await dropPatch(patches, record);
     return { decision: "invalidate", code: why };
   }
-  const person = mayApprove(actor, { sensitive: command === "approve" && record.sensitive });
+  // A sensitive patch is never stored, so no proposal here asks for a maintainer.
+  const person = mayApprove(actor, { sensitive: false });
   if (!person.ok) return refuse(person.code);
   if (!LOGIN.test(String(actor.login))) return refuse("unauthorised");
 
@@ -267,6 +333,7 @@ export async function decideProposal(input) {
     };
     const failed = await save(next);
     if (failed) return refuse(failed);
+    await dropPatch(patches, record);
     return { decision: "reject", record: line };
   }
   const line = renderCiRecord({ kind: "grant", ...base, expires: record.expiresMs });
@@ -279,17 +346,19 @@ export async function decideProposal(input) {
 /**
  * The check a publisher makes immediately before writing: the approved proposal still stands
  * against the live head, policy and scope, and its approver still holds authority. On success
- * the stored patch comes back unchanged; a failure invalidates the proposal so it cannot be
- * tried again.
- * @param {{ storage: object, id: string, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] }, authority: (login: string) => boolean | Promise<boolean> }} input
+ * the patch comes back from the patch store, checked against its digest; a failure, a missing,
+ * expired or changed patch included, invalidates the proposal so it cannot be tried again.
+ * @param {{ storage: object, patches: object, id: string, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] }, authority: (login: string) => boolean | Promise<boolean> }} input
  * @returns {Promise<{ ok: true, patch: string, patchDigest: string, head: string, approver: string } | { ok: false, code: string }>}
  */
-export async function recheckForPublication({ storage, id, now, current, authority }) {
+export async function recheckForPublication({ storage, patches, id, now, current, authority }) {
   const no = (code) => ({ ok: false, code });
   if (!Number.isSafeInteger(now) || !plain(current) || typeof authority !== "function")
     return no("bad-input");
   const gap = liveGap(current, { full: true });
   if (gap) return no(gap);
+  // A store that was never given says nothing about the patch, so the proposal is left as it is.
+  if (!hasPatchStore(patches)) return no("no-patch-store");
   const found = await load(storage, id);
   if (found.refusal) return no(found.refusal);
   const { record } = found;
@@ -304,8 +373,13 @@ export async function recheckForPublication({ storage, id, now, current, authori
     );
     return no(failed ?? code);
   };
-  const why = staleness(record, current, now);
-  if (why) return invalidate(why);
+  const stands = await standing(record, current, now, patches);
+  if (stands.code === "patch-unavailable") return no(stands.code);
+  if (stands.code) {
+    const out = await invalidate(stands.code);
+    await dropPatch(patches, record);
+    return out;
+  }
   let still;
   try {
     still = (await authority(record.decision.approver)) === true;
@@ -315,7 +389,7 @@ export async function recheckForPublication({ storage, id, now, current, authori
   if (!still) return invalidate("authority-revoked");
   return {
     ok: true,
-    patch: record.patch,
+    patch: stands.patch,
     patchDigest: record.patchDigest,
     head: record.head,
     approver: record.decision.approver,
@@ -323,21 +397,23 @@ export async function recheckForPublication({ storage, id, now, current, authori
 }
 
 /**
- * Drop the patch of a proposal that is past its expiry and was never touched again, so nothing
- * is kept longer than its lifetime. A caller that lists its storage calls this for each id.
+ * Invalidate a proposal that is past its expiry and was never touched again, and drop its patch,
+ * so nothing is kept longer than its lifetime. A caller that lists its storage calls this for each id.
  * @returns {Promise<{ swept: boolean, code?: string }>}
  */
-export async function sweepProposal({ storage, id, now }) {
+export async function sweepProposal({ storage, patches, id, now }) {
   if (!Number.isSafeInteger(now)) return { swept: false, code: "bad-input" };
   const found = await load(storage, id);
   if (found.refusal) return { swept: false, code: found.refusal };
   const { record } = found;
-  if (record.patch === null || now < record.expiresMs) return { swept: false, code: "live" };
+  if (record.patchRef === null || now < record.expiresMs) return { swept: false, code: "live" };
   const failed = await commit(
     storage,
     id,
     closed(record, "invalidated", "expired", now),
     record.revision,
   );
-  return failed ? { swept: false, code: failed } : { swept: true };
+  if (failed) return { swept: false, code: failed };
+  await dropPatch(patches, record);
+  return { swept: true };
 }

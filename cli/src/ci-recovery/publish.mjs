@@ -75,6 +75,7 @@ function checkInput(input) {
   for (const name of ["live", "permission", "refresh", "requestCi", "clock"])
     if (typeof input[name] !== "function") return "bad-input";
   if (!plain(input.git)) return "bad-input";
+  if (!plain(input.patches)) return "no-patch-store";
   return null;
 }
 
@@ -100,7 +101,14 @@ async function gate(input, now) {
     policy: live.policy,
     allowedPaths: live.allowedPaths,
   };
-  const re = await recheckForPublication({ storage, id, now, current, authority });
+  const re = await recheckForPublication({
+    storage,
+    patches: input.patches,
+    id,
+    now,
+    current,
+    authority,
+  });
   if (!re.ok) return no(re.code);
   if (live.pr !== pr) return no("wrong-pull-request");
 
@@ -404,7 +412,7 @@ async function acquire(input, previous) {
  * the correction is still wanted, a person approves a new proposal, which has its own claim.
  *
  * Nothing here calls a model or any GitHub write: the refresh and the CI request are injected.
- * @param {{ storage: object, id: string, pr: number, branch: string, git: object, clock: () => number, live: () => Promise<object>, permission: (login: string) => Promise<string>, refresh: (input: { pr: number }) => Promise<{ result: string, head?: string }>, requestCi: (input: { pr: number, head: string }) => Promise<boolean>, leaseMs?: number }} input
+ * @param {{ storage: object, patches: object, id: string, pr: number, branch: string, git: object, clock: () => number, live: () => Promise<object>, permission: (login: string) => Promise<string>, refresh: (input: { pr: number }) => Promise<{ result: string, head?: string }>, requestCi: (input: { pr: number, head: string }) => Promise<boolean>, leaseMs?: number }} input
  * @returns {Promise<{ status: "published" | "already-published" | "in-progress" | "pushed-incomplete" | "refused", commit?: string, code?: string, pending?: string[] }>}
  */
 export async function publishCorrection(input) {

@@ -9,9 +9,12 @@ import { auditRecord } from "../cli/src/ci-recovery/budget-audit.mjs";
 import {
   fileStore,
   memoryStore,
+  refStore,
   reserveShared,
   settleShared,
 } from "../cli/src/ci-recovery/budget-store.mjs";
+import { recordKinds } from "../cli/src/ci-recovery/record-store.mjs";
+import { makeStoreWorld } from "./fixtures/ci-recovery/store/world.mjs";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 const request = (id, operation = "repair") => ({ id, operation, nowMs: NOW, cap: 1_000_000 });
@@ -19,6 +22,17 @@ const sandbox = () => mkdtempSync(join(tmpdir(), "ci-recovery-budget-"));
 
 const stores = {
   "an in-memory store": () => ({ store: memoryStore(), done() {} }),
+  "a git ref store": () => {
+    const world = makeStoreWorld(recordKinds());
+    // Two checkouts of one remote, so the contest is between writers that share nothing local.
+    const [a, b] = [world.writer().refs, world.writer().refs];
+    let turn = 0;
+    const alternate = {
+      read: () => refStore([a, b][turn++ % 2]).read(),
+      write: (version, ledger) => refStore([a, b][turn++ % 2]).write(version, ledger),
+    };
+    return { store: alternate, done: () => world.cleanup() };
+  },
   "a file store": () => {
     const dir = sandbox();
     return {
