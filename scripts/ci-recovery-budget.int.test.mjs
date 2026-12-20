@@ -4,14 +4,17 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStubModel } from "../cli/src/model-proxy/stub.mjs";
-import { dayOf, emptyBudget, usage } from "../cli/src/ci-recovery/budget.mjs";
+import { dayOf, emptyBudget, reserve, usage } from "../cli/src/ci-recovery/budget.mjs";
 import { auditRecord } from "../cli/src/ci-recovery/budget-audit.mjs";
 import {
   fileStore,
   memoryStore,
+  refStore,
   reserveShared,
   settleShared,
 } from "../cli/src/ci-recovery/budget-store.mjs";
+import { recordKinds } from "../cli/src/ci-recovery/record-store.mjs";
+import { makeStoreWorld } from "./fixtures/ci-recovery/store/world.mjs";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 const request = (id, operation = "repair") => ({ id, operation, nowMs: NOW, cap: 1_000_000 });
@@ -19,6 +22,17 @@ const sandbox = () => mkdtempSync(join(tmpdir(), "ci-recovery-budget-"));
 
 const stores = {
   "an in-memory store": () => ({ store: memoryStore(), done() {} }),
+  "a git ref store": () => {
+    const world = makeStoreWorld(recordKinds());
+    // Two checkouts of one remote, so the contest is between writers that share nothing local.
+    const [a, b] = [world.writer().refs, world.writer().refs];
+    let turn = 0;
+    const alternate = {
+      read: () => refStore([a, b][turn++ % 2]).read(),
+      write: (version, ledger) => refStore([a, b][turn++ % 2]).write(version, ledger),
+    };
+    return { store: alternate, done: () => world.cleanup() };
+  },
   "a file store": () => {
     const dir = sandbox();
     return {
@@ -200,4 +214,33 @@ test("a caller's mistake is thrown, not hidden as an unreadable ledger", async (
     reserveShared(memoryStore(), request("a", "bisect-everything")),
     /operation must be/,
   );
+});
+
+test("a ledger write that loses to the server's ref lock is retried, not refused", async () => {
+  const world = makeStoreWorld(recordKinds());
+  try {
+    const rival = world.writer().refs;
+    let armed = true;
+    const mine = world.writer({
+      hooks: {
+        before(args) {
+          if (args[0] !== "push" || !armed) return null;
+          armed = false;
+          // Another writer's reservation lands first; git answers this push as a ref-lock refusal.
+          const { ledger } = reserve(emptyBudget(), { ...request("rival", "diagnosis") });
+          rival.write("ledger", "ledger", { version: 1, ledger });
+          return {
+            status: 1,
+            stdout: `!\tabc:${world.refOf("ledger", "ledger")}\t[remote rejected] (failed to update ref)\n`,
+          };
+        },
+      },
+    });
+    const out = await reserveShared(refStore(mine.refs), request("mine", "diagnosis"));
+    assert.equal(out.status, "reserved");
+    const { ledger } = await refStore(rival).read();
+    assert.deepEqual(Object.keys(ledger.reservations).sort(), ["mine", "rival"]);
+  } finally {
+    world.cleanup();
+  }
 });

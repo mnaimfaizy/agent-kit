@@ -239,7 +239,7 @@ These are shown as unknown, with the reason, and never as zero:
 - **Corrected in one round.** No tracker note or stored record says CI passed after a repair. Only "pushed" and "still red after a push" are counted.
 - **Recovery time of a reopened incident.** The ledger does not say which failure began the current cycle, so such an incident is counted as having no provable start. It is never measured from the first time it opened.
 - **CI recovery's own failure categories.** No stored incident or budget record carries one. The categories shown are the Factory repair notes'.
-- **Every figure from the stored records**, until you supply them. No store for them is chosen yet, so nothing supplies them for you.
+- **Every figure from the stored records**, until you supply them. A [store for CI recovery records](../security-model.md#ci-recovery-store) now exists, but nothing reads from it yet, so nothing supplies them for you.
 - **Repair runs and the push time, when the open tasks cannot be read.** A run on a task that is still open is missing then, so no count, rate or time over the closed tasks alone is shown: the figures read unknown with the reason. The holds are unknown for the same reason.
 - **Active holds in `factory report`, when the open tasks cannot be read.** The report reads them with one extra read; a failure or a cut-short page is shown as unknown, with its reason, and is not a warning when no CI recovery note exists anywhere.
 

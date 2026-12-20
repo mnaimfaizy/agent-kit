@@ -107,7 +107,7 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 | Part                                 | File                                                                                                                    |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | Reservation and reconciliation, pure | `cli/src/ci-recovery/budget.mjs`                                                                                        |
-| The ledger store and its one rule    | `cli/src/ci-recovery/budget-store.mjs`                                                                                  |
+| The ledger store and its one rule    | `cli/src/ci-recovery/budget-store.mjs` (file, memory, and `refStore` over the git-ref store)                            |
 | Audit record and estimated price     | `cli/src/ci-recovery/budget-audit.mjs`                                                                                  |
 | Tests                                | `scripts/ci-recovery-budget.test.mjs`, `.int.test.mjs`, `.static.test.mjs`, `scripts/ci-recovery-budget-audit.test.mjs` |
 
