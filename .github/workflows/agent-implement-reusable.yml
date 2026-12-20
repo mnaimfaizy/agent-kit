@@ -1466,86 +1466,6 @@ jobs:
           if [ -n "$SANDBOX_IMAGE" ]; then args+=(--sandbox-image "$SANDBOX_IMAGE"); fi
           "$AGENT_KIT" stage implement "${args[@]}"
 
-  # What CI recovery would do after a failed verify, as one report on the issue. Off unless the
-  # repository variable is true. It runs no agent, writes no record and pushes nothing: its one
-  # write is the report comment, kept by the job's own token and edited on a re-run. The failure's
-  # category, origin and paths are unknown, and the report says so.
-  recovery-plan:
-    needs: [prepare, publish, verify]
-    # An unset variable is the empty string, which is not 'true', so the job is skipped. Two runs
-    # for one issue report one after the other, and the later one edits the earlier one's comment.
-    if: ${{ !cancelled() && !inputs.kill_switch && !inputs.factory && vars.AGENT_KIT_CI_RECOVERY_ENABLED == 'true' && needs.verify.result == 'failure' }}
-    concurrency:
-      group: agent-implement-recovery-plan-${{ github.repository }}-${{ inputs.issue_number }}
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The default branch's commit the policy is read from is an ancestor of this one.
-          fetch-depth: 0
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-          package-manager-cache: false
-
-      - name: Install the agent-kit CLI (pinned)
-        id: cli
-        env:
-          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          TRUSTED_SHA: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          prefix="$RUNNER_TEMP/agent-kit-cli"
-          if [ "${KIT_REPOSITORY:-false}" = true ]; then
-            mkdir -p "$prefix/src" "$prefix/bin"
-            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
-            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
-            chmod 755 "$prefix/bin/agent-kit"
-            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
-            "$prefix/bin/agent-kit" --version
-            exit 0
-          fi
-          cd "$RUNNER_TEMP"
-          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.21"
-          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
-          "$prefix/bin/agent-kit" --version
-
-      - name: Report what recovery would do
-        env:
-          GH_TOKEN: ${{ github.token }}
-          AGENT_KIT: ${{ steps.cli.outputs.bin }}
-          AGENT_KIT_CI_RECOVERY_ENABLED: ${{ vars.AGENT_KIT_CI_RECOVERY_ENABLED }}
-          ISSUE: ${{ inputs.issue_number }}
-          HEAD_SHA: ${{ needs.publish.outputs.sha }}
-          REPO: ${{ github.repository }}
-          FLOW: ${{ github.workflow }}
-          POLICY_SHA: ${{ needs.prepare.outputs.policy_sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          args=(recovery plan --issue "$ISSUE" --head "$HEAD_SHA" --repo "$REPO" --workflow "$FLOW"
-            --run-kind implementation)
-          # The policy is the default branch's, never the pushed branch's.
-          if ! [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$POLICY_SHA^{commit}" 2>/dev/null; then
-            echo "::error title=Run error::The default branch's commit is not in this checkout, so the recovery policy could not be read. Re-run the job."
-            exit 1
-          fi
-          if git cat-file -e "$POLICY_SHA:ci-recovery.config.yml" 2>/dev/null; then
-            git show "$POLICY_SHA:ci-recovery.config.yml" > "$RUNNER_TEMP/ci-recovery.config.yml"
-            args+=(--policy-file "$RUNNER_TEMP/ci-recovery.config.yml")
-          fi
-          "$AGENT_KIT" "${args[@]}"
-
   # The one way a pull request opens on the Launcher's path: always a draft,
   # from the trusted commit's script and through the Kit-owned runner (ADR 0050),
   # after the verify commands passed. A failed verify leaves the pushed branch
@@ -1757,3 +1677,83 @@ jobs:
             ENCODED_LABEL="$(jq -rn --arg label "$LABEL" '$label | @uri')"
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/$ENCODED_LABEL" || true
           fi
+
+  # What CI recovery would do after a failed verify, as one report on the issue. Off unless the
+  # repository variable is true. It runs no agent, writes no record and pushes nothing: its one
+  # write is the report comment, kept by the job's own token and edited on a re-run. The failure's
+  # category, origin and paths are unknown, and the report says so.
+  recovery-plan:
+    needs: [prepare, publish, verify]
+    # An unset variable is the empty string, which is not 'true', so the job is skipped. Two runs
+    # for one issue report one after the other, and the later one edits the earlier one's comment.
+    if: ${{ !cancelled() && !inputs.kill_switch && !inputs.factory && vars.AGENT_KIT_CI_RECOVERY_ENABLED == 'true' && needs.verify.result == 'failure' }}
+    concurrency:
+      group: agent-implement-recovery-plan-${{ github.repository }}-${{ inputs.issue_number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The default branch's commit the policy is read from is an ancestor of this one.
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install the agent-kit CLI (pinned)
+        id: cli
+        env:
+          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          if [ "${KIT_REPOSITORY:-false}" = true ]; then
+            mkdir -p "$prefix/src" "$prefix/bin"
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            printf '#!/usr/bin/env bash\nexec node %q "$@"\n' "$prefix/src/cli/bin/agent-kit.mjs" > "$prefix/bin/agent-kit"
+            chmod 755 "$prefix/bin/agent-kit"
+            echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+            "$prefix/bin/agent-kit" --version
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.21"
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+
+      - name: Report what recovery would do
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENT_KIT: ${{ steps.cli.outputs.bin }}
+          AGENT_KIT_CI_RECOVERY_ENABLED: ${{ vars.AGENT_KIT_CI_RECOVERY_ENABLED }}
+          ISSUE: ${{ inputs.issue_number }}
+          HEAD_SHA: ${{ needs.publish.outputs.sha }}
+          REPO: ${{ github.repository }}
+          FLOW: ${{ github.workflow }}
+          POLICY_SHA: ${{ needs.prepare.outputs.policy_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(recovery plan --issue "$ISSUE" --head "$HEAD_SHA" --repo "$REPO" --workflow "$FLOW"
+            --run-kind implementation)
+          # The policy is the default branch's, never the pushed branch's.
+          if ! [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$POLICY_SHA^{commit}" 2>/dev/null; then
+            echo "::error title=Run error::The default branch's commit is not in this checkout, so the recovery policy could not be read. Re-run the job."
+            exit 1
+          fi
+          if git cat-file -e "$POLICY_SHA:ci-recovery.config.yml" 2>/dev/null; then
+            git show "$POLICY_SHA:ci-recovery.config.yml" > "$RUNNER_TEMP/ci-recovery.config.yml"
+            args+=(--policy-file "$RUNNER_TEMP/ci-recovery.config.yml")
+          fi
+          "$AGENT_KIT" "${args[@]}"
