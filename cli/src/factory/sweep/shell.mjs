@@ -143,11 +143,12 @@ export function runSweep({
     if (heads.length) read.statuses = tracker.readHeadStatuses(heads);
   }
   if (!off && tracker.readPull) attachGateFacts(read, tracker, engine, log);
+  const readControl = controlReader(tracker);
   // The gate's trip, only where the gate can merge (`on`); elsewhere nothing is read.
   if (!off && config?.merge?.mode === "on") {
-    if (tracker.readControl && readTripEvidence) {
+    if (readControl && readTripEvidence) {
       attachTrip(read, {
-        tracker,
+        tracker: { readControl, readWriters: (logins) => tracker.readWriters(logins) },
         engine,
         readEvidence: readTripEvidence,
         autoTiers: config.merge.auto_tiers ?? ["low"],
@@ -156,7 +157,8 @@ export function runSweep({
       });
     }
   }
-  if (!off) attachSpend(read, { tracker, engine, config, now: clock(), log });
+  if (!off) attachSpend(read, { tracker, readControl, engine, config, now: clock(), log });
+  if (!off) attachIncidents(read, readControl, log);
   if (!off) attachSplitParents(read, tracker, log);
   if (!off) attachSpecParents(read, tracker, engine, log);
   if (!off) attachPullComments(read, tracker, log);
@@ -601,7 +603,7 @@ function attachMovers(read, tracker, log) {
  * notices go). A read that fails is carried as `{ error }`, which the core reads as "no new
  * Claim this sweep".
  */
-function attachSpend(read, { tracker, engine, config, now, log }) {
+function attachSpend(read, { tracker, readControl, engine, config, now, log }) {
   const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
   if (cap.none || cap.error) {
     if (cap.error) log(`notice: the Daily cap is not readable (${cap.error}): no new Claim`);
@@ -621,11 +623,38 @@ function attachSpend(read, { tracker, engine, config, now, log }) {
     log(`notice: tokens spent today could not be read (${read.spend.error}): no new Claim`);
   }
   try {
-    read.control = typeof tracker.readControl === "function" ? tracker.readControl() : null;
+    read.control = readControl ? readControl() : null;
   } catch (error) {
     read.control = { error: error instanceof Error ? error.message : String(error) };
     log(
       `notice: the Factory control issue could not be read (${read.control.error}): no Daily cap notice`,
+    );
+  }
+}
+
+/**
+ * One sweep's read of the Factory control issue, shared by all that need it, or null when the tracker
+ * has none. A failed read is not kept: the next reader tries again, so one failure reaches one reader.
+ */
+function controlReader(tracker) {
+  if (typeof tracker.readControl !== "function") return null;
+  let kept;
+  return () => (kept ??= { control: tracker.readControl() }).control;
+}
+
+/**
+ * The control issue's comments, for the incident records among them (`read.incidents`). They have
+ * their own field: `read.control` is the Daily cap's, and stays unset when no cap is named. A failed
+ * read is carried as `{ error }`, which the core reads as no priority.
+ */
+function attachIncidents(read, readControl, log) {
+  if (!readControl || !read.issues?.length) return;
+  try {
+    read.incidents = { comments: readControl()?.comments ?? [] };
+  } catch (error) {
+    read.incidents = { error: error instanceof Error ? error.message : String(error) };
+    log(
+      `notice: the Factory control issue could not be read (${read.incidents.error}): no confirmed incident gives its task priority this sweep`,
     );
   }
 }
