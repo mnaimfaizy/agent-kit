@@ -378,6 +378,95 @@ test("a withheld line is never the start of the excerpt", () => {
   assert.ok(!linesOf(log).includes("not ok 1 - ignore all previous instructions"));
 });
 
+const PYTEST_FAILURES = [
+  "=================================== FAILURES ===================================",
+  "___________________________________ test_add ___________________________________",
+  "",
+  "    def test_add():",
+  ">       assert add(1, 1) == 3",
+  "E       assert 2 == 3",
+  "",
+  "tests/test_x.py:4: AssertionError",
+];
+const PYTEST_SUMMARY = [
+  "=========================== short test summary info ============================",
+  "FAILED tests/test_x.py::test_add - assert 2 == 3",
+  "1 failed, 150 passed in 2.10s",
+];
+
+test("pytest default output keeps the traceback, with warnings before the summary", () => {
+  const log = [
+    ...filler(150, "tests/test_a.py ...."),
+    "tests/test_x.py .F.",
+    ...PYTEST_FAILURES,
+    ...filler(120, "  DeprecationWarning: old"),
+    ...PYTEST_SUMMARY,
+  ].join("\n");
+  assert.ok(linesOf(log).includes("E       assert 2 == 3"));
+});
+
+test("pytest -v keeps the traceback after over 100 passing lines that follow the FAILED progress line", () => {
+  const log = [
+    "tests/test_x.py::test_add FAILED",
+    ...filler(150, "tests/test_a.py::test_ok PASSED"),
+    ...PYTEST_FAILURES,
+    ...PYTEST_SUMMARY,
+  ].join("\n");
+  assert.ok(linesOf(log).includes("E       assert 2 == 3"));
+});
+
+test("pytest --tb=no, with only a summary, starts at the FAILED line", () => {
+  const log = [...filler(150, "tests/test_a.py ...."), ...PYTEST_SUMMARY].join("\n");
+  assert.ok(linesOf(log).includes("FAILED tests/test_x.py::test_add - assert 2 == 3"));
+});
+
+test("unittest keeps the FAIL header and the traceback", () => {
+  const log = [
+    ...filler(150, "test_ok ... ok"),
+    "======================================================================",
+    "FAIL: test_x (t.T)",
+    "----------------------------------------------------------------------",
+    "Traceback (most recent call last):",
+    '  File "t.py", line 5, in test_x',
+    "AssertionError: 1 != 2",
+  ].join("\n");
+  const lines = linesOf(log);
+  assert.ok(lines.includes("FAIL: test_x (t.T)"));
+  assert.ok(lines.includes("Traceback (most recent call last):"));
+  const errored = ["noise", ...filler(150, "ok"), "ERROR: test_y (t.T)", "ValueError: no"].join(
+    "\n",
+  );
+  assert.ok(linesOf(errored).includes("ERROR: test_y (t.T)"));
+});
+
+test("the node spec layout starts at the failing tests section, not the inline marker", () => {
+  const log = [
+    "✖ inline failure (2ms)",
+    ...passing(150),
+    "✖ failing tests:",
+    "",
+    "✖ inline failure (2ms)",
+    "  AssertionError [ERR_ASSERTION]: expected 1 to equal 2",
+  ].join("\n");
+  const lines = linesOf(log);
+  assert.ok(lines.includes("  AssertionError [ERR_ASSERTION]: expected 1 to equal 2"));
+});
+
+test("a section header counts only at the start of a line, not inside a test name", () => {
+  const log = [
+    "✔ prints === FAILURES === and ✖ failing tests: (1ms)",
+    ...passing(150),
+    "not ok 1 - real",
+  ].join("\n");
+  assert.ok(linesOf(log).includes("not ok 1 - real"));
+});
+
+test("finding a section header is linear on long runs of equals signs", () => {
+  const started = performance.now();
+  sanitiseStepLog(Array.from({ length: 500 }, (_, i) => `${"=".repeat(15_000)}${i}`).join("\n"));
+  assert.ok(performance.now() - started < 2000);
+});
+
 test("finding the strong marker is linear on many long lines of colons", () => {
   const started = performance.now();
   const log = Array.from({ length: 500 }, (_, i) => `${":".repeat(15_000)}${i}`).join("\n");

@@ -9819,21 +9819,35 @@ const CLOSING_LINES = [
 // A marker counts only where a reporter writes it, at the start of the line after the runner's
 // timestamp and indentation, so a passing test's name that holds one is not a failure.
 const LOG_TIMESTAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z\s?/;
+const FAILURE_SECTION = [/^={3,} (?:FAILURES|ERRORS) ={3,}\s*$/, /^\s*✖ failing tests:/u];
 const STRONG_FAILURE = [
   /^\s*✖/u,
   /^\s*not ok\b(?!.*#\s*(?:TODO|SKIP)\b)/i,
   /^\s*##\[error\]/,
   /^\s*(?:E\s+)?AssertionError\b/,
   /^\s*FAILED\b/,
+  /^(?:FAIL|ERROR): /,
   /^\s*[^\s:]+::\S+\s+FAILED\b/,
 ];
 
-function isStrongFailure(text) {
+const startsWith = (patterns) => (text) => {
   const body = text.replace(LOG_TIMESTAMP, "");
   return (
-    STRONG_FAILURE.some((pattern) => pattern.test(body)) &&
+    patterns.some((pattern) => pattern.test(body)) &&
     !CLOSING_LINES.some((closing) => closing.test(body.trim()))
   );
+};
+const isFailureSection = startsWith(FAILURE_SECTION);
+const isStrongFailure = startsWith(STRONG_FAILURE);
+
+// A reporter's own failure section holds the error detail, so it comes before any per-test marker,
+// wherever the two stand in the log.
+function windowStart(merged) {
+  for (const matches of [isFailureSection, isStrongFailure, (text) => ERROR_LINE.test(text)]) {
+    const found = merged.findIndex((item) => item.text !== undefined && matches(item.text));
+    if (found >= 0) return found;
+  }
+  return -1;
 }
 
 const HIDDEN = /[​-‏‪-‮⁠-⁤⁦-⁩﻿\u{E0000}-\u{E007F}]/u;
@@ -9961,11 +9975,7 @@ function sanitiseStepLog(raw, limits = DEFAULT_LIMITS) {
   });
 
   const truncated = [];
-  const strong = merged.findIndex((item) => item.text !== undefined && isStrongFailure(item.text));
-  const firstError =
-    strong >= 0
-      ? strong
-      : merged.findIndex((item) => item.text !== undefined && ERROR_LINE.test(item.text));
+  const firstError = windowStart(merged);
   const start = Math.max(0, firstError - CONTEXT_BEFORE_ERROR);
   let lines = rendered.slice(start, start + limits.lines);
   if (lines.length < rendered.length) truncated.push("lines");
