@@ -1678,14 +1678,11 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/$ENCODED_LABEL" || true
           fi
 
-  # What CI recovery would do after a failed verify, as one report on the issue. Off unless the
-  # repository variable is true. It runs no agent, writes no record and pushes nothing: its one
-  # write is the report comment, kept by the job's own token and edited on a re-run. The failure's
-  # category, origin and paths are unknown, and the report says so.
+  # The report after a failed verify: docs/security-model.md, "CI recovery report".
   recovery-plan:
     needs: [prepare, publish, verify]
     # An unset variable is the empty string, which is not 'true', so the job is skipped. Two runs
-    # for one issue report one after the other, and the later one edits the earlier one's comment.
+    # for the same head report one after the other, and the later one edits the earlier one's comment.
     if: ${{ !cancelled() && !inputs.kill_switch && !inputs.factory && vars.AGENT_KIT_CI_RECOVERY_ENABLED == 'true' && needs.verify.result == 'failure' }}
     concurrency:
       group: agent-implement-recovery-plan-${{ github.repository }}-${{ inputs.issue_number }}

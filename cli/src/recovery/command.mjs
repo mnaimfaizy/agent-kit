@@ -1,7 +1,5 @@
-// `agent-kit recovery plan`: what CI recovery would do after the implement workflow's verify
-// failed, as one comment on the issue. Reads the default branch's policy file and the repository's
-// branch names, runs no agent, writes no store record and pushes nothing. The one write is the
-// report comment, edited in place on a re-run.
+// Outside the CI recovery folder so that cli.mjs need not name it: this is the one file the guard
+// tests let reach in.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
