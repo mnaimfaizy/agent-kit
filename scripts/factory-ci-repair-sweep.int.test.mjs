@@ -758,3 +758,167 @@ test("a repaired partial draft with fresh green CI is still held by the merge ga
   assert.ok(!finished.reasons?.includes("draft pull request"));
   assert.ok(!finished.reasons?.includes("partial work: a person decides"));
 });
+
+// A repair Stage refused before it started: the task is paused with one comment, no Attempt.
+
+const REFUSED = "credential:anthropic_api_key";
+const releaseComment = (claim, refused = REFUSED) =>
+  `<!-- factory:release v=1 claim=${claim} stage=ci-repair attempt=1 outcome=failed tokens=0 -->\nFactory release: ci-repair stage, attempt 1, outcome failed, tokens 0.\nRefused: ${refused}`;
+const refusedRepair = ({
+  labels = ["factory:repairing-ci"],
+  extra = [],
+  by = BOT,
+  claim = "r1",
+} = {}) => {
+  const issue = handedOff("pending-placeholder", "FAILURE");
+  issue.labels = labels;
+  issue.comments.push({ ...comment(6, releaseComment(claim)), author: by }, ...extra);
+  issue.comments[4] = comment(5, repairBody);
+  return issue;
+};
+const types = (actions) => actions.filter((a) => a.type !== "notice").map((a) => a.type);
+
+test("a refused repair pauses the task: one comment, the label, the repair Claim released paused", () => {
+  const got = run(refusedRepair(), ON).filter((a) => a.type !== "notice");
+  assert.deepEqual(types(got), ["comment", "add-label", "release"]);
+  assert.match(got[0].body, /The ci-repair Stage was refused before it started/);
+  assert.match(got[0].body, /repository secret/);
+  assert.match(
+    got[0].body,
+    /the build Stage runs again, on a new branch; the repair is not retried\./,
+  );
+  assert.equal(got[1].reason, "refused");
+  assert.deepEqual([got[2].commentId, got[2].reason], [5, "paused"]);
+});
+
+test("the refusal comment names the Stage's real harness variables, in order", () => {
+  const harness = refusedRepair();
+  harness.comments[5] = comment(6, releaseComment("r1", "harness:codex"));
+  const body = run(harness, ON).find((a) => a.type === "comment").body;
+  assert.match(
+    body,
+    /\(`AGENT_KIT_FACTORY_CI_REPAIR_HARNESS`, `AGENT_KIT_CI_RECOVERY_HARNESS` or `AGENT_KIT_HARNESS`\)/,
+  );
+  assert.ok(!body.includes("<STAGE>"));
+});
+
+test("a refused repair charges nothing: the pause is a release paused and the build Claim stays deferred", () => {
+  const got = run(refusedRepair(), ON);
+  assert.deepEqual(
+    got.filter((a) => a.type === "release").map((a) => a.reason),
+    ["paused"],
+  );
+  assert.ok(!got.some((a) => a.type === "set-state"));
+});
+
+test("a refusal comment of someone else, for another Claim, or for an unnamed repair Claim pauses nothing", () => {
+  assert.deepEqual(types(run(refusedRepair({ by: "someone" }), ON)), []);
+  assert.deepEqual(types(run(refusedRepair({ claim: "zz" }), ON)), []);
+  const unnamed = refusedRepair();
+  unnamed.comments.splice(3, 1);
+  assert.ok(!types(run(unnamed, ON)).includes("add-label"));
+  const outside = refusedRepair();
+  outside.comments[5] = comment(6, releaseComment("r1", "credential:not_on_the_list"));
+  assert.deepEqual(types(run(outside, ON)), []);
+});
+
+test("an expired repair Claim with a refusal is not paused: it is released expired as before", () => {
+  const issue = refusedRepair();
+  issue.comments[4] = comment(
+    5,
+    repairBody.replace(`expires=${LIVE}`, "expires=2026-12-02T09:00:00Z"),
+  );
+  const got = run(issue, ON);
+  assert.ok(!types(got).includes("add-label"));
+  assert.deepEqual(
+    got.filter((a) => a.type === "release").map((a) => a.reason),
+    ["expired"],
+  );
+});
+
+test("a sweep that stopped between the comment, the label and the release is finished with no second comment", () => {
+  const first = run(refusedRepair(), ON);
+  const note = first.find((a) => a.type === "comment").body;
+  const said = refusedRepair({ extra: [comment(7, note)] });
+  assert.deepEqual(types(run(said, ON)), ["add-label", "release"]);
+  const labelled = refusedRepair({
+    labels: ["factory:repairing-ci", "factory:paused"],
+    extra: [comment(7, note)],
+  });
+  assert.deepEqual(
+    run(labelled, ON)
+      .filter((a) => a.type === "release")
+      .map((a) => a.reason),
+    ["paused"],
+  );
+  const done = refusedRepair({
+    labels: ["factory:repairing-ci", "factory:paused"],
+    extra: [comment(7, note)],
+  });
+  done.comments[4] = comment(
+    5,
+    repairBody.replace(`expires=${LIVE}`, `expires=${LIVE} released=paused`),
+  );
+  assert.deepEqual(types(run(done, ON)), []);
+});
+
+test("with factory:paused removed, the task goes to planned and the build runs again with no Attempt used", () => {
+  const resumed = refusedRepair();
+  resumed.comments[4] = comment(
+    5,
+    repairBody.replace(`expires=${LIVE}`, `expires=${LIVE} released=paused`),
+  );
+  const got = run(resumed, { ...ON, config: { max_attempts: 1, ci_repair: { enabled: true } } });
+  assert.deepEqual(
+    got.filter((a) => a.type === "set-state").map((a) => [a.from, a.to, a.reason]),
+    [["repairing-ci", "planned", "resumed"]],
+  );
+});
+
+test("once back in planned, the paused repair costs no Attempt: the build runs again on a new branch", () => {
+  const planned = refusedRepair();
+  planned.labels = ["factory:planned"];
+  planned.comments[4] = comment(
+    5,
+    repairBody.replace(`expires=${LIVE}`, `expires=${LIVE} released=paused`),
+  );
+  const got = run(planned, { ...ON, config: { max_attempts: 1, ci_repair: { enabled: true } } });
+  const claim = got.find((a) => a.type === "claim");
+  assert.equal(claim?.claim.stage, "build");
+  assert.equal(claim.claim.attempt, 2);
+  assert.ok(!got.some((a) => a.type === "post-decision-request"), "not asked about Attempts");
+});
+
+// A refused repair ran nothing, so it uses no repair round (a person's pause of a running repair still does).
+const afterResume = ({ refusal = true, by = BOT } = {}) => {
+  const issue = task(
+    ["factory:building"],
+    [
+      comment(3, marker("b1", "build", 1, "2026-12-02T09:00:00Z", "deferred")),
+      comment(4, renderHandoffNote({ claim: "b1", repair: "r1", head: HEAD })),
+      comment(
+        5,
+        `${marker("r1", "ci-repair", 1, LIVE, "paused")}\n${link}\nFactory claim: ci-repair`,
+      ),
+      ...(refusal ? [{ ...comment(6, releaseComment("r1")), author: by }] : []),
+      comment(7, marker("b2", "build", 2, LIVE)),
+    ],
+  );
+  issue.pulls[0].branch = "factory/7/attempt-2";
+  return issue;
+};
+const oneRound = { ...ON, config: { ci_repair: { enabled: true, rounds_per_task: 1 } } };
+
+test("after a refused repair and a resume, the next red head is handed to a repair", () => {
+  assert.ok(kinds(run(afterResume(), oneRound)).includes("set-state:repair-handoff"));
+});
+
+test("a repair a person paused, with no refusal, still spends its round", () => {
+  const got = kinds(run(afterResume({ refusal: false }), oneRound));
+  assert.ok(!got.includes("set-state:repair-handoff"), got.join());
+});
+
+test("a refusal comment of someone else does not make a paused repair free", () => {
+  const got = kinds(run(afterResume({ by: "someone" }), oneRound));
+  assert.ok(!got.includes("set-state:repair-handoff"), got.join());
+});
