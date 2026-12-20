@@ -26,7 +26,7 @@ import {
   evidenceAccess,
 } from "../cli/src/factory/ci-repair/excerpts.mjs";
 import * as launcher from "../cli/src/stage/ci-repair.mjs";
-import { spawnGh } from "../cli/src/factory/ci-repair/spawn-gh.mjs";
+import { spawnSync } from "node:child_process";
 import { runCiRepairPrepare, runCiRepairTarget } from "../cli/src/factory/ci-repair/steps.mjs";
 import {
   ciFailedMarker,
@@ -591,7 +591,14 @@ test("a failed job of a run that has not finished is read: the job decides, not 
   assert.ok(!logCalls(got).some((c) => c.path.includes("/actions/runs/101/")));
 });
 
-test("the real gh wrapper kills a call that outlives its time limit", () => {
+test("the real gh wrapper of the Workflow engine's entry kills a call that outlives its time limit", () => {
+  // The entry runs on import, so its wrapper is taken from its source and run as written.
+  const source = readFileSync(
+    new URL("../cli/src/factory/sweep/actions-main.mjs", import.meta.url),
+    "utf8",
+  );
+  const block = source.match(/^const gh = [\s\S]*?^};\n/m)[0];
+  const gh = new Function("spawnSync", `${block}\nreturn gh;`)(spawnSync);
   const dir = join(root, "fake-gh");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "gh"), "#!/bin/sh\nsleep 5\necho late\n", { mode: 0o755 });
@@ -599,12 +606,15 @@ test("the real gh wrapper kills a call that outlives its time limit", () => {
   process.env.PATH = `${dir}:${before}`;
   try {
     const started = Date.now();
-    const hung = spawnGh(["api", "x"], undefined, { timeout: 300 });
+    const hung = gh(["api", "x"], undefined, { timeout: 300 });
     assert.ok(Date.now() - started < 3000, "returned long before the fake gh would");
     assert.notEqual(hung.status, 0);
     assert.doesNotMatch(hung.stdout, /late/);
-    const free = spawnGh(["api", "x"], undefined, {}, () => ({ status: 0, stdout: "ok" }));
-    assert.deepEqual(free, { status: 0, stdout: "ok", stderr: "" });
+    assert.equal(
+      gh(["api", "x"]).stdout.trim(),
+      "late",
+      "without a limit the call runs to its end",
+    );
   } finally {
     process.env.PATH = before;
   }

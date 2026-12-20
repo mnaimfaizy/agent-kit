@@ -22,7 +22,6 @@ import {
   runCiRepairPush,
   runCiRepairTarget,
 } from "../ci-repair/steps.mjs";
-import { spawnGh } from "../ci-repair/spawn-gh.mjs";
 import { runPlanAnswers } from "../decision/command.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { runPlanPublish } from "../plan/command.mjs";
@@ -41,7 +40,23 @@ import {
 import { gitEnvironment } from "../security/publish.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
-const gh = spawnGh;
+// A call may carry a time limit: a hung one is killed and reads as a failed call, so a read of a
+// log can never use up its job's minutes.
+const gh = (args, input, options = {}) => {
+  const result = spawnSync("gh", args, {
+    encoding: "utf8",
+    input,
+    maxBuffer: 64 * 1024 * 1024,
+    ...(Number.isFinite(options?.timeout)
+      ? { timeout: options.timeout, killSignal: "SIGKILL" }
+      : {}),
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? String(result.error ?? ""),
+  };
+};
 
 // APP_TOKEN reaches git for a push alone (gitEnvironment).
 const git = (args, { push = false } = {}) => {
