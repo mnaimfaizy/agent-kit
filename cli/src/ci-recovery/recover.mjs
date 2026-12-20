@@ -6,8 +6,8 @@ import { blockedBy, WATCH_LIMITS } from "./route.mjs";
 
 export const RECOVER_VERSION = 1;
 
-const SHA = /^[0-9a-f]{40}$/;
-const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const COMMIT_SHA = /^[0-9a-f]{40}$/;
+const isRecordObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const wholeCount = (v) => Number.isSafeInteger(v) && v >= 0;
 
 // Only these owners may be repaired here: a Factory task is the Dispatcher's and a Delegation is
@@ -41,23 +41,23 @@ export const emptyRecovery = () => ({
 
 function parseRecovery(state) {
   const ok =
-    plain(state) &&
+    isRecordObject(state) &&
     state.version === RECOVER_VERSION &&
-    plain(state.rounds) &&
+    isRecordObject(state.rounds) &&
     wholeCount(state.rounds.total) &&
     wholeCount(state.rounds.watch) &&
-    plain(state.rounds.byHead) &&
+    isRecordObject(state.rounds.byHead) &&
     Object.values(state.rounds.byHead).every(wholeCount) &&
-    plain(state.retries) &&
+    isRecordObject(state.retries) &&
     Object.values(state.retries).every(wholeCount) &&
     Array.isArray(state.ownHeads) &&
-    state.ownHeads.every((h) => SHA.test(h)) &&
+    state.ownHeads.every((h) => COMMIT_SHA.test(h)) &&
     (state.awaiting === null ||
-      (plain(state.awaiting) &&
-        SHA.test(state.awaiting.head ?? "") &&
+      (isRecordObject(state.awaiting) &&
+        COMMIT_SHA.test(state.awaiting.head ?? "") &&
         Array.isArray(state.awaiting.fixed) &&
         Array.isArray(state.awaiting.before))) &&
-    (state.stop === null || (plain(state.stop) && typeof state.stop.reason === "string"));
+    (state.stop === null || (isRecordObject(state.stop) && typeof state.stop.reason === "string"));
   if (!ok) throw new Error("the recovery state is not a version 1 record");
   return state;
 }
@@ -72,7 +72,7 @@ export function limitsLeft(state, { head, watch = false, extra = {} }) {
     "per-pull-request": WATCH_LIMITS.repairsPerPullRequest - state.rounds.total,
   };
   if (watch) left["per-watch"] = WATCH_LIMITS.repairsPerWatch - state.rounds.watch;
-  for (const [name, value] of Object.entries(plain(extra) ? extra : {})) {
+  for (const [name, value] of Object.entries(isRecordObject(extra) ? extra : {})) {
     // A limit the caller could not read is the empty one, never a missing one.
     // An extra limit only tightens: a built-in name keeps the smaller count.
     const given = Number.isSafeInteger(value) ? value : 0;
@@ -129,13 +129,13 @@ function refuseDamaged(code) {
   return { action: "refuse", code, reasons: [code], state: null };
 }
 
-function gateRetry(input, policy, target) {
+export function gateRetry(input, policy, target) {
   const reasons = [];
   if (policy.enablement?.recovery !== true) reasons.push("recovery-not-enabled");
   const jobs = Array.isArray(input.retry?.jobs) ? input.retry.jobs : [];
   if (jobs.length === 0) reasons.push("no-job-named");
   for (const job of jobs) {
-    if (!plain(job) || typeof job.name !== "string") {
+    if (!isRecordObject(job) || typeof job.name !== "string") {
       reasons.push("no-job-named");
       continue;
     }
@@ -162,7 +162,7 @@ const TRANSIENT = new Set(["flaky", "infrastructure"]);
 
 function planRetry(input, policy, state, failures, head) {
   const reasons = gateRetry(input, policy, input.target);
-  const jobs = Array.isArray(input.retry?.jobs) ? input.retry.jobs.filter(plain) : [];
+  const jobs = Array.isArray(input.retry?.jobs) ? input.retry.jobs.filter(isRecordObject) : [];
   const targets = [];
   for (const job of jobs) {
     const failed = failures.filter((f) => f.job === job.name);
@@ -202,7 +202,7 @@ function judge(awaiting, observed) {
  * Every result carries the next `state` for the caller to store conditionally.
  *
  * @param {{
- *   policy: ReturnType<import("./policy.mjs").resolvePolicy>, workflow: string, owner: object,
+ *   policy: ReturnType<import("./policy.mjs").resolveRecoveryPolicy>, workflow: string, owner: object,
  *   target: { pr: number | null, fork?: boolean, watch?: boolean },
  *   live: { head: string }, observed: { head: string, ci: string, failures: object[] },
  *   state?: object, inFlight?: { head: string, phase: string } | null, routeState?: object,
@@ -211,7 +211,7 @@ function judge(awaiting, observed) {
  * }} input
  */
 export function planRecovery(input) {
-  if (!plain(input) || !plain(input.policy)) return refuseDamaged("bad-input");
+  if (!isRecordObject(input) || !isRecordObject(input.policy)) return refuseDamaged("bad-input");
   let owner;
   try {
     owner = parseOwner(input.owner);
@@ -238,17 +238,18 @@ export function planRecovery(input) {
 
   const { target = {}, live, observed } = input;
   if (
-    !plain(live) ||
-    !SHA.test(live.head ?? "") ||
-    !plain(observed) ||
-    !SHA.test(observed.head ?? "")
+    !isRecordObject(live) ||
+    !COMMIT_SHA.test(live.head ?? "") ||
+    !isRecordObject(observed) ||
+    !COMMIT_SHA.test(observed.head ?? "")
   )
     return fail("bad-input", state);
   const pr = Number.isInteger(target.pr) && target.pr > 0 ? target.pr : null;
 
   if (state.stop)
     return { action: "stop", code: state.stop.reason, reasons: [state.stop.reason], state };
-  const route = pr !== null && plain(input.routeState) ? blockedBy(input.routeState, pr) : null;
+  const route =
+    pr !== null && isRecordObject(input.routeState) ? blockedBy(input.routeState, pr) : null;
   if (route)
     return {
       action: "stop",
@@ -276,7 +277,7 @@ export function planRecovery(input) {
   if (observed.ci === "pending")
     return { action: "wait", code: "ci-pending", reasons: ["ci-pending"], state };
   const failures = Array.isArray(observed.failures) ? observed.failures : [];
-  if (!failures.every(plain)) return fail("bad-input", state);
+  if (!failures.every(isRecordObject)) return fail("bad-input", state);
 
   const own = state.ownHeads.includes(live.head);
   if (observed.ci === "passed") {
@@ -476,7 +477,7 @@ export async function runRecovery(input, steps) {
   }
   const status = published?.status;
   // A pushed commit is known even when the publication is not complete: it is this module's own.
-  const own = SHA.test(published?.commit ?? "") ? published.commit : null;
+  const own = COMMIT_SHA.test(published?.commit ?? "") ? published.commit : null;
   const carried = () => {
     state = carryRound(state, { from: head, to: own });
     state = {
@@ -493,7 +494,7 @@ export async function runRecovery(input, steps) {
     });
   }
   if (status === "published" || status === "already-published") {
-    if (!SHA.test(published.commit ?? "")) return needsPerson("unreadable-commit");
+    if (!COMMIT_SHA.test(published.commit ?? "")) return needsPerson("unreadable-commit");
     carried();
     return done({
       action: "published",

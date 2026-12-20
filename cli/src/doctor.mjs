@@ -60,7 +60,7 @@ import {
   diskReads,
   hasFactory,
 } from "./factory/doctor/index.mjs";
-import { POLICY_PATH } from "./ci-recovery/policy.mjs";
+import { CI_RECOVERY_POLICY_PATH } from "./ci-recovery/policy.mjs";
 import { createGitHub } from "./github.mjs";
 import { openKitTag, PreManifestTagError, serverFromEnv } from "./kit-tag.mjs";
 
@@ -349,7 +349,7 @@ function guardedCiRecovery({ runner, root, info, mode, modeReason }) {
     const reads = diskReads(root);
     const defaultBranch = info?.defaultBranch ?? localDefaultBranch({ runner, cwd: root });
     const base = readTrustedBase({ runner, cwd: root, defaultBranch });
-    const head = reads.read(POLICY_PATH);
+    const head = reads.read(CI_RECOVERY_POLICY_PATH);
     // A gh call for an installation that has no policy file would be a call it never needed.
     if (base.state !== "present" && head === null) return [];
     const github =

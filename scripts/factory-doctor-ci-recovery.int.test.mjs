@@ -21,7 +21,7 @@ import {
 } from "../cli/src/factory/doctor/index.mjs";
 import {
   MONITORING_VARIABLE,
-  POLICY_PATH,
+  CI_RECOVERY_POLICY_PATH,
   RECOVERY_VARIABLE,
   renderPreset,
 } from "../cli/src/ci-recovery/policy.mjs";
@@ -52,14 +52,14 @@ function clone({ base = null, head, files = {} } = {}) {
   writeTree(work, {
     "README.md": "x\n",
     ...files,
-    ...(base === null ? {} : { [POLICY_PATH]: base }),
+    ...(base === null ? {} : { [CI_RECOVERY_POLICY_PATH]: base }),
   });
   git(work, "add", "-A");
   git(work, "commit", "-qm", "adopt");
   git(work, "remote", "add", "origin", origin);
   git(work, "push", "-q", "origin", "main");
-  if (head === null) git(work, "rm", "-q", "--cached", "--ignore-unmatch", POLICY_PATH);
-  if (typeof head === "string") writeFileSync(join(work, POLICY_PATH), head);
+  if (head === null) git(work, "rm", "-q", "--cached", "--ignore-unmatch", CI_RECOVERY_POLICY_PATH);
+  if (typeof head === "string") writeFileSync(join(work, CI_RECOVERY_POLICY_PATH), head);
   return work;
 }
 
@@ -139,7 +139,7 @@ describe("the trusted base, not the working tree", () => {
 
   it("reads a link or a folder at the policy path on the base as unreadable, never as absent", () => {
     const work = clone();
-    symlinkSync("README.md", join(work, POLICY_PATH));
+    symlinkSync("README.md", join(work, CI_RECOVERY_POLICY_PATH));
     git(work, "add", "-A");
     git(work, "commit", "-qm", "link");
     git(work, "push", "-q", "origin", "main");
@@ -534,7 +534,7 @@ describe("a checkout that never learned the default branch", () => {
     git(origin, "init", "-q", "--bare", "-b", "main");
     mkdirSync(seed);
     git(seed, "init", "-q", "-b", "main");
-    writeTree(seed, { "README.md": "x\n", [POLICY_PATH]: policy });
+    writeTree(seed, { "README.md": "x\n", [CI_RECOVERY_POLICY_PATH]: policy });
     git(seed, "add", "-A");
     git(seed, "commit", "-qm", "adopt");
     git(seed, "remote", "add", "origin", origin);

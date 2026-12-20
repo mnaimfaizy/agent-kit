@@ -306,7 +306,7 @@ export function checkPublication(state, pr, input) {
 }
 
 /** The summary comment body: fixed vocabulary and numbers only, never text from the request. */
-export function renderSummary({ pr, owner, outcome, reasons = [], watch }) {
+export function renderRouteSummary({ pr, owner, outcome, reasons = [], watch }) {
   const lines = [
     summaryMarker(pr),
     "### CI recovery",
@@ -491,7 +491,7 @@ export async function route({ event, state, policy, records, now, options = {} }
   if (current.watch) {
     watch = { status: watchStatus(state, pr, now), expiresMs: current.watch.expiresMs };
   }
-  const body = renderSummary({ pr, owner: provenance.owner, outcome, reasons, watch });
+  const body = renderRouteSummary({ pr, owner: provenance.owner, outcome, reasons, watch });
   const writes = await planSummaries({ pr, issue: provenance.issue, body }, gh);
   return {
     outcome,

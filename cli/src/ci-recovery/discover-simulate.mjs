@@ -3,7 +3,12 @@
 // nothing here ever calls it, so a simulation opens no issue, creates no branch,
 // makes no model call and asks for no approval.
 
-import { authorise, MONITORING_VARIABLE, RECOVERY_VARIABLE, resolvePolicy } from "./policy.mjs";
+import {
+  authorise,
+  MONITORING_VARIABLE,
+  RECOVERY_VARIABLE,
+  resolveRecoveryPolicy,
+} from "./policy.mjs";
 
 export const SIMULATED_ACTIONS = ["investigate", "suggest", "retry-job", "repair-code"];
 const FAILING = new Set(["failure", "timed_out", "startup_failure"]);
@@ -34,7 +39,7 @@ export function simulate({ policy, repo, runs, discovery }, { effects } = {}) {
   // Both switches are read as on so the report shows what the policy would allow;
   // the report also says they are off in the installation.
   const hypothetical = { [MONITORING_VARIABLE]: "true", [RECOVERY_VARIABLE]: "true" };
-  const resolved = resolvePolicy({ base: policy, repo, env: hypothetical });
+  const resolved = resolveRecoveryPolicy({ base: policy, repo, env: hypothetical });
   const results = runs.map((run) => {
     if (!FAILING.has(run.conclusion)) {
       return { id: run.id, workflow: run.workflow, conclusion: run.conclusion, checks: [] };

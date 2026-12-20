@@ -5,13 +5,13 @@
 import { pathMatchesGlob } from "../factory/plan/risk.mjs";
 import { isMapping, parseYamlSubset } from "../yaml-subset.mjs";
 
-export const POLICY_PATH = "ci-recovery.config.yml";
-export const POLICY_VERSION = 1;
+export const CI_RECOVERY_POLICY_PATH = "ci-recovery.config.yml";
+export const CI_RECOVERY_POLICY_VERSION = 1;
 
 export const PULL_REQUEST_MODES = ["notify", "suggest", "repair"];
 export const BRANCH_MODES = ["issue", "diagnose", "suggest", "draft-pr"];
 export const FORK_MODES = ["off", "suggest"];
-export const EVIDENCE_ACCESS = ["metadata", "excerpts"];
+export const RECOVERY_EVIDENCE_ACCESS = ["metadata", "excerpts"];
 export const PRESET_NAMES = ["monitor", "assisted", "supervised", "autonomous"];
 
 export const MONITORING_VARIABLE = "AGENT_KIT_CI_MONITORING_ENABLED";
@@ -28,7 +28,7 @@ export const MANDATORY_PROTECTED_PATHS = Object.freeze([
   ".agents/**",
   ".claude/**",
   ".git/**",
-  POLICY_PATH,
+  CI_RECOVERY_POLICY_PATH,
 ]);
 
 const PRESET_MODES = {
@@ -48,9 +48,9 @@ const TOP_KEYS = [
   "evidence",
   "restrictions",
 ];
-const rank = (ladder, mode) => ladder.indexOf(mode);
+const ladderRank = (ladder, mode) => ladder.indexOf(mode);
 const lowest = (ladder, modes) =>
-  modes.reduce((a, b) => (rank(ladder, b) < rank(ladder, a) ? b : a));
+  modes.reduce((a, b) => (ladderRank(ladder, b) < ladderRank(ladder, a) ? b : a));
 
 function stringList(value, what, problems, { required = false } = {}) {
   if (value === undefined || value === null || value === "[]") {
@@ -104,7 +104,7 @@ function flag(value, what, fallback, problems) {
   return value === "true";
 }
 
-const hasWildcard = (s) => /[*?]/.test(s);
+const hasGlobCharacter = (s) => /[*?]/.test(s);
 const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
 function parseBranches(raw, problems) {
@@ -114,7 +114,7 @@ function parseBranches(raw, problems) {
     if (
       typeof branches.default !== "string" ||
       !BRANCH_NAME.test(branches.default) ||
-      hasWildcard(branches.default)
+      hasGlobCharacter(branches.default)
     ) {
       problems.push("branches.default must be one plain branch name");
     } else primary = branches.default;
@@ -177,17 +177,23 @@ export function parsePolicy(text) {
   try {
     data = parseYamlSubset(text, { problems: syntax });
   } catch (error) {
-    return { status: "invalid", problems: [`${POLICY_PATH}: ${error.message}`], policy: null };
+    return {
+      status: "invalid",
+      problems: [`${CI_RECOVERY_POLICY_PATH}: ${error.message}`],
+      policy: null,
+    };
   }
   if (syntax.length) return { status: "invalid", problems: syntax, policy: null };
   if (!isMapping(data) || Object.keys(data).length === 0) {
     return { status: "invalid", problems: ["the file holds no mapping"], policy: null };
   }
-  if (data.version !== String(POLICY_VERSION)) {
+  if (data.version !== String(CI_RECOVERY_POLICY_VERSION)) {
     const looksVersion = /^[0-9]+$/.test(String(data.version));
     return {
       status: looksVersion ? "incompatible" : "invalid",
-      problems: [`version must be ${POLICY_VERSION}, not ${JSON.stringify(data.version ?? null)}`],
+      problems: [
+        `version must be ${CI_RECOVERY_POLICY_VERSION}, not ${JSON.stringify(data.version ?? null)}`,
+      ],
       policy: null,
     };
   }
@@ -205,7 +211,7 @@ export function parsePolicy(text) {
     problems,
   );
   const policy = {
-    version: POLICY_VERSION,
+    version: CI_RECOVERY_POLICY_VERSION,
     workflows: stringList(data.workflows, "workflows", problems, { required: true }),
     branches: parseBranches(data.branches, problems),
     pull_requests: {
@@ -217,7 +223,7 @@ export function parsePolicy(text) {
     },
     jobs: parseJobs(data.jobs, problems),
     evidence: {
-      access: oneOf(ev.access, EVIDENCE_ACCESS, "evidence.access", "metadata", problems),
+      access: oneOf(ev.access, RECOVERY_EVIDENCE_ACCESS, "evidence.access", "metadata", problems),
     },
     restrictions: {
       protectedPaths: stringList(rs.protected_paths, "restrictions.protected_paths", problems),
@@ -237,7 +243,7 @@ export function presetPolicy(name, { workflows = ["CI"], defaultBranch = "main" 
   const modes = PRESET_MODES[name];
   if (!modes) throw new Error(`preset must be one of ${PRESET_NAMES.join(", ")}`);
   return {
-    version: POLICY_VERSION,
+    version: CI_RECOVERY_POLICY_VERSION,
     workflows: [...workflows],
     branches: { default: defaultBranch, additional: [] },
     pull_requests: { mode: modes.pull_requests, forks: "off" },
@@ -270,12 +276,13 @@ const enabled = (value) => /^true$/i.test(String(value ?? "").trim());
 function widenings(base, head) {
   const out = [];
   const up = (ladder, was, now, what) => {
-    if (rank(ladder, now) > rank(ladder, was)) out.push(`${what} rises from ${was} to ${now}`);
+    if (ladderRank(ladder, now) > ladderRank(ladder, was))
+      out.push(`${what} rises from ${was} to ${now}`);
   };
   up(PULL_REQUEST_MODES, base.pull_requests.mode, head.pull_requests.mode, "pull_requests.mode");
   up(FORK_MODES, base.pull_requests.forks, head.pull_requests.forks, "pull_requests.forks");
   up(BRANCH_MODES, base.default_branch.mode, head.default_branch.mode, "default_branch.mode");
-  up(EVIDENCE_ACCESS, base.evidence.access, head.evidence.access, "evidence.access");
+  up(RECOVERY_EVIDENCE_ACCESS, base.evidence.access, head.evidence.access, "evidence.access");
   if (head.restrictions.maxFiles > base.restrictions.maxFiles)
     out.push("restrictions.max_files rises");
   if (head.restrictions.maxLines > base.restrictions.maxLines)
@@ -344,7 +351,7 @@ export function resolveModels(env = {}, settings = {}) {
  * never obeyed.
  * @param {{ base: string | null, head?: string | null, repo: { defaultBranch: string, branches: string[] }, env?: Record<string, string | undefined>, settings?: object }} input
  */
-export function resolvePolicy({ base, head, repo, env = {}, settings = {} }) {
+export function resolveRecoveryPolicy({ base, head, repo, env = {}, settings = {} }) {
   const parsed = parsePolicy(base);
   const problems = [...parsed.problems];
   const enablement = {
@@ -364,7 +371,7 @@ export function resolvePolicy({ base, head, repo, env = {}, settings = {} }) {
       protectedBranches = [...new Set([primary, repo.defaultBranch])];
     }
     for (const entry of policy.branches.additional) {
-      if (!hasWildcard(entry.pattern) && !repo.branches.includes(entry.pattern)) {
+      if (!hasGlobCharacter(entry.pattern) && !repo.branches.includes(entry.pattern)) {
         status = "unresolved";
         problems.push(`branches.additional ${entry.pattern} is not a branch of the repository`);
       }
@@ -407,7 +414,7 @@ export function resolvePolicy({ base, head, repo, env = {}, settings = {} }) {
   };
 }
 
-const NEEDS = {
+const ACTION_NEEDS = {
   investigate: { pull_request: "suggest", branch: "diagnose" },
   suggest: { pull_request: "suggest", branch: "suggest" },
   "retry-job": { pull_request: "suggest", branch: "diagnose" },
@@ -427,7 +434,7 @@ function branchMode(resolved, name) {
 /**
  * Whether one action is permitted, beneath every mandatory restriction, with
  * every reason it is not.
- * @param {ReturnType<typeof resolvePolicy>} resolved
+ * @param {ReturnType<typeof resolveRecoveryPolicy>} resolved
  * @param {{ action: string, workflow: string, job?: string, target: { kind: "pull-request", fork?: boolean } | { kind: "branch", name: string }, change?: { paths: string[], files: number, lines: number, created: number, deleted: number } }} request
  */
 export function authorise(resolved, request) {
@@ -445,7 +452,7 @@ export function authorise(resolved, request) {
     }
     return { allowed: reasons.length === 0, reasons };
   }
-  if (!(action in NEEDS)) return { allowed: false, reasons: [`unknown action ${action}`] };
+  if (!(action in ACTION_NEEDS)) return { allowed: false, reasons: [`unknown action ${action}`] };
   reasons.push(...resolved.automation.reasons);
   const { policy } = resolved;
   if (!policy) return { allowed: false, reasons };
@@ -459,7 +466,7 @@ export function authorise(resolved, request) {
   let need;
   let mode = null;
   if (target.kind === "pull-request") {
-    need = NEEDS[action].pull_request;
+    need = ACTION_NEEDS[action].pull_request;
     mode = policy.pull_requests.mode;
     if (target.fork) {
       if (policy.pull_requests.forks === "off") reasons.push("fork recovery is off");
@@ -467,14 +474,14 @@ export function authorise(resolved, request) {
         reasons.push("a fork allows only investigation and suggestions");
       }
     }
-    if (rank(PULL_REQUEST_MODES, mode) < rank(PULL_REQUEST_MODES, need)) {
+    if (ladderRank(PULL_REQUEST_MODES, mode) < ladderRank(PULL_REQUEST_MODES, need)) {
       reasons.push(`pull_requests.mode ${mode} does not permit ${action}`);
     }
   } else {
-    need = NEEDS[action].branch;
+    need = ACTION_NEEDS[action].branch;
     mode = branchMode(resolved, target.name);
     if (mode === null) reasons.push(`branch ${target.name} is not monitored`);
-    else if (rank(BRANCH_MODES, mode) < rank(BRANCH_MODES, need)) {
+    else if (ladderRank(BRANCH_MODES, mode) < ladderRank(BRANCH_MODES, need)) {
       reasons.push(`branch ${target.name} mode ${mode} does not permit ${action}`);
     }
   }

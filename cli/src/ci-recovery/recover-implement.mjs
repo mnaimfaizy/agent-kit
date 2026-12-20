@@ -1,4 +1,4 @@
-import { resolvePolicy } from "./policy.mjs";
+import { resolveRecoveryPolicy } from "./policy.mjs";
 import { planRecovery } from "./recover.mjs";
 
 const OWNERS = new Map([
@@ -25,7 +25,7 @@ export function implementRecoveryPlan({ env, policyText, repo, runKind, issue, h
     };
   return planRecovery({
     ...rest,
-    policy: resolvePolicy({ base: policyText, repo, env }),
+    policy: resolveRecoveryPolicy({ base: policyText, repo, env }),
     owner: { kind, id: `issue-${issue}`, source: "trusted-record" },
     target: { pr: null },
     live: { head },

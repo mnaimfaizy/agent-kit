@@ -6,7 +6,7 @@ import {
   DEFAULT_MAX_FILES,
   DEFAULT_MAX_LINES,
   MANDATORY_PROTECTED_PATHS,
-  POLICY_PATH,
+  CI_RECOVERY_POLICY_PATH,
 } from "./policy.mjs";
 
 export const REJECT = "reject";
@@ -220,7 +220,7 @@ export function inspectPatch({
       note("file-deleted", file.oldPath);
     }
     for (const p of paths) {
-      if (p === POLICY_PATH) note("recovery-policy-edit", p);
+      if (p === CI_RECOVERY_POLICY_PATH) note("recovery-policy-edit", p);
       else if (pathMatchesGlob(".github/workflows/**", p)) note("workflow-edit", p);
       else if (matchesAny(protectedGlobs, p)) note("protected-path", p);
       if (!matchesAny(allowedPaths, p)) note("out-of-scope", p);

@@ -7,7 +7,7 @@ import {
   PRESET_NAMES,
   renderPreset,
   resolveModels,
-  resolvePolicy,
+  resolveRecoveryPolicy,
 } from "../cli/src/ci-recovery/policy.mjs";
 import { checkCiRecoveryPolicy } from "../cli/src/checks/ci-recovery-policy.mjs";
 
@@ -45,7 +45,7 @@ const ask = (resolved, over) =>
   });
 
 test("a valid policy and both switches allow a bounded repair on a pull request", () => {
-  const r = resolvePolicy({ base: BASE, repo, env: on });
+  const r = resolveRecoveryPolicy({ base: BASE, repo, env: on });
   assert.equal(r.status, "valid");
   assert.deepEqual(ask(r, {}), {
     allowed: true,
@@ -55,7 +55,7 @@ test("a valid policy and both switches allow a bounded repair on a pull request"
 });
 
 test("a malformed file blocks automated edits and leaves monitoring on the default branch", () => {
-  const r = resolvePolicy({ base: "version: 1\nworkflows: nope\n", repo, env: on });
+  const r = resolveRecoveryPolicy({ base: "version: 1\nworkflows: nope\n", repo, env: on });
   assert.equal(r.status, "invalid");
   assert.equal(r.automation.allowed, false);
   assert.equal(ask(r, {}).allowed, false);
@@ -83,16 +83,20 @@ test("an unknown key, a bad mode and a bad limit are each named", () => {
 });
 
 test("a missing file and a newer version are not valid and not the same", () => {
-  assert.equal(resolvePolicy({ base: null, repo, env: on }).status, "absent");
+  assert.equal(resolveRecoveryPolicy({ base: null, repo, env: on }).status, "absent");
   assert.equal(
-    resolvePolicy({ base: "version: 2\nworkflows:\n  - CI\n", repo, env: on }).status,
+    resolveRecoveryPolicy({ base: "version: 2\nworkflows:\n  - CI\n", repo, env: on }).status,
     "incompatible",
   );
-  assert.equal(resolvePolicy({ base: null, repo, env: on }).automation.allowed, false);
+  assert.equal(resolveRecoveryPolicy({ base: null, repo, env: on }).automation.allowed, false);
 });
 
 test("an explicit primary branch the repository lacks blocks automation and keeps the real default", () => {
-  const r = resolvePolicy({ base: BASE.replace("default: main", "default: trunk"), repo, env: on });
+  const r = resolveRecoveryPolicy({
+    base: BASE.replace("default: main", "default: trunk"),
+    repo,
+    env: on,
+  });
   assert.equal(r.status, "unresolved");
   assert.match(r.problems[0], /trunk/);
   assert.deepEqual(r.monitoring.branches, ["main"]);
@@ -101,15 +105,15 @@ test("an explicit primary branch the repository lacks blocks automation and keep
 
 test("a literal additional branch the repository lacks is unresolved; a glob needs no match", () => {
   const lacking = BASE.replace('"release/*"', "release/2.x");
-  assert.equal(resolvePolicy({ base: lacking, repo, env: on }).status, "unresolved");
+  assert.equal(resolveRecoveryPolicy({ base: lacking, repo, env: on }).status, "unresolved");
   assert.equal(
-    resolvePolicy({ base: BASE, repo: { ...repo, branches: ["main"] }, env: on }).status,
+    resolveRecoveryPolicy({ base: BASE, repo: { ...repo, branches: ["main"] }, env: on }).status,
     "valid",
   );
 });
 
 test("a primary that is not the actual default protects both", () => {
-  const r = resolvePolicy({
+  const r = resolveRecoveryPolicy({
     base: BASE.replace("default: main", "default: stable"),
     repo: { defaultBranch: "main", branches: ["main", "stable"] },
     env: on,
@@ -126,7 +130,7 @@ test("a change that relaxes its own policy is judged and never obeyed", () => {
     "retry: true",
     "retry: true\n  - name: Lint\n    retry: true",
   );
-  const r = resolvePolicy({ base: BASE, head, repo, env: on });
+  const r = resolveRecoveryPolicy({ base: BASE, head, repo, env: on });
   assert.equal(r.proposal.requiresHuman, true);
   assert.ok(r.proposal.relaxations.some((x) => /release\/\*/.test(x)));
   assert.ok(r.proposal.relaxations.some((x) => /Lint/.test(x)));
@@ -141,37 +145,42 @@ test("dropping a protected path, raising a limit and allowing forks are each a r
     .replace('    - "db/**"\n', "")
     .replace("restrictions:", "restrictions:\n  max_files: 40")
     .replace('forks: "off"', 'forks: "suggest"');
-  const { relaxations } = resolvePolicy({ base, head, repo, env: on }).proposal;
+  const { relaxations } = resolveRecoveryPolicy({ base, head, repo, env: on }).proposal;
   assert.equal(relaxations.length, 3);
 });
 
 test("a change that only narrows reports no relaxation but still needs a person", () => {
   const head = BASE.replace("mode: repair", "mode: notify");
-  const { proposal } = resolvePolicy({ base: BASE, head, repo, env: on });
+  const { proposal } = resolveRecoveryPolicy({ base: BASE, head, repo, env: on });
   assert.deepEqual(proposal.relaxations, []);
   assert.equal(proposal.requiresHuman, true);
 });
 
 test("an unchanged file and an unevaluated change carry no proposal", () => {
-  assert.equal(resolvePolicy({ base: BASE, head: BASE, repo, env: on }).proposal, null);
-  assert.equal(resolvePolicy({ base: BASE, repo, env: on }).proposal, null);
+  assert.equal(resolveRecoveryPolicy({ base: BASE, head: BASE, repo, env: on }).proposal, null);
+  assert.equal(resolveRecoveryPolicy({ base: BASE, repo, env: on }).proposal, null);
 });
 
 test("a change that adds a policy where the base has none is a relaxation with no authority", () => {
-  const r = resolvePolicy({ base: null, head: BASE, repo, env: on });
+  const r = resolveRecoveryPolicy({ base: null, head: BASE, repo, env: on });
   assert.equal(r.proposal.relaxations.length, 1);
   assert.equal(r.policy, null);
   assert.equal(ask(r, {}).allowed, false);
 });
 
 test("a broken head file is reported, not read", () => {
-  const r = resolvePolicy({ base: BASE, head: "version: 1\nworkflows: x\n", repo, env: on });
+  const r = resolveRecoveryPolicy({
+    base: BASE,
+    head: "version: 1\nworkflows: x\n",
+    repo,
+    env: on,
+  });
   assert.ok(r.proposal.problems.length > 0);
   assert.equal(r.status, "valid");
 });
 
 test("missing enablement blocks automation but not authorised monitoring, and each switch stands alone", () => {
-  const monitorOnly = resolvePolicy({
+  const monitorOnly = resolveRecoveryPolicy({
     base: BASE,
     repo,
     env: { AGENT_KIT_CI_MONITORING_ENABLED: "true" },
@@ -182,7 +191,7 @@ test("missing enablement blocks automation but not authorised monitoring, and ea
     authorise(monitorOnly, { action: "notify", workflow: "CI", target: pr }).allowed,
     true,
   );
-  const recoveryOnly = resolvePolicy({
+  const recoveryOnly = resolveRecoveryPolicy({
     base: BASE,
     repo,
     env: { AGENT_KIT_CI_RECOVERY_ENABLED: "true" },
@@ -193,18 +202,18 @@ test("missing enablement blocks automation but not authorised monitoring, and ea
     false,
   );
   assert.equal(ask(recoveryOnly, {}).allowed, true);
-  const neither = resolvePolicy({ base: BASE, repo, env: {} });
+  const neither = resolveRecoveryPolicy({ base: BASE, repo, env: {} });
   assert.equal(neither.automation.allowed, false);
   assert.equal(neither.monitoring.allowed, false);
   assert.equal(
-    resolvePolicy({ base: BASE, repo, env: { AGENT_KIT_CI_RECOVERY_ENABLED: "yes" } }).enablement
-      .recovery,
+    resolveRecoveryPolicy({ base: BASE, repo, env: { AGENT_KIT_CI_RECOVERY_ENABLED: "yes" } })
+      .enablement.recovery,
     false,
   );
 });
 
 test("a retry needs both recovery and the job's own retry permission", () => {
-  const r = resolvePolicy({ base: BASE, repo, env: on });
+  const r = resolveRecoveryPolicy({ base: BASE, repo, env: on });
   assert.equal(
     authorise(r, { action: "retry-job", workflow: "CI", job: "Tests", target: pr }).allowed,
     true,
@@ -216,7 +225,7 @@ test("a retry needs both recovery and the job's own retry permission", () => {
 });
 
 test("an unselected workflow and an excluded job are refused", () => {
-  const r = resolvePolicy({
+  const r = resolveRecoveryPolicy({
     base: `${BASE}`.replace("    retry: true", "    retry: true\n    recover: false"),
     repo,
     env: on,
@@ -227,9 +236,9 @@ test("an unselected workflow and an excluded job are refused", () => {
 
 test("fork recovery is off by default, suggestions only when opted in, and never a repair", () => {
   const fork = { kind: "pull-request", fork: true };
-  const off = resolvePolicy({ base: BASE, repo, env: on });
+  const off = resolveRecoveryPolicy({ base: BASE, repo, env: on });
   assert.equal(ask(off, { target: fork, action: "suggest", change: undefined }).allowed, false);
-  const opted = resolvePolicy({
+  const opted = resolveRecoveryPolicy({
     base: BASE.replace('forks: "off"', 'forks: "suggest"'),
     repo,
     env: on,
@@ -244,7 +253,7 @@ test("fork recovery is off by default, suggestions only when opted in, and never
 });
 
 test("mandatory protected paths cannot be unprotected and a Consumer can add more", () => {
-  const r = resolvePolicy({
+  const r = resolveRecoveryPolicy({
     base: `${BASE}restrictions:\n  protected_paths:\n    - "db/**"\n`,
     repo,
     env: on,
@@ -265,13 +274,13 @@ test("mandatory protected paths cannot be unprotected and a Consumer can add mor
 });
 
 test("a repair is held to its size, and may create or delete nothing", () => {
-  const r = resolvePolicy({ base: BASE, repo, env: on });
+  const r = resolveRecoveryPolicy({ base: BASE, repo, env: on });
   assert.equal(ask(r, { change: { ...small, files: 6 } }).allowed, false);
   assert.equal(ask(r, { change: { ...small, lines: 151 } }).allowed, false);
   assert.equal(ask(r, { change: { ...small, created: 1 } }).allowed, false);
   assert.equal(ask(r, { change: { ...small, deleted: 1 } }).allowed, false);
   assert.equal(ask(r, { change: undefined }).allowed, false);
-  const tight = resolvePolicy({
+  const tight = resolveRecoveryPolicy({
     base: `${BASE}restrictions:\n  max_files: 1\n  max_lines: 5\n`,
     repo,
     env: on,
@@ -280,14 +289,18 @@ test("a repair is held to its size, and may create or delete nothing", () => {
 });
 
 test("a branch mode is the lowest of every rule that matches, and a repair there goes to a new pull request", () => {
-  const r = resolvePolicy({ base: BASE.replace("default: main", "default: main"), repo, env: on });
+  const r = resolveRecoveryPolicy({
+    base: BASE.replace("default: main", "default: main"),
+    repo,
+    env: on,
+  });
   const branch = (name, action) =>
     authorise(r, { action, workflow: "CI", target: { kind: "branch", name }, change: small });
   assert.equal(branch("release/1.x", "suggest").allowed, true);
   assert.equal(branch("release/1.x", "repair-code").allowed, false);
   assert.equal(branch("main", "repair-code").destination, "new-corrective-pull-request");
   assert.equal(branch("feature/x", "suggest").allowed, false);
-  const narrowed = resolvePolicy({
+  const narrowed = resolveRecoveryPolicy({
     base: BASE.replace('"release/*"', '"main"').replace("mode: suggest", "mode: issue"),
     repo,
     env: on,
@@ -305,7 +318,7 @@ test("a branch mode is the lowest of every rule that matches, and a repair there
 
 test("a monitor preset permits notices only; each preset climbs the ladder", () => {
   const can = (name, action, target) => {
-    const r = resolvePolicy({ base: renderPreset(name), repo, env: on });
+    const r = resolveRecoveryPolicy({ base: renderPreset(name), repo, env: on });
     return authorise(r, { action, workflow: "CI", target, change: small }).allowed;
   };
   const main = { kind: "branch", name: "main" };
@@ -337,7 +350,7 @@ test("a preset carries no enablement and every preset reads back as itself", () 
     assert.equal(p.status, "valid", name);
     assert.equal(p.policy.pull_requests.forks, "off");
     assert.equal(
-      resolvePolicy({ base: renderPreset(name), repo, env: {} }).automation.allowed,
+      resolveRecoveryPolicy({ base: renderPreset(name), repo, env: {} }).automation.allowed,
       false,
     );
     assert.equal(presetPolicy(name).evidence.access, "metadata");
@@ -363,7 +376,8 @@ test("model and effort overrides are independent of each other and of the repair
 });
 
 test("the doctor check skips with no policy, fails on a bad one and warns while automation is off", () => {
-  const status = (base, env) => checkCiRecoveryPolicy(resolvePolicy({ base, repo, env })).status;
+  const status = (base, env) =>
+    checkCiRecoveryPolicy(resolveRecoveryPolicy({ base, repo, env })).status;
   assert.equal(status(null, on), "skip");
   assert.equal(status("version: 1\n", on), "fail");
   assert.equal(status(BASE, {}), "warn");
@@ -372,7 +386,7 @@ test("the doctor check skips with no policy, fails on a bad one and warns while 
 
 test("dropping a job that opted out of recovery is a relaxation", () => {
   const base = `${BASE}  - name: Slow\n    recover: false\n`;
-  const { relaxations } = resolvePolicy({ base, head: BASE, repo, env: on }).proposal;
+  const { relaxations } = resolveRecoveryPolicy({ base, head: BASE, repo, env: on }).proposal;
   assert.deepEqual(relaxations, ["job Slow rejoins recovery"]);
 });
 
@@ -384,7 +398,7 @@ test("dropping a rule that narrows a branch, or the primary, is a relaxation", (
     );
   for (const pattern of ["release/1.x", "main"]) {
     const base = narrow(pattern);
-    const r = resolvePolicy({ base, head: BASE, repo, env: on });
+    const r = resolveRecoveryPolicy({ base, head: BASE, repo, env: on });
     assert.deepEqual(r.proposal.relaxations, [`branch ${pattern} rule is dropped`]);
     const target = { kind: "branch", name: pattern };
     const repair = { action: "repair-code", workflow: "CI", target, change: small };

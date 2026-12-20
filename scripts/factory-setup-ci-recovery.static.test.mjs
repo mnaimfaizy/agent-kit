@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   MONITORING_VARIABLE,
-  POLICY_PATH,
+  CI_RECOVERY_POLICY_PATH,
   RECOVERY_VARIABLE,
 } from "../cli/src/ci-recovery/policy.mjs";
 
@@ -21,7 +21,7 @@ function files(dir) {
   });
 }
 const text = (path) => readFileSync(join(ROOT, path), "utf8");
-const NAMES = [MONITORING_VARIABLE, RECOVERY_VARIABLE, POLICY_PATH];
+const NAMES = [MONITORING_VARIABLE, RECOVERY_VARIABLE, CI_RECOVERY_POLICY_PATH];
 
 describe("the code that installs, sets up and upgrades", () => {
   const installers = [
@@ -56,7 +56,7 @@ describe("the examples", () => {
   });
 
   it("hold no policy file at the root that a copy of examples/ would install", () => {
-    assert.ok(!files("examples").some((p) => p.endsWith(POLICY_PATH)));
+    assert.ok(!files("examples").some((p) => p.endsWith(CI_RECOVERY_POLICY_PATH)));
   });
 });
 

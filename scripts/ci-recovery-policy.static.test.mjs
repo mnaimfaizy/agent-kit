@@ -5,7 +5,7 @@ import {
   parsePolicy,
   renderPreset,
   PRESET_NAMES,
-  resolvePolicy,
+  resolveRecoveryPolicy,
 } from "../cli/src/ci-recovery/policy.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -37,7 +37,12 @@ test("the malformed and newer-version fixtures are refused with their reasons", 
 });
 
 test("the relaxed fixture is judged against the full one and the base still rules", () => {
-  const r = resolvePolicy({ base: fixture("full"), head: fixture("relaxed"), repo, env: on });
+  const r = resolveRecoveryPolicy({
+    base: fixture("full"),
+    head: fixture("relaxed"),
+    repo,
+    env: on,
+  });
   assert.ok(r.proposal.relaxations.length >= 6, r.proposal.relaxations.join("; "));
   assert.equal(r.policy.default_branch.mode, "suggest");
   assert.equal(r.policy.restrictions.maxFiles, 3);

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 import { AGENT_COMMIT_IDENTITY } from "../../../../cli/src/factory/checks/bundle-paths.mjs";
 import { createProposal, decideProposal } from "../../../../cli/src/ci-recovery/proposal.mjs";
-import { renderPreset, resolvePolicy } from "../../../../cli/src/ci-recovery/policy.mjs";
+import { renderPreset, resolveRecoveryPolicy } from "../../../../cli/src/ci-recovery/policy.mjs";
 import { emptyState } from "../../../../cli/src/ci-recovery/route.mjs";
 import { createGit } from "../../../../cli/src/ci-recovery/publish-git.mjs";
 import { runnerFor } from "../../../../cli/src/exec.mjs";
@@ -161,7 +161,7 @@ export async function makeScenario(world, options = {}) {
   const head = world.tip();
   const patch = options.patch ?? world.patchOf(options.change ?? PATCH_CHANGE);
   const resolved = () =>
-    resolvePolicy({
+    resolveRecoveryPolicy({
       base: renderPreset("supervised", { workflows: ["CI"] }),
       repo: { defaultBranch: "main", branches: ["main"] },
       env: { AGENT_KIT_CI_RECOVERY_ENABLED: scenario.switchOn ? "true" : "false" },

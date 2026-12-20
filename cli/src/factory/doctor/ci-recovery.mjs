@@ -4,9 +4,9 @@ import { result } from "../../checks/result.mjs";
 import {
   MONITORING_VARIABLE,
   parsePolicy,
-  POLICY_PATH,
+  CI_RECOVERY_POLICY_PATH,
   RECOVERY_VARIABLE,
-  resolvePolicy,
+  resolveRecoveryPolicy,
 } from "../../ci-recovery/policy.mjs";
 import { ciRepairEnabled } from "../ci-repair/enabled.mjs";
 import { CONFIG_PATH } from "../init/blueprint.mjs";
@@ -70,19 +70,21 @@ export function readTrustedBase({ runner, cwd, defaultBranch }) {
   const branches = String(heads.stdout)
     .split(/\r?\n/)
     .filter((b) => b && b !== "HEAD");
-  const entry = git("ls-tree", sha, "--", POLICY_PATH);
-  if (entry.status !== 0) return { state: "unreadable", why: `${POLICY_PATH} could not be listed` };
+  const entry = git("ls-tree", sha, "--", CI_RECOVERY_POLICY_PATH);
+  if (entry.status !== 0)
+    return { state: "unreadable", why: `${CI_RECOVERY_POLICY_PATH} could not be listed` };
   const line = String(entry.stdout).trim();
   if (line === "") return { state: "absent", branches };
   const m = /^(\d{6}) (\w+) ([0-9a-f]{40,64})\t/.exec(line);
   if (!m || m[2] !== "blob" || !REGULAR_FILE.has(m[1])) {
     return {
       state: "unreadable",
-      why: `${POLICY_PATH} on origin/${defaultBranch} is not a regular file`,
+      why: `${CI_RECOVERY_POLICY_PATH} on origin/${defaultBranch} is not a regular file`,
     };
   }
   const blob = git("cat-file", "blob", m[3]);
-  if (blob.status !== 0) return { state: "unreadable", why: `${POLICY_PATH} could not be read` };
+  if (blob.status !== 0)
+    return { state: "unreadable", why: `${CI_RECOVERY_POLICY_PATH} could not be read` };
   return { state: "present", text: String(blob.stdout), branches };
 }
 
@@ -286,7 +288,7 @@ export function ciRecoveryResults({
   const branches =
     remoteBranches?.state === "read" ? remoteBranches.names : [...base.branches, ...unconfirmed];
   const sameAsBase = head !== null && plain(head) === plain(baseText);
-  const resolved = resolvePolicy({
+  const resolved = resolveRecoveryPolicy({
     base: baseText,
     head: head === null || sameAsBase ? undefined : head,
     repo: { defaultBranch, branches },
@@ -299,7 +301,7 @@ export function ciRecoveryResults({
         "ci-recovery-policy",
         title("ci-recovery-policy"),
         "skip",
-        `no ${POLICY_PATH} on origin/${defaultBranch}; CI recovery is not set up`,
+        `no ${CI_RECOVERY_POLICY_PATH} on origin/${defaultBranch}; CI recovery is not set up`,
       ),
     );
   } else if (resolved.status === "valid" && unconfirmed.length) {
@@ -330,7 +332,9 @@ export function ciRecoveryResults({
     out.push({
       ...failed,
       summary: `${failed.summary} (read from origin/${defaultBranch}, not from this branch)`,
-      fix: [`correct ${POLICY_PATH} on ${defaultBranch}; until it validates, nothing is automated`],
+      fix: [
+        `correct ${CI_RECOVERY_POLICY_PATH} on ${defaultBranch}; until it validates, nothing is automated`,
+      ],
     });
   }
 
@@ -409,7 +413,7 @@ export function ciRecoveryResults({
           changeId,
           title(changeId),
           "warn",
-          `this branch's ${POLICY_PATH} is ${next.status}: merged as it is, automation would be refused`,
+          `this branch's ${CI_RECOVERY_POLICY_PATH} is ${next.status}: merged as it is, automation would be refused`,
           {
             details: next.problems,
           },
@@ -421,7 +425,7 @@ export function ciRecoveryResults({
           changeId,
           title(changeId),
           "warn",
-          `this branch's ${POLICY_PATH} widens what recovery may do; it takes effect only after a person merges it`,
+          `this branch's ${CI_RECOVERY_POLICY_PATH} widens what recovery may do; it takes effect only after a person merges it`,
           { details: relaxations },
         ),
       );
@@ -431,7 +435,7 @@ export function ciRecoveryResults({
           changeId,
           title(changeId),
           "pass",
-          `this branch changes ${POLICY_PATH} without widening it; it takes effect only after a person merges it`,
+          `this branch changes ${CI_RECOVERY_POLICY_PATH} without widening it; it takes effect only after a person merges it`,
         ),
       );
     }

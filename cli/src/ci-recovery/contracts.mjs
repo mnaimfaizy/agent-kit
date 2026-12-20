@@ -34,7 +34,7 @@ export const ACTION_KINDS = [
   "repair-code",
 ];
 
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isContractObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const text = (v, what) => {
   if (typeof v !== "string" || v === "") throw new Error(`${what} must be a non-empty string`);
   return v;
@@ -51,7 +51,7 @@ export function runAttemptId(run) {
 }
 
 export function parseOwner(raw) {
-  if (!isObject(raw)) throw new Error("owner must be an object");
+  if (!isContractObject(raw)) throw new Error("owner must be an object");
   if (!OWNER_KINDS.includes(raw.kind))
     throw new Error(`owner.kind must be one of ${OWNER_KINDS.join(", ")}`);
   if (raw.source !== "trusted-record") throw new Error("owner.source must be trusted-record");
@@ -62,14 +62,14 @@ function parseObservations(raw) {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) throw new Error("finding.observations must be an array");
   return raw.map((o) => {
-    if (!isObject(o)) throw new Error("observation must be an object");
+    if (!isContractObject(o)) throw new Error("observation must be an object");
     if (o.value === undefined) throw new Error("observation.value is required");
     return { kind: text(o.kind, "observation.kind"), value: structuredClone(o.value) };
   });
 }
 
 function parseFinding(raw, checkNames) {
-  if (!isObject(raw)) throw new Error("finding must be an object");
+  if (!isContractObject(raw)) throw new Error("finding must be an object");
   const observations = parseObservations(raw.observations);
   let category = raw.category;
   if (!CATEGORIES.includes(category)) {
@@ -95,7 +95,7 @@ function parseFinding(raw, checkNames) {
 }
 
 function parseCheck(raw) {
-  if (!isObject(raw)) throw new Error("check must be an object");
+  if (!isContractObject(raw)) throw new Error("check must be an object");
   const check = { name: text(raw.name, "check.name") };
   if (raw.job !== undefined) check.job = text(raw.job, "check.job");
   check.conclusion = text(raw.conclusion, "check.conclusion");
@@ -108,8 +108,8 @@ function parseChecks(raw) {
 }
 
 function parseRun(raw) {
-  if (!isObject(raw)) throw new Error("run must be an object");
-  if (!isObject(raw.head)) throw new Error("run.head must be an object");
+  if (!isContractObject(raw)) throw new Error("run must be an object");
+  if (!isContractObject(raw.head)) throw new Error("run.head must be an object");
   const run = {
     provider: text(raw.provider, "run.provider"),
     repository: text(raw.repository, "run.repository"),
@@ -126,7 +126,7 @@ function parseRun(raw) {
 }
 
 export function parseAction(raw) {
-  if (!isObject(raw)) throw new Error("action must be an object");
+  if (!isContractObject(raw)) throw new Error("action must be an object");
   if (!ACTION_KINDS.includes(raw.kind))
     throw new Error(`action.kind must be one of ${ACTION_KINDS.join(", ")}`);
   const action = { kind: raw.kind, head: text(raw.head, "action.head") };
@@ -150,7 +150,7 @@ function uniqueIds(findings) {
 
 export function parse(input) {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
-  if (!isObject(raw)) throw new Error("record must be an object");
+  if (!isContractObject(raw)) throw new Error("record must be an object");
   if (raw.version !== CONTRACT_VERSION)
     throw new Error(`unsupported record version ${raw.version}`);
   if (!Array.isArray(raw.findings)) throw new Error("findings must be an array");

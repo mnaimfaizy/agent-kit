@@ -138,7 +138,7 @@ const result = (action, code, state, extra = {}) => ({
  * passing on the branch's current commit does that.
  *
  * @param {{
- *   policy: ReturnType<import("./policy.mjs").resolvePolicy>, workflow: string,
+ *   policy: ReturnType<import("./policy.mjs").resolveRecoveryPolicy>, workflow: string,
  *   incident: { id: string, branch: string, status: string, reopened?: number },
  *   live: { tip: string, passed?: boolean, merged?: boolean, correctiveCommits: string[] | null },
  *   evidence?: { tip: string, reproduced: boolean },
