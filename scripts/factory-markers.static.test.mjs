@@ -39,6 +39,7 @@ import {
   renderPlanComment,
   renderPlanFailure,
 } from "../cli/src/factory/plan/comment.mjs";
+import { INCIDENT_STALE_HOURS } from "../cli/src/factory/sweep/incident-record.mjs";
 import { MARKER_VERSION, VERSION_TOKEN } from "../cli/src/factory/sweep/marker-version.mjs";
 import {
   conflictNoteMarker,
@@ -308,6 +309,8 @@ const MARKERS = {
   "factory:repair-settled": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:inherited-failure": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:inherited-recovered": "scripts/factory-ci-repair-readers.test.mjs",
+  "factory:incident": "scripts/factory-incident-priority.test.mjs",
+  "factory:incident-recovered": "scripts/factory-incident-priority.test.mjs",
   "factory:control": "this file",
   "agent-kit-plan": "this file",
   "factory:release": "scripts/factory-limits.static.test.mjs",
@@ -348,6 +351,12 @@ test("no marker is written that this suite does not name, and each writes `v=1` 
     }
   }
   for (const name of found) assert.ok(MARKERS[name], `${name} is written but not named in MARKERS`);
+});
+
+test("docs/factory/slots.md states the age at which an incident record is stale", () => {
+  const doc = readFileSync(join(SRC, "..", "..", "docs", "factory", "slots.md"), "utf8");
+  const stale = doc.split("\n").find((line) => line.startsWith("| Stale"));
+  assert.ok(stale?.includes(`more than ${INCIDENT_STALE_HOURS} hours old`), stale);
 });
 
 test("docs/factory/markers.md names every marker the Kit writes", () => {
