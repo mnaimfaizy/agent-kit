@@ -368,6 +368,13 @@ test("a log with no strong marker is cut as before", () => {
   assert.equal(lines[3], "ok 1 - handles a failed run");
 });
 
+test("a closing line alone still starts the window, as today's rule does", () => {
+  const log = [...filler(150, "plain"), "##[error]Process completed with exit code 1."].join("\n");
+  const lines = linesOf(log);
+  assert.equal(lines[0], "plain 147");
+  assert.equal(lines[3], "##[error]Process completed with exit code 1.");
+});
+
 test("a withheld line is never the start of the excerpt", () => {
   const log = [
     "noise",

@@ -9807,7 +9807,7 @@ const INSTRUCTION = [
 
 const ERROR_LINE = /\b(?:error|fail(?:ed|ure|s)?|not ok|exception|panic|assert)/i;
 
-// A step's closing lines say that it failed, not why, so they never mark where the failure is.
+// A step's closing lines say that it failed, not why, so the failure-section and marker searches skip them; the fallback is today's rule and does not.
 const CLOSING_LINES = [
   /^##\[error\]Process completed with exit code \d+/i,
   /^npm (?:ERR!|error) (?:code ELIFECYCLE|errno\b|path\b|command\b|A complete log)/i,
