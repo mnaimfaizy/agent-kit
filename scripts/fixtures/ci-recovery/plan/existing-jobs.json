@@ -1,0 +1,64 @@
+{
+  "topLevelPermissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "prepare": {
+      "needs": null,
+      "if": "${{ !inputs.kill_switch }}",
+      "permissions": {
+        "contents": "read",
+        "issues": "write",
+        "packages": "read"
+      }
+    },
+    "launch": {
+      "needs": "prepare",
+      "if": "${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' }}",
+      "permissions": {
+        "contents": "read",
+        "issues": "read",
+        "packages": "read"
+      }
+    },
+    "publish": {
+      "needs": "[prepare, launch]",
+      "if": "${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' }}",
+      "permissions": {
+        "contents": "write"
+      }
+    },
+    "verify": {
+      "needs": "[prepare, publish]",
+      "if": "${{ !cancelled() && !inputs.kill_switch && inputs.verify_commands != '' && needs.publish.result == 'success' }}",
+      "permissions": {
+        "contents": "read",
+        "packages": "read"
+      }
+    },
+    "draft-pr": {
+      "needs": "[prepare, publish, verify]",
+      "if": "${{ !cancelled() && !inputs.kill_switch && !inputs.factory && needs.publish.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}",
+      "permissions": {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "write",
+        "actions": "write"
+      }
+    },
+    "report": {
+      "needs": "[prepare, launch, publish, verify, draft-pr]",
+      "if": "${{ always() && !inputs.kill_switch && (needs.prepare.outputs.comment_id != '' || inputs.factory) }}",
+      "permissions": {
+        "issues": "write"
+      }
+    },
+    "consume-label": {
+      "needs": "[prepare, launch, publish, verify, draft-pr]",
+      "if": "${{ always() && !inputs.kill_switch && inputs.trigger_label != '' }}",
+      "permissions": {
+        "issues": "write"
+      }
+    }
+  }
+}
