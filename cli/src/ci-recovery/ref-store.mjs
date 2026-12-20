@@ -216,7 +216,7 @@ export function createRefStore({
     const mine = rows.find(([, refs]) => refs?.endsWith(`:${ref}`));
     if (out.status === 0 && mine) return { flag: mine[0], summary: mine[2] ?? "" };
     const summary = mine?.[2] ?? "";
-    // A refusal by the server (a ruleset, a missing permission) is not another writer winning.
+    // The row is the same for a lost ref lock and a server refusal, so it is unproven: `settled` decides.
     if (mine?.[0] === "!" && summary.startsWith("[remote rejected]")) return { flag: "r", summary };
     return { flag: mine?.[0] === "!" && summary.startsWith("[rejected]") ? "!" : "?", summary };
   }
