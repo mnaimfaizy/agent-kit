@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { inert } from "./evidence.mjs";
+import { CLOSING_LINES as BOILERPLATE, inert } from "./evidence.mjs";
 
 export const CORRELATION_VERSION = 1;
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -60,15 +60,6 @@ const normalise = (line) =>
     .slice(0, SIGNATURE_CHARS);
 
 const digest = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
-
-// A step's closing lines say that it failed, not why, so they would join unrelated failures.
-const BOILERPLATE = [
-  /^##\[error\]Process completed with exit code \d+/i,
-  /^npm (?:ERR!|error) (?:code ELIFECYCLE|errno\b|path\b|command\b|A complete log)/i,
-  /^npm (?:ERR!|error) Lifecycle script/i,
-  /^(?:error )?Command failed with exit code \d+/i,
-  /^make: \*\*\*.*Error \d+/i,
-];
 
 /**
  * A bounded signature from sanitised evidence only, or undefined when the check has no failing
