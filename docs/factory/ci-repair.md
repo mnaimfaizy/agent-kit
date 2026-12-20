@@ -45,7 +45,7 @@ How it works, the same on both engines (both run the one `ci-repair-target` step
 
 ### Reverting it
 
-Set `evidence` back to `metadata` (or delete the key): the next run sends what it sent before. Removing `actions: read` from the Caller is a second step that only a reverted reusable workflow allows, since GitHub refuses the run while the reusable asks for it. A revert leaves the excerpts already written in earlier runs' artifacts, which expire one day after they were made.
+Set `evidence` back to `metadata` (or delete the key): the next run sends what it sent before. Removing `actions: read` from the Caller is a second step that only a reverted reusable workflow allows, since GitHub refuses the run while the reusable asks for it. A revert does not undo what earlier runs left: the excerpts in their `agent-kit-ci-repair-plan` artifacts. The repair is to delete those run artifacts (or wait the one day they live) and remove the key; until then a person who can read the repository can read them, as they can read the raw logs.
 
 ## How it ends
 

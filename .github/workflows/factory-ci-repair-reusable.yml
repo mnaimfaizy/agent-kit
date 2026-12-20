@@ -240,7 +240,7 @@ jobs:
       # Handed over before the agent starts, so nothing it does can change what its commits are
       # checked against: the plan's Allowed paths and the failed check names (data). With the
       # opt-in, also the sanitised excerpts of the failed steps (untrusted data), which is why the
-      # artifact lives one day, GitHub's shortest: ADR 0066 keeps excerpts for this execution only.
+      # artifact lives one day, GitHub's shortest: an excerpt should last only for this execution.
       - name: Hand over the Allowed paths
         if: steps.target.outputs.ending != 'failed'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
