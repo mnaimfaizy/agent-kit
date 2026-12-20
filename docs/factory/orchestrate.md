@@ -70,7 +70,7 @@ A refused entry pushes nothing and is **one failed Attempt**.
 
 ## The ci-repair Stage's Snapshot and Outbox
 
-The [ci-repair Stage](ci-repair.md#opting-in-on-the-orchestrate-engine) uses the same boundary for one repair agent. Its **Snapshot** is `snapshot.json`: `version`, `repo`, `issue`, `claim`, the pull request (`number`, `branch`, `head`), the base `ref` and `allowed_paths`, with no text a person or CI wrote; the failed check names are in `repair-evidence.json`, as on the Workflow engine. Its **Outbox** holds one entry, which `checkRepairEntry` in `cli/src/factory/outbox/check.mjs` judges against what [`ci-repair-check`](ci-repair.md#the-run) read of the bundle and result as git objects:
+The [ci-repair Stage](ci-repair.md#opting-in-on-the-orchestrate-engine) uses the same boundary for one repair agent. Its **Snapshot** is `snapshot.json`: `version`, `repo`, `issue`, `claim`, the pull request (`number`, `branch`, `head`), the base `ref` and `allowed_paths`, with no text a person or CI wrote; the failed check names are in `repair-evidence.json`, as on the Workflow engine, and with `ci_repair.evidence: "sanitised"` the sanitised excerpts are in `repair-excerpts.json` ([the opt-in](ci-repair.md#sanitised-failure-excerpts)). Its **Outbox** holds one entry, which `checkRepairEntry` in `cli/src/factory/outbox/check.mjs` judges against what [`ci-repair-check`](ci-repair.md#the-run) read of the bundle and result as git objects:
 
 An entry is accepted or refused by `checkRepairEntry`, which holds the rules for each kind of entry and for how each one ends. Only an accepted entry that asks for a push is followed by a push: the engine notes it, reads the pull request again and pushes. The other accepted kinds are notes only.
 

@@ -27,6 +27,8 @@ export const LIMIT_CEILINGS = Object.freeze({
 });
 
 const FAILING = new Set(["failure", "timed_out"]);
+// Why a caller could not hand over a step's log. A closed list, so a reason is never text a log or a name wrote.
+const UNAVAILABLE_REASONS = ["expired", "unreadable", "time-limit", "read-limit", "empty"];
 const REDACTED = "[redacted]";
 const MAX_RAW_CHARS = 8 * 1024 * 1024;
 const CONTEXT_BEFORE_ERROR = 3;
@@ -262,7 +264,7 @@ function metadataOf(observation, gaps) {
  * @param {object} observation the `observation` of a collector result
  * @param {{
  *   access?: string,
- *   readLogs?: (job: { runId: string, job: string, name: string }) => { steps: { name: string, conclusion: string, log: unknown }[] },
+ *   readLogs?: (job: { runId: string, job: string, name: string }) => { steps: { name: string, conclusion: string, log?: unknown, unavailable?: string }[] },
  *   limits?: Partial<typeof DEFAULT_LIMITS>,
  *   localApproved?: boolean,
  * }} [options] `readLogs` is called only for a failed job, and only when access allows excerpts
@@ -327,6 +329,15 @@ export function collectEvidence(observation, options = {}) {
       });
     for (const step of failedSteps.slice(0, limits.steps)) {
       const name = nameOf(step.name, gaps, { check: check.name });
+      if (typeof step.unavailable === "string") {
+        gaps.push({
+          kind: "log-unavailable",
+          reason: UNAVAILABLE_REASONS.includes(step.unavailable) ? step.unavailable : "unreadable",
+          check: check.name,
+          step: name,
+        });
+        continue;
+      }
       if (budget <= 0) {
         gaps.push({ kind: "truncated", reason: "size", check: check.name, step: name });
         continue;

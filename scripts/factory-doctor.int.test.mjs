@@ -275,6 +275,24 @@ describe("file checks (run in CI mode too)", () => {
     }
   });
 
+  it("the config schema names an invalid ci_repair.evidence and accepts the two it knows", async () => {
+    for (const evidence of ["metadata", "sanitised"]) {
+      const dir = makeConsumer(tmp, {
+        files: { ".github/factory/config.json": config((c) => (c.ci_repair = { evidence })) },
+      });
+      const r = await check("factory-config", { ci: true }, dir);
+      assert.equal(r.status, "PASS", `${evidence}: ${JSON.stringify(r)}`);
+    }
+    for (const evidence of ["excerpts", "local-only", "Sanitised", "", 1, true, null]) {
+      const dir = makeConsumer(tmp, {
+        files: { ".github/factory/config.json": config((c) => (c.ci_repair = { evidence })) },
+      });
+      const r = await check("factory-config", { ci: true }, dir);
+      assert.equal(r.status, "FAIL", String(evidence));
+      assert.match(JSON.stringify(r), /ci_repair\.evidence is .*, not metadata or sanitised/);
+    }
+  });
+
   it("the config schema accepts the Orchestrate engine's resolve settings", async () => {
     const dir = makeConsumer(tmp, {
       files: {

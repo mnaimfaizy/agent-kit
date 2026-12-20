@@ -134,7 +134,7 @@ export function configProblems(text) {
   if ("ci_repair" in data) {
     if (isObject(data.ci_repair)) {
       for (const key of Object.keys(data.ci_repair)) {
-        if (!["enabled", "rounds_per_attempt", "rounds_per_task"].includes(key))
+        if (!["enabled", "evidence", "rounds_per_attempt", "rounds_per_task"].includes(key))
           problems.push(`ci_repair.${key} is not a ci_repair key.`);
       }
     }

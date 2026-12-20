@@ -32,7 +32,10 @@ jobs:
     if: ${{ vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}
     # What the ci-repair reusable's jobs request, and GitHub refuses the run if
     # the Caller grants less. The App's token is minted by its publish job alone.
+    # `actions: read` is for the target job's read of the failed steps' logs, used only when
+    # the config's `ci_repair.evidence` is `sanitised`; GitHub asks for it whether or not it is set.
     permissions:
+      actions: read
       contents: read
       issues: write
       pull-requests: write

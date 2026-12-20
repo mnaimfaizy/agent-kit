@@ -81,6 +81,8 @@ test("nothing outside the CI recovery files imports the policy, so existing inst
     .filter((p) => !p.includes("/ci-recovery/") && !p.endsWith("checks/ci-recovery-policy.mjs"))
     // The repair Stage's copy of the patch rules names the policy file it must never edit.
     .filter((p) => !p.endsWith("factory/ci-repair/inspect.mjs"))
+    // The Factory's ci-repair Stage reads failed logs only through the one sanitiser, evidence.mjs.
+    .filter((p) => !p.endsWith("factory/ci-repair/excerpts.mjs"))
     // The one file that reads the stored recovery records for the report and the dashboard.
     .filter((p) => !p.endsWith("factory/report/recovery-load.mjs"))
     // Doctor reads the policy from the trusted base and judges it; nothing else may.

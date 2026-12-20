@@ -199,7 +199,8 @@ export function buildResolveSnapshot({ repo, issue, claim, pull, base, allowedPa
 /**
  * The ci-repair Stage's Snapshot: the facts the repair agent may read of the task, with no text a
  * person or CI wrote, so nothing here needs a fence. The failed check names reach the agent as
- * `repair-evidence.json`, the one file the Workflow engine's agent reads them from too.
+ * `repair-evidence.json`, and the opt-in's sanitised excerpts as `repair-excerpts.json`: the files
+ * the Workflow engine's agent reads them from too.
  * @returns {Record<string, string>} file name -> text
  */
 export function buildRepairSnapshot({ repo, issue, claim, pull, base, allowedPaths }) {
