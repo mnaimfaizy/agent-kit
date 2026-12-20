@@ -254,17 +254,17 @@ agent-kit factory dashboard --recovery-records ./recovery
 
 <!-- generated:ci-recovery-records -->
 
-| Record               | Is                                                             |
-| -------------------- | -------------------------------------------------------------- |
-| `incidents`          | The CI incident ledger.                                        |
-| `budget`             | The CI recovery token budget ledger.                           |
-| `history`            | The notification delivery history.                             |
-| `controls`           | The acknowledgements, snoozes and maintenance windows.         |
-| `proposals`          | A list of stored proposals.                                    |
-| `audits`             | A list of audit records.                                       |
-| `estimates`          | A list of price estimates, as the audit module computes them.  |
-| `lastObservation`    | `{ "at": <milliseconds> }`, when monitoring last saw a result. |
-| `permissionProblems` | A list of permission problems monitoring found.                |
+| Record               | Is                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `incidents`          | The CI incident ledger.                                                                          |
+| `budget`             | The CI recovery token budget ledger.                                                             |
+| `history`            | The notification delivery history.                                                               |
+| `controls`           | The acknowledgements, snoozes and maintenance windows.                                           |
+| `proposals`          | A list of stored proposals (version 2: a record that still holds `patch` is counted unreadable). |
+| `audits`             | A list of audit records.                                                                         |
+| `estimates`          | A list of price estimates, as the audit module computes them.                                    |
+| `lastObservation`    | `{ "at": <milliseconds> }`, when monitoring last saw a result.                                   |
+| `permissionProblems` | A list of permission problems monitoring found.                                                  |
 
 <!-- /generated:ci-recovery-records -->
 

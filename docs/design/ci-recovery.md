@@ -147,6 +147,8 @@ Default to check metadata. Log excerpts require explicit permission and the trus
 
 Keep excerpts in the execution, except the opt-in Factory ci-repair excerpts, which travel in the `agent-kit-ci-repair-plan` hand-over artifact for one day; a sanitised excerpt is not a sensitive detail, because anyone who can read the repository can read its raw logs. Store a proposal only in approved storage with access controls and expiry. Without it, offer suggestions without deferred publication. Keep signatures for 90 days by default and sanitised records under existing retention rules.
 
+Keep recovery records in git refs of the same repository (the CI recovery store, [security model](../security-model.md#ci-recovery-store)): a leased, non-force push is the compare-and-set, a proposal holds a reference to its patch and the patch's digest, never the patch, and a sensitive patch is never stored, so it stays a suggestion. The patch lives in a short-lived artifact and is checked against its digest after every fetch.
+
 Reserve tokens before dispatch, including both Factory and recovery limits when applicable. Record decisions even when no model ran. When the token budget is exhausted, explain the hold and continue enabled deterministic monitoring. Report measured tokens separately from estimated prices. See [ADR 0073](../adr/0073-ci-recovery-reserves-tokens-before-starting-work.md).
 
 ## Delivery plan
