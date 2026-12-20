@@ -11,6 +11,8 @@
 import { WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { buildReport } from "./build.mjs";
 import { DAY } from "./facts.mjs";
+import { loadRecoveryRecords } from "./recovery-load.mjs";
+import { readOpenTasks } from "./open-read.mjs";
 import { readTracker } from "./reads.mjs";
 import { renderJson, renderText } from "./render.mjs";
 
@@ -28,6 +30,7 @@ export function parseSince(value) {
  *   runner: (cmd: string, args: string[]) => { status: number | null, stdout: string, stderr: string },
  *   env: Record<string, string | undefined>,
  *   repo?: string, since?: string, json?: boolean, gate?: boolean,
+ *   recoveryRecords?: string, recoveryIdentity?: string,
  *   clock?: () => number,
  *   out: (line: string) => void, err: (line: string) => void,
  * }} io
@@ -40,6 +43,8 @@ export function runFactoryReport({
   since,
   json = false,
   gate = false,
+  recoveryRecords,
+  recoveryIdentity,
   clock = Date.now,
   out,
   err,
@@ -76,7 +81,26 @@ export function runFactoryReport({
     err(`factory report: ${error.message}`);
     return 1;
   }
-  const report = buildReport(read, { repo: slug, identity, now, days, gate });
+  Object.assign(read, readOpenTasks({ gh, repo: slug }));
+  if (recoveryRecords !== undefined) {
+    // The pull request comments the tasks carry are where the recovery identity's decision lines are.
+    const comments = (read.issues ?? []).flatMap((i) =>
+      (i.pulls ?? []).flatMap((p) => p.comments ?? []),
+    );
+    const loaded = loadRecoveryRecords({
+      path: recoveryRecords,
+      now,
+      days,
+      recoveryIdentity,
+      comments,
+    });
+    if (loaded.refusal) {
+      err(`factory report: --recovery-records: ${loaded.refusal}`);
+      return 2;
+    }
+    read.recoveryRecords = loaded.report;
+  }
+  const report = buildReport(read, { repo: slug, identity, recoveryIdentity, now, days, gate });
   out(json ? renderJson(report) : renderText(report));
   return 0;
 }

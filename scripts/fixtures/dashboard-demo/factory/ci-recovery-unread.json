@@ -1,0 +1,23 @@
+{
+  "scenario": "ci-recovery-unread",
+  "title": "CI recovery: records damaged, newer or missing, config unread",
+  "description": "The same holds as the CI recovery scenario, but the factory config cannot be read, the incident ledger is damaged, the budget ledger comes from a later version and no delivery history was supplied.",
+  "shows": [
+    "holds listed while none is called past the escalation time, because the config could not be read",
+    "a damaged record, a record from a later version and a missing record each shown as unknown with its reason",
+    "the repair figures from the tracker still shown beside the unknown records"
+  ],
+  "extends": "ci-recovery",
+  "tracker": {
+    "readFile": {
+      "throws": "HTTP 502: Bad Gateway"
+    }
+  },
+  "recovery": {
+    "incidents": "{not json",
+    "budget": {
+      "version": 9,
+      "reservations": {}
+    }
+  }
+}

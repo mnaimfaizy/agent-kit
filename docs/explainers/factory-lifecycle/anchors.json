@@ -519,7 +519,7 @@
       "start": "export async function writeRecord({ sink, path, text, fetch = globalThis.fetch }) {",
       "end": "}"
     },
-    "cli/src/factory/report/build.mjs:14": {
+    "cli/src/factory/report/build.mjs:18": {
       "file": "cli/src/factory/report/build.mjs",
       "start": "export const REPORT_SCHEMA = \"factory-report/1\";"
     },
@@ -528,7 +528,7 @@
       "start": "// `agent-kit factory report [--since 30d] [--json] [--gate]`: how the Factory is",
       "end": "// reads and never posts: every `gh` call is a GET or a GraphQL query."
     },
-    "cli/src/factory/report/command.mjs:17-24": {
+    "cli/src/factory/report/command.mjs:19-26": {
       "file": "cli/src/factory/report/command.mjs",
       "start": "const SINCE = /^([1-9][0-9]{0,3})d$/;",
       "end": "}"

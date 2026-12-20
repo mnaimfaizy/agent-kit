@@ -3,19 +3,23 @@
 The **Factory dashboard** is a read-only page on your own machine that shows what one repository's Factory is doing. It reads the tracker with a read-only token, serves a page on `127.0.0.1` and pushes each change to it. It posts nothing and the page has no control that writes. The design is [spec #705](https://github.com/mnaimfaizy/agent-kit/issues/705); the research is [the live Factory dashboard note](../research/live-factory-dashboard.md). Vocabulary: the Factory section of the [glossary](../../GLOSSARY.md).
 
 ```bash
-agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--once]
+agent-kit factory dashboard [--repo owner/name] [--port n] [--interval 2m] [--once] [--recovery-records <path>] [--recovery-identity <login>]
 ```
 
 <!-- generated:factory-dashboard-options -->
 
-| Option       | Does                                                                                                             |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `--repo`     | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                      |
-| `--port`     | The port on `127.0.0.1` (default `7705`; `0` picks a free one).                                                  |
-| `--interval` | How often the tracker is read: `90s`, `2m` (default `2m`, at least `10s`).                                       |
-| `--once`     | Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only) and exit `0`. |
+| Option                | Does                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `--repo`              | The repository (default `GITHUB_REPOSITORY`, else `gh`'s choice for the current directory).                                           |
+| `--port`              | The port on `127.0.0.1` (default `7705`; `0` picks a free one).                                                                       |
+| `--interval`          | How often the tracker is read: `90s`, `2m` (default `2m`, at least `10s`).                                                            |
+| `--once`              | Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only) and exit `0`.                      |
+| `--recovery-records`  | A file or folder of stored CI recovery records, read again on every poll (see [CI recovery](report.md#supplying-the-stored-records)). |
+| `--recovery-identity` | The login whose CI recovery notes and decision lines count like the engine's.                                                         |
 
 <!-- /generated:factory-dashboard-options -->
+
+`--recovery-records <path>` and `--recovery-identity <login>` supply stored CI recovery records, as for [`factory report`](report.md); see [CI recovery](#ci-recovery).
 
 Exit codes: `0` stopped with Ctrl-C (or the file written), `1` the read failed with `--once` or the port could not be bound (taken, or not allowed; `--port 0` picks a free one), `2` usage error. It works for both engines: the Workflow engine's Claims are written by `github-actions[bot]`, the Orchestrate engine's by the login of its token (`AGENT_KIT_FACTORY_IDENTITY`, else your own `gh` login).
 
@@ -148,6 +152,10 @@ The report trusts one login at a time, so the panel builds the report once for t
 Between those polls the panel carries the last figures and the time of the read. The multiple is fixed (there is no flag for it; `--once` reads once). A read that fails keeps the last good figures, marked stale with the error, on this panel alone; the other panels and the poll go on, and the next scheduled report read tries again.
 
 **Cost.** Measured on 2026-12-07 against `mnaimfaizy/agent-kit` with a `gh` login, as the `remaining` of `gh api graphql -f query='{ rateLimit { cost remaining } }'` before and after one run, each run being one full read (every poll is one read). `agent-kit factory dashboard --once --repo mnaimfaizy/agent-kit` (the four panels it had then, before the Specs panel) took the remaining from 4998 to 4764, 233 points once the measuring query's own point is taken off. The same read without this panel (`readModel()` with no analytics reader) took it from 4764 to 4620, 143 points. So the report's reads cost about 90 GraphQL points, and are spent once per scheduled report read. These figures do not include the Specs panel: it adds one `readSplitParent()` GraphQL query per open spec that has sub-issues to every poll, and was not measured. The counts grow with the closed Factory issues of the window, so measure again on a busy repository.
+
+## CI recovery
+
+A sixth panel, present only when the tracker holds a CI repair note or you supply [stored recovery records](report.md#supplying-the-stored-records), shows the report's CI recovery rows, drawn from the open tasks only (the report also reads tasks that reached a terminal state, and the decision lines on pull requests, which the dashboard does not read, so there acceptance comes from the `proposals` record alone): active holds (late by the sweep's own `inherited_holds` escalation time, and by none when the config cannot be read), repair runs by category and outcome, recovery time, tokens measured apart from the estimated price, proposal acceptance and monitoring health. A figure that is unknown reads `unknown`, with its reason on hover; an estimate carries an `estimated` label; a rate shows its count and its denominator. The panel reads the open tasks the other panels already read and the records file, if you pass `--recovery-records <path>` (and `--recovery-identity <login>`, whose notes then count like the engine's), again on every poll. It writes nothing and starts nothing. Details: [CI recovery in the report and dashboard](report.md#ci-recovery).
 
 ## Adding a panel
 
