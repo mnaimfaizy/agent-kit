@@ -28,6 +28,7 @@ import {
   runsResolve,
   unknownMergeableNotice,
 } from "./conflict.mjs";
+import { fixingTasks } from "./incident-record.mjs";
 import { taskPathsOverlap } from "./overlap.mjs";
 import {
   SPEC_ON_TASK_MESSAGE,
@@ -528,9 +529,11 @@ const stateOf = (issue) => {
  * The issues the sweep works on, spec issues left out. Queued tasks are taken oldest
  * `factory:queued` first: by the time of the latest event that added the label (a restart counts
  * from its own), then by number. They fill the places the queued issues held, so no other state
- * changes its turn. The sweep and `budgetOf` walk the same order.
+ * changes its turn. The tasks numbered in `first` go before every other task that may need a free
+ * Slot, and behind the ones ahead of those, which hold a Slot already and keep their turn at the
+ * Daily cap. The sweep and `budgetOf` walk the same order.
  */
-function eligibleIssues(read, engine) {
+function eligibleIssues(read, engine, first = new Set()) {
   const queuedAt = (issue) => {
     const times = (issue.timeline ?? [])
       .filter((e) => e.kind === "labeled" && e.label === stateLabel("queued"))
@@ -545,7 +548,39 @@ function eligibleIssues(read, engine) {
     .filter((i) => stateOf(i) === "queued")
     .sort((a, b) => queuedAt(a) - queuedAt(b) || a.number - b.number);
   let nextQueued = 0;
-  return eligible.map((i) => (stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i));
+  const ordered = eligible.map((i) =>
+    stateOf(i) === "queued" ? queuedOldestFirst[nextQueued++] : i,
+  );
+  if (first.size === 0) return ordered;
+  const others = ordered.filter((i) => !first.has(i.number));
+  const at = ordered.findIndex((i) => first.has(i.number) || needsSlot(read, i));
+  others.splice(at, 0, ...ordered.filter((i) => first.has(i.number)));
+  return others;
+}
+
+/**
+ * Whether the task may need a free Slot now. One at the merge gate does only while the gate sees its
+ * head conflict: it can then be resolved, which takes a Slot, but never merged, so the gate's one
+ * merge a sweep keeps its order.
+ */
+const needsSlot = (read, issue) =>
+  issue.state !== "CLOSED" &&
+  !(issue.labels ?? []).includes(PAUSED_LABEL) &&
+  (["queued", "planned"].includes(stateOf(issue)) ||
+    (stateOf(issue) === "ready-to-merge" && read.gate?.byIssue?.[issue.number]?.conflict === true));
+
+/** The tasks that fix a confirmed incident (`read.incidents`) and may need a free Slot now. */
+function slotPriority(read, engine, nowMs) {
+  const fixing = fixingTasks({
+    comments: read.incidents?.comments,
+    isEngine: (login) => sweepBare(login) === sweepBare(engine.identity),
+    nowMs,
+  });
+  return new Set(
+    (read.issues ?? [])
+      .filter((i) => fixing.has(i.number) && needsSlot(read, i))
+      .map((i) => i.number),
+  );
 }
 
 /** The Task size a build would run at: the plan's, raised by any `A<n>: size m|l` after it,
@@ -670,7 +705,7 @@ export function admissionOf(budget, stage, { issue, keepHeld = false } = {}) {
 export function budgetOf({ read, config, engine, now }) {
   const nowMs = toMs(now);
   const isEngine = (login) => sweepBare(login) === sweepBare(engine.identity);
-  const issues = eligibleIssues(read, engine);
+  const issues = eligibleIssues(read, engine, slotPriority(read, engine, nowMs));
   const cap = effectiveCap({ budget: config?.budget, override: config?.daily_override });
   if (cap.none) return null;
   const state = {
@@ -1018,6 +1053,9 @@ export function liveClaimsOf({ read, config, engine, now }) {
 // the shell must apply them. If one fails, the shell skips that issue's later
 // actions (so a Claim that is not read back never moves the issue).
 //
+//   a task that fixes a confirmed incident (`read.incidents`, sweep/incident-record.mjs) and waits
+//   for a Slot                 -> judged before the others that do, and again when a
+//                                 later task frees one; every other limit decides as before
 //   ready-to-merge             -> the merge gate (gate/task.mjs): gate-comment, gate-update,
 //                                 copy-stage-checks, merge (`on` only), set-state merged or checking
 //   merge.mode on              -> the trip (gate/trip.mjs), as the shell read it into `read.trip`:
@@ -1091,7 +1129,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       message: `This issue has ${spec.subIssueCount} sub-issues, so it is a spec issue, not a Factory task: left alone.`,
     });
   }
-  const issues = eligibleIssues(read, ctx.engine);
+  const priority = slotPriority(read, ctx.engine, nowMs);
+  const issues = eligibleIssues(read, ctx.engine, priority);
 
   // The minutes a Stage's Claim lasts: `limits.<stage>.minutes`; for build, the row of the
   // task's Task size (the largest when the plan cannot be read, as the Daily cap does).
@@ -1130,6 +1169,74 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
   let running = issues.filter(
     (i) => RUNNING_STATES.includes(stateOf(i)) && !(i.labels ?? []).includes(PAUSED_LABEL),
   ).length;
+  /**
+   * The Slots held once the actions so far are applied. `running` can be lower: it also drops when a
+   * task moves from one running state to the next, which frees nothing.
+   */
+  const slotsHeld = () => {
+    const labels = new Map(issues.map((i) => [i.number, new Set(i.labels ?? [])]));
+    for (const action of actions) {
+      const on = labels.get(action.issue);
+      if (!on) continue;
+      const { add, remove } =
+        {
+          "set-state": { add: [stateLabel(action.to)], remove: [stateLabel(action.from)] },
+          "add-label": { add: [action.label], remove: [] },
+          "remove-label": { add: [], remove: [action.label] },
+          "revert-label": action,
+        }[action.type] ?? {};
+      for (const label of remove ?? []) on.delete(label);
+      for (const label of add ?? []) on.add(label);
+    }
+    return [...labels.values()].filter(
+      (on) => !on.has(PAUSED_LABEL) && RUNNING_STATES.includes(stateOf({ labels: [...on] })),
+    ).length;
+  };
+  const trulyFree = () => Math.max(running, slotsHeld()) < cfg.max_running;
+  /** The fixing tasks that found every Slot taken. */
+  const waiting = [];
+  let fixingRefused = false;
+  let judged;
+  let slotRefused = false;
+  /**
+   * Whether a new Claim may take a Slot now. Every check of `max_running` on a task asks here. The
+   * exact count decides for a fixing task, and for any other while a fixing task waits or once one
+   * was refused: that other would else start on a Slot the fixing task was rightly refused.
+   */
+  const slotFree = () => {
+    const exact = waiting.length > 0 || fixingRefused || priority.has(judged);
+    if (exact ? trulyFree() : running < cfg.max_running) return true;
+    slotRefused = true;
+    return false;
+  };
+  /**
+   * The tasks in their order. One with priority that found every Slot taken is judged again, as if
+   * for the first time, as soon as a later task frees one and before any other task can take it; if
+   * none frees, at the end. So no Slot is ever held back for a task that cannot start.
+   */
+  function* turns() {
+    for (const issue of issues) {
+      const before = actions.length;
+      slotRefused = false;
+      judged = issue.number;
+      yield issue;
+      if (slotRefused && priority.has(issue.number)) {
+        actions.length = before;
+        waiting.push(issue);
+      }
+      while (waiting.length && trulyFree()) {
+        judged = waiting[0].number;
+        yield waiting.shift();
+      }
+    }
+    while (waiting.length) {
+      slotRefused = false;
+      judged = waiting[0].number;
+      yield waiting.shift();
+      fixingRefused ||= slotRefused;
+    }
+    judged = undefined;
+  }
 
   const isEngine = (login) => sweepBare(login) === sweepBare(ctx.engine.identity);
 
@@ -1509,7 +1616,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     else if (isMarkedSpec(spec)) tendSpec(spec);
   }
 
-  for (const rawIssue of issues) {
+  for (const rawIssue of turns()) {
     // Evidence last edited by someone other than its writer is void.
     const issue = applyVoid(rawIssue, isEngine);
     const labels = issue.labels ?? [];
@@ -1888,7 +1995,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (held) running -= 1;
         return true;
       }
-      if (!held && running >= cfg.max_running) return false;
+      if (!held && !slotFree()) return false;
       if (!admit(issue, "resolve")) return false;
       const stage = startResolveStage();
       actions.push(
@@ -2269,7 +2376,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         });
         continue;
       }
-      if (running >= cfg.max_running) continue;
+      if (!slotFree()) continue;
       // Two builds never collide: wait while a task that holds a build overlaps.
       const mine = checkPlanHeader(plan.data, { trusted: true }).header.allowed_paths;
       const holder = heldPaths.find(
@@ -3774,7 +3881,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           toResolving("queued", () => []);
         } else if (pull.mergeable !== true) {
           actions.push(unknownMergeableNotice(issue, pull));
-        } else if (running < cfg.max_running) {
+        } else if (slotFree()) {
           actions.push({
             type: "set-state",
             issue: issue.number,
@@ -3820,7 +3927,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           for (const claim of expiredNow) {
             actions.push(...cancelAndRelease(issue, claim));
           }
-          if (running >= cfg.max_running) continue;
+          if (!slotFree()) continue;
           const stage = choice === "round" ? REVIEW_RESPOND_STAGE : "review";
           if (!admit(issue, stage)) continue;
           running += 1;
@@ -3924,7 +4031,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       });
       continue;
     }
-    if (running >= cfg.max_running) continue;
+    if (!slotFree()) continue;
     if (!admit(issue, "plan")) continue;
 
     const attempt = failed + 1;
@@ -4072,7 +4179,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       const leftover = claims.filter(
         (c) => isUnreleased(c) && !c.voided && !released.includes(c.commentId),
       );
-      if (running >= cfg.max_running) continue;
+      if (!slotFree()) continue;
       if (!admit(spec, "plan")) continue;
       for (const claim of leftover) actions.push(...cancelAndRelease(spec, claim, "stopped"));
       // Every Claim of the issue holds its nonce: the next plan Attempt takes the next number.

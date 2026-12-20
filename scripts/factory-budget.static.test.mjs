@@ -299,10 +299,14 @@ test("with a cap named the shell reads the day's releases from 00:00 UTC and the
   assert.match(tracker.comments[0].body, /@alice/);
 });
 
-test("with no cap named nothing is read for it", () => {
+test("with no cap named no release is read", () => {
   const tracker = fakeTracker({ issues: [queued] });
   sweepWith(tracker, { budget: { notify: [] } });
-  assert.ok(!tracker.calls.some((c) => c.startsWith("readReleases") || c === "readControl"));
+  assert.deepEqual(
+    tracker.calls.filter((c) => c.startsWith("read")),
+    ["readState", "readControl"],
+    "the control issue is read for the incident records alone",
+  );
 });
 
 test("a spend that cannot be read starts nothing and says why", () => {

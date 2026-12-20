@@ -538,7 +538,7 @@ The read-only page `agent-kit factory dashboard` serves on 127.0.0.1 for one rep
 _Avoid_: live board, Run Record dashboard
 
 **Factory control issue**:
-The one pinned issue per Factory repository that holds what belongs to the whole Factory rather than to a task: the Engine lease, the merge gate's trip marker, and the daily cap's notices.
+The one pinned issue per Factory repository that holds what belongs to the whole Factory rather than to a task: the Engine lease, the merge gate's trip marker, the daily cap's notices, and the record of a confirmed CI incident (read today, written by nothing yet).
 _Avoid_: control panel, status issue, dashboard issue
 
 **Factory blueprint**:

@@ -12,6 +12,7 @@ import {
   renderClaimMarker,
 } from "../cli/src/factory/sweep/markers.mjs";
 import { earlierFindings, FINDING_CAP } from "../cli/src/factory/build/findings.mjs";
+import { renderIncidentRecord } from "../cli/src/factory/sweep/incident-record.mjs";
 import { sweep } from "../cli/src/factory/sweep/sweep-core.mjs";
 
 const DIR = new URL("./fixtures/factory/sweep/", import.meta.url);
@@ -44,6 +45,27 @@ for (const file of fixtures) {
     assert.equal(JSON.stringify(input), before, "the sweep must not change its input");
   });
 }
+
+test("comments of the control issue that confirm no incident change no fixture's actions", () => {
+  const stranger = renderIncidentRecord({ incident: "main|CI|test|x", task: 7 });
+  const comments = [
+    { id: 1, author: "mallory", editor: null, body: stranger, createdAt: "2026-12-02T09:59:00Z" },
+    { id: 2, author: ENGINE.identity, editor: null, body: "Not a record.", createdAt: "x" },
+  ];
+  for (const file of fixtures) {
+    const { read, config, killSwitch, now, engineStages, expect } = JSON.parse(
+      readFileSync(new URL(file, DIR), "utf8"),
+    );
+    const actions = sweep({
+      read: { ...read, incidents: { comments } },
+      config,
+      killSwitch: killSwitch ?? undefined,
+      now,
+      ctx: ctx(engineStages),
+    });
+    assert.deepEqual(actions, expect, file);
+  }
+});
 
 test("the same read swept twice gives the same actions", () => {
   const fixture = JSON.parse(readFileSync(new URL(fixtures[0], DIR), "utf8"));

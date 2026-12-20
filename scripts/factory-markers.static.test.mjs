@@ -308,6 +308,8 @@ const MARKERS = {
   "factory:repair-settled": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:inherited-failure": "scripts/factory-ci-repair-readers.test.mjs",
   "factory:inherited-recovered": "scripts/factory-ci-repair-readers.test.mjs",
+  "factory:incident": "scripts/factory-incident-priority.test.mjs",
+  "factory:incident-recovered": "scripts/factory-incident-priority.test.mjs",
   "factory:control": "this file",
   "agent-kit-plan": "this file",
   "factory:release": "scripts/factory-limits.static.test.mjs",
