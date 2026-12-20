@@ -13,6 +13,8 @@ import { AGENT_COMMIT_IDENTITY } from "../factory/checks/bundle-paths.mjs";
 export const REF_ROOT = "refs/agent-kit/ci-recovery";
 export const MAX_RECORD_BYTES = 256 * 1024;
 export const MAX_STRING_LENGTH = 4096;
+// The envelope around a value (format, kind, name, time) counts against the same bound on read.
+const ENVELOPE_ALLOWANCE = 512;
 export const RECORD_FILE = "record.json";
 
 const FORMAT = 1;
@@ -213,10 +215,10 @@ export function createRefStore({
     const rows = out.stdout.split("\n").map((line) => line.split("\t"));
     const mine = rows.find(([, refs]) => refs?.endsWith(`:${ref}`));
     if (out.status === 0 && mine) return { flag: mine[0], summary: mine[2] ?? "" };
-    const refused =
-      mine?.[0] === "!" &&
-      ((mine[2] ?? "").startsWith("[rejected]") || (mine[2] ?? "").startsWith("[remote rejected]"));
-    return { flag: refused ? "!" : "?", summary: "" };
+    const summary = mine?.[2] ?? "";
+    // A refusal by the server (a ruleset, a missing permission) is not another writer winning.
+    if (mine?.[0] === "!" && summary.startsWith("[remote rejected]")) return { flag: "r", summary };
+    return { flag: mine?.[0] === "!" && summary.startsWith("[rejected]") ? "!" : "?", summary };
   }
 
   // A result that is not a definite refusal may have landed, and a later writer may have built on
@@ -225,6 +227,7 @@ export function createRefStore({
   // never a loss. A delete is a win when the ref is gone, a loss only when the ref still holds the
   // commit the delete was leased on, and unproven when it holds anything else.
   function settled(kind, name, outcome, commit, { deleting = false, expectSha = null } = {}) {
+    if (outcome.flag === "r") throw new RefStoreError("push-refused");
     if (outcome.flag === "!" || outcome.flag === "=") return false;
     if (outcome.flag === "*" || outcome.flag === " " || outcome.flag === "-") return true;
     const unconfirmed = new RefStoreError("write-unconfirmed");
@@ -269,7 +272,8 @@ export function createRefStore({
       }
     })();
     if (json === undefined) throw new RefStoreError("bad-record");
-    if (Buffer.byteLength(json) > MAX_RECORD_BYTES) throw new RefStoreError("record-too-large");
+    if (Buffer.byteLength(json) > MAX_RECORD_BYTES - ENVELOPE_ALLOWANCE)
+      throw new RefStoreError("record-too-large");
     const stored = patchTextIn(value);
     if (stored) throw new RefStoreError(stored);
     if (!checked(kind, value)) throw new RefStoreError("bad-record");

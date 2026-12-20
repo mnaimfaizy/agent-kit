@@ -146,7 +146,7 @@ export function isProposal(value) {
     return false;
   if (!Number.isSafeInteger(value.revision) || value.revision < 1) return false;
   if (!Array.isArray(value.comments) || !plain(value.verification)) return false;
-  // A proposal that still holds `patch` is the old shape, which kept the patch inside the record.
+  // A record carrying patch text is refused: a patch lives only in the patch store.
   if (Object.hasOwn(value, "patch") || Object.hasOwn(value, "sensitive")) return false;
   if (value.state === "pending" || value.state === "approved")
     return (

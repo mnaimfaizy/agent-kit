@@ -232,6 +232,32 @@ describe("a push whose result is unknown", () => {
     );
   });
 
+  it("a refusal by the server is its own error, not a lost race", () => {
+    const refusing = (args, out) =>
+      args[0] === "push"
+        ? {
+            status: 1,
+            stdout: `!\tabc:${world.refOf("note", "x")}\t[remote rejected] (protected ref)\n`,
+          }
+        : out;
+    const w = world.writer({ hooks: { after: refusing } });
+    assert.equal(
+      codeOf(() => w.refs.write("note", "x", { n: 1 })),
+      "push-refused",
+    );
+  });
+
+  it("a value just under the bound writes and reads back", () => {
+    const w = world.writer().refs;
+    const fill = (n) => Array.from({ length: n }, (_, i) => i * 1000003);
+    let n = 20000;
+    while (Buffer.byteLength(JSON.stringify({ n: 1, many: fill(n + 1) })) < MAX_RECORD_BYTES - 512)
+      n += 1;
+    const value = { n: 1, many: fill(n) };
+    assert.equal(w.write("note", "x", value).won, true);
+    assert.deepEqual(w.read("note", "x").value, value);
+  });
+
   it("git's own text never reaches an error", () => {
     const w = world.writer({
       hooks: {

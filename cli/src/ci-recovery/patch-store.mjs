@@ -1,7 +1,7 @@
 // The contract of the place a repair's patch lives while a proposal waits for a person, and an
 // in-memory version for tests. The patch never goes into a record: a proposal holds the reference
 // this store hands back and the patch's digest, and every fetch is checked against that digest by
-// the proposal module. The real, short-lived artifact behind this contract is a later ticket's.
+// the proposal module.
 
 /**
  * @returns {PatchStore & { map: Map<string, { patch: string, expiresMs: number }>, puts: number }}
