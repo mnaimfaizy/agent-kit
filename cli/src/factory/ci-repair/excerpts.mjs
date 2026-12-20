@@ -1,8 +1,6 @@
-// The failed steps' logs for the ci-repair agent, read only when the Consumer opted in with
-// `ci_repair.evidence: "sanitised"`. Log text is hostile input: the one sanitiser
-// (cli/src/ci-recovery/evidence.mjs) bounds and cleans it, and what it cannot prove safe is left
-// out and stated as a gap. The result is a data file for the agent, never part of its brief or of
-// a note. Guide: docs/factory/ci-repair.md.
+// The failed steps' logs for the ci-repair agent, read only on the Consumer's opt-in. Log text is
+// hostile input: whatever the one sanitiser cannot prove safe is left out and stated as a gap, and
+// the result is a data file for the agent, never part of its brief or of a note.
 
 import { collectEvidence, publicSummary } from "../../ci-recovery/evidence.mjs";
 import { STAGE_REPO, STAGE_SHA } from "../checks/stage-check.mjs";
