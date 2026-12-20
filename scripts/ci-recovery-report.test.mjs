@@ -159,7 +159,7 @@ test("a stored proposal that is decided without a readable decision is counted a
   const sha = "a".repeat(40);
   const digest = "b".repeat(64);
   const stored = (state, decision) => ({
-    version: 1,
+    version: 2,
     id: "prop-9",
     state,
     head: sha,
@@ -171,7 +171,7 @@ test("a stored proposal that is decided without a readable decision is counted a
     revision: 2,
     comments: [],
     verification: {},
-    patch: null,
+    patchRef: null,
     ...(decision ? { decision } : {}),
   });
   const { proposals } = run({

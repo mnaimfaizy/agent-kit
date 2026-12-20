@@ -31,9 +31,9 @@ The Daily cap counts one raw total per run. When the model proxy can attribute t
 
 ## Waiting, skipping ahead and the midnight reset
 
-The sweep walks the queued tasks oldest-queued first, the order of [slots](slots.md). A task whose Stage does not fit **waits where it is** (a notice in the log, `daily-cap-wait`), keeps its state and spends no Attempt, and a later, smaller one that does fit may start before it. On an engine that runs the [review-respond Stage](review-respond.md), a failed review whose Response round does not fit (`limits.review_respond.tokens`) stays in `factory:reviewing` with nothing released yet, so the Attempt is counted when the round starts; a review that fails alone in `factory:checking` waits the same way. A review held by declined Blocking threads starts no round and no build, so it never waits on the cap: it asks a person at once. On an engine without the Stage, a failed review whose next build does not fit waits for the build as before, and the Attempt is counted once, when the build starts.
+The sweep walks the queued tasks in the order of [slots](slots.md): oldest-queued first, after any task that fixes a confirmed incident. A task whose Stage does not fit **waits where it is** (a notice in the log, `daily-cap-wait`), keeps its state and spends no Attempt, and a later, smaller one that does fit may start before it. On an engine that runs the [review-respond Stage](review-respond.md), a failed review whose Response round does not fit (`limits.review_respond.tokens`) stays in `factory:reviewing` with nothing released yet, so the Attempt is counted when the round starts; a review that fails alone in `factory:checking` waits the same way. A review held by declined Blocking threads starts no round and no build, so it never waits on the cap: it asks a person at once. On an engine without the Stage, a failed review whose next build does not fit waits for the build as before, and the Attempt is counted once, when the build starts.
 
-At 00:00 UTC what was spent is no longer today's: the same walk, oldest first, starts the oldest task first.
+At 00:00 UTC what was spent is no longer today's: the same walk starts the first task in that order.
 
 **At 100%** (spent at or above the cap) nothing fits, so there are no new Claims until 00:00 UTC. Running Stages finish inside their reservations, a Claim already written is carried on, and the [merge gate](merge-gate.md) still merges, since a merge spends no tokens.
 
@@ -107,7 +107,7 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 | Part                                 | File                                                                                                                    |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | Reservation and reconciliation, pure | `cli/src/ci-recovery/budget.mjs`                                                                                        |
-| The ledger store and its one rule    | `cli/src/ci-recovery/budget-store.mjs`                                                                                  |
+| The ledger store and its one rule    | `cli/src/ci-recovery/budget-store.mjs` (file, memory, and `refStore` over the git-ref store)                            |
 | Audit record and estimated price     | `cli/src/ci-recovery/budget-audit.mjs`                                                                                  |
 | Tests                                | `scripts/ci-recovery-budget.test.mjs`, `.int.test.mjs`, `.static.test.mjs`, `scripts/ci-recovery-budget-audit.test.mjs` |
 

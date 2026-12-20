@@ -2,7 +2,9 @@
 // Fixtures and the fakes behind every run: scripts/cli-deep-scan-fixtures.mjs.
 
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { main } from "../cli/src/cli.mjs";
@@ -271,7 +273,7 @@ describe("a model API that refuses the credential is named as such", () => {
       docker: docker({
         runtimes: { ...RUNC, ...RUNSC },
         extra: {
-          [key]: { status: 1, model: 2, stderr: "API Error: 401\n" },
+          [key]: { status: 1, model: 2, stderr: "API Error: 401 invalid x-api-key\n" },
           [COPY_OUT]: { status: 1, stderr: "Error: Could not find the file\n" },
         },
       }),
@@ -279,6 +281,23 @@ describe("a model API that refuses the credential is named as such", () => {
       ...(op ? { op } : {}),
     });
   const REFUSED = /^The model API refused the credential/m;
+  // The status as a whole word: a sandbox name, a commit and a digest are longer
+  // runs of hex, which can hold its digits by chance.
+  const REFUSAL_SHOWN = [REFUSED, /\b401\b/, /invalid x-api-key/];
+
+  /** Runs `fn` with every sandbox named `agent-kit-deep-<id>`. */
+  const withSandboxId = async (id, fn) => {
+    const real = crypto.randomBytes;
+    crypto.randomBytes = (size, ...rest) =>
+      size === id.length / 2 ? Buffer.from(id, "hex") : real(size, ...rest);
+    syncBuiltinESMExports();
+    try {
+      return await fn();
+    } finally {
+      crypto.randomBytes = real;
+      syncBuiltinESMExports();
+    }
+  };
 
   it("on an API key: one plain line after the proxy summary, naming its kind and source, before FAILED", async () => {
     const api = await refusing(401);
@@ -378,16 +397,26 @@ describe("a model API that refuses the credential is named as such", () => {
 
   it("keeps it out of a public log, where the model API's answers are withheld", async () => {
     const api = await refusing(401);
-    try {
-      const res = await run(recipeRepo(VALID), [], {
+    const runIn = (env) =>
+      run(recipeRepo(VALID), [], {
         host: failing("~--bare"),
-        env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, GITHUB_ACTIONS: "true" },
+        env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, ...env },
         modelApi: api.url,
       });
-      assert.equal(res.code, 1, res.text);
-      assert.match(res.out, /Model proxy: closed/);
-      assert.ok(!REFUSED.test(res.text), res.text);
-      assert.ok(!res.text.includes("401"), res.text);
+    try {
+      // A name that holds the status's digits, as a random one can.
+      await withSandboxId("24fc99024012", async () => {
+        const open = await runIn({ GITHUB_ACTIONS: "true" });
+        assert.equal(open.code, 1, open.text);
+        assert.match(open.out, /Model proxy: closed/);
+        assert.match(open.out, /agent-kit-deep-24fc99024012\b/);
+        for (const shown of REFUSAL_SHOWN) assert.doesNotMatch(open.text, shown);
+
+        // The same run's local log shows all of it, so each pattern can fail.
+        const local = await runIn({});
+        assert.equal(local.code, 1, local.text);
+        for (const shown of REFUSAL_SHOWN) assert.match(local.text, shown);
+      });
     } finally {
       await api.close();
     }
