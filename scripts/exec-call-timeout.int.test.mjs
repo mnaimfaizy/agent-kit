@@ -67,6 +67,7 @@ test("a real hanging gh behind createGh and the real runner is killed at its lim
     const hung = gh(["hang"], undefined, { timeout: 600 });
     const took = Date.now() - started;
     assert.equal(hung.status, null);
+    assert.equal(hung.code, "ETIMEDOUT");
     assert.ok(took < 10000, `the call was killed near its limit, took ${took} ms`);
     const quick = gh(["quick"]);
     assert.equal(quick.status, 0);

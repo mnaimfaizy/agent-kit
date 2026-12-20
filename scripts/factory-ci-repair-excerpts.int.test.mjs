@@ -141,16 +141,24 @@ function target({ config, api = baseApi(), comments = COMMENTS, pull = PULL, now
     const path = args.at(-1);
     calls.push({ path, options, flags: args });
     const reply = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: "" });
+    // As each real wrapper returns a call it killed at its limit: no status and the spawn error's
+    // code; the Workflow entry's has empty stderr, the shared runner's has the error text.
+    const cut =
+      api.killShape === "runner"
+        ? { status: null, stdout: "", stderr: "gh: spawnSync gh ETIMEDOUT", code: "ETIMEDOUT" }
+        : { status: null, stdout: "", stderr: "", code: "ETIMEDOUT" };
     if (path.includes("/pulls?")) return reply([[pull]]);
     const runs = path.match(/\/actions\/runs\?head_sha=([0-9a-f]+)/);
     if (runs) {
       if (api.slowListing) clock += api.slowListing;
+      if (api.killRuns) return cut;
       if (api.runsError) return { status: 1, stdout: "", stderr: "gh: Server Error (HTTP 500)" };
       return reply({ workflow_runs: api.runs.filter((r) => r.head_sha === runs[1]) });
     }
     const jobs = path.match(/\/actions\/runs\/(\d+)\/jobs/);
     if (jobs) {
       if (api.slowListing) clock += api.slowListing;
+      if (api.killJobs?.includes(Number(jobs[1]))) return cut;
       if (api.jobsError?.includes(Number(jobs[1]))) {
         return { status: 1, stdout: "", stderr: "gh: Server Error (HTTP 500)" };
       }
@@ -158,6 +166,7 @@ function target({ config, api = baseApi(), comments = COMMENTS, pull = PULL, now
     }
     const logs = path.match(/\/actions\/jobs\/(\d+)\/steps\/(\d+)\/logs$/);
     if (logs) {
+      if (api.killLogs?.includes(`${logs[1]}/${logs[2]}`)) return cut;
       const found = api.logs[`${logs[1]}/${logs[2]}`];
       const flagged = args.includes("--allow-escape-sequences");
       // As the real `gh`: a response with terminal escapes is refused without the flag, and an old
@@ -591,6 +600,41 @@ test("a failed job of a run that has not finished is read: the job decides, not 
   assert.ok(!logCalls(got).some((c) => c.path.includes("/actions/runs/101/")));
 });
 
+for (const killShape of ["workflow", "runner"]) {
+  test(`a step read killed at its limit is a time-limit gap, not an unreadable one (${killShape} wrapper)`, () => {
+    const got = target({
+      config: SANITISED,
+      api: { ...baseApi(), killShape, killLogs: ["501/2"] },
+    });
+    assert.ok(gapsOf(got).includes("log-unavailable:time-limit"), gapsOf(got).join());
+    assert.ok(!gapsOf(got).includes("log-unavailable:unreadable"), gapsOf(got).join());
+    assert.ok(
+      got.excerpts.excerpts.some((e) => e.check === "lint"),
+      "the other logs are still read",
+    );
+  });
+
+  test(`a run listing killed at its limit is a time-limit gap (${killShape} wrapper)`, () => {
+    const got = target({ config: SANITISED, api: { ...baseApi(), killShape, killRuns: true } });
+    assert.ok(gapsOf(got).includes("log-unavailable:time-limit"), gapsOf(got).join());
+    assert.ok(!gapsOf(got).includes("log-unavailable:unreadable"), gapsOf(got).join());
+  });
+
+  test(`a job listing killed at its limit is a time-limit gap and the other runs are still read (${killShape} wrapper)`, () => {
+    const api = { ...baseApi(), killShape, killJobs: [100] };
+    api.runs = [
+      { id: 100, conclusion: "failure", head_sha: HEAD },
+      { id: 102, conclusion: "failure", head_sha: HEAD },
+    ];
+    api.jobs[102] = [job(601, "unit tests", [step("npm test", 2)])];
+    api.logs["601/2"] = LOG;
+    const got = target({ config: SANITISED, api });
+    assert.ok(gapsOf(got).includes("log-unavailable:time-limit"), gapsOf(got).join());
+    assert.ok(!gapsOf(got).includes("log-unavailable:unreadable"), gapsOf(got).join());
+    assert.ok(got.excerpts.excerpts.some((e) => e.check === "unit tests"));
+  });
+}
+
 test("the real gh wrapper of the Workflow engine's entry kills a call that outlives its time limit", () => {
   // The entry runs on import, so its wrapper is taken from its source and run as written.
   const source = readFileSync(
@@ -608,7 +652,8 @@ test("the real gh wrapper of the Workflow engine's entry kills a call that outli
     const started = Date.now();
     const hung = gh(["api", "x"], undefined, { timeout: 300 });
     assert.ok(Date.now() - started < 3000, "returned long before the fake gh would");
-    assert.notEqual(hung.status, 0);
+    assert.equal(hung.status, null);
+    assert.equal(hung.code, "ETIMEDOUT");
     assert.doesNotMatch(hung.stdout, /late/);
     assert.equal(
       gh(["api", "x"]).stdout.trim(),

@@ -42,8 +42,15 @@ export function withheldExcerpts(reason) {
   };
 }
 
+/** A call the wrapper killed at its limit returns no status and the spawn error's code. */
+const killed = (result) => result?.code === "ETIMEDOUT";
+
 const excerptJson = (result) => {
-  if (result.status !== 0) throw new Error(String(result.stderr).slice(0, 200));
+  if (result.status !== 0) {
+    const error = new Error(String(result.stderr).slice(0, 200));
+    error.timedOut = killed(result);
+    throw error;
+  }
   return JSON.parse(result.stdout || "null");
 };
 
@@ -90,24 +97,27 @@ export function readRepairExcerpts({ gh, repo, head, matches, now = Date.now }) 
     try {
       listed =
         listing(`repos/${repo}/actions/runs?head_sha=${head}&per_page=100`)?.workflow_runs ?? [];
-    } catch {
-      extra.push({ kind: "log-unavailable", reason: timedOut() ? "time-limit" : "unreadable" });
+    } catch (error) {
+      const late = error?.timedOut || timedOut();
+      extra.push({ kind: "log-unavailable", reason: late ? "time-limit" : "unreadable" });
     }
     // A job decides by its own conclusion: a head can be red while another job of its run still runs.
     const candidates = listed.filter(
       (run) => !EXCERPT_DONE_OK.has(run?.conclusion) && Number.isSafeInteger(run?.id),
     );
     let failedListings = 0;
+    let killedListings = 0;
     for (const run of candidates.slice(0, EXCERPT_MAX_RUNS)) {
       let found;
       try {
         found = listing(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-      } catch {
+      } catch (error) {
         if (timedOut()) {
           extra.push({ kind: "log-unavailable", reason: "time-limit" });
           break;
         }
-        failedListings += 1;
+        if (error?.timedOut) killedListings += 1;
+        else failedListings += 1;
         continue;
       }
       const checks = [];
@@ -123,6 +133,9 @@ export function readRepairExcerpts({ gh, repo, head, matches, now = Date.now }) 
         checks.push({ name: String(item.name), conclusion: item.conclusion, job: String(item.id) });
       }
       if (checks.length) runs.push({ runId: String(run.id), checks });
+    }
+    if (killedListings) {
+      extra.push({ kind: "log-unavailable", reason: "time-limit", count: killedListings });
     }
     if (failedListings) {
       extra.push({ kind: "log-unavailable", reason: "unreadable", count: failedListings });
@@ -145,6 +158,7 @@ export function readRepairExcerpts({ gh, repo, head, matches, now = Date.now }) 
       result = api(path);
     }
     if (result === null) return { unavailable: "time-limit" };
+    if (killed(result)) return { unavailable: "time-limit" };
     if (result.status !== 0) return { unavailable: excerptReason(String(result.stderr)) };
     if (typeof result.stdout !== "string" || result.stdout === "") return { unavailable: "empty" };
     return { log: result.stdout };

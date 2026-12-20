@@ -40,8 +40,9 @@ import {
 import { gitEnvironment } from "../security/publish.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
-// A call may carry a time limit: a hung one is killed and reads as a failed call, so a read of a
-// log can never use up its job's minutes.
+// A call may carry a time limit: a hung one is killed and returns no status and the spawn error's
+// code (`ETIMEDOUT`), so a read of a log can never use up its job's minutes and is told apart from
+// a failed read.
 const gh = (args, input, options = {}) => {
   const result = spawnSync("gh", args, {
     encoding: "utf8",
@@ -55,6 +56,7 @@ const gh = (args, input, options = {}) => {
     status: result.status,
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? String(result.error ?? ""),
+    ...(result.error?.code ? { code: result.error.code } : {}),
   };
 };
 
