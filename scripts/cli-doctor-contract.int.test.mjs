@@ -1014,9 +1014,10 @@ describe("the CLI stays dependency-free and shell-free", () => {
       // The factory sweep's tracker adapter and Workflow engine write issues,
       // labels, comments and a dispatch with gh api, and `factory setup`'s one
       // writes file (writes.mjs) makes its repository-settings writes, the
-      // pull request runner updates a pull request, and CI recovery's opt-in
+      // pull request runner updates a pull request, CI recovery's opt-in
       // recurrence issue write (recurrence.mjs, kept out of the bundled
-      // github.mjs so the shipped sweep stays unchanged); nothing else may.
+      // github.mjs so the shipped sweep stays unchanged) and the recovery
+      // report's one issue comment (recovery/command.mjs); nothing else may.
       const writesIssues = [
         join("factory", "tracker", "github.mjs"),
         join("factory", "tracker", "recurrence.mjs"),
@@ -1024,6 +1025,7 @@ describe("the CLI stays dependency-free and shell-free", () => {
         join("factory", "setup", "writes.mjs"),
         join("factory", "security", "publish.mjs"),
         join("pull-request", "runner.mjs"),
+        join("recovery", "command.mjs"),
       ].some((suffix) => f.endsWith(suffix));
       if (!writesIssues) {
         assert.doesNotMatch(text, /"--method",\s*"(?:POST|PUT|PATCH|DELETE)"|"-X"/, f);
