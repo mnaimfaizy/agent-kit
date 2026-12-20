@@ -1,6 +1,6 @@
 // The engine's record, on the Factory control issue, of a confirmed CI incident and the one task that
-// fixes it. Nothing in the Kit writes it yet; a writer must use the renderers here. Comments are
-// never edited: a writer renews a record by posting it again, because the read carries no edit time.
+// fixes it. A writer must use the renderers here, and renews a record by posting it again, never by
+// editing the comment, because the read carries no edit time.
 // See ADR 0071.
 
 import { editedByOther } from "../labels/voided.mjs";
