@@ -146,6 +146,7 @@ JOBS_WITHOUT_THE_FACTORY = [
     "launch",
     "publish",
     "verify",
+    "recovery-plan",
     "draft-pr",
     "report",
     "consume-label",

@@ -95,7 +95,16 @@ def test_agent_authored_code_never_runs_beside_write_or_oidc_credentials() -> No
     jobs = wf["jobs"]
     assert wf["permissions"] == {"contents": "read"}
     # What each job holds is checked by implement-launcher-workflow-contract.
-    assert set(jobs) == {"prepare", "launch", "publish", "verify", "draft-pr", "report", "consume-label"}
+    assert set(jobs) == {
+        "prepare",
+        "launch",
+        "publish",
+        "verify",
+        "recovery-plan",
+        "draft-pr",
+        "report",
+        "consume-label",
+    }
 
     verify = jobs["verify"]
     assert verify["permissions"] == {"contents": "read", "packages": "read"}
