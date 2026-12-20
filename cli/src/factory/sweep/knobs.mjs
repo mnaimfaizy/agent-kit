@@ -11,6 +11,8 @@ import { LIMIT_MAX_MINUTES, LIMIT_STAGES, TASK_SIZES } from "../limits/limits.mj
 
 /** The threads a round answers: the Blocking ones, or every one. The Caller reads the same value itself. */
 const REVIEW_RESPOND_FINDINGS = Object.freeze(["blocking", "all"]);
+/** What the repair agent may be given of the failed logs: nothing beyond check names, or sanitised excerpts. */
+const CI_REPAIR_EVIDENCE = Object.freeze(["metadata", "sanitised"]);
 const knobIsObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const knobWhole = (v) => Number.isSafeInteger(v) && v >= 1;
 // The same ceiling `stage-limits` holds a Stage's minutes to, so a Claim's expiry is a real date.
@@ -89,6 +91,14 @@ export function sweepKnobsFromConfig(text) {
         else
           problems.push(
             `ci_repair.enabled is ${JSON.stringify(repair.enabled)}, not true or false`,
+          );
+      }
+      // Only a literal `sanitised` sends excerpts; the doctor names any other value.
+      if ("evidence" in repair) {
+        if (CI_REPAIR_EVIDENCE.includes(repair.evidence)) given.evidence = repair.evidence;
+        else
+          problems.push(
+            `ci_repair.evidence is ${JSON.stringify(repair.evidence)}, not ${CI_REPAIR_EVIDENCE.join(" or ")}`,
           );
       }
       // Extra limits: the sweep only ever tightens the built-in rounds with them.

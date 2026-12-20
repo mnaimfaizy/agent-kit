@@ -11,6 +11,7 @@ import { credentialRefusal, harnessRefusal } from "../checks/refusal.mjs";
 import { CONFIG_PATH } from "../init/blueprint.mjs";
 import { refreshPullRequest } from "../../pull-request/refresh-run.mjs";
 import { checkRepairEntry } from "../outbox/check.mjs";
+import { EXCERPTS_FILE } from "../ci-repair/excerpts.mjs";
 import { SNAPSHOT_FILE, buildRepairSnapshot } from "../snapshot/write.mjs";
 import { resolveConfig } from "./resolve-config.mjs";
 
@@ -174,12 +175,20 @@ export function createCiRepairStage({
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const path = (name) => join(dir, name);
     const pathsFile = path("allowed-paths.txt");
+    // The opt-in is read from the trusted commit, as every other setting here. A config that cannot
+    // be read sends no excerpt; the later read of it says why the run stops.
+    let targetConfig = null;
+    try {
+      targetConfig = ctx.tracker.readFile(CONFIG_PATH, ctx.trustedCommit());
+    } catch {
+      // Nothing is sent without a readable opt-in.
+    }
     const found = step(
       commands.ciRepairTarget,
       ctx,
       [...issueArgs, ...claimArgs, "--paths-out", pathsFile],
       {},
-      { writeFile: ctx.writeFile },
+      { writeFile: ctx.writeFile, configText: targetConfig },
     );
     if (found.code !== 0) {
       say("the repair target could not be found");
@@ -277,6 +286,8 @@ export function createCiRepairStage({
           inputPaths: [
             TASK_FILE,
             EVIDENCE_FILE,
+            // Prepared only for the opt-in: its presence is the config's, never a log's.
+            ...(bytesOf(ctx, join(inDir, "inputs", EXCERPTS_FILE)) === null ? [] : [EXCERPTS_FILE]),
             SNAPSHOT_FILE,
             ...(testCommand ? [VERIFY_FILE] : []),
           ].map((name) => join(inDir, "inputs", name)),

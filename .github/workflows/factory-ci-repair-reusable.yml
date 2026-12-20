@@ -103,6 +103,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      # `actions: read` reads the failed steps' logs, and only when the Factory config opts in
+      # (`ci_repair.evidence: sanitised`). No other job has it: the agent's holds no credential.
+      actions: read
       contents: read
       issues: read
       pull-requests: read
@@ -235,7 +238,9 @@ jobs:
           HARNESS: ${{ steps.settings.outputs.harness }}
         run: node .github/agent-factory/sweep.mjs stage-limits --stage ci_repair --harness "$HARNESS"
       # Handed over before the agent starts, so nothing it does can change what its commits are
-      # checked against: the plan's Allowed paths and the failed check names (data).
+      # checked against: the plan's Allowed paths and the failed check names (data). With the
+      # opt-in, also the sanitised excerpts of the failed steps (untrusted data), which is why the
+      # artifact lives one day, GitHub's shortest: ADR 0066 keeps excerpts for this execution only.
       - name: Hand over the Allowed paths
         if: steps.target.outputs.ending != 'failed'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -244,9 +249,10 @@ jobs:
           path: |
             ${{ runner.temp }}/allowed-paths.txt
             ${{ runner.temp }}/repair-evidence.json
+            ${{ runner.temp }}/repair-excerpts.json
           if-no-files-found: error
           overwrite: true
-          retention-days: 3
+          retention-days: 1
 
   repair:
     needs: target
@@ -273,8 +279,8 @@ jobs:
           name: agent-kit-ci-repair-plan
           path: ${{ runner.temp }}/repair-plan
 
-      # The task, the failed check names and the brief, written by trusted code before the
-      # agent starts.
+      # The task, the failed check names, the excerpts when opted in, and the brief, written by
+      # trusted code before the agent starts.
       - name: Prepare the repair agent's files
         env:
           ISSUE: ${{ inputs.issue }}

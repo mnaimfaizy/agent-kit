@@ -88,7 +88,11 @@ def test_the_caller_grants_what_the_reusable_s_jobs_ask_and_no_more(path: Path) 
         for scope, level in job["permissions"].items():
             asked[scope] = "write" if "write" in (level, asked.get(scope)) else "read"
     assert granted == asked
-    assert "actions" not in granted
+    # The target job's read of the failed steps' logs, and nothing else of Actions.
+    assert granted["actions"] == "read"
+    for name, job in load(path)["jobs"].items():
+        if name != "repair":
+            assert "actions" not in job.get("permissions", {}), name
 
 
 def test_the_agent_job_holds_no_github_credential() -> None:
@@ -122,7 +126,19 @@ def test_the_publish_job_alone_mints_a_contents_only_token_right_before_the_push
     assert {k: v for k, v in mint["with"].items() if k.startswith("permission-")} == {"permission-contents": "write"}
     for job in jobs().values():
         assert "workflows" not in job["permissions"]
-        assert "actions" not in job["permissions"]
+
+
+def test_only_the_target_job_may_read_actions_and_only_to_read() -> None:
+    """The log-reading permission is the trusted target job's alone: no agent job and no publish job has it."""
+    for name, job in jobs().items():
+        level = job["permissions"].get("actions")
+        assert level == ("read" if name == "target" else None), name
+    assert "actions" not in load(REUSABLE)["permissions"]
+    # The agent job holds no Actions permission and no credential at all.
+    assert jobs()["repair"]["permissions"] == {"contents": "read"}
+    # The job's token is the one the step-log read uses, and no step of the agent job sees it.
+    assert step("target", "Find the pull request head to repair")["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert jobs()["target"]["timeout-minutes"] == 5
 
 
 def test_the_pull_request_text_is_refreshed_only_after_a_push_that_landed_and_never_changes_the_ending() -> None:
@@ -148,6 +164,22 @@ def test_the_pinned_head_and_the_failed_check_names_are_handed_over_before_the_a
     upload = step("target", "Hand over the Allowed paths")
     assert "repair-evidence.json" in upload["with"]["path"]
     assert "allowed-paths.txt" in upload["with"]["path"]
+
+
+def test_the_excerpts_travel_in_the_plan_artifact_which_lives_one_day() -> None:
+    """ADR 0066: excerpts last for the current execution, so the artifact that holds them expires after one day."""
+    upload = step("target", "Hand over the Allowed paths")
+    assert upload["with"]["name"] == "agent-kit-ci-repair-plan"
+    assert "repair-excerpts.json" in upload["with"]["path"]
+    assert upload["with"]["retention-days"] == 1
+    # The agent job fetches that artifact and no other that could hold a log.
+    fetched = [
+        s["with"]["name"]
+        for job in jobs().values()
+        for s in job["steps"]
+        if s.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    assert set(fetched) == {"agent-kit-ci-repair-plan", "agent-kit-ci-repair-stage"}
 
 
 def test_the_stage_reads_the_ci_repair_limits_and_hands_them_to_the_launcher() -> None:
