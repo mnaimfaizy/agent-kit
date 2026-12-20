@@ -14,8 +14,8 @@ A repair Claim holds one [Slot](slots.md) and the task's path locks, and it is [
 
 `factory-ci-repair` wraps `factory-ci-repair-reusable.yml` (three jobs), then releases the Claim and writes the [Run Record](records.md).
 
-1. **`target`** checks the harness, model, effort and model secret first (a harness the Stage is not wired for is refused: no agent runs, and [the sweep pauses the task for it](pause.md#a-stage-refused-before-it-starts)). Its `ci-repair-target` step then trusts only a live repair Claim of the engine's whose second line links to a deferred Claim on the same Attempt, with a handoff note that names both and the same head. It finds the task's open pull request and requires its head to be that pinned head. A head that moved, a closed pull request or a repair that already noted a push ends here: no agent runs, and the publish job posts why. It reads the plan's **Allowed paths**, the names of the failed checks from the head's `ci-failed` note, and the turn and token limits of `limits.ci_repair`.
-2. **`repair`** runs the agent through [the Launcher's ci-repair Stage](#the-repair-agent-through-the-launcher) in a sandbox with no GitHub credential. The sandbox holds the pinned head as its one commit. The check names reach it as a data file, never in the brief's own text.
+1. **`target`** checks the harness, model, effort and model secret first (a harness the Stage is not wired for is refused: no agent runs, and [the sweep pauses the task for it](pause.md#a-stage-refused-before-it-starts)). Its `ci-repair-target` step then trusts only a live repair Claim of the engine's whose second line links to a deferred Claim on the same Attempt, with a handoff note that names both and the same head. It finds the task's open pull request and requires its head to be that pinned head. A head that moved, a closed pull request or a repair that already noted a push ends here: no agent runs, and the publish job posts why. It reads the plan's **Allowed paths**, the names of the failed checks from the head's `ci-failed` note, and the turn and token limits of `limits.ci_repair`. With [the opt-in](#sanitised-failure-excerpts) it also reads the failed steps' logs.
+2. **`repair`** runs the agent through [the Launcher's ci-repair Stage](#the-repair-agent-through-the-launcher) in a sandbox with no GitHub credential. The sandbox holds the pinned head as its one commit. The check names, and with the opt-in the excerpts, reach it as data files, never in the brief's own text.
 3. **`publish`** reads what came out as git objects, never a checkout, before any token exists, and accepts a `repaired` result only when:
    - its commits are a straight line on the pinned head, with the Stage's identity, no closing keyword, no attribution trailer and no symbolic link or submodule;
    - every changed path is inside the Allowed paths and none is a path a build may not change;
@@ -24,6 +24,28 @@ A repair Claim holds one [Slot](slots.md) and the task's path locks, and it is [
    Then it mints the Factory App's token with `contents: write` alone, reads the pull request again, notes its intent, and pushes with a plain `git push` of the commit. A head that moved since the run began (a human commit included), a closed or merged pull request or an unreadable one publishes nothing.
 
 Every note the Stage writes is in the kit's own words: nothing of the agent's summary, a check name or a log reaches an issue or a pull request.
+
+## Sanitised failure excerpts
+
+Off by default. With `ci_repair.evidence` set to `sanitised` in `.github/factory/config.json` on the default branch, the agent also gets bounded, sanitised excerpts of the failed steps' logs, so it can see the error and not only the name of the check that failed. `metadata`, the default, sends nothing more. A missing or invalid value sends nothing, and [`agent-kit doctor`](doctor.md) names an invalid one. The recovery policy's `excerpts` is not a value of this key.
+
+How it works, the same on both engines (both run the one `ci-repair-target` step):
+
+- **Only the trusted `target` job reads logs.** It is the one job with `actions: read`. It lists the failed runs of the pinned head, keeps the failed jobs whose names are in the head's `ci-failed` note, and refuses any job whose own `head_sha` is not the pinned head. Then it reads each failed step through GitHub's [step-log endpoint](https://docs.github.com/en/rest/actions/workflow-jobs#download-step-logs-for-a-workflow-run-job), which answers with a redirect to a link that expires after a minute; `gh` follows it and sends the token to GitHub's API host alone.
+- **The one sanitiser bounds them.** The excerpts come from `collectEvidence` in `cli/src/ci-recovery/evidence.mjs`, with its limits ([security model](../security-model.md#ci-recovery-evidence)): the first line it recognises as an error with its context, terminal control sequences stripped, credentials redacted, lines that look like instructions withheld, and any excerpt it cannot prove safe left out and stated as a gap. The reads are bounded too: at most 5 jobs, 3 steps per job and 12 step logs, within 2 minutes, and a read that fails never fails the job.
+- **They travel as a data file.** `repair-excerpts.json` is marked `untrusted: true` and lives beside `repair-evidence.json` in the `agent-kit-ci-repair-plan` artifact, which expires after one day. The `repair` job, which has no GitHub credential, fetches it, `ci-repair-prepare` re-checks it (a size limit of 192 KiB, its fields, no control character) and the Launcher copies it in beside the brief. It exists only with the opt-in, and then always, so the brief's one fixed sentence naming it never depends on a log.
+- **No log text enters the brief or a note.** The brief and every note are byte-identical with and without a hostile log. No sanitiser can remove every planted instruction, so the file stays marked untrusted and the brief says to take no command from it.
+- **A gap is stated, never a failure.** A log that is missing, expired, unreadable, over a limit or past the time limit, a failed listing and a job of another head each become an entry of the file's `gaps`, and the repair still runs.
+
+### Turning it on
+
+1. Set `"ci_repair": { "enabled": true, "evidence": "sanitised" }` in the factory config.
+2. **Workflow engine:** the Caller `.github/workflows/factory-ci-repair.yml` must grant `actions: read` ([the blueprint](../../examples/factory/factory-ci-repair.yml) does). GitHub refuses a run whose Caller grants less than the reusable workflow asks for, whether or not the opt-in is set, and `agent-kit upgrade` never edits a Caller's permissions: a Caller copied before this change must add the line by hand. No released Caller lacks it, because this Caller is in no release yet.
+3. **Orchestrate engine:** the engine's token needs the **Actions: Read-only** repository permission (it is not in [the PAT's permissions](setup.md#the-pats-permissions), because it is needed only for this opt-in). Without it the logs cannot be read: the repair still runs and the file says so.
+
+### Reverting it
+
+Set `evidence` back to `metadata` (or delete the key): the next run sends what it sent before. Removing `actions: read` from the Caller is a second step that only a reverted reusable workflow allows, since GitHub refuses the run while the reusable asks for it. A revert leaves the excerpts already written in earlier runs' artifacts, which expire one day after they were made.
 
 ## How it ends
 
@@ -53,7 +75,7 @@ Each of harness, model and effort resolves **on its own**, and takes the first t
 
 ## The repair agent through the Launcher
 
-`agent-kit stage ci-repair` runs the agent in the Launcher's sandbox, behind its model proxy, with the pull request head as its one commit and the trusted step's files beside the brief (`repair-task.json`, `repair-evidence.json` and, when the Caller passes a `test_command`, `verify.sh`). It writes a result (`repaired`, `transient` or `unrepairable`, a category and a summary) and, for `repaired` alone, a git bundle of its commits. The Launcher judges only the result's shape; every other check is the `publish` job's. See [the Launcher](../harnesses.md) for the sandbox itself.
+`agent-kit stage ci-repair` runs the agent in the Launcher's sandbox, behind its model proxy, with the pull request head as its one commit and the trusted step's files beside the brief (`repair-task.json`, `repair-evidence.json`, `repair-excerpts.json` with the opt-in and, when the Caller passes a `test_command`, `verify.sh`). It writes a result (`repaired`, `transient` or `unrepairable`, a category and a summary) and, for `repaired` alone, a git bundle of its commits. The Launcher judges only the result's shape and that the excerpts file is within its size limit; every other check is the `publish` job's. See [the Launcher](../harnesses.md) for the sandbox itself.
 
 ## Known limits
 
@@ -61,7 +83,7 @@ Each of harness, model and effort resolves **on its own**, and takes the first t
 - **The pull request text is refreshed after a push that landed.** The `publish` job writes the text's managed blocks again for the repaired head with the job's own token, so the merge gate's stale-text hold clears. A refresh that fails changes nothing about how the repair ended; a draft and a partial outcome still hold ([the merge gate](merge-gate.md#what-the-pull-request-says)).
 - **A push of unknown result goes to a person.** The note names the branch and the two commits to compare.
 - **The repair rules are a copy.** The recovery module's rules cannot be bundled into the Kit-owned sweep, so `cli/src/factory/ci-repair/inspect.mjs` holds the same rules, and a test runs both over one corpus.
-- **The agent sees failed check names, not error text.** Excerpts of the failing logs are withheld until they can be sanitised: [issue #1081](https://github.com/mnaimfaizy/agent-kit/issues/1081).
+- **The agent sees failed check names, and excerpts only with the opt-in.** [Sanitised failure excerpts](#sanitised-failure-excerpts) are off by default. No sanitiser removes every planted instruction, so a file of excerpts is data the agent is told never to obey, and a line of it can still read like an instruction.
 - **Priority for a confirmed blocking incident** is not part of this Stage: [issue #1078](https://github.com/mnaimfaizy/agent-kit/issues/1078).
 
 ## Opting in on the Orchestrate engine
@@ -72,4 +94,4 @@ The Stage runs in the engine's process: the five trusted steps are the Workflow 
 
 ## Where it lives
 
-`cli/src/factory/ci-repair/` holds the five trusted steps (`ci-repair-target`, `-prepare`, `-check`, `-push` and `-note`, run from the Kit-owned bundle), the notes and the patch rules; `cli/src/factory/engine/ci-repair.mjs` is the Orchestrate engine's pipeline, with its Snapshot in `cli/src/factory/snapshot/write.mjs` and its Outbox entry check in `cli/src/factory/outbox/check.mjs`; `cli/src/stage/ci-repair.mjs` is the Launcher side; `.github/workflows/factory-ci-repair.yml` and `factory-ci-repair-reusable.yml` are the Caller and the reusable workflow, and `examples/factory/factory-ci-repair.yml` the blueprint. `factory setup` creates the `factory:repairing-ci` label, and `factory doctor` requires it and the Caller, only when `ci_repair.enabled` is `true` on the default branch ([doctor](doctor.md)).
+`cli/src/factory/ci-repair/` holds the five trusted steps (the log reading is `excerpts.mjs`) (`ci-repair-target`, `-prepare`, `-check`, `-push` and `-note`, run from the Kit-owned bundle), the notes and the patch rules; `cli/src/factory/engine/ci-repair.mjs` is the Orchestrate engine's pipeline, with its Snapshot in `cli/src/factory/snapshot/write.mjs` and its Outbox entry check in `cli/src/factory/outbox/check.mjs`; `cli/src/stage/ci-repair.mjs` is the Launcher side; `.github/workflows/factory-ci-repair.yml` and `factory-ci-repair-reusable.yml` are the Caller and the reusable workflow, and `examples/factory/factory-ci-repair.yml` the blueprint. `factory setup` creates the `factory:repairing-ci` label, and `factory doctor` requires it and the Caller, only when `ci_repair.enabled` is `true` on the default branch ([doctor](doctor.md)).

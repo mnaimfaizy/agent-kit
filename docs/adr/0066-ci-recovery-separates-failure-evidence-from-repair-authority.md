@@ -22,11 +22,11 @@ Use one sanitiser across normal recovery, Orchestrate and Factory. Extract relev
 
 Default to 10 failed jobs per investigation, five failed steps per job, 100 lines per step, 1,000 characters per line and 64 KiB of sanitised log evidence in total. Consumers may adjust these limits within safety ceilings.
 
-Apply the Public-log rule to sensitive CI evidence. Keep sensitive details out of Actions logs, artifacts and public issues or pull requests. Keep raw logs out of persistent Factory briefs. Route suspected security findings through the security response process.
+Apply the Public-log rule to sensitive CI evidence. Keep sensitive details out of Actions logs, artifacts and public issues or pull requests. Keep raw logs out of persistent Factory briefs. A sanitised excerpt is not a sensitive detail: anyone who can read the repository can already read its raw logs, so the Factory may hand one to the agent as a data file in a workflow artifact, but never in a brief or a note. Route suspected security findings through the security response process.
 
 ## Retain only what later decisions need
 
-Keep no additional persistent copy of raw logs. Sanitised excerpts last only for the current execution. Remove temporary verification workspaces afterwards. Keep failure signatures for 90 days by default, incident history in GitHub issues and sanitised recovery records under the [Run Record policy](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md).
+Keep no additional persistent copy of raw logs. Sanitised excerpts last only for the current execution: the Factory's ci-repair hand-over artifact (`agent-kit-ci-repair-plan`), which carries them, expires after one day, GitHub's shortest retention. Remove temporary verification workspaces afterwards. Keep failure signatures for 90 days by default, incident history in GitHub issues and sanitised recovery records under the [Run Record policy](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md).
 
 For [deferred publication](0068-pull-request-ci-recovery-publishes-the-approved-patch-once.md), retain the exact patch, digest, starting commit, authorised scope, verification outcome and expiry in approved Consumer storage or a suitably restricted artifact. Retain it only until proposal expiry, 24 hours by default. Without secure storage, offer suggestions without deferred automatic publication.
 
