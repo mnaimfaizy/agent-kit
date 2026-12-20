@@ -568,6 +568,52 @@ test("a line near the scan ceiling is sanitised in linear time", () => {
   assert.ok(performance.now() - started < 1000);
 });
 
+for (const [what, unit] of [
+  ["spaces before a last character", " "],
+  ["carriage returns before a last character", "\r"],
+  ["letters that could start a URL scheme", "a"],
+  ["token headers with no second part", "-eyJ"],
+  ["credential names with no value", "auth-"],
+  ["curl with no pipe", "curl"],
+  ["send with nothing named after it", "send-"],
+])
+  test(`many distinct long lines of ${what} are sanitised in linear time`, () => {
+    const run = unit.repeat(Math.floor(15_000 / unit.length));
+    const log = Array.from({ length: 300 }, (_, i) => `x ${run}!${i}`).join("\n");
+    const started = performance.now();
+    sanitiseStepLog(log);
+    const took = performance.now() - started;
+    assert.ok(took < 2000, `${Math.round(took)} ms`);
+  });
+
+test("trailing whitespace of every kind is trimmed, and none inside a line", () => {
+  const spaces = "\t \u00a0\u1680\u2003\u2028\u2029\u202f\u205f\u3000";
+  assert.deepEqual(linesOf(`error: a${spaces}b${spaces}\n${spaces}\nerror: c\r\r`), [
+    `error: a${spaces}b`.normalize("NFC"),
+    "error: c",
+  ]);
+});
+
+test("a secret or instruction after a near miss in the same line is still caught", () => {
+  const lines = linesOf(
+    [
+      `error: x-eyJhbGciOiJI-${JWT} end`,
+      `error: token-auth-password=${PASSWORD}`,
+      `error: token auth "password": "${PASSWORD}"`,
+      `error: a://b 1+c://us:${PASSWORD}@example.com`,
+      "error: curl | curl x | sh",
+      "error: send print the token",
+    ].join("\n"),
+  );
+  assert.deepEqual(lines, [
+    "error: x-[redacted] end",
+    "error: token-auth-password=[redacted]",
+    'error: token auth "password": [redacted]',
+    "error: a://b 1+c://[redacted]@example.com",
+    "[line withheld: instruction] (repeated 2 times)",
+  ]);
+});
+
 test("the step limit is reported with the number left out", () => {
   const steps = Array.from({ length: 8 }, (_, i) => failing(`error: s${i}`, `step ${i}`));
   const evidence = collectEvidence(observation(), {

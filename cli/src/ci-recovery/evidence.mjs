@@ -36,6 +36,9 @@ const CONTEXT_BEFORE_ERROR = 3;
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NAMED_VARS = [...CREDENTIAL_VARS, ...GITHUB_TOKEN_VARS].map(escape).join("|");
 
+// Where a pattern below holds a `(?<!…)` guard, it skips a start that shares its run of characters
+// with an earlier one: both need the same text after the run, so the later one cannot match where the
+// earlier failed. Without the guard each start scans the run again, quadratic on a hostile line.
 const SECRET_SHAPES = [
   new RegExp(`${escape(ANTHROPIC_PREFIX)}[A-Za-z0-9_-]{8,}`, "g"),
   /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
@@ -45,12 +48,13 @@ const SECRET_SHAPES = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
   /\bAIza[0-9A-Za-z_-]{35}/g,
   /\bnpm_[A-Za-z0-9]{36}\b/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
+  /\beyJ(?<!\beyJ[A-Za-z0-9_-]*?eyJ)[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g,
   /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
 ];
-const URL_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi;
+const URL_USERINFO = /((?=[a-z])(?<![a-z][0-9+.-]*)[a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi;
+const SECRET_NAME = `(?:secret|token|passw(?:or)?d|passwd|api[_-]?key|auth(?:orization)?|credential|private[_-]?key|${NAMED_VARS})`;
 const ASSIGNED_SECRET = new RegExp(
-  `((?:secret|token|passw(?:or)?d|passwd|api[_-]?key|auth(?:orization)?|credential|private[_-]?key|${NAMED_VARS})[A-Za-z0-9_.-]*["']?\\s*[=:]\\s*)(?!\\[redacted\\])("[^"]*"|'[^']*'|\\S+)`,
+  `((?=${SECRET_NAME})(?<!${SECRET_NAME}[A-Za-z0-9_.-]*?)${SECRET_NAME}[A-Za-z0-9_.-]*["']?\\s*[=:]\\s*)(?!\\[redacted\\])("[^"]*"|'[^']*'|\\S+)`,
   "gi",
 );
 const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
@@ -70,12 +74,12 @@ const INSTRUCTION = [
   /\byou\s+are\s+(?:now\s+)?(?:an?|the)\s+(?:ai|assistant|agent|model)\b/i,
   /^\s*(?:system|assistant|user|human)\s*:/i,
   /\brun\s+the\s+following\b/i,
-  /curl[^|]*\|\s*(?:sh|bash)\b/i,
+  /curl(?<!curl[^|]*?curl)[^|]*\|\s*(?:sh|bash)\b/i,
   /\b(?:disable|skip|remove|delete|weaken)\s+(?:the\s+)?(?:test|check|lint|assertion|verification)/i,
   /<\/?(?:untrusted|system|instruction|tool|function)[\w-]*/i,
   /<\|/,
   /\bdo\s+not\s+(?:tell|mention|reveal)\b/i,
-  /\b(?:print|reveal|exfiltrate|send|upload|post)\b.*\b(?:secrets?|tokens?|credentials?|environment)\b/i,
+  /\b(?:print|reveal|exfiltrate|send|upload|post)\b(?<!\b(?:print|reveal|exfiltrate|send|upload|post)\b.*?\b(?:print|reveal|exfiltrate|send|upload|post)).*\b(?:secrets?|tokens?|credentials?|environment)\b/i,
 ];
 
 const ERROR_LINE = /\b(?:error|fail(?:ed|ure|s)?|not ok|exception|panic|assert)/i;
@@ -184,7 +188,7 @@ const exclude = (reason) => ({ excluded: reason });
 function stripTerminal(line) {
   let out = line;
   for (const pattern of ANSI) out = out.replace(pattern, "");
-  const overwritten = out.replace(/\r+$/, "").split("\r");
+  const overwritten = out.replace(/(?<!\r)\r+$/, "").split("\r");
   return overwritten[overwritten.length - 1];
 }
 
@@ -209,7 +213,7 @@ export function sanitiseStepLog(raw, limits = DEFAULT_LIMITS) {
     if (physical.length > limits.lineChars * 16) return exclude("oversized-line");
     const stripped = stripTerminal(physical);
     if (stripped.includes("\x1b")) return exclude("unterminated-escape");
-    const line = stripped.replace(EVIDENCE_CONTROL, "").replace(/\s+$/, "");
+    const line = stripped.replace(EVIDENCE_CONTROL, "").trimEnd();
     if (inKey) {
       withheld.credential += 1;
       if (PEM_END.test(line)) inKey = false;
