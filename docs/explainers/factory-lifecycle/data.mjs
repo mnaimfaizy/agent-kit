@@ -434,7 +434,7 @@ export const DATA = {
             { zone: "stage", key: "stage", value: "build · Attempt 1" },
             { zone: "dispatcher", key: "slots", value: "1 of 3" },
           ],
-          refs: [SC + ":2145-2151"],
+          refs: [SC + ":2402-2409"],
           detail: {
             shape: '{ type: "start-stage", issue, stage: "build", attempt, claim: claim.claim }',
             note:

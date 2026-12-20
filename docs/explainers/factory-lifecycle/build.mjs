@@ -408,7 +408,7 @@ const back = table(
     [
       `↩ ${c("reviewing")} → ${c("building")}`,
       `${c("factory/review")} failed on an engine that does not run the review-respond Stage: the findings are commented and a new build Attempt starts.`,
-      c(SC + ":2310-2316"),
+      c(SC + ":2793-2795"),
     ],
     [
       `↩ ${c("review-responding")} → ${c("building")}`,
