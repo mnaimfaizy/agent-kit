@@ -438,8 +438,58 @@ def factory_dashboard_options(sources: Sources) -> str:
             "Read once, write one self-contained `factory-dashboard.html` in the current directory (owner-only)"
             " and exit `0`.",
         ],
+        [
+            "`--recovery-records`",
+            "A file or folder of stored CI recovery records, read again on every poll (see"
+            " [CI recovery](report.md#supplying-the-stored-records)).",
+        ],
+        [
+            "`--recovery-identity`",
+            "The login whose CI recovery notes and decision lines count like the engine's.",
+        ],
     ]
     return _table(["Option", "Does"], rows)
+
+
+RECOVERY_RECORD_ROWS = {
+    "incidents": "The CI incident ledger.",
+    "budget": "The CI recovery token budget ledger.",
+    "history": "The notification delivery history.",
+    "controls": "The acknowledgements, snoozes and maintenance windows.",
+    "proposals": "A list of stored proposals.",
+    "audits": "A list of audit records.",
+    "estimates": "A list of price estimates, as the audit module computes them.",
+    "lastObservation": '`{ "at": <milliseconds> }`, when monitoring last saw a result.',
+    "permissionProblems": "A list of permission problems monitoring found.",
+}
+
+RECOVERY_OUTCOME_ROWS = {
+    "transient": "Classified as transient, so there was nothing to repair.",
+    "pushed": "A repair was pushed.",
+    "pushed-still-red": "A repair was pushed and a later note says CI was still red.",
+    "push-unknown": "The repair could not tell whether its push reached the pull request.",
+    "nothing-pushed": "The repair failed with nothing pushed.",
+    "unfinished": "Classified, and no note says more yet.",
+}
+
+
+def _described(names: list[str], described: dict[str, str], what: str) -> list[list[str]]:
+    """Rows for a code list, refusing a name the prose does not describe and a description of no name."""
+    if set(names) != set(described):
+        raise SystemExit(f"{what}: the code names {sorted(names)} but the prose describes {sorted(described)}")
+    return [[f"`{name}`", described[name]] for name in names]
+
+
+def ci_recovery_records(sources: Sources) -> str:
+    """The record names `--recovery-records` reads: RECORD_KEYS, the one list."""
+    rows = _described(sources.js["ci-recovery-report"]["RECORD_KEYS"], RECOVERY_RECORD_ROWS, "recovery records")
+    return _table(["Record", "Is"], rows)
+
+
+def ci_recovery_outcomes(sources: Sources) -> str:
+    """How a repair run can end: OUTCOMES, the one list."""
+    rows = _described(sources.js["ci-recovery-report"]["OUTCOMES"], RECOVERY_OUTCOME_ROWS, "repair outcomes")
+    return _table(["Outcome", "Means"], rows)
 
 
 FEED_KIND_ROWS = {
@@ -605,6 +655,8 @@ FACTS: dict[str, Callable[[Sources], str]] = {
     "support-levels": support_levels,
     "stage-harnesses": stage_harnesses,
     "factory-dashboard-options": factory_dashboard_options,
+    "ci-recovery-records": ci_recovery_records,
+    "ci-recovery-outcomes": ci_recovery_outcomes,
     "factory-feed-kinds": factory_feed_kinds,
     "factory-feed-bound": factory_feed_bound,
     "factory-analytics-cadence": factory_analytics_cadence,

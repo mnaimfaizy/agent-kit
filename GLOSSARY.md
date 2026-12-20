@@ -678,6 +678,9 @@ An authorised, time-limited request to respond to CI failures across successive 
 **CI repair round**:
 One effort to correct related failures on a single commit. Retrying a job on the unchanged commit is a separate recovery action.
 
+**CI recovery figure**:
+A number the Factory report or dashboard shows about **CI recovery**. It is known (counted from a record that was read), unknown (no record, or one that could not be read or came from a later version) or estimated (a price from a list price and measured tokens). A rate always carries its count and denominator, and none is shown for a denominator of zero.
+
 **Inherited CI hold**:
 A temporary wait for a **CI incident** confirmed to affect a Factory task through its base branch. The task keeps its work and the inherited failure costs no **Attempt**.
 

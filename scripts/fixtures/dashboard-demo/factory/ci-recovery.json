@@ -1,0 +1,279 @@
+{
+  "scenario": "ci-recovery",
+  "title": "CI recovery: holds, repair outcomes, costs and monitoring",
+  "description": "A repository with two tasks held by an inherited CI failure (one past the escalation time), a task whose repair pushed, and stored CI recovery records: incidents, a budget ledger, delivery history, audits and price estimates. Read without an Analytics reader.",
+  "shows": [
+    "active holds, with one past the sweep's escalation time",
+    "repair runs by category and how each ended, from the engine's own notes",
+    "a rate with its count and denominator, and one with a denominator of 0 shown as no rate",
+    "a figure no record can prove (corrected in one round) shown as unknown, never zero",
+    "measured tokens apart from an estimated price, with how many runs were priced",
+    "monitoring health with a failed notification, and recovery time with one incident that has no provable start",
+    "no private branch, workflow or check name anywhere on the page"
+  ],
+  "extends": "quiet",
+  "now": "2026-12-20T12:00:00Z",
+  "tracker": {
+    "readState": {
+      "issues": [
+        {
+          "number": 201,
+          "title": "Add the export endpoint",
+          "labels": ["factory:building"],
+          "comments": [
+            {
+              "id": 1797760800,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:inherited-failure v=1 incident=branch-main-201 checks=Tests -->\nFactory hold: a CI failure inherited from the base is confirmed, so no new build starts.",
+              "createdAt": "2026-12-20T10:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "number": 202,
+          "title": "Move billing to the new ledger",
+          "labels": ["factory:building"],
+          "comments": [
+            {
+              "id": 1797660000,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:inherited-failure v=1 incident=branch-main-202 checks=Tests -->\nFactory hold: a CI failure inherited from the base is confirmed, so no new build starts.",
+              "createdAt": "2026-12-19T06:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "number": 203,
+          "title": "Fix the flaky upload test",
+          "labels": ["factory:repairing-ci"],
+          "comments": [
+            {
+              "id": 1796893200,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:ci-failed v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nCI failed on the head.",
+              "createdAt": "2026-12-10T09:00:00.000Z"
+            },
+            {
+              "id": 1796893260,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:ci-classification v=1 repair=r1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa category=test transient=false -->\nCI repair: the failure on `aaaaaaa` is classified as test.",
+              "createdAt": "2026-12-10T09:01:00.000Z"
+            },
+            {
+              "id": 1796893800,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:ci-repaired v=1 repair=r1 from=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb pull=7 -->\nCI repair: pushing `bbbbbbb` to pull request #7, replacing `aaaaaaa`. Checks run again on it.",
+              "createdAt": "2026-12-10T09:10:00.000Z"
+            },
+            {
+              "id": 1796896800,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:ci-classification v=1 repair=r2 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb category=lint transient=true -->\nCI repair: the failure on `bbbbbbb` is classified as lint, transient: no code change is made.",
+              "createdAt": "2026-12-10T10:00:00.000Z"
+            },
+            {
+              "id": 1796900400,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:ci-classification v=1 repair=r3 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb category=build transient=false -->\nCI repair: the failure on `bbbbbbb` is classified as build.",
+              "createdAt": "2026-12-10T11:00:00.000Z"
+            },
+            {
+              "id": 1796900460,
+              "author": "github-actions[bot]",
+              "body": "<!-- factory:ci-repair-failed v=1 claim=r3 -->\nCI repair (Attempt 1) pushed nothing:\n- no safe correction",
+              "createdAt": "2026-12-10T11:01:00.000Z"
+            }
+          ]
+        }
+      ],
+      "truncated": []
+    },
+    "readFile": {
+      "json": {
+        "inherited_holds": {
+          "enabled": true,
+          "escalate_after_hours": 24
+        }
+      }
+    }
+  },
+  "recovery": {
+    "incidents": {
+      "version": 1,
+      "incidents": {
+        "main|CI|Tests|s": {
+          "id": "main|CI|Tests|s",
+          "key": "main|CI|Tests|s",
+          "generation": 1,
+          "branch": "main",
+          "workflow": "CI",
+          "check": "Tests",
+          "signature": "s",
+          "status": "resolved",
+          "severity": "high",
+          "openedAt": 1796893200000,
+          "notifyAt": 1796893200000,
+          "lastSeen": 1796893200000,
+          "tip": "1111111111111111111111111111111111111111",
+          "failures": [
+            {
+              "sha": "1111111111111111111111111111111111111111",
+              "at": 1796893200000
+            }
+          ],
+          "related": [],
+          "resolvedAt": 1796894100000,
+          "resolution": {
+            "sha": "1111111111111111111111111111111111111111",
+            "tip": "1111111111111111111111111111111111111111",
+            "at": 1796894100000,
+            "via": "check-pass"
+          }
+        },
+        "main|CI|Lint|s": {
+          "id": "main|CI|Lint|s",
+          "key": "main|CI|Lint|s",
+          "generation": 1,
+          "branch": "main",
+          "workflow": "CI",
+          "check": "Lint",
+          "signature": "s",
+          "status": "resolved",
+          "severity": "high",
+          "openedAt": 1796896800000,
+          "notifyAt": 1796904000000,
+          "lastSeen": 1796904000000,
+          "tip": "2222222222222222222222222222222222222222",
+          "failures": [
+            {
+              "sha": "1111111111111111111111111111111111111111",
+              "at": 1796896800000
+            },
+            {
+              "sha": "2222222222222222222222222222222222222222",
+              "at": 1796904000000
+            }
+          ],
+          "related": [],
+          "reopened": 1,
+          "resolvedAt": 1796907600000,
+          "resolution": {
+            "sha": "2222222222222222222222222222222222222222",
+            "tip": "2222222222222222222222222222222222222222",
+            "at": 1796907600000,
+            "via": "check-pass"
+          }
+        },
+        "release/1|CI|Types|s": {
+          "id": "release/1|CI|Types|s",
+          "key": "release/1|CI|Types|s",
+          "generation": 1,
+          "branch": "release/1",
+          "workflow": "CI",
+          "check": "Types",
+          "signature": "s",
+          "status": "open",
+          "severity": "high",
+          "openedAt": 1797764400000,
+          "notifyAt": 1797764400000,
+          "lastSeen": 1797764400000,
+          "tip": "1111111111111111111111111111111111111111",
+          "failures": [
+            {
+              "sha": "1111111111111111111111111111111111111111",
+              "at": 1797764400000
+            }
+          ],
+          "related": []
+        }
+      }
+    },
+    "budget": {
+      "version": 1,
+      "reservations": {
+        "a1": {
+          "id": "a1",
+          "operation": "diagnosis",
+          "day": "2026-12-10",
+          "tokens": 250000,
+          "state": "settled",
+          "outcome": "done",
+          "started": true,
+          "measured": 120000,
+          "charged": 120000
+        },
+        "a2": {
+          "id": "a2",
+          "operation": "repair",
+          "day": "2026-12-10",
+          "tokens": 1000000,
+          "state": "settled",
+          "outcome": "done",
+          "started": true,
+          "measured": 800000,
+          "charged": 800000
+        },
+        "a3": {
+          "id": "a3",
+          "operation": "repair",
+          "day": "2026-12-10",
+          "tokens": 1000000,
+          "state": "settled",
+          "outcome": "error",
+          "started": true,
+          "measured": "unknown",
+          "charged": 1000000
+        },
+        "a4": {
+          "id": "a4",
+          "operation": "suggestion",
+          "day": "2026-12-10",
+          "tokens": 500000,
+          "state": "settled",
+          "outcome": "refused",
+          "started": false,
+          "measured": 0,
+          "charged": 0
+        }
+      }
+    },
+    "history": {
+      "version": 1,
+      "deliveries": {
+        "2b8dde697bb819f2|c0|first|github": {
+          "status": "failed",
+          "attempts": 2,
+          "channel": "github",
+          "at": 1797764400000,
+          "error": "HTTP 502"
+        }
+      }
+    },
+    "estimates": [
+      {
+        "kind": "estimate",
+        "usd": 1.5
+      },
+      {
+        "kind": "not-billed"
+      },
+      {
+        "kind": "unknown-usage"
+      }
+    ],
+    "audits": [
+      {
+        "hold": {
+          "reasons": ["recovery-cap-exhausted"]
+        },
+        "modelRan": false
+      },
+      {
+        "modelRan": true
+      }
+    ],
+    "lastObservation": {
+      "at": 1797766200000
+    }
+  }
+}

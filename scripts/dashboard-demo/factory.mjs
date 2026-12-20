@@ -42,7 +42,11 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createAnalyticsReader } from "../../cli/src/factory/dashboard/analytics-panel.mjs";
+import { recoveryRecordsReport } from "../../cli/src/ci-recovery/report.mjs";
+import {
+  ANALYTICS_DAYS,
+  createAnalyticsReader,
+} from "../../cli/src/factory/dashboard/analytics-panel.mjs";
 import { DEFAULT_INTERVAL_MS } from "../../cli/src/factory/dashboard/command.mjs";
 import { renderPage } from "../../cli/src/factory/dashboard/page.mjs";
 import { readModel } from "../../cli/src/factory/dashboard/read.mjs";
@@ -205,6 +209,16 @@ export function readFactoryScenario(fixture) {
   const gh = fakeGh(misses, scenario, fixture.gh, ghCalls);
   const tracker = fakeTracker(misses, scenario, fixture.tracker);
   const analytics = fakeAnalytics(misses, scenario, fixture.analytics);
+  // Stored recovery records are given raw, as a person would point the dashboard at them.
+  const recovery = fixture.recovery
+    ? ({ now: readAt }) => ({
+        report: recoveryRecordsReport({
+          ...clone(fixture.recovery),
+          now: readAt,
+          days: ANALYTICS_DAYS,
+        }).report,
+      })
+    : undefined;
   const read = (at, over = tracker) => {
     let model;
     try {
@@ -215,6 +229,7 @@ export function readFactoryScenario(fixture) {
         clock: () => at,
         tracker: over,
         analytics,
+        recovery,
         priceList: withChecked(SHIPPED_PRICE_LIST, fixture.pricesChecked ?? DEFAULT_PRICES_CHECKED),
       });
     } catch (error) {

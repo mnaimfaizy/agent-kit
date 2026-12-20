@@ -11,7 +11,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { createAnalyticsReader } from "./analytics-panel.mjs";
+import { loadRecoveryRecords, readRecoveryFiles } from "../report/recovery-load.mjs";
+import { ANALYTICS_DAYS, createAnalyticsReader } from "./analytics-panel.mjs";
 import { renderPage } from "./page.mjs";
 import { readModel } from "./read.mjs";
 import { startDashboardServer } from "./server.mjs";
@@ -59,6 +60,7 @@ export function dashboardGh(runner, env) {
  * @param {{
  *   runner: Function, env: Record<string, string | undefined>, cwd?: string,
  *   repo?: string, port?: string, interval?: string, once?: boolean,
+ *   recoveryRecords?: string, recoveryIdentity?: string,
  *   clock?: () => number, signal?: AbortSignal, tracker?: object, write?: (path: string, text: string) => void,
  *   out: (line: string) => void, err: (line: string) => void,
  * }} io
@@ -72,6 +74,8 @@ export async function runFactoryDashboard({
   port,
   interval,
   once = false,
+  recoveryRecords,
+  recoveryIdentity,
   clock = Date.now,
   signal,
   tracker,
@@ -105,7 +109,19 @@ export async function runFactoryDashboard({
   const redact = (text) => (token ? String(text).split(token).join("[token]") : String(text));
   // One reader per run: it holds the report's cadence and its last good figures.
   const analytics = createAnalyticsReader();
-  const read = () => readModel({ gh, repo: slug, env, clock, tracker, analytics });
+  // The records are read again on every poll, so a copy a person refreshes shows up without a restart.
+  let recovery;
+  if (recoveryRecords !== undefined) {
+    const first = readRecoveryFiles(recoveryRecords);
+    if (first.refusal) {
+      err(`factory dashboard: --recovery-records: ${first.refusal}`);
+      return 2;
+    }
+    recovery = ({ now }) =>
+      loadRecoveryRecords({ path: recoveryRecords, now, days: ANALYTICS_DAYS, recoveryIdentity });
+  }
+  const read = () =>
+    readModel({ gh, repo: slug, env, clock, tracker, analytics, recovery, recoveryIdentity });
 
   if (once) {
     let model;

@@ -422,6 +422,10 @@ Options for factory dashboard (reads only; serves on 127.0.0.1, never elsewhere)
   --port <n>      The port on 127.0.0.1 (default 7705; 0 picks a free one).
   --interval <t>  How often to read the tracker: 90s, 2m (default 2m; at least 10s).
   --once          Read once, write factory-dashboard.html here and exit.
+  --recovery-records <path>, --recovery-identity <login>
+                  The same stored CI recovery records as for factory report, read again
+                  on every poll. Without them the CI recovery panel shows those figures
+                  as unknown.
   Token: AGENT_KIT_DASHBOARD_TOKEN (a fine-grained token that can only read; its
   permissions are in docs/factory/dashboard.md), else your own gh login. Never
   the engine's token.
@@ -440,7 +444,17 @@ Options for factory report (reads only; never posts):
   --since <Nd>    The window of tasks that reached a terminal state (default 30d).
   --json          Print the stable factory-report/1 JSON instead of text.
   --gate          Add the shadow-to-on bar per tier, from the merge gate's comments.
-Exit codes: 0 reported, 1 a read failed, 2 usage error.
+  --recovery-records <path>
+                  A local file (one JSON object) or folder (one <name>.json each) of
+                  stored CI recovery records: incidents, budget, history, controls,
+                  proposals, audits, estimates, lastObservation, permissionProblems.
+                  Read only. A record that is missing, damaged, over the size limit or from a
+                  later version shows as unknown, never as zero. Without it those
+                  figures are unknown. No private name is printed.
+  --recovery-identity <login>
+                  The login that writes CI recovery's decision lines on pull requests;
+                  only its unedited lines count.
+Exit codes: 0 reported, 1 a read failed, 2 usage error (a path that names nothing).
 
 Options for upgrade:
   --tag <vY>      The Agent-kit tag to move to (asked for when missing).
@@ -467,6 +481,8 @@ const COMMAND_OPTIONS = {
     "since",
     "json",
     "gate",
+    "recovery-records",
+    "recovery-identity",
     "once",
     "drain",
     "poll",
@@ -591,6 +607,8 @@ export async function main(argv, io) {
         since: { type: "string" },
         json: { type: "boolean" },
         gate: { type: "boolean" },
+        "recovery-records": { type: "string" },
+        "recovery-identity": { type: "string" },
         once: { type: "boolean" },
         drain: { type: "string" },
         poll: { type: "string" },
@@ -704,7 +722,14 @@ export async function main(argv, io) {
       return 2;
     }
     const own =
-      rest[0] === "report" ? [] : ["since", "json", "gate"].filter((k) => values[k] !== undefined);
+      rest[0] === "report"
+        ? []
+        : [
+            "since",
+            "json",
+            "gate",
+            ...(rest[0] === "dashboard" ? [] : ["recovery-records", "recovery-identity"]),
+          ].filter((k) => values[k] !== undefined);
     if (own.length) {
       stderr(`factory ${rest[0]} does not take ${own.map((k) => `--${k}`).join(", ")}`);
       return 2;
@@ -899,9 +924,15 @@ export async function main(argv, io) {
     });
   }
   if (command === "factory" && rest[0] === "run") {
-    const unfit = ["dry-run", "engine", "since", "json", "gate"].filter(
-      (k) => values[k] !== undefined,
-    );
+    const unfit = [
+      "dry-run",
+      "engine",
+      "since",
+      "json",
+      "gate",
+      "recovery-records",
+      "recovery-identity",
+    ].filter((k) => values[k] !== undefined);
     if (unfit.length) {
       stderr(`factory run does not take ${unfit.map((k) => `--${k}`).join(", ")}`);
       return 2;
@@ -952,6 +983,8 @@ export async function main(argv, io) {
       since: values.since,
       json: Boolean(values.json),
       gate: Boolean(values.gate),
+      recoveryRecords: values["recovery-records"],
+      recoveryIdentity: values["recovery-identity"],
       ...(io.clock ? { clock: io.clock } : {}),
       out: stdout,
       err: stderr,
@@ -975,6 +1008,8 @@ export async function main(argv, io) {
       port: values.port,
       interval: values.interval,
       once: Boolean(values.once),
+      recoveryRecords: values["recovery-records"],
+      recoveryIdentity: values["recovery-identity"],
       ...(io.clock ? { clock: io.clock } : {}),
       ...(io.signal ? { signal: io.signal } : {}),
       out: stdout,
