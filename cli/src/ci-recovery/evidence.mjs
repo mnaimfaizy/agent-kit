@@ -98,7 +98,7 @@ const STRONG_FAILURE = [
   /^\s*##\[error\]/,
   /^\s*(?:E\s+)?AssertionError\b/,
   /^\s*FAILED\b/,
-  /^\s*\S+::\S+\s+FAILED\b/,
+  /^\s*[^\s:]+::\S+\s+FAILED\b/,
 ];
 
 function isStrongFailure(text) {

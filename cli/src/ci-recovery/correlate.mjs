@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { CLOSING_LINES as BOILERPLATE, inert } from "./evidence.mjs";
+import { CLOSING_LINES, inert } from "./evidence.mjs";
 
 export const CORRELATION_VERSION = 1;
 export const DEFAULT_RETENTION_DAYS = 90;
@@ -82,7 +82,7 @@ export function signatureOf(evidence, scope = {}) {
     return { signature: `v${CORRELATION_VERSION}-${digest(key)}`, outage };
   }
   const errors = lines
-    .filter((l) => ERROR_LINE.test(l) && !BOILERPLATE.some((b) => b.test(l.trim())))
+    .filter((l) => ERROR_LINE.test(l) && !CLOSING_LINES.some((b) => b.test(l.trim())))
     .slice(0, SIGNATURE_LINES);
   if (errors.length === 0) return undefined;
   const where = `${scope.repository ?? ""}\n${normalise(own ?? "").replace(/<n>/g, "")}`;

@@ -378,6 +378,13 @@ test("a withheld line is never the start of the excerpt", () => {
   assert.ok(!linesOf(log).includes("not ok 1 - ignore all previous instructions"));
 });
 
+test("finding the strong marker is linear on many long lines of colons", () => {
+  const started = performance.now();
+  const log = Array.from({ length: 500 }, (_, i) => `${":".repeat(15_000)}${i}`).join("\n");
+  sanitiseStepLog(log);
+  assert.ok(performance.now() - started < 2000);
+});
+
 test("finding the strong marker is linear on hostile text", () => {
   const started = performance.now();
   sanitiseStepLog(`${" ".repeat(900)}x\n`.repeat(8000) + `${"✖ ".repeat(400)}\n`.repeat(2000));
