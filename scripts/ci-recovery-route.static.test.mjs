@@ -30,8 +30,9 @@ test("the guidance page, the docs map and the changelog name the router", () => 
     .filter((l) => l.includes("ci-recovery/route.mjs"));
   assert.equal(map.length, 1);
   assert.match(map[0], /scripts\/ci-recovery-route\*/);
-  const unreleased = read("CHANGELOG.md").split("\n## [Unreleased]")[1].split("\n## ")[0];
-  assert.equal(unreleased.split("\n").filter((l) => l.includes("ci-recovery/route.mjs")).length, 1);
+  // The release moves [Unreleased] into a dated section, so the line is counted across the file.
+  const changelog = read("CHANGELOG.md");
+  assert.equal(changelog.split("\n").filter((l) => l.includes("ci-recovery/route.mjs")).length, 1);
 });
 
 test("the guidance page lists exactly the labels and commands the module defines", async () => {

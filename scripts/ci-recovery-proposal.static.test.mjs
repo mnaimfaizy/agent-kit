@@ -44,7 +44,8 @@ test("the guidance and docs map name the module once each", () => {
 });
 
 test("the changelog holds one line for it", () => {
-  const unreleased = read("CHANGELOG.md").split(/^## /m)[1];
-  const lines = unreleased.split("\n").filter((l) => l.includes("ci-recovery/proposal.mjs"));
+  // The release moves [Unreleased] into a dated section, so the line is counted across the file.
+  const changelog = read("CHANGELOG.md");
+  const lines = changelog.split("\n").filter((l) => l.includes("ci-recovery/proposal.mjs"));
   assert.equal(lines.length, 1);
 });

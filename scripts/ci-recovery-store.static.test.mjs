@@ -74,8 +74,9 @@ test("the docs map names the store once, and the security model and the ADRs say
 });
 
 test("the changelog holds one line for the store", () => {
-  const unreleased = read("CHANGELOG.md").split(/^## /m)[1];
-  assert.equal(unreleased.split("\n").filter((l) => l.includes("ref-store.mjs")).length, 1);
+  // The release moves [Unreleased] into a dated section, so the line is counted across the file.
+  const changelog = read("CHANGELOG.md");
+  assert.equal(changelog.split("\n").filter((l) => l.includes("ref-store.mjs")).length, 1);
 });
 
 test("the security model's kinds and limits are the code's", async () => {
