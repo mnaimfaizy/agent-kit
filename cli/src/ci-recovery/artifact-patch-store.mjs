@@ -1,7 +1,5 @@
-// The patch store on GitHub Actions artifacts. GitHub's REST API can list, download and delete an
-// artifact but cannot upload one, so `put` only prepares the file and names the artifact; an
-// `actions/upload-artifact` step of the same trusted job uploads it. Every GitHub call goes through
-// the injected runner, so tests never reach the network.
+// The patch store on GitHub Actions artifacts; `put` prepares a file and every GitHub call goes
+// through the injected runner. Why there is no upload is in docs/security-model.md.
 import { randomBytes } from "node:crypto";
 import {
   lstatSync,
@@ -16,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const PATCH_FILE = "patch.diff";
+export const MANIFEST_FILE = "prepared.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
 // GitHub's largest `retention-days`; a repository or organisation may set a lower cap.
 export const MAX_RETENTION_DAYS = 90;
@@ -27,7 +26,7 @@ const RUN_ID = new RegExp(`^${RUN_PATTERN}$`);
 const REF = new RegExp(
   `^gha-artifact:(${REPO_PATTERN})/(${RUN_PATTERN})/(ci-patch-([0-9]{1,16})-[0-9a-f]{16})$`,
 );
-// A patch the proposal module would refuse anyway; reading a larger file whole is the risk.
+// The most `get` reads into memory, so `put` refuses a larger patch it could never fetch back.
 const MAX_PATCH_BYTES = 8 * 1024 * 1024;
 
 /** A fixed code, because a gh error can hold a URL with a token. */
@@ -66,6 +65,8 @@ export function artifactPatchStore(io) {
   const nonce = io.nonce ?? (() => randomBytes(8).toString("hex"));
   const tmpRoot = io.tmpRoot ?? tmpdir();
   const failures = [];
+  // What `put` prepared, for the upload step: the name, file and retention of each artifact.
+  const prepared = [];
   const gh = (args) => runner("gh", args, {});
 
   const fail = (code, ref) => {
@@ -97,6 +98,7 @@ export function artifactPatchStore(io) {
 
   return {
     failures,
+    prepared,
     /**
      * Write the patch where the upload step reads it and name the artifact it must upload. The
      * answer carries the upload step's inputs; nothing is on GitHub until that step has run.
@@ -104,6 +106,7 @@ export function artifactPatchStore(io) {
     async put({ patch, expiresMs }) {
       await Promise.resolve();
       if (typeof patch !== "string") throw new Error("not a patch");
+      if (Buffer.byteLength(patch, "utf8") > MAX_PATCH_BYTES) throw new Error("patch too large");
       if (!Number.isSafeInteger(expiresMs) || expiresMs < 0) throw new Error("not an expiry");
       const retentionDays = retentionDaysFor(expiresMs, now());
       if (retentionDays > MAX_RETENTION_DAYS) throw new Error("retention too long");
@@ -119,7 +122,11 @@ export function artifactPatchStore(io) {
         rmSync(folder, { recursive: true, force: true });
         throw error;
       }
-      return { ref, artifactName: name, path, retentionDays };
+      const placed = { ref, artifactName: name, path, retentionDays };
+      prepared.push(placed);
+      // The upload step is a separate process, so it reads the same list from disk.
+      writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(prepared), "utf8");
+      return placed;
     },
 
     /** The patch and the earlier of its two expiries, or null when it is not on GitHub. */
@@ -166,6 +173,19 @@ export function artifactPatchStore(io) {
       const parsed = parsePatchRef(ref);
       if (parsed === null || parsed.repo !== repo)
         return fail("patch-ref-invalid", String(ref).slice(0, 80));
+      // A patch still waiting for its upload step must not be uploaded after its delete.
+      if (parsed.runId === runId) {
+        try {
+          rmSync(join(dir, parsed.name), { recursive: true, force: true });
+          const at = prepared.findIndex((p) => p.ref === ref);
+          if (at >= 0) {
+            prepared.splice(at, 1);
+            writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(prepared), "utf8");
+          }
+        } catch {
+          fail("patch-delete-failed", ref);
+        }
+      }
       let artifacts;
       try {
         artifacts = artifactsNamed(parsed);

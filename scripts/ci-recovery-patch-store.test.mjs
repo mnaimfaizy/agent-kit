@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -8,6 +16,7 @@ import {
   artifactPatchStore,
   MAX_RETENTION_DAYS,
   parsePatchRef,
+  MANIFEST_FILE,
   PATCH_FILE,
 } from "../cli/src/ci-recovery/artifact-patch-store.mjs";
 import {
@@ -67,6 +76,22 @@ describe("put prepares the upload and names the artifact", () => {
       expiresMs: T0 + MAX_LIFETIME_MS,
     });
     assert.equal(github.calls.length, 0, "put makes no GitHub call: only a workflow step uploads");
+  });
+
+  it("keeps what it prepared for the upload step, in memory and on disk", async () => {
+    const s = store();
+    const a = await s.put({ patch: PATCH, expiresMs: T0 + 1000 });
+    const b = await s.put({ patch: PATCH, expiresMs: T0 + 2000 });
+    assert.deepEqual(s.prepared, [a, b]);
+    const manifest = JSON.parse(readFileSync(join(root, "out", MANIFEST_FILE), "utf8"));
+    assert.deepEqual(manifest, [a, b]);
+  });
+
+  it("refuses a patch larger than get will read", async () => {
+    await assert.rejects(
+      store().put({ patch: "x".repeat(8 * 1024 * 1024 + 1), expiresMs: T0 + 1000 }),
+      /too large/,
+    );
   });
 
   it("the same patch put twice gets two references", async () => {
@@ -274,6 +299,17 @@ describe("delete is best effort", () => {
     await s.delete(placed.ref);
     assert.equal(github.artifacts.length, 0);
     await s.delete(placed.ref);
+    assert.deepEqual(s.failures, []);
+  });
+
+  it("a delete before the upload removes the prepared file", async () => {
+    const s = store();
+    const placed = await s.put({ patch: PATCH, expiresMs: T0 + 1000 });
+    await s.delete(placed.ref);
+    assert.equal(existsSync(placed.path), false);
+    assert.equal(existsSync(join(root, "out", placed.artifactName)), false);
+    assert.deepEqual(s.prepared, []);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, "out", MANIFEST_FILE), "utf8")), []);
     assert.deepEqual(s.failures, []);
   });
 
