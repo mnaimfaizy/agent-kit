@@ -876,9 +876,248 @@ def test_no_audit_prints_publisher_stdout() -> None:
     assert "QUIET_REPORT_METADATA" not in job["env"]
     publish = audit_step("Publish draft GHSA (required private delivery)")
     assert "QUIET_REPORT_METADATA" not in publish["run"]
-    assert '"$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null' in publish["run"]
-    invocations = [line.strip() for line in publish["run"].splitlines() if line.strip().startswith('"$SCRIPT"')]
-    assert len(invocations) == 1 and invocations[0].endswith("> /dev/null"), invocations
+    call = 'GITHUB_OUTPUT="$VERDICT_DIR/publish" "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null'
+    assert call in publish["run"]
+
+
+STDOUT_MARK = "PUBLISHER-STDOUT-GHSA-mark"
+STDERR_MARK = "PUBLISHER-STDERR-mark"
+
+
+def run_publisher_step(
+    tmp_path: Path, step: dict, exit_code: int = 0, mode: str = "full", writes: str = ""
+) -> tuple[subprocess.CompletedProcess, dict]:
+    # A stand-in publisher, staged and digest-checked as the real one is.
+    staged = tmp_path / "staged"
+    staged.mkdir(exist_ok=True)
+    fake = staged / "publish-draft-advisory.sh"
+    fake.write_text(
+        "#!/usr/bin/env bash\n"
+        f"echo {STDOUT_MARK}\n"
+        f"echo {STDERR_MARK} >&2\n"
+        f"printf '%s' '{writes}' >> \"$GITHUB_OUTPUT\"\n"
+        f"exit {exit_code}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    fake.chmod(0o755)
+    digest = subprocess.run(["sha256sum", str(fake)], capture_output=True, text=True, check=True).stdout.split()[0]
+    files = {"output": tmp_path / "step_output", "summary": tmp_path / "step_summary"}
+    for f in files.values():
+        f.write_text("", encoding="utf-8")
+    env = {
+        **os.environ,
+        "GH_TOKEN": "token",
+        "GITHUB_TOKEN": "token",
+        "STAGED_DIR": str(staged),
+        "SCRIPT_SHA256": digest,
+        "SECURITY_AUDIT_MODE": mode,
+        "REPORT_PATH": str(tmp_path / "report.md"),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(files["output"]),
+        "GITHUB_STEP_SUMMARY": str(files["summary"]),
+        "cli_log": str(tmp_path / "cli.log"),
+        "session": str(tmp_path / "session.md"),
+    }
+    result = run_bash(step["run"], env=env, capture_output=True, text=True, check=False, cwd=tmp_path)
+    return result, files
+
+
+def test_every_publisher_call_drops_its_stdout(tmp_path: Path) -> None:
+    # The publisher prints the draft's advisory id, and the job log is public.
+    steps = [
+        s for s in workflow_steps() if "publish-draft-advisory.sh" in (s.get("run") or "") and s.get("id") != "stage"
+    ]
+    assert [s["name"] for s in steps] == [
+        "Publish draft GHSA (required private delivery)",
+        "Publish failed-run draft after empty report",
+    ]
+    for step in steps:
+        for mode in ("full", "pr"):
+            for code in (0, 3):
+                result, files = run_publisher_step(tmp_path, step, exit_code=code, mode=mode)
+                where = (step["name"], mode, code)
+                assert (result.returncode == 0) == (code == 0), (where, result.stdout + result.stderr)
+                assert STDOUT_MARK not in result.stdout + result.stderr, (where, result.stdout)
+                assert STDERR_MARK in result.stderr, (where, result.stderr)
+                assert files["summary"].read_text(encoding="utf-8") == "", where
+
+
+def test_the_publish_step_keeps_the_publishers_outputs_in_a_private_file(tmp_path: Path) -> None:
+    step = audit_step("Publish draft GHSA (required private delivery)")
+    writes = f"ghsa_id={PROBE_GHSA}\nfinding_count=7\nmax_severity=high\nformat_mismatch=false\n"
+    verdict_dir = tmp_path / "security-audit-verdict"
+    verdict_dir.mkdir()
+    (verdict_dir / "count").write_text("0\n", encoding="utf-8")
+    result, files = run_publisher_step(tmp_path, step, writes=writes)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert files["output"].read_text(encoding="utf-8") == ""
+    assert (verdict_dir / "publish").read_text(encoding="utf-8") == writes
+    assert not (verdict_dir / "count").exists(), "a file left before the publish step is never read"
+    assert oct(verdict_dir.stat().st_mode & 0o777) == "0o700"
+
+
+COMMAND_FILES = ("GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_STEP_SUMMARY", "GITHUB_PATH")
+PUBLISHER_OUTPUTS = ("finding_count", "max_severity", "ghsa_id", "format_mismatch", "advisory_url", "published")
+
+
+def test_no_step_or_job_interpolates_a_publisher_output() -> None:
+    # A step's env, with, name and if, and the expressions in its run script,
+    # are printed in the job log. The publisher's outputs, and any step output
+    # that could relay them, must never appear in one.
+    allowed_writes = {
+        'GITHUB_OUTPUT="$VERDICT_DIR/publish" "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null',
+        'echo "result=$result" >> "$GITHUB_OUTPUT"',
+    }
+    found = 0
+    for path in (WORKFLOW, ROOT / ".github" / "workflows" / "deep-scan-reusable.yml"):
+        for job_name, job in yaml.safe_load(read(path))["jobs"].items():
+            steps = job.get("steps", [])
+            publishers = [
+                s for s in steps if "publish-draft-advisory.sh" in (s.get("run") or "") and s.get("id") != "stage"
+            ]
+            found += len(publishers)
+            readers = [s for s in steps if "security-audit-verdict" in (s.get("run") or "")]
+            for s in readers:
+                writes = {line.strip() for line in s["run"].splitlines() if any(f in line for f in COMMAND_FILES)}
+                assert writes <= allowed_writes, (path.name, s.get("name"), writes)
+            tainted = {s["id"] for s in publishers + readers if s.get("id")} - {"factory_result"}
+            text = yaml.safe_dump(job, width=100_000)
+            for step_id in tainted:
+                assert f"steps.{step_id}.outputs" not in text, (path.name, job_name, step_id)
+            for name in PUBLISHER_OUTPUTS:
+                assert not re.search(rf"outputs\.{name}\b", text), (path.name, job_name, name)
+    # Two publisher steps here and one in the deep scan.
+    assert found == 3, found
+
+
+def workflow_steps() -> list[dict]:
+    return yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]["steps"]
+
+
+PROBE_GHSA = "GHSA-prob-ecre-ated"
+PROBE_PAYLOAD = json.dumps(
+    {
+        "ghsa_id": PROBE_GHSA,
+        "html_url": f"https://github.com/owner/repo/security/advisories/{PROBE_GHSA}",
+        "url": f"https://api.github.com/repos/owner/repo/security-advisories/{PROBE_GHSA}",
+    }
+)
+PROBE_MESSAGE = (
+    "advisory write probe created an advisory; close it by hand in this repository's draft security advisories."
+)
+
+
+def test_a_write_probe_that_creates_an_advisory_logs_no_id(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        f"PAYLOAD='{PROBE_PAYLOAD}'\n"
+        'case "$*" in\n'
+        "  *--method\\ POST*) cat > /dev/null; printf '%s' \"$PAYLOAD\" ;;\n"
+        "esac\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    gh.chmod(0o755)
+    output = tmp_path / "github_output"
+    output.touch()
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "MODE": "full",
+        "HEAD_SHA": "",
+        "BASE_SHA": "",
+        "BASE_REF": "",
+        "PR_NUMBER": "",
+        "ALLOWLIST": "",
+        "ACTOR": "someone",
+        "ADVISORY_TOKEN": "token",
+        "GITHUB_REPOSITORY": "owner/repo",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(output),
+    }
+    result = run_bash(audit_step("Gate")["run"], env=env, capture_output=True, text=True, check=False, cwd=tmp_path)
+    log = result.stdout + result.stderr
+    assert result.returncode == 1, log
+    assert PROBE_GHSA not in log, log
+    assert PROBE_MESSAGE in result.stdout, log
+    assert not (tmp_path / "advisory-probe.out").exists()
+    assert not (tmp_path / "advisory-token.err").exists()
+
+
+DEPENDABOT_ALERTS = [
+    {
+        "security_advisory": {"ghsa_id": "GHSA-aaaa-bbbb-cccc", "cve_id": None, "severity": "high"},
+        "dependency": {"package": {"name": "left-pad", "ecosystem": "npm"}, "manifest_path": "package.json"},
+    },
+    {
+        "security_advisory": {"ghsa_id": None, "cve_id": "CVE-2026-0001", "severity": "low"},
+        "dependency": {"package": {"name": "requests", "ecosystem": "pip"}, "manifest_path": "uv.lock"},
+    },
+    {
+        "security_advisory": {"ghsa_id": "GHSA-dddd-eeee-ffff", "cve_id": None, "severity": "medium"},
+        "dependency": {"package": {"name": "serde", "ecosystem": "rust"}, "manifest_path": "Cargo.lock"},
+    },
+]
+
+
+def test_dependabot_fetch_logs_no_count_or_size_and_keeps_the_alerts_file(tmp_path: Path) -> None:
+    if shutil.which("jq") is None:
+        skip("jq is not installed")
+        return
+    many = [DEPENDABOT_ALERTS[i % 3] for i in range(60)]
+    for alerts_list in ([], DEPENDABOT_ALERTS[:1], DEPENDABOT_ALERTS, many):
+        case = tmp_path / f"case-{len(alerts_list)}"
+        bin_dir = case / "bin"
+        bin_dir.mkdir(parents=True)
+        alerts = case / "alerts.json"
+        alerts.write_text(json.dumps(alerts_list), encoding="utf-8")
+        gh = bin_dir / "gh"
+        gh.write_text(f'#!/usr/bin/env bash\ncat "{alerts.as_posix()}"\n', encoding="utf-8")
+        gh.chmod(0o755)
+        workspace = case / "ws"
+        workspace.mkdir()
+        summary = case / "step_summary"
+        output = case / "github_output"
+        summary.touch()
+        output.touch()
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "GH_TOKEN": "token",
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_WORKSPACE": str(workspace),
+            "RUNNER_TEMP": str(case),
+            "GITHUB_STEP_SUMMARY": str(summary),
+            "GITHUB_OUTPUT": str(output),
+        }
+        result = run_bash(
+            audit_step("Fetch open Dependabot alerts")["run"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=case,
+        )
+        log = result.stdout + result.stderr
+        assert result.returncode == 0, log
+        assert log == "Dependabot open alerts fetched.\n", (len(alerts_list), log)
+        assert summary.read_text(encoding="utf-8") == "", len(alerts_list)
+        assert output.read_text(encoding="utf-8") == "", len(alerts_list)
+        written = json.loads((workspace / "security-audit-dependabot.json").read_text(encoding="utf-8"))
+        assert written == [
+            {
+                "advisory_id": a["security_advisory"]["ghsa_id"] or a["security_advisory"]["cve_id"],
+                "package": a["dependency"]["package"]["name"],
+                "ecosystem": a["dependency"]["package"]["ecosystem"],
+                "severity": a["security_advisory"]["severity"],
+                "manifest": a["dependency"]["manifest_path"],
+            }
+            for a in alerts_list
+        ]
 
 
 def test_no_audit_collect_logs_report_metadata(tmp_path: Path) -> None:
@@ -945,43 +1184,123 @@ def test_a_pr_audit_outside_the_factory_shows_no_count_or_severity(tmp_path: Pat
     assert names.index("Edit the status comment to the outcome") > names.index("Factory result (a bare verdict)")
 
 
-def run_factory_result(tmp_path: Path, **env: str) -> str:
+# Each case: what the publisher wrote, how its step ended, whether the success-only
+# parse step ran, the verdict step's own inputs, and the verdict expected.
+VERDICT_CASES = [
+    ("no finding", dict(writes={"finding_count": "0", "format_mismatch": "false"}), "clean"),
+    ("findings", dict(writes={"finding_count": "7", "format_mismatch": "false"}), "held"),
+    ("count missing", dict(writes={"format_mismatch": "false"}), "clean"),
+    ("count empty", dict(writes={"finding_count": "", "format_mismatch": "false"}), "clean"),
+    ("count not a number", dict(writes={"finding_count": "x7", "format_mismatch": "false"}), "clean"),
+    ("count with a space", dict(writes={"finding_count": "0 ", "format_mismatch": "false"}), "clean"),
+    ("mismatch", dict(writes={"finding_count": "0", "format_mismatch": "true"}), "held"),
+    ("mismatch missing", dict(writes={"finding_count": "0"}), "clean"),
+    ("publish failed", dict(published="failure", parse=False), "held"),
+    ("publish skipped", dict(published="skipped", parse=False), "held"),
+    ("refused", dict(published="skipped", parse=False, stage_code=""), "held"),
+    ("empty report", dict(empty_report="true"), "held"),
+    ("stage code 3", dict(stage_code="3"), "held"),
+    ("no stage code", dict(stage_code=""), "held"),
+    ("parse did not run", dict(parse=False), "held"),
+    ("count file with a space", dict(parse=False, count_file="0 \n"), "held"),
+    ("verdict clean", dict(classifies="true", classified="clean"), "clean"),
+    ("verdict fixed", dict(classifies="true", classified="fixed"), "fixed"),
+    ("verdict suggest", dict(classifies="true", classified="suggest"), "suggest"),
+    ("verdict held", dict(classifies="true", classified="held"), "held"),
+    ("no verdict", dict(classifies="true", classified=""), "held"),
+    ("unknown verdict", dict(classifies="true", classified="bogus"), "held"),
+    ("verdict with findings", dict(classifies="true", classified="clean", count="7"), "clean"),
+    ("verdict and mismatch", dict(classifies="true", classified="fixed", mismatch="true"), "held"),
+    ("verdict, publish failed", dict(classifies="true", classified="clean", published="failure", parse=False), "held"),
+    ("verdict, stage code 3", dict(classifies="true", classified="clean", stage_code="3"), "held"),
+    ("verdict, empty report", dict(classifies="true", classified="suggest", empty_report="true"), "held"),
+]
+
+
+def run_verdict_case(tmp_path: Path, case: dict) -> tuple[str, str]:
+    """Runs the shipped publish, parse and verdict steps; returns (verdict line, everything they logged)."""
+    writes = case.get(
+        "writes", {"finding_count": case.get("count", "0"), "format_mismatch": case.get("mismatch", "false")}
+    )
+    published = case.get("published", "success")
+    verdict_dir = tmp_path / "security-audit-verdict"
+    # A planted value from before the publish step, which must never count.
+    verdict_dir.mkdir()
+    (verdict_dir / "publish").write_text("finding_count=0\nformat_mismatch=false\n", encoding="utf-8")
+    (verdict_dir / "count").write_text("0\n", encoding="utf-8")
+    log = ""
+    if published != "skipped":
+        body = "".join(f"{k}={v}\n" for k, v in writes.items())
+        result, _ = run_publisher_step(
+            tmp_path,
+            audit_step("Publish draft GHSA (required private delivery)"),
+            exit_code=0 if published == "success" else 1,
+            writes=body,
+        )
+        log += result.stdout + result.stderr
+        assert (result.returncode == 0) == (published == "success"), log
+    # Unset locally but set on CI: fresh files here, so a relay through any of them shows.
+    relays = {name: tmp_path / name.lower() for name in ("GITHUB_ENV", "GITHUB_STEP_SUMMARY", "GITHUB_PATH")}
+    for f in relays.values():
+        f.write_text("", encoding="utf-8")
+    base = {**os.environ, "RUNNER_TEMP": str(tmp_path), **{name: str(f) for name, f in relays.items()}}
+    if "count_file" in case:
+        (verdict_dir / "count").write_text(case["count_file"], encoding="utf-8")
+    if case.get("parse", True):
+        out = tmp_path / "parse_output"
+        out.write_text("", encoding="utf-8")
+        result = run_bash(
+            audit_step("Parse finding count")["run"],
+            env={**base, "GITHUB_OUTPUT": str(out)},
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=tmp_path,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert out.read_text(encoding="utf-8") == ""
+        log += result.stdout + result.stderr
     out = tmp_path / "factory_output"
     out.write_text("", encoding="utf-8")
-    base = {
-        "STAGE_CODE": "0",
-        "EMPTY_REPORT": "",
-        "PUBLISHED": "success",
-        "MISMATCH": "false",
-        "COUNT": "0",
+    env = {
+        **base,
+        "STAGE_CODE": case.get("stage_code", "0"),
+        "EMPTY_REPORT": case.get("empty_report", ""),
+        "PUBLISHED": published,
+        "CLASSIFIES": case.get("classifies", "false"),
+        "CLASSIFIED": case.get("classified", ""),
+        "GITHUB_OUTPUT": str(out),
     }
     result = run_bash(
         audit_step("Factory result (a bare verdict)")["run"],
-        env={**os.environ, **base, **env, "GITHUB_OUTPUT": str(out)},
+        env=env,
         capture_output=True,
         text=True,
         check=False,
         cwd=tmp_path,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout == "" and result.stderr == ""
-    return out.read_text(encoding="utf-8").strip()
+    log += result.stdout + result.stderr
+    for name, f in relays.items():
+        assert f.read_text(encoding="utf-8") == "", (name, f.read_text(encoding="utf-8"))
+    return out.read_text(encoding="utf-8").strip(), log
 
 
-def test_the_factory_result_is_clean_only_for_a_completed_filed_audit_with_no_finding(tmp_path: Path) -> None:
-    assert run_factory_result(tmp_path) == "result=clean"
-    for change in (
-        {"COUNT": "2"},
-        {"COUNT": ""},
-        {"COUNT": "0 "},
-        {"PUBLISHED": "failure"},
-        {"PUBLISHED": "skipped"},
-        {"MISMATCH": "true"},
-        {"EMPTY_REPORT": "true"},
-        {"STAGE_CODE": "3"},
-        {"STAGE_CODE": ""},
-    ):
-        assert run_factory_result(tmp_path, **change) == "result=held", change
+def test_the_bare_verdict_for_what_the_publisher_writes(tmp_path: Path) -> None:
+    for name, case, expected in VERDICT_CASES:
+        case_dir = tmp_path / name.replace(" ", "-").replace(",", "")
+        case_dir.mkdir()
+        verdict, log = run_verdict_case(case_dir, case)
+        assert verdict == f"result={expected}", (name, verdict)
+        # The stand-in publisher's own two lines are all the steps print.
+        lines = [line for line in log.splitlines() if line not in (STDERR_MARK,)]
+        assert lines == [], (name, log)
+
+
+def test_the_verdict_steps_take_no_count_through_env() -> None:
+    for name in ("Parse finding count", "Factory result (a bare verdict)"):
+        env = audit_step(name).get("env") or {}
+        assert "COUNT" not in env and "MISMATCH" not in env, (name, env)
 
 
 def test_the_factory_input_names_only_comments_a_run_can_post() -> None:

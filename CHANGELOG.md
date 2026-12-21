@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** no security audit or deep scan job log names an advisory or carries a finding or alert count: publisher output stays out of the log and out of every step's environment, a write probe that creates an advisory prints a fixed line with no id, and a `full` audit prints `Dependabot open alerts fetched.` in place of `Dependabot open alerts: <count> bytes=<size>`. The bare result is unchanged; no Consumer action unless you parse those lines ([ADR 0059](docs/adr/0059-a-pr-audits-public-output-carries-no-count-or-severity.md)).
+
 ## [1.0.0-beta.22] - 2026-12-21
 
 - **Minor:** a CI recovery patch store on GitHub Actions artifacts, as a library only: `cli/src/ci-recovery/artifact-patch-store.mjs` sits beside the in-memory store; `put` writes the patch for an upload step and names the run and artifact, `get` downloads it from another run of the repository and answers the earlier of its two expiries, and `delete` is best effort and reports a failure. Nothing calls it, no workflow uploads yet, and every installation is unchanged. To revert, delete the module, `scripts/ci-recovery-patch-store*`, `scripts/fixtures/ci-recovery/patch-store/` and its line in `scripts/cli-doctor-contract.int.test.mjs`; artifacts already uploaded expire by their retention ([#1103](https://github.com/mnaimfaizy/agent-kit/issues/1103)).
