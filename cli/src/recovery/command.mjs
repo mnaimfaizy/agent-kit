@@ -14,7 +14,6 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/;
 // Before the repository is read, so a run that will post nothing reads nothing.
 const NO_REPO = { defaultBranch: "", branches: [] };
 
-/** The ids of this job's own comments for one head, oldest first. */
 function ownReports(gh, { repo, issue, marker }) {
   const filter = `.[] | select(.user.login == "${REPORT_AUTHOR}" and .user.type == "Bot" and (.body | startswith("${marker}"))) | .id`;
   const listed = gh([

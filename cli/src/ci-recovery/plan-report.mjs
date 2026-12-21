@@ -26,10 +26,6 @@ const oneLine = (text) =>
     .slice(0, 160);
 
 /**
- * What recovery would do after a failed verify, as the issue comment's text. It carries no log
- * text and never says a repair would run: the failure's category, origin and paths are unknown.
- * `post` is false when there is nothing true to report: recovery is off, or the run kind is
- * not `implementation`.
  * @param {{ env: Record<string, string | undefined>, policyText: string | null, repo: { defaultBranch: string, branches: string[] }, workflow: string, runKind: string, issue: number, head: string }} input
  */
 export function buildPlanReport({ env, policyText, repo, workflow, runKind, issue, head }) {

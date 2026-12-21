@@ -1696,7 +1696,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The default branch's commit the policy is read from is an ancestor of this one.
+          # Every branch is fetched, so the default branch's commit the policy is read from is present.
           fetch-depth: 0
 
       - name: Set up Node
