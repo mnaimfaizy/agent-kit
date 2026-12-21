@@ -51,9 +51,10 @@ test("the docs map names the modules once and the changelog holds one line", () 
   assert.equal(rows.length, 1);
   assert.match(rows[0], /docs\/security-model\.md/);
   assert.match(read("docs/security-model.md"), /## CI recovery publication/);
-  const unreleased = read("CHANGELOG.md").split(/^## /m)[1];
+  // The release moves [Unreleased] into a dated section, so the line is counted across the file.
+  const changelog = read("CHANGELOG.md");
   assert.equal(
-    unreleased.split("\n").filter((l) => l.includes("ci-recovery/publish.mjs")).length,
+    changelog.split("\n").filter((l) => l.includes("ci-recovery/publish.mjs")).length,
     1,
   );
 });

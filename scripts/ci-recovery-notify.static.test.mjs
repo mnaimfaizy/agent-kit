@@ -61,9 +61,7 @@ test("the guidance, docs map and changelog name the notifier once each", () => {
     .filter((l) => l.includes("ci-recovery/notify.mjs"));
   assert.equal(map.length, 1);
   assert.match(map[0], /scripts\/ci-recovery-notify\*/);
-  const unreleased = read("CHANGELOG.md").split("\n## [Unreleased]")[1].split("\n## ")[0];
-  assert.equal(
-    unreleased.split("\n").filter((l) => l.includes("ci-recovery/notify.mjs")).length,
-    1,
-  );
+  // The release moves [Unreleased] into a dated section, so the line is counted across the file.
+  const changelog = read("CHANGELOG.md");
+  assert.equal(changelog.split("\n").filter((l) => l.includes("ci-recovery/notify.mjs")).length, 1);
 });
