@@ -395,4 +395,22 @@ describe("existing installations", () => {
     }
     assert.equal(emptyRecovery().stop, null);
   });
+
+  it("honours a stop kept under the implementation issue, and only that issue's", () => {
+    const stop = { scope: "pull-request", by: "mia", atMs: 1 };
+    const routeState = { version: 1, repositoryStop: null, prs: { "issue-7": { stop } } };
+    const base = {
+      policyText: POLICY_TEXT,
+      repo: REPO,
+      workflow: "CI",
+      head: H1,
+      observed: failed([lint]),
+      env: ENABLED,
+      runKind: "implementation",
+      routeState,
+    };
+    const stopped = implementRecoveryPlan({ ...base, issue: 7 });
+    assert.deepEqual([stopped.action, stopped.code], ["stop", "stopped-by-maintainer"]);
+    assert.equal(implementRecoveryPlan({ ...base, issue: 8 }).action, "repair");
+  });
 });
