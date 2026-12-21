@@ -4,13 +4,15 @@ status: accepted
 
 # Pull request CI recovery publishes the approved patch once
 
-Regenerating a correction after approval could change the code a person reviewed and invalidate the verification. Retain the proposed patch securely. Before publishing, the trusted publisher checks its integrity, starting commit, approval and current authority under [ADR 0067](0067-ci-repair-cannot-weaken-verification-or-expand-its-own-scope.md). Publish the exact patch without another model call. Expired or invalidated proposals require regeneration and fresh approval.
+Regenerating a correction after approval could change the code a person reviewed and invalidate the verification. Retain the proposed patch securely. Before publishing, the trusted publisher checks its integrity, starting commit, approval and current authority under [ADR 0067](0067-ci-repair-cannot-weaken-verification-or-expand-its-own-scope.md). Publish the exact patch without another model call, and read the person's approval back from GitHub at that moment: the stored decision names a comment and an account, and neither counts until the comment itself shows the approval command for this proposal, unedited, written by a person whose numeric id is the stored approver's, who still has write access. Expired or invalidated proposals require regeneration and fresh approval.
 
 A proposal holds a reference to the patch and the patch's SHA-256 digest, never the patch. The trusted publisher fetches the patch and checks the digest every time; a patch that is missing, expired or changed is refused and its proposal is invalidated.
 
 **What `secure` means.** For an ordinary patch it means trusted writers and expiry (see [ADR 0066](0066-ci-recovery-separates-failure-evidence-from-repair-authority.md)): the proposal and the publication claim are records in git refs that only writers of the repository can change, written by a leased push so that one of several writers wins, and every record and patch is checked on read. A sensitive patch would also need restricted readers; until a private store exists it is never stored and no one can approve it, by comment or otherwise, so it stays a suggestion.
 
 Reuse the [implementation approval validator](0064-implementation-approval-resumes-one-plan-revision.md) with a separate lifetime for CI repair proposals. A proposal expires after 24 hours by default. A change to the head, patch, authority, scope or relevant policy invalidates it sooner.
+
+**A branch with no pull request.** The implement workflow verifies a branch before any pull request exists, so a proposal may name an implementation issue and branch instead of a pull request. It is governed as a same-repository pull request under `pull_requests.mode`, and it refuses once a pull request exists for the branch. Proposals and claims written with a pull request number still read.
 
 ## Request and review
 

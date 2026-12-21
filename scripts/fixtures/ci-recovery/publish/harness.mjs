@@ -166,7 +166,7 @@ export async function makeScenario(world, options = {}) {
   const patch = options.patch ?? world.patchOf(options.change ?? PATCH_CHANGE);
   const resolved = () =>
     resolveRecoveryPolicy({
-      base: renderPreset("supervised", { workflows: ["CI"] }),
+      base: scenario.policyText ?? renderPreset("supervised", { workflows: ["CI"] }),
       repo: { defaultBranch: "main", branches: ["main"] },
       env: { AGENT_KIT_CI_RECOVERY_ENABLED: scenario.switchOn ? "true" : "false" },
     });
@@ -252,6 +252,8 @@ export async function makeScenario(world, options = {}) {
     pushes: [],
     refreshCalls: 0,
     ciCalls: [],
+    ciTargets: [],
+    policyText: null,
     refreshFails: 0,
     ciFails: 0,
     liveCalls: 0,
@@ -309,8 +311,9 @@ export async function makeScenario(world, options = {}) {
       }
       return { result: "refreshed", head: scenario.refreshHead ?? world.tip() };
     },
-    requestCi: async ({ head: sha }) => {
+    requestCi: async ({ head: sha, target: asked }) => {
       scenario.ciCalls.push(sha);
+      scenario.ciTargets.push(asked);
       if (scenario.ciFails > 0) {
         scenario.ciFails -= 1;
         return false;

@@ -111,6 +111,8 @@ async function gate(input, now) {
   }
   if (!plain(live) || !plain(live.state) || !SHA.test(String(live.baseSha ?? "")))
     return no("live-unreadable");
+  // Before anything can close the proposal: a call for another target must only be refused.
+  if (!sameTarget(live.target, target)) return no("wrong-target");
   // The approval is read back from GitHub every time: the stored decision names a comment and an
   // account, and only the comment itself says who wrote what.
   let approver = null;
@@ -149,7 +151,6 @@ async function gate(input, now) {
     authority,
   });
   if (!re.ok) return no(re.code);
-  if (!sameTarget(live.target, target)) return no("wrong-target");
 
   const found = patchFacts(re.patch);
   if (!found.facts) return no(found.code);
