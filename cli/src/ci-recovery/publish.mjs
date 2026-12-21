@@ -18,7 +18,7 @@ import {
   riskRefusal,
   treeRefusal,
 } from "./publish-checks.mjs";
-import { checkPublication, targetKey } from "./route.mjs";
+import { checkPublication, targetKeys } from "./route.mjs";
 
 // Stored version 1 claims carry `pr`, not `target`, and must keep reading.
 export const CLAIM_VERSION = 2;
@@ -161,7 +161,13 @@ async function gate(input, now) {
   const permission = approver?.permission ?? null;
   // A branch of this repository has no fork to be.
   const fork = target.kind === "branch" ? false : live.fork !== false;
-  const route = checkPublication(live.state, targetKey(target), {
+  // A pull request opened for an implementation branch may be stopped under its issue, which only
+  // the caller's trusted records name; the stored target for a pull request does not.
+  const keys = targetKeys({
+    pr: target.pr,
+    issue: target.kind === "branch" ? target.issue : live.issue,
+  });
+  const route = checkPublication(live.state, keys, {
     proposalHead: re.head,
     currentHead: live.head,
     // Expiry was decided by the recheck above, from the stored proposal.

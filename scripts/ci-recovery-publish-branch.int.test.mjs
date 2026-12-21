@@ -178,6 +178,20 @@ describe("a branch with no pull request", () => {
     assert.deepEqual([out.status, out.code], ["refused", "not-permitted"]);
   });
 
+  it("is stopped for a pull request opened for the branch, by a stop kept under its issue", async () => {
+    const stop = { scope: "pull-request", by: "mia", atMs: 1 };
+    const w = world();
+    const s = await makeScenario(w, { target: PULL_REQUEST });
+    s.state = { ...s.state, prs: { "issue-5": { stop } } };
+    const live = s.input().live;
+    const known = (issue) => async () => ({ ...(await live()), issue });
+    const out = await publish(s, { live: known(5) });
+    assert.deepEqual([out.status, out.code], ["refused", "not-permitted"]);
+    assert.equal(s.pushes.length, 0);
+    // The refusal releases the claim and keeps the proposal: another issue's stop does not apply.
+    assert.equal((await publish(s, { live: known(6) })).status, "published");
+  });
+
   it("finishes a missing CI request on a retry, without a second push", async () => {
     const w = world();
     const s = await branch(w);
