@@ -30,7 +30,12 @@ test("no push of the store is forced, and every one carries a lease", () => {
 
 test("the patch store and the record kinds import no store, workflow or network", () => {
   assert.deepEqual(importsOf(`${SRC}/patch-store.mjs`), []);
-  for (const path of ["ref-store.mjs", "record-store.mjs", "patch-store.mjs"])
+  for (const path of [
+    "ref-store.mjs",
+    "record-store.mjs",
+    "patch-store.mjs",
+    "artifact-patch-store.mjs",
+  ])
     for (const spec of importsOf(`${SRC}/${path}`)) assert.doesNotMatch(spec, /\.github|prices/);
 });
 
@@ -41,12 +46,17 @@ test("no workflow, runtime or installation file refers to the store", () => {
     ".github/agent-factory/sweep.mjs",
     ".github/workflows/dogfood-review-response.yml",
   ])
-    assert.doesNotMatch(read(path), /ci-recovery\/(?:ref|record|patch)-store/);
+    assert.doesNotMatch(read(path), /ci-recovery\/(?:ref|record|patch|artifact-patch)-store/);
 });
 
 test("the store module that holds the ledger adapter keeps the budget guard's allowance", () => {
   assert.match(read(`${SRC}/budget-store.mjs`), /export function refStore/);
-  for (const path of ["ref-store.mjs", "record-store.mjs", "patch-store.mjs"])
+  for (const path of [
+    "ref-store.mjs",
+    "record-store.mjs",
+    "patch-store.mjs",
+    "artifact-patch-store.mjs",
+  ])
     assert.doesNotMatch(read(`${SRC}/${path}`), /ci-recovery\/budget|ci-recovery-budget/);
 });
 

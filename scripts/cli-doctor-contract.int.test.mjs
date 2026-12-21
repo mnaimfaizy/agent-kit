@@ -1026,6 +1026,7 @@ describe("the CLI stays dependency-free and shell-free", () => {
         join("factory", "security", "publish.mjs"),
         join("pull-request", "runner.mjs"),
         join("recovery", "command.mjs"),
+        join("ci-recovery", "artifact-patch-store.mjs"),
       ].some((suffix) => f.endsWith(suffix));
       if (!writesIssues) {
         assert.doesNotMatch(text, /"--method",\s*"(?:POST|PUT|PATCH|DELETE)"|"-X"/, f);
