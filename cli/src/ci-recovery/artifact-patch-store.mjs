@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const PATCH_FILE = "patch.diff";
-export const MANIFEST_FILE = "prepared.json";
+export const PREPARED_FILE = "prepared.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
 // GitHub's largest `retention-days`; a repository or organisation may set a lower cap.
 export const MAX_RETENTION_DAYS = 90;
@@ -124,8 +124,9 @@ export function artifactPatchStore(io) {
       }
       const placed = { ref, artifactName: name, path, retentionDays };
       prepared.push(placed);
-      // The upload step is a separate process, so it reads the same list from disk.
-      writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(prepared), "utf8");
+      // One file per artifact, inside its own folder, because a shared list rewritten by each store
+      // over the same directory would lose another store's entries.
+      writeFileSync(join(folder, PREPARED_FILE), JSON.stringify(placed), "utf8");
       return placed;
     },
 
@@ -180,7 +181,6 @@ export function artifactPatchStore(io) {
           const at = prepared.findIndex((p) => p.ref === ref);
           if (at >= 0) {
             prepared.splice(at, 1);
-            writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(prepared), "utf8");
           }
         } catch {
           fail("patch-delete-failed", ref);
