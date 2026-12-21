@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -123,6 +123,27 @@ describe("get reads another run's artifact", () => {
     assert.equal(await store().get(placed.ref), null);
   });
 
+  it("answers null for a patch.diff that is a link or a directory", async () => {
+    const placed = await store().put({ patch: PATCH, expiresMs: T0 + 1000 });
+    upload(placed);
+    const real = github.runner.bind(github);
+    for (const make of [
+      (dir) => symlinkSync("/etc/hosts", join(dir, PATCH_FILE)),
+      (dir) => mkdirSync(join(dir, PATCH_FILE)),
+    ]) {
+      const odd = (command, args) => {
+        const out = real(command, args);
+        if (args[0] === "run") {
+          const dir = args.at(-1);
+          rmSync(join(dir, PATCH_FILE), { recursive: true, force: true });
+          make(dir);
+        }
+        return out;
+      };
+      assert.equal(await store({ runner: odd }).get(placed.ref), null);
+    }
+  });
+
   it("refuses a reference of another repository, or one that is not ours, without a call", async () => {
     const placed = await store().put({ patch: PATCH, expiresMs: T0 + 1000 });
     upload(placed);
@@ -183,7 +204,7 @@ describe("the proposal module checks what the store gives back", () => {
     assert.match(record.patchRef, /^gha-artifact:acme\/app\/111\/ci-patch-/);
     assert.equal(record.patchDigest, sha256(PATCH));
     // The trusted job's upload step runs after createProposal, as in the workflow.
-    const [file] = readdirSync(join(root, "out"));
+    const file = record.patchRef.split("/").at(-1);
     upload({ path: join(root, "out", file, PATCH_FILE), artifactName: file, retentionDays: 2 });
     await decideProposal({
       storage,
@@ -225,8 +246,8 @@ describe("the proposal module checks what the store gives back", () => {
     assert.equal((await recheck(s, T0 + MAX_LIFETIME_MS)).code, "expired");
     const gone = await proposed();
     github.artifacts.length = 0;
-    assert.equal((await recheck(gone, T0 + 2000)).code, "invalidated");
-    assert.equal(gone.storage.map.get("prop-1").invalidated.code, "patch-missing");
+    assert.equal((await recheck(gone, T0 + 2000)).code, "patch-missing");
+    assert.equal(gone.storage.map.get("prop-1").state, "invalidated");
   });
 
   it("refuses a patch whose artifact expires before the proposal does", async () => {

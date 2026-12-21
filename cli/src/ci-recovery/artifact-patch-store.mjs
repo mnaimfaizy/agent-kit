@@ -3,7 +3,15 @@
 // `actions/upload-artifact` step of the same trusted job uploads it. Every GitHub call goes through
 // the injected runner, so tests never reach the network.
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,9 +20,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // GitHub's largest `retention-days`; a repository or organisation may set a lower cap.
 export const MAX_RETENTION_DAYS = 90;
 const MAX_REF_LENGTH = 200;
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const REF =
-  /^gha-artifact:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/([0-9]{1,15})\/(ci-patch-([0-9]{1,16})-[0-9a-f]{16})$/;
+const REPO_PATTERN = "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+";
+const RUN_PATTERN = "[0-9]{1,15}";
+const REPO = new RegExp(`^${REPO_PATTERN}$`);
+const RUN_ID = new RegExp(`^${RUN_PATTERN}$`);
+const REF = new RegExp(
+  `^gha-artifact:(${REPO_PATTERN})/(${RUN_PATTERN})/(ci-patch-([0-9]{1,16})-[0-9a-f]{16})$`,
+);
+// A patch the proposal module would refuse anyway; reading a larger file whole is the risk.
+const MAX_PATCH_BYTES = 8 * 1024 * 1024;
 
 /** A fixed code, because a gh error can hold a URL with a token. */
 export class ArtifactPatchStoreError extends Error {
@@ -45,7 +59,7 @@ export function artifactPatchStore(io) {
   const { repo, runner, dir } = io;
   const runId = String(io.runId);
   if (typeof repo !== "string" || !REPO.test(repo)) throw new Error("not a repository");
-  if (!/^[0-9]{1,15}$/.test(runId)) throw new Error("not a run id");
+  if (!RUN_ID.test(runId)) throw new Error("not a run id");
   if (typeof runner !== "function" || typeof dir !== "string" || dir === "")
     throw new Error("an artifact patch store needs a runner and a directory");
   const now = io.now ?? Date.now;
@@ -64,7 +78,7 @@ export function artifactPatchStore(io) {
   };
 
   // The artifacts a run holds under one name, or a throw when GitHub cannot be asked.
-  function listNamed(parsed) {
+  function artifactsNamed(parsed) {
     const listed = gh([
       "api",
       `repos/${parsed.repo}/actions/runs/${parsed.runId}/artifacts?name=${parsed.name}&per_page=100`,
@@ -89,17 +103,22 @@ export function artifactPatchStore(io) {
      */
     async put({ patch, expiresMs }) {
       await Promise.resolve();
-      if (typeof patch !== "string" || !Number.isSafeInteger(expiresMs) || expiresMs < 0)
-        throw new Error("not a patch");
+      if (typeof patch !== "string") throw new Error("not a patch");
+      if (!Number.isSafeInteger(expiresMs) || expiresMs < 0) throw new Error("not an expiry");
       const retentionDays = retentionDaysFor(expiresMs, now());
       if (retentionDays > MAX_RETENTION_DAYS) throw new Error("retention too long");
       const name = `ci-patch-${expiresMs}-${nonce()}`;
       const ref = `gha-artifact:${repo}/${runId}/${name}`;
       if (parsePatchRef(ref) === null) throw new Error("not a reference");
       const folder = join(dir, name);
-      mkdirSync(folder, { recursive: true });
       const path = join(folder, PATCH_FILE);
-      writeFileSync(path, patch, { flag: "wx" });
+      mkdirSync(folder, { recursive: true });
+      try {
+        writeFileSync(path, patch, { flag: "wx" });
+      } catch (error) {
+        rmSync(folder, { recursive: true, force: true });
+        throw error;
+      }
       return { ref, artifactName: name, path, retentionDays };
     },
 
@@ -108,7 +127,7 @@ export function artifactPatchStore(io) {
       await Promise.resolve();
       const parsed = parsePatchRef(ref);
       if (parsed === null || parsed.repo !== repo) return null;
-      const live = listNamed(parsed).filter((a) => a.expired !== true);
+      const live = artifactsNamed(parsed).filter((a) => a.expired !== true);
       if (live.length === 0) return null;
       const limits = [parsed.expiresMs, ...live.map((a) => Date.parse(a.expires_at))].filter(
         Number.isFinite,
@@ -129,6 +148,9 @@ export function artifactPatchStore(io) {
         if (got.status !== 0) throw new ArtifactPatchStoreError("patch-store-unreachable");
         const files = readdirSync(work);
         if (files.length !== 1 || files[0] !== PATCH_FILE) return null;
+        // A link or a directory under the name is not a patch, and a link would read elsewhere.
+        const file = lstatSync(join(work, PATCH_FILE));
+        if (!file.isFile() || file.size > MAX_PATCH_BYTES) return null;
         return {
           patch: readFileSync(join(work, PATCH_FILE), "utf8"),
           expiresMs: Math.min(...limits),
@@ -142,10 +164,11 @@ export function artifactPatchStore(io) {
     async delete(ref) {
       await Promise.resolve();
       const parsed = parsePatchRef(ref);
-      if (parsed === null || parsed.repo !== repo) return fail("patch-ref-invalid", String(ref));
+      if (parsed === null || parsed.repo !== repo)
+        return fail("patch-ref-invalid", String(ref).slice(0, 80));
       let artifacts;
       try {
-        artifacts = listNamed(parsed);
+        artifacts = artifactsNamed(parsed);
       } catch (error) {
         return fail(error.code ?? "patch-store-unreachable", ref);
       }
