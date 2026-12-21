@@ -276,7 +276,7 @@ describe("authority and switches arriving after the first check", () => {
         actor: WRITER,
         comment: 12,
         now: T0 + 2000,
-        current: { pr: 7, head: s.head },
+        current: { target: s.target, head: s.head },
       }),
     "rejected",
   );
@@ -317,7 +317,7 @@ describe("authority and switches arriving after the first check", () => {
   it("refuses a pull request that is not the one the proposal belongs to", async () => {
     const w = world();
     const s = await makeScenario(w);
-    const out = await publish(s, { pr: 8 });
+    const out = await publish(s, { target: { kind: "pull-request", pr: 8 } });
     assert.equal(out.status, "refused");
     assert.equal(s.pushes.length, 0);
   });
@@ -507,7 +507,7 @@ describe("a release that raced a push", () => {
   it("answers a live state it cannot read with a refusal, not an exception", async () => {
     const w = world();
     const s = await makeScenario(w);
-    const out = await publish(s, { live: async () => ({ pr: 7, head: s.head }) });
+    const out = await publish(s, { live: async () => ({ target: s.target, head: s.head }) });
     assert.equal(out.status, "refused");
     assert.equal(out.code, "live-unreadable");
     assert.equal(s.pushes.length, 0);

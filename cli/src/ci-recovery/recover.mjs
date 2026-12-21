@@ -2,7 +2,7 @@
 
 import { parseOwner } from "./contracts.mjs";
 import { authorise } from "./policy.mjs";
-import { blockedBy, WATCH_LIMITS } from "./route.mjs";
+import { blockedBy, targetKey, WATCH_LIMITS } from "./route.mjs";
 
 export const RECOVER_VERSION = 1;
 
@@ -203,7 +203,7 @@ function judge(awaiting, observed) {
  *
  * @param {{
  *   policy: ReturnType<import("./policy.mjs").resolveRecoveryPolicy>, workflow: string, owner: object,
- *   target: { pr: number | null, fork?: boolean, watch?: boolean },
+ *   target: { pr: number | null, issue?: number | null, fork?: boolean, watch?: boolean },
  *   live: { head: string }, observed: { head: string, ci: string, failures: object[] },
  *   state?: object, inFlight?: { head: string, phase: string } | null, routeState?: object,
  *   retry?: { jobs: { name: string, dependants?: { name: string, safe: boolean }[] }[] },
@@ -244,12 +244,14 @@ export function planRecovery(input) {
     !COMMIT_SHA.test(observed.head ?? "")
   )
     return fail("bad-input", state);
-  const pr = Number.isInteger(target.pr) && target.pr > 0 ? target.pr : null;
+  const stopKey = targetKey(target);
 
   if (state.stop)
     return { action: "stop", code: state.stop.reason, reasons: [state.stop.reason], state };
   const route =
-    pr !== null && isRecordObject(input.routeState) ? blockedBy(input.routeState, pr) : null;
+    stopKey !== null && isRecordObject(input.routeState)
+      ? blockedBy(input.routeState, stopKey)
+      : null;
   if (route)
     return {
       action: "stop",

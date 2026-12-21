@@ -19,7 +19,8 @@ const POLICY = { workflows: ["CI"] };
 const PATH = ["src/**"];
 const PATCH =
   "diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1 +1 @@\n-a\n+b\n";
-const WRITER = { login: "alice", permission: "write" };
+const PR = { kind: "pull-request", pr: 7 };
+const WRITER = { login: "alice", id: 1001, permission: "write" };
 
 function memory() {
   const map = new Map();
@@ -38,7 +39,7 @@ function memory() {
   };
 }
 
-const current = { pr: 7, head: HEAD, policy: POLICY, allowedPaths: PATH };
+const current = { target: PR, head: HEAD, policy: POLICY, allowedPaths: PATH };
 
 async function made(verification = { status: "verified" }) {
   const storage = memory();
@@ -46,7 +47,7 @@ async function made(verification = { status: "verified" }) {
   const out = await createProposal({
     storage,
     patches,
-    pr: 7,
+    target: PR,
     head: HEAD,
     patch: PATCH,
     allowedPaths: PATH,
@@ -121,7 +122,7 @@ describe("a proposal holds a reference and a digest, never the patch", () => {
       const out = await createProposal({
         storage,
         patches,
-        pr: 7,
+        target: PR,
         head: HEAD,
         patch: PATCH,
         allowedPaths: PATH,
@@ -151,7 +152,7 @@ describe("a proposal holds a reference and a digest, never the patch", () => {
       const out = await createProposal({
         storage,
         patches,
-        pr: 7,
+        target: PR,
         head: HEAD,
         patch: PATCH,
         allowedPaths: PATH,
@@ -179,7 +180,7 @@ describe("a sensitive patch is never stored", () => {
 
   it("has nothing to approve by comment", async () => {
     const s = await made({ status: "needs-approval", approvals: [] });
-    for (const actor of [WRITER, { login: "mia", permission: "admin" }])
+    for (const actor of [WRITER, { login: "mia", id: 1002, permission: "admin" }])
       assert.deepEqual(await decide(s, { actor }), { decision: "refuse", code: "unknown" });
   });
 

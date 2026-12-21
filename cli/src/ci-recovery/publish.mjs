@@ -1,9 +1,16 @@
 import { randomBytes } from "node:crypto";
 
 import { inspectPatch } from "./verify.mjs";
-import { PROPOSAL_ID, recheckForPublication } from "./proposal.mjs";
+import {
+  PROPOSAL_ID,
+  parseTarget,
+  recheckForPublication,
+  sameTarget,
+  targetOf,
+} from "./proposal.mjs";
 import { isBranchName, PublishGitError } from "./publish-git.mjs";
 import {
+  approvalRefusal,
   budgetRefusal,
   patchFacts,
   policyVerdict,
@@ -11,9 +18,10 @@ import {
   riskRefusal,
   treeRefusal,
 } from "./publish-checks.mjs";
-import { checkPublication } from "./route.mjs";
+import { checkPublication, targetKey } from "./route.mjs";
 
-export const CLAIM_VERSION = 1;
+// Version 1 named a pull request in `pr`; it still reads, as a pull-request target.
+export const CLAIM_VERSION = 2;
 export const CLAIM_LEASE_MS = 10 * 60 * 1000;
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -25,10 +33,13 @@ export const claimKey = (id) => `${id}-publication`;
 
 /** Whether a stored value is a claim this module wrote. A damaged one is never repaired. */
 export function isClaim(value) {
-  if (!plain(value) || value.version !== CLAIM_VERSION || value.kind !== "ci-publication")
-    return false;
+  if (!plain(value) || ![1, CLAIM_VERSION].includes(value.version)) return false;
+  if (value.kind !== "ci-publication") return false;
   if (!PROPOSAL_ID.test(value.id ?? "") || !STATES.includes(value.state)) return false;
-  if (!Number.isInteger(value.pr) || value.pr < 1) return false;
+  if (
+    value.version === 1 ? !Number.isInteger(value.pr) || value.pr < 1 : !parseTarget(value.target)
+  )
+    return false;
   if (!SHA.test(value.head ?? "") || !SHA.test(value.commit ?? "")) return false;
   if (typeof value.branch !== "string" || typeof value.holder !== "string") return false;
   if (!Number.isSafeInteger(value.claimedMs) || !Number.isSafeInteger(value.dateMs)) return false;
@@ -66,14 +77,19 @@ async function writeClaim(storage, next, expect) {
 }
 
 function checkInput(input) {
-  const { storage, id, pr, branch } = input;
+  const { storage, id, branch } = input;
+  const target = parseTarget(input.target);
   if (!plain(storage) || storage.secure !== true || storage.conditional !== true)
     return "no-secure-storage";
   if (!PROPOSAL_ID.test(String(id))) return "bad-id";
-  if (!Number.isInteger(pr) || pr < 1) return "bad-pull-request";
+  if (target === null) return "bad-target";
   if (!isBranchName(branch)) return "bad-branch";
-  for (const name of ["live", "permission", "refresh", "requestCi", "clock"])
-    if (typeof input[name] !== "function") return "bad-input";
+  // The branch is the one the proposal was made for, not an argument that could name another.
+  if (target.kind === "branch" && branch !== target.branch) return "wrong-target";
+  // A branch with no pull request has none to refresh.
+  const needed = ["live", "permission", "readComment", "requestCi", "clock"];
+  if (target.kind === "pull-request") needed.push("refresh");
+  for (const name of needed) if (typeof input[name] !== "function") return "bad-input";
   if (!plain(input.git)) return "bad-input";
   if (!plain(input.patches)) return "no-patch-store";
   return null;
@@ -84,7 +100,8 @@ function checkInput(input) {
  * one before it. Returns what the push needs, or the refusal.
  */
 async function gate(input, now) {
-  const { storage, id, pr } = input;
+  const { storage, id } = input;
+  const target = parseTarget(input.target);
   const no = (code, extra = {}) => ({ ok: false, code, ...extra });
   let live;
   try {
@@ -94,9 +111,31 @@ async function gate(input, now) {
   }
   if (!plain(live) || !plain(live.state) || !SHA.test(String(live.baseSha ?? "")))
     return no("live-unreadable");
-  const authority = async (login) => WRITERS.has(await input.permission(login));
+  // The approval is read back from GitHub every time: the stored decision names a comment and an
+  // account, and only the comment itself says who wrote what.
+  let approver = null;
+  const authority = async (decision) => {
+    let comment;
+    try {
+      comment = await input.readComment(decision.comment);
+    } catch {
+      return { code: "approval-unreadable", final: false };
+    }
+    const thread = target.kind === "branch" ? target.issue : target.pr;
+    const refusal = approvalRefusal(comment, { proposal: id, decision, thread });
+    if (refusal === "approval-unreadable") return { code: refusal, final: false };
+    if (refusal) return { code: refusal, final: true };
+    let permission;
+    try {
+      permission = await input.permission(comment.author.login);
+    } catch {
+      return { code: "approval-unreadable", final: false };
+    }
+    approver = { login: comment.author.login, permission };
+    return WRITERS.has(permission);
+  };
   const current = {
-    pr: live.pr,
+    target: live.target,
     head: live.head,
     policy: live.policy,
     allowedPaths: live.allowedPaths,
@@ -110,24 +149,21 @@ async function gate(input, now) {
     authority,
   });
   if (!re.ok) return no(re.code);
-  if (live.pr !== pr) return no("wrong-pull-request");
+  if (!sameTarget(live.target, target)) return no("wrong-target");
 
   const found = patchFacts(re.patch);
   if (!found.facts) return no(found.code);
   const { facts } = found;
 
-  let permission;
-  try {
-    permission = await input.permission(re.approver);
-  } catch {
-    permission = null;
-  }
-  const route = checkPublication(live.state, pr, {
+  const permission = approver?.permission ?? null;
+  // A branch of this repository has no fork to be.
+  const fork = target.kind === "branch" ? false : live.fork !== false;
+  const route = checkPublication(live.state, targetKey(target), {
     proposalHead: re.head,
     currentHead: live.head,
     // Expiry was decided by the recheck above, from the stored proposal.
     expiresMs: Number.MAX_SAFE_INTEGER,
-    provenance: { fork: live.fork !== false },
+    provenance: { fork },
     approverPermission: permission,
     now,
   });
@@ -136,8 +172,9 @@ async function gate(input, now) {
   if (!plain(live.resolved)) return no("policy-unreadable");
   const verdict = policyVerdict(live.resolved, {
     workflow: live.workflow,
-    fork: live.fork !== false,
+    fork,
     facts,
+    targetKind: target.kind,
   });
   if (!verdict.allowed) return no("policy-refused", { count: verdict.reasons.length });
   const restrictions = live.resolved.policy?.restrictions ?? {};
@@ -209,7 +246,8 @@ async function release(storage, claim, code, now, { refused = false } = {}) {
 }
 
 async function afterPush(input, claim) {
-  const { storage, pr } = input;
+  const { storage } = input;
+  const target = targetOf(claim);
   let held = claim;
   const step = async (flag, run) => {
     if (held[flag]) return true;
@@ -231,7 +269,7 @@ async function afterPush(input, claim) {
   };
 
   const refreshed = await step("refreshed", async () => {
-    const out = await input.refresh({ pr });
+    const out = await input.refresh({ pr: target.pr });
     if (out?.result !== "refreshed" && out?.result !== "unchanged") return false;
     // A pull request GitHub still shows at the old head has not been reassessed for the new one.
     return typeof out.head === "string" && out.head !== held.head;
@@ -239,7 +277,11 @@ async function afterPush(input, claim) {
   if (refreshed === "lost") return { status: "in-progress", commit: held.commit };
   const requested = await step("ci", async () => {
     if (!refreshed) return false;
-    return (await input.requestCi({ pr, head: held.commit })) === true;
+    const asked =
+      target.kind === "pull-request"
+        ? { target, pr: target.pr, head: held.commit }
+        : { target, head: held.commit };
+    return (await input.requestCi(asked)) === true;
   });
   if (requested === "lost") return { status: "in-progress", commit: held.commit };
   if (!held.refreshed || !held.ci) {
@@ -328,7 +370,8 @@ async function proceed(input, claim) {
 }
 
 async function acquire(input, previous) {
-  const { storage, id, pr, branch, git } = input;
+  const { storage, id, branch, git } = input;
+  const target = parseTarget(input.target);
   const now = input.clock();
   // A release that raced a push must not hide a commit that landed: the head the proposal was
   // approved at is gone, so the gate below would refuse for good.
@@ -383,7 +426,7 @@ async function acquire(input, previous) {
       version: CLAIM_VERSION,
       kind: "ci-publication",
       id,
-      pr,
+      target,
       branch,
       head: checked.head,
       patchDigest: checked.patchDigest,
@@ -392,7 +435,8 @@ async function acquire(input, previous) {
       holder: randomBytes(9).toString("base64url"),
       state: "claimed",
       claimedMs: now,
-      refreshed: false,
+      // Nothing is refreshed for a branch: no pull request shows it.
+      refreshed: target.kind === "branch",
       ci: false,
       failure: null,
     },
@@ -403,7 +447,8 @@ async function acquire(input, previous) {
 }
 
 /**
- * Publish an approved CI correction to the pull request's own branch, at most once. The claim is
+ * Publish an approved CI correction to the pull request's own branch, or to an implementation
+ * branch that has no pull request, at most once. The claim is
  * a conditional write of this module's own record, so of any number of publishers one wins; the
  * rest see `in-progress` until the claim's lease runs out, and then one of them takes over by the
  * same conditional write. A refusal releases the claim, a lease expires, and the branch itself
@@ -411,8 +456,11 @@ async function acquire(input, previous) {
  * retry answers `push-unconfirmed` for that proposal until the commit shows on the branch; if
  * the correction is still wanted, a person approves a new proposal, which has its own claim.
  *
- * Nothing here calls a model or any GitHub write: the refresh and the CI request are injected.
- * @param {{ storage: object, patches: object, id: string, pr: number, branch: string, git: object, clock: () => number, live: () => Promise<object>, permission: (login: string) => Promise<string>, refresh: (input: { pr: number }) => Promise<{ result: string, head?: string }>, requestCi: (input: { pr: number, head: string }) => Promise<boolean>, leaseMs?: number }} input
+ * The person's approval is read back through `readComment` before every push, whatever the
+ * stored record says. Nothing here calls a model or any GitHub write: the readers, the refresh and
+ * the CI request are injected. A branch target is not refreshed, and its CI request has no pull
+ * request in it.
+ * @param {{ storage: object, patches: object, id: string, target: { kind: "pull-request", pr: number } | { kind: "branch", issue: number, branch: string }, branch: string, git: object, clock: () => number, live: () => Promise<object>, permission: (login: string) => Promise<string>, readComment: (id: number) => Promise<{ id: number, issue: number, body: string, author: { id: number, login: string, type: string }, createdAt: string, updatedAt: string } | null>, refresh?: (input: { pr: number }) => Promise<{ result: string, head?: string }>, requestCi: (input: { target: object, pr?: number, head: string }) => Promise<boolean>, leaseMs?: number }} input
  * @returns {Promise<{ status: "published" | "already-published" | "in-progress" | "pushed-incomplete" | "refused", commit?: string, code?: string, pending?: string[] }>}
  */
 export async function publishCorrection(input) {
@@ -435,8 +483,8 @@ async function publishChecked(input) {
     let out;
     if (claim === null || claim.state === "released") {
       out = await acquire(input, claim);
-    } else if (claim.pr !== input.pr || claim.branch !== input.branch) {
-      return { status: "refused", code: "wrong-pull-request" };
+    } else if (!sameTarget(targetOf(claim), input.target) || claim.branch !== input.branch) {
+      return { status: "refused", code: "wrong-target" };
     } else if (claim.state === "complete") {
       return { status: "already-published", commit: claim.commit };
     } else if (input.clock() < claim.claimedMs + lease) {

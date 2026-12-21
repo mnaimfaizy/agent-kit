@@ -98,7 +98,7 @@ export function parseRequest(event) {
     return { command, scope: args[0] === "repository" ? "repository" : "pull-request" };
   }
   if (command === "approve" || command === "reject") {
-    if (args.length !== 1 || !/^[A-Za-z0-9_-]{4,64}$/.test(args[0]))
+    if (args.length !== 1 || !/^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$/.test(args[0]))
       return invalid(`${line[1]} takes one proposal id`);
     return { command, proposalId: args[0] };
   }
@@ -140,6 +140,18 @@ const blankPr = () => ({
   seen: [],
   completed: [],
 });
+/**
+ * The key a target's stop state and spend are kept under: the pull request number, or
+ * `issue-<n>` for an implementation branch with no pull request. A target with neither has none.
+ * @param {{ pr?: number | null, issue?: number | null } | null | undefined} target
+ * @returns {number | string | null}
+ */
+export function targetKey(target) {
+  if (Number.isSafeInteger(target?.pr) && target.pr > 0) return target.pr;
+  if (Number.isSafeInteger(target?.issue) && target.issue > 0) return `issue-${target.issue}`;
+  return null;
+}
+
 const prOf = (state, pr) => state.prs[pr] ?? blankPr();
 const withPr = (state, pr, next) => ({ ...state, prs: { ...state.prs, [pr]: next } });
 

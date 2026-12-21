@@ -3,6 +3,7 @@ import { pathMatchesGlob } from "../factory/plan/risk.mjs";
 import { assessChange } from "../pull-request/refresh-assess.mjs";
 import { usage } from "./budget.mjs";
 import { MANDATORY_PROTECTED_PATHS, authorise } from "./policy.mjs";
+import { parseRequest } from "./route.mjs";
 import { parsePatch } from "./verify.mjs";
 
 const REGULAR_MODES = new Set(["100644", "100755"]);
@@ -79,12 +80,16 @@ export function treeRefusal(built, facts) {
   return null;
 }
 
-/** Whether the policy in force allows this change as a repair of the pull request. */
-export function policyVerdict(resolved, { workflow, fork, facts }) {
+/**
+ * Whether the policy in force allows this change as a repair of the pull request. A branch with
+ * no pull request is a branch of this repository, so it is judged as a same-repository pull
+ * request, under `pull_requests.mode`; a setting of its own would let the two disagree.
+ */
+export function policyVerdict(resolved, { workflow, fork, facts, targetKind = "pull-request" }) {
   return authorise(resolved, {
     action: "repair-code",
     workflow,
-    target: { kind: "pull-request", fork: fork === true },
+    target: { kind: "pull-request", fork: targetKind === "branch" ? false : fork === true },
     change: {
       paths: facts.paths,
       files: facts.files.length,
@@ -153,5 +158,38 @@ export function rangeRefusal(commits, { allowedPaths, protectedPaths = [], peopl
       if (!allowedPaths.some((g) => pathMatchesGlob(g, path))) return "range-out-of-scope";
     }
   }
+  return null;
+}
+
+/**
+ * Whether the comment read back from GitHub is the person's approval the proposal stored: the
+ * stored comment, on the target's own issue or pull request, saying `/agent approve-ci <id>`,
+ * written by a person (never a bot) whose numeric id is the stored approver's, and never edited.
+ * The comment's own words are read as the router reads them. Permission is checked by the caller,
+ * against the author's current login.
+ * @param {{ id: number, issue: number, body: string, author: { id: number, login: string, type: string }, createdAt: string, updatedAt: string } | null} comment
+ * @param {{ proposal: string, decision: { comment: number, approverId?: number }, thread: number }} expected
+ * @returns {string | null} a refusal code, or null
+ */
+export function approvalRefusal(comment, { proposal, decision, thread }) {
+  if (!Number.isSafeInteger(decision?.approverId) || decision.approverId < 1)
+    return "approver-unidentified";
+  if (comment === null || comment === undefined) return "approval-missing";
+  const author = comment.author;
+  if (comment.id !== decision.comment) return "approval-missing";
+  if (comment.issue !== thread) return "approval-wrong-thread";
+  if (typeof author?.login !== "string" || !Number.isSafeInteger(author.id))
+    return "approval-unreadable";
+  if (author.type === "Bot" || /\[bot\]$/i.test(author.login)) return "approval-by-bot";
+  if (author.id !== decision.approverId) return "approval-wrong-author";
+  const asked = parseRequest({ type: "comment", body: comment.body });
+  if (asked.command !== "approve" || asked.proposalId !== proposal) return "approval-not-command";
+  // An edit moves `updatedAt`; a comment that cannot show it was not edited is treated as edited.
+  if (
+    typeof comment.createdAt !== "string" ||
+    comment.createdAt === "" ||
+    comment.updatedAt !== comment.createdAt
+  )
+    return "approval-edited";
   return null;
 }
