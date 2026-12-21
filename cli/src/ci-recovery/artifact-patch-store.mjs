@@ -115,18 +115,16 @@ export function artifactPatchStore(io) {
       if (parsePatchRef(ref) === null) throw new Error("not a reference");
       const folder = join(dir, name);
       const path = join(folder, PATCH_FILE);
+      const placed = { ref, artifactName: name, path, retentionDays };
       mkdirSync(folder, { recursive: true });
       try {
         writeFileSync(path, patch, { flag: "wx" });
+        writeFileSync(join(folder, PREPARED_FILE), JSON.stringify(placed), "utf8");
       } catch (error) {
         rmSync(folder, { recursive: true, force: true });
         throw error;
       }
-      const placed = { ref, artifactName: name, path, retentionDays };
       prepared.push(placed);
-      // One file per artifact, inside its own folder, because a shared list rewritten by each store
-      // over the same directory would lose another store's entries.
-      writeFileSync(join(folder, PREPARED_FILE), JSON.stringify(placed), "utf8");
       return placed;
     },
 
@@ -174,7 +172,6 @@ export function artifactPatchStore(io) {
       const parsed = parsePatchRef(ref);
       if (parsed === null || parsed.repo !== repo)
         return fail("patch-ref-invalid", String(ref).slice(0, 80));
-      // A patch still waiting for its upload step must not be uploaded after its delete.
       if (parsed.runId === runId) {
         try {
           rmSync(join(dir, parsed.name), { recursive: true, force: true });

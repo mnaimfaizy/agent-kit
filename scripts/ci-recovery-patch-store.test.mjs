@@ -97,6 +97,15 @@ describe("put prepares the upload and names the artifact", () => {
     );
   });
 
+  it("a failed prepared-file write lists nothing, leaves no folder and throws", async () => {
+    const s = store({ nonce: () => "0123456789abcdef" });
+    const folder = join(root, "out", `ci-patch-${T0 + 1000}-0123456789abcdef`);
+    mkdirSync(join(folder, PREPARED_FILE), { recursive: true });
+    await assert.rejects(s.put({ patch: PATCH, expiresMs: T0 + 1000 }));
+    assert.deepEqual(s.prepared, []);
+    assert.equal(existsSync(folder), false);
+  });
+
   it("the same patch put twice gets two references", async () => {
     const s = store();
     const a = await s.put({ patch: PATCH, expiresMs: T0 + 1000 });
