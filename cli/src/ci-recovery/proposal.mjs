@@ -3,20 +3,27 @@ import { createHash, randomBytes } from "node:crypto";
 import { mayApprove } from "../plan/approval.mjs";
 import { RULES } from "./verify.mjs";
 
-export const PROPOSAL_VERSION = 2;
+export const PROPOSAL_VERSION = 3;
+// Stored version 2 records carry `pr`, not `target`, and must keep reading.
+const LEGACY_VERSION = 2;
 export const MAX_LIFETIME_MS = 24 * 60 * 60 * 1000;
-export const PROPOSAL_ID = /^[A-Za-z0-9_-]{4,64}$/;
+// The first character is a letter or digit because the ref store refuses a record name that
+// starts with `_` or `-`.
+export const PROPOSAL_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$/;
 // Where the patch lives, as the patch store named it: a reference, never the patch.
 export const PATCH_REF = /^[A-Za-z0-9][A-Za-z0-9._:/=-]{0,199}$/;
 
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const COMMENTS_KEPT = 20;
+// The same rule as the publisher's branch check, kept here so this module imports no git code.
+const BRANCH =
+  /^(?!.*\.\.)(?!.*\/\/)(?!.*(?:\/|\.|\.lock)$)[A-Za-z0-9@_][A-Za-z0-9/_.#+,@()-]{0,199}$/;
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,58})(?:\[bot\])?$/;
 // The plan reader's marker is `agent-kit-approval`; this one differs before `v=` so neither
 // parser can match the other's line.
 const CI_RECORD =
-  /^<!-- agent-kit-ci-approval v=1 kind=(grant|reject) proposal=([A-Za-z0-9_-]{4,64}) digest=([0-9a-f]{64}) head=([0-9a-f]{40}) approver=(\S+) comment=([1-9][0-9]*) at=(\S+?)(?: expires=(\S+?))? -->/;
+  /^<!-- agent-kit-ci-approval v=1 kind=(grant|reject) proposal=([A-Za-z0-9][A-Za-z0-9_-]{3,63}) digest=([0-9a-f]{64}) head=([0-9a-f]{40}) approver=(\S+) comment=([1-9][0-9]*) at=(\S+?)(?: expires=(\S+?))? -->/;
 
 export const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
@@ -36,6 +43,40 @@ export const digestOf = (value) => sha256(stable(value));
 const scopeDigest = (allowedPaths) => digestOf([...new Set(allowedPaths.map(String))].sort());
 const isoSecond = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const positive = (n) => Number.isSafeInteger(n) && n >= 1;
+
+/**
+ * The target in its stored shape, or null when it is not one: `{ kind: "pull-request", pr }` or
+ * `{ kind: "branch", issue, branch }`. Nothing else is carried over.
+ * @returns {{ kind: "pull-request", pr: number } | { kind: "branch", issue: number, branch: string } | null}
+ */
+export function parseTarget(value) {
+  if (!plain(value)) return null;
+  if (value.kind === "pull-request" && positive(value.pr))
+    return { kind: "pull-request", pr: value.pr };
+  if (
+    value.kind === "branch" &&
+    positive(value.issue) &&
+    typeof value.branch === "string" &&
+    BRANCH.test(value.branch)
+  )
+    return { kind: "branch", issue: value.issue, branch: value.branch };
+  return null;
+}
+
+/** What a stored proposal or claim is for; a record that predates targets names its pull request. */
+export const targetOf = (record) =>
+  record.target === undefined
+    ? parseTarget({ kind: "pull-request", pr: record.pr })
+    : record.target;
+
+/** Whether two targets name the same pull request, or the same issue and branch. */
+export function sameTarget(a, b) {
+  const x = parseTarget(a);
+  const y = parseTarget(b);
+  if (!x || !y || x.kind !== y.kind) return false;
+  return x.kind === "pull-request" ? x.pr === y.pr : x.issue === y.issue && x.branch === y.branch;
+}
 
 /** The line a comment may carry for a decision on one proposal. */
 export function renderCiRecord({ kind, proposal, digest, head, approver, comment, at, expires }) {
@@ -137,7 +178,10 @@ function summarise(verification) {
  * @returns {boolean}
  */
 export function isProposal(value) {
-  if (!plain(value) || value.version !== PROPOSAL_VERSION) return false;
+  if (!plain(value) || ![PROPOSAL_VERSION, LEGACY_VERSION].includes(value.version)) return false;
+  // A version 2 record without a readable `pr` still reads; it matches no live target, so it
+  // never publishes.
+  if (value.version === PROPOSAL_VERSION && parseTarget(value.target) === null) return false;
   if (!PROPOSAL_ID.test(value.id ?? "")) return false;
   if (!["pending", "approved", "rejected", "invalidated"].includes(value.state)) return false;
   if (!SHA.test(value.head ?? "") || !DIGEST.test(value.patchDigest ?? "")) return false;
@@ -162,11 +206,11 @@ export function isProposal(value) {
  * patch goes to the patch store. Without secure storage or a patch store nothing is stored and only
  * the suggestion comes back, and so it does for a sensitive patch (`needs-approval`), which is
  * never stored and has no proposal to approve.
- * @param {{ storage: { secure: boolean, conditional: boolean, get: Function, put: Function }, patches: { put: Function, get: Function, delete: Function }, pr: number, head: string, patch: string, allowedPaths: string[], policy: unknown, verification: { status: string, approvals?: object[] }, now: number, lifetimeMs?: number, id?: string }} input
+ * @param {{ storage: { secure: boolean, conditional: boolean, get: Function, put: Function }, patches: { put: Function, get: Function, delete: Function }, target: object, head: string, patch: string, allowedPaths: string[], policy: unknown, verification: { status: string, approvals?: object[] }, now: number, lifetimeMs?: number, id?: string }} input
  * @returns {Promise<{ status: "stored", id: string, expiresMs: number } | { status: "suggestion-only", patch: string, reasons: string[] } | { status: "refused", reason: string }>}
  */
 export async function createProposal(input) {
-  const { storage, patches, pr, head, patch, allowedPaths, policy, verification, now } = input;
+  const { storage, patches, head, patch, allowedPaths, policy, verification, now } = input;
   const refuse = (reason) => ({ status: "refused", reason });
   const suggestion = (reason) => ({
     status: "suggestion-only",
@@ -179,7 +223,8 @@ export async function createProposal(input) {
     return suggestion(
       "no secure storage is available, so nothing is stored and nothing can be approved",
     );
-  if (!Number.isInteger(pr) || pr < 1) return refuse("bad-pull-request");
+  const target = parseTarget(input.target);
+  if (target === null) return refuse("bad-target");
   if (!SHA.test(head ?? "")) return refuse("bad-head");
   if (typeof patch !== "string" || patch === "") return refuse("empty-patch");
   if (!Array.isArray(allowedPaths)) return refuse("bad-scope");
@@ -189,12 +234,17 @@ export async function createProposal(input) {
   const asked = input.lifetimeMs;
   const lifetime =
     Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, MAX_LIFETIME_MS) : MAX_LIFETIME_MS;
-  const id = input.id ?? randomBytes(9).toString("base64url");
+  let id = input.id;
+  // A random id may start with `_` or `-`, which no record name may.
+  while (id === undefined) {
+    const made = randomBytes(9).toString("base64url");
+    if (PROPOSAL_ID.test(made)) id = made;
+  }
   if (!PROPOSAL_ID.test(id)) return refuse("bad-id");
   const record = {
     version: PROPOSAL_VERSION,
     id,
-    pr,
+    target,
     state: "pending",
     head,
     patchRef: null,
@@ -239,7 +289,14 @@ const closed = (record, state, code, now) => ({
 });
 
 function liveGap(current, { full }) {
-  if (!Number.isSafeInteger(current.pr) || current.pr < 1) return "missing-pull-request";
+  const target = parseTarget(current.target);
+  if (target === null) return "missing-target";
+  // A pull request opened for the branch since the proposal was made takes over: the fork and stop
+  // rules are kept by pull request, so the branch is not published to under the old target.
+  if (target.kind === "branch") {
+    if (current.target.pullRequest === undefined) return "missing-pull-request-state";
+    if (current.target.pullRequest !== null) return "pull-request-exists";
+  }
   if (!full) return null;
   if (!SHA.test(String(current.head ?? ""))) return "missing-head";
   if (!plain(current.policy)) return "missing-policy";
@@ -273,10 +330,10 @@ async function load(storage, id) {
 }
 
 /**
- * Approve or reject one proposal by id, from the pull request it was made for. An approved,
+ * Approve or reject one proposal by id, from the pull request or issue it was made for. An approved,
  * unpublished proposal may still be rejected, which ends it. A proposal that no longer matches the live head, policy,
  * scope or its own patch is invalidated, whoever asks. Replays change nothing.
- * @param {{ storage: object, patches: object, id: string, command: "approve" | "reject", actor: { login: string, permission?: string | null, automation?: boolean, named?: boolean }, comment: number, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] } }} input
+ * @param {{ storage: object, patches: object, id: string, command: "approve" | "reject", actor: { login: string, id: number, type?: string, permission?: string | null, automation?: boolean, named?: boolean }, comment: number, now: number, current: { target: object, head: string, policy: object, allowedPaths: string[] } }} input
  * @returns {Promise<{ decision: "approve" | "reject" | "invalidate" | "ignore" | "refuse", code?: string, record?: string }>}
  */
 export async function decideProposal(input) {
@@ -292,7 +349,7 @@ export async function decideProposal(input) {
   const gap = liveGap(current, { full: command === "approve" });
   if (gap) return refuse(gap);
   if (command === "approve" && !hasPatchStore(patches)) return refuse("no-patch-store");
-  if (current.pr !== record.pr) return refuse("wrong-pull-request");
+  if (!sameTarget(current.target, targetOf(record))) return refuse("wrong-target");
   if (record.comments.includes(comment)) return { decision: "ignore", code: "replay" };
 
   if (record.state === "rejected") return refuse("rejected");
@@ -313,9 +370,12 @@ export async function decideProposal(input) {
     return { decision: "invalidate", code: why };
   }
   // A sensitive patch is never stored, so no proposal here asks for a maintainer.
+  if (actor.type === "Bot") return refuse("automation");
   const person = mayApprove(actor, { sensitive: false });
   if (!person.ok) return refuse(person.code);
   if (!LOGIN.test(String(actor.login))) return refuse("unauthorised");
+  // The login can be renamed and taken by another account; the numeric id cannot.
+  if (!positive(actor.id)) return refuse("unidentified-approver");
 
   const base = {
     proposal: id,
@@ -329,7 +389,7 @@ export async function decideProposal(input) {
     const line = renderCiRecord({ kind: "reject", ...base });
     const next = {
       ...closed(record, "rejected", "rejected", now),
-      decision: { ...base, kind: "reject" },
+      decision: { ...base, approverId: actor.id, kind: "reject" },
     };
     const failed = await save(next);
     if (failed) return refuse(failed);
@@ -337,7 +397,11 @@ export async function decideProposal(input) {
     return { decision: "reject", record: line };
   }
   const line = renderCiRecord({ kind: "grant", ...base, expires: record.expiresMs });
-  const next = { ...record, state: "approved", decision: { ...base, kind: "grant" } };
+  const next = {
+    ...record,
+    state: "approved",
+    decision: { ...base, approverId: actor.id, kind: "grant" },
+  };
   const failed = await save(next);
   if (failed) return refuse(failed);
   return { decision: "approve", record: line };
@@ -345,11 +409,14 @@ export async function decideProposal(input) {
 
 /**
  * The check a publisher makes immediately before writing: the approved proposal still stands
- * against the live head, policy and scope, and its approver still holds authority. On success
+ * against the live head, policy and scope, and `authority` still stands behind the stored
+ * decision. `authority` gets the decision and answers `true`, `false` (revoked, which closes the
+ * proposal) or `{ code, final }`: a final answer closes the proposal under that code, and a
+ * non-final one only refuses, for a reader that could not answer. On success
  * the patch comes back from the patch store, checked against its digest; a failure, a missing,
  * expired or changed patch included, invalidates the proposal so it cannot be tried again.
- * @param {{ storage: object, patches: object, id: string, now: number, current: { pr: number, head: string, policy: object, allowedPaths: string[] }, authority: (login: string) => boolean | Promise<boolean> }} input
- * @returns {Promise<{ ok: true, patch: string, patchDigest: string, head: string, approver: string } | { ok: false, code: string }>}
+ * @param {{ storage: object, patches: object, id: string, now: number, current: { target: object, head: string, policy: object, allowedPaths: string[] }, authority: (decision: object) => boolean | { code: string, final: boolean } | Promise<boolean | { code: string, final: boolean }> }} input
+ * @returns {Promise<{ ok: true, patch: string, patchDigest: string, head: string, approver: string, decision: object } | { ok: false, code: string }>}
  */
 export async function recheckForPublication({ storage, patches, id, now, current, authority }) {
   const no = (code) => ({ ok: false, code });
@@ -362,7 +429,7 @@ export async function recheckForPublication({ storage, patches, id, now, current
   const found = await load(storage, id);
   if (found.refusal) return no(found.refusal);
   const { record } = found;
-  if (current.pr !== record.pr) return no("wrong-pull-request");
+  if (!sameTarget(current.target, targetOf(record))) return no("wrong-target");
   if (record.state !== "approved" || !record.decision) return no(record.state);
   const invalidate = async (code) => {
     const failed = await commit(
@@ -380,12 +447,15 @@ export async function recheckForPublication({ storage, patches, id, now, current
   if (stands.code) return invalidate(stands.code);
   let still;
   try {
-    still = (await authority(record.decision.approver)) === true;
+    still = await authority(structuredClone(record.decision));
   } catch {
     still = false;
   }
-  if (!still) return invalidate("authority-revoked");
+  if (plain(still) && typeof still.code === "string")
+    return still.final === true ? invalidate(still.code) : no(still.code);
+  if (still !== true) return invalidate("authority-revoked");
   return {
+    decision: record.decision,
     ok: true,
     patch: stands.patch,
     patchDigest: record.patchDigest,

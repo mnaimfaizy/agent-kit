@@ -27,7 +27,7 @@ export function implementRecoveryPlan({ env, policyText, repo, runKind, issue, h
     ...rest,
     policy: resolveRecoveryPolicy({ base: policyText, repo, env }),
     owner: { kind, id: `issue-${issue}`, source: "trusted-record" },
-    target: { pr: null },
+    target: { pr: null, issue },
     live: { head },
   });
 }

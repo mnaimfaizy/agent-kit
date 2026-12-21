@@ -29,6 +29,7 @@ import { makeStoreWorld, T0 } from "./fixtures/ci-recovery/store/world.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const HEAD = "a".repeat(40);
+const PR = { kind: "pull-request", pr: 7 };
 const POLICY = { workflows: ["CI"] };
 const PATH = ["src/**"];
 const PATCH =
@@ -49,7 +50,7 @@ describe("proposals and claims over git refs", () => {
     createProposal({
       storage,
       patches,
-      pr: 7,
+      target: PR,
       head: HEAD,
       patch: PATCH,
       allowedPaths: PATH,
@@ -87,7 +88,7 @@ describe("proposals and claims over git refs", () => {
         actor: WRITER,
         comment,
         now: T0 + 1000,
-        current: { pr: 7, head: HEAD, policy: POLICY, allowedPaths: PATH },
+        current: { target: PR, head: HEAD, policy: POLICY, allowedPaths: PATH },
       });
     const results = [await decide(a, 21), await decide(b, 22)];
     assert.deepEqual(results.map((r) => r.decision).sort(), ["approve", "refuse"]);
@@ -154,7 +155,7 @@ describe("proposals and claims over git refs", () => {
       actor: WRITER,
       comment: 5,
       now: T0,
-      current: { pr: 7 },
+      current: { target: PR },
     });
     assert.deepEqual(out, { decision: "refuse", code: "damaged" });
     assert.equal(await storage.put("prop-1", { revision: 2 }, { expect: 1 }), false);
@@ -394,7 +395,7 @@ describe("how long each kind lives", () => {
     await createProposal({
       storage,
       patches: memoryPatchStore(),
-      pr: 7,
+      target: PR,
       head: HEAD,
       patch: PATCH,
       allowedPaths: PATH,
@@ -407,10 +408,10 @@ describe("how long each kind lives", () => {
     return storage.map.get("prop-1");
   };
   const claim = (state, claimedMs = T0) => ({
-    version: 1,
+    version: 2,
     kind: "ci-publication",
     id: "prop-1",
-    pr: 7,
+    target: PR,
     branch: "feature",
     head: HEAD,
     patchDigest: "b".repeat(64),

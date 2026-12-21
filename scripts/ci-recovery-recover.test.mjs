@@ -352,6 +352,25 @@ describe("round limits", () => {
     const plan = planRecovery(input({ target: { pr: 4 }, routeState }));
     assert.equal(plan.code, "stopped-by-maintainer");
   });
+  it("honours a stop kept under the issue when there is no pull request, and no other", () => {
+    const stop = { scope: "pull-request", by: "mia", atMs: 1 };
+    const routeState = { version: 1, repositoryStop: null, prs: { "issue-9": { stop } } };
+    const plan = planRecovery(input({ target: { pr: null, issue: 9 }, routeState }));
+    assert.equal(plan.code, "stopped-by-maintainer");
+    assert.notEqual(
+      planRecovery(input({ target: { pr: null, issue: 10 }, routeState })).code,
+      "stopped-by-maintainer",
+    );
+    // A pull request opened for the branch since does not lift it.
+    assert.equal(
+      planRecovery(input({ target: { pr: 4, issue: 9 }, routeState })).code,
+      "stopped-by-maintainer",
+    );
+    assert.notEqual(
+      planRecovery(input({ target: { pr: null }, routeState })).code,
+      "stopped-by-maintainer",
+    );
+  });
 });
 
 describe("no progress and new regressions", () => {

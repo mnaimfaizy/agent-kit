@@ -98,7 +98,7 @@ export function parseRequest(event) {
     return { command, scope: args[0] === "repository" ? "repository" : "pull-request" };
   }
   if (command === "approve" || command === "reject") {
-    if (args.length !== 1 || !/^[A-Za-z0-9_-]{4,64}$/.test(args[0]))
+    if (args.length !== 1 || !/^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$/.test(args[0]))
       return invalid(`${line[1]} takes one proposal id`);
     return { command, proposalId: args[0] };
   }
@@ -140,6 +140,31 @@ const blankPr = () => ({
   seen: [],
   completed: [],
 });
+/**
+ * The key a target's stop state and spend are kept under: the pull request number, or
+ * `issue-<n>` for an implementation branch with no pull request. A target with neither has none.
+ * @param {{ pr?: number | null, issue?: number | null } | null | undefined} target
+ * @returns {number | string | null}
+ */
+export function targetKey(target) {
+  if (Number.isSafeInteger(target?.pr) && target.pr > 0) return target.pr;
+  if (Number.isSafeInteger(target?.issue) && target.issue > 0) return `issue-${target.issue}`;
+  return null;
+}
+
+/**
+ * Every key a target's stop state may be kept under. An implementation branch that has since got
+ * a pull request has both, so a stop made against the issue still holds after the pull request
+ * opens.
+ * @returns {(number | string)[]}
+ */
+export function targetKeys(target) {
+  const keys = [];
+  if (Number.isSafeInteger(target?.pr) && target.pr > 0) keys.push(target.pr);
+  if (Number.isSafeInteger(target?.issue) && target.issue > 0) keys.push(`issue-${target.issue}`);
+  return keys;
+}
+
 const prOf = (state, pr) => state.prs[pr] ?? blankPr();
 const withPr = (state, pr, next) => ({ ...state, prs: { ...state.prs, [pr]: next } });
 
@@ -290,19 +315,21 @@ export function recordCompleted(state, { pr, work }) {
 }
 
 /**
- * Whether an approved proposal may still publish. A refusal keeps completed work.
+ * Whether an approved proposal may still publish. A refusal keeps completed work. `key` is one
+ * stop key or several (`targetKeys`): a stop under any of them holds.
  * @param {{ proposalHead: string, currentHead: string, expiresMs: number, provenance: { fork: boolean }, approverPermission: string, now: number }} input
  */
-export function checkPublication(state, pr, input) {
+export function checkPublication(state, key, input) {
   const reasons = [];
+  const keys = [].concat(key);
   if (input.provenance.fork) reasons.push("a fork pull request is never published to");
-  const blocked = blockedBy(state, pr);
+  const blocked = keys.map((k) => blockedBy(state, k)).find(Boolean);
   if (blocked) reasons.push(`recovery is stopped (${blocked.scope})`);
   if (input.currentHead !== input.proposalHead) reasons.push("the head moved since the proposal");
   if (input.now >= input.expiresMs) reasons.push("the proposal expired");
   if (!atLeast(input.approverPermission, "write"))
     reasons.push("the approver no longer holds write permission");
-  return { publish: reasons.length === 0, reasons, preserved: prOf(state, pr).completed };
+  return { publish: reasons.length === 0, reasons, preserved: prOf(state, keys[0]).completed };
 }
 
 /** The summary comment body: fixed vocabulary and numbers only, never text from the request. */

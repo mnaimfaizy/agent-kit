@@ -40,8 +40,9 @@ const PATH = ["src/**"];
 // CRLF, a missing final newline and non-ASCII text: nothing may normalise them.
 const PATCH =
   "diff --git a/src/a.js b/src/a.js\r\n--- a/src/a.js\r\n+++ b/src/a.js\r\n@@ -1 +1 @@\r\n-é\r\n+ü";
-const WRITER = { login: "alice", permission: "write" };
-const MAINTAINER = { login: "mia", permission: "maintain" };
+const PR = { kind: "pull-request", pr: 7 };
+const WRITER = { login: "alice", id: 1001, permission: "write" };
+const MAINTAINER = { login: "mia", id: 1002, permission: "maintain" };
 
 function memory({ secure = true, conditional = true, readers = 1 } = {}) {
   const map = new Map();
@@ -79,12 +80,18 @@ const patchOf = (storage, id = "prop-1") => {
   const ref = storage.map.get(id)?.patchRef;
   return ref == null ? null : (storage.patches.map.get(ref)?.patch ?? null);
 };
-const live = (extra = {}) => ({ pr: 7, head: HEAD, policy: POLICY, allowedPaths: PATH, ...extra });
+const live = (extra = {}) => ({
+  target: PR,
+  head: HEAD,
+  policy: POLICY,
+  allowedPaths: PATH,
+  ...extra,
+});
 
 async function stored(overrides = {}, storage = memory()) {
   const made = await createProposal({
     storage,
-    pr: 7,
+    target: PR,
     head: HEAD,
     patch: PATCH,
     allowedPaths: PATH,
@@ -168,7 +175,11 @@ test("an id already in use is refused and the first proposal is kept", async () 
 
 test("bad inputs are refused, never stored", async () => {
   for (const [overrides, reason] of [
-    [{ pr: 0 }, "bad-pull-request"],
+    [{ target: { kind: "pull-request", pr: 0 } }, "bad-target"],
+    [{ target: { kind: "branch", issue: 5, branch: "../x" } }, "bad-target"],
+    [{ target: { kind: "branch", issue: 0, branch: "fix" } }, "bad-target"],
+    [{ target: { kind: "pull-request", pr: 7, branch: "x" }, id: "-abc" }, "bad-id"],
+    [{ target: undefined }, "bad-target"],
     [{ head: "abc" }, "bad-head"],
     [{ patch: "" }, "empty-patch"],
     [{ allowedPaths: "src" }, "bad-scope"],
@@ -194,7 +205,7 @@ test("without secure storage only a suggestion comes back: nothing stored, nothi
   ]) {
     const made = await createProposal({
       storage,
-      pr: 7,
+      target: PR,
       head: HEAD,
       patch: PATCH,
       allowedPaths: PATH,
@@ -343,7 +354,7 @@ test("authority: write is needed, and automation and bots never approve", async 
 
 test("missing or wrong live state is refused and never invalidates", async () => {
   for (const [field, code] of [
-    ["pr", "missing-pull-request"],
+    ["target", "missing-target"],
     ["head", "missing-head"],
     ["policy", "missing-policy"],
     ["allowedPaths", "missing-scope"],
@@ -361,8 +372,8 @@ test("missing or wrong live state is refused and never invalidates", async () =>
   }
   const { storage } = await stored();
   assert.equal(
-    (await decide(storage, { current: live({ pr: "7" }) })).code,
-    "missing-pull-request",
+    (await decide(storage, { current: live({ target: { kind: "pull-request", pr: "7" } }) })).code,
+    "missing-target",
   );
   assert.equal(
     (await decide(storage, { current: live({ allowedPaths: "src" }) })).code,
@@ -373,15 +384,19 @@ test("missing or wrong live state is refused and never invalidates", async () =>
 test("another pull request can neither decide nor publish a proposal, nor invalidate it", async () => {
   const a = await stored();
   for (const command of ["approve", "reject"]) {
-    const out = await decide(a.storage, { command, current: live({ pr: 8, head: MOVED }) });
-    assert.deepEqual(out, { decision: "refuse", code: "wrong-pull-request" });
+    const out = await decide(a.storage, {
+      command,
+      current: live({ target: { kind: "pull-request", pr: 8 }, head: MOVED }),
+    });
+    assert.deepEqual(out, { decision: "refuse", code: "wrong-target" });
   }
   assert.equal(a.storage.map.get("prop-1").state, "pending");
   assert.equal(a.storage.map.get("prop-1").comments.length, 0);
   const b = await approved();
   assert.equal(
-    (await recheck(b, { current: live({ pr: 8, head: MOVED }) })).code,
-    "wrong-pull-request",
+    (await recheck(b, { current: live({ target: { kind: "pull-request", pr: 8 }, head: MOVED }) }))
+      .code,
+    "wrong-target",
   );
   assert.equal(b.map.get("prop-1").state, "approved");
   assert.equal((await recheck(b)).ok, true);
@@ -729,7 +744,7 @@ test("two creations with one id have one winner", async () => {
   const make = (patch) =>
     createProposal({
       storage,
-      pr: 7,
+      target: PR,
       head: HEAD,
       patch,
       allowedPaths: PATH,
@@ -749,7 +764,7 @@ test("a store that does not honour the condition is no usable storage", async ()
   const unconditional = { ...memory(), conditional: false };
   const made = await createProposal({
     storage: unconditional,
-    pr: 7,
+    target: PR,
     head: HEAD,
     patch: PATCH,
     allowedPaths: PATH,

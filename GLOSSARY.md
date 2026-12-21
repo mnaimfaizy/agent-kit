@@ -710,7 +710,7 @@ The stable keys for a commit (`repository@sha`) and for one attempt of a run (`p
 A specific correction offered for review, together with the failure it addresses and the outcome of any verification.
 
 **CI repair approval**:
-A person's permission to publish one proposed correction on a particular pull request at a particular commit, within the agreed scope. A request to investigate a failure grants no such permission by itself.
+A person's permission to publish one proposed correction on a particular pull request, or on an implementation branch that has no pull request, at a particular commit, within the agreed scope. It is the comment itself, read back from GitHub when the correction is published, not the record that remembers it. A request to investigate a failure grants no such permission by itself.
 
 ### Review response
 

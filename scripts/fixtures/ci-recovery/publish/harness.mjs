@@ -125,7 +125,9 @@ function write(dir, path, content) {
   writeFileSync(join(dir, path), content);
 }
 
-export const WRITER = { login: "alice", permission: "write" };
+export const WRITER = { login: "alice", id: 1001, permission: "write" };
+export const PULL_REQUEST = { kind: "pull-request", pr: 7 };
+export const BRANCH_TARGET = { kind: "branch", issue: 5, branch: BRANCH };
 
 export function memory() {
   const map = new Map();
@@ -164,7 +166,7 @@ export async function makeScenario(world, options = {}) {
   const patch = options.patch ?? world.patchOf(options.change ?? PATCH_CHANGE);
   const resolved = () =>
     resolveRecoveryPolicy({
-      base: renderPreset("supervised", { workflows: ["CI"] }),
+      base: scenario.policyText ?? renderPreset("supervised", { workflows: ["CI"] }),
       repo: { defaultBranch: "main", branches: ["main"] },
       env: { AGENT_KIT_CI_RECOVERY_ENABLED: scenario.switchOn ? "true" : "false" },
     });
@@ -187,10 +189,12 @@ export async function makeScenario(world, options = {}) {
       },
     },
   });
+  const target = options.target ?? PULL_REQUEST;
+  const thread = target.kind === "branch" ? target.issue : target.pr;
   const made = await createProposal({
     storage,
     patches,
-    pr: 7,
+    target,
     head,
     patch,
     allowedPaths,
@@ -200,7 +204,12 @@ export async function makeScenario(world, options = {}) {
     id,
   });
   if (made.status !== "stored") throw new Error(`proposal not stored: ${JSON.stringify(made)}`);
-  const current = { pr: 7, head, policy, allowedPaths };
+  const current = {
+    target: target.kind === "branch" ? { ...target, pullRequest: null } : target,
+    head,
+    policy,
+    allowedPaths,
+  };
   const approved = await decideProposal({
     storage,
     patches,
@@ -214,6 +223,22 @@ export async function makeScenario(world, options = {}) {
   if (approved.decision !== "approve") throw new Error(`not approved: ${JSON.stringify(approved)}`);
 
   const scenario = {
+    target,
+    pullRequest: null,
+    comments: new Map([
+      [
+        11,
+        {
+          id: 11,
+          issue: thread,
+          body: `/agent approve-ci ${id}`,
+          author: { id: WRITER.id, login: WRITER.login, type: "User" },
+          createdAt: "2026-12-19T00:00:01Z",
+          updatedAt: "2026-12-19T00:00:01Z",
+        },
+      ],
+    ]),
+    readCalls: 0,
     storage,
     patches,
     head,
@@ -227,6 +252,8 @@ export async function makeScenario(world, options = {}) {
     pushes: [],
     refreshCalls: 0,
     ciCalls: [],
+    ciTargets: [],
+    policyText: null,
     refreshFails: 0,
     ciFails: 0,
     liveCalls: 0,
@@ -248,7 +275,7 @@ export async function makeScenario(world, options = {}) {
     storage: scenario.storage,
     patches: scenario.patches,
     id,
-    pr: 7,
+    target,
     branch: BRANCH,
     git: scenario.git,
     clock: () => scenario.time,
@@ -256,7 +283,8 @@ export async function makeScenario(world, options = {}) {
       scenario.liveCalls += 1;
       if (scenario.onLive) await scenario.onLive(scenario.liveCalls);
       return {
-        pr: 7,
+        target:
+          target.kind === "branch" ? { ...target, pullRequest: scenario.pullRequest } : target,
         head: world.tip(),
         baseSha: world.base,
         policy,
@@ -271,6 +299,10 @@ export async function makeScenario(world, options = {}) {
       };
     },
     permission: async (login) => scenario.permissionOf[login] ?? "read",
+    readComment: async (commentId) => {
+      scenario.readCalls += 1;
+      return structuredClone(scenario.comments.get(commentId) ?? null);
+    },
     refresh: async () => {
       scenario.refreshCalls += 1;
       if (scenario.refreshFails > 0) {
@@ -279,8 +311,9 @@ export async function makeScenario(world, options = {}) {
       }
       return { result: "refreshed", head: scenario.refreshHead ?? world.tip() };
     },
-    requestCi: async ({ head: sha }) => {
+    requestCi: async ({ head: sha, target: asked }) => {
       scenario.ciCalls.push(sha);
+      scenario.ciTargets.push(asked);
       if (scenario.ciFails > 0) {
         scenario.ciFails -= 1;
         return false;

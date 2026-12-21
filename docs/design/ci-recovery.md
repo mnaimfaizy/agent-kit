@@ -68,13 +68,15 @@ sequenceDiagram
     T-->>M: Show proposal, evidence, gaps and expiry
     M->>T: Approve a specific proposal
     T->>P: Supply exact patch and trusted approval
-    P->>P: Recheck digest, head, scope, policy, stop state and authority
+    P->>P: Recheck digest, head, scope, policy, stop state and the approval comment
     alt All checks still hold
         P->>T: Publish once and require fresh CI
     else Head or authority changed
         P-->>M: Refuse stale publication and preserve human work
     end
 ```
+
+The publisher does not take the record's word for the approval: it reads the approval comment back from GitHub and requires that it is this proposal's `/agent approve-ci` command on the target, unedited, written by a person (never a bot) whose numeric id is the approver the proposal stored, and that the person still has write access. A proposal may name an implementation branch with no pull request yet instead of a pull request; it is governed as a same-repository pull request and refuses once a pull request exists for the branch.
 
 Keep one current pull request summary and update the originating issue's existing summary. An approval expires with the proposal, normally within 24 hours. Never regenerate a patch after approval. If the author pushes during verification, abandon publication. If a maintainer stops recovery, preserve completed work. A later resume cannot override a broader stop.
 

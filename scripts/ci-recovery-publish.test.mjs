@@ -143,10 +143,10 @@ describe("riskRefusal", () => {
 
 describe("the claim record", () => {
   const claim = {
-    version: 1,
+    version: 2,
     kind: "ci-publication",
     id: "prop-1",
-    pr: 7,
+    target: { kind: "pull-request", pr: 7 },
     branch: "b",
     head: "a".repeat(40),
     commit: "b".repeat(40),
@@ -180,7 +180,7 @@ describe("publishCorrection input", () => {
     const out = await publishCorrection({
       storage: { secure: true, conditional: true },
       id: "x",
-      pr: 1,
+      target: { kind: "pull-request", pr: 1 },
       branch: "b",
     });
     assert.equal(out.status, "refused");
