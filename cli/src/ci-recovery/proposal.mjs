@@ -4,7 +4,7 @@ import { mayApprove } from "../plan/approval.mjs";
 import { RULES } from "./verify.mjs";
 
 export const PROPOSAL_VERSION = 3;
-// Version 2 named a pull request in `pr`; it still reads, as a pull-request target.
+// Stored version 2 records carry `pr`, not `target`, and must keep reading.
 const LEGACY_VERSION = 2;
 export const MAX_LIFETIME_MS = 24 * 60 * 60 * 1000;
 // The first character is a letter or digit because the ref store refuses a record name that

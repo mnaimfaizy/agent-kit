@@ -20,7 +20,7 @@ import {
 } from "./publish-checks.mjs";
 import { checkPublication, targetKey } from "./route.mjs";
 
-// Version 1 named a pull request in `pr`; it still reads, as a pull-request target.
+// Stored version 1 claims carry `pr`, not `target`, and must keep reading.
 export const CLAIM_VERSION = 2;
 export const CLAIM_LEASE_MS = 10 * 60 * 1000;
 
@@ -125,7 +125,9 @@ async function gate(input, now) {
     }
     const thread = target.kind === "branch" ? target.issue : target.pr;
     const refusal = approvalRefusal(comment, { proposal: id, decision, thread });
-    if (refusal === "approval-unreadable") return { code: refusal, final: false };
+    // A comment the reader says does not exist may be a lookup that failed, so it only refuses.
+    if (refusal === "approval-unreadable" || refusal === "approval-missing")
+      return { code: refusal, final: false };
     if (refusal) return { code: refusal, final: true };
     let permission;
     try {

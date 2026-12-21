@@ -41,11 +41,6 @@ for (const [name, target] of [
     });
 
     const final = {
-      "a stored approval with no comment behind it": [
-        (s) => s.comments.delete(11),
-        "approval-missing",
-      ],
-      "a comment with another id": [(s) => edit(s, { id: 12 }), "approval-missing"],
       "a comment on another issue or pull request": [
         (s) => edit(s, { issue: s.comments.get(11).issue + 1 }),
         "approval-wrong-thread",
@@ -98,6 +93,25 @@ for (const [name, target] of [
         assert.equal(w.tip(), before);
       });
     }
+
+    for (const [what, arm] of [
+      ["no comment behind the stored id", (s) => s.comments.delete(11)],
+      ["a comment with another id", (s) => edit(s, { id: 12 })],
+    ])
+      it(`publishes nothing for ${what}, and keeps the proposal for a retry`, async () => {
+        const w = world();
+        const s = await makeScenario(w, { target });
+        const before = w.tip();
+        const saved = structuredClone(s.comments.get(11));
+        arm(s);
+        const out = await publish(s);
+        assert.deepEqual([out.status, out.code], ["refused", "approval-missing"]);
+        assert.equal(w.tip(), before);
+        assert.equal(s.pushes.length, 0);
+        assert.equal(s.storage.map.get("prop-1").state, "approved");
+        s.comments.set(11, saved);
+        assert.equal((await publish(s)).status, "published");
+      });
 
     it("publishes nothing when the approval comment cannot be read, and keeps the proposal", async () => {
       const w = world();
