@@ -16,7 +16,7 @@ import {
   targetOf,
 } from "../cli/src/ci-recovery/proposal.mjs";
 import { isBranchName } from "../cli/src/ci-recovery/publish-git.mjs";
-import { parseRequest, targetKey } from "../cli/src/ci-recovery/route.mjs";
+import { parseRequest, targetKey, targetKeys } from "../cli/src/ci-recovery/route.mjs";
 
 const T0 = Date.parse("2026-12-19T00:00:00Z");
 const HEAD = "a".repeat(40);
@@ -277,6 +277,12 @@ test("a proposal id starts with a letter or a digit, as a record name must", asy
     assert.equal(out.status, "stored");
     assert.match(out.id, PROPOSAL_ID);
   }
+});
+
+test("a target with both a pull request and an issue has both stop keys", () => {
+  assert.deepEqual(targetKeys({ pr: 4, issue: 9 }), [4, "issue-9"]);
+  assert.deepEqual(targetKeys({ pr: null, issue: 9 }), ["issue-9"]);
+  assert.deepEqual(targetKeys(null), []);
 });
 
 test("a stop is kept under the pull request, or under the issue when there is none", () => {

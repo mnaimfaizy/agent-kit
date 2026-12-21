@@ -361,6 +361,11 @@ describe("round limits", () => {
       planRecovery(input({ target: { pr: null, issue: 10 }, routeState })).code,
       "stopped-by-maintainer",
     );
+    // A pull request opened for the branch since does not lift it.
+    assert.equal(
+      planRecovery(input({ target: { pr: 4, issue: 9 }, routeState })).code,
+      "stopped-by-maintainer",
+    );
     assert.notEqual(
       planRecovery(input({ target: { pr: null }, routeState })).code,
       "stopped-by-maintainer",

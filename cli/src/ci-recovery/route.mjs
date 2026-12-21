@@ -152,6 +152,19 @@ export function targetKey(target) {
   return null;
 }
 
+/**
+ * Every key a target's stop state may be kept under. An implementation branch that has since got
+ * a pull request has both, so a stop made against the issue still holds after the pull request
+ * opens.
+ * @returns {(number | string)[]}
+ */
+export function targetKeys(target) {
+  const keys = [];
+  if (Number.isSafeInteger(target?.pr) && target.pr > 0) keys.push(target.pr);
+  if (Number.isSafeInteger(target?.issue) && target.issue > 0) keys.push(`issue-${target.issue}`);
+  return keys;
+}
+
 const prOf = (state, pr) => state.prs[pr] ?? blankPr();
 const withPr = (state, pr, next) => ({ ...state, prs: { ...state.prs, [pr]: next } });
 
