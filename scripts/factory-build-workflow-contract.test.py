@@ -149,6 +149,7 @@ JOBS_WITHOUT_THE_FACTORY = [
     "draft-pr",
     "report",
     "consume-label",
+    "recovery-plan",
 ]
 
 

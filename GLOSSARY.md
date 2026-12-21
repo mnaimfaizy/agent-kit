@@ -651,6 +651,9 @@ Tracking which checks have failed and when they pass again so that people can fo
 **CI recovery**:
 Investigating a failed source check, build or test and, where authorised, proposing or applying a correction. It covers verification before a pull request opens, checks on a pull request and checks on the default branch.
 
+**CI recovery report**:
+The one comment on an issue, kept by the implement workflow's `recovery-plan` job after a failed `verify`, of what **CI recovery** would do: whether it could run and the adapter's answer, with the failure's category, origin and paths said to be unknown. It runs no agent, pushes nothing and is keyed by the failed head, so a re-run edits it.
+
 **CI incident**:
 An unresolved failure on a monitored long-lived branch. It can span several commits and workflow runs. Independent failures on the same branch are separate incidents.
 

@@ -39,6 +39,8 @@ test("nothing outside the module imports it, so existing installations are uncha
     // Doctor's CI recovery checks and the doctor that calls them read the policy, never the contracts.
     .filter((e) => !(e.parentPath.endsWith("factory/doctor") && e.name === "ci-recovery.mjs"))
     .filter((e) => !(/cli\/src\/*$/.test(e.parentPath) && e.name === "doctor.mjs"))
+    // The one file that asks the recovery adapter for the report on a failed verify.
+    .filter((e) => !(e.parentPath.endsWith("cli/src/recovery") && e.name === "command.mjs"))
     .filter((e) => readFileSync(`${e.parentPath}/${e.name}`, "utf8").includes("ci-recovery/"));
   assert.deepEqual(users, []);
 });

@@ -176,6 +176,10 @@ Each ticket specifies its outcome, scope, exclusions, relevant ADRs, expected el
 
 The first release covers GitHub Actions, the standalone skill, trusted publication, both Factory engines, incidents and essential reporting. Defer native Slack and Teams support, additional providers, advanced historical analysis, extended bisection and richer analytics.
 
+## The report after a failed verify
+
+The first workflow step of recovery reports and repairs nothing. When the repository variable `AGENT_KIT_CI_RECOVERY_ENABLED` is `true`, the implement workflow's `recovery-plan` job runs after a failed `verify` and keeps one comment on the issue, keyed by the failed head, saying whether recovery could run and what the adapter answers for that failure. Nothing yet reads which files `verify` broke, so the failure it passes has category, origin and paths unknown, and the answer is `blocked` (`no-separable-fix`) for an enabled run; the failure input that makes a repair possible is a later ticket's. The command is `agent-kit recovery plan`, the first of a family later steps add to. See [the implement guide](../plan-implement-review.md#ci-recovery-on-the-implementation-branch) and [the security model](../security-model.md#ci-recovery-report). To revert: unset the variable, then revert the commit.
+
 ## Acceptance criteria
 
 Follow [ADR 0060](../adr/0060-tests-are-written-in-node-and-python-suites-move-by-issue.md) and [ADR 0061](../adr/0061-rules-every-workflow-keeps-are-checked-once-from-one-table.md). Run Node unit tests for policy, classification and accounting, static workflow contracts, and integration tests for Git, approvals and Dispatcher transitions. Use the Stub model for predictable results and separate live Harness runs. Before publishing automatically in Agent-kit, exercise real permissions, reruns, concurrent events and pull request creation in a disposable Consumer. Never break Agent-kit's default branch for a test.

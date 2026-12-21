@@ -1,0 +1,12 @@
+version: 1
+workflows:
+  - "plan-implement-review"
+branches:
+  default: main
+pull_requests:
+  mode: repair
+  forks: "off"
+default_branch:
+  mode: draft-pr
+evidence:
+  access: metadata
