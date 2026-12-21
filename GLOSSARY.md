@@ -230,11 +230,11 @@ _Avoid_: F-number, finding id
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 
 **Introduced finding**:
-A security finding that is exploitable on a pull request's head but not on its base, including code the pull request makes reachable. It is fixed in that pull request by a Fix pass, not advised.
+A security finding that is exploitable on a pull request's head but not on its base, including code the pull request makes reachable. It is fixed in that pull request by a Fix pass where the harness has earned one or on a Proving run, and its draft advisory is still filed, marked fixed once the fix is pushed; with no Fix pass it is advised and holds the pull request.
 _Avoid_: regression, new finding, PR finding
 
 **Pre-existing finding**:
-A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request.
+A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request, unless the trusted verdict is missing from the trusted commit, where any finding holds.
 _Avoid_: old finding, base finding
 
 **Scope mode**:
