@@ -2,11 +2,11 @@
 status: proposed
 ---
 
-# Confidential delivery is a separate, mandatory path, and a delivery counts only once it is read back
+# Confidential delivery is opt-in, and a delivery counts only once it is read back
 
-A security audit delivers its findings by Private delivery: finding text goes to a draft GitHub Security Advisory, plus optional email. If publishing fails, the report is emailed when email is on, and is otherwise lost until the audit runs again. Run Records are optional, hold only fields that are safe to publish, and are not a delivery channel. Nothing makes a delivery mandatory, proves it arrived, or keeps a report from being lost.
+A security audit delivers its findings by Private delivery: finding text goes to a draft GitHub Security Advisory, plus optional email. If publishing still fails after its retries, the report is emailed when email is on, and is otherwise lost until the audit runs again. Run Records are optional, hold only fields that are safe to publish, and are not a delivery channel. Nothing makes a delivery mandatory, proves it arrived, or keeps a report from being lost.
 
-**Confidential delivery** is a second path, for Consumers who opt in. Every audit execution leaves a minimal record in a private place the Consumer owns, the **Reporting destination**. A delivery counts only after it has been read back from there. An undelivered report is recovered without running the audit again. The credential that writes it is kept apart from every other credential the kit holds. This record is proposed: it states the requirements, and leaves exact fields to code and schemas.
+**Confidential delivery** is a second path, for Consumers who opt in, to a private place the Consumer owns, the **Reporting destination**. Where it is in force, delivery is mandatory. This record is proposed: it states the requirements below, and leaves exact fields to code and schemas.
 
 Decided in [Define mandatory Confidential delivery in one ADR](https://github.com/mnaimfaizy/agent-kit/issues/1118).
 
@@ -25,13 +25,14 @@ Private delivery keeps its meaning: finding text goes only to a draft GitHub Sec
 - **A receipt needs read-back.** A receipt is issued only after the publisher has read the written records back from the Reporting destination and matched them to that identity and digest. A successful API call alone is not a receipt.
 - **The receipt is minimal.** What gates progression sees only a minimal, attributable result. Finding detail, counts and severity are not in the receipt; they stay in the Reporting destination.
 - **No delivery, no progression.** A missing, failed or uncertain delivery never allows progression. How that hold appears in Stage checks, labels and Attempt accounting, and how it is lifted, belongs to the separate Stage check authority work, which cites this rule.
-- **No fallback.** Delivery never falls back to advisories, email or Run Records. Where Confidential delivery is in force, no full report or session transcript is emailed or filed as a draft advisory, including after a failed publish or an empty report.
+- **No fallback.** Delivery never falls back to advisories, email or Run Records. Where Confidential delivery is in force, no full report or session transcript is emailed or filed as a draft advisory, including after a failed publish or an empty report. No email carries finding detail, counts or severity.
+- **No Fix pass.** No Fix pass runs where Confidential delivery is in force. Introduced findings are held, and their detail goes to the Reporting destination. Whether a Fix pass can ever run there belongs to the human response authority work. This departs from [ADR 0055](0055-pr-mode-security-findings-are-fixed-in-the-pull-request-not-advised.md) only where the path is in force.
 
 ## 3. Publisher authority is isolated
 
-- **Its own credential.** Confidential delivery uses a dedicated GitHub App owned by the Consumer, scoped to the Reporting destination and to the fewest operations delivery needs. It never reuses the job token, the Orchestrate engine's token, or the optional Consumer App of [ADR 0026](0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md).
+- **Its own credential.** Confidential delivery uses a dedicated GitHub App owned by the Consumer, scoped to the Reporting destination and to the fewest operations delivery needs. It never reuses the job token, the Orchestrate engine's token, or the optional Consumer App of [ADR 0026](0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md). On the Workflow engine its token is minted only in the publication job. [ADR 0037](0037-the-workflow-dispatcher-is-one-queued-sweep-over-the-tracker.md) says only the build Stage's publish job mints a Consumer-owned App's token. Where Confidential delivery is in force, this job is a further exception to that sentence, as the security fix push of ADR 0055 already is. ADR 0037 is not changed here.
 - **Only trusted code holds it.** Only trusted publication code at a reviewed revision holds the reporting credential. The audit's agent, the pull request job and any other context that runs untrusted content never hold it, and never hold a key that decrypts a report. This follows [ADR 0005](0005-review-responder-holds-no-write-credential.md)'s pattern, where a job that runs pull request code holds no write credential and a separate trusted job publishes for it, and ADR 0026's rule that every GitHub write is a trusted step working from the Stage result. The proposed [ADR 0025](0025-a-stages-guards-are-reached-by-the-launchers-sandbox.md) also says no agent holds a GitHub write credential; this record takes no authority from it.
-- **Three separate privileges.** Reporting, Stage check status and verification are separate. The reporting credential writes no status. Dispatchers, sweeps and gates read a minimal result and hold no reporting credential; on the Workflow engine the Dispatcher keeps only `GITHUB_TOKEN` ([ADR 0037](0037-the-workflow-dispatcher-is-one-queued-sweep-over-the-tracker.md)).
+- **Three separate privileges.** Reporting, Stage check status and verification are separate. The reporting credential writes no status. Dispatchers, sweeps and gates read a minimal result and hold no reporting credential; on the Workflow engine the Dispatcher keeps only `GITHUB_TOKEN` (ADR 0037).
 - **On the Workflow engine,** publication runs in a separate, protected job from the default branch. For a standalone pull request audit, it runs in a trusted follow-up from the default branch, bound to the exact head that was audited.
 - **On the Orchestrate engine,** publication runs as a separate, short-lived publisher after the audit's sandbox is torn down. It holds the reporting credential and not the engine's token. [ADR 0039](0039-the-orchestrate-engine-is-a-trusted-host-its-agents-reach-github-through-a-snapshot-and-an-outbox.md) is amended to allow exactly this.
 - **Reports cross between jobs only encrypted,** with established tooling, under keys the Consumer manages apart from the reporting credential. No plaintext report is shared as an artifact, output or log. On a single host, as on the Orchestrate engine after teardown, a report may stay in plaintext only where isolation, restricted access and cleanup are shown.
@@ -57,12 +58,14 @@ This follows the pattern "off until earned by a recorded run" of [ADR 0028](0028
 When eligibility is missing, the run is refused before any model or provider is called, with no silent fallback. Eligibility is missing when:
 
 - the path is dormant;
-- the release is an unqualified preview;
+- the release is an unqualified preview and the run is not its authorised qualification session;
 - trusted settings are absent or in conflict;
 - a setting comes from untrusted input, such as audited content, a report or a pull request; or
 - the combination is unsupported, which includes a Deep scan with Confidential delivery.
 
-Settings resolve through the existing configuration rules: in the Caller ([ADR 0009](0009-stage-settings-resolve-in-the-caller.md)), with policy read from the trusted base ([ADR 0072](0072-consumers-control-ci-recovery-from-the-trusted-base.md), [ADR 0074](0074-implementation-scope-mode-is-read-from-the-trusted-base-policy.md)), and under the naming of the proposed [ADR 0022](0022-stage-settings-are-named-for-the-kit-not-the-harness.md), from which this record takes no authority. The Deep scan is a mode of the audit under the proposed [ADR 0017](0017-deep-scan-is-a-security-audit-mode-not-its-own-skill.md), and keeps Private delivery there; refusing it with Confidential delivery is this record's rule, not ADR 0017's.
+A run refused here is not an audit execution under point 2; how a refusal is shown belongs to the Stage check authority work.
+
+Settings resolve through the existing configuration rules: in the Caller ([ADR 0009](0009-stage-settings-resolve-in-the-caller.md)), and under the naming of the proposed [ADR 0022](0022-stage-settings-are-named-for-the-kit-not-the-harness.md), from which this record takes no authority. On a pull request event the Caller is the pull request's own copy ([ADR 0005](0005-review-responder-holds-no-write-credential.md)), so a setting that comes only from it is untrusted input under this rule. Trusted settings are read from the trusted base, as [ADR 0072](0072-consumers-control-ci-recovery-from-the-trusted-base.md) and [ADR 0074](0074-implementation-scope-mode-is-read-from-the-trusted-base-policy.md) read their own policies; those records are precedent here, not authority. The Deep scan is a mode of the audit under the proposed [ADR 0017](0017-deep-scan-is-a-security-audit-mode-not-its-own-skill.md), and keeps Private delivery there; refusing it with Confidential delivery is this record's rule, not ADR 0017's.
 
 ## 7. A switch alone never qualifies a release
 
@@ -74,23 +77,23 @@ These stay open. None is claimed as proven or decided, and nothing here claims t
 
 - The mechanism that proves a given release or preview is qualified, and how a run checks that proof without a central service.
 - How a gate or reader confirms that a receipt came from the trusted publisher and not from another writer.
-- Whether each engine's platform really enforces the required isolation for the publisher placements in point 3.
+- Whether each engine's platform really enforces the required isolation for the publisher placements in point 3. On the Orchestrate engine this includes how the publisher receives the reporting credential while the engine, which runs the Dispatcher, never holds it.
 - Safe serialisation and crash recovery when writes are concurrent or their outcome is ambiguous. Writes stay suspended in those cases until this is shown.
 - Later options: publishing controlled by the Reporting destination with submit-only authority, fine-grained personal access tokens, and external key management.
 
 ## What stays as it is
 
-- Run Records ([ADR 0021](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md)) stay optional. A Sink failure never blocks delivery, and a Run Record carries no confidential reference. The Reporting destination is not a Sink.
+- Run Records ([ADR 0021](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md)) stay optional. A Sink failure never blocks delivery, and a Run Record carries no confidential reference.
 - Factory metrics still come only from the tracker ([ADR 0044](0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)).
 - The public output of an audit stays free of counts, severity and advisory IDs ([ADR 0059](0059-a-pr-audits-public-output-carries-no-count-or-severity.md)).
-- Private delivery to draft advisories stays as [ADR 0055](0055-pr-mode-security-findings-are-fixed-in-the-pull-request-not-advised.md) describes for Consumers who do not opt in. Stage check states stay with [ADR 0035](0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) and the Stage check authority work.
+- For Consumers who do not opt in, Private delivery and every draft advisory that ADR 0055, [ADR 0059](0059-a-pr-audits-public-output-carries-no-count-or-severity.md) and [ADR 0035](0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) describe stay as they are. Where Confidential delivery is in force, the Reporting destination takes the place of each of those draft advisories, for Pre-existing, fixed and advised findings and for the failed-run draft, and of the full-report and transcript emails, and no Fix pass runs (point 2). Nothing else in those records changes. Each gains a dated note saying so from the work that owns it, the Stage check authority work for ADR 0035 and the human response authority work for ADR 0055 and ADR 0059, before the path is qualified. Stage check states stay with ADR 0035 and the Stage check authority work.
 - [ADR 0016](0016-security-pocs-are-never-delivered-rather-than-never-produced.md), ADR 0017, ADR 0022, ADR 0025 and ADR 0028 stay proposed and unchanged.
 
 ## Considered Options
 
 - **Widen Private delivery to cover the new path.** Rejected: it would change a term every Consumer already relies on, and Consumers who do not opt in would no longer know what their audit does.
 - **Use Run Records and their Sink as the channel.** Rejected: a Run Record holds only fields that are safe to publish, Run Records are optional, and a Sink failure must never block anything. A confidential report needs the opposite on each count.
-- **Fall back to a draft advisory or email when the Reporting destination fails.** Rejected: the report would leave the Consumer's approved boundary, and a failed delivery would look like a success.
+- **Fall back to a draft advisory or email when the Reporting destination fails.** Rejected: the report would leave the Consumer's approved boundary, and a failure in the Reporting destination would go unrepaired.
 - **Count a successful write call as delivered.** Rejected: a call can succeed while the record lands somewhere else, is changed afterwards or cannot be read. Only reading it back from the Reporting destination shows that it is there.
 - **Reuse the job token, the Orchestrate engine's token or ADR 0026's Consumer App.** Rejected: each is reachable from more code than publication, and one credential that both writes the report and writes status could hide a report and still pass the gate.
 - **A central reporting service run by the kit.** Rejected: the kit would hold every Consumer's findings and become a party each Consumer must trust.
@@ -99,8 +102,7 @@ These stay open. None is claimed as proven or decided, and nothing here claims t
 
 ## Consequences
 
-- **The reporting App can do more than append.** Its write access to the Reporting destination is wider than append-only: it could change or remove records already there. Application logic alone cannot make the Reporting destination append-only, so a change after the fact is caught by read-back and reconciliation, not prevented.
-- **A Reporting destination outage stops progression.** Because there is no fallback, a Consumer whose Reporting destination cannot be written or read holds every audited change until delivery or recovery succeeds.
+- **The reporting App can do more than append.** Its write access to the Reporting destination is wider than append-only: it could change records already there. Application logic alone cannot make the Reporting destination append-only. Read-back shows only what the records held when it ran, so this record claims neither that a later change is prevented nor that it is always detected.
+- **A Reporting destination outage stops progression.** Because there is no fallback, a Consumer whose Reporting destination cannot be written or read holds every audited change until delivery or recovery succeeds, or, once the recovery window has passed, until a person decides again.
 - **Consumers carry more setup.** Opting in means creating a dedicated private repository, a dedicated GitHub App and keys managed apart from it.
 - **Every execution leaves a record**, clean ones included, so the Reporting destination grows with every audit, not only with findings.
-- **ADR 0039 gains one amendment,** on its credential sentence only. No other record changes, and no page describes the path as available. Consumer guidance and the reconciliation of other docs are separate work.
