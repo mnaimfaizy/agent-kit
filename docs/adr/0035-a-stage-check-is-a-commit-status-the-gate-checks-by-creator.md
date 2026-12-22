@@ -101,7 +101,7 @@ Today removing a pause resumes work whatever caused it. For a hold whose cause i
 ### 8. Usage is counted once, and unknown usage holds
 
 - A held run's actual usage is counted once, on its original UTC day, through its release comment (ADR 0042), across reassessment and recovery, which add no charge.
-- A missing or unknown total still counts at the full cap. For the security Stage it also holds the task until a person reconciles the usage. A new head does not end it, so an expired Claim followed by a new commit still waits for a person. A person's restart or withdrawal of the task ends this hold too, and the usage stays counted at the full cap.
+- A missing or unknown total still counts at the full cap. For the security Stage it also holds the task until a person reconciles the usage. A new commit on the pull request does not end it, so an expired Claim followed by a new commit still waits for a person. A person's restart or withdrawal of the task ends this hold too, and the usage stays counted at the full cap.
 - Factory metrics count the run once ([ADR 0044](0044-factory-metrics-are-computed-from-the-tracker-never-the-sink.md)).
 
 Counting an unknown total at the full cap keeps the daily cap safe without knowing the spend; that is ADR 0042's rule and it stays. The hold is added because, while the cost of the earlier run is unknown, the engine does not spend again until a person has looked. A restart or withdrawal ends it so that the hold never traps a task, and the charge stays because the spend may have happened.
@@ -147,7 +147,7 @@ Its home is the outside-the-Factory bullet of [ADR 0055](0055-pr-mode-security-f
 
 The Review and QA Stage checks, every other Stage, a person's own merge and ADR 0059's rule stay as they are.
 
-**Built today:** nothing in this section. What it keeps is built: the refusal list, the refusal pause and its engine-added label (ADR 0038), the refusal's zero-token release (ADR 0042), the creator check, the carry-over suffix (ADR 0041), and the free first `error` retry for a run that wrote no check. Today a security failure before the Launcher that writes a check is held like a finding and counts an Attempt; only a run that wrote no check, or whose Claim was released `engine-restart`, gets the free first `error` retry, and no trusted evidence that no provider was used exists outside a refusal. Today a cancelled audit's check also reads `held for a maintainer`, as the Factory's security docs say. Points 2 to 11 are decided and not built. Until the code follows, the behaviour the earlier text of these records and the Factory docs describe stands.
+**Built today:** nothing in this section. What it keeps is built: the refusal list, the refusal pause and its engine-added label (ADR 0038), the refusal's zero-token release (ADR 0042), the creator check, the carry-over suffix (ADR 0041), and the free first `error` retry, which point 4 narrows to a failure before the Launcher with trusted evidence that no provider was used. Today a security failure before the Launcher that writes a check is held like a finding and counts an Attempt; only a run that wrote no check, or whose Claim was released `engine-restart`, gets the free first `error` retry, and no trusted evidence that no provider was used exists outside a refusal. Today a cancelled audit's check also reads `held for a maintainer`, as the Factory's security docs say. Points 2 to 11 are decided and not built. Until the code follows, the behaviour the earlier text of these records and the Factory docs describe stands.
 
 ### Still open
 
