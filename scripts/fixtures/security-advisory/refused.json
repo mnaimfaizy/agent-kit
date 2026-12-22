@@ -1,0 +1,232 @@
+{
+  "section": "4. Refusal",
+  "workflow": {
+    "harness-not-wired": {
+      "probes": 0,
+      "refused": "harness:gemini",
+      "result": "held",
+      "stage_check": {
+        "state": "error",
+        "description": "harness gemini not wired",
+        "log": "factory/security: error\n"
+      },
+      "logs": {
+        "Check the harness, model, effort and credential": "::error title=Support Level below tried::Gemini CLI on the security-audit Stage is at Support Level documented, below tried, and a security Stage runs there only as a Proving run. Set claude-code or codex (AGENT_KIT_SECURITY_AUDIT_HARNESS, AGENT_KIT_HARNESS or the harness input), or unset both variables for claude-code. The Factory's Caller reads AGENT_KIT_FACTORY_SECURITY_HARNESS alone, not those variables.\n",
+        "Factory result (a bare verdict)": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "missing-credential": {
+      "probes": 0,
+      "refused": "credential:claude_code_oauth_token",
+      "result": "held",
+      "stage_check": {
+        "state": "error",
+        "description": "needs secret claude_code_oauth_token",
+        "log": "factory/security: error\n"
+      },
+      "logs": {
+        "Check the harness, model, effort and credential": "::error title=No model credential::The claude-code harness needs the claude_code_oauth_token secret or the anthropic_api_key secret, and the Caller passed neither.\n",
+        "Factory result (a bare verdict)": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "missing-advisories-token": {
+      "probes": 0,
+      "refused": "advisories-token",
+      "result": "held",
+      "stage_check": {
+        "state": "error",
+        "description": "needs advisories token",
+        "log": "factory/security: error\n"
+      },
+      "logs": {
+        "Check the harness, model, effort and credential": "",
+        "Gate": "advisories token missing — cannot create a private draft advisory.\n",
+        "Factory result (a bare verdict)": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "advisories-token-cannot-write": {
+      "probes": 1,
+      "refused": "advisories-token",
+      "result": "held",
+      "stage_check": {
+        "state": "error",
+        "description": "needs advisories token",
+        "log": "factory/security: error\n"
+      },
+      "logs": {
+        "Check the harness, model, effort and credential": "",
+        "Gate": "advisories token lacks Repository security advisories: write (HTTP 403).\n",
+        "Factory result (a bare verdict)": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "missing-threat-pack": {
+      "probes": 1,
+      "refused": "threat-pack",
+      "result": "held",
+      "stage_check": {
+        "state": "error",
+        "description": "needs threat pack",
+        "log": "factory/security: error\n"
+      },
+      "logs": {
+        "Check the harness, model, effort and credential": "",
+        "Gate": "Advisory token accepted (live, and may create advisories).\n",
+        "Check the Threat pack is on the trusted branch": "The Threat pack file security/threat-model.md is not on the trusted branch (main). Commit the Threat pack there.\n",
+        "Factory result (a bare verdict)": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "probe-inconclusive": {
+      "probes": 1,
+      "refused": "",
+      "result": "held",
+      "stage_check": {
+        "state": "failure",
+        "description": "held for a maintainer",
+        "log": "factory/security: failure\n"
+      },
+      "logs": {
+        "Check the harness, model, effort and credential": "",
+        "Gate": "advisory write probe returned an unexpected result (HTTP 502).\n",
+        "Factory result (a bare verdict)": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    }
+  },
+  "orchestrate": {
+    "harness-not-wired": {
+      "requests": [],
+      "stage_check": {
+        "context": "factory/security",
+        "state": "error",
+        "description": "harness gemini not wired"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --launcher-code none --refused harness:gemini --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "failed",
+        "state": "error"
+      },
+      "logs": [
+        "#7 security: Gemini CLI on the security-audit Stage is at Support Level documented, below tried, and the Factory's security Stage runs only at tried or above. Set AGENT_KIT_FACTORY_SECURITY_HARNESS to claude-code or codex, or unset it for claude-code."
+      ]
+    },
+    "missing-credential": {
+      "requests": [],
+      "stage_check": {
+        "context": "factory/security",
+        "state": "error",
+        "description": "needs secret openai_api_key"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --launcher-code none --refused credential:openai_api_key --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "failed",
+        "state": "error"
+      },
+      "logs": [
+        "#7 security: no model credential for the codex harness (credential:openai_api_key): held before the Launcher started"
+      ]
+    },
+    "advisories-token-cannot-write": {
+      "requests": [],
+      "stage_check": {
+        "context": "factory/security",
+        "state": "error",
+        "description": "needs advisories token"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --launcher-code none --refused advisories-token --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "failed",
+        "state": "error"
+      },
+      "logs": [
+        "#7 security: the token lacks Repository security advisories: Read and write (HTTP 403): held before the Launcher started"
+      ]
+    },
+    "missing-threat-pack": {
+      "requests": [],
+      "stage_check": {
+        "context": "factory/security",
+        "state": "error",
+        "description": "needs threat pack"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --launcher-code none --refused threat-pack --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "failed",
+        "state": "error"
+      },
+      "logs": [
+        "#7 security: no audit brief: the Threat pack is not on the default branch: security/threat-model.md and security/findings-ledger.md are the repository's own files; `agent-kit init --factory` writes starters, so commit them to the default branch (agent-kit doctor's factory-threat-pack check reads them; docs/factory/security.md)"
+      ]
+    },
+    "probe-inconclusive": {
+      "requests": [],
+      "stage_check": {
+        "context": "factory/security",
+        "state": "failure",
+        "description": "held for a maintainer"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --launcher-code none --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "failed",
+        "state": "failure"
+      },
+      "logs": [
+        "#7 security: the advisory write probe returned an unexpected result (HTTP 502): held before the Launcher started"
+      ]
+    }
+  },
+  "marks": [
+    {
+      "kind": "gap",
+      "says": "A refused run files no draft and delivers nothing: its log is the only record.",
+      "source": "docs/security-audit.md",
+      "quote": "A run refused before the agent started delivers nothing, and the run log is the only record."
+    },
+    {
+      "kind": "gap",
+      "says": "`probe-inconclusive` is an audit that cannot run for a reason outside the refusal list: it is held like one that found something, and the sweep counts an Attempt for it.",
+      "source": "docs/factory/security.md",
+      "quote": "and it does so for an audit that could not run for a reason outside the refusal list too (an unexpected probe answer, a failed step). That is still held and counts an Attempt"
+    },
+    {
+      "kind": "gap",
+      "says": "A cancelled audit's check also reads `held for a maintainer` on the Workflow engine: scripts/fixtures/factory/security/an-audit-that-was-cancelled-is-held.json. On the Orchestrate engine a cancelled run keeps the `pending` check it wrote at the start and writes no result check (cli/src/factory/run/pipelines.mjs).",
+      "source": "docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md",
+      "quote": "Today a cancelled audit's check also reads `held for a maintainer`, as the Factory's security docs say."
+    },
+    {
+      "kind": "rule",
+      "says": "ADR 0035, Security Stage check authority, point 4, decided and not built, will change `probe-inconclusive`: a failure before the Launcher outside the refusal list gets one free retry only with trusted evidence that no provider was used, and is otherwise a Technical hold that pauses the task with no Attempt. Today it is `failure`, `held for a maintainer`. The refusals keep `error` (point 6).",
+      "source": "docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md",
+      "quote": "A second such failure in a row, or one without that evidence, is a Technical hold."
+    }
+  ]
+}

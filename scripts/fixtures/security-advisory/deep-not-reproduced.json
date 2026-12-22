@@ -1,0 +1,59 @@
+{
+  "mode": "deep",
+  "publisher": {
+    "summary": "[Security audit] 2026-12-04 — 1 finding(s), max=high",
+    "severity": "high",
+    "output": [
+      "advisory_url=",
+      "ghsa_id=GHSA-test-test-test",
+      "finding_count=1",
+      "max_severity=high",
+      "format_mismatch=false",
+      "published=true"
+    ]
+  },
+  "publisher_stderr": "",
+  "deep_scan": {
+    "completed": {
+      "code": 0,
+      "publisher": {
+        "summary": "[Security audit] 2026-12-04 — 1 finding(s), max=high",
+        "severity": "high"
+      },
+      "publish": {
+        "exit": 0,
+        "log": "Filed the report as a private draft advisory.\n"
+      },
+      "email": {
+        "step": "Email the report",
+        "exit": 0,
+        "log": ""
+      },
+      "status": {
+        "exit": 0,
+        "log": "Deep scan: the report was filed as a private draft advisory.\n"
+      }
+    },
+    "stopped": {
+      "limit": "turns",
+      "code": 3,
+      "publisher": {
+        "summary": "[Security audit] 2026-12-04 — 1 finding(s), max=high",
+        "severity": "high"
+      },
+      "publish": {
+        "exit": 0,
+        "log": "Filed the report as a private draft advisory.\n"
+      },
+      "email": {
+        "step": "Email the report",
+        "exit": 0,
+        "log": ""
+      },
+      "status": {
+        "exit": 1,
+        "log": "Deep scan: the report was filed as a private draft advisory.\nDeep scan: a limit stopped the run (its Stopped: line above names it).\n"
+      }
+    }
+  }
+}

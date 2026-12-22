@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -583,19 +584,39 @@ def test_brief_removes_links_planted_at_the_paths_it_writes(tmp_path: Path) -> N
         assert not (ws / at).exists() and not (ws / at).is_symlink(), at
 
 
-def fake_gh(tmp_path: Path) -> tuple[dict, Path]:
-    """A `gh` on PATH that records the advisory request instead of sending it."""
+FIXED_DATE = "2026-12-04"
+
+
+def fake_gh(tmp_path: Path, fail: dict[str, str] | None = None) -> tuple[dict, Path]:
+    """A `gh` on PATH that records the advisory request instead of sending it, and a `date` that
+    always says FIXED_DATE. Every call's arguments go to `gh-calls`, each ended by a NUL, and an
+    empty argument ends the call (gh_calls reads them back). A call whose arguments match a `fail`
+    pattern (a bash `case` glob) prints its message to standard error and exits 1, as gh does on an
+    HTTP error. A `sleep` records its argument to `sleeps` and returns."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     captured = tmp_path / "gh-request.json"
     gh = bin_dir / "gh"
     gh.write_text(
         "#!/usr/bin/env bash\n"
+        f'printf "%s\\0" "$@" "" >> "{(tmp_path / "gh-calls").as_posix()}"\n'
+        + "".join(f'case " $* " in {glob}) echo "{why}" >&2; exit 1 ;; esac\n' for glob, why in (fail or {}).items())
+        # Only the advisory request has a body; the status comment's edit reads no stdin.
+        + 'case " $* " in *" --input - "*) ;; *) exit 0 ;; esac\n'
         f'cat > "{captured.as_posix()}"\n'
         """printf '{"ghsa_id":"GHSA-test-test-test"}'\n""",
         encoding="utf-8",
     )
     gh.chmod(0o755)
+    date = bin_dir / "date"
+    date.write_text(
+        f'#!/usr/bin/env bash\ncase "$*" in *T*) echo {FIXED_DATE}T00:00:00Z ;; *) echo {FIXED_DATE} ;; esac\n',
+        encoding="utf-8",
+    )
+    date.chmod(0o755)
+    sleep = bin_dir / "sleep"
+    sleep.write_text(f'#!/usr/bin/env bash\necho "$*" >> "{(tmp_path / "sleeps").as_posix()}"\n', encoding="utf-8")
+    sleep.chmod(0o755)
     env = {
         **os.environ,
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -1349,6 +1370,635 @@ def test_the_factory_input_names_only_comments_a_run_can_post() -> None:
     assert "no status comment" in description
     assert "no audit, with or without `factory`, logs report metadata" in description
     assert "its report metadata in the log" not in description
+
+
+# Public advisory compatibility: each report fixture in
+# scripts/fixtures/security-advisory/ goes through the shipped steps, run as the
+# workflow runs them, and every result it gives on this engine is compared with
+# the record beside it. README.md there says how to read and update them.
+
+ADVISORY_FIXTURES = ROOT / "scripts" / "fixtures" / "security-advisory"
+ADVISORY_INDEX = json.loads((ADVISORY_FIXTURES / "index.json").read_text(encoding="utf-8"))
+VERDICT_FILES = (
+    ".github/agent-runtime/security-fix.mjs",
+    ".github/agent-runtime/implement-publish.mjs",
+    ".github/agent-review-response/review-response.mjs",
+)
+RUN_URL = "https://github.com/owner/repo/actions/runs/1"
+ADVISORY_TOKEN = "advisories-token-placeholder"
+TRANSCRIPT = "synthetic transcript\n"
+# Besides a case's finding titles, what no public surface may carry: a planted marker, an advisory
+# id, a severity, and the words a count comes with.
+TELLS = re.compile(
+    r"MARKER-|GHSA-|\b(low|medium|high|critical)\b|finding\(s\)|max=|Finding count|F-headings", re.IGNORECASE
+)
+PLACEHOLDERS = (SECRET, ADVISORY_TOKEN, "job-token-placeholder", "sk-test")
+# The advisory create, as fake_gh matches it, failing as a token that cannot write does.
+PUBLISH_FAILS = {"*security-advisories*": "gh: Resource not accessible by personal access token (HTTP 403)"}
+
+
+def plant(report: str, case: str) -> str:
+    """The report with the case's marker added to each finding's Evidence line, or to a clean
+    report's Notes. Text is only added: every line the format requires stays."""
+    marker = f"MARKER-{case}-report"
+    marked = re.sub(r"^(- \*\*Evidence:\*\* .*)$", rf"\g<1> {marker}", report, flags=re.MULTILINE)
+    return marked if marked != report else f"{report}- {marker}\n"
+
+
+def transcript(case: str) -> str:
+    return f"synthetic transcript MARKER-{case}-transcript\n"
+
+
+def assert_tells_nothing(case: str, report: str, *surfaces: str) -> None:
+    """No surface carries a marker, a finding title, a count, a severity, an advisory id or a
+    placeholder secret. The exact comparison with the record is the main check; this one names
+    what leaked."""
+    titles = re.findall(r"^### F\d+ — (.+)$", report, re.MULTILINE)
+    for text in surfaces:
+        tell = TELLS.search(text)
+        assert not tell, (case, tell and tell.group(0), text)
+        assert not [t for t in titles if t in text], (case, text)
+        assert not [v for v in PLACEHOLDERS if v in text], (case, text)
+
+
+def normalised(text: str, tmp_path: Path) -> str:
+    """`text` with its run-varying values replaced: temporary paths, byte sizes, and the id of the
+    trusted commit a test makes."""
+    text = text.replace(str(tmp_path), "<tmp>")
+    text = re.sub(r"(bytes: )\d+", r"\g<1><n>", text)
+    return re.sub(r"\b[0-9a-f]{40}\b", "<sha>", text)
+
+
+def advisory_fixture(name: str) -> tuple[str, dict]:
+    """A report fixture and the results recorded beside it."""
+    report = (ADVISORY_FIXTURES / f"{name}.md").read_text(encoding="utf-8")
+    return report, json.loads((ADVISORY_FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def advisory_case(name: str) -> dict:
+    """The results recorded for a case of refusal, missing output or failed publication."""
+    return json.loads((ADVISORY_FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def advisory_request(captured: Path, output: list[str] | None = None) -> dict | None:
+    """What a publisher run filed (its summary and severity), with the lines it wrote to its output
+    file when `output` is given, or None when it filed nothing."""
+    if not captured.exists():
+        return None
+    request = json.loads(captured.read_text(encoding="utf-8"))
+    filed = {"summary": request["summary"], "severity": request["severity"]}
+    return filed if output is None else {**filed, "output": output}
+
+
+def gh_calls(path: Path) -> list[list[str]]:
+    """The argument list of each call fake_gh recorded in `path`."""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    return [call.split("\0") for call in text.split("\0\0")[:-1]]
+
+
+def lines(path: Path) -> list[str]:
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+def run_publisher(
+    tmp_path: Path, report: str, mode: str, session: str = TRANSCRIPT, fail: dict | None = None
+) -> tuple[subprocess.CompletedProcess, dict | None]:
+    """The publisher script run directly under fake_gh."""
+    tmp_path.mkdir(parents=True)
+    env, captured = fake_gh(tmp_path, fail)
+    (tmp_path / "report.md").write_text(report, encoding="utf-8")
+    (tmp_path / "session.md").write_text(session, encoding="utf-8")
+    result = subprocess.run(
+        [bash(), str(PUBLISH), str(tmp_path / "report.md"), "", str(tmp_path / "session.md")],
+        env={**env, "SECURITY_AUDIT_MODE": mode},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result, advisory_request(captured, lines(Path(env["GITHUB_OUTPUT"])))
+
+
+def git_commit_all(repo: Path) -> str:
+    env = {
+        **os.environ,
+        **{f"GIT_{who}_{what}": "fixture" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")},
+    }
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "commit.gpgsign=false", "commit", "-qm", "trusted"]):
+        subprocess.run(["git", *args], cwd=repo, env=env, capture_output=True, check=True)
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def run_audit(
+    tmp_path: Path,
+    report: str | None,
+    mode: str,
+    verdict: bool = True,
+    session: str = TRANSCRIPT,
+    fail: dict | None = None,
+) -> dict:
+    """Runs an audit's shipped steps from staging to the Stage check, on one checkout.
+
+    The checkout is also the trusted commit. Without `verdict`, the verdict's three files are absent
+    from it, so no Fix pass is staged. A `report` of None is a run that left none. `fail` goes to
+    fake_gh. Once a step fails the job, a later step runs only where its `if` still holds, with
+    email off as the Callers leave it. Returns what each public surface got, and each step's log.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    for file in (
+        ".github/security-audit/publish-draft-advisory.sh",
+        ".github/security-audit/notify-email.sh",
+        ".github/security-audit/status-comment.sh",
+        *(VERDICT_FILES if verdict else ()),
+    ):
+        (repo / file).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / file, repo / file)
+    head = git_commit_all(repo)
+    (repo / ".tmp").mkdir()
+    if report is not None:
+        (repo / ".tmp" / "security-audit-report.md").write_text(report, encoding="utf-8")
+    (repo / ".tmp" / "security-audit-session.md").write_text(session, encoding="utf-8")
+
+    gh_env, captured = fake_gh(tmp_path, fail)
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    files = {name: tmp_path / name.lower() for name in COMMAND_FILES}
+    for f in files.values():
+        f.write_text("", encoding="utf-8")
+    # The job's env, as security-audit-reusable.yml sets it from a Caller's inputs.
+    env = {
+        **gh_env,
+        "RUNNER_TEMP": str(runner),
+        **{name: str(f) for name, f in files.items() if name != "GITHUB_OUTPUT"},
+        "MODE": mode,
+        "REPO": "owner/repo",
+        "REPORT_PATH": ".tmp/security-audit-report.md",
+        "HEAD_SHA": head if mode == "pr" else "",
+        "PR_NUMBER": "7" if mode == "pr" else "",
+        "THREAT_MODEL_PATH": "security/threat-model.md",
+        "FINDINGS_LEDGER_PATH": "security/findings-ledger.md",
+        "SKILL_DIR": ".agents/skills/security-audit",
+        "AUDIT_PROMPT_PATH": ".github/security-audit/prompt.md",
+    }
+    logs: dict[str, str] = {}
+
+    def step(name: str, **step_env: str) -> tuple[int, dict]:
+        out = tmp_path / f"output-{len(logs)}"
+        out.write_text("", encoding="utf-8")
+        result = run_bash(
+            audit_step(name)["run"],
+            env={**env, "GITHUB_OUTPUT": str(out), **step_env},
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=repo,
+        )
+        logs[name] = result.stdout + result.stderr
+        return result.returncode, dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+
+    delivery = {
+        "GH_TOKEN": ADVISORY_TOKEN,
+        "GITHUB_TOKEN": ADVISORY_TOKEN,
+        "SECURITY_AUDIT_MODE": mode,
+        "SECURITY_AUDIT_RUN_URL": RUN_URL,
+    }
+    code, staged = step("Stage trusted audit scripts outside the agent workspace", TRUSTED_SHA=head, BASE_BRANCH="")
+    assert code == 0, logs
+    assert ("fix_sha256" in staged) == (verdict and mode == "pr"), staged
+    code, collected = step("Collect transcript", STAGE_CODE="0")
+    failed = code != 0
+    # Collect names the transcript and the CLI log for the steps after it.
+    env.update(line.split("=", 1) for line in files["GITHUB_ENV"].read_text(encoding="utf-8").splitlines())
+    record: dict = {"publisher": None}
+    classified = ""
+    published = "skipped"
+    if not failed and "fix_sha256" in staged:
+        code, outputs = step(
+            "Classify the findings and the patch",
+            FIX_SHA256=staged["fix_sha256"],
+            STAGED_DIR=staged["dir"],
+            STAGE_CODE="0",
+        )
+        assert code == 0, logs
+        classified = outputs["result"]
+    if not failed:
+        code, outputs = step(
+            "Publish draft GHSA (required private delivery)",
+            **delivery,
+            SCRIPT_SHA256=staged["publisher_sha256"],
+            SECURITY_AUDIT_FIX_HEAD=head if classified == "fixed" else "",
+            STAGED_DIR=staged["dir"],
+        )
+        assert outputs == {}, outputs
+        published = "success" if code == 0 else "failure"
+        failed = code != 0
+        record["publisher"] = advisory_request(captured, lines(runner / "security-audit-verdict" / "publish"))
+    if not failed:
+        code, _ = step("Parse finding count")
+        assert code == 0, logs
+    if collected.get("empty_report") == "true":
+        code, _ = step(
+            "Publish failed-run draft after empty report",
+            **delivery,
+            SCRIPT_SHA256=staged["publisher_sha256"],
+            STAGED_DIR=staged["dir"],
+        )
+        assert code == 0, logs
+        record["publisher"] = advisory_request(captured)
+    if mode == "pr":
+        # With the label the dogfood Caller passes on a pull request. A Consumer's Callers pass
+        # none, and the step is skipped.
+        code, _ = step("Consume trigger label", GH_TOKEN="job-token-placeholder", PR="7", LABEL="agent:audit")
+        assert code == 0, logs
+        code, outputs = step(
+            "Factory result (a bare verdict)",
+            STAGE_CODE="0",
+            EMPTY_REPORT=collected.get("empty_report", ""),
+            PUBLISHED=published,
+            CLASSIFIES=str("fix_sha256" in staged).lower(),
+            CLASSIFIED=classified,
+        )
+        assert code == 0, logs
+        result = outputs["result"]
+        record["result"] = result
+        # Outside the Factory: the status comment, edited to the outcome, and the step that holds the merge.
+        (tmp_path / "gh-calls").unlink(missing_ok=True)
+        code, _ = step(
+            "Edit the status comment to the outcome",
+            COMMENT_ID="4242",
+            HARNESS="claude-code",
+            PUBLISHED=published,
+            RESULT=result,
+            RUN_URL=RUN_URL,
+            SCRIPT_SHA256=staged["status_sha256"],
+            STAGED_DIR=staged["dir"],
+            STAGE_CODE="0",
+        )
+        assert code == 0, logs
+        sent = (tmp_path / "gh-calls").read_text(encoding="utf-8").split("\0")
+        record["status_comment"] = next(a for a in sent if a.startswith("body=")).removeprefix("body=")
+        record["hold_merge"] = None
+        # The step's `if` outside the Factory, on a `pr` audit, has no status function: it runs only
+        # while the job succeeds.
+        if not failed and result != "clean":
+            code, _ = step("Hold the merge until the head is clean")
+            record["hold_merge"] = {"exit": code, "log": logs["Hold the merge until the head is clean"]}
+        # In the Factory: the Stage check the Caller's `check` job writes from that word.
+        record["stage_check"] = factory_stage_check(tmp_path, result, "failure" if failed else "success")
+    record["logs"] = {name: normalised(log, tmp_path) for name, log in logs.items()}
+    record["command_files"] = {name: normalised(f.read_text(encoding="utf-8"), tmp_path) for name, f in files.items()}
+    del record["command_files"]["GITHUB_OUTPUT"]
+    return record
+
+
+FACTORY_CALLER = ROOT / "examples" / "factory" / "factory-security.yml"
+
+
+def factory_stage_check(tmp_path: Path, result: str, job_result: str = "success", refused: str = "") -> dict:
+    """The `check` job's step of the factory-security Caller, after an audit job that ended
+    `job_result` with `result` and `refused`, and a `publish` job that pushed nothing. Returns the
+    status it writes, and its log."""
+    check = yaml.safe_load(read(FACTORY_CALLER))["jobs"]["check"]
+    run = next(s for s in check["steps"] if s.get("name") == "Write the Stage check from the audit's result")["run"]
+    (tmp_path / "check").mkdir()
+    gh_env, _ = fake_gh(tmp_path / "check")
+    calls = tmp_path / "check" / "gh-calls"
+    output = tmp_path / "check" / "output"
+    output.write_text("", encoding="utf-8")
+    proc = run_bash(
+        run,
+        env={
+            **gh_env,
+            "GH_TOKEN": "job-token-placeholder",
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ID": "1",
+            "HEAD_SHA": "a" * 40,
+            "AUDIT_JOB_RESULT": job_result,
+            "AUDIT_RESULT": result,
+            "FIX_PUSHED": "",
+            "REFUSED": refused,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=ROOT,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    sent = dict(a.split("=", 1) for a in calls.read_text(encoding="utf-8").split("\0") if "=" in a)
+    return {"state": sent["state"], "description": sent["description"], "log": proc.stdout + proc.stderr}
+
+
+def public_surfaces(record: dict) -> list[str]:
+    """The public text of a run_audit or run_refused record: every log, the command files, the
+    status comment and the Stage check."""
+    texts = [*record["logs"].values(), *record["command_files"].values()]
+    texts += [record.get("status_comment") or ""]
+    if record.get("stage_check"):
+        texts += [record["stage_check"]["description"], record["stage_check"]["log"]]
+    return texts
+
+
+def test_each_report_fixture_gives_its_recorded_result_on_the_workflow_engine(tmp_path: Path) -> None:
+    keys = ("result", "status_comment", "hold_merge", "stage_check", "logs", "command_files")
+    for name in ADVISORY_INDEX["fixtures"]:
+        report, expected = advisory_fixture(name)
+        mode = expected["mode"]
+        marked = plant(report, name)
+        result, publisher = run_publisher(tmp_path / name, marked, mode, transcript(name))
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert publisher == expected["publisher"], name
+        # Run by hand, the script prints the count, the severity and the advisory id on its standard
+        # output by design; every step that calls it drops that, so only standard error is public.
+        assert result.stderr == expected["publisher_stderr"], name
+        assert_tells_nothing(name, report, result.stderr)
+        # The Deep scan's own steps are in deep-scan-workflow-contract.test.py.
+        if mode == "deep":
+            continue
+        runs = {"full": True} if mode == "full" else {"with_verdict": True, "without_verdict": False}
+        for key, verdict in runs.items():
+            got = run_audit(tmp_path / name / key, marked, mode, verdict, transcript(name))
+            assert got["publisher"] == expected["publisher"], (name, key)
+            assert {k: got[k] for k in keys if k in got} == expected["workflow"][key], (name, key)
+            assert_tells_nothing(name, report, *public_surfaces(got))
+
+
+# The refusals of docs/factory/security.md, "What may appear in public", on the Workflow engine: the
+# step that refuses, the inputs that make it refuse, and what fake_gh fails. Each runs on a `pr`
+# audit; the Threat pack step runs only in the Factory. A refusal at the first two steps is the
+# same run outside it, where it stops before the status comment is posted.
+PACK = "Check the Threat pack is on the trusted branch"
+REFUSALS = {
+    "harness-not-wired": (CHECK, {"HARNESS": "gemini"}, {}),
+    "missing-credential": (CHECK, {"HAS_OAUTH_TOKEN": "false", "HAS_API_KEY": "false"}, {}),
+    "missing-advisories-token": ("Gate", {"ADVISORY_TOKEN": ""}, {}),
+    "advisories-token-cannot-write": ("Gate", {}, PUBLISH_FAILS),
+    "missing-threat-pack": (PACK, {}, {"*/contents/*": "gh: Not Found (HTTP 404)"}),
+    # Not a refusal: a failure before the agent for a reason outside the list.
+    "probe-inconclusive": ("Gate", {}, {"*security-advisories*": "gh: Bad Gateway (HTTP 502)"}),
+}
+
+
+# The Gate's write probe, as fake_gh records it: an empty body no advisory can be created from.
+GATE_PROBE = ["api", "--method", "POST", "repos/owner/repo/security-advisories", "--input", "-"]
+
+
+def run_refused(tmp_path: Path, case: str) -> dict:
+    """A Factory `pr` audit stopped before the agent at the step and with the inputs of `case`, then
+    the steps whose `if` still holds: the bare verdict, and the Caller's `check` job. The workspace
+    holds a planted report and transcript, which no step before the agent reads."""
+    refusing, inputs, fail = REFUSALS[case]
+    ws = tmp_path / "ws" / ".tmp"
+    ws.mkdir(parents=True)
+    (ws / "security-audit-report.md").write_text(plant(advisory_fixture("pr-introduced")[0], case), encoding="utf-8")
+    (ws / "security-audit-session.md").write_text(transcript(case), encoding="utf-8")
+    # A token that may create advisories answers the Gate's empty probe with 422.
+    gh_env, _ = fake_gh(tmp_path, {"*security-advisories*": "gh: Validation Failed (HTTP 422)", **fail})
+    files = {name: tmp_path / name.lower() for name in COMMAND_FILES}
+    for f in files.values():
+        f.write_text("", encoding="utf-8")
+    job = {
+        **gh_env,
+        **{name: str(f) for name, f in files.items()},
+        "MODE": "pr",
+        "REPO": "owner/repo",
+        "PR_NUMBER": "7",
+        "HEAD_SHA": "a" * 40,
+        "BASE_SHA": "b" * 40,
+        "BASE_REF": "main",
+        "THREAT_MODEL_PATH": "security/threat-model.md",
+        "FINDINGS_LEDGER_PATH": "security/findings-ledger.md",
+    }
+    # Each step's own env, as the workflow sets it for a Caller that passes a claude-code token.
+    own = {
+        CHECK: {
+            "HARNESS": "claude-code",
+            "MODEL": "",
+            "EFFORT": "",
+            "EFFORT_INHERITED": "false",
+            "MODEL_INHERITED": "false",
+            "HAS_OAUTH_TOKEN": "true",
+            "HAS_API_KEY": "false",
+            "HAS_OPENAI_KEY": "false",
+            "HAS_GEMINI_KEY": "false",
+            "KIT_REPOSITORY": "false",
+        },
+        "Gate": {"ALLOWLIST": "", "ACTOR": "someone", "ADVISORY_TOKEN": ADVISORY_TOKEN},
+        PACK: {"GH_TOKEN": "job-token-placeholder", "TRUSTED_BRANCH": "main"},
+    }
+    logs, refused = {}, ""
+    for name in own:
+        out = tmp_path / f"{len(logs)}.output"
+        out.write_text("", encoding="utf-8")
+        proc = run_bash(
+            audit_step(name)["run"],
+            env={**job, **own[name], **(inputs if name == refusing else {}), "GITHUB_OUTPUT": str(out)},
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=ws.parent,
+        )
+        logs[name] = proc.stdout + proc.stderr
+        if name == refusing:
+            assert proc.returncode == 1, logs
+            refused = dict(line.split("=", 1) for line in lines(out)).get("refused", "")
+            break
+        assert proc.returncode == 0, logs
+    # The bare verdict's `if` is always(); the publish step never ran, so its outcome is skipped.
+    out = tmp_path / "verdict.output"
+    out.write_text("", encoding="utf-8")
+    proc = run_bash(
+        audit_step("Factory result (a bare verdict)")["run"],
+        env={
+            **job,
+            "STAGE_CODE": "",
+            "EMPTY_REPORT": "",
+            "PUBLISHED": "skipped",
+            "CLASSIFIES": "false",
+            "CLASSIFIED": "",
+            "RUNNER_TEMP": str(tmp_path / "runner"),
+            "GITHUB_OUTPUT": str(out),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    logs["Factory result (a bare verdict)"] = proc.stdout + proc.stderr
+    result = lines(out)[0].removeprefix("result=")
+    # A refused run files no draft. fake_gh fails every advisory call here, so no body is ever
+    # captured: the check is that the Gate's empty probe is the only advisory call any step sent.
+    advisory_calls = [c for c in gh_calls(tmp_path / "gh-calls") if any("security-advisories" in a for a in c)]
+    assert [c for c in advisory_calls if c != GATE_PROBE] == [], (case, advisory_calls)
+    del files["GITHUB_OUTPUT"]
+    return {
+        "probes": len(advisory_calls),
+        "refused": refused,
+        "result": result,
+        "stage_check": factory_stage_check(tmp_path, result, "failure", refused),
+        "logs": {name: normalised(log, tmp_path) for name, log in logs.items()},
+        "command_files": {name: f.read_text(encoding="utf-8") for name, f in files.items()},
+    }
+
+
+def test_each_refusal_files_nothing_and_logs_only_its_reason_on_the_workflow_engine(tmp_path: Path) -> None:
+    expected = advisory_case("refused")["workflow"]
+    assert sorted(expected) == sorted(REFUSALS)
+    report = advisory_fixture("pr-introduced")[0]
+    for case in REFUSALS:
+        got = run_refused(tmp_path / case, case)
+        assert got == expected[case], case
+        assert_tells_nothing(case, report, *public_surfaces(got))
+
+
+def test_a_run_that_leaves_no_report_files_the_failed_run_draft_on_the_workflow_engine(tmp_path: Path) -> None:
+    for mode, expected in advisory_case("no-report")["workflow"].items():
+        got = run_audit(tmp_path / mode, None, mode, session=transcript(f"no-report-{mode}"))
+        assert got == expected, mode
+        assert_tells_nothing(mode, "", *public_surfaces(got))
+
+
+def test_a_draft_that_cannot_be_filed_holds_on_the_workflow_engine(tmp_path: Path) -> None:
+    case = advisory_case("publish-failed")
+    # Run directly, with every call failing: three tries, no `published=true`, and no report text
+    # on standard error, the script's only public output when a step calls it.
+    report = advisory_fixture(case["publisher"]["fixture"])[0]
+    marked = plant(report, "publish-failed")
+    result, filed = run_publisher(
+        tmp_path / "direct", marked, "pr", transcript("publish-failed"), {"*": "gh: HTTP 403"}
+    )
+    calls = (tmp_path / "direct" / "gh-calls").read_text(encoding="utf-8").split("\0")
+    got = {
+        "fixture": case["publisher"]["fixture"],
+        "exit": result.returncode,
+        "tries": calls.count("--method"),
+        "sleeps": lines(tmp_path / "direct" / "sleeps"),
+        "output": lines(tmp_path / "direct" / "publish_output"),
+        "stderr": result.stderr,
+    }
+    assert filed is None
+    assert got == case["publisher"]
+    assert_tells_nothing("publish-failed", report, result.stderr)
+    for mode, expected in case["workflow"].items():
+        report = advisory_fixture(expected["fixture"])[0]
+        got = run_audit(tmp_path / mode, plant(report, mode), mode, session=transcript(mode), fail=PUBLISH_FAILS)
+        assert {"fixture": expected["fixture"], **got} == expected, mode
+        assert_tells_nothing(mode, report, *public_surfaces(got))
+
+
+REQUIRED_HEADER = ("Mode", "Scope", "Date", "Max severity", "Finding count")
+REQUIRED_FINDING = (
+    "Severity",
+    "Evidence class",
+    "Asset",
+    "Location",
+    "Attack path",
+    "Evidence",
+    "Preconditions",
+    "Fix direction",
+    "Concept id",
+)
+SEVERITIES = ("none", "medium", "high", "critical")
+
+
+def report_sections(report: str) -> list[tuple[str, list[str]]]:
+    """Each `###` section of a report: its heading and its `- **Key:**` keys, in order."""
+    sections = []
+    for block in report.split("\n### ")[1:]:
+        heading, _, body = block.partition("\n")
+        sections.append((heading, re.findall(r"^- \*\*([^*]+):\*\*", body, re.MULTILINE)))
+    return sections
+
+
+def test_each_report_fixture_holds_every_line_its_mode_requires() -> None:
+    # skills/security-audit/report-format.md, for each fixture's mode.
+    for name in ADVISORY_INDEX["fixtures"]:
+        report, expected = advisory_fixture(name)
+        mode = expected["mode"]
+        assert report.startswith("## Security audit report\n\n"), name
+        header = report.split("\n### ")[0]
+        assert re.findall(r"^- \*\*([^*]+):\*\*", header, re.MULTILINE) == list(REQUIRED_HEADER), name
+        assert f"- **Mode:** {mode}\n" in header, name
+        sections = report_sections(report)
+        findings = [(h, keys) for h, keys in sections if re.match(r"F\d+ — ", h)]
+        count = int(re.search(r"^- \*\*Finding count:\*\* (\d+)$", header, re.MULTILINE).group(1))
+        assert len(findings) == count, name
+        assert [h.split(" ")[0] for h, _ in findings] == [f"F{i}" for i in range(1, count + 1)], name
+        # Severity descending, and the header's Max severity is the first.
+        ranks = [SEVERITIES.index(s.lower()) for s in re.findall(r"^- \*\*Severity:\*\* (\w+)$", report, re.MULTILINE)]
+        assert ranks == sorted(ranks, reverse=True), name
+        assert f"- **Max severity:** {SEVERITIES[max(ranks, default=0)]}\n" in header, name
+        for heading, keys in findings:
+            required = list(REQUIRED_FINDING)
+            if mode == "pr":
+                required.insert(required.index("Evidence class") + 1, "Introduced")
+            if mode == "deep":
+                required.append("Reproduced")
+            assert keys == required, (name, heading, keys)
+        names = [h for h, _ in sections]
+        if count == 0:
+            assert "Findings" in names and "\n### Findings\n\nNone.\n" in report, name
+        if mode == "deep":
+            assert names.index("Open questions") > names.index(findings[-1][0]), name
+        else:
+            assert "Open questions" not in names and "Reproduced" not in report and "Stopped" not in report, name
+        if mode != "pr":
+            assert "Introduced" not in report, name
+        assert names[-1] == "Notes", name
+
+
+def blob_id(path: Path) -> str:
+    """The Git blob id of a file's bytes, as `git hash-object` gives it."""
+    data = path.read_bytes()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def test_the_fixtures_were_recorded_against_these_parsers() -> None:
+    # A reviewed change to either parser updates its id here, and any result it changes.
+    for parser, recorded in ADVISORY_INDEX["parsers"].items():
+        assert set(recorded["fixtures"]) <= {*ADVISORY_INDEX["fixtures"], *ADVISORY_INDEX["cases"]}, parser
+        assert blob_id(ROOT / parser) == recorded["blob"], (
+            f"{parser} changed since the fixtures were recorded; check and re-record: {', '.join(recorded['fixtures'])}"
+        )
+
+
+def test_the_fixture_index_names_every_fixture_and_each_path_that_does_not_exist() -> None:
+    names = sorted(p.stem for p in ADVISORY_FIXTURES.glob("*.md") if p.name != "README.md")
+    assert sorted(ADVISORY_INDEX["fixtures"]) == names
+    assert {p.stem for p in ADVISORY_FIXTURES.glob("*.json")} == {
+        *names,
+        *ADVISORY_INDEX["cases"],
+        "index",
+        "workflow-call-surface",
+    }
+    assert [(n["path"], n["engine"]) for n in ADVISORY_INDEX["none"]] == [
+        ("Standalone pr audit", "Orchestrate"),
+        ("Standalone full audit", "Orchestrate"),
+        ("Deep scan", "Orchestrate"),
+    ]
+
+
+def test_each_mark_quotes_its_public_source() -> None:
+    marked = 0
+    records = {name: advisory_fixture(name)[1] for name in ADVISORY_INDEX["fixtures"]}
+    records |= {name: advisory_case(name) for name in ADVISORY_INDEX["cases"]}
+    for name, record in records.items():
+        for mark in record.get("marks", []):
+            marked += 1
+            # A quote from a code comment is read without the comment's `#` or `//` at each line start.
+            text = re.sub(r"^\s*(#|//) ?", "", read(ROOT / mark["source"]), flags=re.MULTILINE)
+            source = " ".join(text.split())
+            assert " ".join(mark["quote"].split()) in source, (name, mark["source"], mark["quote"])
+    assert marked
+
+
+def test_no_fixture_file_holds_a_placeholder_secret() -> None:
+    for path in ADVISORY_FIXTURES.iterdir():
+        text = path.read_text(encoding="utf-8")
+        for value in (SECRET, ADVISORY_TOKEN, "job-token-placeholder", "sk-test"):
+            assert value not in text, (path.name, value)
 
 
 if __name__ == "__main__":

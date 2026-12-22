@@ -1,0 +1,57 @@
+{
+  "parsers": {
+    ".github/security-audit/publish-draft-advisory.sh": {
+      "blob": "bc22e65a89824474798a6808e9b1ff027a1837fe",
+      "fixtures": [
+        "full-clean",
+        "pr-clean",
+        "full-medium",
+        "full-high-critical",
+        "pr-introduced",
+        "pr-pre-existing",
+        "deep-not-reproduced",
+        "no-report",
+        "publish-failed"
+      ]
+    },
+    "cli/src/factory/security/audit.mjs": {
+      "blob": "7b0d3520a90aa7e731e62f69a1a727df3dc0dd34",
+      "fixtures": [
+        "pr-clean",
+        "pr-introduced",
+        "pr-pre-existing",
+        "refused",
+        "no-report",
+        "publish-failed"
+      ]
+    }
+  },
+  "fixtures": [
+    "full-clean",
+    "pr-clean",
+    "full-medium",
+    "full-high-critical",
+    "pr-introduced",
+    "pr-pre-existing",
+    "deep-not-reproduced"
+  ],
+  "cases": ["refused", "no-report", "publish-failed"],
+  "none": [
+    {
+      "path": "Standalone pr audit",
+      "engine": "Orchestrate",
+      "why": "None. The engine audits only its own tasks' pull requests."
+    },
+    {
+      "path": "Standalone full audit",
+      "engine": "Orchestrate",
+      "why": "None. The engine runs no full audit."
+    },
+    {
+      "path": "Deep scan",
+      "engine": "Orchestrate",
+      "why": "None. The engine runs no Deep scan."
+    }
+  ],
+  "out_of_scope": "A local `agent-kit stage audit` or `agent-kit deep-scan` writes nothing to GitHub, so no fixture covers it."
+}

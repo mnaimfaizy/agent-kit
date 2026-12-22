@@ -952,6 +952,193 @@ def test_a_write_probe_that_creates_an_advisory_logs_no_id() -> None:
         assert not (tmp_path / "advisory-token.err").exists()
 
 
+# Public advisory compatibility: the `deep` report fixture of
+# scripts/fixtures/security-advisory/ through the delivery steps, run as the
+# workflow runs them, against the record beside it.
+
+ADVISORY_FIXTURES = ROOT / "scripts" / "fixtures" / "security-advisory"
+PUBLISH = "Publish draft GHSA (private delivery)"
+
+
+def stopped(report: str, limit: str) -> str:
+    """The report as the launcher leaves it when `limit` stopped the run (deep-scan/limits.mjs)."""
+    marked = subprocess.run(
+        [
+            "node",
+            "--input-type=module",
+            "-e",
+            "import { readFileSync } from 'node:fs';"
+            "import { withStopped } from './cli/src/deep-scan/limits.mjs';"
+            "process.stdout.write(withStopped(readFileSync(0), process.argv[1]));",
+            limit,
+        ],
+        input=report.encode("utf-8"),
+        capture_output=True,
+        cwd=ROOT,
+        check=True,
+    )
+    return marked.stdout.decode("utf-8")
+
+
+def run_delivery(report: str | None, code: int, fail: bool = False) -> dict:
+    """The delivery and Status steps after a launcher that left `report` (None: no report) and
+    exited `code`, with the trusted scripts staged, email off as the example Caller leaves it unless
+    its secrets are set, and a `gh` that records the advisory request, or with `fail` refuses it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        return deliver(Path(tmp), report, code, fail)
+
+
+def deliver(tmp: Path, report: str | None, code: int, fail: bool) -> dict:
+    staged = tmp / "staged"
+    staged.mkdir()
+    digests = {}
+    for name in ("publish-draft-advisory.sh", "notify-email.sh"):
+        script = staged / name
+        shutil.copy(ROOT / ".github" / "security-audit" / name, script)
+        # As the stage step leaves it.
+        script.chmod(0o700)
+        digests[name] = subprocess.run(
+            ["sha256sum", str(script)], capture_output=True, text=True, check=True
+        ).stdout.split()[0]
+    bin_dir = tmp / "bin"
+    bin_dir.mkdir()
+    request = tmp / "request.json"
+    (bin_dir / "gh").write_text(
+        "#!/usr/bin/env bash\n"
+        + ('echo "gh: Resource not accessible by personal access token (HTTP 403)" >&2\nexit 1\n' if fail else "")
+        + f'cat > "{request.as_posix()}"\nprintf \'{{"ghsa_id":"GHSA-test-test-test"}}\'\n',
+        encoding="utf-8",
+    )
+    (bin_dir / "date").write_text(
+        '#!/usr/bin/env bash\ncase "$*" in *T*) echo 2026-12-04T00:00:00Z ;; *) echo 2026-12-04 ;; esac\n',
+        encoding="utf-8",
+    )
+    # The publisher waits between its tries.
+    (bin_dir / "sleep").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    if report is not None:
+        (tmp / "report.md").write_text(report, encoding="utf-8")
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "GITHUB_REPOSITORY": "owner/repo",
+        "RUNNER_TEMP": str(tmp),
+        "REPORT": str(tmp / "report.md"),
+        "STAGED_DIR": str(staged),
+    }
+    for name in ("NOTIFY_EMAIL_TO", "NOTIFY_EMAIL_FROM"):
+        env.pop(name, None)
+
+    def run(name: str, **step_env: str) -> subprocess.CompletedProcess:
+        output = tmp / f"{name}.output"
+        output.write_text("", encoding="utf-8")
+        return run_step(tmp, step(name)["run"], {**env, "GITHUB_OUTPUT": str(output), **step_env})
+
+    record: dict = {"code": code}
+    published = "skipped"
+    # The publish step runs when a report came out.
+    if report:
+        result = run(
+            PUBLISH,
+            GH_TOKEN="advisories-token-placeholder",
+            GITHUB_TOKEN="advisories-token-placeholder",
+            SCRIPT_SHA256=digests["publish-draft-advisory.sh"],
+            SECURITY_AUDIT_MODE="deep",
+            SECURITY_AUDIT_RUN_URL="https://github.com/owner/repo/actions/runs/1",
+        )
+        filed = json.loads(request.read_text(encoding="utf-8")) if request.exists() else None
+        record["publisher"] = filed and {"summary": filed["summary"], "severity": filed["severity"]}
+        record["publish"] = {"exit": result.returncode, "log": result.stdout + result.stderr}
+        published = "success" if result.returncode == 0 else "failure"
+    # Each email step's `if`, with the notifier staged: one after a filed report, one after a failed publish.
+    email = {"success": "Email the report", "failure": "Email report after failed publish"}.get(published)
+    if email:
+        result = run(email, SCRIPT_SHA256=digests["notify-email.sh"])
+        record["email"] = {"step": email, "exit": result.returncode, "log": result.stdout + result.stderr}
+    result = run("Status", CODE=str(code), PUBLISHED=published, REPORT_OUT=str(bool(report)).lower())
+    record["status"] = {"exit": result.returncode, "log": result.stdout + result.stderr}
+    return record
+
+
+def run_step(tmp: Path, script: str, env: dict) -> subprocess.CompletedProcess:
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run step scripts"
+    path = tmp / "step.sh"
+    path.write_text(script, encoding="utf-8", newline="\n")
+    return subprocess.run([bash, str(path)], env=env, capture_output=True, text=True, check=False)
+
+
+# What no public line may carry: the planted marker, a finding title, an advisory id, a severity or
+# a count's words. The rule of assert_tells_nothing in security-audit-contract.test.py, which a test
+# module here cannot import.
+TELLS = re.compile(
+    r"MARKER-|GHSA-|\b(low|medium|high|critical)\b|finding\(s\)|max=|Finding count|F-headings"
+    r"|advisories-token-placeholder",
+    re.IGNORECASE,
+)
+
+
+def plant(report: str, case: str) -> str:
+    """The report with the case's marker added to each finding's Evidence line: text is only added."""
+    return re.sub(r"^(- \*\*Evidence:\*\* .*)$", rf"\g<1> MARKER-{case}-report", report, flags=re.MULTILINE)
+
+
+def assert_tells_nothing(case: str, report: str, record: dict) -> None:
+    titles = re.findall(r"^### F\d+ — (.+)$", report, re.MULTILINE)
+    for key in ("publish", "email", "status"):
+        log = (record.get(key) or {}).get("log", "")
+        assert not TELLS.search(log) and not [t for t in titles if t in log], (case, key, log)
+
+
+def advisory_record(name: str) -> dict:
+    return json.loads((ADVISORY_FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def test_the_deep_report_fixture_gives_its_recorded_result() -> None:
+    for name in advisory_record("index")["fixtures"]:
+        expected = advisory_record(name)
+        if expected["mode"] != "deep":
+            continue
+        report = (ADVISORY_FIXTURES / f"{name}.md").read_text(encoding="utf-8")
+        planted = plant(report, name)
+        got = run_delivery(planted, 0)
+        assert got == expected["deep_scan"]["completed"], name
+        assert_tells_nothing(name, report, got)
+        limit = expected["deep_scan"]["stopped"]["limit"]
+        marked = stopped(planted, limit)
+        # The launcher adds the line after the header's count; nothing else in the report changes.
+        count = re.search(r"^- \*\*Finding count:\*\* .*\n", report, re.MULTILINE).group(0)
+        assert marked == planted.replace(count, f"{count}- **Stopped:** {limit}\n"), marked
+        got = run_delivery(marked, 3)
+        assert {"limit": limit, **got} == expected["deep_scan"]["stopped"], name
+        assert_tells_nothing(name, report, got)
+
+
+def test_a_run_that_leaves_no_report_files_nothing_and_says_so() -> None:
+    # deep-scan's exit 1: "refused or a step failed" (cli/src/deep-scan.mjs). No report came out, so
+    # the publish step and both email steps are skipped.
+    got = run_delivery(None, 1)
+    assert got == advisory_record("no-report")["deep_scan"]
+    assert_tells_nothing("no-report", "", got)
+
+
+def test_a_report_whose_draft_cannot_be_filed_is_emailed_or_said_lost() -> None:
+    # Both email steps run on the publish step's outcome alone, with the notifier staged. Without
+    # the email secrets the notifier sends nothing, and after a failed publish it fails.
+    assert step("Email the report")["if"] == (
+        "${{ always() && steps.publish.outcome == 'success' && steps.stage.outputs.notifier_sha256 != '' }}"
+    )
+    assert step("Email report after failed publish")["if"] == (
+        "${{ always() && steps.publish.outcome == 'failure' && steps.stage.outputs.notifier_sha256 != '' }}"
+    )
+    expected = advisory_record("publish-failed")["deep_scan"]
+    report = (ADVISORY_FIXTURES / f"{expected['fixture']}.md").read_text(encoding="utf-8")
+    got = run_delivery(plant(report, "publish-failed"), 0, fail=True)
+    assert {"fixture": expected["fixture"], **got} == expected
+    assert_tells_nothing("publish-failed", report, got)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

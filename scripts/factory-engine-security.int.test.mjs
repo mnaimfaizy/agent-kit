@@ -884,3 +884,132 @@ for (const path of [".github/workflows/ci.yml", THREAT_MODEL]) {
     assert.doesNotMatch(logs.join("\n"), /FINDING-|High/);
   });
 }
+
+// Public advisory compatibility: each `pr` report fixture of
+// scripts/fixtures/security-advisory/ on this engine, with the trusted verdict and
+// without it, against the record beside it. README.md there says how to update them.
+const ADVISORY_FIXTURES = join(REPO_ROOT, "scripts/fixtures/security-advisory");
+const advisoryFixture = (name) => ({
+  report: readFileSync(join(ADVISORY_FIXTURES, `${name}.md`), "utf8"),
+  expected: JSON.parse(readFileSync(join(ADVISORY_FIXTURES, `${name}.json`), "utf8")),
+});
+// The verdict's three files absent from the default branch.
+const NO_VERDICT_FILES = Object.fromEntries(Object.keys(VERDICT_FILES).map((path) => [path, null]));
+const ADVISORY_NOW = new Date("2026-12-04T00:00:00Z");
+
+/**
+ * `report` with the case's marker added to each finding's Evidence line, or to a clean report's
+ * Notes: text is only added, so every line the format requires stays.
+ */
+const plant = (report, name) => {
+  const marker = `MARKER-${name}-report`;
+  const marked = report.replace(/^(- \*\*Evidence:\*\* .*)$/gm, `$1 ${marker}`);
+  return marked === report ? `${report}- ${marker}\n` : marked;
+};
+const advisoryTranscript = (name) => `synthetic transcript MARKER-${name}-transcript\n`;
+// Besides the finding titles, what no public line may carry: a marker, an advisory id, a severity,
+// a count's words or the model key. The exact comparison with the record is the main check.
+const TELLS =
+  /MARKER-|GHSA-|\b(low|medium|high|critical)\b|finding\(s\)|max=|Finding count|F-headings|sk-test/i;
+
+function assertTellsNothing(name, report, { stage_check, release, logs }) {
+  const titles = [...report.matchAll(/^### F\d+ — (.+)$/gm)].map((m) => m[1]);
+  for (const text of [stage_check?.description ?? "", release ?? "", ...logs]) {
+    assert.doesNotMatch(text, TELLS, name);
+    for (const title of titles) assert.ok(!text.includes(title), `${name}: ${text}`);
+  }
+}
+
+/** One run of the Stage: each advisory request it sent, the check it wrote, its release, its outcome and its log. */
+async function advisoryRun(opts) {
+  const { go, advisories, checks, calls, logs } = run(opts);
+  const outcome = await go();
+  return {
+    requests: advisories.map(({ summary, severity }) => ({ summary, severity })),
+    stage_check: checks[0],
+    release: calls.find((c) => c[0] === "release")[1],
+    outcome,
+    logs,
+  };
+}
+
+const ADVISORY_INDEX = JSON.parse(readFileSync(join(ADVISORY_FIXTURES, "index.json"), "utf8"));
+const advisoryCase = (name) =>
+  JSON.parse(readFileSync(join(ADVISORY_FIXTURES, `${name}.json`), "utf8"));
+for (const name of ADVISORY_INDEX.fixtures) {
+  const { report, expected } = advisoryFixture(name);
+  if (expected.mode !== "pr") continue;
+  test(`the ${name} report fixture gives its recorded result on the Orchestrate engine`, async () => {
+    const { payload } = advisoryPayload({ repo: "o/r", report, now: ADVISORY_NOW });
+    assert.deepEqual(
+      { summary: payload.summary, severity: payload.severity },
+      expected.orchestrate.advisoryPayload,
+    );
+    for (const [key, files] of [
+      ["with_verdict", VERDICT_FILES],
+      ["without_verdict", NO_VERDICT_FILES],
+    ]) {
+      const session = advisoryTranscript(name);
+      const { requests, ...got } = await advisoryRun({
+        report: plant(report, name),
+        files,
+        session,
+      });
+      assert.equal(requests.length, 1, key);
+      assert.deepEqual({ ...requests[0], ...got }, expected.orchestrate[key], key);
+      assertTellsNothing(name, report, got);
+    }
+  });
+}
+
+// The refusals of docs/factory/security.md, "What may appear in public", on this engine, which
+// files its draft with AGENT_KIT_GITHUB_TOKEN: a token that cannot write advisories is the
+// advisories-token refusal, and there is no separate token to be missing. `probe-inconclusive`
+// is no refusal: an audit that cannot run for another reason.
+const REFUSALS = {
+  "harness-not-wired": {
+    env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "gemini", ANTHROPIC_API_KEY: "sk-test" },
+  },
+  "missing-credential": {
+    env: { AGENT_KIT_FACTORY_SECURITY_HARNESS: "codex", ANTHROPIC_API_KEY: "sk-test" },
+  },
+  "advisories-token-cannot-write": { probe: "HTTP 403" },
+  "missing-threat-pack": { files: { [THREAT_MODEL]: null } },
+  "probe-inconclusive": { probe: "HTTP 502" },
+};
+
+test("each refusal files nothing and logs only its reason on the Orchestrate engine", async () => {
+  const expected = advisoryCase("refused").orchestrate;
+  assert.deepEqual(Object.keys(expected).sort(), Object.keys(REFUSALS).sort());
+  const { report } = advisoryFixture("pr-introduced");
+  for (const [name, opts] of Object.entries(REFUSALS)) {
+    const got = await advisoryRun({
+      ...opts,
+      report: plant(report, name),
+      session: advisoryTranscript(name),
+    });
+    assert.deepEqual(got.requests, [], name);
+    assert.deepEqual(got, expected[name], name);
+    assertTellsNothing(name, report, got);
+  }
+});
+
+test("a run that leaves no report files its transcript as the run's draft, and holds", async () => {
+  const got = await advisoryRun({ report: null, session: advisoryTranscript("no-report") });
+  assert.deepEqual(got, advisoryCase("no-report").orchestrate);
+  assertTellsNothing("no-report", "", got);
+});
+
+test("a draft that cannot be filed holds, and the report stays in the run folder", async () => {
+  const expected = advisoryCase("publish-failed").orchestrate;
+  const { report } = advisoryFixture(expected.fixture);
+  const waits = [];
+  const got = await advisoryRun({
+    report: plant(report, "publish-failed"),
+    session: advisoryTranscript("publish-failed"),
+    publish: 1,
+    sleep: (ms) => waits.push(ms),
+  });
+  assert.deepEqual({ fixture: expected.fixture, waits, ...got }, expected);
+  assertTellsNothing("publish-failed", report, got);
+});

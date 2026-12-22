@@ -1,0 +1,82 @@
+{
+  "section": "5. Missing output",
+  "workflow": {
+    "pr": {
+      "publisher": {
+        "summary": "[Security audit] 2026-12-04 — failed run: empty report",
+        "severity": "low"
+      },
+      "result": "held",
+      "status_comment": "**Agent-kit security audit** · harness `claude-code` · [run](https://github.com/owner/repo/actions/runs/1)\n\nStatus: failed: no report was filed. See the run.",
+      "hold_merge": null,
+      "stage_check": {
+        "state": "failure",
+        "description": "held for a maintainer",
+        "log": "factory/security: failure\n"
+      },
+      "logs": {
+        "Stage trusted audit scripts outside the agent workspace": "Audit scripts staged from <sha>\n",
+        "Collect transcript": "Empty report — failing.\n",
+        "Publish failed-run draft after empty report": "",
+        "Factory result (a bare verdict)": "",
+        "Edit the status comment to the outcome": "",
+        "Consume trigger label": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "session=.tmp/security-audit-session.md\ncli_log=.tmp/security-audit-cli.log\n",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "full": {
+      "publisher": {
+        "summary": "[Security audit] 2026-12-04 — failed run: empty report",
+        "severity": "low"
+      },
+      "logs": {
+        "Stage trusted audit scripts outside the agent workspace": "Audit scripts staged from <sha>\n",
+        "Collect transcript": "Empty report — failing.\n",
+        "Publish failed-run draft after empty report": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "session=.tmp/security-audit-session.md\ncli_log=.tmp/security-audit-cli.log\n",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    }
+  },
+  "orchestrate": {
+    "requests": [
+      {
+        "summary": "[Security audit] 2026-12-04 — failed run: empty report",
+        "severity": "low"
+      }
+    ],
+    "stage_check": {
+      "context": "factory/security",
+      "state": "failure",
+      "description": "held for a maintainer"
+    },
+    "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --usage /tmp/agent-kit-test-security/usage.json --run-id orc-n7a1",
+    "outcome": {
+      "outcome": "failed",
+      "state": "failure"
+    },
+    "logs": []
+  },
+  "deep_scan": {
+    "code": 1,
+    "status": {
+      "exit": 1,
+      "log": "Deep scan: no report came out (deep-scan's own lines above say why); nothing was filed.\nDeep scan: deep-scan exited 1.\n"
+    }
+  },
+  "marks": [
+    {
+      "kind": "rule",
+      "says": "ADR 0035, Security Stage check authority, point 4, decided and not built, will change this result in the Factory: a run that leaves no valid report becomes a Technical hold that pauses the task and counts no Attempt. Today the check is `failure`, `held for a maintainer`, and the sweep counts an Attempt.",
+      "source": "docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md",
+      "quote": "An incomplete run or invalid report is a **Technical hold**: a failure to verify, not a finding."
+    }
+  ]
+}
