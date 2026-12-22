@@ -498,7 +498,7 @@ The one `factory:*` state label a Factory task's issue carries at a time (the `f
 _Avoid_: status, stage (a Stage is a run, not a state)
 
 **Modifier label**:
-A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one. The exception: the engine also adds `factory:paused`, on its own evidence alone, for a refused Stage and, decided but not yet built, for a **Technical hold**, a **Delivery hold**, an unattributed security run or unknown usage on the security Stage ([ADR 0035, point 7](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#7-who-adds-the-pause-label-and-what-removing-it-does)).
+A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one. The exception: the engine also adds `factory:paused`, on its own evidence alone, for a refused Stage and, decided but not yet built, for a **Technical hold**, a **Delivery hold**, a security run that cannot be attributed where Confidential delivery is in force, or unknown usage on the security Stage ([ADR 0035, point 7](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#7-who-adds-the-pause-label-and-what-removing-it-does)).
 _Avoid_: marker (a [marker](docs/factory/markers.md) is the HTML comment the Factory writes), flag
 
 **Human move**:
@@ -526,11 +526,11 @@ The commit status (`pending`, `success`, `failure` or `error`) one Stage (review
 _Avoid_: verdict (a Verdict answers one review thread), gate result, approval
 
 **Technical hold**:
-A pause on a Factory task, decided but not yet built, because its security Stage run left no valid result: it crashed, timed out, outlived its Claim or wrote an invalid report. It is not a finding, counts no **Attempt** and starts no retry or rebuild; only a revalidated report, a person or a new head ends it ([ADR 0035, point 4](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#4-a-technical-hold-costs-nothing-and-starts-nothing)).
+A hold, decided but not yet built, on a Factory task whose security Stage run left no valid result: it crashed, timed out, outlived its Claim, ended after the Launcher started without a valid report, or failed before the Launcher twice in a row or without trusted evidence that no provider was used. The engine pauses the task for it. It is not a finding, counts no **Attempt** and starts no retry or rebuild. Only a revalidated report, an audit-only retry a person authorised, a new head, or a person's restart or withdrawal of the task ends it; removing the label does not ([ADR 0035, point 4](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#4-a-technical-hold-costs-nothing-and-starts-nothing)).
 _Avoid_: error retry, failed audit, held for a maintainer
 
 **Delivery hold**:
-A pause on a Factory task, decided but not yet built, because a security result's **Confidential delivery** is missing, failed or uncertain. It shows nothing of the withheld result, counts no **Attempt**, and only recovery or a person's decision lifts it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
+A hold, decided but not yet built, on a Factory task whose security result's **Confidential delivery** is missing, failed or uncertain; the engine pauses the task for it. It shows nothing of the withheld result, counts no **Attempt**, and only recovery, a person's decision, or a person's restart or withdrawal of the task ends it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
 _Avoid_: delivery failure, undelivered result
 
 **Snapshot**:
@@ -602,7 +602,7 @@ The **Decision Request**, of kind `review-respond`, that the **Dispatcher** post
 _Avoid_: review limit notice
 
 **Stage check writer**:
-The shared trusted step that records a **Stage check**, refusing anything but a valid check; the Stage's agent never writes one, and the merge gate accepts a check only from the engine's identity.
+The shared trusted step that records a **Stage check**, refusing anything but a valid check; the Stage's agent never writes one, and the merge gate accepts a check only from the engine's identity. For the security one, see also [ADR 0035, point 9](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#9-one-authority-rule-for-every-reader).
 _Avoid_: status poster, verdict writer
 
 **Nit**:
