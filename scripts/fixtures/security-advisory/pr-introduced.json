@@ -1,0 +1,125 @@
+{
+  "mode": "pr",
+  "publisher": {
+    "summary": "[Security audit] 2026-12-04 — 1 finding(s), max=high",
+    "severity": "high",
+    "output": [
+      "advisory_url=",
+      "ghsa_id=GHSA-test-test-test",
+      "finding_count=1",
+      "max_severity=high",
+      "format_mismatch=false",
+      "published=true"
+    ]
+  },
+  "publisher_stderr": "",
+  "workflow": {
+    "with_verdict": {
+      "result": "held",
+      "status_comment": "**Agent-kit security audit** · harness `claude-code` · [run](https://github.com/owner/repo/actions/runs/1)\n\nStatus: completed: held for a maintainer. Details are in the private draft advisory.",
+      "hold_merge": {
+        "exit": 1,
+        "log": "::error title=This head is not clean::The audit found something this pull request introduced, or could not place a finding. The details are in the private draft advisory.\n"
+      },
+      "stage_check": {
+        "state": "failure",
+        "description": "held for a maintainer",
+        "log": "factory/security: failure\n"
+      },
+      "logs": {
+        "Stage trusted audit scripts outside the agent workspace": "Audit scripts staged from <sha>\n",
+        "Collect transcript": "Report bytes: <n>\nSession transcript bytes: <n>\n",
+        "Classify the findings and the patch": "",
+        "Publish draft GHSA (required private delivery)": "",
+        "Parse finding count": "",
+        "Factory result (a bare verdict)": "",
+        "Edit the status comment to the outcome": "",
+        "Hold the merge until the head is clean": "::error title=This head is not clean::The audit found something this pull request introduced, or could not place a finding. The details are in the private draft advisory.\n",
+        "Consume trigger label": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "session=.tmp/security-audit-session.md\ncli_log=.tmp/security-audit-cli.log\n",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "without_verdict": {
+      "result": "held",
+      "status_comment": "**Agent-kit security audit** · harness `claude-code` · [run](https://github.com/owner/repo/actions/runs/1)\n\nStatus: completed: held for a maintainer. Details are in the private draft advisory.",
+      "hold_merge": {
+        "exit": 1,
+        "log": "::error title=This head is not clean::The audit found something this pull request introduced, or could not place a finding. The details are in the private draft advisory.\n"
+      },
+      "stage_check": {
+        "state": "failure",
+        "description": "held for a maintainer",
+        "log": "factory/security: failure\n"
+      },
+      "logs": {
+        "Stage trusted audit scripts outside the agent workspace": "::notice title=No Fix pass::.github/agent-review-response/review-response.mjs is not on the trusted commit, so this audit holds on any finding. Copy .github/agent-runtime/ and .github/agent-review-response/ from the same tag as the workflow pin.\nAudit scripts staged from <sha>\n",
+        "Collect transcript": "Report bytes: <n>\nSession transcript bytes: <n>\n",
+        "Publish draft GHSA (required private delivery)": "",
+        "Parse finding count": "",
+        "Factory result (a bare verdict)": "",
+        "Edit the status comment to the outcome": "",
+        "Hold the merge until the head is clean": "::error title=This head is not clean::The audit found something this pull request introduced, or could not place a finding. The details are in the private draft advisory.\n",
+        "Consume trigger label": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "session=.tmp/security-audit-session.md\ncli_log=.tmp/security-audit-cli.log\n",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    }
+  },
+  "orchestrate": {
+    "advisoryPayload": {
+      "summary": "[Security audit] 2026-12-04 — 1 finding(s), max=high",
+      "severity": "high"
+    },
+    "with_verdict": {
+      "summary": "[Security audit] 2026-12-04 — 1 finding(s), max=high",
+      "severity": "high",
+      "stage_check": {
+        "context": "factory/security",
+        "state": "failure",
+        "description": "held for a maintainer"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --usage /tmp/agent-kit-test-security/usage.json --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "failed",
+        "state": "failure"
+      },
+      "logs": []
+    },
+    "without_verdict": {
+      "summary": "[Security audit] 2026-12-04 — 1 finding(s), max=high",
+      "severity": "high",
+      "stage_check": {
+        "context": "factory/security",
+        "state": "failure",
+        "description": "held for a maintainer"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --usage /tmp/agent-kit-test-security/usage.json --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "failed",
+        "state": "failure"
+      },
+      "logs": []
+    }
+  },
+  "marks": [
+    {
+      "kind": "gap",
+      "says": "No harness has earned the Fix pass, so `fixed` and `suggest` are reached only in a Proving run or with fakes. Today this report is held on both engines; once a harness earns the Fix pass and the run leaves a patch, the same report gives `fixed` or `suggest`.",
+      "source": "docs/adr/0055-pr-mode-security-findings-are-fixed-in-the-pull-request-not-advised.md",
+      "quote": "no harness has earned it yet: no `security-audit` cell of the Support Level table cites such a run."
+    },
+    {
+      "kind": "gap",
+      "says": "The result output shows clean or held to anyone who can read the run.",
+      "source": "docs/factory/security.md",
+      "quote": "The `result` output tells a clean audit from a held one to anyone who can read the run, as the status does. It tells no more."
+    }
+  ]
+}

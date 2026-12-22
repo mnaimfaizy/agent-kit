@@ -1,0 +1,31 @@
+{
+  "mode": "full",
+  "publisher": {
+    "summary": "[Security audit] 2026-12-04 — 2 finding(s), max=critical",
+    "severity": "critical",
+    "output": [
+      "advisory_url=",
+      "ghsa_id=GHSA-test-test-test",
+      "finding_count=2",
+      "max_severity=critical",
+      "format_mismatch=false",
+      "published=true"
+    ]
+  },
+  "publisher_stderr": "",
+  "workflow": {
+    "full": {
+      "logs": {
+        "Stage trusted audit scripts outside the agent workspace": "Audit scripts staged from <sha>\n",
+        "Collect transcript": "Report bytes: <n>\nSession transcript bytes: <n>\n",
+        "Publish draft GHSA (required private delivery)": "",
+        "Parse finding count": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "session=.tmp/security-audit-session.md\ncli_log=.tmp/security-audit-cli.log\n",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    }
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "mode": "pr",
+  "publisher": {
+    "summary": "[Security audit] 2026-12-04 — clean run (0 Medium+ findings)",
+    "severity": "low",
+    "output": [
+      "advisory_url=",
+      "ghsa_id=GHSA-test-test-test",
+      "finding_count=0",
+      "max_severity=low",
+      "format_mismatch=false",
+      "published=true"
+    ]
+  },
+  "publisher_stderr": "",
+  "workflow": {
+    "with_verdict": {
+      "result": "clean",
+      "status_comment": "**Agent-kit security audit** · harness `claude-code` · [run](https://github.com/owner/repo/actions/runs/1)\n\nStatus: completed: passed. Any findings are in the private draft advisory.",
+      "hold_merge": null,
+      "stage_check": {
+        "state": "success",
+        "description": "passed",
+        "log": "factory/security: success\n"
+      },
+      "logs": {
+        "Stage trusted audit scripts outside the agent workspace": "Audit scripts staged from <sha>\n",
+        "Collect transcript": "Report bytes: <n>\nSession transcript bytes: <n>\n",
+        "Classify the findings and the patch": "",
+        "Publish draft GHSA (required private delivery)": "",
+        "Parse finding count": "",
+        "Factory result (a bare verdict)": "",
+        "Edit the status comment to the outcome": "",
+        "Consume trigger label": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "session=.tmp/security-audit-session.md\ncli_log=.tmp/security-audit-cli.log\n",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    },
+    "without_verdict": {
+      "result": "clean",
+      "status_comment": "**Agent-kit security audit** · harness `claude-code` · [run](https://github.com/owner/repo/actions/runs/1)\n\nStatus: completed: passed. Any findings are in the private draft advisory.",
+      "hold_merge": null,
+      "stage_check": {
+        "state": "success",
+        "description": "passed",
+        "log": "factory/security: success\n"
+      },
+      "logs": {
+        "Stage trusted audit scripts outside the agent workspace": "::notice title=No Fix pass::.github/agent-review-response/review-response.mjs is not on the trusted commit, so this audit holds on any finding. Copy .github/agent-runtime/ and .github/agent-review-response/ from the same tag as the workflow pin.\nAudit scripts staged from <sha>\n",
+        "Collect transcript": "Report bytes: <n>\nSession transcript bytes: <n>\n",
+        "Publish draft GHSA (required private delivery)": "",
+        "Parse finding count": "",
+        "Factory result (a bare verdict)": "",
+        "Edit the status comment to the outcome": "",
+        "Consume trigger label": ""
+      },
+      "command_files": {
+        "GITHUB_ENV": "session=.tmp/security-audit-session.md\ncli_log=.tmp/security-audit-cli.log\n",
+        "GITHUB_STEP_SUMMARY": "",
+        "GITHUB_PATH": ""
+      }
+    }
+  },
+  "orchestrate": {
+    "advisoryPayload": {
+      "summary": "[Security audit] 2026-12-04 — clean run (0 Medium+ findings)",
+      "severity": "low"
+    },
+    "with_verdict": {
+      "summary": "[Security audit] 2026-12-04 — clean run (0 Medium+ findings)",
+      "severity": "low",
+      "stage_check": {
+        "context": "factory/security",
+        "state": "success",
+        "description": "passed"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 0 --usage /tmp/agent-kit-test-security/usage.json --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "done",
+        "state": "success"
+      },
+      "logs": []
+    },
+    "without_verdict": {
+      "summary": "[Security audit] 2026-12-04 — clean run (0 Medium+ findings)",
+      "severity": "low",
+      "stage_check": {
+        "context": "factory/security",
+        "state": "success",
+        "description": "passed"
+      },
+      "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 0 --usage /tmp/agent-kit-test-security/usage.json --run-id orc-n7a1",
+      "outcome": {
+        "outcome": "done",
+        "state": "success"
+      },
+      "logs": []
+    }
+  },
+  "marks": [
+    {
+      "kind": "gap",
+      "says": "The result output shows clean or held to anyone who can read the run.",
+      "source": "docs/factory/security.md",
+      "quote": "The `result` output tells a clean audit from a held one to anyone who can read the run, as the status does. It tells no more."
+    }
+  ]
+}
