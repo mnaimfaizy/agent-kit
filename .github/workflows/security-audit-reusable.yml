@@ -1318,7 +1318,7 @@ jobs:
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
           # stdout names the draft's advisory id, so it is dropped as in the
           # publish step above; stderr still flows, so a failed publish shows.
-          "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" empty-report > /dev/null
+          GITHUB_OUTPUT='' "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" empty-report > /dev/null
 
       # Runs even if the draft above failed: failure() stays true either way.
       - name: Email transcript after empty report

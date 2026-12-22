@@ -271,7 +271,7 @@ def test_delivery_runs_after_teardown_from_staged_digest_checked_scripts() -> No
         assert index(s["name"]) > index(LAUNCHER), s["name"]
         run = s["run"]
         assert "$STAGED_DIR/" in run and "sha256sum -c --quiet -" in run, s["name"]
-        runs = re.search(r'^\s*(if ! )?"\$SCRIPT" ', run, re.MULTILINE)
+        runs = re.search(r"^\s*(if ! |GITHUB_OUTPUT='' )?\"\$SCRIPT\" ", run, re.MULTILINE)
         assert runs and run.index("sha256sum -c") < runs.start(), s["name"]
         assert "${{ steps.stage.outputs." in yaml.safe_dump(s["env"]), s["name"]
 
