@@ -881,6 +881,60 @@ def test_the_launcher_refuses_both_or_neither_without_running_deep_scan() -> Non
         assert FAKE_TOKEN not in result.stdout + result.stderr
 
 
+PROBE_GHSA = "GHSA-prob-ecre-ated"
+PROBE_PAYLOAD = json.dumps(
+    {
+        "ghsa_id": PROBE_GHSA,
+        "html_url": f"https://github.com/owner/repo/security/advisories/{PROBE_GHSA}",
+        "url": f"https://api.github.com/repos/owner/repo/security-advisories/{PROBE_GHSA}",
+    }
+)
+PROBE_MESSAGE = (
+    "advisory write probe created an advisory; close it by hand in this repository's draft security advisories."
+)
+
+
+def test_a_write_probe_that_creates_an_advisory_logs_no_id() -> None:
+    bash = shutil.which("bash")
+    assert bash, "bash is needed to run the gate step"
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        gh = bin_dir / "gh"
+        gh.write_text(
+            "#!/usr/bin/env bash\n"
+            f"PAYLOAD='{PROBE_PAYLOAD}'\n"
+            'case "$*" in\n'
+            "  *default_branch*) echo main ;;\n"
+            "  *--method\\ POST*) cat > /dev/null; printf '%s' \"$PAYLOAD\" ;;\n"
+            "esac\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        gh.chmod(0o755)
+        script = tmp_path / "gate.sh"
+        script.write_text(step("Gate")["run"], encoding="utf-8", newline="\n")
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_EVENT_NAME": "schedule",
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GH_TOKEN": "token",
+            "ADVISORY_TOKEN": "token",
+            "RUNNER_TEMP": str(tmp_path),
+        }
+        result = subprocess.run([bash, str(script)], env=env, capture_output=True, text=True, check=False)
+        log = result.stdout + result.stderr
+        assert result.returncode == 1, log
+        assert PROBE_GHSA not in log, log
+        assert PROBE_MESSAGE in result.stdout, log
+        assert not (tmp_path / "advisory-probe.out").exists()
+        assert not (tmp_path / "advisory-token.err").exists()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

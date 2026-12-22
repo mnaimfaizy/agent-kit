@@ -369,9 +369,9 @@ jobs:
           if printf '{}' | GH_TOKEN="$ADVISORY_TOKEN" gh api --method POST \
             "repos/${GITHUB_REPOSITORY}/security-advisories" --input - \
             >"$PROBE_OUT" 2>"$TOKEN_ERR"; then
-            GHSA="$(jq -r '.ghsa_id // empty' "$PROBE_OUT" 2>/dev/null || true)"
+            # No advisory id: the log is public.
             rm -f "$PROBE_OUT" "$TOKEN_ERR"
-            echo "advisory write probe created an advisory (${GHSA:-unknown id}); close it by hand."
+            echo "advisory write probe created an advisory; close it by hand in this repository's draft security advisories."
             exit 1
           fi
           STATUS="$(grep -oE 'HTTP [0-9]{3}' "$TOKEN_ERR" | head -n 1 | grep -oE '[0-9]{3}' || true)"
