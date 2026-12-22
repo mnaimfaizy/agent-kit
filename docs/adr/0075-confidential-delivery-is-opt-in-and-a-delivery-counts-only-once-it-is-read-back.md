@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Confidential delivery is opt-in, and a delivery counts only once it is read back
 
 A security audit delivers its findings by Private delivery: finding text goes to a draft GitHub Security Advisory, plus optional email. If publishing still fails after its retries, the report is emailed when email is on, and is otherwise lost until the audit runs again. Run Records are optional, hold only fields that are safe to publish, and are not a delivery channel. Nothing makes a delivery mandatory, proves it arrived, or keeps a report from being lost.
 
-**Confidential delivery** is a second path, for Consumers who opt in, to a private place the Consumer owns, the **Reporting destination**. Where it is in force, delivery is mandatory. This record is proposed: it states the requirements below, and leaves exact fields to code and schemas.
+**Confidential delivery** is a second path, for Consumers who opt in, to a private place the Consumer owns, the **Reporting destination**. Where it is in force, delivery is mandatory. This record states the requirements below, and leaves exact fields to code and schemas. Accepting it accepts those requirements only: the path is not built yet, and the items under "Open mechanisms (proposed)" stay open.
 
 Decided in [Define mandatory Confidential delivery in one ADR](https://github.com/mnaimfaizy/agent-kit/issues/1118).
 
