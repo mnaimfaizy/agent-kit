@@ -622,7 +622,7 @@ jobs:
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
           # The publisher logs the report's counts for the static audit; this
           # log stays counts-free, so its stdout goes nowhere.
-          "$SCRIPT" "$REPORT" > /dev/null
+          GITHUB_OUTPUT='' "$SCRIPT" "$REPORT" > /dev/null
           echo "Filed the report as a private draft advisory."
 
       - name: Email the report

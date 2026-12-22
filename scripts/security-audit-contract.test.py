@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "security-audit-reusable.yml"
 NOTIFIER = ROOT / ".github" / "security-audit" / "notify-email.sh"
 PUBLISH = ROOT / ".github" / "security-audit" / "publish-draft-advisory.sh"
+DEEP_SCAN_WORKFLOW = ROOT / ".github" / "workflows" / "deep-scan-reusable.yml"
 SECURITY_AUDIT_DOC = ROOT / "docs" / "security-audit.md"
 CALLER_EXAMPLE = ROOT / "examples" / "security-audit-caller.yml"
 AUDIT_SKILL = ROOT / "skills" / "security-audit" / "SKILL.md"
@@ -885,34 +886,40 @@ STDERR_MARK = "PUBLISHER-STDERR-mark"
 
 
 def run_publisher_step(
-    tmp_path: Path, step: dict, exit_code: int = 0, mode: str = "full", writes: str = ""
+    tmp_path: Path, step: dict, exit_code: int = 0, mode: str = "full", writes: str = "", real: bool = False
 ) -> tuple[subprocess.CompletedProcess, dict]:
-    # A stand-in publisher, staged and digest-checked as the real one is.
+    # A stand-in publisher, or with real the shipped one and a stand-in gh,
+    # staged and digest-checked as the workflow does.
     staged = tmp_path / "staged"
     staged.mkdir(exist_ok=True)
     fake = staged / "publish-draft-advisory.sh"
-    fake.write_text(
-        "#!/usr/bin/env bash\n"
-        f"echo {STDOUT_MARK}\n"
-        f"echo {STDERR_MARK} >&2\n"
-        f"printf '%s' '{writes}' >> \"$GITHUB_OUTPUT\"\n"
-        f"exit {exit_code}\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    if real:
+        shutil.copyfile(PUBLISH, fake)
+    else:
+        # Like the real publisher, it writes no outputs when GITHUB_OUTPUT is empty.
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            f"echo {STDOUT_MARK}\n"
+            f"echo {STDERR_MARK} >&2\n"
+            f"[ -z \"${{GITHUB_OUTPUT:-}}\" ] || printf '%s' '{writes}' >> \"$GITHUB_OUTPUT\"\n"
+            f"exit {exit_code}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     fake.chmod(0o755)
     digest = subprocess.run(["sha256sum", str(fake)], capture_output=True, text=True, check=True).stdout.split()[0]
     files = {"output": tmp_path / "step_output", "summary": tmp_path / "step_summary"}
     for f in files.values():
         f.write_text("", encoding="utf-8")
     env = {
-        **os.environ,
+        **(fake_gh(tmp_path)[0] if real else os.environ),
         "GH_TOKEN": "token",
         "GITHUB_TOKEN": "token",
         "STAGED_DIR": str(staged),
         "SCRIPT_SHA256": digest,
         "SECURITY_AUDIT_MODE": mode,
         "REPORT_PATH": str(tmp_path / "report.md"),
+        "REPORT": str(tmp_path / "report.md"),
         "RUNNER_TEMP": str(tmp_path),
         "GITHUB_OUTPUT": str(files["output"]),
         "GITHUB_STEP_SUMMARY": str(files["summary"]),
@@ -923,24 +930,57 @@ def run_publisher_step(
     return result, files
 
 
-def test_every_publisher_call_drops_its_stdout(tmp_path: Path) -> None:
+def publisher_steps() -> list[dict]:
+    steps = workflow_steps() + yaml.safe_load(read(DEEP_SCAN_WORKFLOW))["jobs"]["deep_scan"]["steps"]
+    return [s for s in steps if "publish-draft-advisory.sh" in (s.get("run") or "") and s.get("id") != "stage"]
+
+
+def test_every_publisher_call_drops_its_stdout_and_writes_no_step_output(tmp_path: Path) -> None:
     # The publisher prints the draft's advisory id, and the job log is public.
-    steps = [
-        s for s in workflow_steps() if "publish-draft-advisory.sh" in (s.get("run") or "") and s.get("id") != "stage"
-    ]
+    # Nothing reads its outputs from a step's outputs.
+    steps = publisher_steps()
     assert [s["name"] for s in steps] == [
         "Publish draft GHSA (required private delivery)",
         "Publish failed-run draft after empty report",
+        "Publish draft GHSA (private delivery)",
     ]
+    writes = f"ghsa_id={PROBE_GHSA}\nfinding_count=7\nmax_severity=high\n"
     for step in steps:
         for mode in ("full", "pr"):
             for code in (0, 3):
-                result, files = run_publisher_step(tmp_path, step, exit_code=code, mode=mode)
+                result, files = run_publisher_step(tmp_path, step, exit_code=code, mode=mode, writes=writes)
                 where = (step["name"], mode, code)
                 assert (result.returncode == 0) == (code == 0), (where, result.stdout + result.stderr)
                 assert STDOUT_MARK not in result.stdout + result.stderr, (where, result.stdout)
                 assert STDERR_MARK in result.stderr, (where, result.stderr)
                 assert files["summary"].read_text(encoding="utf-8") == "", where
+                assert files["output"].read_text(encoding="utf-8") == "", where
+
+
+def test_every_publisher_call_still_files_its_draft_and_the_count_still_reaches_the_verdict(tmp_path: Path) -> None:
+    # The shipped publisher, so that a call that writes nothing still files.
+    report = "- **Mode:** full\n- **Finding count:** 2\n\n### F1 — one\n\n### F2 — two\n"
+    for i, step in enumerate(publisher_steps()):
+        case = tmp_path / str(i)
+        case.mkdir()
+        (case / "report.md").write_text(report, encoding="utf-8")
+        result, files = run_publisher_step(case, step, real=True)
+        assert result.returncode == 0, (step["name"], result.stdout + result.stderr)
+        assert json.loads((case / "gh-request.json").read_text(encoding="utf-8"))["summary"], step["name"]
+        assert files["output"].read_text(encoding="utf-8") == "", step["name"]
+        assert "GHSA-test-test-test" not in result.stdout + result.stderr, step["name"]
+    # The steps that read a publisher result, which only the publish step keeps.
+    verdict_dir = tmp_path / "0" / "security-audit-verdict"
+    assert {"finding_count=2", "format_mismatch=false"} <= set(read(verdict_dir / "publish").splitlines())
+    out = tmp_path / "factory_output"
+    env = {**os.environ, "RUNNER_TEMP": str(tmp_path / "0"), "STAGE_CODE": "0", "PUBLISHED": "success"}
+    for name in ("Parse finding count", "Factory result (a bare verdict)"):
+        result = run_bash(
+            audit_step(name)["run"], env={**env, "GITHUB_OUTPUT": str(out)}, capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, (name, result.stdout + result.stderr)
+    assert read(verdict_dir / "count") == "2\n"
+    assert read(out) == "result=held\n"
 
 
 def test_the_publish_step_keeps_the_publishers_outputs_in_a_private_file(tmp_path: Path) -> None:
@@ -977,6 +1017,11 @@ def test_no_step_or_job_interpolates_a_publisher_output() -> None:
                 s for s in steps if "publish-draft-advisory.sh" in (s.get("run") or "") and s.get("id") != "stage"
             ]
             found += len(publishers)
+            # Only the publish step keeps the publisher's outputs, in its private file.
+            for s in publishers:
+                calls = [line.strip() for line in s["run"].splitlines() if '"$SCRIPT" "$REPORT' in line]
+                kept = ("GITHUB_OUTPUT='' ", 'GITHUB_OUTPUT="$VERDICT_DIR/publish" ')
+                assert calls and all(c.startswith(kept) for c in calls), (path.name, s["name"], calls)
             readers = [s for s in steps if "security-audit-verdict" in (s.get("run") or "")]
             for s in readers:
                 writes = {line.strip() for line in s["run"].splitlines() if any(f in line for f in COMMAND_FILES)}
