@@ -210,6 +210,14 @@ Security finding bodies never appear in Actions logs, artifacts, or public issue
 Handing security finding text only to a draft GitHub Security Advisory (plus optional email). A Fix pass patch is not finding text.
 _Avoid_: report upload, publishing findings
 
+**Confidential delivery**:
+A security audit delivery path, off unless a Consumer opts in, under which every audit execution must leave a minimal record, and an audit with findings its one full report, in the Consumer's Reporting destination; a delivery counts only once read back from there. It is separate from Private delivery, not a wider meaning of it ([ADR 0075](docs/adr/0075-confidential-delivery-is-a-separate-mandatory-path-counted-only-on-read-back.md), proposed).
+_Avoid_: private reporting, private delivery
+
+**Reporting destination**:
+The private place, owned by one Consumer and used only for Confidential delivery, that holds its records, readable only within the Consumer's approved boundary. It is not a Sink: it holds confidential report detail, never Run Records.
+_Avoid_: Sink, report sink, advisory
+
 **Deep scan**:
 A `security-audit` run that also builds, runs and probes the repository's own code inside a sandbox, to reproduce its findings and find more along the Threat pack's attack paths.
 _Avoid_: pen test, dynamic audit, DAST
