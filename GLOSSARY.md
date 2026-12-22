@@ -498,11 +498,11 @@ The one `factory:*` state label a Factory task's issue carries at a time (the `f
 _Avoid_: status, stage (a Stage is a run, not a state)
 
 **Modifier label**:
-A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one.
+A `factory:*` label that sits beside the state label and is not a state: `factory:paused` freezes one task, and `factory:spec` marks an issue as a spec. Only a person with write access adds or removes one. The exception: the engine also adds `factory:paused`, on its own evidence alone, for a refused Stage and, decided but not yet built, for a **Technical hold**, a **Delivery hold**, an unattributed security run or unknown usage on the security Stage ([ADR 0035, point 7](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#7-who-adds-the-pause-label-and-what-removing-it-does)).
 _Avoid_: marker (a [marker](docs/factory/markers.md) is the HTML comment the Factory writes), flag
 
 **Human move**:
-One of the few Factory state changes a person with write access may make by hand: enter a task, enter a spec, pause or unpause it, send it to needs decision, re-queue it once answered, restart it, or withdraw it; the Dispatcher reverts any other hand-made change.
+One of the few Factory state changes a person with write access may make by hand: enter a task, enter a spec, pause or unpause it, send it to needs decision, re-queue it once answered, restart it, or withdraw it; the Dispatcher reverts any other hand-made change. Decided but not yet built: unpausing a security Stage hold other than a refusal asks for a fresh look at the hold, and the engine pauses the task again while the hold stands ([ADR 0035, point 7](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#7-who-adds-the-pause-label-and-what-removing-it-does)).
 _Avoid_: override, manual transition
 
 **Claim**:
@@ -510,7 +510,7 @@ A Dispatcher's hold on a Factory task while an agent works on it (not a wayfinde
 _Avoid_: lock state, reservation
 
 **Attempt**:
-One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision.
+One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision. Decided but not yet built: a **Technical hold** or **Delivery hold** on the security Stage, an expired security Claim included, is not one ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
 _Avoid_: retry, run
 
 **Merge gate**:
@@ -522,8 +522,16 @@ A path whose change no Factory task may auto-merge, judged against the base bran
 _Avoid_: protected path, locked file
 
 **Stage check**:
-The commit status (`pending`, `success`, `failure` or `error`) one Stage (review, QA or security) records on one head commit of a Factory task's pull request, written by a trusted step and read by the merge gate; a new head starts with none.
+The commit status (`pending`, `success`, `failure` or `error`) one Stage (review, QA or security) records on one head commit of a Factory task's pull request, written by a trusted step and read by the merge gate; a new head starts with none. How the security one holds and recovers, beyond today's refusal, is decided and not yet built ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
 _Avoid_: verdict (a Verdict answers one review thread), gate result, approval
+
+**Technical hold**:
+A pause on a Factory task, decided but not yet built, because its security Stage run left no valid result: it crashed, timed out, outlived its Claim or wrote an invalid report. It is not a finding, counts no **Attempt** and starts no retry or rebuild; only a revalidated report, a person or a new head ends it ([ADR 0035, point 4](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#4-a-technical-hold-costs-nothing-and-starts-nothing)).
+_Avoid_: error retry, failed audit, held for a maintainer
+
+**Delivery hold**:
+A pause on a Factory task, decided but not yet built, because a security result's **Confidential delivery** is missing, failed or uncertain. It shows nothing of the withheld result, counts no **Attempt**, and only recovery or a person's decision lifts it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
+_Avoid_: delivery failure, undelivered result
 
 **Snapshot**:
 The GitHub reads an Orchestrate engine writes into an agent's sandbox, refreshed every sweep for a build and written once for a resolve or ci-repair **Stage**, so the agent learns what the tracker says without holding a GitHub credential.
