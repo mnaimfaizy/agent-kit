@@ -469,9 +469,9 @@ jobs:
           if printf '{}' | GH_TOKEN="$ADVISORY_TOKEN" gh api --method POST \
             "repos/${GITHUB_REPOSITORY}/security-advisories" --input - \
             >"$PROBE_OUT" 2>"$TOKEN_ERR"; then
-            GHSA="$(jq -r '.ghsa_id // empty' "$PROBE_OUT" 2>/dev/null || true)"
+            # No advisory id: the log is public.
             rm -f "$PROBE_OUT" "$TOKEN_ERR"
-            echo "advisory write probe created an advisory (${GHSA:-unknown id}); close it by hand."
+            echo "advisory write probe created an advisory; close it by hand in this repository's draft security advisories."
             exit 1
           fi
           STATUS="$(grep -oE 'HTTP [0-9]{3}' "$TOKEN_ERR" | head -n 1 | grep -oE '[0-9]{3}' || true)"
@@ -882,7 +882,8 @@ jobs:
             exit 0
           fi
           rm -f "$RAW" "$ERR"
-          echo "Dependabot open alerts: $(jq length "$OUT") bytes=$(wc -c < "$OUT" | tr -d '[:space:]')"
+          # No count and no size: the log is public, and a size stands in for a count.
+          echo "Dependabot open alerts fetched."
 
       - name: Validate caller-owned paths exist
         shell: bash
@@ -1231,6 +1232,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The publisher's outputs (count, severity, advisory id) go to this
+          # private file and never become step outputs: a step's env and
+          # expressions are printed in its log. Made fresh here, after the agent
+          # has gone, so nothing earlier can leave a value in it.
+          VERDICT_DIR="$RUNNER_TEMP/security-audit-verdict"
+          rm -rf -- "$VERDICT_DIR"
+          mkdir -m 700 "$VERDICT_DIR"
           if [ -z "${GH_TOKEN:-}" ]; then
             echo "advisories token missing — cannot create private draft advisory."
             exit 1
@@ -1238,10 +1246,9 @@ jobs:
           # Staged before the scan from a trusted commit; never the workspace copy.
           SCRIPT="$STAGED_DIR/publish-draft-advisory.sh"
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
-          # No audit logs the publisher's report metadata (count, severity,
-          # advisory id): it reaches GITHUB_OUTPUT, not the log. stderr still
+          # stdout carries the same metadata, so it is dropped. stderr still
           # flows, so a failed publish stays visible.
-          "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null
+          GITHUB_OUTPUT="$VERDICT_DIR/publish" "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null
 
       - name: Optional email notification
         if: ${{ success() && inputs.notify_email }}
@@ -1309,7 +1316,9 @@ jobs:
           # Staged before the scan from a trusted commit; never the workspace copy.
           SCRIPT="$STAGED_DIR/publish-draft-advisory.sh"
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
-          "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" empty-report
+          # stdout names the draft's advisory id, so it is dropped as in the
+          # publish step above; stderr still flows, so a failed publish shows.
+          "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" empty-report > /dev/null
 
       # Runs even if the draft above failed: failure() stays true either way.
       - name: Email transcript after empty report
@@ -1331,17 +1340,18 @@ jobs:
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
           "$SCRIPT" "$session" empty-report
 
+      # Runs only while the job succeeds, so the verdict below has a count only
+      # then. The count stays in the private file: no output, no env.
       - name: Parse finding count
-        id: finding_count
-        env:
-          COUNT: ${{ steps.publish.outputs.finding_count }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! printf '%s' "${COUNT:-}" | grep -qxE '[0-9]+'; then
+          VERDICT_DIR="$RUNNER_TEMP/security-audit-verdict"
+          COUNT="$(sed -n 's/^finding_count=//p' "$VERDICT_DIR/publish" 2>/dev/null | tail -n 1 || true)"
+          if ! printf '%s' "$COUNT" | grep -qxE '[0-9]+'; then
             COUNT=0
           fi
-          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$COUNT" > "$VERDICT_DIR/count"
 
       - name: Consume trigger label
         if: ${{ always() && inputs.mode == 'pr' && inputs.trigger_label != '' }}
@@ -1372,13 +1382,15 @@ jobs:
           STAGE_CODE: ${{ steps.launch.outputs.code }}
           EMPTY_REPORT: ${{ steps.collect.outputs.empty_report }}
           PUBLISHED: ${{ steps.publish.outcome }}
-          MISMATCH: ${{ steps.publish.outputs.format_mismatch }}
-          COUNT: ${{ steps.finding_count.outputs.count }}
           CLASSIFIES: ${{ steps.stage.outputs.fix_sha256 != '' }}
           CLASSIFIED: ${{ steps.classify.outputs.result }}
         shell: bash
         run: |
           set -euo pipefail
+          # Both are used only when the publish step succeeded, which made the folder fresh.
+          VERDICT_DIR="$RUNNER_TEMP/security-audit-verdict"
+          MISMATCH="$(sed -n 's/^format_mismatch=//p' "$VERDICT_DIR/publish" 2>/dev/null | tail -n 1 || true)"
+          COUNT="$(cat "$VERDICT_DIR/count" 2>/dev/null || true)"
           result=held
           if [ "${STAGE_CODE:-}" = 0 ] && [ "$PUBLISHED" = success ] \
             && [ "${MISMATCH:-}" != true ] && [ "${EMPTY_REPORT:-}" != true ]; then

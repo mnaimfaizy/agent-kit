@@ -219,7 +219,14 @@ def result_of(**env: str) -> str:
         "CLASSIFIES": "true",
         "CLASSIFIED": "",
     }
-    result = bash(step(RESULT)["run"], {**base, **env, "GITHUB_OUTPUT": out.as_posix()}, out.parent)
+    env = {**base, **env}
+    # The publish and parse steps leave the mismatch and the count in a private file, not in env.
+    verdict_dir = out.parent / "security-audit-verdict"
+    verdict_dir.mkdir()
+    (verdict_dir / "publish").write_text(f"format_mismatch={env.pop('MISMATCH')}\n", encoding="utf-8")
+    (verdict_dir / "count").write_text(f"{env.pop('COUNT')}\n", encoding="utf-8")
+    env |= {"GITHUB_OUTPUT": out.as_posix(), "RUNNER_TEMP": out.parent.as_posix()}
+    result = bash(step(RESULT)["run"], env, out.parent)
     assert result.returncode == 0 and result.stdout + result.stderr == ""
     return out.read_text().strip().removeprefix("result=")
 
