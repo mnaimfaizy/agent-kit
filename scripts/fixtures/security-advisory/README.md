@@ -46,17 +46,19 @@ Every run plants a marker of its own, `MARKER-<case>-report`, added to each find
 
 ## Which suite runs which path
 
-| Path                                                                          | Suite                                                          |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| The publisher, run directly                                                   | `scripts/security-audit-contract.test.py`                      |
-| Standalone `full` and `pr` audits, Factory `pr` audit, on the Workflow engine | `scripts/security-audit-contract.test.py` (`run_audit`)        |
-| Factory `pr` audit on the Orchestrate engine                                  | `scripts/factory-engine-security.int.test.mjs` (`advisoryRun`) |
-| Deep scan                                                                     | `scripts/deep-scan-workflow-contract.test.py` (`run_delivery`) |
-| Refusal on the Workflow engine                                                | `scripts/security-audit-contract.test.py` (`run_refused`)      |
-| Refusal on the Orchestrate engine                                             | `scripts/factory-engine-security.int.test.mjs` (`advisoryRun`) |
-| Missing output and failed publication on the Workflow engine                  | `scripts/security-audit-contract.test.py` (`run_audit`)        |
-| Missing output and failed publication on the Orchestrate engine               | `scripts/factory-engine-security.int.test.mjs` (`advisoryRun`) |
-| Missing output and failed publication in the Deep scan                        | `scripts/deep-scan-workflow-contract.test.py` (`run_delivery`) |
+| Path                                                                          | Suite                                                             |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| The publisher, run directly                                                   | `scripts/security-audit-contract.test.py`                         |
+| Standalone `full` and `pr` audits, Factory `pr` audit, on the Workflow engine | `scripts/security-audit-contract.test.py` (`run_audit`)           |
+| Factory `pr` audit on the Orchestrate engine                                  | `scripts/factory-engine-security.int.test.mjs` (`advisoryRun`)    |
+| Deep scan                                                                     | `scripts/deep-scan-workflow-contract.test.py` (`run_delivery`)    |
+| Refusal on the Workflow engine                                                | `scripts/security-audit-contract.test.py` (`run_refused`)         |
+| Refusal on the Orchestrate engine                                             | `scripts/factory-engine-security.int.test.mjs` (`advisoryRun`)    |
+| Missing output and failed publication on the Workflow engine                  | `scripts/security-audit-contract.test.py` (`run_audit`)           |
+| Missing output and failed publication on the Orchestrate engine               | `scripts/factory-engine-security.int.test.mjs` (`advisoryRun`)    |
+| Missing output and failed publication in the Deep scan                        | `scripts/deep-scan-workflow-contract.test.py` (`run_delivery`)    |
+| Each step condition and env value the Workflow engine harnesses set by hand   | `scripts/security-audit-contract.test.py` (`AUDIT_WIRING`)        |
+| Each step condition and env value the Deep scan harness sets by hand          | `scripts/deep-scan-workflow-contract.test.py` (`DELIVERY_WIRING`) |
 
 The paths that do not exist are listed under `none` in `index.json`, and no fixture covers them. A local `agent-kit stage audit` or `agent-kit deep-scan` writes nothing to GitHub, so it is out of scope.
 

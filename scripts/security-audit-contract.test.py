@@ -1843,6 +1843,141 @@ def run_refused(tmp_path: Path, case: str) -> dict:
     }
 
 
+# What run_audit, run_refused and factory_stage_check decide by hand for each step they run or
+# skip: its `if`, and the expression behind each env value they set on it or on the job. A change
+# to either in the workflow fails here, not silently in the records. None is no `if`, so the step
+# runs only while the job succeeds. `...`, and a key left out, is pinned by an older test.
+RUN_EXPRESSION = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+AUDIT_WIRING = {
+    CHECK: (
+        None,
+        {
+            "HARNESS": "${{ inputs.harness }}",
+            "MODEL": "${{ inputs.model }}",
+            "EFFORT": "${{ inputs.effort }}",
+            "EFFORT_INHERITED": (
+                "${{ vars.AGENT_KIT_SECURITY_AUDIT_EFFORT == '' && inputs.effort == vars.AGENT_KIT_EFFORT }}"
+            ),
+            "MODEL_INHERITED": (
+                "${{ vars.AGENT_KIT_SECURITY_AUDIT_MODEL == '' && inputs.model != '' "
+                "&& inputs.model == vars.AGENT_KIT_MODEL }}"
+            ),
+            "HAS_OAUTH_TOKEN": "${{ secrets.claude_code_oauth_token != '' }}",
+            "HAS_API_KEY": "${{ secrets.anthropic_api_key != '' }}",
+            "HAS_OPENAI_KEY": "${{ secrets.openai_api_key != '' }}",
+            "HAS_GEMINI_KEY": "${{ secrets.gemini_api_key != '' }}",
+        },
+    ),
+    "Gate": (
+        None,
+        {
+            "ALLOWLIST": "${{ inputs.allowlist_actors }}",
+            "ACTOR": "${{ github.actor }}",
+            "ADVISORY_TOKEN": "${{ secrets.advisories_token }}",
+        },
+    ),
+    PACK: (..., {"GH_TOKEN": "${{ github.token }}", "TRUSTED_BRANCH": "${{ inputs.trusted_branch }}"}),
+    "Stage trusted audit scripts outside the agent workspace": (
+        None,
+        {
+            "TRUSTED_SHA": (
+                "${{ inputs.mode == 'pr' && (steps.restore.outputs.runtime_sha || "
+                "'0000000000000000000000000000000000000000') || github.sha }}"
+            ),
+            "BASE_BRANCH": "${{ inputs.base_ref }}",
+        },
+    ),
+    "Collect transcript": (None, {"STAGE_CODE": "${{ steps.launch.outputs.code }}"}),
+    "Classify the findings and the patch": (
+        "${{ inputs.mode == 'pr' && steps.stage.outputs.fix_sha256 != '' }}",
+        {
+            "STAGE_CODE": "${{ steps.launch.outputs.code }}",
+            "FIX_SHA256": "${{ steps.stage.outputs.fix_sha256 }}",
+            "STAGED_DIR": "${{ steps.stage.outputs.dir }}",
+        },
+    ),
+    "Publish draft GHSA (required private delivery)": (
+        None,
+        {
+            "GH_TOKEN": "${{ secrets.advisories_token }}",
+            "GITHUB_TOKEN": "${{ secrets.advisories_token }}",
+            "SECURITY_AUDIT_MODE": "${{ inputs.mode }}",
+            "SECURITY_AUDIT_RUN_URL": RUN_EXPRESSION,
+            "SCRIPT_SHA256": "${{ steps.stage.outputs.publisher_sha256 }}",
+            "STAGED_DIR": "${{ steps.stage.outputs.dir }}",
+        },
+    ),
+    "Optional email notification": ("${{ success() && inputs.notify_email }}", {}),
+    "Publish failed-run draft after empty report": (
+        ...,
+        {
+            "GITHUB_TOKEN": "${{ secrets.advisories_token }}",
+            "SECURITY_AUDIT_MODE": "${{ inputs.mode }}",
+            "SECURITY_AUDIT_RUN_URL": RUN_EXPRESSION,
+            "STAGED_DIR": "${{ steps.stage.outputs.dir }}",
+        },
+    ),
+    "Parse finding count": (None, {}),
+    "Consume trigger label": (
+        "${{ always() && inputs.mode == 'pr' && inputs.trigger_label != '' }}",
+        {"GH_TOKEN": "${{ github.token }}", "PR": "${{ inputs.pr_number }}", "LABEL": "${{ inputs.trigger_label }}"},
+    ),
+    "Factory result (a bare verdict)": (
+        ...,
+        {
+            "STAGE_CODE": "${{ steps.launch.outputs.code }}",
+            "EMPTY_REPORT": "${{ steps.collect.outputs.empty_report }}",
+            "PUBLISHED": "${{ steps.publish.outcome }}",
+            "CLASSIFIES": "${{ steps.stage.outputs.fix_sha256 != '' }}",
+            "CLASSIFIED": "${{ steps.classify.outputs.result }}",
+        },
+    ),
+    # run_audit takes its comment as posted on every standalone `pr` audit.
+    "Post the status comment": ("${{ inputs.mode == 'pr' && inputs.pr_number != '' && !inputs.factory }}", {}),
+    "Edit the status comment to the outcome": (
+        ...,
+        {
+            "HARNESS": "${{ steps.settings.outputs.harness }}",
+            "RUN_URL": RUN_EXPRESSION,
+            "STAGE_CODE": "${{ steps.launch.outputs.code }}",
+            "PUBLISHED": "${{ steps.publish.outcome }}",
+            "COMMENT_ID": "${{ steps.status.outputs.comment_id }}",
+            "SCRIPT_SHA256": "${{ steps.stage.outputs.status_sha256 }}",
+            "STAGED_DIR": "${{ steps.stage.outputs.dir }}",
+        },
+    ),
+}
+AUDIT_JOB_ENV = {
+    "MODE": "${{ inputs.mode }}",
+    "THREAT_MODEL_PATH": "${{ inputs.threat_model_path }}",
+    "FINDINGS_LEDGER_PATH": "${{ inputs.findings_ledger_path }}",
+    "AUDIT_PROMPT_PATH": "${{ inputs.audit_prompt_path }}",
+    "SKILL_DIR": "${{ inputs.skill_dir }}",
+    "REPORT_PATH": "${{ inputs.report_path }}",
+    "PR_NUMBER": "${{ inputs.pr_number }}",
+    "HEAD_SHA": "${{ inputs.head_sha }}",
+    "BASE_SHA": "${{ inputs.base_sha }}",
+    "BASE_REF": "${{ inputs.base_ref }}",
+    "REPO": "${{ github.repository }}",
+}
+# The factory-security Caller's `check` job runs after every audit; its step has no `if` of its
+# own. Its env values are pinned in factory-security-workflow-contract.test.py and
+# factory-refusal-workflow-contract.test.py.
+CHECK_JOB_IF = "${{ always() && needs.target.result == 'success' }}"
+
+
+def test_the_harnesses_run_each_step_on_the_workflows_condition_and_env() -> None:
+    for name, (condition, env) in AUDIT_WIRING.items():
+        step = audit_step(name)
+        if condition is not ...:
+            assert step.get("if") == condition, name
+        assert {key: step["env"][key] for key in env} == env, name
+    assert yaml.safe_load(read(WORKFLOW))["jobs"]["security_audit"]["env"] == AUDIT_JOB_ENV
+    check = yaml.safe_load(read(FACTORY_CALLER))["jobs"]["check"]
+    assert check["if"] == CHECK_JOB_IF
+    assert [s.get("if") for s in check["steps"] if "run" in s] == [None]
+
+
 def test_each_refusal_files_nothing_and_logs_only_its_reason_on_the_workflow_engine(tmp_path: Path) -> None:
     expected = advisory_case("refused")["workflow"]
     assert sorted(expected) == sorted(REFUSALS)

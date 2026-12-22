@@ -1061,6 +1061,49 @@ def deliver(tmp: Path, report: str | None, code: int, fail: bool) -> dict:
     return record
 
 
+# What run_delivery decides by hand for each step it runs or skips: its `if`, and the expression
+# behind each env value it sets. A change to either in the workflow fails here, not silently in the
+# records. `...` is an `if` that test_a_report_whose_draft_cannot_be_filed_is_emailed_or_said_lost
+# pins.
+DELIVERY_STAGED = {
+    "STAGED_DIR": "${{ steps.stage.outputs.dir }}",
+    "REPORT": "${{ runner.temp }}/deep-scan-out/report.md",
+}
+NOTIFIER = {"SCRIPT_SHA256": "${{ steps.stage.outputs.notifier_sha256 }}", **DELIVERY_STAGED}
+DELIVERY_WIRING = {
+    PUBLISH: (
+        "${{ always() && steps.scan.outputs.report == 'true' }}",
+        {
+            "GH_TOKEN": "${{ secrets.advisories_token }}",
+            "GITHUB_TOKEN": "${{ secrets.advisories_token }}",
+            "SCRIPT_SHA256": "${{ steps.stage.outputs.publisher_sha256 }}",
+            "SECURITY_AUDIT_MODE": "deep",
+            "SECURITY_AUDIT_RUN_URL": (
+                "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            ),
+            **DELIVERY_STAGED,
+        },
+    ),
+    "Email the report": (..., NOTIFIER),
+    "Email report after failed publish": (..., NOTIFIER),
+    "Status": (
+        "${{ always() }}",
+        {
+            "CODE": "${{ steps.scan.outputs.code }}",
+            "REPORT_OUT": "${{ steps.scan.outputs.report }}",
+            "PUBLISHED": "${{ steps.publish.outcome }}",
+        },
+    ),
+}
+
+
+def test_run_delivery_runs_each_step_on_the_workflows_condition_and_env() -> None:
+    for name, (condition, env) in DELIVERY_WIRING.items():
+        if condition is not ...:
+            assert step(name).get("if") == condition, name
+        assert {key: step(name)["env"][key] for key in env} == env, name
+
+
 def run_step(tmp: Path, script: str, env: dict) -> subprocess.CompletedProcess:
     bash = shutil.which("bash")
     assert bash, "bash is required to run step scripts"
