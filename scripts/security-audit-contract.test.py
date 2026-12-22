@@ -25,7 +25,40 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+SURFACE = json.loads(
+    (ROOT / "scripts" / "fixtures" / "security-advisory" / "workflow-call-surface.json").read_text(encoding="utf-8")
+)
+
+
+def call_surface(path: Path) -> dict:
+    """A reusable workflow's `workflow_call` surface, in the snapshot's shape."""
+    doc = yaml.safe_load(read(path))
+    call = (doc[True] if True in doc else doc["on"])["workflow_call"]
+    return {
+        "inputs": {
+            name: {k: v for k, v in spec.items() if k in ("type", "required", "default")}
+            for name, spec in call["inputs"].items()
+        },
+        "secrets": {name: {"required": spec["required"]} for name, spec in call["secrets"].items()},
+        "outputs": sorted(call.get("outputs") or {}),
+    }
+
+
+def caller_keys(path: Path, uses: str) -> tuple[set, set]:
+    """The inputs and secrets each job of a Caller passes to the reusable workflow `uses` names."""
+    inputs, secrets = set(), set()
+    for job in yaml.safe_load(read(path))["jobs"].values():
+        if uses in str(job.get("uses", "")):
+            inputs |= set(job.get("with") or {})
+            secrets |= set(job.get("secrets") or {})
+    assert inputs, f"{path.name} calls no {uses}"
+    return inputs, secrets
+
+
 def test_reusable_job_surface() -> None:
+    # Every input with its type, required and default, every secret with required, and every output
+    # a Caller can use: a change to any of them changes what Consumers' Callers may pass.
+    assert call_surface(WORKFLOW) == SURFACE["security-audit-reusable.yml"]
     data = read(WORKFLOW)
     assert "workflow_call:" in data
     assert "Publish draft GHSA (required private delivery)" in data
@@ -332,6 +365,13 @@ def test_caller_example_invokes_reusable_job() -> None:
     assert "uses: mnaimfaizy/agent-kit/.github/workflows/security-audit-reusable.yml@v" in example
     assert "threat_model_path:" in example
     assert "findings_ledger_path:" in example
+    # The example Caller and the dogfood one pass only keys the snapshot holds. The Factory Callers'
+    # keys are checked in factory-security-workflow-contract.test.py.
+    surface = SURFACE["security-audit-reusable.yml"]
+    for caller in (CALLER_EXAMPLE, ROOT / ".github" / "workflows" / "dogfood-security-audit.yml"):
+        inputs, secrets = caller_keys(caller, "security-audit-reusable.yml")
+        assert inputs <= set(surface["inputs"]), (caller.name, inputs - set(surface["inputs"]))
+        assert secrets <= set(surface["secrets"]), (caller.name, secrets - set(surface["secrets"]))
 
 
 def test_nothing_creates_the_report_before_the_agent() -> None:

@@ -98,8 +98,22 @@ def test_runner_is_ephemeral_github_hosted_with_gvisor() -> None:
     assert index("Install gVisor (pinned, checksum-verified)") < index(LAUNCHER)
 
 
+SURFACE = json.loads(
+    (ROOT / "scripts" / "fixtures" / "security-advisory" / "workflow-call-surface.json").read_text(encoding="utf-8")
+)["deep-scan-reusable.yml"]
+
+
 def test_inputs_are_the_kill_switch_the_model_the_effort_and_the_limits() -> None:
-    inputs = workflow()["on"]["workflow_call"]["inputs"]
+    call = workflow()["on"]["workflow_call"]
+    # The whole surface a Caller sees, against its snapshot: each input's type, required
+    # and default, each secret's required, and the outputs (none).
+    assert {
+        name: {k: v for k, v in spec.items() if k in ("type", "required", "default")}
+        for name, spec in call["inputs"].items()
+    } == SURFACE["inputs"]
+    assert {name: {"required": spec["required"]} for name, spec in call["secrets"].items()} == SURFACE["secrets"]
+    assert sorted(call.get("outputs") or {}) == SURFACE["outputs"] == []
+    inputs = call["inputs"]
     assert set(inputs) == {
         "kill_switch",
         "harness",
@@ -320,6 +334,9 @@ def test_caller_example() -> None:
     assert only["with"]["kill_switch"] == "${{ vars.AGENT_KIT_DEEP_SCAN_ENABLED != 'true' }}"
     assert only["with"]["effort"] == "${{ vars.AGENT_KIT_DEEP_SCAN_EFFORT || vars.AGENT_KIT_EFFORT || '' }}"
     assert caller["permissions"] == {"contents": "read"}
+    # Only keys of the reusable's snapshot, which a Consumer's copy of this Caller may pass.
+    assert set(only["with"]) <= set(SURFACE["inputs"]), set(only["with"]) - set(SURFACE["inputs"])
+    assert set(only["secrets"]) <= set(SURFACE["secrets"]), set(only["secrets"]) - set(SURFACE["secrets"])
 
 
 # --- the input check, run under bash -------------------------------------------

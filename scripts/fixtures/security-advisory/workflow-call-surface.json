@@ -1,0 +1,237 @@
+{
+  "security-audit-reusable.yml": {
+    "inputs": {
+      "mode": {
+        "type": "string",
+        "required": false,
+        "default": "full"
+      },
+      "kill_switch": {
+        "type": "boolean",
+        "required": false,
+        "default": false
+      },
+      "allowlist_actors": {
+        "type": "string",
+        "required": false,
+        "default": "[]"
+      },
+      "threat_model_path": {
+        "type": "string",
+        "required": true
+      },
+      "findings_ledger_path": {
+        "type": "string",
+        "required": true
+      },
+      "audit_prompt_path": {
+        "type": "string",
+        "required": false,
+        "default": ".github/security-audit/prompt.md"
+      },
+      "skill_dir": {
+        "type": "string",
+        "required": false,
+        "default": ".agents/skills/security-audit"
+      },
+      "report_path": {
+        "type": "string",
+        "required": false,
+        "default": ".tmp/security-audit-report.md"
+      },
+      "scan_command": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "pr_number": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "head_sha": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "base_sha": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "base_ref": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "trusted_branch": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "harness": {
+        "type": "string",
+        "required": false,
+        "default": "claude-code"
+      },
+      "model": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "effort": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "trigger_label": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "notify_email": {
+        "type": "boolean",
+        "required": false,
+        "default": false
+      },
+      "factory_flags": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "factory": {
+        "type": "boolean",
+        "required": false,
+        "default": false
+      }
+    },
+    "secrets": {
+      "advisories_token": {
+        "required": true
+      },
+      "claude_code_oauth_token": {
+        "required": false
+      },
+      "anthropic_api_key": {
+        "required": false
+      },
+      "openai_api_key": {
+        "required": false
+      },
+      "gemini_api_key": {
+        "required": false
+      },
+      "cursor_api_key": {
+        "required": false
+      },
+      "security_fix_token": {
+        "required": false
+      },
+      "dependabot_alerts_token": {
+        "required": false
+      },
+      "notify_email_to": {
+        "required": false
+      },
+      "notify_email_from": {
+        "required": false
+      },
+      "notify_email_smtp_host": {
+        "required": false
+      },
+      "notify_email_smtp_port": {
+        "required": false
+      },
+      "notify_email_smtp_username": {
+        "required": false
+      },
+      "notify_email_smtp_password": {
+        "required": false
+      }
+    },
+    "outputs": ["refused", "result", "stage_code", "stage_usage"]
+  },
+  "deep-scan-reusable.yml": {
+    "inputs": {
+      "kill_switch": {
+        "type": "boolean",
+        "required": false,
+        "default": false
+      },
+      "harness": {
+        "type": "string",
+        "required": false,
+        "default": "claude-code"
+      },
+      "model": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "effort": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
+      "setup_minutes": {
+        "type": "number",
+        "required": false,
+        "default": 20
+      },
+      "scan_minutes": {
+        "type": "number",
+        "required": false,
+        "default": 60
+      },
+      "max_turns": {
+        "type": "number",
+        "required": false,
+        "default": 200
+      },
+      "max_tokens": {
+        "type": "number",
+        "required": false,
+        "default": 5000000
+      }
+    },
+    "secrets": {
+      "anthropic_api_key": {
+        "required": false
+      },
+      "claude_code_oauth_token": {
+        "required": false
+      },
+      "openai_api_key": {
+        "required": false
+      },
+      "gemini_api_key": {
+        "required": false
+      },
+      "cursor_api_key": {
+        "required": false
+      },
+      "advisories_token": {
+        "required": true
+      },
+      "notify_email_to": {
+        "required": false
+      },
+      "notify_email_from": {
+        "required": false
+      },
+      "notify_email_smtp_host": {
+        "required": false
+      },
+      "notify_email_smtp_port": {
+        "required": false
+      },
+      "notify_email_smtp_username": {
+        "required": false
+      },
+      "notify_email_smtp_password": {
+        "required": false
+      }
+    },
+    "outputs": []
+  }
+}

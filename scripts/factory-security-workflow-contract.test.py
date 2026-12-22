@@ -27,6 +27,9 @@ REUSABLE = WORKFLOWS / "security-audit-reusable.yml"
 BLUEPRINT = ROOT / "examples" / "factory" / "factory-security.yml"
 DOGFOOD = WORKFLOWS / "factory-security.yml"
 CLI_PACKAGE = ROOT / "cli" / "package.json"
+SURFACE = json.loads(
+    (ROOT / "scripts" / "fixtures" / "security-advisory" / "workflow-call-surface.json").read_text(encoding="utf-8")
+)
 WRITERS = {"start", "check"}
 COMMANDS = {"target": "security-target", "start": "security-start", "check": "security-check"}
 
@@ -76,8 +79,10 @@ def test_the_callers_wrap_the_audit_with_the_factory_input() -> None:
             "security-events": "write",
         }
         reusable = triggers(load(REUSABLE))["workflow_call"]
-        assert set(with_) <= set(reusable["inputs"]), set(with_) - set(reusable["inputs"])
-        assert set(security["secrets"]) <= set(reusable["secrets"])
+        # Only keys of the reusable's snapshot, which security-audit-contract.test.py holds it to.
+        surface = SURFACE["security-audit-reusable.yml"]
+        assert set(with_) <= set(surface["inputs"]), set(with_) - set(surface["inputs"])
+        assert set(security["secrets"]) <= set(surface["secrets"]), set(security["secrets"]) - set(surface["secrets"])
         assert security["secrets"]["advisories_token"] == "${{ secrets.AGENT_KIT_ADVISORIES_TOKEN }}"
         assert "result" in reusable["outputs"]
 
