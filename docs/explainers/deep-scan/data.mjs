@@ -100,7 +100,7 @@ export const DATA = {
       id: "model",
       label: "Model API",
       role: "outside",
-      refs: [SA + ":337"],
+      refs: [SA + ":338"],
     },
     {
       id: "response",
@@ -112,7 +112,7 @@ export const DATA = {
       id: "github",
       label: "GitHub",
       role: "private",
-      refs: [WF + ":602-626"],
+      refs: [WF + ":602-633"],
     },
     {
       id: "sandbox",
@@ -696,7 +696,7 @@ export const DATA = {
           msg: "draft GHSA (CI)",
           caption: "In CI: filed as a private draft advisory; never an artifact.",
           delta: [{ zone: "github", key: "advisory", value: "private draft GHSA (CI)" }],
-          refs: [WF + ":602-626"],
+          refs: [WF + ":602-633"],
           detail: {
             note: "In CI this is the workflow's delivery step, after teardown, not the launcher. It uploads no workflow artifact: artifacts are world-readable on a public repository.",
           },
@@ -753,7 +753,7 @@ export const DATA = {
             { zone: "repo", key: "ledger", value: "+1 line · Status fixed" },
             { zone: "response", key: "proposed", value: "applied by close" },
           ],
-          refs: [RUN + ":288", RUN + ":298"],
+          refs: [RUN + ":290", RUN + ":300"],
           detail: {
             shape: "see the Ledger line record: Repository › ledger",
           },
@@ -800,7 +800,7 @@ export const DATA = {
       waitsOn:
         "The maintainer makes every row and advisory final, approves the previewed ledger lines and merges the ledger pull request.",
       gate: "Maintainer merges the ledger PR",
-      refs: [RUN + ":292-298"],
+      refs: [RUN + ":294-300"],
     },
   ],
   inspect: {
@@ -909,13 +909,13 @@ export const DATA = {
       title: "Proposed ledger row",
       shape:
         "| Concept id | Status | First seen | Advisory | Notes |\nNotes: one public-safe line\nonly a Security Response Run's close applies it",
-      refs: [OF + ":57-66", RUN + ":288"],
+      refs: [OF + ":57-66", RUN + ":290"],
     },
     "github:advisory": {
       title: "Draft security advisory",
       shape:
         "a private draft GHSA, filed from the report by the workflow's delivery step\nnever a workflow artifact; nothing in the public log",
-      refs: [WF + ":602-626", SK + ":36", "GLOSSARY.md (Private delivery)"],
+      refs: [WF + ":602-633", SK + ":36", "GLOSSARY.md (Private delivery)"],
     },
     "sandbox:status": {
       title: "Sandbox status",

@@ -6,6 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** security audit and deep scan reports are checked more strictly against `report-format.md`, the same way on both engines, and both Fix-pass placement readers read a report's lines the same way: more reports that do not follow the format are filed as a private `FORMAT MISMATCH` draft and held ([format mismatch](docs/security-audit.md#private-delivery-and-public-log-rule)). A report in the expected format, a single `Finding count: 0` included, reads as before. In the Factory a held security audit counts as a failed Attempt, so such a report can now start another build. A deep scan's job now fails when the scan ends without a report, and, after the report is filed, when it is a format mismatch; a limit stop still exits 3. A deep scan's job fails on these with this release's workflow; the newly held formats also need this release's `.github/security-audit/`.
 - **Patch:** no security audit or deep scan job log names an advisory or carries a finding or alert count: publisher output stays out of the log and out of every step's environment, a write probe that creates an advisory prints a fixed line with no id, and a `full` audit prints `Dependabot open alerts fetched.` in place of `Dependabot open alerts: <count> bytes=<size>`. The bare result is unchanged; no Consumer action unless you parse those lines ([ADR 0059](docs/adr/0059-a-pr-audits-public-output-carries-no-count-or-severity.md)).
 
 ## [1.0.0-beta.22] - 2026-12-21

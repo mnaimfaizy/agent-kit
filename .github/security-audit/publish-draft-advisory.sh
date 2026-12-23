@@ -182,9 +182,10 @@ echo "Report path: $REPORT"
 echo "Report bytes: $(wc -c < "$REPORT" | tr -d '[:space:]')"
 # The report is written by the agent and stdout may be read when run by hand,
 # so no line of the report may reach stdout. Read one key at a time and emit its
-# value only when the whole value matches a closed pattern.
+# value only when the whole value matches a closed pattern. Read as bytes, so a
+# space is ASCII whitespace alone, as cli/src/factory/security/audit.mjs reads it.
 report_field() {
-  sed -n "s/^- [*][*]$1:[*][*][[:space:]]*//p" "$REPORT" | tail -n 1 | sed 's/[[:space:]]*$//'
+  LC_ALL=C sed -n "s/^- [*][*]$1:[*][*][[:space:]]*//p" "$REPORT" | tail -n 1 | LC_ALL=C sed 's/[[:space:]]*$//'
 }
 
 log_report_field() {
@@ -211,7 +212,7 @@ else
   echo "Scope: (absent)"
 fi
 
-COUNT="$(grep -cE '^### F[0-9]+ [—-]' "$REPORT" || true)"
+COUNT="$(LC_ALL=C grep -acE '^### F[0-9]+ (—|-)' "$REPORT" || true)"
 COUNT="$(printf '%s' "$COUNT" | tr -d '[:space:]')"
 if [ -z "$COUNT" ]; then COUNT=0; fi
 
@@ -227,13 +228,50 @@ if [ -n "$HEADER_COUNT" ] && ! printf '%s' "$HEADER_COUNT" | grep -qxE '[0-9]{1,
   HEADER_COUNT=""
 fi
 
+# One header line, wherever a second one sits (a code block included): with
+# two, the header says two things and neither can be trusted.
+HEADER_LINES="$(LC_ALL=C grep -acE '^- [*][*]Finding count:[*][*]' "$REPORT" || true)"
+HEADER_LINES="$(printf '%s' "$HEADER_LINES" | tr -d '[:space:]')"
+# A finding's field under no heading read as a finding: one was missed. The
+# trusted verdict (.github/agent-runtime/security-fix.mjs) holds it too, and
+# also takes a Unicode space as indent.
+ASTRAY="$(LC_ALL=C awk '
+  /^### F[0-9]+ (—|-)/ { inside = 1; next }
+  /^###? / { inside = 0; next }
+  !inside && /^[[:space:]]*[-*] [*][*](Severity|Introduced):[*][*]/ { astray = 1 }
+  END { print astray ? "true" : "false" }
+' "$REPORT")"
+
 FORMAT_MISMATCH=false
-if [ "$HEADER_MALFORMED" = "true" ]; then
+MISMATCH_WHY=""
+if [ "${HEADER_LINES:-0}" -gt 1 ]; then
+  FORMAT_MISMATCH=true
+  HEADER_COUNT=""
+  MISMATCH_WHY="the header Finding count line appears more than once"
+  echo "WARNING: header Finding count line appears more than once."
+elif [ "$HEADER_MALFORMED" = "true" ]; then
   FORMAT_MISMATCH=true
   echo "WARNING: header Finding count is not a plain number."
-elif [ "$COUNT" = "0" ] && [ -n "$HEADER_COUNT" ] && [ "$HEADER_COUNT" != "0" ]; then
+elif [ "$COUNT" = "0" ] && [ -z "$HEADER_COUNT" ]; then
+  FORMAT_MISMATCH=true
+  MISMATCH_WHY="no header Finding count and no F-headings"
+  echo "WARNING: no header Finding count and no '### Fn —' headings matched."
+elif [ "$COUNT" = "0" ] && [ "$HEADER_COUNT" != "0" ]; then
   FORMAT_MISMATCH=true
   echo "WARNING: header Finding count=$HEADER_COUNT but no '### Fn —' headings matched."
+# With no F-heading, a finding field in any form or case is a finding no heading
+# carries. Matched as bytes, so no invalid UTF-8 around it can hide it.
+elif [ "$COUNT" = "0" ] && LC_ALL=C grep -aqiE '[*][*](Severity|Introduced)([*][*]:|:[*][*])' "$REPORT"; then
+  FORMAT_MISMATCH=true
+  MISMATCH_WHY="a finding field with no F-heading"
+  echo "WARNING: a finding field with no '### Fn —' heading."
+elif [ "$ASTRAY" = "true" ]; then
+  FORMAT_MISMATCH=true
+  MISMATCH_WHY="a finding field is under no F-heading"
+  echo "WARNING: a finding field is under no '### Fn —' heading."
+fi
+if [ "$FORMAT_MISMATCH" = "true" ] && [ -z "$MISMATCH_WHY" ]; then
+  MISMATCH_WHY="header Finding count=${HEADER_COUNT:-unparseable} but F-headings=${COUNT}"
 fi
 
 MAX="low"
@@ -252,7 +290,7 @@ else
   SUMMARY="[Security audit] ${DATE} — ${COUNT} finding(s), max=${MAX}"
 fi
 if [ "$FORMAT_MISMATCH" = "true" ]; then
-  SUMMARY="[Security audit] ${DATE} — FORMAT MISMATCH (header=${HEADER_COUNT:-unparseable}, headings=0)"
+  SUMMARY="[Security audit] ${DATE} — FORMAT MISMATCH (header=${HEADER_COUNT:-unparseable}, headings=${COUNT})"
 fi
 SUMMARY="$(printf '%s' "$SUMMARY" | head -c 1024)"
 
@@ -285,7 +323,7 @@ fix_marker() {
   fi
   echo "- Captured at (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   if [ "$FORMAT_MISMATCH" = "true" ]; then
-    echo "- Format mismatch: header Finding count=${HEADER_COUNT:-unparseable} but F-headings=${COUNT}"
+    echo "- Format mismatch: ${MISMATCH_WHY}"
   fi
 
   if [ -n "$SESSION" ] && [ -f "$SESSION" ] && [ -s "$SESSION" ]; then
