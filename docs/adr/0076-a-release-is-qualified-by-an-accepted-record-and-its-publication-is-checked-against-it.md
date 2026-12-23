@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A release is qualified by an accepted record, and its publication is checked against it
@@ -39,8 +39,8 @@ The rules apply from the release this record ships in to every later release tha
 ## 4. Repackaging and dependency exceptions
 
 - **The CLI archive is packed again** from the release-prepared commit's `cli/`. Its contents may differ from the candidate's only by the differences point 3 accepts, such as the version. A change other than a Prepare transformation needs its affected package evidence repeated. An added or removed file that point 3 did not accept, a changed mode or file type, a dependency field, an install script, or a Kit-owned path bundled into the archive (an option ADR 0001 rejects) is refused.
-- **Harness images are promoted by digest.** A release carries the digests the candidate named, and no image is rebuilt for a release. A changed digest makes a new candidate. This record states this rule itself, and takes no authority from the proposed [ADR 0029](0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md).
-- **No dependency exception of its own.** This record allows no dependency exception. An npm runtime dependency would first need ADR 0001 to change. An external tool the CLI runs, such as for authentication or encryption, is not a package dependency: each is qualified on its own, by version and identity. Which command may run it is the process allowlist's question (the proposed [ADR 0019](0019-the-npm-cli-runs-deep-scans.md)); this record takes no authority from it and authorises no new tool.
+
+Two further clauses of this point, on Harness images and on dependency exceptions, are held under [Open mechanisms (proposed)](#held-at-acceptance).
 
 ## 5. What qualifies an exact release, and who authenticates it
 
@@ -84,6 +84,13 @@ These stay open. None is claimed as proven or decided.
 - Whether packing is reproducible enough for the qualified digest to stand for the published one.
 - How `init`, `upgrade` and `doctor` read Kit-owned paths for a candidate that has no tag yet. ADR 0001 keeps the tag as their source until a scoped amendment of it says otherwise.
 - Whether each platform keeps credentials apart from installers, caches, audited checkouts and model execution.
+
+### Held at acceptance
+
+These two clauses of point 4 were held when this record was accepted, and stay open until [ADR 0029](0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md) and [ADR 0019](0019-the-npm-cli-runs-deep-scans.md) are decided. They keep their drafted wording here and are not accepted with the rest.
+
+- **Harness images are promoted by digest.** A release carries the digests the candidate named, and no image is rebuilt for a release. A changed digest makes a new candidate. This record states this rule itself, and takes no authority from the proposed [ADR 0029](0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md).
+- **No dependency exception of its own.** This record allows no dependency exception. An npm runtime dependency would first need ADR 0001 to change. An external tool the CLI runs, such as for authentication or encryption, is not a package dependency: each is qualified on its own, by version and identity. Which command may run it is the process allowlist's question (the proposed [ADR 0019](0019-the-npm-cli-runs-deep-scans.md)); this record takes no authority from it and authorises no new tool.
 
 ## What stays as it is
 
