@@ -122,14 +122,16 @@ A no-findings advisory stays one while no row is joined to it. Once a row is (`r
 
 ### Kinds
 
-| Kind              | Recognised by                                                                 | Advisories-table Next                    |
-| ----------------- | ----------------------------------------------------------------------------- | ---------------------------------------- |
-| `clean run`       | CI title `[Security audit] <date> — clean run (0 Medium+ findings)`           | `you: clean run, read and approve close` |
-| `format mismatch` | CI title `[Security audit] <date> — FORMAT MISMATCH (header=<n>, headings=0)` | `you: read; findings may be hidden`      |
-| `failed run`      | CI title `[Security audit] <date> — failed run: empty report`                 | `you: read transcript, approve close`    |
-| `other`           | anything else with no `F<n>`: a human-made draft, a probe                     | `you: match or close`                    |
+| Kind              | Recognised by                                                                   | Advisories-table Next                    |
+| ----------------- | ------------------------------------------------------------------------------- | ---------------------------------------- |
+| `clean run`       | CI title `[Security audit] <date> — clean run (0 Medium+ findings)`             | `you: clean run, read and approve close` |
+| `format mismatch` | CI title `[Security audit] <date> — FORMAT MISMATCH (header=<n>, headings=<n>)` | `you: read; findings may be hidden`      |
+| `failed run`      | CI title `[Security audit] <date> — failed run: empty report`                   | `you: read transcript, approve close`    |
+| `other`           | anything else with no `F<n>`: a human-made draft, a probe                       | `you: match or close`                    |
 
-The parsed `F<n>` count, with no row joined to the draft, decides whether a draft is a no-findings advisory; the title only names its kind. The run matches the title's text after the date (`clean run (0 Medium+ findings)`, `FORMAT MISMATCH`, `failed run: empty report`), as the audit workflow writes it. A draft whose title matches none of them is `other`. A `format mismatch` may hide findings: its report's header counts findings that no `F<n>` heading carries. A `failed run` holds only the session transcript. An `other` draft may be one the human made for a found-in-triage row: match it with `record match <GHSA> <concept-id>` ([Match](#match)), or close it.
+A draft titled `FORMAT MISMATCH` that has `F<n>` headings is not a no-findings advisory: it gets its rows as any advisory does, and its advisories line's Next is also `you: read; findings may be hidden` until the human has filed or matched every finding its Run metadata points to.
+
+The parsed `F<n>` count, with no row joined to the draft, decides whether a draft is a no-findings advisory; the title only names its kind. The run matches the title's text after the date (`clean run (0 Medium+ findings)`, `FORMAT MISMATCH`, `failed run: empty report`), as the audit workflow writes it. A draft whose title matches none of them is `other`. A `format mismatch` may hide findings: its report's header and its `F<n>` headings cannot be read together (a count no heading carries, a count given twice or not at all, or a finding field under no `F<n>` heading), and the draft's Run metadata says which. A `failed run` holds only the session transcript. An `other` draft may be one the human made for a found-in-triage row: match it with `record match <GHSA> <concept-id>` ([Match](#match)), or close it.
 
 ### Waiting on you
 

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { securityStageCheck } from "../cli/src/factory/checks/security.mjs";
+import { placeFindings } from "../.github/agent-runtime/security-fix.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -503,7 +504,13 @@ test("the audit's harnesses are the ones the Support Level table puts at tried o
 });
 
 test("the report parser and the advisory follow publish-draft-advisory.sh", () => {
-  assert.deepEqual(parseReport(CLEAN), { count: 0, header: "0", mismatch: false, max: "low" });
+  assert.deepEqual(parseReport(CLEAN), {
+    count: 0,
+    header: "0",
+    mismatch: false,
+    why: null,
+    max: "low",
+  });
   assert.equal(parseReport(FOUND).max, "high");
   assert.equal(parseReport(FOUND.replace("High", "Critical")).max, "critical");
   assert.equal(parseReport("- **Finding count:** many\n").mismatch, true);
@@ -810,6 +817,38 @@ test("an Introduced finding with no patch, or an unplaced one, holds", async () 
     assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"], name);
     assert.doesNotMatch(advisories[0].description, /\*\*Fixed:\*\*/, name);
   }
+});
+
+test("a format mismatch is held and filed, with or without the verdict", async () => {
+  const malformed = [
+    CLEAN.replace("- **Finding count:** 0\n", ""),
+    CLEAN.replace("count:** 0", "count:**"),
+    `${CLEAN.replace("count:** 0", "count:** 1").replace("### Findings", "### Finding 1 — a hole")}\n- **Finding count:** 0\n`,
+    CLEAN.replace("None.\n", "### F1: a hole\n\n- **Severity:** High\n"),
+  ];
+  const without = { ".github/agent-review-response/review-response.mjs": null };
+  for (const report of malformed) {
+    for (const files of [without, VERDICT_FILES]) {
+      const { go, calls, advisories } = run({ report, files });
+      assert.equal((await go()).outcome, "failed", report);
+      assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"], report);
+      assert.match(advisories[0].summary, /FORMAT MISMATCH/, report);
+    }
+  }
+  for (const files of [without, VERDICT_FILES]) {
+    const { go, calls } = run({ report: CLEAN, files });
+    assert.deepEqual(await go(), { outcome: "done", state: "success" });
+    assert.deepEqual(checkOf(calls).slice(1), ["success", "success", "clean"]);
+  }
+});
+
+test("a format mismatch overrides the trusted verdict's word", async () => {
+  const report = CLEAN.replace("None.\n", "### Finding 1 — a hole\n\n**Severity:** High\n");
+  assert.equal(placeFindings(report), "clean");
+  const { go, calls, advisories } = run({ report, files: VERDICT_FILES });
+  assert.equal((await go()).outcome, "failed");
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"]);
+  assert.match(advisories[0].summary, /FORMAT MISMATCH/);
 });
 
 test("the Launcher is asked for a patch only when the default branch holds the verdict", async () => {

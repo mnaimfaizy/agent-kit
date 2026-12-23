@@ -32,6 +32,9 @@ import {
   withRule,
   sandboxName,
   HARNESS_IMAGE,
+  reportTar,
+  HEADER_REPORT,
+  workflowStatus,
 } from "./cli-deep-scan-fixtures.mjs";
 
 describe("Docker Sandboxes runs the same lifecycle, on a deny-all global policy", () => {
@@ -609,5 +612,64 @@ describe("on Docker Sandboxes, setup's sandbox is replaced before any service st
     const groundingIn = res.out.indexOf("grounding source(s) to");
     assert.ok(groundingIn > res.out.indexOf("the setup sandbox is removed"), res.out);
     assert.ok(created > calls.indexOf(carry));
+  });
+});
+
+describe("the workflow's final status, on the sbx driver", () => {
+  const empty = tarOf([{ path: "report.md", data: Buffer.alloc(0) }]).toString("base64");
+
+  it("fails a scan whose agent exits 0 leaving an empty report", async () => {
+    const res = await run(recipeRepo(VALID), [], {
+      host: sbxHost({ [COPY_OUT]: { status: 0, base64: empty } }),
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(readFileSync(join(res.reportDir, "report.md")).length, 0);
+    assert.deepEqual(workflowStatus(res), {
+      code: 1,
+      lines: ["Deep scan: the scan ended without writing a report; nothing was filed."],
+    });
+  });
+
+  it("still exits 3 when a limit stops a run with an empty report, and fails the status", async () => {
+    const res = await run(recipeRepo(VALID), ["--max-turns", "7"], {
+      host: sbxHost({
+        [COPY_OUT]: { status: 0, base64: empty },
+        "~set -eu": {
+          status: 1,
+          stdout: "agent-kit-deep-scan: Claude Code reached its turn limit\n",
+          stderr: "Error: Reached max turns (7)\n",
+        },
+      }),
+    });
+    assert.equal(res.code, 3, res.text);
+    assert.equal(
+      readFileSync(join(res.reportDir, "report.md"), "utf8"),
+      "- **Stopped:** turns\n\n",
+    );
+    const status = workflowStatus(res);
+    assert.equal(status.code, 1);
+    assert.ok(
+      status.lines.includes(
+        "Deep scan: a limit stopped the run (its Stopped: line above names it).",
+      ),
+    );
+  });
+
+  it("passes a valid report once it is filed, and fails when the publisher reports a mismatch", async () => {
+    const res = await run(recipeRepo(VALID), [], {
+      host: sbxHost({ [COPY_OUT]: { status: 0, base64: reportTar(HEADER_REPORT) } }),
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(workflowStatus(res), {
+      code: 0,
+      lines: ["Deep scan: the report was filed as a private draft advisory."],
+    });
+    assert.deepEqual(workflowStatus(res, { mismatch: true }), {
+      code: 1,
+      lines: [
+        "Deep scan: the report was filed as a private draft advisory.",
+        "Deep scan: the filed report does not follow report-format.md; read the draft advisory.",
+      ],
+    });
   });
 });

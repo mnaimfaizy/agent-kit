@@ -1,7 +1,7 @@
 {
   "parsers": {
     ".github/security-audit/publish-draft-advisory.sh": {
-      "blob": "bc22e65a89824474798a6808e9b1ff027a1837fe",
+      "blob": "90a657bd62ba8731b1d4194e1858ebf87bd9bc5c",
       "fixtures": [
         "full-clean",
         "pr-clean",
@@ -15,7 +15,7 @@
       ]
     },
     "cli/src/factory/security/audit.mjs": {
-      "blob": "7b0d3520a90aa7e731e62f69a1a727df3dc0dd34",
+      "blob": "ed7fcda639cd84d5c2ee4f09a614e0326eac1e89",
       "fixtures": [
         "pr-clean",
         "pr-introduced",

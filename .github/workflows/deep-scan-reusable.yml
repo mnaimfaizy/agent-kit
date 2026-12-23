@@ -481,7 +481,7 @@ jobs:
           # with install scripts off.
           prefix="$RUNNER_TEMP/agent-kit-cli"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.22"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.23"
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
@@ -620,9 +620,16 @@ jobs:
           # Staged before the scan from the trusted commit; never the workspace copy.
           SCRIPT="$STAGED_DIR/publish-draft-advisory.sh"
           printf '%s  %s\n' "$SCRIPT_SHA256" "$SCRIPT" | sha256sum -c --quiet -
+          # The publisher's outputs go to this private file and never become
+          # step outputs: a step's env and expressions are printed in its log.
+          # Made fresh here, after teardown, so nothing earlier can leave a
+          # value in it. The Status step reads only its format_mismatch.
+          VERDICT_DIR="$RUNNER_TEMP/security-audit-verdict"
+          rm -rf -- "$VERDICT_DIR"
+          mkdir -m 700 "$VERDICT_DIR"
           # The publisher logs the report's counts for the static audit; this
           # log stays counts-free, so its stdout goes nowhere.
-          GITHUB_OUTPUT='' "$SCRIPT" "$REPORT" > /dev/null
+          GITHUB_OUTPUT="$VERDICT_DIR/publish" "$SCRIPT" "$REPORT" > /dev/null
           echo "Filed the report as a private draft advisory."
 
       - name: Email the report
@@ -686,16 +693,29 @@ jobs:
             echo "Deep scan: did not run (a step before it failed or was skipped)."
             exit 1
           fi
+          # Read only after a publish that succeeded, which made the folder fresh.
+          MISMATCH=""
+          if [ "$PUBLISHED" = "success" ]; then
+            MISMATCH="$(sed -n 's/^format_mismatch=//p' "$RUNNER_TEMP/security-audit-verdict/publish" 2>/dev/null | tail -n 1 || true)"
+          fi
           if [ "$REPORT_OUT" = "true" ] && [ "$PUBLISHED" = "success" ]; then
             echo "Deep scan: the report was filed as a private draft advisory."
           elif [ "$REPORT_OUT" = "true" ]; then
             echo "Deep scan: a report came out, but the draft advisory was not filed."
             exit 1
+          elif [ "$CODE" = 0 ]; then
+            echo "Deep scan: the scan ended without writing a report; nothing was filed."
+            exit 1
           else
             echo "Deep scan: no report came out (deep-scan's own lines above say why); nothing was filed."
           fi
           case "$CODE" in
-            0) ;;
+            0)
+              if [ "$MISMATCH" = "true" ]; then
+                echo "Deep scan: the filed report does not follow report-format.md; read the draft advisory."
+                exit 1
+              fi
+              ;;
             3)
               echo "Deep scan: a limit stopped the run (its Stopped: line above names it)."
               exit 1
