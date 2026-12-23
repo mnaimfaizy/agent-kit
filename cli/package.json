@@ -11,7 +11,10 @@
     "bin/agent-kit.mjs",
     "src/",
     "harnesses.json",
-    "custom-harness.schema.json"
+    "custom-harness.schema.json",
+    "audit-envelope.schema.json",
+    "audit-payload.schema.json",
+    "audit-structured.schema.json"
   ],
   "engines": {
     "node": ">=22"
