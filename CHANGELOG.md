@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** the security audit's email is now sent when the report's `Finding count` line is given twice or the report has Windows line endings; before, its subject held a line break and it could not be sent. When the draft advisory cannot be filed, that email carries the report's only copy. When the count is missing or is not one plain number, the subject and the routine notice say it is unknown. A report in the expected form gets the same email as before. **Consumer action:** `agent-kit upgrade` copies `.github/security-audit/` (or copy it from the same tag).
+
 ## [1.0.0-beta.23] - 2026-12-23
 
 - **Patch:** security audit and deep scan reports are checked more strictly against `report-format.md`, the same way on both engines, and both Fix-pass placement readers read a report's lines the same way: more reports that do not follow the format are filed as a private `FORMAT MISMATCH` draft and held ([format mismatch](docs/security-audit.md#private-delivery-and-public-log-rule)). A report in the expected format, a single `Finding count: 0` included, reads as before. In the Factory a held security audit counts as a failed Attempt, so such a report can now start another build. A deep scan's job now fails when the scan ends without a report, and, after the report is filed, when it is a format mismatch; a limit stop still exits 3. A deep scan's job fails on these with this release's workflow; the newly held formats also need this release's `.github/security-audit/`.

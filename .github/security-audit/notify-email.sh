@@ -31,9 +31,20 @@ if [[ -z "${NOTIFY_EMAIL_TO:-}" || -z "${NOTIFY_EMAIL_FROM:-}" ]]; then
   exit 0
 fi
 
-COUNT="$(grep -E '^- \*\*Finding count:\*\* ' "${REPORT_PATH}" | sed -E 's/^- \*\*Finding count:\*\* ([0-9]+)$/\1/' || true)"
-if [[ -z "${COUNT}" ]]; then
-  COUNT="0"
+# The count goes into a header, where a line break makes the email unsendable,
+# so only one count line holding one plain number is shown. Without the
+# REG_NEWLINE flag, bash's =~ anchors span the whole value, line breaks included.
+COUNT=""
+COUNT_LINE="$(grep -E '^- \*\*Finding count:\*\* ' "${REPORT_PATH}" || true)"
+COUNT_LINE="${COUNT_LINE%$'\r'}"
+COUNT_VALUE="${COUNT_LINE#- \*\*Finding count:\*\* }"
+if [[ "${COUNT_VALUE}" =~ ^[0-9]+$ ]]; then
+  COUNT="${COUNT_VALUE}"
+fi
+if [[ -n "${COUNT}" ]]; then
+  COUNT_SUBJECT="${COUNT} findings"
+else
+  COUNT_SUBJECT="finding count unknown"
 fi
 
 # Print at most <max> bytes of <file>: all of it, or its first <head> bytes and
@@ -59,11 +70,11 @@ head_tail() {
 BODY_FILE="$(umask 077 && mktemp "${RUNNER_TEMP:-/tmp}/security-audit-email-body.XXXXXX")"
 trap 'rm -f "$BODY_FILE"' EXIT
 
-SUBJECT="Security audit completed (${COUNT} findings)"
+SUBJECT="Security audit completed (${COUNT_SUBJECT})"
 if [[ "${MODE}" == "publish-failed" ]]; then
   # The draft advisory could not be created, so this email is the report's
   # only copy off the runner. It carries the full report, and only here.
-  SUBJECT="[publish failed] Security audit report (${COUNT} findings)"
+  SUBJECT="[publish failed] Security audit report (${COUNT_SUBJECT})"
   {
     printf '%s\n\n' "The private draft advisory could not be created. The full report follows; fix the advisories token."
     head -c 200000 "${REPORT_PATH}"
@@ -77,8 +88,10 @@ elif [[ "${MODE}" == "empty-report" ]]; then
     printf '%s\n\n' "The audit agent finished without writing a report, so the job failed. Its session transcript follows."
     head_tail "${REPORT_PATH}" 200000 8000
   } > "$BODY_FILE"
-else
+elif [[ -n "${COUNT}" ]]; then
   printf '%s\n' "Security audit completed with ${COUNT} Medium+ finding(s). Full details are available in the private draft GHSA." > "$BODY_FILE"
+else
+  printf '%s\n' "Security audit completed. The finding count is unknown. Full details are available in the private draft GHSA." > "$BODY_FILE"
 fi
 export SUBJECT BODY_FILE MODE
 
