@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery incomplete-run subject, version 1",
+  "description": "What is delivered for an audit run that did not complete: its envelope, which auditEnvelope accepts and whose `completion.state` is not `completed`. `envelope` repeats audit-envelope.schema.json, which this schema subset cannot reference.",
+  "type": "object",
+  "required": ["version", "envelope", "refusal"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "envelope": {
+      "type": "object",
+      "required": ["version", "source", "mode", "head", "completion"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "source": {
+          "type": "object",
+          "required": ["id", "repository"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "number",
+              "description": "The audited repository's numeric id: a positive integer."
+            },
+            "repository": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?/)[A-Za-z0-9_.-]+/(?!\\.\\.?$)[A-Za-z0-9_.-]+$"
+            }
+          }
+        },
+        "mode": {
+          "enum": ["full", "pr"]
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["state"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["completed"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["no-report"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state", "limit"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["stopped"]
+                },
+                "limit": {
+                  "enum": ["wall clock", "turns", "tokens"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state", "exit_code"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["failed"]
+                },
+                "exit_code": {
+                  "type": "number",
+                  "description": "A positive integer: any exit other than 0."
+                }
+              }
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "required": ["size", "sha256", "format"],
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "type": "number",
+              "description": "The report file's size in bytes: a positive integer."
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "format": {
+              "enum": ["markdown", "structured"]
+            }
+          }
+        }
+      }
+    },
+    "refusal": {
+      "type": "object",
+      "required": ["part", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "part": {
+          "enum": ["run"]
+        },
+        "reason": {
+          "enum": ["run-not-completed"]
+        }
+      }
+    }
+  }
+}

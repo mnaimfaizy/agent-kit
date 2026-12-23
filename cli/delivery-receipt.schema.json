@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery receipt, version 1",
+  "description": "Issued only after every part was read back and a destination check after that read-back passed. It holds nothing derived from the subject. `execution` repeats delivery-execution.schema.json, which this schema subset cannot reference.",
+  "type": "object",
+  "required": ["version", "delivery", "execution", "destination", "confirmed"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "delivery": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "execution": {
+      "type": "object",
+      "required": ["version", "source", "mode", "head", "execution"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "source": {
+          "type": "number",
+          "description": "The audited repository's numeric id: a positive integer."
+        },
+        "mode": {
+          "enum": ["full", "pr"]
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "execution": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "description": "An opaque key the host gives for the authorised execution. A repeated publish or a recovery keeps it; a new audit run gets a new one."
+        }
+      }
+    },
+    "destination": {
+      "type": "number",
+      "description": "The id the destination check after read-back gave: a positive integer."
+    },
+    "confirmed": {
+      "type": "number",
+      "description": "The confirmation time, in milliseconds since the epoch, from the injected clock."
+    }
+  }
+}
