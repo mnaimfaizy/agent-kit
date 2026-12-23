@@ -138,15 +138,15 @@ The SemVer tag sequence of Agent-kit, versioning every shipped file together.
 _Avoid_: channel, track
 
 **Candidate manifest**:
-The one versioned record that names a candidate for a release, bound to one reviewed full commit and tree: the CLI archive's digest and expected contents, the Kit-owned paths, workflows, scripts, Node version and Harness image digests of that revision, and the inputs that built them. A reviewer who did not build it approves it. It is evidence about its own revision and never qualifies a release by itself ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)). Not a Host candidate, a hosted address a QA config lists.
+The one versioned record, proposed and not yet built, that names a candidate for a release, bound to one reviewed full commit and tree: the CLI archive's digest and expected contents, the Kit-owned paths, workflows, scripts, Node version and Harness image digests of that revision, and the inputs that built them. A reviewer who did not build it approves it. It is evidence about its own revision and never qualifies a release by itself ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)). Not a Host candidate, a hosted address a QA config lists.
 _Avoid_: release candidate (that names the `rc` stage), candidate build
 
 **Qualification record**:
-The record that qualifies one exact release: bound to its release-prepared commit and tree, the tag the cut will create, the archive packed from that commit, each Harness image digest and each reusable workflow, it lists every required check and its result. It counts only once a reviewer who did not write the change verifies it and the maintainer accepts it; green CI or a provenance attestation never stands in for it ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
+The record, proposed and not yet built, that qualifies one exact release: bound to its release-prepared commit and tree, the tag the cut will create, the archive packed from that commit, each Harness image digest and each reusable workflow, it lists every required check and its result. It counts only once a reviewer who did not write the change verifies it and the maintainer accepts it; green CI or a provenance attestation never stands in for it ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
 _Avoid_: qualification report, green build
 
 **Publication record**:
-The record, linked to a Qualification record, that compares a published release with the qualified one: the tag and its commit, the published archive's digest and contents as a Consumer fetches them, the provenance result and the installation result. It is verified and accepted as a Qualification record is ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
+The record, proposed and not yet built, linked to a Qualification record, that compares a published release with the qualified one: the tag and its commit, the published archive's digest and contents as a Consumer fetches them, the provenance result and the installation result. It is verified and accepted as a Qualification record is ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
 _Avoid_: release record, provenance
 
 ### Gates and trust

@@ -4,7 +4,7 @@ status: proposed
 
 # A release is qualified by an accepted record, and its publication is checked against it
 
-[ADR 0075](0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) lets a release enable Confidential delivery only as a preview, for a qualification session tied to that exact release, and asks for independent verification of the published release before general opt-in. No record said what a qualified release is: which evidence counts, what it is bound to, who authenticates it, or how the published package is compared with what was checked. Releases are prepared and cut as [Cutting releases](../cutting-releases.md) describes. No record yet names the archive's expected digest or contents, before or after publication, or the package identity each CLI install site should resolve for a candidate or a release.
+[ADR 0075](0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) lets a release enable Confidential delivery only as a preview, "for a bounded, authenticated qualification session tied to that exact release", and says that "general opt-in needs independent verification of the published release and human acceptance". No record said what a qualified release is: which evidence counts, what it is bound to, who authenticates it, or how the published package is compared with what was checked. Releases are prepared and cut as [Cutting releases](../cutting-releases.md) describes. No record yet names the archive's expected digest or contents, before or after publication, or the package identity each CLI install site should resolve for a candidate or a release.
 
 This record states the requirements below, and leaves exact fields to code and schemas. Dormancy, preview and eligibility stay with ADR 0075, the release procedure with [Cutting releases](../cutting-releases.md), and what the package contains with [ADR 0001](0001-distribute-the-cli-via-npm.md). Accepting this record accepts those requirements only: nothing is built, no behaviour changes, and the items under "Open mechanisms (proposed)" stay open.
 
@@ -40,7 +40,7 @@ The rules apply from the release this record ships in to every later release tha
 
 - **The CLI archive is packed again** from the release-prepared commit's `cli/`. Its contents may differ from the candidate's only by the differences point 3 accepts, such as the version. A change other than a Prepare transformation needs its affected package evidence repeated. An added or removed file that point 3 did not accept, a changed mode or file type, a dependency field, an install script, or a Kit-owned path bundled into the archive (an option ADR 0001 rejects) is refused.
 - **Harness images are promoted by digest.** A release carries the digests the candidate named, and no image is rebuilt for a release. A changed digest makes a new candidate. This record states this rule itself, and takes no authority from the proposed [ADR 0029](0029-the-kit-publishes-one-image-per-harness-pinned-by-digest.md).
-- **No dependency exception of its own.** This record allows no dependency exception. An npm runtime dependency would first need ADR 0001 to change. An external tool the CLI runs, such as for authentication or encryption, is not a package dependency: each is qualified on its own, by version and identity. Which command may run it is the process allowlist's question, under the proposed [ADR 0019](0019-the-npm-cli-runs-deep-scans.md); this record takes no authority from it and authorises no new tool.
+- **No dependency exception of its own.** This record allows no dependency exception. An npm runtime dependency would first need ADR 0001 to change. An external tool the CLI runs, such as for authentication or encryption, is not a package dependency: each is qualified on its own, by version and identity. Which command may run it is the process allowlist's question (the proposed [ADR 0019](0019-the-npm-cli-runs-deep-scans.md)); this record takes no authority from it and authorises no new tool.
 
 ## 5. What qualifies an exact release, and who authenticates it
 
@@ -51,7 +51,7 @@ The rules apply from the release this record ships in to every later release tha
 ## 6. Bootstrap without self-verification
 
 - **The verifier and the expected identity come from outside.** The verifier comes from outside the package and the revision under check. The expected identity comes from outside the package, and its approval from outside the revision. The verifier runs from the Git objects of a reviewed, protected revision that is named apart from the candidate, never from the installed package; a candidate that changes the verifier is checked by the earlier accepted verifier. The expected identity is the approved Candidate manifest (point 2) for a candidate, and the accepted Publication record for a published release.
-- **A digest from the archive's own place is not an expected identity.** A digest that comes from the same place as the archive (the registry's own metadata, a file beside the archive, or output of the package itself) is not one.
+- **A digest from the archive's own place is not an expected identity.** A digest that comes from the same place as the archive (the registry's own metadata, a file beside the archive, or output of the package itself) is not an expected identity.
 - **The order is fixed.** Fetch the archive and compare its digest. Install it into clean, isolated storage with install scripts off. Compare the installed contents, modes, file types, package root and command shim with the expected ones, and refuse any unexpected dependency. Only after that may any secret or write-capable token be reachable: a model key, a reporting credential, a publish or write token. A read-only job token used to fetch the trusted revision is not one. A missing or failed check refuses before any such secret or token is reachable.
 - **An install from Git objects.** An install from a revision's Git objects instead of the packed archive, as this repository's own `git archive` path does, stands for the archive only where its equivalence to the archive is shown.
 - **The first verifier.** The first verifier revision is accepted by human review at a protected revision. It is never qualified by running on itself.
@@ -94,13 +94,13 @@ These stay open. None is claimed as proven or decided.
 ## Considered Options
 
 - **Count green CI and a provenance attestation as qualification.** Rejected: neither says which evidence was required or what was missing, skipped or empty, and neither is attributable to a person who accepted the exact release (point 5).
-- **Qualify the candidate's commit and tag it.** Rejected: the cut tags the release-prepared commit, which Prepare changes, so evidence about the candidate is not evidence about the tagged commit (point 3).
+- **Qualify the candidate's commit and tag it.** Rejected: the cut tags the release-prepared commit, which differs from the candidate by Prepare's changes, so evidence about the candidate is not evidence about the tagged commit (point 3).
 - **Rebuild Harness images for each release.** Rejected: a rebuilt image is not the image the candidate's evidence was about (point 4).
 - **Let the package report its own identity.** Rejected: a package that is wrong can report anything, so its own code, metadata or checksum proves nothing (points 6 and 8).
 
 ## Consequences
 
 - **Every release the rules bind holds `main`.** Nothing else merges from qualification to the cut, which costs the maintainer time on each such release.
-- **A preview needs a new release.** A release cut before this record, or without a Qualification record, never becomes qualified.
+- **A preview needs a new release.** A release cut without a Qualification record is never qualified afterwards.
 - **Two records per release, each accepted by a person.** The Qualification record and the Publication record are each verified by a reviewer who did not write the change and accepted by the maintainer.
 - **Install sites move to one resolver.** Until a site does, it is a listed exception, and a release that relies on it is not qualified for it.
