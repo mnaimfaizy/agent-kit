@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Audit payload, version 1",
+  "description": "One audit's result: the host's envelope, unchanged, and the report an input adapter read. `envelope` repeats audit-envelope.schema.json, which this schema subset cannot reference.",
+  "type": "object",
+  "required": ["version", "envelope", "report"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "envelope": {
+      "type": "object",
+      "required": ["version", "source", "mode", "head", "completion"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "source": {
+          "type": "object",
+          "required": ["id", "repository"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "number",
+              "description": "The audited repository's numeric id: a positive integer."
+            },
+            "repository": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?/)[A-Za-z0-9_.-]+/(?!\\.\\.?$)[A-Za-z0-9_.-]+$"
+            }
+          }
+        },
+        "mode": {
+          "enum": ["full", "pr"]
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["state"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["completed"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["no-report"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state", "limit"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["stopped"]
+                },
+                "limit": {
+                  "enum": ["wall clock", "turns", "tokens"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state", "exit_code"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["failed"]
+                },
+                "exit_code": {
+                  "type": "number",
+                  "description": "A positive integer: any exit other than 0."
+                }
+              }
+            }
+          ]
+        },
+        "input": {
+          "type": "object",
+          "required": ["size", "sha256", "format"],
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "type": "number",
+              "description": "The report file's size in bytes: a positive integer."
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "format": {
+              "enum": ["markdown"]
+            }
+          }
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "required": ["header", "findings", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "header": {
+          "type": "object",
+          "required": ["mode", "scope", "date", "max_severity", "finding_count", "other"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": ["full", "pr"]
+            },
+            "scope": {
+              "type": "string"
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "max_severity": {
+              "enum": ["none", "medium", "high", "critical"]
+            },
+            "finding_count": {
+              "type": "number",
+              "description": "A non-negative integer."
+            },
+            "other": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "value"],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "severity",
+              "evidence_class",
+              "asset",
+              "location",
+              "attack_path",
+              "evidence",
+              "preconditions",
+              "fix_direction",
+              "concept_id",
+              "other"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "pattern": "^[^\\n]+$"
+              },
+              "severity": {
+                "enum": ["Critical", "High", "Medium"]
+              },
+              "evidence_class": {
+                "enum": ["dependency-advisory", "code-path", "missing-control"]
+              },
+              "introduced": {
+                "enum": ["yes", "no", "unsure"],
+                "description": "Required in a pr report, and never in a full one."
+              },
+              "asset": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "attack_path": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "string"
+              },
+              "preconditions": {
+                "type": "string"
+              },
+              "fix_direction": {
+                "type": "string"
+              },
+              "concept_id": {
+                "type": "object",
+                "required": ["id", "provisional"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "provisional": {
+                    "enum": [true]
+                  }
+                }
+              },
+              "other": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "value"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

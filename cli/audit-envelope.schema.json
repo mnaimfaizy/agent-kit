@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Audit envelope, version 1",
+  "description": "What the host knows about one audit run, filled in from its own state. Rules a schema here cannot state are kept by auditEnvelope in cli/src/security/audit-payload.mjs: integers, `base` only and always in `pr` mode, `input` required when `completed` and absent when `no-report`.",
+  "type": "object",
+  "required": ["version", "source", "mode", "head", "completion"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "source": {
+      "type": "object",
+      "required": ["id", "repository"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "number",
+          "description": "The audited repository's numeric id: a positive integer."
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^(?!\\.\\.?/)[A-Za-z0-9_.-]+/(?!\\.\\.?$)[A-Za-z0-9_.-]+$"
+        }
+      }
+    },
+    "mode": {
+      "enum": ["full", "pr"]
+    },
+    "head": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "completion": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["state"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "enum": ["completed"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["state"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "enum": ["no-report"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["state", "limit"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "enum": ["stopped"]
+            },
+            "limit": {
+              "enum": ["wall clock", "turns", "tokens"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["state", "exit_code"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "enum": ["failed"]
+            },
+            "exit_code": {
+              "type": "number",
+              "description": "A positive integer: any exit other than 0."
+            }
+          }
+        }
+      ]
+    },
+    "input": {
+      "type": "object",
+      "required": ["size", "sha256", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "type": "number",
+          "description": "The report file's size in bytes: a positive integer."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "format": {
+          "enum": ["markdown"]
+        }
+      }
+    }
+  }
+}

@@ -234,6 +234,14 @@ _Avoid_: PoC, exploit
 The kebab-case name of one security finding, used across advisories, the Security Response Run, and the findings ledger. It is provisional until triage, and stable from then on.
 _Avoid_: F-number, finding id
 
+**Audit payload**:
+One versioned, typed form of a security audit's result: its Audit envelope, unchanged, and the report read from the agent's Markdown report. A refusal names only the part that failed and why. Every Concept id in it stays provisional. It is built, and nothing calls it yet ([design](docs/design/audit-payload.md)).
+_Avoid_: Execution record, audit result, report JSON
+
+**Audit envelope**:
+The facts the host knows about one audit run, filled in from its own state and never from anything the agent wrote: the audited repository, the mode, the head and base, how the run ended, and the size, digest and format of the report file it read.
+_Avoid_: Execution record, run metadata, report header
+
 **Medium floor**:
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 
