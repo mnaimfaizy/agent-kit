@@ -41,6 +41,9 @@ import {
   flagValues,
   HARNESS_IMAGE,
   stdinFilesOf,
+  reportTar,
+  HEADER_REPORT,
+  workflowStatus,
 } from "./cli-deep-scan-fixtures.mjs";
 import { agentPlan } from "../cli/src/deep-scan/agent.mjs";
 import { dockerDriver } from "../cli/src/deep-scan/docker-driver.mjs";
@@ -918,5 +921,64 @@ describe("the sandbox docs", () => {
     ]) {
       assert.ok(section.includes(fact), `the section says ${fact}`);
     }
+  });
+});
+
+describe("the workflow's final status, on the Docker driver (gVisor)", () => {
+  const empty = tarOf([{ path: "report.md", data: Buffer.alloc(0) }]).toString("base64");
+
+  it("fails a scan whose agent exits 0 leaving an empty report", async () => {
+    const res = await run(recipeRepo(VALID), [], {
+      host: gvisorWith({ [COPY_OUT]: { status: 0, base64: empty } }),
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.equal(readFileSync(join(res.reportDir, "report.md")).length, 0);
+    assert.deepEqual(workflowStatus(res), {
+      code: 1,
+      lines: ["Deep scan: the scan ended without writing a report; nothing was filed."],
+    });
+  });
+
+  it("still exits 3 when a limit stops a run with an empty report, and fails the status", async () => {
+    const res = await run(recipeRepo(VALID), ["--max-turns", "7"], {
+      host: gvisorWith({
+        [COPY_OUT]: { status: 0, base64: empty },
+        "~set -eu": {
+          status: 1,
+          stdout: "agent-kit-deep-scan: Claude Code reached its turn limit\n",
+          stderr: "Error: Reached max turns (7)\n",
+        },
+      }),
+    });
+    assert.equal(res.code, 3, res.text);
+    assert.equal(
+      readFileSync(join(res.reportDir, "report.md"), "utf8"),
+      "- **Stopped:** turns\n\n",
+    );
+    const status = workflowStatus(res);
+    assert.equal(status.code, 1);
+    assert.ok(
+      status.lines.includes(
+        "Deep scan: a limit stopped the run (its Stopped: line above names it).",
+      ),
+    );
+  });
+
+  it("passes a valid report once it is filed, and fails when the publisher reports a mismatch", async () => {
+    const res = await run(recipeRepo(VALID), [], {
+      host: gvisorWith({ [COPY_OUT]: { status: 0, base64: reportTar(HEADER_REPORT) } }),
+    });
+    assert.equal(res.code, 0, res.text);
+    assert.deepEqual(workflowStatus(res), {
+      code: 0,
+      lines: ["Deep scan: the report was filed as a private draft advisory."],
+    });
+    assert.deepEqual(workflowStatus(res, { mismatch: true }), {
+      code: 1,
+      lines: [
+        "Deep scan: the report was filed as a private draft advisory.",
+        "Deep scan: the filed report does not follow report-format.md; read the draft advisory.",
+      ],
+    });
   });
 });

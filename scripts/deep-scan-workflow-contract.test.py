@@ -7,6 +7,7 @@ YAML (triggers, secrets, step order, pins), and its input check step's own
 script, run under bash.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -257,7 +258,7 @@ def test_delivery_runs_after_teardown_from_staged_digest_checked_scripts() -> No
         assert index(s["name"]) > index(LAUNCHER), s["name"]
         run = s["run"]
         assert "$STAGED_DIR/" in run and "sha256sum -c --quiet -" in run, s["name"]
-        runs = re.search(r"^\s*(if ! |GITHUB_OUTPUT='' )?\"\$SCRIPT\" ", run, re.MULTILINE)
+        runs = re.search(r"^\s*(if ! |GITHUB_OUTPUT=\"\$VERDICT_DIR/publish\" )?\"\$SCRIPT\" ", run, re.MULTILINE)
         assert runs and run.index("sha256sum -c") < runs.start(), s["name"]
         assert "${{ steps.stage.outputs." in yaml.safe_dump(s["env"]), s["name"]
 
@@ -933,6 +934,189 @@ def test_a_write_probe_that_creates_an_advisory_logs_no_id() -> None:
         assert PROBE_MESSAGE in result.stdout, log
         assert not (tmp_path / "advisory-probe.out").exists()
         assert not (tmp_path / "advisory-token.err").exists()
+
+
+PUBLISH = ROOT / ".github" / "security-audit" / "publish-draft-advisory.sh"
+FINDING_MARK = "FINDING-TITLE-MARKER"
+
+
+def run_status(
+    root: Path, code: str, report_out: str, published: str, verdict: str | None = None
+) -> subprocess.CompletedProcess:
+    """The Status step's script, with the publish step's private file holding `verdict`."""
+    bash = shutil.which("bash")
+    assert bash, "bash is needed to run the Status step"
+    if verdict is not None:
+        folder = root / "security-audit-verdict"
+        folder.mkdir(exist_ok=True)
+        (folder / "publish").write_text(verdict, encoding="utf-8")
+    script = root / "status.sh"
+    script.write_text(step("Status")["run"], encoding="utf-8", newline="\n")
+    env = {**os.environ, "CODE": code, "REPORT_OUT": report_out, "PUBLISHED": published, "RUNNER_TEMP": str(root)}
+    return subprocess.run([bash, str(script)], env=env, capture_output=True, text=True, check=False)
+
+
+FILED = "Deep scan: the report was filed as a private draft advisory."
+NO_REPORT = "Deep scan: the scan ended without writing a report; nothing was filed."
+MISMATCH = "Deep scan: the filed report does not follow report-format.md; read the draft advisory."
+STOPPED = "Deep scan: a limit stopped the run (its Stopped: line above names it)."
+NONE_CAME_OUT = "Deep scan: no report came out (deep-scan's own lines above say why); nothing was filed."
+
+
+def test_the_status_passes_only_a_filed_report_whose_format_matches() -> None:
+    cases = [
+        # (code, report, publish outcome, private file, exit, lines)
+        ("0", "true", "success", "format_mismatch=false\n", 0, [FILED]),
+        ("0", "true", "success", "format_mismatch=true\n", 1, [FILED, MISMATCH]),
+        ("0", "false", "skipped", None, 1, [NO_REPORT]),
+        # A file left from an earlier step is read only after a publish that succeeded.
+        ("0", "false", "skipped", "format_mismatch=false\n", 1, [NO_REPORT]),
+        (
+            "0",
+            "true",
+            "failure",
+            "format_mismatch=false\n",
+            1,
+            ["Deep scan: a report came out, but the draft advisory was not filed."],
+        ),
+        ("3", "true", "success", "format_mismatch=false\n", 1, [FILED, STOPPED]),
+        ("3", "false", "skipped", None, 1, [NONE_CAME_OUT, STOPPED]),
+        ("1", "false", "skipped", None, 1, [NONE_CAME_OUT, "Deep scan: deep-scan exited 1."]),
+    ]
+    for code, report_out, published, verdict, exit_code, lines in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run_status(Path(tmp), code, report_out, published, verdict)
+            where = (code, report_out, published, verdict)
+            assert result.returncode == exit_code, (where, result.stdout + result.stderr)
+            assert result.stdout.splitlines() == lines, (where, result.stdout)
+
+
+def run_scan_and_status(left: str, code: int) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
+    """The launcher step over a stand-in deep-scan that leaves `left` and exits `code`, then Status."""
+    bash = shutil.which("bash")
+    assert bash, "bash is needed to run the launcher step"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "out").mkdir()
+        fake = root / "agent-kit"
+        writes = {"no file": "", "an empty file": ': > "$REPORT"\n'}[left]
+        fake.write_text(f"#!/usr/bin/env bash\n{writes}exit {code}\n", encoding="utf-8", newline="\n")
+        fake.chmod(0o755)
+        script = root / "launch.sh"
+        script.write_text(step(LAUNCHER)["run"], encoding="utf-8", newline="\n")
+        output = root / "github_output"
+        env = {
+            **os.environ,
+            "AGENT_KIT": fake.as_posix(),
+            "DEFAULT_BRANCH": "main",
+            "MODEL": "claude-opus-5-5",
+            "EFFORT": "",
+            "SETUP_MINUTES": "20",
+            "SCAN_MINUTES": "60",
+            "MAX_TURNS": "200",
+            "MAX_TOKENS": "5000000",
+            "REPORT": (root / "out" / "report.md").as_posix(),
+            "GITHUB_OUTPUT": output.as_posix(),
+            "ANTHROPIC_API_KEY": "key",
+            "CLAUDE_CODE_OAUTH_TOKEN": "",
+            "OPENAI_API_KEY": "",
+            "GEMINI_API_KEY": "",
+            "HARNESS": "claude-code",
+        }
+        launched = subprocess.run([bash, str(script)], env=env, capture_output=True, text=True, check=False)
+        assert launched.returncode == 0, launched.stdout + launched.stderr
+        outputs = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+        return run_status(root, outputs["code"], outputs["report"], "skipped"), outputs
+
+
+def test_a_scan_that_exits_0_without_a_non_empty_report_fails_its_status() -> None:
+    for left in ("no file", "an empty file"):
+        status, outputs = run_scan_and_status(left, 0)
+        assert outputs == {"code": "0", "report": "false"}, (left, outputs)
+        assert status.returncode == 1, (left, status.stdout)
+        assert status.stdout.splitlines() == [NO_REPORT], (left, status.stdout)
+
+
+def run_publish_and_status(report: str) -> tuple[subprocess.CompletedProcess, subprocess.CompletedProcess, dict]:
+    """The shipped publisher, staged and digest-checked as the publish step runs it, then Status."""
+    bash = shutil.which("bash")
+    assert bash, "bash is needed to run the publish step"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        staged = root / "staged"
+        staged.mkdir()
+        script = staged / "publish-draft-advisory.sh"
+        shutil.copyfile(PUBLISH, script)
+        script.chmod(0o755)
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        request = root / "gh-request.json"
+        (bin_dir / "gh").write_text(
+            f'#!/usr/bin/env bash\ncat > "{request.as_posix()}"\n' + """printf '{"ghsa_id":"GHSA-test-test-test"}'\n""",
+            encoding="utf-8",
+            newline="\n",
+        )
+        (bin_dir / "gh").chmod(0o755)
+        (root / "report.md").write_text(report, encoding="utf-8")
+        output = root / "step_output"
+        output.write_text("", encoding="utf-8")
+        publish = root / "publish.sh"
+        publish.write_text(step("Publish draft GHSA (private delivery)")["run"], encoding="utf-8", newline="\n")
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GH_TOKEN": "token",
+            "GITHUB_TOKEN": "token",
+            "SECURITY_AUDIT_MODE": "deep",
+            "SCRIPT_SHA256": hashlib.sha256(script.read_bytes()).hexdigest(),
+            "STAGED_DIR": str(staged),
+            "REPORT": str(root / "report.md"),
+            "RUNNER_TEMP": str(root),
+            "GITHUB_OUTPUT": str(output),
+        }
+        published = subprocess.run([bash, str(publish)], env=env, capture_output=True, text=True, check=False)
+        assert output.read_text(encoding="utf-8") == "", "the publisher writes no step output"
+        sent = json.loads(request.read_text(encoding="utf-8"))
+        status = run_status(root, "0", "true", "success" if published.returncode == 0 else "failure")
+        return published, status, sent
+
+
+DEEP_CLEAN = "## Security audit report\n\n- **Mode:** deep\n- **Finding count:** 0\n\n### Findings\n\nNone.\n"
+
+
+def test_a_filed_report_whose_format_does_not_match_fails_the_status_after_delivery() -> None:
+    finding = f"- **Severity:** High\n- **Concept id:** `{FINDING_MARK}`\n"
+    malformed = [
+        DEEP_CLEAN.replace("- **Finding count:** 0\n", ""),
+        DEEP_CLEAN.replace("count:** 0", "count:**"),
+        " \n\n",
+        DEEP_CLEAN.replace("None.\n", f"### Finding 1 — {FINDING_MARK}\n\n{finding}"),
+        DEEP_CLEAN.replace("count:** 0", "count:** 1").replace(
+            "None.\n", f"### F1: {FINDING_MARK}\n\n{finding}\n- **Finding count:** 0\n"
+        ),
+    ]
+    for report in malformed:
+        published, status, sent = run_publish_and_status(report)
+        log = published.stdout + published.stderr + status.stdout + status.stderr
+        assert published.returncode == 0, log
+        assert "FORMAT MISMATCH" in sent["summary"], (report, sent["summary"])
+        assert status.returncode == 1, (report, status.stdout)
+        assert status.stdout.splitlines() == [FILED, MISMATCH], (report, status.stdout)
+        assert FINDING_MARK not in log and "GHSA-test" not in log, log
+        assert published.stdout == "Filed the report as a private draft advisory.\n", log
+
+
+def test_a_filed_report_whose_format_matches_passes_the_status() -> None:
+    found = DEEP_CLEAN.replace("count:** 0", "count:** 1").replace(
+        "None.\n", f"### F1 — {FINDING_MARK}\n\n- **Severity:** High\n"
+    )
+    for report in (DEEP_CLEAN, found):
+        published, status, sent = run_publish_and_status(report)
+        assert published.returncode == 0, published.stderr
+        assert "FORMAT MISMATCH" not in sent["summary"], sent["summary"]
+        assert status.returncode == 0, status.stdout
+        assert status.stdout.splitlines() == [FILED]
 
 
 if __name__ == "__main__":

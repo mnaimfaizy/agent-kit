@@ -983,6 +983,29 @@ def test_every_publisher_call_still_files_its_draft_and_the_count_still_reaches_
     assert read(out) == "result=held\n"
 
 
+def test_a_format_mismatch_overrides_the_trusted_verdicts_word(tmp_path: Path) -> None:
+    # The verdict reads this report as clean; the publisher's mismatch holds it.
+    report = "- **Mode:** pr\n- **Finding count:** 0\n\n### Finding 1 — a hole\n\n**Severity:** High\n"
+    (tmp_path / "report.md").write_text(report, encoding="utf-8")
+    result, _ = run_publisher_step(tmp_path, audit_step("Publish draft GHSA (required private delivery)"), real=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "format_mismatch=true" in read(tmp_path / "security-audit-verdict" / "publish").splitlines()
+    out = tmp_path / "factory_output"
+    env = {
+        **os.environ,
+        "RUNNER_TEMP": str(tmp_path),
+        "STAGE_CODE": "0",
+        "PUBLISHED": "success",
+        "CLASSIFIES": "true",
+        "CLASSIFIED": "clean",
+        "GITHUB_OUTPUT": str(out),
+    }
+    step = audit_step("Factory result (a bare verdict)")
+    result = run_bash(step["run"], env=env, capture_output=True, text=True, check=False, cwd=tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert read(out) == "result=held\n"
+
+
 def test_the_publish_step_keeps_the_publishers_outputs_in_a_private_file(tmp_path: Path) -> None:
     step = audit_step("Publish draft GHSA (required private delivery)")
     writes = f"ghsa_id={PROBE_GHSA}\nfinding_count=7\nmax_severity=high\nformat_mismatch=false\n"
@@ -1007,6 +1030,7 @@ def test_no_step_or_job_interpolates_a_publisher_output() -> None:
     # that could relay them, must never appear in one.
     allowed_writes = {
         'GITHUB_OUTPUT="$VERDICT_DIR/publish" "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null',
+        'GITHUB_OUTPUT="$VERDICT_DIR/publish" "$SCRIPT" "$REPORT" > /dev/null',
         'echo "result=$result" >> "$GITHUB_OUTPUT"',
     }
     found = 0

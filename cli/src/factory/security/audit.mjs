@@ -237,22 +237,46 @@ export function buildAuditBrief({
   ].join("\n");
 }
 
+/** A report's lines as the shell publisher reads them: split on LF alone, one trailing CR dropped. */
+const reportLines = (report) => report.split("\n").map((line) => line.replace(/\r$/, ""));
+
+/** A finding field in any form or case: `**Severity:**`, `**Severity**:`, and Introduced alike. */
+const FIELD_ANYWHERE = /\*\*(?:Severity|Introduced)(?:\*\*:|:\*\*)/i;
+
 /**
- * What the publish script reads out of a report: the F-heading count, whether the header's
- * count disagrees, and the highest severity.
+ * What the publish script reads out of a report: the F-heading count, whether the report's
+ * format does not match report-format.md (and why, for the private draft), and the highest
+ * severity. A header count line given more than once, an absent or blank one with no
+ * F-heading, a header that disagrees with no F-heading, a finding field in any form with no
+ * F-heading, and a finding field under no F-heading are each a mismatch. Spaces are ASCII
+ * whitespace alone, as the shell reads them.
  * @param {string} report
  */
 export function parseReport(report) {
-  const count = (report.match(/^### F[0-9]+ [—-]/gm) ?? []).length;
-  const headers = [...report.matchAll(/^- \*\*Finding count:\*\*[ \t]*(.*)$/gm)];
-  let header = headers.length ? headers[headers.length - 1][1].trim() : "";
-  let mismatch = false;
-  if (header && !/^[0-9]{1,6}$/.test(header)) {
-    mismatch = true;
+  const lines = reportLines(report);
+  const count = lines.filter((line) => /^### F[0-9]+ [—-]/.test(line)).length;
+  const headers = lines
+    .map((line) => /^- \*\*Finding count:\*\*[ \t\v\f\r]*(.*)$/s.exec(line))
+    .filter(Boolean);
+  let header = headers.length ? headers[headers.length - 1][1].replace(/[ \t\v\f\r]+$/, "") : "";
+  const disagrees = () => `header Finding count=${header || "unparseable"} but F-headings=${count}`;
+  let why = null;
+  if (headers.length > 1) {
     header = "";
-  } else if (count === 0 && header && header !== "0") {
-    mismatch = true;
+    why = "the header Finding count line appears more than once";
+  } else if (header && !/^[0-9]{1,6}$/.test(header)) {
+    header = "";
+    why = disagrees();
+  } else if (count === 0 && !header) {
+    why = "no header Finding count and no F-headings";
+  } else if (count === 0 && header !== "0") {
+    why = disagrees();
+  } else if (count === 0 && lines.some((line) => FIELD_ANYWHERE.test(line))) {
+    why = "a finding field with no F-heading";
+  } else if (astray(lines)) {
+    why = "a finding field is under no F-heading";
   }
+  const mismatch = why !== null;
   let max = "low";
   if (count !== 0) {
     max = /\*\*Severity:\*\*[ \t]*Critical/i.test(report)
@@ -261,7 +285,19 @@ export function parseReport(report) {
         ? "high"
         : "medium";
   }
-  return { count, header, mismatch, max };
+  return { count, header, mismatch, why, max };
+}
+
+/** Whether a finding's field sits under no F-heading, as the publisher reads it, with ASCII whitespace as indent. */
+function astray(lines) {
+  let inside = false;
+  for (const line of lines) {
+    if (/^### F[0-9]+ [—-]/.test(line)) inside = true;
+    else if (/^###? /.test(line)) inside = false;
+    else if (!inside && /^[ \t\v\f\r]*[-*] \*\*(?:Severity|Introduced):\*\*/.test(line))
+      return true;
+  }
+  return false;
 }
 
 /** All of `text` when it fits `max` bytes, else its first `head` bytes and its tail, with a marker. */
@@ -292,7 +328,7 @@ export function advisoryPayload({
   const date = now.toISOString().slice(0, 10);
   const stamp = now.toISOString().replace(/\.\d{3}Z$/, "Z");
   const parsed = emptyReport
-    ? { count: 0, header: "", mismatch: false, max: "low" }
+    ? { count: 0, header: "", mismatch: false, why: null, max: "low" }
     : parseReport(report);
   let summary;
   let body;
@@ -321,7 +357,7 @@ export function advisoryPayload({
         ? `[Security audit] ${date} — clean run (0 Medium+ findings)`
         : `[Security audit] ${date} — ${parsed.count} finding(s), max=${parsed.max}`;
     if (parsed.mismatch) {
-      summary = `[Security audit] ${date} — FORMAT MISMATCH (header=${parsed.header || "unparseable"}, headings=0)`;
+      summary = `[Security audit] ${date} — FORMAT MISMATCH (header=${parsed.header || "unparseable"}, headings=${parsed.count})`;
     }
     body = [
       ...(fixHead ? [fixPassMarker(fixHead)] : []),
@@ -333,11 +369,7 @@ export function advisoryPayload({
       "",
       "- Mode: `pr`",
       `- Captured at (UTC): ${stamp}`,
-      ...(parsed.mismatch
-        ? [
-            `- Format mismatch: header Finding count=${parsed.header || "unparseable"} but F-headings=${parsed.count}`,
-          ]
-        : []),
+      ...(parsed.mismatch ? [`- Format mismatch: ${parsed.why}`] : []),
       ...(transcript
         ? ["", "---", "", "## Agent session transcript", "", fenced(clip(transcript, 40_000)), ""]
         : []),

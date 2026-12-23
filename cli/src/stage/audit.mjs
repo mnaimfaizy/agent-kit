@@ -98,9 +98,10 @@ export const stoppedNote = (limit) => `partial: marked Stopped: ${limit}`;
 /**
  * Where a `pr` report's findings stand: `clean` (none, or none Introduced),
  * `fix` (at least one Introduced and every one placed) or `held` (one it
- * cannot place, or a report whose count does not add up). The trusted step
- * (.github/agent-runtime/security-fix.mjs) holds the same, and its verdict is
- * the one that counts: here it only decides whether a Fix pass runs.
+ * cannot place, or a report whose count is missing, repeated or does not add
+ * up). The trusted step (.github/agent-runtime/security-fix.mjs) holds the
+ * same, and its verdict is the one that counts: here it only decides whether a
+ * Fix pass runs.
  * @param {string} report
  * @returns {"clean" | "fix" | "held"}
  */
@@ -109,7 +110,10 @@ export function placeFindings(report) {
   let current = null;
   /** A finding's field under no heading read as a finding: one was missed. */
   let astray = false;
-  for (const line of report.split(/\r?\n/)) {
+  // One line model for findings and counts: LF alone, one trailing CR dropped,
+  // as the publisher reads a report.
+  const lines = report.split("\n").map((line) => line.replace(/\r$/, ""));
+  for (const line of lines) {
     if (/^### F[0-9]+ [—-]/.test(line)) findings.push((current = []));
     else if (/^###? /.test(line)) current = null;
     else if (!current) {
@@ -119,9 +123,13 @@ export function placeFindings(report) {
       if (marked) current.push(marked[1].trim().toLowerCase());
     }
   }
-  const counts = [...report.matchAll(/^- \*\*Finding count:\*\*(.*)$/gm)];
-  const header = counts.at(-1)?.[1].trim();
-  if (astray || header !== String(findings.length)) return "held";
+  const counts = lines.map((line) => /^- \*\*Finding count:\*\*(.*)$/s.exec(line)).filter(Boolean);
+  // A second count line, wherever it sits, leaves the header saying two things.
+  const header = counts.length === 1 ? counts[0][1].trim() : undefined;
+  // Another line break (a lone CR, U+2028, U+2029) would let a line read here as
+  // one thing hold a count line that another reader splits out.
+  const split = lines.some((line) => /[\r\u2028\u2029]/.test(line));
+  if (astray || split || header !== String(findings.length)) return "held";
   const placed = findings.map((marks) => (marks.length === 1 ? marks[0] : "unsure"));
   if (placed.some((value) => value !== "yes" && value !== "no")) return "held";
   return placed.includes("yes") ? "fix" : "clean";
