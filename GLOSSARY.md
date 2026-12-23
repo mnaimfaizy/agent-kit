@@ -235,7 +235,7 @@ The kebab-case name of one security finding, used across advisories, the Securit
 _Avoid_: F-number, finding id
 
 **Audit payload**:
-One versioned, typed form of a security audit's result: its Audit envelope, unchanged, and the report read from the agent's Markdown report. A refusal names only the part that failed and why. Every Concept id in it stays provisional. It is built, and nothing calls it yet ([design](docs/design/audit-payload.md)).
+One versioned, typed form of a security audit's result: its Audit envelope, unchanged, and the report an input adapter read from the agent's Markdown report or from a structured input. A refusal names only the part that failed and why. Every Concept id in it stays provisional. It is built, and nothing calls it yet ([design](docs/design/audit-payload.md)).
 _Avoid_: Execution record, audit result, report JSON
 
 **Audit envelope**:

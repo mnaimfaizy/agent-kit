@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { problems } from "../harness/custom/schema.mjs";
 import { readMarkdownReport } from "./audit-markdown.mjs";
 import { contradicts } from "./audit-report.mjs";
+import { readStructuredReport } from "./audit-structured.mjs";
 
 const ENVELOPE_SCHEMA = JSON.parse(
   readFileSync(new URL("../../audit-envelope.schema.json", import.meta.url), "utf8"),
@@ -88,7 +89,8 @@ export function auditPayload(envelope, bytes) {
   if (bytes.length !== envelope.input.size || digest !== envelope.input.sha256) {
     return refuse("input", "input-mismatch");
   }
-  const read = readMarkdownReport(bytes);
+  const read =
+    envelope.input.format === "markdown" ? readMarkdownReport(bytes) : readStructuredReport(bytes);
   if (read.reason !== undefined) return refuse("report", read.reason);
   if (contradicts(read.report, envelope.mode)) return refuse("report", "contradictory");
   return {

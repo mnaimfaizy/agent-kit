@@ -1,6 +1,6 @@
 # The audit payload
 
-**Built, not wired.** `cli/src/security/` holds the audit payload, its envelope, the Markdown input adapter and `serialise`. Nothing calls them yet: no engine, reusable workflow or publisher imports the module, so no Consumer sees a change. Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)) and the security Stage check authority ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)) will build on it. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
+**Built, not wired.** `cli/src/security/` holds the audit payload, its envelope, two input adapters and `serialise`. Nothing calls them yet: no engine, reusable workflow or publisher imports the module, so no Consumer sees a change. Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)) and the security Stage check authority ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)) will build on it. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
 A security audit's result is today the agent's Markdown report, and each reader takes what it needs from it. The **Audit payload** is one versioned, typed form of that result, with the facts the host knows (the **Audit envelope**) kept apart from the text the agent wrote, and one canonical byte form a digest can be taken of.
 
@@ -12,7 +12,7 @@ A security audit's result is today the agent's Markdown report, and each reader 
 | `auditPayload(envelope, bytes)` | `audit-payload.mjs` | Validates one run: `{ ok: true, payload }` or `{ ok: false, part, reason }`.                                                                                                          |
 | `serialise(payload)`            | `audit-payload.mjs` | The payload's canonical bytes.                                                                                                                                                        |
 
-The envelope and the payload each have a JSON schema at `version: 1`, shipped beside the CLI's other schema: `cli/audit-envelope.schema.json` and `cli/audit-payload.schema.json`. They use only the schema subset of `cli/src/harness/custom/schema.mjs`, so the code checks the few rules the subset cannot state (integers, and the rules between fields below).
+The envelope, the payload and the structured input each have a JSON schema at `version: 1`, shipped beside the CLI's other schema: `cli/audit-envelope.schema.json`, `cli/audit-payload.schema.json` and `cli/audit-structured.schema.json`. They use only the schema subset of `cli/src/harness/custom/schema.mjs`, so the code checks the few rules the subset cannot state (integers, and the rules between fields below).
 
 ## The envelope
 
@@ -24,11 +24,11 @@ The envelope and the payload each have a JSON schema at `version: 1`, shipped be
 | `head`       | The audited commit: 40 lower-case hex characters                                                                                                                                                  |
 | `base`       | The pull request's base commit, in `pr` mode only, and always there                                                                                                                               |
 | `completion` | `{ state: "completed" }`, `{ state: "no-report" }`, `{ state: "stopped", limit }` with `wall clock`, `turns` or `tokens`, or `{ state: "failed", exit_code }` with any positive integer exit code |
-| `input`      | `{ size, sha256, format }`: present exactly when the host read a non-empty report file, whatever the completion; `format` is `markdown`                                                           |
+| `input`      | `{ size, sha256, format }`: present exactly when the host read a non-empty report file, whatever the completion; `format` is `markdown` or `structured`                                           |
 
 `completed` means the Launcher exited 0 and a non-empty report came out; it needs an `input`. `no-report` means it exited 0 and none came out; it has no `input`. Any other key or value is refused. Neither engine builds one yet; the suite `scripts/audit-payload.static.test.mjs` shows, with synthetic values, which existing value of each engine would fill each key.
 
-Nothing the agent wrote sets, changes or stands in for an envelope key. A report line in the form of one (`- **Head:** …`, `- **Completion:** completed`) is kept in an `other` list and never read; a second `Mode` line is refused; a `Stopped` line is refused as contradictory, since a completed run has none; the Fix pass marker comment is text.
+Nothing the agent wrote sets, changes or stands in for an envelope key. A report line in the form of one (`- **Head:** …`, `- **Completion:** completed`) is kept in an `other` list and never read; a second `Mode` line is refused; a `Stopped` line is refused as contradictory, since a completed run has none; the Fix pass marker comment is text. A structured key such as `envelope`, `completion` or `trusted` is refused as malformed.
 
 ## The payload
 
@@ -83,9 +83,13 @@ The adapter in `audit-markdown.mjs` records the Git blob id of `report-format.md
 
 The same bytes always give the same payload. The adapter never fills in a field the report left out, and never invents a count or a finding.
 
+## A structured report
+
+`audit-structured.mjs` reads a JSON document: `version`, a `header` object, a `findings` array and `notes`, with the keys of the payload above, the format's value sets in the format's case, `finding_count` as a number and `concept_id` as a plain string. It gives the same `report` part as the Markdown adapter for the same content, with empty `other` lists. Every key is required except `introduced`, which a `pr` finding needs and a `full` one never has. Any other key at any level is refused: a producer that needs a new field asks for a new version. A key given twice in one object, compared after unescaping, and a string that is not well-formed Unicode are refused as malformed, so a kept input means the same to every reader. Nothing produces this form yet.
+
 ## Refusals
 
-Checks run in this order, and the first failure is returned:
+`auditPayload` picks the adapter from `envelope.input.format`. Checks run in this order, and the first failure is returned:
 
 | Order | `part`     | `reason`            | Refused when                                                                                                                                                                                                                                                                       |
 | ----- | ---------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -93,9 +97,10 @@ Checks run in this order, and the first failure is returned:
 | 2     | `envelope` | `envelope-invalid`  | the envelope breaks any rule above                                                                                                                                                                                                                                                 |
 | 3     | `run`      | `run-not-completed` | `completion` is not `completed`                                                                                                                                                                                                                                                    |
 | 4     | `input`    | `input-mismatch`    | the bytes' size or SHA-256 differ from `envelope.input`                                                                                                                                                                                                                            |
+| 5     | `report`   | `unknown-version`   | a structured input is a JSON object whose `version` is missing or not `1`                                                                                                                                                                                                          |
 | 6     | `report`   | `unsupported-mode`  | the report's `Mode` is `deep`, with or without ` (Verification run)`, found before anything else is read                                                                                                                                                                           |
 | 7     | `report`   | `truncated`         | no `### Findings` and no finding heading after the header; the last finding lacks a field and nothing follows it; a fenced block is never closed                                                                                                                                   |
-| 8     | `report`   | `malformed`         | a rule of the reading above is broken, the bytes are not valid UTF-8                                                                                                                                                                                                               |
+| 8     | `report`   | `malformed`         | a rule of the reading above is broken, the bytes are not valid UTF-8, or a structured input does not match its schema (an error object included), gives a key twice in one object, or holds a string that is not well-formed Unicode                                               |
 | 9     | `report`   | `contradictory`     | the count or the highest severity disagrees with the findings; `None.` comes with a finding; the report's mode differs from the envelope's; a `full` report says whether a finding was introduced; the report has a line that starts with `- **Stopped:**`, outside a fenced block |
 
 A run that did not complete is never validated: its report is not read, and the refusal says nothing about whether it was valid. So a later revalidation of a kept report can clear only an invalid report, never an incomplete run.
@@ -108,4 +113,4 @@ A refusal holds only `ok`, `part` and `reason`. It never carries report text, a 
 
 ## The tests
 
-`scripts/audit-payload.static.test.mjs` (envelope, order, the #1122 fixtures and cases, both engines, `serialise`) and `scripts/audit-payload-markdown.static.test.mjs` (the reading rules and Markdown refusals). Each test input is a copy, changed in memory, of a report in `scripts/fixtures/security-advisory/`, which stay as they are.
+`scripts/audit-payload.static.test.mjs` (envelope, order, the #1122 fixtures and cases, both engines, `serialise`), `scripts/audit-payload-markdown.static.test.mjs` (the reading rules and Markdown refusals) and `scripts/audit-payload-structured.static.test.mjs` (the structured adapter). Each test input is a copy, changed in memory, of a report in `scripts/fixtures/security-advisory/`, which stay as they are.

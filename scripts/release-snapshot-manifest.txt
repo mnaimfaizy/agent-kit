@@ -111,3 +111,4 @@ cli/harnesses.json
 cli/custom-harness.schema.json
 cli/audit-envelope.schema.json
 cli/audit-payload.schema.json
+cli/audit-structured.schema.json

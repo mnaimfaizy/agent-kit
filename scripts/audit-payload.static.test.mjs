@@ -27,11 +27,24 @@ import {
 const schema = (name) => JSON.parse(readFileSync(join(ROOT, `cli/${name}.schema.json`), "utf8"));
 const MEDIUM = Buffer.from(fixture("full-medium"));
 
-test("each schema is at version 1 and refuses any other version", () => {
+test("each of the three schemas is at version 1 and refuses any other version", () => {
   const payload = read(MEDIUM).payload;
+  const structured = {
+    version: 1,
+    header: {
+      mode: "full",
+      scope: "s",
+      date: "2026-12-04",
+      max_severity: "none",
+      finding_count: 0,
+    },
+    findings: [],
+    notes: null,
+  };
   for (const [name, doc] of [
     ["audit-envelope", envelopeFields(MEDIUM)],
     ["audit-payload", payload],
+    ["audit-structured", structured],
   ]) {
     const s = schema(name);
     assert.deepEqual(s.properties.version, { enum: [1] }, name);
