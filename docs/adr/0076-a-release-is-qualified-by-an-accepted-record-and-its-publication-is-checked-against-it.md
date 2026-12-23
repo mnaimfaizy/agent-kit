@@ -102,7 +102,7 @@ These two clauses of point 4 were held when this record was accepted, and stay o
 
 - **Count green CI and a provenance attestation as qualification.** Rejected: neither says which evidence was required or what was missing, skipped or empty, and neither is attributable to a person who accepted the exact release (point 5).
 - **Qualify the candidate's commit and tag it.** Rejected: the cut tags the release-prepared commit, which differs from the candidate by Prepare's changes, so evidence about the candidate is not evidence about the tagged commit (point 3).
-- **Rebuild Harness images for each release.** Rejected: a rebuilt image is not the image the candidate's evidence was about (point 4).
+- **Rebuild Harness images for each release.** Not decided here: it goes with the clause on Harness images [held at acceptance](#held-at-acceptance). The drafted reason against it is that a rebuilt image is not the image the candidate's evidence was about.
 - **Let the package report its own identity.** Rejected: a package that is wrong can report anything, so its own code, metadata or checksum proves nothing (points 6 and 8).
 
 ## Consequences
