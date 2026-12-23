@@ -296,6 +296,22 @@ test("row 5: other parts are refused parts-mismatch in every state with a checkp
   }
 });
 
+test("row 5: a stored size that differs alone is refused digest-mismatch, with no call and no change", async () => {
+  for (const setup of ["reserved", "writing", "verified", "suspended", "cancelled"]) {
+    const w = world();
+    await SETUP[setup](w);
+    const cp = w.cp();
+    w.store.data.set(checkpointKey(w.delivery), {
+      ...cp,
+      digest: { ...cp.digest, size: cp.digest.size + 1 },
+    });
+    const before = w.bytes();
+    assert.deepEqual(await w.deliver(), { status: "refused", reason: "digest-mismatch" }, setup);
+    assert.deepEqual(w.calls(), { dest: [], store: ["get"] }, setup);
+    assert.equal(w.bytes(), before, setup);
+  }
+});
+
 test("row 6: a suspended delivery is refused with no probe and no create", async () => {
   const w = world();
   await SETUP.suspended(w);
@@ -410,6 +426,16 @@ test("row 11: an unreadable probe in reconciliation answers pending with no writ
     }
     if (setup === "verified") assert.equal(w.bytes(), before);
   }
+});
+
+test("rows 7 to 10 come before row 11: an unreadable probe does not hide a later part's many records", async () => {
+  const w = world();
+  w.plant("report");
+  w.plant("report");
+  w.dest.behave.probe = onceWhen(forPart("execution"), boom);
+  assert.deepEqual(await w.deliver(), { status: "suspended", reason: "ownership-uncertain" });
+  assert.deepEqual(w.calls(), { dest: RECON, store: puts(2) });
+  assert.equal(w.cp().state, "suspended");
 });
 
 test("row 11: a malformed probe answer reads as unreadable", async () => {
@@ -914,9 +940,21 @@ test("stable execution identity: a recovery takes over at once, and each part is
 test("two racing requests: at the reservation, the second put loses and answers in-progress", async () => {
   const store = fakeStore();
   const dest = fakeDestination();
-  const a = deliveryPublisher({ store, destination: dest.adapter, ...fakeTime(START, "a") });
+  // Each publisher's own destination calls, so the loser's can be told apart.
+  const own = { a: [], b: [] };
+  const logged = (who) =>
+    Object.fromEntries(
+      Object.entries(dest.adapter).map(([name, fn]) => [
+        name,
+        (...args) => {
+          own[who].push(name);
+          return fn(...args);
+        },
+      ]),
+    );
+  const a = deliveryPublisher({ store, destination: logged("a"), ...fakeTime(START, "a") });
   const later = fakeTime(START + DELIVERY_LEASE_MS, "b");
-  const b = deliveryPublisher({ store, destination: dest.adapter, ...later });
+  const b = deliveryPublisher({ store, destination: logged("b"), ...later });
   const request = world().request();
   let bAnswer;
   store.behave.get = async (key, real) => {
@@ -930,8 +968,14 @@ test("two racing requests: at the reservation, the second put loses and answers 
   const aAnswer = await a.deliver(request);
   assert.equal(bAnswer.status, "delivered");
   assert.deepEqual(aAnswer, { status: "in-progress" });
+  assert.deepEqual(own.a, [], "the loser makes no destination call");
+  assert.equal(own.b.filter((c) => c === "create").length, 2);
   assert.equal(dest.log.filter((c) => c.startsWith("create")).length, 2);
   for (const part of BOTH) assert.equal(dest.at(bAnswer.receipt.delivery, part).length, 1);
+  const cp = store.only();
+  assert.equal(cp.attempts.length, 1);
+  assert.equal(cp.attempts[0].left, "verified");
+  assert.equal(cp.state, "verified");
 });
 
 test("two racing requests: at each part's intent, an expired lease is taken over and the loser stops", async () => {
@@ -1132,6 +1176,11 @@ test("the stored checkpoint: a damaged one is refused checkpoint-damaged and nev
     }),
     "attempts out of order": (cp) => ({ ...cp, attempts: [{ ...cp.attempts[0], number: 2 }] }),
     "no attempts": (cp) => ({ ...cp, attempts: [] }),
+    "another execution under the same key": (cp) => ({
+      ...cp,
+      execution: { ...cp.execution, execution: "run-2" },
+      receipt: { ...cp.receipt, execution: { ...cp.execution, execution: "run-2" } },
+    }),
     "a reserved checkpoint with a confirmed part": ({ receipt, ...cp }) => ({
       ...cp,
       state: "reserved",

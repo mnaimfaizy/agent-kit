@@ -68,7 +68,7 @@ def test_files_whitelist_is_strict() -> None:
     # harnesses.json: the generated harness facts preflight reads (ADR 0030).
     # custom-harness.schema.json: what a Custom harness file is checked against (ADR 0027).
     # audit-*.schema.json: the audit payload's three versioned forms (cli/src/security/).
-    # delivery-*.schema.json: the delivery checkpoint's four versioned forms (cli/src/security/).
+    # delivery-*.schema.json: the delivery transitions' four versioned forms (cli/src/security/).
     expected = [
         "bin/agent-kit.mjs",
         "src/",

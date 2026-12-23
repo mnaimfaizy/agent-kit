@@ -343,8 +343,8 @@ function callOf(io, request, checkpoint) {
   return { io, request, cp: checkpoint, me, now: time(io), holds: false, attempt: false };
 }
 
-// The only way the checkpoint changes. A store that ignores `expect` would let
-// two callers both win, so only a literal `true` counts as written.
+// The only way the checkpoint changes. Only a literal `true` proves the write
+// landed; any other answer may or may not have, so it counts as unconfirmed.
 async function write(call, next) {
   const expect = call.cp?.revision ?? null;
   const value = { ...next, revision: (expect ?? 0) + 1 };

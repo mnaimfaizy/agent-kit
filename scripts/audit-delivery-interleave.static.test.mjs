@@ -1,15 +1,19 @@
-// Delivery calls run concurrently over one fake store and one fake Reporting
-// destination, with every adapter call held at a gate a seeded random
-// scheduler opens, and faults and lease expiry drawn from the same seed.
+// Delivery calls and cancels run concurrently over one fake store and one fake
+// Reporting destination; a seeded scheduler opens each adapter call's gate and
+// draws lost, unconfirmed and stale store answers, lost, refused and unreadable
+// destination answers, records that land or show to probes late, and lease expiry.
 // After every step: no part has more than one create that was not refused, and
-// no call has answered `delivered` without a full read-back after the last
-// create and a passing check after that read-back.
-// Static: it reads tracked fixtures and starts nothing.
+// no `delivered` came without a full read-back after the last create and a
+// passing check after it. Static: it reads tracked fixtures and starts nothing.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DELIVERY_LEASE_MS, deliveryPublisher } from "../cli/src/security/audit-delivery.mjs";
+import {
+  DELIVERY_LEASE_MS,
+  deliveryIdentity,
+  deliveryPublisher,
+} from "../cli/src/security/audit-delivery.mjs";
 import {
   DESTINATION,
   START,
@@ -54,7 +58,24 @@ function scenario(rand) {
   const gate = () => new Promise((resolve) => waiting.push(resolve));
   // Every destination call, in the order it was answered, with who made it.
   const events = [];
-  let delivery;
+  const delivery = deliveryIdentity(executionOf(subject), DESTINATION);
+  // The scheduler's step count, when each record shows to probes, and the
+  // creates that land after they return.
+  let step = 0;
+  const shows = new WeakMap();
+  const landing = [];
+  const land = (record) => {
+    dest.write(record);
+    shows.set(record, step + (chance(0.3) ? 1 + Math.floor(rand() * 6) : 0));
+  };
+  const landDue = (all = false) => {
+    for (const due of landing.filter((l) => all || l.at <= step)) {
+      landing.splice(landing.indexOf(due), 1);
+      land(due.record);
+    }
+  };
+  // Every value the store held, so a read can answer an earlier one.
+  const history = [];
 
   const recordOf = (args) => ({
     delivery: args.delivery,
@@ -69,31 +90,48 @@ function scenario(rand) {
     if (chance(0.05)) throw new Error("unreadable");
     return real();
   };
-  dest.behave.probe = async (args, real) => {
+  dest.behave.probe = async (args) => {
     await gate();
     if (chance(0.05)) throw new Error("unreadable");
-    return real(args);
+    const found = dest.at(args.delivery, args.part).filter((r) => shows.get(r) <= step);
+    if (found.length === 0) return { found: "none" };
+    if (found.length > 1) return { found: "many" };
+    return { found: "one", record: structuredClone(found[0]) };
   };
   dest.behave.create = async (args, real) => {
     await gate();
     const fault = pick(["created", "created", "created", "lands-throws", "throws", "refused"]);
     if (fault === "refused") return { outcome: "refused" };
     if (fault === "throws") throw new Error("lost before it was sent");
-    dest.write(recordOf(args));
+    if (chance(0.25))
+      landing.push({ record: recordOf(args), at: step + 1 + Math.floor(rand() * 8) });
+    else land(recordOf(args));
     if (fault === "lands-throws") throw new Error("the response was lost");
     return { outcome: "created" };
   };
   store.behave.get = async (key, real) => {
     await gate();
     if (chance(0.03)) throw new Error("store unavailable");
+    if (history.length > 1 && chance(0.1)) return structuredClone(pick(history.slice(0, -1)));
     return real();
   };
   store.behave.put = async (key, value, expect, real) => {
     await gate();
-    const fault = pick(["honest", "honest", "honest", "honest", "honest", "throws", "lands"]);
+    const fault = pick([
+      "honest",
+      "honest",
+      "honest",
+      "honest",
+      "honest",
+      "throws",
+      "lands",
+      "odd",
+    ]);
     if (fault === "throws") throw new Error("not written");
     const wrote = real();
+    if (wrote) history.push(store.data.get(key));
     if (fault === "lands") throw new Error("written, but the answer was lost");
+    if (fault === "odd") return wrote ? 1 : 0;
     return wrote;
   };
 
@@ -183,11 +221,14 @@ function scenario(rand) {
     const calls = [];
     let open = 0;
     const settled = [];
+    // Time passes between bursts, and some late creates land meanwhile.
+    step += 3;
+    landDue();
     for (let i = 0; i < count; i++) {
       const who = `c${++made}`;
       const pub = caller(who);
       const call = chance(0.15)
-        ? pub.cancel(delivery ?? "0".repeat(64))
+        ? pub.cancel(delivery)
         : pub.deliver({ ...request, ...(chance(0.5) ? { cause: "recovery" } : {}) });
       open++;
       calls.push(
@@ -195,7 +236,6 @@ function scenario(rand) {
           open--;
           assertCarriesNothing(answer);
           assertReadBack(who, answer);
-          if (answer.status === "delivered") delivery = answer.receipt.delivery;
           settled.push(answer);
         }),
       );
@@ -208,6 +248,8 @@ function scenario(rand) {
         continue;
       }
       idle = 0;
+      step++;
+      landDue();
       waiting.splice(Math.floor(rand() * waiting.length), 1)[0]();
       if (chance(0.1)) now += Math.floor(rand() * DELIVERY_LEASE_MS);
       await settle();
@@ -243,6 +285,7 @@ test("random interleavings never make a second create or a delivered without rea
     "pending:write-refused",
     "pending:store-unavailable",
     "pending:destination-unreadable",
+    "pending:cancel-after-write",
   ]) {
     assert.ok(outcomes.has(key), `the seed reaches ${key}`);
   }
