@@ -14,7 +14,7 @@ import { DESTINATION, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULE = "cli/src/security/eligibility.mjs";
 const SCHEMA = JSON.parse(readFileSync(join(ROOT, "cli/reporting-policy.schema.json"), "utf8"));
-const CODE = /\.(mjs|cjs|js|ts|py|sh|ya?ml|json)$/;
+const CODE = /\.(m?[jt]sx?|c[jt]s|py|sh|ya?ml|json|html)$/;
 // Untracked trees: dependencies, environments, and other checkouts of this repository.
 const SKIP = new Set([".git", "node_modules", ".venv", ".claude/worktrees"]);
 

@@ -24,7 +24,7 @@ Reporting settings live only in the reporting policy, a JSON file read at the tr
 | `source`      | The numeric id, a positive safe integer, of the one repository whose audits deliver there. Required with `confidential`. |
 | `profile`     | `workflow` or `orchestrate`. Required with `confidential`.                                                               |
 
-With `delivery: private`, no other key may be present. Any other key or value is refused, and so is an `owner/name` where an id belongs. The code checks three rules the schema subset cannot state: an id is a positive safe integer; every number in the text is written as digits only, since `1.0` or `9007199254740990.6` would read as another number to a reader that keeps the fraction; and no object names a key twice, compared after unescaping, since `JSON.parse` keeps the last one and other readers the first.
+With `delivery: private`, no other key may be present. Any other key or value is refused, and so is an `owner/name` where an id belongs. The code checks three rules the schema subset cannot state: an id is a positive safe integer; every number in the text is written as digits only, since `1.0` or `9007199254740990.6` would read as another number to a reader that keeps the fraction; and no object names a key twice, compared after unescaping, since `JSON.parse` keeps the last one and other readers the first. This holds with `delivery: private` too: `{"version": 1.0, "delivery": "private"}` is `settings-invalid`, not `not-in-force`, so once the check is wired, a policy written that way refuses the audit.
 
 ## The input
 
@@ -35,7 +35,7 @@ With `delivery: private`, no other key may be present. Any other key or value is
 | `policy`      | `{ state: "present", text }`, `{ state: "absent" }` or `{ state: "unreadable" }`, as the caller read it at the trusted commit.                                                                                                           |
 | `head_policy` | Optional: the same file at the audited head. It is only compared, never read as a setting. When it differs from `policy`, is not one of its forms, or its text does not parse, the result has `proposal: true` and nothing else changes. |
 | `run`         | `kind` (`workflow`, `orchestrate` or `cli`), `source` (the audited repository's numeric id, as the Audit envelope's `source.id`), and the booleans `deep_scan`, `fix_pass` and `email`. All five are required.                           |
-| `kit`         | The running Kit's `commit` (40 lower-case hex characters) or `archive` digest (`sha256:` and 64 lower-case hex characters), either, both or neither.                                                                                     |
+| `kit`         | The running Kit's `commit` (40 lower-case hex characters) or `archive` digest (`sha256:` and 64 lower-case hex characters: this module's input form until the records of #1133 fix theirs), either, both or neither.                     |
 | `facts`       | A list of `{ id, value }` for the `inspected` facts below, each id once, where `value` is `true`, `false` or `"unknown"`.                                                                                                                |
 
 The required facts, from ADR 0075 points 2 and 3:
@@ -61,7 +61,7 @@ How a release is shown to be qualified is decided in [#1133](https://github.com/
 | Question        | What the check reads from `record`                                                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `qualification` | `tag` (a Release-line tag, and so the version) and `commit`, the release-prepared commit.                                                                                                        |
-| `publication`   | `digest`, the published archive's, and `unexplained_difference`, whether it differs from the Qualification record in a way no one has explained.                                                 |
+| `publication`   | `digest`, the published archive's, in the same form, and `unexplained_difference`, whether it differs from the Qualification record in a way no one has explained.                               |
 | `session`       | `source`, `destination` (numeric ids), `profile`, `window: { start, end }` (milliseconds since the epoch), and `facts`, a list of `{ id, value }`. A fact that is not `demonstrated` is ignored. |
 
 Any other field is not read. An answer that throws, that is not plain data, or that is `verified` with a field missing or malformed (a window without `start` or `end` included) counts as `unverified`.

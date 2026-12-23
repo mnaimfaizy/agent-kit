@@ -17,6 +17,7 @@ import {
   DESTINATION,
   DORMANT,
   NAME,
+  OTHER,
   PREVIEW,
   PRIVATE_TEXT,
   SOURCE,
@@ -509,6 +510,13 @@ test("the first failure is the one returned", () => {
     "input-invalid",
   );
   refused(production, withPolicy(JSON.stringify({ version: 2, delivery: "x" })), "unknown-version");
+  const conflict = policyText("workflow", { destination: { id: SOURCE } });
+  refused(production, { ...input(), policy: present(conflict), run: undefined }, "input-invalid");
+  refused(
+    production,
+    input("workflow", { policy: present(conflict), run: { ...input().run, source: OTHER } }),
+    "settings-conflict",
+  );
 });
 
 test("row 12: the production export is dormant for a fully valid confidential input", () => {

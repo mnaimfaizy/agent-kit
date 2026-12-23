@@ -238,7 +238,7 @@ function readSession(record) {
   return { source, destination, profile, start, end, demonstrated };
 }
 
-// One question to the verifier: its record, or the row 14 or 15 reason. A
+// One question to the verifier: its record, or `preview-unqualified` or `proof-missing`. A
 // throw or a malformed answer is unverified, never none.
 function ask(verifier, question, read) {
   try {
