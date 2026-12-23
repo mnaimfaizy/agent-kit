@@ -242,6 +242,10 @@ _Avoid_: Execution record, audit result, report JSON
 The facts the host knows about one audit run, filled in from its own state and never from anything the agent wrote: the audited repository, the mode, the head and base, how the run ended, and the size, digest and format of the report file it read.
 _Avoid_: Execution record, run metadata, report header
 
+**Reporting eligibility**:
+Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and nothing calls it yet ([design](docs/design/reporting-eligibility.md)).
+_Avoid_: delivery eligibility, reporting readiness
+
 **Medium floor**:
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 

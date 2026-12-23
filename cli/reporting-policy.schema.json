@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reporting policy, version 1",
+  "description": "The reporting settings, read at the trusted commit. With `private`, only `version` and `delivery` are present; with `confidential`, every key is required. Every id is a positive safe integer written as digits, and no object names a key twice: the code checks these, which this schema subset cannot state.",
+  "anyOf": [
+    {
+      "type": "object",
+      "required": ["version", "delivery"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "delivery": {
+          "enum": ["private"]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["version", "delivery", "destination", "source", "profile"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "delivery": {
+          "enum": ["confidential"]
+        },
+        "destination": {
+          "type": "object",
+          "required": ["id"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "number",
+              "description": "The Reporting destination's numeric repository id."
+            }
+          }
+        },
+        "source": {
+          "type": "number",
+          "description": "The numeric repository id of the one repository whose audits deliver there."
+        },
+        "profile": {
+          "enum": ["workflow", "orchestrate"]
+        }
+      }
+    }
+  ]
+}
