@@ -98,6 +98,7 @@ These stay open. None is claimed as proven or decided, and nothing here claims a
 
 - Every mode of `security-response`, and every `record` form, behaves as today. The run still reads draft advisories only.
 - Private delivery, and every draft advisory for Consumers who do not opt in.
+- `SECURITY.md` and `docs/security-audit.md`.
 - The findings ledger, its format and its close.
 - How a person's decision under ADR 0075 point 4 is recorded so that it ends a Delivery hold stays open in [ADR 0035](0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md) "Still open", with every other item there.
 - No Response decision goes to a Run Record or a Sink ([ADR 0021](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md)). A Response decision is not a Stage write under [ADR 0026](0026-every-github-write-is-a-trusted-step-working-from-the-stage-result.md).
