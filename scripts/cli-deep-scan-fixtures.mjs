@@ -42,6 +42,7 @@ import { systemRunner } from "../cli/src/exec.mjs";
 import { claudeCode } from "../cli/src/harness/claude-code.mjs";
 import { startModelProxy } from "../cli/src/deep-scan/model-proxy.mjs";
 import { tarOf } from "../cli/src/deep-scan/tar.mjs";
+import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 
 export const GIT_ID = [
   "-c",
@@ -1296,3 +1297,44 @@ export const relayAddr = (a) => {
 };
 /** The host-side proxy port a relay forwards to. */
 export const relayPort = (a) => scriptArgs(a).at(-1);
+
+const DEEP_SCAN_WORKFLOW = join(
+  import.meta.dirname,
+  "..",
+  ".github",
+  "workflows",
+  "deep-scan-reusable.yml",
+);
+
+/**
+ * The deep-scan workflow's Status step on what a run left, as CI reads it:
+ * the exit code, and a report only when its file is non-empty. `published`
+ * is the publish step's outcome; `mismatch` is what the publisher wrote to
+ * its private file when it filed the report.
+ */
+export function workflowStatus(res, { published, mismatch = false } = {}) {
+  const steps = parseYamlSubset(readFileSync(DEEP_SCAN_WORKFLOW, "utf8")).jobs.deep_scan.steps;
+  const script = steps.find((s) => s.name === "Status").run;
+  const file = join(res.reportDir, "report.md");
+  const reportOut = existsSync(file) && readFileSync(file).length > 0;
+  const runnerTemp = mkdtempSync(join(tmp, "status-"));
+  const outcome = published ?? (reportOut ? "success" : "skipped");
+  if (outcome === "success") {
+    mkdirSync(join(runnerTemp, "security-audit-verdict"));
+    writeFileSync(
+      join(runnerTemp, "security-audit-verdict", "publish"),
+      `format_mismatch=${mismatch}\n`,
+    );
+  }
+  const r = spawnSync("bash", ["-c", script], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      CODE: String(res.code),
+      REPORT_OUT: String(reportOut),
+      PUBLISHED: outcome,
+      RUNNER_TEMP: runnerTemp,
+    },
+  });
+  return { code: r.status, lines: r.stdout.split("\n").filter(Boolean) };
+}

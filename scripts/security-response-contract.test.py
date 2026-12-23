@@ -791,6 +791,15 @@ def no_findings() -> str:
     return section(read(RUN), NO_FINDINGS)
 
 
+def test_a_mismatch_draft_with_findings_keeps_its_rows_and_its_prompt() -> None:
+    text = flat(no_findings())
+    assert (
+        "A draft titled `FORMAT MISMATCH` that has `F<n>` headings is not a no-findings advisory: "
+        "it gets its rows as any advisory does, and its advisories line's Next is also "
+        "`you: read; findings may be hidden`"
+    ) in text
+
+
 def test_a_no_findings_draft_is_one_rows_0_line_never_a_finding_row() -> None:
     text = flat(no_findings())
     assert "A draft with zero parsed `F<n>` is a **no-findings advisory**" in text
