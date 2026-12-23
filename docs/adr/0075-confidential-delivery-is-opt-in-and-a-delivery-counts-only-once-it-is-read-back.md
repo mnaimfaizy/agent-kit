@@ -51,6 +51,8 @@ Confidential delivery is off unless a Consumer turns it on and is eligible for i
 
 Until the path is qualified, a release may enable it only as a preview, for a bounded, authenticated qualification session tied to that exact release. Every other attempt to use it is refused. General opt-in needs independent verification of the published release and human acceptance.
 
+**Amended 2026-12-23 by [ADR 0076](0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md):** a release is "tied to that exact release" only through an accepted Qualification record for it, and "independent verification of the published release" is an accepted Publication record. ADR 0076 also states which releases its rules bind. No rule of this record changes, and the first open mechanism below, the proof a run checks, stays open.
+
 This follows the pattern "off until earned by a recorded run" of [ADR 0028](0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md). ADR 0028 is proposed, and this record takes only the pattern from it, not its authority.
 
 ## 6. Refuse before any provider use
