@@ -889,8 +889,8 @@ def test_guardrails_point_to_the_response_authority_record() -> None:
     link = f"[ADR 0077]({RESPONSE_AUTHORITY_URL})"
     guard = flat(section(read(SKILL), "Guardrails"))
     assert f"This skill makes no Response decision and reads no Reporting destination ({link})." in guard
-    scope = "Where Confidential delivery is in force, Response decisions are to follow"
-    assert f"{scope} {link}, which is proposed and not built." in guard
+    scope = "Where Confidential delivery is in force, Response decisions follow"
+    assert f"{scope} {link}, which is decided and not built." in guard
     call = "Each advisory call, made with the human's own `gh` login, is attributed to that account, not to a person"
     assert f"{call} ({link})." in guard
 

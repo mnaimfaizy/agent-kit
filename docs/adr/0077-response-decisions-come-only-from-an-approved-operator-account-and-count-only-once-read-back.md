@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Response decisions come only from an Approved operator account, and count only once read back
