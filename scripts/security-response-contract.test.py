@@ -877,6 +877,26 @@ def test_a_below_floor_row_keeps_its_advisory_so_the_advisory_can_close() -> Non
     assert "A found-in-triage row triaged `below-floor` needs no draft: its Advisory becomes `n/a`" in found
 
 
+RESPONSE_AUTHORITY_ADR = (
+    "0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md"
+)
+RESPONSE_AUTHORITY_URL = f"https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adr/{RESPONSE_AUTHORITY_ADR}"
+
+
+def test_guardrails_point_to_the_response_authority_record() -> None:
+    # The skill is installed alone, so it links the record on main rather than by a relative path.
+    assert (ROOT / "docs" / "adr" / RESPONSE_AUTHORITY_ADR).exists(), "the linked ADR must exist"
+    link = f"[ADR 0077]({RESPONSE_AUTHORITY_URL})"
+    guard = flat(section(read(SKILL), "Guardrails"))
+    assert f"This skill makes no Response decision and reads no Reporting destination ({link})." in guard
+    assert (
+        f"Where Confidential delivery is in force, Response decisions follow {link} instead, which is not built."
+        in guard
+    )
+    call = "Each advisory call, made with the human's own `gh` login, is attributed to that account, not to a person"
+    assert f"{call} ({link})." in guard
+
+
 if __name__ == "__main__":
     test_argument_hint_and_mode_list()
     test_every_mode_opens_or_resumes_the_run()
@@ -942,4 +962,5 @@ if __name__ == "__main__":
     test_a_no_findings_drafts_only_final_state_is_closed()
     test_a_run_of_only_no_findings_drafts_opens_like_any_other()
     test_a_below_floor_row_keeps_its_advisory_so_the_advisory_can_close()
+    test_guardrails_point_to_the_response_authority_record()
     print("security-response contract: ok")

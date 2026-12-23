@@ -215,7 +215,7 @@ A security audit delivery path, not yet built, that a Consumer would turn on. Wh
 _Avoid_: private reporting, private delivery
 
 **Reporting destination**:
-The private place, owned by one Consumer and used only for Confidential delivery, that holds its records, readable only within the Consumer's approved boundary. It is not a Sink: it holds confidential report detail, never Run Records.
+The private place, owned by one Consumer and used only for Confidential delivery, that holds its records, readable only within the Consumer's approved boundary. It is not a Sink: it holds confidential report detail, never Run Records. It also holds the Response decisions about the findings it holds ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)).
 _Avoid_: Sink, report sink, advisory
 
 **Deep scan**:
@@ -246,11 +246,11 @@ _Avoid_: Execution record, run metadata, report header
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 
 **Introduced finding**:
-A security finding that is exploitable on a pull request's head but not on its base, including code the pull request makes reachable. It is fixed in that pull request by a Fix pass where the harness has earned one or on a Proving run, and its draft advisory is still filed, marked fixed once the fix is pushed; with no Fix pass it is advised and holds the pull request.
+A security finding that is exploitable on a pull request's head but not on its base, including code the pull request makes reachable. It is fixed in that pull request by a Fix pass where the harness has earned one or on a Proving run, and its draft advisory is still filed, marked fixed once the fix is pushed; with no Fix pass it is advised and holds the pull request. Where Confidential delivery is in force, [ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) says what happens to it instead.
 _Avoid_: regression, new finding, PR finding
 
 **Pre-existing finding**:
-A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request, unless the trusted verdict is missing from the trusted commit, where any finding holds.
+A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request, unless the trusted verdict is missing from the trusted commit, where any finding holds. Where Confidential delivery is in force, [ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) says what happens to it instead.
 _Avoid_: old finding, base finding
 
 **Scope mode**:
@@ -266,8 +266,20 @@ The security Stage's second pass on a pull request, which turns its own Introduc
 _Avoid_: auto-fix, remediation, security fix Stage
 
 **Security Response Run**:
-One pass of a maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final.
+One pass of a maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final. Where Confidential delivery is in force, its decisions are Response decisions ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)); that is not built.
 _Avoid_: security board, advisory run, triage session
+
+**Response decision**:
+A person's formal decision about a finding delivered by Confidential delivery: its evidence outcome, its severity, accepting a risk, recording a fix with no check behind it, or closing it. Only an Approved operator account authors one, and it is kept in the Reporting destination ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)). Not built.
+_Avoid_: triage outcome, approval, Verdict
+
+**Approved operator account**:
+A GitHub account the Consumer approves in trusted settings to author Response decisions. It names an account, not the person using it ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)).
+_Avoid_: operator, approver, maintainer account
+
+**Occurrence**:
+One audit execution's report of a finding, kept in that finding's history in the Reporting destination ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)).
+_Avoid_: instance, hit, duplicate
 
 ### Manual QA
 

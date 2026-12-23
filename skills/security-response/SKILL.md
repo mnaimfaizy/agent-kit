@@ -62,6 +62,9 @@ After each call, the run reads the advisory back and moves the board only on wha
 - `fix` still requires safe reproducible evidence before implementation.
 - Save each advisory to the run's `originals/` before any PATCH that rewrites it publicly.
 - Never publish, close, or request a CVE for an advisory without `record approve` for that action, and never past its gate.
+- This skill makes no Response decision and reads no Reporting destination ([ADR 0077](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)).
+- Where Confidential delivery is in force, Response decisions follow [ADR 0077](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md) instead, which is not built.
+- Each advisory call, made with the human's own `gh` login, is attributed to that account, not to a person ([ADR 0077](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)).
 
 ## Flow
 
