@@ -194,7 +194,7 @@ describe("the approved snapshot region under bash", { skip: SKIP }, () => {
     "a changed manifest.json": [
       "manifest.json",
       (b) => Buffer.from(b.toString("utf8").replace('"fixture-cli"', '"fixture-cla"')),
-      (run) => assert.match(run.stderr, /^refused: expected-identity: /m),
+      (run) => assert.match(run.stderr, /^refused: expected-identity: --expected-sha256$/m),
     ],
     "a changed cli.tgz": [
       "cli.tgz",

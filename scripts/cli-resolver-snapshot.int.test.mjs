@@ -286,6 +286,31 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
           git(repo, ["rev-parse", `${at.verifier}^{tree}`], { home: join(root, "home") }).trim(),
         ),
       ));
+    it("a verifier file's blob changed by a replace ref", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          const home = { home: join(ctx.root, "home") };
+          const run = (args, input) => git(ctx.repo, args, { ...home, input }).trim();
+          const path = "scripts/verify-cli-package.mjs";
+          const changed = `${read(ctx.repo, path)}// replaced\n`;
+          const blob = run(["hash-object", "-w", "--stdin"], changed);
+          const swap = (listing, name, id) =>
+            listing.replace(new RegExp(`^(\\d+ \\w+ )[0-9a-f]+(\\t${name})$`, "m"), `$1${id}$2`);
+          const scripts = run(
+            ["mktree"],
+            `${swap(run(["ls-tree", `${ctx.at.verifier}:scripts`]), "verify-cli-package\\.mjs", blob)}\n`,
+          );
+          const tree = run(
+            ["mktree"],
+            `${swap(run(["ls-tree", ctx.at.verifier]), "scripts", scripts)}\n`,
+          );
+          const fake = run(["commit-tree", tree, "-p", ctx.at.root, "-m", "replacement"]);
+          run(["replace", ctx.at.verifier, fake]);
+          assert.equal(run(["rev-parse", `${ctx.at.verifier}:${path}`]), blob);
+          write(ctx.repo, `${CANDIDATE}/verifier/${path}`, changed);
+        },
+        reason: "snapshot",
+      }));
     it("a verifier commit whose files differ", (t) =>
       refuse(t, {
         change: (ctx) => {
@@ -412,6 +437,29 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
           () => "e".repeat(40),
         ),
       ));
+    const graft = (how) => ({
+      change: (ctx) => {
+        const home = { home: join(ctx.root, "home") };
+        if (how === "replace") {
+          git(ctx.repo, ["replace", "--graft", ctx.at.candidate, ctx.at.side], home);
+        } else {
+          write(ctx.repo, ".git/info/grafts", `${ctx.at.candidate} ${ctx.at.side}\n`);
+        }
+        const answer = git(
+          ctx.repo,
+          ["merge-base", "--is-ancestor", ctx.at.side, ctx.at.candidate],
+          home,
+        );
+        assert.equal(answer, "");
+        ctx.admission = writeAdmission(ctx.root, {
+          ...ctx.admission.value,
+          verifier_commit: ctx.at.side,
+        });
+      },
+      reason: "self-verification",
+    });
+    it("a diverged commit grafted in by a replace ref", (t) => refuse(t, graft("replace")));
+    it("a diverged commit grafted in by info/grafts", (t) => refuse(t, graft("grafts")));
     it("a shallow clone", (t) => {
       const ctx = setup(t);
       const clone = join(ctx.root, "shallow");
@@ -547,6 +595,26 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
         fields: { manifest_sha256: sha256("x") },
         change: ({ repo }) => rmSync(join(repo, CANDIDATE, "cli.tgz")),
         reason: "snapshot",
+      }));
+    it("admission-mismatch before manifest-invalid", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          const pretty = `${JSON.stringify(JSON.parse(ctx.manifest), null, 2)}\n`;
+          write(ctx.repo, `${CANDIDATE}/manifest.json`, pretty);
+        },
+        reason: "admission-mismatch",
+      }));
+    it("manifest-invalid before self-verification", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          const pretty = `${JSON.stringify(JSON.parse(manifestBytes(ctx.at.side)), null, 2)}\n`;
+          write(ctx.repo, `${CANDIDATE}/manifest.json`, pretty);
+          ctx.admission = writeAdmission(ctx.root, {
+            ...ctx.admission.value,
+            manifest_sha256: sha256(pretty),
+          });
+        },
+        reason: "manifest-invalid",
       }));
     it("self-verification before region-markers", (t) =>
       refuse(t, {

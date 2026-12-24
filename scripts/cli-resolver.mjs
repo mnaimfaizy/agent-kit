@@ -338,12 +338,16 @@ function gitRunner(home) {
   const gitPath = onPath("git");
   return (args, input) => {
     if (gitPath === null) return { ok: false, status: null, stdout: "" };
-    const run = spawnSync(gitPath, ["-c", "core.fsmonitor=false", ...args], {
-      cwd: ROOT,
-      env: childEnv(home),
-      input,
-      maxBuffer: 256 * 1024 * 1024,
-    });
+    const run = spawnSync(
+      gitPath,
+      ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args],
+      {
+        cwd: ROOT,
+        env: childEnv(home),
+        input,
+        maxBuffer: 256 * 1024 * 1024,
+      },
+    );
     return {
       ok: run.status === 0 && !run.error,
       status: run.error ? null : run.status,
@@ -475,6 +479,16 @@ function readSnapshot(dir, admission, git) {
   const candidate = manifest.subject.repository.commit;
   const shallow = git(["rev-parse", "--is-shallow-repository"]);
   if (!shallow.ok || shallow.stdout.trim() !== "false") refuse("self-verification", "shallow");
+  // `--no-replace-objects` leaves a grafts file in force, and a graft can make
+  // any commit an ancestor of the candidate.
+  const grafts = git(["rev-parse", "--git-path", "info/grafts"]);
+  if (!grafts.ok || grafts.stdout.trim() === "") refuse("self-verification", "grafts");
+  try {
+    lstatSync(resolve(ROOT, grafts.stdout.trim()));
+    refuse("self-verification", "grafts");
+  } catch (e) {
+    if (e instanceof Refusal || e?.code !== "ENOENT") refuse("self-verification", "grafts");
+  }
   const kind = git(["cat-file", "-t", candidate]);
   if (!kind.ok || kind.stdout.trim() !== "commit") refuse("self-verification", candidate);
   if (candidate === commit) refuse("self-verification", candidate);
@@ -533,6 +547,7 @@ function scriptBlocks(lines) {
   let stepsIndent = null;
   let itemIndent = null;
   let step = -1;
+  let stepKeyIndent = null;
   let block = null;
   let blocks = 0;
   lines.forEach((raw, i) => {
@@ -575,6 +590,7 @@ function scriptBlocks(lines) {
         step++;
         const rest = content.replace(/^-\s*/, "");
         keyIndent = ind + content.length - rest.length;
+        stepKeyIndent = keyIndent;
         content = rest;
       }
     }
@@ -591,7 +607,8 @@ function scriptBlocks(lines) {
         indent: null,
         job,
         step: step >= 0 ? step : null,
-        run: key[1] === "run" && step >= 0,
+        // The step's own `run` key alone, never one nested under another key.
+        run: key[1] === "run" && step >= 0 && keyIndent === stepKeyIndent,
       };
     }
   });
@@ -630,6 +647,15 @@ function placeRegion(region, key, files) {
     region.closeIndent !== region.indent
   ) {
     refuse("region-misplaced", region.name);
+  }
+  // The parse must agree that both markers are in the step's own script.
+  const script = parsed.jobs[key.job].steps[index].run;
+  const lines = typeof script === "string" ? script.split("\n").map((l) => l.trim()) : [];
+  for (const marker of [
+    `# generated:cli-resolver:${region.name}`,
+    `# /generated:cli-resolver:${region.name}`,
+  ]) {
+    if (!lines.includes(marker)) refuse("region-misplaced", region.name);
   }
   return { parsed, index };
 }

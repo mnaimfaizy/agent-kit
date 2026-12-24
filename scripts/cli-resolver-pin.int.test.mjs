@@ -369,6 +369,29 @@ describe("ordinary pin mode refuses", { skip: SKIP }, () => {
         ["generate"],
         "region-misplaced",
       ));
+    it("markers in a run key under the step's env", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, OPEN, "");
+          edit(repo, PLAN, CLOSE, "");
+          const pin = pinLines(version(repo));
+          edit(
+            repo,
+            PLAN,
+            "        env:\n          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}\n          # The default branch's commit the checkout holds.\n          TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}\n        shell: bash\n",
+            `        env:\n         run: |\n${OPEN}${pin}${CLOSE}         KIT_REPOSITORY: \${{ github.repository == 'mnaimfaizy/agent-kit' }}\n         TRUSTED_SHA: \${{ steps.path.outputs.trusted_sha }}\n        shell: bash\n`,
+          );
+          const step = parseYamlSubset(read(repo, PLAN)).jobs.plan.steps.find(
+            (s) => s.id === "cli",
+          );
+          assert.ok(step.env.run.includes("generated:cli-resolver:plan-cli"));
+          assert.ok(!step.run.includes("generated:cli-resolver"));
+          assert.ok(step.run.includes(pin.split("\n")[2].trim()));
+        },
+        ["check"],
+        "region-misplaced",
+      ));
     it("markers that span two steps", (t) =>
       refused(
         t,

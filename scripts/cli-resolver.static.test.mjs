@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -81,7 +81,10 @@ test("the resolver starts git alone, as the verifier does, and git only reads", 
   assert.equal(calls.length, 1);
   assert.match(SOURCE, /const gitPath = onPath\("git"\);/);
   assert.match(SOURCE, /\.filter\(\(folder\) => isAbsolute\(folder\)\)/);
-  assert.match(SOURCE, /spawnSync\(gitPath, \["-c", "core\.fsmonitor=false", \.\.\.args\], \{/);
+  assert.match(
+    SOURCE,
+    /spawnSync\(\s*gitPath,\s*\["--no-replace-objects", "-c", "core\.fsmonitor=false", \.\.\.args\],\s*\{/,
+  );
   assert.match(SOURCE, /env: childEnv\(home\),/);
   assert.match(
     SOURCE,
@@ -124,7 +127,8 @@ function loads(path) {
     ...specifiers(source).filter((s) => s.startsWith(".")),
     ...[...source.matchAll(/new URL\("(\.[^"]+)", import\.meta\.url\)/g)].map((m) => m[1]),
   ];
-  return rel.map((r) => normalize(join(dirname(path), r)));
+  // Repository paths are `/`-separated on every platform, Windows included.
+  return rel.map((r) => posix.normalize(posix.join(posix.dirname(path), r)));
 }
 
 test("the five verifier files are what the verifier and the builder load", () => {
