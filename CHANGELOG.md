@@ -6,7 +6,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
-- The Factory's security Stage now pauses the task for a person, counting no Attempt and starting no retry or rebuild, when a run ends without a valid result or with an unknown token total (ADR 0035). A run with no valid result now gives the security audit's `result` output `incomplete` and the Stage check `no audit result`. This also applies to an open task whose earlier security run already has an unknown total.
+- **Minor:** The Factory's security Stage now pauses the task for a person, counting no Attempt and starting no retry or rebuild, when a run ends without a valid result or with an unknown token total (ADR 0035). A run with no valid result now gives the security audit's `result` output `incomplete` and the Stage check `no audit result`. This also applies to an open task whose earlier security run already has an unknown total.
 
 ## [1.0.0-beta.23] - 2026-12-23
 
