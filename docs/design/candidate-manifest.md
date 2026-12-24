@@ -81,7 +81,7 @@ Which files npm marks executable follows npm's own rules, not Git's: npm 10.9 pa
 
 ### One build and one reproduce
 
-`feature/private-security-reporting` at `63dfafdccdc4eaf8f272f952154b3021a2e9ffd1`, built from one clean clone and reproduced from a second, with the builder at `5196a0d` (not the candidate's own commit). Both used Node 22.23.5, npm 10.9.9 and git 2.53.0.
+`feature/private-security-reporting` at `63dfafdccdc4eaf8f272f952154b3021a2e9ffd1`, built from one clean clone and reproduced from a second, with the builder at `0fe7794` (not the candidate's own commit). Both used Node 22.23.5, npm 10.9.9 and git 2.53.0.
 
 | Run         | Subject SHA-256                                                    | Archive `sha256`                                                   | Result                              |
 | ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------- |
