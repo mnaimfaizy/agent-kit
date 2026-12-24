@@ -6,9 +6,10 @@
 import assert from "node:assert/strict";
 import {
   copyFileSync,
-  existsSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -23,9 +24,9 @@ import {
   expectVerified,
   installArgs,
   prefixFolder,
+  realTool,
   runVerifier,
   scratch,
-  toolPath,
 } from "./verify-cli-package-fixtures.mjs";
 
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
@@ -104,9 +105,26 @@ test("a dirty checkout or no git on PATH records null and still passes", (t) => 
   const { verifier } = hostileCheckout(root);
   writeFileSync(join(dirname(verifier), "untracked.txt"), "x");
   assert.equal(expectVerified(run(root, verifier, candidate)).verifier.commit, null);
-  const path = toolPath();
-  const noGit = run(root, verifier, candidate, { path });
-  if (!path.split(":").some((folder) => existsSync(join(folder, "git")))) {
-    assert.equal(expectVerified(noGit).verifier.commit, null);
-  }
+  // Links to node and npm alone, so no git can be beside them.
+  const tools = join(root, "tools");
+  mkdirSync(tools);
+  symlinkSync(process.execPath, join(tools, "node"));
+  symlinkSync(realpathSync(realTool("npm")), join(tools, "npm"));
+  assert.deepEqual(readdirSync(tools).sort(), ["node", "npm"]);
+  const noGit = run(root, verifier, candidate, { path: tools });
+  assert.equal(expectVerified(noGit).verifier.commit, null);
+});
+
+test("a commit that is not a full object id records null", (t) => {
+  const root = scratch(t, "vcp-commit-shape-");
+  const candidate = buildCandidate(root);
+  const fake = join(root, "fake-git");
+  mkdirSync(fake);
+  writeFileSync(
+    join(fake, "git"),
+    '#!/bin/sh\nfor a in "$@"; do [ "$a" = status ] && exit 0; done\necho "not-a-commit $0"\n',
+    { mode: 0o755 },
+  );
+  const result = expectVerified(run(root, undefined, candidate, { bin: fake }));
+  assert.deepEqual(result.verifier, { commit: null, from_expected: false });
 });

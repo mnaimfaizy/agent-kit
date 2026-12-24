@@ -184,14 +184,7 @@ export function runVerifier(
   const command = umask
     ? [
         "sh",
-        [
-          "-c",
-          `umask ${umask} && exec "$0" "$@"`,
-          process.execPath,
-          ...nodeArgs,
-          VERIFIER,
-          ...args,
-        ],
+        ["-c", `umask ${umask} && exec "$0" "$@"`, process.execPath, ...nodeArgs, script, ...args],
       ]
     : [process.execPath, [...nodeArgs, script, ...args]];
   const run = spawnSync(command[0], command[1], {
@@ -279,11 +272,12 @@ export function allBytes(folder) {
  * A fake tool on its own PATH folder, a Node script that records its
  * environment, arguments, working folder, umask and HOME's entries into
  * `record`, with the digest of each argument that names a file, then runs
- * `then` (a real tool's path) or exits `exit` after `sleep` seconds. A fake
+ * `then` (a real tool's path) or exits `exit` after `sleep` seconds, saying a
+ * line on stdout and stderr first when `say` is set. A fake
  * `npm` sits in a folder whose package.json names npm, so the verifier reads a
  * version for it.
  */
-export function fakeTool(root, name, { record, then, exit = 0, sleep = 0 } = {}) {
+export function fakeTool(root, name, { record, then, exit = 0, sleep = 0, say = false } = {}) {
   const top = fresh(root, `fake-${name}`);
   const bin = join(top, "bin");
   mkdirSync(bin);
@@ -313,6 +307,10 @@ if (record !== null) {
 const then = ${JSON.stringify(then ?? null)};
 const until = Date.now() + ${sleep * 1000};
 while (Date.now() < until);
+if (${say}) {
+  process.stdout.write("fake ${name} says this on stdout\\n");
+  process.stderr.write("fake ${name} says this on stderr\\n");
+}
 if (then === null) process.exit(${exit});
 const run = spawnSync(then, process.argv.slice(2), { stdio: "inherit" });
 process.exit(run.status ?? 1);

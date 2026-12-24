@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -99,6 +100,15 @@ test("row 5: a SHA-256 that matches with a SHA-512 that does not", () => {
   const release = releaseOf(candidate.manifest, (r) => ({
     ...r,
     archive: { ...r.archive, sha512: other },
+  }));
+  const args = installArgs({ ...candidate, ...writeExpected(root, release) }, prefixFolder(root));
+  refusedEmpty(args, "archive-digest");
+});
+
+test("row 5: a SHA-512 that matches with a SHA-256 that does not", () => {
+  const release = releaseOf(candidate.manifest, (r) => ({
+    ...r,
+    archive: { ...r.archive, sha256: "0".repeat(64) },
   }));
   const args = installArgs({ ...candidate, ...writeExpected(root, release) }, prefixFolder(root));
   refusedEmpty(args, "archive-digest");
@@ -222,10 +232,21 @@ test("row 8: the temporary folder or file cannot be created or written", () => {
     refusal(() => installArchive({ npm, bytes, prefix, tempRoot: missing })),
     "install-failed",
   );
+  // Not bytes at all: the write of the temporary file throws.
   assert.equal(
     refusal(() => installArchive({ npm, bytes: {}, prefix, tempRoot: root })),
     "install-failed",
   );
+  if (process.getuid() !== 0) {
+    const shut = join(root, "read-only");
+    mkdirSync(shut, { mode: 0o500 });
+    chmodSync(shut, 0o500);
+    assert.equal(
+      refusal(() => installArchive({ npm, bytes, prefix, tempRoot: shut })),
+      "install-failed",
+    );
+    chmodSync(shut, 0o700);
+  }
   assert.deepEqual(leftovers(process.pid), []);
   assert.deepEqual(
     readdirSync(root).filter((n) => n.startsWith("verify-cli-package-")),
@@ -235,7 +256,7 @@ test("row 8: the temporary folder or file cannot be created or written", () => {
 
 test("row 8: npm install exits non-zero, and npm's output is not printed", () => {
   const record = join(root, `record-${Date.now()}`);
-  const npm = fakeTool(root, "npm", { record, exit: 1 });
+  const npm = fakeTool(root, "npm", { record, exit: 1, say: true });
   const prefix = prefixFolder(root);
   const run = runVerifier(installArgs(candidate, prefix), { bin: npm });
   expectRefused(run, "install-failed");

@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -240,6 +241,33 @@ test("row 3: --expected in the folder of --archive, with its own correct digest"
   rmSync(beside);
 });
 
+test("row 3: a link to --expected placed in the folder of --archive", () => {
+  const link = join(dirname(candidate.archive), `manifest-link-${Date.now()}.json`);
+  symlinkSync(candidate.expected, link);
+  refused(installArgs({ ...candidate, expected: link }, prefixFolder(root)), "expected-identity");
+  rmSync(link);
+});
+
+test("row 1 and 2: --prefix through a link is resolved, and its resolved chain is checked", () => {
+  // A link in a folder others can write, to a prefix in a sound one: passes,
+  // and the result names the resolved prefix.
+  const open = prefixFolder(root);
+  chmodSync(open, 0o777);
+  const prefix = prefixFolder(root);
+  const link = join(open, "prefix-link");
+  symlinkSync(prefix, link);
+  const result = expectVerified(runVerifier(installArgs(candidate, link)));
+  assert.equal(result.prefix, realpathSync(prefix));
+  assert.equal(result.package_root, join(realpathSync(prefix), "lib/node_modules/fixture-cli"));
+  // A link in a sound folder, to a prefix under a folder others can write: refused.
+  const inside = join(open, "prefix");
+  mkdirSync(inside, { mode: 0o755 });
+  const back = join(prefixFolder(root), "link");
+  symlinkSync(inside, back);
+  refused(installArgs(candidate, back), "prefix-permissions", {}, inside);
+  chmodSync(open, 0o755);
+});
+
 test("row 3: not canonical bytes, not JSON, or neither a manifest nor a release", () => {
   const prefix = prefixFolder(root);
   const write = (text) => {
@@ -334,6 +362,10 @@ test("row 4: an engines.node above the running Node or in a form it does not rea
   for (const range of [
     ">=99",
     `>=${process.versions.node.split(".")[0]}.999`,
+    `>=${process.versions.node
+      .split(".")
+      .map((n, i) => (i === 2 ? Number(n) + 1 : n))
+      .join(".")}`,
     "^22",
     "22",
     ">= 22",
