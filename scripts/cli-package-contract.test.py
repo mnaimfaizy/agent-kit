@@ -68,8 +68,9 @@ def test_files_whitelist_is_strict() -> None:
     # harnesses.json: the generated harness facts preflight reads (ADR 0030).
     # custom-harness.schema.json: what a Custom harness file is checked against (ADR 0027).
     # audit-*.schema.json: the audit payload's three versioned forms (cli/src/security/).
-    # delivery-*.schema.json: the delivery transitions' four versioned forms and the
-    # Confidential destination's two record formats (cli/src/security/).
+    # delivery-*.schema.json: the delivery transitions' four versioned forms, the
+    # Confidential destination's two record formats and the Transfer record (cli/src/security/).
+    # transfer-key-set.schema.json: the Transfer key set a sealed transfer is sealed to (cli/src/security/).
     # reporting-policy.schema.json: the reporting policy Reporting eligibility reads (cli/src/security/).
     expected = [
         "bin/agent-kit.mjs",
@@ -85,6 +86,8 @@ def test_files_whitelist_is_strict() -> None:
         "delivery-receipt.schema.json",
         "delivery-execution-entry.schema.json",
         "delivery-report-marker.schema.json",
+        "delivery-transfer.schema.json",
+        "transfer-key-set.schema.json",
         "reporting-policy.schema.json",
     ]
     assert files == expected, f"unexpected files whitelist {files}"

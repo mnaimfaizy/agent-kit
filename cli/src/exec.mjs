@@ -1,20 +1,13 @@
 // Runs commands as argument arrays, never through a shell, so no string from a
-// Consumer file or a GitHub response is ever parsed as shell syntax. Each
-// subcommand gets a runner that runs only the commands on its own allowlist:
-// `init`, `upgrade` and `doctor` reach only `git` and `gh` (`doctor` also has a
-// second runner, `doctor-host`, for one host probe: `runsc --version`, #435);
-// `deep-scan` and `factory-run` add the accepted sandbox runtimes' CLIs and the
-// 1Password CLI, which reads the model credential (ADR 0019), and `factory-run`
-// adds `gh` beside them and the host's keep-awake tools (`caffeinate`,
-// `systemd-inhibit`) and the running Node binary (`process.execPath`, for its
-// trusted child scripts). There is no
-// second runner that bypasses this. Every module takes a runner as a
-// parameter; tests inject a fake one, or a fake spawn behind the real
-// allowlist. A runner also has `start`, the same command run without
-// blocking (`deep-scan`'s long sandbox steps), so an interrupt can stop the
-// step and the sandbox still be torn down; it checks the same allowlist.
+// Consumer file or a GitHub response is parsed as shell syntax. Each subcommand's
+// runner runs only its own allowlist, and the `transfer` runner only the pinned
+// age binary, in two argument shapes and a fixed environment, so no runner can
+// reach a tool another command needs. Modules take a runner as a parameter, so
+// tests inject a fake. A runner's `start` runs a command without blocking, so an
+// interrupt can stop a long sandbox step and the sandbox still be torn down.
 
 import { spawn as spawnChild, spawnSync } from "node:child_process";
+import { isAbsolute } from "node:path";
 
 /** The sandbox runtimes' command-line tools, which only `deep-scan` and `factory-run` may run. */
 export const RUNTIME_CLIS = Object.freeze([
@@ -261,6 +254,123 @@ function makeRunner(list, who, spawn, spawnAsync = spawnChild, onlyArgs = null) 
     };
   }
   run.start = start;
+  return run;
+}
+
+// age's whole environment: post-quantum recipients only, and an empty PATH, so
+// it can look up no plugin or other program.
+const TRANSFER_ENV = Object.freeze({ AGE_PQC_REQUIRED: "YES", PATH: "" });
+/** The most a transfer run may write: a transfer's size and the 4,096 bytes of age's header margin. */
+export const TRANSFER_OUTPUT_CAP = 1_048_576 + 4096;
+const TRANSFER_TIMEOUT_MS = 60_000;
+const TRANSFER_REFUSAL =
+  "refusing to run age: transfer may run only age -e -r <recipient> or age -d -i - <ciphertext path>";
+const RECIPIENT = /^age1pq1[02-9ac-hj-np-z]+$/;
+
+function transferArgsFit(args) {
+  if (!Array.isArray(args) || args.some((a) => typeof a !== "string")) return false;
+  if (args.length === 3) return args[0] === "-e" && args[1] === "-r" && RECIPIENT.test(args[2]);
+  return (
+    args.length === 4 &&
+    args[0] === "-d" &&
+    args[1] === "-i" &&
+    args[2] === "-" &&
+    isAbsolute(args[3])
+  );
+}
+
+const FAILED = Object.freeze({ ok: false });
+
+/**
+ * @typedef {{ ok: true, stdout: Buffer } | { ok: false }} TransferResult
+ *   A run that exits non-zero, is killed or passes `TRANSFER_OUTPUT_CAP` is
+ *   `{ ok: false }`: what it wrote is dropped unread. Its stderr is never read.
+ * @typedef {((args: string[], opts?: { stdin?: Buffer | string }) => TransferResult) & { start: (args: string[], opts?: { stdin?: Buffer | string }) => Promise<TransferResult> }} TransferRunner
+ */
+
+/**
+ * The `transfer` runner: it runs only the age binary at `path`, which the
+ * caller has just checked against its pin, with `-e -r <recipient>` or
+ * `-d -i - <ciphertext path>`. Encrypt reads the plaintext on stdin and decrypt
+ * the identity; both write to stdout. Its refusal names no argument.
+ * @param {string} path an absolute path
+ * @param {{ spawn?: typeof spawnSync, spawnAsync?: typeof spawnChild }} [opts]
+ * @returns {TransferRunner}
+ */
+export function transferRunner(path, { spawn = spawnSync, spawnAsync = spawnChild } = {}) {
+  if (typeof path !== "string" || !isAbsolute(path)) {
+    throw new TypeError("the transfer runner needs an absolute path");
+  }
+  const check = (args) => {
+    if (!transferArgsFit(args)) throw new Error(TRANSFER_REFUSAL);
+  };
+  function run(args, opts = {}) {
+    check(args);
+    const result = spawn(path, args, {
+      env: TRANSFER_ENV,
+      input: opts.stdin ?? "",
+      encoding: "buffer",
+      shell: false,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+      maxBuffer: TRANSFER_OUTPUT_CAP,
+      timeout: TRANSFER_TIMEOUT_MS,
+      killSignal: "SIGKILL",
+    });
+    if (result.error || result.status !== 0 || result.signal) return FAILED;
+    const stdout = result.stdout ?? Buffer.alloc(0);
+    return stdout.length > TRANSFER_OUTPUT_CAP ? FAILED : { ok: true, stdout };
+  }
+  run.start = (args, opts = {}) => {
+    check(args);
+    return new Promise((resolve) => {
+      let done = false;
+      let failed = false;
+      let size = 0;
+      const out = [];
+      let child;
+      let timer;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const fail = () => {
+        failed = true;
+        child?.kill("SIGKILL");
+      };
+      try {
+        child = spawnAsync(path, args, {
+          env: TRANSFER_ENV,
+          shell: false,
+          windowsHide: true,
+          stdio: ["pipe", "pipe", "ignore"],
+        });
+      } catch {
+        finish(FAILED);
+        return;
+      }
+      timer = setTimeout(fail, TRANSFER_TIMEOUT_MS);
+      child.stdout.on("data", (b) => {
+        if (failed) return;
+        size += b.length;
+        if (size > TRANSFER_OUTPUT_CAP) fail();
+        else out.push(b);
+      });
+      child.on("error", () => {
+        failed = true;
+        finish(FAILED);
+      });
+      child.on("close", (status, signal) =>
+        finish(
+          failed || status !== 0 || signal ? FAILED : { ok: true, stdout: Buffer.concat(out) },
+        ),
+      );
+      child.stdin.on("error", () => {});
+      child.stdin.end(opts.stdin ?? "");
+    });
+  };
   return run;
 }
 

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Transfer record, version 1",
+  "description": "What a sealed transfer binds its subject to: the execution, the Reporting destination, the sealing key, an expiry and the subject's kind and digest. Rules this schema subset cannot state are kept by cli/src/security/audit-transfer.mjs: `execution.source`, `destination` and `subject.size` are positive integers, `expires_at` is a whole number, `base` is there in `pr` mode only, and always, and `key` is the id of a key in the Transfer key set. `execution` repeats delivery-execution.schema.json, which this schema subset cannot reference.",
+  "type": "object",
+  "required": ["version", "execution", "destination", "key", "expires_at", "subject"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "execution": {
+      "type": "object",
+      "required": ["version", "source", "mode", "head", "execution"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "source": {
+          "type": "number",
+          "description": "The audited repository's numeric id: a positive integer."
+        },
+        "mode": {
+          "enum": ["full", "pr"]
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "execution": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "description": "An opaque key the host gives for the authorised execution."
+        }
+      }
+    },
+    "destination": {
+      "type": "number",
+      "description": "The Reporting destination's numeric id: a positive integer."
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "The id of the key the transfer was sealed to."
+    },
+    "expires_at": {
+      "type": "number",
+      "description": "The last moment, in milliseconds since the epoch, before which the transfer may be opened: at or past it, it refuses."
+    },
+    "subject": {
+      "type": "object",
+      "required": ["kind", "sha256", "size"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["payload", "incomplete-run"]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "type": "number",
+          "description": "The length of the subject's canonical bytes: a positive integer."
+        }
+      }
+    }
+  }
+}

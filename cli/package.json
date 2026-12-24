@@ -21,6 +21,8 @@
     "delivery-receipt.schema.json",
     "delivery-execution-entry.schema.json",
     "delivery-report-marker.schema.json",
+    "delivery-transfer.schema.json",
+    "transfer-key-set.schema.json",
     "reporting-policy.schema.json"
   ],
   "engines": {

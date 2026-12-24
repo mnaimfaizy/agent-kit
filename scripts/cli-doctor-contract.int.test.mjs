@@ -988,13 +988,13 @@ describe("the CLI stays dependency-free and shell-free", () => {
         ...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*"node:child_process"/g),
       ];
       if (f.endsWith(join("src", "exec.mjs"))) {
-        // spawnSync for the blocking runner, spawn for `runner.start`; both
-        // pass `shell: false`.
+        // spawnSync for the blocking runners, spawn for their `start`; the
+        // allowlisted runner and the transfer runner each pass `shell: false` on both.
         assert.deepEqual(
           childProcess.map((m) => m[1].trim()),
           ["spawn as spawnChild, spawnSync"],
         );
-        assert.equal(text.match(/shell:\s*false/g)?.length, 2, `${f}: shell: false on both calls`);
+        assert.equal(text.match(/shell:\s*false/g)?.length, 4, `${f}: shell: false on every call`);
       } else if (f.endsWith(join("factory", "sweep", "actions-main.mjs"))) {
         // The Workflow engine's bundle entry runs gh with no injected runner:
         // spawnSync alone, an argument array, no shell.

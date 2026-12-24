@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Transfer key set, version 1",
+  "description": "The Consumer's public keys a sealed transfer may be sealed to and opened with. It holds no secret identity. Rules this schema subset cannot state are kept by cli/src/security/audit-transfer.mjs: each `id` is `sha256:` and the hex SHA-256 of its recipient's UTF-8 bytes, ids and recipients are unique, at most one key is `active`, and `until` is a whole number, there for a `retiring` key only, and always.",
+  "type": "object",
+  "required": ["version", "keys"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "recipient", "state"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "recipient": {
+            "type": "string",
+            "pattern": "^age1pq1[02-9ac-hj-np-z]+$",
+            "description": "An age hybrid post-quantum recipient. An X25519 recipient (`age1` without `pq1`) is refused."
+          },
+          "state": {
+            "enum": ["active", "retiring", "revoked"]
+          },
+          "until": {
+            "type": "number",
+            "description": "For a retiring key, the moment, in milliseconds since the epoch, from which it opens nothing."
+          }
+        }
+      }
+    }
+  }
+}

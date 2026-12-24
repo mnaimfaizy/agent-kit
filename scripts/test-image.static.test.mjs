@@ -73,6 +73,51 @@ describe("docker/test.Dockerfile", () => {
   });
 });
 
+describe("docker/test.Dockerfile's age", () => {
+  // Read as text: only the sealed transfer's own suites import its module.
+  const MODULE = read("cli/src/security/audit-transfer.mjs");
+  const pin =
+    /"linux-x64": Object\.freeze\(\{\s*archive: "([0-9a-f]{64})",\s*binary: "([0-9a-f]{64})",/.exec(
+      MODULE,
+    );
+  const checked = (file) =>
+    new RegExp(`echo "([0-9a-f]{64})  ${file.replaceAll(".", "\\.")}" \\| sha256sum -c -`).exec(
+      IMAGE,
+    )?.[1];
+
+  it("checks the archive's digest and the extracted age's, each the module's linux-amd64 pin", () => {
+    assert.ok(pin, "the module pins linux-amd64");
+    assert.equal(checked("/tmp/age.tar.gz"), pin[1], "the archive");
+    assert.equal(checked("/tmp/age/age/age"), pin[2], "the age binary");
+  });
+
+  it("fetches the pinned release with python3, before it installs age and age-keygen", () => {
+    const step = IMAGE.slice(IMAGE.indexOf("urllib.request.urlretrieve"));
+    assert.match(
+      step,
+      /^\s+https:\/\/github\.com\/FiloSottile\/age\/releases\/download\/v1\.4\.0\/age-v1\.4\.0-linux-amd64\.tar\.gz \\$/m,
+    );
+    const order = [
+      "sha256sum -c",
+      "tar -xzf",
+      '/tmp/age/age/age" | sha256sum -c',
+      "install -m 0755",
+    ].map((s) => step.indexOf(s));
+    assert.ok(
+      order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
+      `${order}`,
+    );
+    assert.match(
+      step,
+      /install -m 0755 \/tmp\/age\/age\/age \/tmp\/age\/age\/age-keygen \/usr\/local\/bin\/ /,
+    );
+  });
+
+  it("requires the real-age suites, so the image never skips them", () => {
+    assert.match(IMAGE, /^ENV AGENT_KIT_REQUIRE_AGE=1$/m);
+  });
+});
+
 describe("scripts/test-container.mjs", () => {
   it("is npm run test:container", () => {
     const scripts = JSON.parse(read("package.json")).scripts;
