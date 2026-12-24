@@ -199,6 +199,57 @@ test("Kit-owned trees: a release with no manifest, or one parse refuses, is cons
   }
 });
 
+for (const replaced of ["commit", "root tree"]) {
+  test(`replace refs: a replaced ${replaced} in the Consumer's clone is not applied`, () => {
+    const home = join(root, "home");
+    const repo = consumer(root, { ...KIT_FILES, ...NEW_RUNTIME });
+    const differs = repo.commit;
+    writeFiles(repo.path, KIT_FILES);
+    commitAll(root, repo.path, "matching");
+    const matching = head(root, repo.path);
+    const [from, to] =
+      replaced === "commit"
+        ? [differs, matching]
+        : [`${differs}^{tree}`, `${matching}^{tree}`].map((r) =>
+            git(repo.path, ["rev-parse", r], { home }).trim(),
+          );
+    git(repo.path, ["replace", from, to], { home });
+    incompatible(old, { ...repo, commit: differs }, ".github/agent-runtime/");
+  });
+}
+
+test("replace refs: a replaced root tree of the release commit in this checkout is not applied", (t) => {
+  const home = join(root, "home");
+  const target = consumer(root, { ...KIT_FILES, ...NEW_RUNTIME });
+  git(co.at, ["fetch", "-q", target.path, "HEAD:refs/releases/replace-target"], { home });
+  const runtime = git(co.at, ["rev-parse", `${target.commit}:.github/agent-runtime`], {
+    home,
+  }).trim();
+  const tree = old.release.repository.tree;
+  const listing = git(co.at, ["ls-tree", tree], { home })
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => (line.endsWith("\t.github") ? null : line));
+  // A .github tree whose agent-runtime is the Consumer's, inside a root tree
+  // that is the release's in every other entry.
+  const github = git(co.at, ["rev-parse", `${tree}:.github`], { home }).trim();
+  const githubLines = git(co.at, ["ls-tree", github], { home })
+    .split("\n")
+    .filter(Boolean)
+    .map((line) =>
+      line.endsWith("\tagent-runtime") ? `040000 tree ${runtime}\tagent-runtime` : line,
+    );
+  const forgedGithub = git(co.at, ["mktree"], {
+    home,
+    input: `${githubLines.join("\n")}\n`,
+  }).trim();
+  const rootLines = listing.map((line) => line ?? `040000 tree ${forgedGithub}\t.github`);
+  const forged = git(co.at, ["mktree"], { home, input: `${rootLines.join("\n")}\n` }).trim();
+  git(co.at, ["replace", tree, forged], { home });
+  t.after(() => git(co.at, ["replace", "-d", tree], { home }));
+  incompatible(old, target, ".github/agent-runtime/");
+});
+
 test("pins: mixed pins, a CLI pin and a pin right only in the working tree refuse", () => {
   incompatible(
     old,

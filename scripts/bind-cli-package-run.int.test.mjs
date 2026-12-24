@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { after, before, test as nodeTest } from "node:test";
 
@@ -29,6 +30,7 @@ import {
   suiteRoot,
   until,
 } from "./bind-cli-package-fixtures.mjs";
+import { serialise } from "./candidate-manifest.mjs";
 import { fakeTool, realTool, recorded } from "./verify-cli-package-fixtures.mjs";
 
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
@@ -162,7 +164,38 @@ test("git receives PATH and HOME alone, and fake agent-kit, npx and npm never ru
     assert.equal(g.args[1], "core.fsmonitor=false");
     assert.ok(!JSON.stringify(g).includes(CREDENTIAL));
   }
+  // The script's own reads, apart from the verifier's: no replace ref applies.
+  const own = gits.filter((g) => g.args.includes("--literal-pathspecs"));
+  assert.ok(own.length > 0);
+  for (const g of own) assert.equal(g.args[2], "--no-replace-objects", g.args.join(" "));
   assert.equal(JSON.parse(readFileSync(note, "utf8")).credential, CREDENTIAL);
+});
+
+test("a record write that comes out short stops run, and what it wrote does not parse", () => {
+  // A file-size limit between the sizes of the `started` record and the
+  // final one lets the first write through whole and cuts the last one.
+  const sample = options();
+  assert.equal(bind(co.script, runArgs(sample, ["note", freshPath(root, "note.json")])).status, 0);
+  const final = readFileSync(sample.record);
+  const value = JSON.parse(final.toString("utf8"));
+  const started = serialise({ ...value, outcome: "started", after: null, status: null });
+  const kib = Math.ceil((started.length + 1) / 1024);
+  assert.ok(
+    started.length < kib * 1024 && kib * 1024 < final.length,
+    `${started.length} ${final.length}`,
+  );
+  const o = options();
+  const args = runArgs(o, ["note", freshPath(root, "note.json")]);
+  const run = spawnSync(
+    "bash",
+    ["-c", `ulimit -f ${kib} && exec "$0" "$@"`, process.execPath, co.script, ...args],
+    { env: { PATH: process.env.PATH }, cwd: root, encoding: "utf8" },
+  );
+  assert.notEqual(run.status, 0, run.stderr);
+  assert.match(run.stderr, /record: short write/);
+  const left = readFileSync(o.record);
+  assert.equal(left.length, kib * 1024);
+  assert.throws(() => JSON.parse(left.toString("utf8")));
 });
 
 test("a different node first on PATH refuses tool-identity before the start", () => {

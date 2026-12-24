@@ -65,7 +65,7 @@ test("the script starts process.execPath and git alone, npm only through the ver
   );
   assert.match(
     CODE,
-    /spawnSync\(gitPath, \["-c", "core\.fsmonitor=false", "--literal-pathspecs", \.\.\.args\], \{\s*cwd,\s*env: childEnv\(home\),/,
+    /spawnSync\(\s*gitPath,\s*\["-c", "core\.fsmonitor=false", "--no-replace-objects", "--literal-pathspecs", \.\.\.args\],\s*\{\s*cwd,\s*env: childEnv\(home\),/,
   );
   assert.match(CODE, /const gitPath = onPath\("git"\);/);
   assert.match(

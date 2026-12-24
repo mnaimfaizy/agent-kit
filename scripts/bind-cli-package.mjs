@@ -235,22 +235,27 @@ function openRecord(path) {
   return (value) => {
     const bytes = serialise(value);
     ftruncateSync(fd, 0);
-    writeSync(fd, bytes, 0, bytes.length, 0);
+    // A full disk or a file-size limit can write part of it without an error.
+    if (writeSync(fd, bytes, 0, bytes.length, 0) !== bytes.length) {
+      throw new Error("record: short write");
+    }
     fsyncSync(fd);
   };
 }
 
 // Git with the verifier's environment, a fresh empty HOME and every pathspec
-// read literally; null on any failure.
+// read literally; null on any failure. Replace refs are off: a ref in either
+// repository could otherwise make one id read as another's content, and the
+// environment, equal to the verifier's, cannot carry GIT_NO_REPLACE_OBJECTS.
 function gitReader(home) {
   const gitPath = onPath("git");
   return (cwd, args) => {
     if (gitPath === null) return null;
-    const run = spawnSync(gitPath, ["-c", "core.fsmonitor=false", "--literal-pathspecs", ...args], {
-      cwd,
-      env: childEnv(home),
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    const run = spawnSync(
+      gitPath,
+      ["-c", "core.fsmonitor=false", "--no-replace-objects", "--literal-pathspecs", ...args],
+      { cwd, env: childEnv(home), maxBuffer: 64 * 1024 * 1024 },
+    );
     return run.status === 0 && !run.error ? run.stdout : null;
   };
 }
