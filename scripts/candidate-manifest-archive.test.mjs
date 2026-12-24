@@ -223,6 +223,34 @@ test("a malformed or truncated archive refuses", () => {
   differs(Buffer.alloc(64 * 1024 * 1024 + 1));
 });
 
+test("a layout npm's tar reader reads otherwise refuses", () => {
+  const hidden = entry("package/hidden.js", "x");
+  differs(gzipSync(Buffer.concat([...good(), Buffer.alloc(512), hidden, END])));
+  differs(gzipSync(Buffer.concat([...good(), Buffer.alloc(512)])));
+  differs(gzipSync(Buffer.concat([...good(), END, Buffer.from("x")])));
+  for (const magic of ["ustar  \0", "ustar\x0001", "\0\0\0\0\0\0\0\0"]) {
+    const h = header({ name: "package.json", prefix: "package", size: 3 });
+    h.write(magic, 257, "latin1");
+    const data = Buffer.from("{}\n".padEnd(512, "\0"));
+    differs(archive(resum(h), data, ...good().slice(1)));
+  }
+  const raw = (body) => entry("PaxHeader", body, { type: "x" });
+  const record = (prefix, rest) => {
+    let length = 1;
+    while (Buffer.byteLength(`${prefix(length)} ${rest}`) !== length) length++;
+    return `${prefix(length)} ${rest}`;
+  };
+  for (const prefix of [(n) => `+${n}`, (n) => `0${n}`, (n) => `0x${n.toString(16)}`]) {
+    const pax = raw(record(prefix, "path=package/package.json\n"));
+    differs(archive(pax, entry("package/evil.js", "{}\n"), ...good().slice(1)));
+  }
+  const split = raw(record(String, "path=package/a\npath=package/package.json\n"));
+  assert.throws(
+    () => readArchive(archive(split, entry("package/evil.js", "{}\n"))),
+    (e) => e instanceof Refusal && e.detail === "pax header",
+  );
+});
+
 test("a decompression bomb stops at the size bound", () => {
   const member = gzipSync(Buffer.alloc(16 * 1024 * 1024));
   assert.deepEqual(readArchive(member), []);

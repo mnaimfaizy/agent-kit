@@ -62,6 +62,16 @@ test("unsupported-format: kit-owned-paths.txt present but outside format 3", (t)
       "skills/demo/ -> .claude/skills/demo/",
       ".github/agent-runtime/",
     ]),
+    "a mapped skill named ..": KIT([
+      "format-3: x",
+      "skills/../ -> .agents/skills/../",
+      ".github/agent-runtime/",
+    ]),
+    "an unmapped skill named .git": KIT([
+      "format-3: x",
+      ".agents/skills/.GIT/",
+      ".github/agent-runtime/",
+    ]),
     "a listed twice": KIT(["format-3: x", ".github/agent-runtime/", ".github/agent-runtime/"]),
     "an inline comment": KIT(["format-3: x", ".github/agent-runtime/ # here"]),
     "bytes that are not UTF-8": { "kit-owned-paths.txt": Buffer.from([0x66, 0xff, 0x0a]) },
@@ -339,4 +349,36 @@ test("a .git folder under cli/ never reaches row 10: no clean checkout holds one
   const commit = git(repo, ["commit-tree", topTree, "-p", "HEAD", "-m", "dot-git"], home).trim();
   git(repo, ["update-ref", "HEAD", commit], home);
   expectRefusal(root, repo, "dirty");
+});
+
+test("package-rule: a path that is not UTF-8, under cli/ or elsewhere", (t) => {
+  const root = scratch(t);
+  for (const [name, folder, bytes] of [
+    ["under-cli", "cli/src", [[0xff], [0xfe]]],
+    ["elsewhere", "docs", [[0xff]]],
+  ]) {
+    const repo = makeRepo(root, baseFiles(), `repo-${name}`);
+    for (const b of bytes) {
+      const path = Buffer.concat([
+        Buffer.from(`${repo}/${folder}/`),
+        Buffer.from(b),
+        Buffer.from(".js"),
+      ]);
+      mkdirSync(join(repo, folder), { recursive: true });
+      writeFileSync(path, "export {};\n");
+    }
+    git(repo, ["add", "-A"], homeOf(root));
+    git(repo, ["commit", "-q", "-m", "names"], homeOf(root));
+    const run = expectRefusal(root, repo, "package-rule");
+    assert.equal(run.stderr, "refused: package-rule: a path that is not UTF-8\n");
+  }
+});
+
+test("unsupported-format comes before a path that is not UTF-8", (t) => {
+  const root = scratch(t);
+  const repo = makeRepo(root, { ...baseFiles(), ...KIT(["format-2: x"]) });
+  writeFileSync(Buffer.from(`${repo}/cli/\xff.js`, "latin1"), "export {};\n");
+  git(repo, ["add", "-A"], homeOf(root));
+  git(repo, ["commit", "-q", "-m", "name"], homeOf(root));
+  expectRefusal(root, repo, "unsupported-format");
 });

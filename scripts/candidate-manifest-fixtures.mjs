@@ -209,16 +209,18 @@ export function observe(root, repo, extra = []) {
 
 /**
  * Runs the builder as a maintainer would, with an empty HOME. `bin` goes
- * first on PATH; `umask` is set by the shell before node starts.
+ * first on PATH; `umask` is set by the shell before node starts; `temp` is
+ * its TMPDIR.
  */
-export function runBuilder(root, args, { bin, umask } = {}) {
+export function runBuilder(root, args, { bin, umask, temp, cwd } = {}) {
   const home = join(root, "home");
   mkdirSync(home, { recursive: true });
   const env = { PATH: bin ? `${bin}:${process.env.PATH}` : (process.env.PATH ?? ""), HOME: home };
+  if (temp) env.TMPDIR = temp;
   const command = umask
     ? ["sh", ["-c", `umask ${umask} && exec "$0" "$@"`, process.execPath, SCRIPT, ...args]]
     : [process.execPath, [SCRIPT, ...args]];
-  const run = spawnSync(command[0], command[1], { env, encoding: "utf8" });
+  const run = spawnSync(command[0], command[1], { env, cwd, encoding: "utf8" });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 
@@ -233,7 +235,7 @@ export function outFolder(root, name = "out") {
  * Builds `--revision HEAD` of `repo` (or runs `args`) and checks the refusal:
  * the reason, `--out` as it was and the repository unchanged.
  */
-export function expectRefusal(root, repo, reason, { args, bin, out, observeWith = [] } = {}) {
+export function expectRefusal(root, repo, reason, { args, bin, out, observeWith = [], cwd } = {}) {
   out ??= outFolder(root, `out-${readdirSync(root).length}`);
   const listing = () => (isFolder(out) ? readdirSync(out).sort() : null);
   const had = listing();
@@ -241,9 +243,7 @@ export function expectRefusal(root, repo, reason, { args, bin, out, observeWith 
   const run = runBuilder(
     root,
     args ?? ["build", "--repo", repo, "--revision", "HEAD", "--out", out],
-    {
-      bin,
-    },
+    { bin, cwd },
   );
   assert.notEqual(run.status, 0, run.stdout);
   assert.match(run.stderr, new RegExp(`^refused: ${reason}: `), run.stderr);
@@ -262,12 +262,13 @@ const isFolder = (path) => {
 };
 
 /** Builds `repo` at HEAD and returns the manifest, the archive and the output. */
-export function expectBuild(root, repo, { out, umask, bin } = {}) {
+export function expectBuild(root, repo, { out, umask, bin, temp } = {}) {
   out ??= outFolder(root, `out-${readdirSync(root).length}`);
   const before = observe(root, repo);
   const run = runBuilder(root, ["build", "--repo", repo, "--revision", "HEAD", "--out", out], {
     umask,
     bin,
+    temp,
   });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(observe(root, repo), before);

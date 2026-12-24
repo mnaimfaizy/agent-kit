@@ -2,7 +2,16 @@
 // rows where two could apply.
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
@@ -266,4 +275,56 @@ test("a filter attribute whose driver is not configured is not dirty", (t) => {
   const files = { ...baseFiles(), ".gitattributes": "* filter=unconfigured\n", ".nvmrc": null };
   const repo = makeRepo(root, files);
   expectRefusal(root, repo, "missing-component");
+});
+
+test("dirty: attributes in the working tree name a driver, and status never runs it", (t) => {
+  const root = scratch(t);
+  const marker = join(root, "driver-ran");
+  const observeWith = ["-c", "filter.x.clean=cat", "-c", "filter.x.process="];
+  for (const [name, change] of [
+    ["untracked", (repo) => writeFileSync(join(repo, ".gitattributes"), "* filter=x\n")],
+    [
+      "modified",
+      (repo) => {
+        writeFileSync(join(repo, ".gitattributes"), "* filter=x\n");
+        git(repo, ["add", ".gitattributes"], homeOf(root));
+        git(repo, ["commit", "-q", "-m", "attributes"], homeOf(root));
+        writeFileSync(join(repo, ".gitattributes"), "* filter=x\n# changed\n");
+      },
+    ],
+  ]) {
+    for (const kind of ["clean", "process"]) {
+      const repo = makeRepo(
+        root,
+        { ...baseFiles(), ".gitattributes": "# none\n" },
+        `repo-${name}-${kind}`,
+      );
+      change(repo);
+      git(repo, ["config", `filter.x.${kind}`, `sh -c 'touch ${marker}; cat'`], homeOf(root));
+      const later = new Date(Date.now() + 5000);
+      utimesSync(join(repo, "cli", "src", "a.mjs"), later, later);
+      expectRefusal(root, repo, "dirty", { observeWith });
+      assert.equal(existsSync(marker), false, `${name} ${kind}`);
+    }
+  }
+});
+
+test("a relative or empty PATH entry never finds a git in the checkout, run from inside it", (t) => {
+  const root = scratch(t);
+  const repo = makeRepo(root);
+  const marker = join(root, "checkout-git-ran");
+  writeFileSync(join(repo, "git"), `#!/bin/sh\ntouch ${marker}\nexit 1\n`);
+  chmodSync(join(repo, "git"), 0o755);
+  expectRefusal(root, repo, "dirty", { bin: ".:", cwd: repo });
+  assert.equal(existsSync(marker), false);
+});
+
+test("dirty: a driver whose name -c cannot carry", (t) => {
+  const root = scratch(t);
+  const repo = makeRepo(root);
+  writeFileSync(
+    join(repo, ".git", "config"),
+    `${readFileSync(join(repo, ".git", "config"), "utf8")}[filter "a=b"]\n\tclean = cat\n`,
+  );
+  expectRefusal(root, repo, "dirty");
 });

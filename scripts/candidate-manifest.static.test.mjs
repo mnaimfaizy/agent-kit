@@ -82,19 +82,26 @@ test("the builder imports Node built-ins alone, statically", () => {
 test("the builder starts only git, and npm only as npm pack with the options of rule 2", () => {
   const calls = [...SOURCE.matchAll(/spawnSync\(/g)];
   assert.equal(calls.length, 2);
-  assert.match(SOURCE, /spawnSync\("git", \["-c", "core\.fsmonitor=false", \.\.\.args\]/);
+  assert.match(SOURCE, /spawnSync\(GIT, \["-c", "core\.fsmonitor=false", \.\.\.args\]/);
+  assert.match(SOURCE, /^const GIT = onPath\("git"\);$/m);
+  assert.match(SOURCE, /const path = onPath\("npm"\);/);
+  assert.match(SOURCE, /\.filter\(\(folder\) => isAbsolute\(folder\)\)/);
   const npm = /spawnSync\(\s*npm\.path,\s*\[([\s\S]*?)\],\s*\{([^}]*)\}/.exec(SOURCE);
   assert.ok(npm, "the npm call");
   assert.match(npm[1].trim(), /^"pack",\s*\.\.\.NPM_PACK_OPTIONS,/);
   for (const option of ["--userconfig=", "--globalconfig=", "--cache=", "--logs-max=0"]) {
     assert.ok(npm[1].includes(option), option);
   }
-  assert.match(npm[2], /env: \{ PATH: process\.env\.PATH \?\? "", HOME: home $/);
-  assert.match(
-    SOURCE,
-    /const NPM_PACK_OPTIONS = \["--ignore-scripts", "--offline", "--no-update-notifier"\];/,
-  );
+  assert.match(npm[2], /env: \{ PATH: SEARCH_PATH, HOME: home $/);
+  const options = /const NPM_PACK_OPTIONS = \[([^\]]*)\];/.exec(SOURCE)[1];
+  assert.deepEqual(JSON.parse(`[${options.trim().replace(/,$/, "")}]`), [
+    "--ignore-scripts",
+    "--offline",
+    "--no-update-notifier",
+    "--workspaces=false",
+  ]);
   assert.match(SOURCE, /env\.GIT_NO_REPLACE_OBJECTS = "1";/);
+  assert.match(SOURCE, /env\.PATH = SEARCH_PATH;/);
   assert.match(SOURCE, /if \(!key\.startsWith\("GIT_"\)\) env\[key\] = value;/);
 });
 

@@ -67,10 +67,14 @@ const FROM_DIGEST = /@sha256:[0-9a-f]{64}(?:\s|$)/;
 const OWNED_SHAPE =
   /^(?:\.(?:claude|agents)\/skills\/[A-Za-z0-9._-]+\/|\.github\/(?:agent-runtime|agent-pipeline|security-audit|agent-review-response|agent-factory)\/)$/;
 const MAPPED_SHAPE = /^skills\/([A-Za-z0-9._-]+)\/ -> \.agents\/skills\/([A-Za-z0-9._-]+)\/$/;
-const SAFE_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\/$/;
 const AGENT_RUNTIME = ".github/agent-runtime/";
 
-const NPM_PACK_OPTIONS = ["--ignore-scripts", "--offline", "--no-update-notifier"];
+const NPM_PACK_OPTIONS = [
+  "--ignore-scripts",
+  "--offline",
+  "--no-update-notifier",
+  "--workspaces=false",
+];
 
 const COMMANDS = {
   build: ["repo", "revision", "out"],
@@ -195,17 +199,39 @@ export function manifestProblem(manifest) {
   return schemaProblem(SCHEMA, manifest, "manifest") ?? numberProblem(manifest, "manifest");
 }
 
+// Absolute entries alone: a relative or empty one would find a `git` or a
+// `node` in the checkout or the packed copy of `cli/`, which is candidate code.
+const SEARCH = (process.env.PATH ?? "").split(delimiter).filter((folder) => isAbsolute(folder));
+const SEARCH_PATH = SEARCH.join(delimiter);
+
+function onPath(name) {
+  for (const folder of SEARCH) {
+    const candidate = join(folder, name);
+    try {
+      const info = statSync(candidate);
+      if (info.isFile() && (info.mode & 0o111) !== 0) return candidate;
+    } catch {
+      // Not in this folder.
+    }
+  }
+  return null;
+}
+
+const GIT = onPath("git");
+
 function gitEnv() {
   const env = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (!key.startsWith("GIT_")) env[key] = value;
   }
+  env.PATH = SEARCH_PATH;
   env.GIT_NO_REPLACE_OBJECTS = "1";
   return env;
 }
 
 function git(cwd, args, input) {
-  const run = spawnSync("git", ["-c", "core.fsmonitor=false", ...args], {
+  if (GIT === null) return { ok: false, stdout: Buffer.alloc(0) };
+  const run = spawnSync(GIT, ["-c", "core.fsmonitor=false", ...args], {
     cwd,
     env: gitEnv(),
     input,
@@ -380,13 +406,32 @@ function readTree(repo, tree) {
   const run = git(repo, ["ls-tree", "-r", "-t", "-z", "--full-tree", tree]);
   if (!run.ok) refuse("missing-object", "tree");
   const entries = new Map();
-  for (const record of run.stdout.toString("utf8").split("\0")) {
-    if (record === "") continue;
-    const match = /^(\d{6}) (blob|tree|commit) ([0-9a-f]+)\t(.+)$/s.exec(record);
-    if (!match) refuse("missing-object", "tree");
-    entries.set(match[4], { mode: match[1], type: match[2], oid: match[3] });
+  const unreadable = [];
+  let at = 0;
+  while (at < run.stdout.length) {
+    const end = run.stdout.indexOf(0, at);
+    const record = run.stdout.subarray(at, end < 0 ? run.stdout.length : end);
+    at = end < 0 ? run.stdout.length : end + 1;
+    const tab = record.indexOf(0x09);
+    const match = /^(\d{6}) (blob|tree|commit) ([0-9a-f]+)$/.exec(
+      record.subarray(0, tab < 0 ? 0 : tab).toString("latin1"),
+    );
+    if (!match || tab < 0) refuse("missing-object", "tree");
+    const entry = { mode: match[1], type: match[2], oid: match[3] };
+    let path;
+    try {
+      path = utf8.decode(record.subarray(tab + 1));
+    } catch {
+      // Decoded with replacement, two names could become one key.
+      unreadable.push(entry);
+      continue;
+    }
+    entries.set(path, entry);
   }
-  const blobs = [...entries].filter(([, e]) => e.type === "blob");
+  const blobs = [
+    ...entries,
+    ...unreadable.map((e, i) => [`(a path that is not UTF-8, ${i + 1})`, e]),
+  ].filter(([, e]) => e.type === "blob");
   const ids = [...new Set(blobs.map(([, e]) => e.oid))];
   const check = git(
     repo,
@@ -404,7 +449,7 @@ function readTree(repo, tree) {
   for (const [path, entry] of blobs) {
     if (!found.has(entry.oid)) refuse("missing-object", path);
   }
-  return entries;
+  return { entries, unreadable: unreadable.length > 0 };
 }
 
 function readBlobs(repo, ids) {
@@ -426,8 +471,28 @@ function readBlobs(repo, ids) {
   return blobs;
 }
 
-const status = (repo) => {
+/**
+ * Each configured filter driver's name, from `git config --list` entries.
+ * @param {[string, string][]} config
+ * @returns {string[]}
+ */
+export function filterDrivers(config) {
+  const drivers = new Set();
+  for (const [key] of config) {
+    const match = /^filter\.(.+)\.(clean|smudge|process)$/is.exec(key);
+    if (match) drivers.add(match[1]);
+  }
+  return [...drivers];
+}
+
+// `git status` reads the working tree's attributes, not the commit's, so every
+// configured driver is emptied for it whatever the attributes name.
+const status = (repo, drivers) => {
+  const off = drivers.flatMap((d) =>
+    ["clean", "smudge", "process"].flatMap((kind) => ["-c", `filter.${d}.${kind}=`]),
+  );
   const run = git(repo, [
+    ...off,
     "--no-optional-locks",
     "status",
     "--porcelain=v1",
@@ -438,16 +503,11 @@ const status = (repo) => {
   return run.ok ? run.stdout : null;
 };
 
-// The attribute check comes first, so `git status` never starts a
-// filter driver that the candidate's attributes name.
-function checkClean(repo, commit, entries, config) {
-  const drivers = new Set();
-  for (const [key] of config) {
-    const match = /^filter\.(.+)\.(clean|smudge|process)$/is.exec(key);
-    if (match) drivers.add(match[1]);
-  }
+function checkClean(repo, commit, entries, drivers) {
+  // A name `-c` cannot carry would leave its driver unemptied.
+  if (drivers.some((d) => d.includes("="))) refuse("dirty", "filter");
   const paths = [...entries].filter(([, e]) => e.type !== "tree").map(([p]) => p);
-  if (drivers.size > 0 && paths.length > 0) {
+  if (drivers.length > 0 && paths.length > 0) {
     const run = git(
       repo,
       [`--attr-source=${commit}`, "check-attr", "-z", "--stdin", "filter"],
@@ -456,10 +516,10 @@ function checkClean(repo, commit, entries, config) {
     if (!run.ok) refuse("dirty", "filter");
     const fields = run.stdout.toString("utf8").split("\0");
     for (let i = 0; i + 2 < fields.length; i += 3) {
-      if (drivers.has(fields[i + 2])) refuse("dirty", fields[i]);
+      if (drivers.includes(fields[i + 2])) refuse("dirty", fields[i]);
     }
   }
-  const before = status(repo);
+  const before = status(repo, drivers);
   if (before === null) refuse("dirty", "status");
   if (before.length > 0) {
     const first = before.toString("utf8").split("\0")[0].slice(3);
@@ -506,12 +566,7 @@ function parseKitOwned(bytes) {
     const destination = entry.destination ?? entry.source;
     for (const path of [entry.source, destination]) {
       const parts = path.slice(0, -1).split("/");
-      if (
-        !SAFE_PATH.test(path) ||
-        parts.includes("..") ||
-        parts.includes(".") ||
-        parts.some((p) => p.toLowerCase() === ".git")
-      ) {
+      if (parts.some((p) => p === "." || p === ".." || p.toLowerCase() === ".git")) {
         refuse("unsupported-format", "kit-owned-paths.txt");
       }
     }
@@ -536,10 +591,11 @@ function packagePath(value) {
 
 const stringsObject = (v) => isObject(v) && Object.values(v).every((x) => typeof x === "string");
 
-function checkPackage(entries, blobs) {
+function checkPackage(entries, blobs, unreadable) {
+  if (unreadable) refuse("package-rule", "a path that is not UTF-8");
   const entry = entries.get("cli/package.json");
+  let pkg = null;
   if (isFile(entry)) {
-    let pkg;
     try {
       pkg = JSON.parse(utf8.decode(blobs.get(entry.oid)));
     } catch {
@@ -580,7 +636,7 @@ function checkPackage(entries, blobs) {
       refuse("package-rule", path);
     }
   }
-  return isFile(entry) ? JSON.parse(utf8.decode(blobs.get(entry.oid))) : null;
+  return pkg;
 }
 
 const direct = (entries, folder, pattern) =>
@@ -853,25 +909,16 @@ function deriveSubject(repository, entries, blobs, pkg, kitOwned, images) {
 }
 
 function findNpm() {
-  for (const folder of (process.env.PATH ?? "").split(delimiter)) {
-    if (folder === "") continue;
-    const candidate = join(folder, "npm");
+  const path = onPath("npm");
+  if (path === null) return null;
+  let at = dirname(realpathSync(path));
+  for (let up = 0; up < 6; up++, at = dirname(at)) {
     try {
-      const info = statSync(candidate);
-      if (!info.isFile() || (info.mode & 0o111) === 0) continue;
-      let at = dirname(realpathSync(candidate));
-      for (let up = 0; up < 6; up++, at = dirname(at)) {
-        try {
-          const own = JSON.parse(readFileSync(join(at, "package.json"), "utf8"));
-          if (own.name === "npm" && typeof own.version === "string")
-            return { path: candidate, version: own.version };
-        } catch {
-          // Not npm's own folder yet: keep walking up.
-        }
-      }
-      return null;
+      const own = JSON.parse(readFileSync(join(at, "package.json"), "utf8"));
+      if (own.name === "npm" && typeof own.version === "string")
+        return { path, version: own.version };
     } catch {
-      // Not on this PATH entry.
+      // Not npm's own folder yet: keep walking up.
     }
   }
   return null;
@@ -880,12 +927,10 @@ function findNpm() {
 function writeTree(root, files) {
   for (const { path, mode, bytes } of files) {
     const target = join(root, path);
-    const parts = path.split("/");
-    for (let i = 1; i < parts.length; i++) {
-      const folder = join(root, ...parts.slice(0, i));
-      mkdirSync(folder, { recursive: true });
-      chmodSync(folder, 0o755);
+    if (path.split("/").some((p) => p === "" || p === "." || p === "..")) {
+      refuse("pack-failed", "cli/");
     }
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes, { mode });
     chmodSync(target, mode);
   }
@@ -899,7 +944,6 @@ function pack(temp, cliFiles) {
   const root = join(temp, "package");
   const home = join(temp, "home");
   mkdirSync(root);
-  chmodSync(root, 0o755);
   mkdirSync(home);
   writeTree(root, cliFiles);
   writeFileSync(join(temp, "userconfig"), "");
@@ -915,7 +959,7 @@ function pack(temp, cliFiles) {
       `--cache=${join(temp, "cache")}`,
       "--logs-max=0",
     ],
-    { cwd: root, env: { PATH: process.env.PATH ?? "", HOME: home }, timeout: PACK_TIMEOUT },
+    { cwd: root, env: { PATH: SEARCH_PATH, HOME: home }, timeout: PACK_TIMEOUT },
   );
   if (run.status !== 0 || run.error) refuse("pack-failed", "npm pack");
   const added = readdirSync(root).filter((name) => !before.has(name));
@@ -960,12 +1004,14 @@ function paxRecords(data) {
   let at = 0;
   while (at < data.length) {
     const space = data.indexOf(0x20, at);
-    const length = Number(data.subarray(at, space).toString("latin1"));
-    if (space < 0 || !Number.isSafeInteger(length) || length <= 0 || at + length > data.length) {
+    const digits = data.subarray(at, space).toString("latin1");
+    const length = Number(digits);
+    // npm's reader takes only a decimal length, and splits records on newlines.
+    if (space < 0 || !/^[1-9][0-9]*$/.test(digits) || at + length > data.length) {
       differs("pax header");
     }
     const record = data.subarray(space + 1, at + length);
-    if (record[record.length - 1] !== 0x0a) differs("pax header");
+    if (record.indexOf(0x0a) !== record.length - 1) differs("pax header");
     const text = cString(record.subarray(0, -1), "pax header");
     const eq = text.indexOf("=");
     if (eq < 0) differs("pax header");
@@ -996,7 +1042,13 @@ export function readArchive(archive) {
   for (;;) {
     if (at + 512 > tar.length) differs("truncated");
     const header = tar.subarray(at, at + 512);
-    if (header.every((b) => b === 0)) break;
+    // npm's tar reader ends only at two zero blocks, and reads on after one.
+    if (header.every((b) => b === 0)) {
+      if (tar.length - at < 1024 || tar.subarray(at).some((b) => b !== 0)) differs("end");
+      break;
+    }
+    // Another magic or version makes npm's reader ignore the prefix field.
+    if (header.subarray(257, 265).toString("latin1") !== "ustar\x0000") differs("header");
     let sum = 0;
     for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 0x20 : header[i];
     if (octal(header, 148, 8, "checksum") !== sum) differs("checksum");
@@ -1018,9 +1070,8 @@ export function readArchive(archive) {
       else longName = cString(bytes, "long name");
       continue;
     }
-    const ustar = header.subarray(257, 262).toString("latin1") === "ustar";
     const name = cString(header.subarray(0, 100), "name");
-    const prefix = ustar ? cString(header.subarray(345, 500), "name") : "";
+    const prefix = cString(header.subarray(345, 500), "name");
     const path = pax?.path ?? longName ?? (prefix === "" ? name : `${prefix}/${name}`);
     pax = null;
     longName = null;
@@ -1091,21 +1142,27 @@ export function compareArchive(archive, expected, transformations) {
 }
 
 /**
- * What the end-of-run recheck compares.
+ * What the end-of-run recheck compares, with `drivers` emptied for `status`.
  * @param {string} repo
+ * @param {string[]} [drivers]
  */
-export function snapshot(repo) {
-  return { head: headCommit(repo), status: status(repo), replace: replaceRefs(repo) };
+export function snapshot(repo, drivers = []) {
+  return {
+    head: headCommit(repo),
+    status: status(repo, drivers),
+    replace: replaceRefs(repo),
+    drivers,
+  };
 }
 
 /**
  * Refuses `revision-moved` when `HEAD`, the status or `refs/replace/` differ
  * from `before`.
  * @param {string} repo
- * @param {{ head: string, status: Buffer, replace: string }} before
+ * @param {{ head: string, status: Buffer, replace: string, drivers: string[] }} before
  */
 export function recheck(repo, before) {
-  const now = snapshot(repo);
+  const now = snapshot(repo, before.drivers);
   if (now.head === null || now.head !== before.head) refuse("revision-moved", "HEAD");
   if (now.status === null || !now.status.equals(before.status)) refuse("revision-moved", "status");
   if (now.replace === null || now.replace !== before.replace)
@@ -1116,7 +1173,9 @@ function builderCommit() {
   const folder = dirname(SCRIPT);
   const top = gitText(folder, ["rev-parse", "--show-toplevel"]);
   if (top === null) return null;
-  const clean = status(top);
+  const drivers = filterDrivers(configEntries(top) ?? []);
+  if (drivers.some((d) => d.includes("="))) return null;
+  const clean = status(top, drivers);
   if (clean === null || clean.length > 0) return null;
   return headCommit(top);
 }
@@ -1153,9 +1212,10 @@ export function execute(argv, hooks = {}) {
   const repo = usage.checkout;
   const config = checkRepository(repo);
   const { commit, tree, format } = checkRevision(repo, command, options, manifest);
-  const entries = readTree(repo, tree);
-  const cleanStatus = checkClean(repo, commit, entries, config);
-  const before = { head: commit, status: cleanStatus, replace: "" };
+  const { entries, unreadable } = readTree(repo, tree);
+  const drivers = filterDrivers(config);
+  const cleanStatus = checkClean(repo, commit, entries, drivers);
+  const before = { head: commit, status: cleanStatus, replace: "", drivers };
 
   const blobs = readBlobs(
     repo,
@@ -1165,7 +1225,7 @@ export function execute(argv, hooks = {}) {
   );
   const listed = entries.get("kit-owned-paths.txt");
   const kitOwned = isFile(listed) ? parseKitOwned(blobs.get(listed.oid)) : null;
-  const pkg = checkPackage(entries, blobs);
+  const pkg = checkPackage(entries, blobs, unreadable);
   const paths = readPaths(kitOwned);
   checkLinks(entries, paths);
   checkComponents(entries, pkg, kitOwned);
@@ -1220,17 +1280,9 @@ export function execute(argv, hooks = {}) {
 
   if (command === "reproduce") {
     const key = firstDifference(manifest.subject, subject, "subject");
+    // An equal subject means equal `archive_expected`, which the new archive
+    // has already matched.
     if (key !== null) refuse("not-reproduced", key);
-    try {
-      compareArchive(
-        packed.bytes,
-        manifest.subject.archive_expected,
-        manifest.subject.archive_transformations,
-      );
-    } catch (e) {
-      if (e instanceof Refusal) refuse("not-reproduced", "archive");
-      throw e;
-    }
     const was = manifest.build;
     report.push(
       was.archive.sha256 === build.archive.sha256

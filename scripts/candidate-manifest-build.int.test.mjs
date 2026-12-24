@@ -237,3 +237,31 @@ function spawnBuilderFrom(root, script, repo, out) {
     },
   );
 }
+
+test("a node in the packed copy of cli/ never runs, whatever PATH holds", (t) => {
+  const root = scratch(t);
+  const marker = join(root, "cli-node-ran");
+  const files = {
+    ...baseFiles(),
+    "cli/node": { text: `#!/bin/sh\ntouch ${marker}\nexit 1\n`, mode: 0o755 },
+  };
+  const repo = makeRepo(root, files);
+  expectBuild(root, repo, { bin: ".:" });
+  assert.equal(existsSync(marker), false);
+});
+
+test("npm reads no workspace root above the temporary folder", (t) => {
+  const root = scratch(t);
+  const repo = makeRepo(root);
+  const temp = join(root, "shared-tmp");
+  const elsewhere = join(root, "elsewhere");
+  mkdirSync(temp);
+  mkdirSync(elsewhere);
+  writeFileSync(
+    join(temp, "package.json"),
+    JSON.stringify({ name: "root", workspaces: ["*/package"] }),
+  );
+  writeFileSync(join(temp, ".npmrc"), `pack-destination=${elsewhere}\n`);
+  expectBuild(root, repo, { temp });
+  assert.deepEqual(readdirSync(elsewhere), []);
+});
