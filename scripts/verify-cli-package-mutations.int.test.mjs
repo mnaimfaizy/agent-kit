@@ -56,7 +56,9 @@ function mutated(candidate, mutate, reason) {
   expectVerified(runVerifier(installArgs(candidate, prefix)));
   const name = candidate.manifest.subject.product.name;
   mutate({ prefix, pkg: join(prefix, "lib/node_modules", name), bin: join(prefix, "bin") });
-  expectRefused(runVerifier(checkArgs(candidate, prefix)), reason);
+  const run = runVerifier(checkArgs(candidate, prefix));
+  expectRefused(run, reason);
+  return run;
 }
 
 const differs = (mutate) => mutated(plain, mutate, "installed-content-differs");
@@ -240,7 +242,9 @@ test("row 10: a name that is not valid UTF-8, under the root or in bin; row 9 at
   const bad = (folder) =>
     Buffer.concat([Buffer.from(`${folder}/`), Buffer.from([0xff]), Buffer.from(".js")]);
   differs(({ pkg }) => writeFileSync(bad(join(pkg, "src")), "x"));
-  differs(({ bin }) => writeFileSync(bad(bin), "x"));
+  // Named as the folder, so the detail never carries the undecodable name.
+  const run = differs(({ bin }) => writeFileSync(bad(bin), "x"));
+  assert.equal(run.stderr, "refused: installed-content-differs: bin\n");
   dependency(plain, ({ prefix }) => writeFileSync(bad(prefix), "x"));
 });
 
