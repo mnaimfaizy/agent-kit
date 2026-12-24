@@ -1,0 +1,12 @@
+{
+  "note": "A job that did not end `success` has no result the sweep may rely on, whatever word it gave.",
+  "input": {
+    "jobResult": "failure",
+    "auditResult": "held"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "no audit result"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "note": "A failed audit job, whatever the result output says, left no result the sweep may rely on: `no audit result` (`failure`, never `error`), which the sweep reads as a Technical hold. A refusal has its own fixtures.",
+  "input": {
+    "jobResult": "failure",
+    "auditResult": "clean"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "no audit result"
+  }
+}

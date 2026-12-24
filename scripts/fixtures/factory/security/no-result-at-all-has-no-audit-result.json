@@ -1,0 +1,9 @@
+{
+  "note": "No input: the audit cannot be shown to have run, so `no audit result`.",
+  "input": {},
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "no audit result"
+  }
+}

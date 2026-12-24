@@ -1,5 +1,5 @@
 {
-  "note": "a value outside the closed list is no refusal: held as before",
+  "note": "A value outside the closed list is no refusal: the failed job is read as any failed job, `no audit result`.",
   "input": {
     "jobResult": "failure",
     "auditResult": "held",
@@ -8,6 +8,6 @@
   "expect": {
     "context": "factory/security",
     "state": "failure",
-    "description": "held for a maintainer"
+    "description": "no audit result"
   }
 }

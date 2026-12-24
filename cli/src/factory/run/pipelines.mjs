@@ -404,7 +404,7 @@ const readText = (ctx, path) => {
 /**
  * The audit, from the brief to the draft advisory: `{ jobResult, result, usagePath }` for
  * security-check (the equivalents of the reusable's job result and `result` output), or
- * `{ cancelled: true }`. Anything that goes wrong holds: the verdict is `success` and `clean`
+ * `{ cancelled: true }`. Anything that goes wrong leaves no valid result (`incomplete`): the verdict is `success` and `clean`
  * only for an audit the Launcher completed, whose report was filed as a draft advisory and
  * holds no finding the pull request introduced. `fixed` and `suggest` (ADR 0055) also give
  * `patch`, the checked patch in the run's folder.
@@ -414,16 +414,17 @@ async function audit(ctx, commands, args) {
   if (!done.checkoutError) return done;
   if (ctx.signal.aborted) return { cancelled: true };
   ctx.log?.(`#${ctx.issue} security: no checkout of the head: ${done.checkoutError}: held`);
-  return { jobResult: "failure", result: "held" };
+  return { jobResult: "failure", result: "incomplete" };
 }
 
 async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const say = (line) => ctx.log?.(`#${ctx.issue} security: ${line}`);
   // The Launcher's exit code once it has run; null before (what the release reason is told).
   let launcherCode = null;
+  // No valid result: the reusable's `incomplete`, so the check writes `no audit result`.
   const held = (usagePath, refused = "") => ({
     jobResult: "failure",
-    result: "held",
+    result: "incomplete",
     usagePath,
     launcherCode,
     refused,
@@ -595,7 +596,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const word = judged ?? (filed.parsed.count === 0 ? "clean" : "held");
   return {
     jobResult: completed ? "success" : "failure",
-    result: completed && !filed.parsed.mismatch ? word : "held",
+    result: completed && !filed.parsed.mismatch ? word : "incomplete",
     patch: patchPath,
     usagePath,
     launcherCode,
@@ -670,7 +671,9 @@ async function security(ctx, commands) {
   if (found.code !== 0) return { outcome: "failed", code: found.code };
   const { head_sha: sha, base_sha: base, pr_number: pr, branch } = found.outputs;
   if (ctx.trace) ctx.trace.head = sha;
-  step(commands.securityStart, ctx, ["--sha", sha]);
+  // The pull request's link with the Claim's nonce as its fragment names the Claim on the status.
+  const runUrl = ["--run-url", `https://github.com/${ctx.repo}/pull/${Number(pr)}#${ctx.claim}`];
+  step(commands.securityStart, ctx, ["--sha", sha, ...runUrl]);
   if (ctx.signal.aborted) return { outcome: "cancelled" };
   const dir = join(ctx.runDir(ctx.claim));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -690,7 +693,7 @@ async function security(ctx, commands) {
   const checked = step(
     commands.securityCheck,
     ctx,
-    ["--sha", sha, ...(done.refused ? ["--refused", done.refused] : [])],
+    ["--sha", sha, ...runUrl, ...(done.refused ? ["--refused", done.refused] : [])],
     {
       AUDIT_JOB_RESULT: done.jobResult,
       AUDIT_RESULT: done.result,

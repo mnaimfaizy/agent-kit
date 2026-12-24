@@ -1064,7 +1064,7 @@ def test_a_format_mismatch_overrides_the_trusted_verdicts_word(tmp_path: Path) -
     step = audit_step("Factory result (a bare verdict)")
     result = run_bash(step["run"], env=env, capture_output=True, text=True, check=False, cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert read(out) == "result=held\n"
+    assert read(out) == "result=incomplete\n"
 
 
 def test_the_publish_step_keeps_the_publishers_outputs_in_a_private_file(tmp_path: Path) -> None:
@@ -1323,14 +1323,14 @@ VERDICT_CASES = [
     ("count empty", dict(writes={"finding_count": "", "format_mismatch": "false"}), "clean"),
     ("count not a number", dict(writes={"finding_count": "x7", "format_mismatch": "false"}), "clean"),
     ("count with a space", dict(writes={"finding_count": "0 ", "format_mismatch": "false"}), "clean"),
-    ("mismatch", dict(writes={"finding_count": "0", "format_mismatch": "true"}), "held"),
+    ("mismatch", dict(writes={"finding_count": "0", "format_mismatch": "true"}), "incomplete"),
     ("mismatch missing", dict(writes={"finding_count": "0"}), "clean"),
-    ("publish failed", dict(published="failure", parse=False), "held"),
-    ("publish skipped", dict(published="skipped", parse=False), "held"),
-    ("refused", dict(published="skipped", parse=False, stage_code=""), "held"),
-    ("empty report", dict(empty_report="true"), "held"),
-    ("stage code 3", dict(stage_code="3"), "held"),
-    ("no stage code", dict(stage_code=""), "held"),
+    ("publish failed", dict(published="failure", parse=False), "incomplete"),
+    ("publish skipped", dict(published="skipped", parse=False), "incomplete"),
+    ("refused", dict(published="skipped", parse=False, stage_code=""), "incomplete"),
+    ("empty report", dict(empty_report="true"), "incomplete"),
+    ("stage code 3", dict(stage_code="3"), "incomplete"),
+    ("no stage code", dict(stage_code=""), "incomplete"),
     ("parse did not run", dict(parse=False), "held"),
     ("count file with a space", dict(parse=False, count_file="0 \n"), "held"),
     ("verdict clean", dict(classifies="true", classified="clean"), "clean"),
@@ -1340,10 +1340,14 @@ VERDICT_CASES = [
     ("no verdict", dict(classifies="true", classified=""), "held"),
     ("unknown verdict", dict(classifies="true", classified="bogus"), "held"),
     ("verdict with findings", dict(classifies="true", classified="clean", count="7"), "clean"),
-    ("verdict and mismatch", dict(classifies="true", classified="fixed", mismatch="true"), "held"),
-    ("verdict, publish failed", dict(classifies="true", classified="clean", published="failure", parse=False), "held"),
-    ("verdict, stage code 3", dict(classifies="true", classified="clean", stage_code="3"), "held"),
-    ("verdict, empty report", dict(classifies="true", classified="suggest", empty_report="true"), "held"),
+    ("verdict and mismatch", dict(classifies="true", classified="fixed", mismatch="true"), "incomplete"),
+    (
+        "verdict, publish failed",
+        dict(classifies="true", classified="clean", published="failure", parse=False),
+        "incomplete",
+    ),
+    ("verdict, stage code 3", dict(classifies="true", classified="clean", stage_code="3"), "incomplete"),
+    ("verdict, empty report", dict(classifies="true", classified="suggest", empty_report="true"), "incomplete"),
 ]
 
 
@@ -1723,6 +1727,58 @@ def run_audit(
 
 
 FACTORY_CALLER = ROOT / "examples" / "factory" / "factory-security.yml"
+
+
+def factory_status_link(tmp_path: Path, job: str, step_name: str, claim: str) -> str:
+    """The `target_url` the factory-security Caller's `job` step writes, through the bundle, for
+    a dispatch whose `claim` input is `claim`."""
+    steps = yaml.safe_load(read(FACTORY_CALLER))["jobs"][job]["steps"]
+    run = next(s for s in steps if s.get("name") == step_name)["run"]
+    tmp_path.mkdir()
+    gh_env, _ = fake_gh(tmp_path)
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"inputs": {"claim": claim}}), encoding="utf-8")
+    proc = run_bash(
+        run,
+        env={
+            **gh_env,
+            "GH_TOKEN": "job-token-placeholder",
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GITHUB_EVENT_PATH": str(event),
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ID": "1",
+            "HEAD_SHA": "a" * 40,
+            "AUDIT_JOB_RESULT": "success",
+            "AUDIT_RESULT": "incomplete",
+            "FIX_PUSHED": "",
+            "REFUSED": "",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=ROOT,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    calls = (tmp_path / "gh-calls").read_text(encoding="utf-8").split("\0")
+    # The write rule reads the head's statuses first when the run names a Claim; the fake answers
+    # none, so the run writes.
+    status_read = any(a.endswith(f"/commits/{'a' * 40}/statuses?per_page=100") for a in calls)
+    assert status_read == (job == "check" and claim.isalnum()), (job, claim)
+    return next(a for a in calls if a.startswith("target_url=")).removeprefix("target_url=")
+
+
+def test_the_pending_status_and_the_answer_name_the_claim_in_their_link(tmp_path: Path) -> None:
+    run_url = "https://github.com/owner/repo/actions/runs/1"
+    for job, step_name in (
+        ("start", None),
+        ("check", "Write the Stage check from the audit's result"),
+    ):
+        if step_name is None:
+            steps = yaml.safe_load(read(FACTORY_CALLER))["jobs"][job]["steps"]
+            step_name = next(s["name"] for s in steps if "security-start" in s.get("run", ""))
+        for claim, link in (("n7a1", f"{run_url}#n7a1"), ("n 7#x", run_url), ("", run_url)):
+            got = factory_status_link(tmp_path / f"{job}-{len(claim)}", job, step_name, claim)
+            assert got == link, (job, claim, got)
 
 
 def factory_stage_check(tmp_path: Path, result: str, job_result: str = "success", refused: str = "") -> dict:

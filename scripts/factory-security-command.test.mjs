@@ -25,7 +25,7 @@ const pull = (attempt) => ({
   base: { ref: "main", sha: BASE },
 });
 
-function run(fn, { args, gh, env = {} }) {
+function run(fn, { args, gh, env = {}, event }) {
   const lines = { out: [], err: [], output: [] };
   const ghCalls = [];
   const code = fn({
@@ -35,6 +35,10 @@ function run(fn, { args, gh, env = {} }) {
     out: (l) => lines.out.push(l),
     err: (l) => lines.err.push(l),
     appendOutput: (l) => lines.output.push(l),
+    readEvent: () => {
+      if (event === undefined) throw new Error("no event payload");
+      return JSON.stringify(event);
+    },
   });
   return { code, ...lines, ghCalls };
 }
@@ -99,17 +103,30 @@ test("security-check writes `passed` only for a successful audit whose result is
   assert.deepEqual(ok.output, ["state=success"]);
 });
 
-test("security-check writes the held text for findings and for an audit that could not run", () => {
+test("security-check writes the held text for a valid held result", () => {
   for (const env of [
     { AUDIT_JOB_RESULT: "success", AUDIT_RESULT: "held" },
-    { AUDIT_JOB_RESULT: "failure", AUDIT_RESULT: "" },
+    { AUDIT_JOB_RESULT: "success", AUDIT_RESULT: "suggest" },
+  ]) {
+    const r = check(env);
+    assert.equal(r.code, 0, r.err.join("\n"));
+    assert.deepEqual(written(r), [["failure", "factory/security", "held for a maintainer"]]);
+    assert.deepEqual(r.output, ["state=failure"]);
+  }
+});
+
+test("security-check writes `no audit result` for a run that left no valid result", () => {
+  for (const env of [
+    { AUDIT_JOB_RESULT: "success", AUDIT_RESULT: "incomplete" },
+    { AUDIT_JOB_RESULT: "success", AUDIT_RESULT: "" },
+    { AUDIT_JOB_RESULT: "failure", AUDIT_RESULT: "held" },
     { AUDIT_JOB_RESULT: "cancelled", AUDIT_RESULT: "" },
     { AUDIT_JOB_RESULT: "skipped", AUDIT_RESULT: "" },
     {},
   ]) {
     const r = check(env);
     assert.equal(r.code, 0, r.err.join("\n"));
-    assert.deepEqual(written(r), [["failure", "factory/security", "held for a maintainer"]]);
+    assert.deepEqual(written(r), [["failure", "factory/security", "no audit result"]]);
     assert.deepEqual(r.output, ["state=failure"]);
   }
 });
@@ -150,12 +167,92 @@ test("security-check writes the refusal description, as an error, for a refused 
   }
 });
 
-test("security-check holds as before for an empty or unknown refusal (#687)", () => {
+test("security-check reads an empty or unknown refusal as no refusal (#687)", () => {
   for (const refused of ["", "credential:unknown_key", "7 critical findings"]) {
     const r = run(runSecurityCheck, {
       args: ["--sha", HEAD, "--refused", refused],
       env: { AUDIT_JOB_RESULT: "failure", AUDIT_RESULT: "held" },
     });
-    assert.deepEqual(written(r), [["failure", "factory/security", "held for a maintainer"]]);
+    assert.deepEqual(written(r), [["failure", "factory/security", "no audit result"]]);
   }
+});
+
+// The check names its Claim: the dispatch's `claim` input as the fragment of
+// the run's link, and nothing from a value that is not plain.
+const EVENT_ENV = { GITHUB_EVENT_PATH: "/event.json" };
+const urlOf = (call) => call.find((x) => x.startsWith("target_url="))?.slice(11);
+const RUN = "https://github.com/o/r/actions/runs/4242";
+
+test("the pending status and the answer carry the Claim's nonce in their link", () => {
+  const event = { inputs: { claim: "c0ffee.1" } };
+  const start = run(runSecurityStart, { args: ["--sha", HEAD], env: EVENT_ENV, event });
+  assert.equal(urlOf(start.ghCalls[0]), `${RUN}#c0ffee.1`);
+  const answer = run(runSecurityCheck, {
+    args: ["--sha", HEAD],
+    env: { ...EVENT_ENV, AUDIT_JOB_RESULT: "success", AUDIT_RESULT: "clean" },
+    event,
+  });
+  assert.equal(urlOf(answer.ghCalls.at(-1)), `${RUN}#c0ffee.1`);
+});
+
+test("a nonce that is not a plain value, or no payload, leaves the link as the run's", () => {
+  for (const event of [{ inputs: { claim: "x y" } }, { inputs: { claim: "a#b" } }, {}, undefined]) {
+    const r = run(runSecurityStart, { args: ["--sha", HEAD], env: EVENT_ENV, event });
+    assert.equal(urlOf(r.ghCalls[0]), RUN, JSON.stringify(event));
+  }
+});
+
+test("an Orchestrate `--run-url` naming the Claim is written as given", () => {
+  const url = "https://github.com/o/r/pull/12#n1";
+  const r = run(runSecurityCheck, {
+    args: ["--sha", HEAD, "--run-url", url],
+    env: { AUDIT_JOB_RESULT: "success", AUDIT_RESULT: "incomplete" },
+  });
+  assert.equal(urlOf(r.ghCalls.at(-1)), url);
+  assert.deepEqual(written(r).at(-1), ["failure", "factory/security", "no audit result"]);
+});
+
+// The write rule: newest first, by status id; the engine is the creator of this run's own `pending`.
+const status = (id, state, claim, login = "github-actions[bot]") => ({
+  id,
+  context: "factory/security",
+  state,
+  description: state === "pending" ? "security started" : "passed",
+  target_url: claim ? `${RUN}#${claim}` : RUN,
+  creator: { login },
+});
+const guarded = (statuses, { read = 0 } = {}) =>
+  run(runSecurityCheck, {
+    args: ["--sha", HEAD],
+    env: { ...EVENT_ENV, AUDIT_JOB_RESULT: "cancelled", AUDIT_RESULT: "" },
+    event: { inputs: { claim: "old" } },
+    gh: (a) =>
+      a[1].includes("/commits/")
+        ? { status: read, stdout: JSON.stringify([statuses]), stderr: "" }
+        : { status: 0, stdout: "{}", stderr: "" },
+  });
+const wrote = (r) => r.ghCalls.some((a) => a[1].includes("/statuses/"));
+
+test("security-check writes nothing when another Claim's status is newer than its own pending", () => {
+  const r = guarded([status(3, "pending", "new"), status(1, "pending", "old")]);
+  assert.equal(r.code, 0);
+  assert.equal(wrote(r), false);
+  // A newer answer naming another Claim also stops it.
+  assert.equal(wrote(guarded([status(4, "success", "new"), status(1, "pending", "old")])), false);
+});
+
+test("security-check writes when its own pending is the newer one, or the other names no Claim", () => {
+  // A second Claim on one head writes over the first run's answer.
+  assert.equal(wrote(guarded([status(2, "pending", "old"), status(1, "success", "new")])), true);
+  assert.equal(wrote(guarded([status(3, "pending", ""), status(1, "pending", "old")])), true);
+  // Someone else's status naming another Claim is not the engine's.
+  assert.equal(
+    wrote(guarded([status(3, "pending", "new", "someone"), status(1, "pending", "old")])),
+    true,
+  );
+});
+
+test("security-check writes when its own pending is missing or the read fails", () => {
+  assert.equal(wrote(guarded([status(3, "pending", "new")])), true);
+  assert.equal(wrote(guarded([], { read: 1 })), true);
 });

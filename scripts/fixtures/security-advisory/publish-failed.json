@@ -12,12 +12,12 @@
     "pr": {
       "fixture": "pr-introduced",
       "publisher": null,
-      "result": "held",
+      "result": "incomplete",
       "status_comment": "**Agent-kit security audit** · harness `claude-code` · [run](https://github.com/owner/repo/actions/runs/1)\n\nStatus: failed: the report could not be filed. See the run.",
       "hold_merge": null,
       "stage_check": {
         "state": "failure",
-        "description": "held for a maintainer",
+        "description": "no audit result",
         "log": "factory/security: failure\n"
       },
       "logs": {
@@ -70,7 +70,7 @@
     "stage_check": {
       "context": "factory/security",
       "state": "failure",
-      "description": "held for a maintainer"
+      "description": "no audit result"
     },
     "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --usage /tmp/agent-kit-test-security/usage.json --run-id orc-n7a1",
     "outcome": {

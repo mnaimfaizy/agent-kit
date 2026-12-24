@@ -183,7 +183,7 @@ export function createGithubTracker({ gh, repo }) {
     },
 
     /**
-     * `{ [sha]: [{ context, state, description, creator, createdAt }] }` for each distinct
+     * `{ [sha]: [{ id, context, state, description, targetUrl, creator, createdAt }] }` for each distinct
      * head, newest first, every status and not just the latest of each context:
      * a status that someone else writes after the engine's must not hide it.
      */
@@ -199,9 +199,11 @@ export function createGithubTracker({ gh, repo }) {
           "--slurp",
         ]);
         out[sha] = (Array.isArray(pages) ? pages.flat() : []).map((s) => ({
+          id: s.id,
           context: s.context,
           state: s.state,
           description: s.description ?? "",
+          targetUrl: s.target_url ?? "",
           creator: s.creator?.login ?? "",
           createdAt: s.created_at,
         }));

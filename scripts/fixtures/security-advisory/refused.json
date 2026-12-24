@@ -4,7 +4,7 @@
     "harness-not-wired": {
       "probes": 0,
       "refused": "harness:gemini",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "harness gemini not wired",
@@ -23,7 +23,7 @@
     "missing-credential": {
       "probes": 0,
       "refused": "credential:claude_code_oauth_token",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs secret claude_code_oauth_token",
@@ -42,7 +42,7 @@
     "missing-advisories-token": {
       "probes": 0,
       "refused": "advisories-token",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs advisories token",
@@ -62,7 +62,7 @@
     "advisories-token-cannot-write": {
       "probes": 1,
       "refused": "advisories-token",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs advisories token",
@@ -82,7 +82,7 @@
     "missing-threat-pack": {
       "probes": 1,
       "refused": "threat-pack",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs threat pack",
@@ -103,10 +103,10 @@
     "probe-inconclusive": {
       "probes": 1,
       "refused": "",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "failure",
-        "description": "held for a maintainer",
+        "description": "no audit result",
         "log": "factory/security: failure\n"
       },
       "logs": {
@@ -191,7 +191,7 @@
       "stage_check": {
         "context": "factory/security",
         "state": "failure",
-        "description": "held for a maintainer"
+        "description": "no audit result"
       },
       "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --launcher-code none --run-id orc-n7a1",
       "outcome": {

@@ -1,5 +1,5 @@
 {
-  "note": "A hostile result string (a count, a link) never reaches the description.",
+  "note": "A hostile result string (a count, a link) never reaches the description: an unknown word is `no audit result`.",
   "input": {
     "jobResult": "success",
     "auditResult": "3 findings, high: https://github.com/o/r/security/advisories/GHSA-x"
@@ -7,6 +7,6 @@
   "expect": {
     "context": "factory/security",
     "state": "failure",
-    "description": "held for a maintainer"
+    "description": "no audit result"
   }
 }
