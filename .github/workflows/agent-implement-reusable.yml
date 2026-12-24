@@ -36,6 +36,11 @@ on:
         required: false
         type: boolean
         default: false
+      runner:
+        description: 'Where every job of this flow runs: one runner label, or a JSON array of labels a runner must all have, such as ["self-hosted", "linux", "x64"]. Empty means GitHub''s ubuntu-latest. A run waits for a matching runner and never moves to another. Only for a private repository, on a machine prepared as docs/adopt.md#your-own-runner says.'
+        required: false
+        type: string
+        default: ""
       allowlist_actors:
         description: "Optional JSON array of allowed actor logins. Empty array skips the check."
         required: false
@@ -197,7 +202,7 @@ permissions:
 jobs:
   prepare:
     if: ${{ !inputs.kill_switch }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -808,7 +813,7 @@ jobs:
   launch:
     needs: prepare
     if: ${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     # A Factory build runs up to `limits.build.minutes` (120 at size l) after its
     # setup, so it gets the room; the Claim and the Launcher's own clock end it.
     timeout-minutes: ${{ inputs.factory && 150 || 90 }}
@@ -948,6 +953,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The machine is its owner's: installing would replace a system file
+            # and restart Docker under other work. The Launcher refuses a gVisor
+            # that is too old.
+            if ! command -v runsc >/dev/null || ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+              echo "::error title=gVisor is not ready::This self-hosted runner needs gVisor (runsc), registered as a Docker runtime. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+              exit 1
+            fi
+            runsc --version | head -n 1
+            exit 0
+          fi
           GVISOR_RELEASE="20261102"
           GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
           if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
@@ -1148,7 +1164,7 @@ jobs:
   publish:
     needs: [prepare, launch]
     if: ${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 10
     # A Factory run reads the App's key from the `factory-publish` environment
     # `agent-kit factory setup` stores it in (a repository secret still works, on a
@@ -1328,7 +1344,7 @@ jobs:
   verify:
     needs: [prepare, publish]
     if: ${{ !cancelled() && !inputs.kill_switch && inputs.verify_commands != '' && needs.publish.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     # Over setup's 20 minutes and --scan-minutes 35, with the steps before them.
     timeout-minutes: 75
     # The Caller's verify commands run code the agent wrote (tests, package
@@ -1354,6 +1370,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The machine is its owner's: installing would replace a system file
+            # and restart Docker under other work. The Launcher refuses a gVisor
+            # that is too old.
+            if ! command -v runsc >/dev/null || ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+              echo "::error title=gVisor is not ready::This self-hosted runner needs gVisor (runsc), registered as a Docker runtime. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+              exit 1
+            fi
+            runsc --version | head -n 1
+            exit 0
+          fi
           GVISOR_RELEASE="20261102"
           GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
           if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
@@ -1480,7 +1507,7 @@ jobs:
       cancel-in-progress: false
     # Not in the Factory: its publish job opens the pull request.
     if: ${{ !cancelled() && !inputs.kill_switch && !inputs.factory && needs.publish.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1560,7 +1587,7 @@ jobs:
   report:
     needs: [prepare, launch, publish, verify, draft-pr]
     if: ${{ always() && !inputs.kill_switch && (needs.prepare.outputs.comment_id != '' || inputs.factory) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       issues: write
@@ -1659,7 +1686,7 @@ jobs:
   consume-label:
     needs: [prepare, launch, publish, verify, draft-pr]
     if: ${{ always() && !inputs.kill_switch && inputs.trigger_label != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       issues: write
@@ -1687,7 +1714,7 @@ jobs:
     concurrency:
       group: agent-implement-recovery-plan-${{ github.repository }}-${{ inputs.issue_number }}
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
