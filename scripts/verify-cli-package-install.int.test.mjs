@@ -307,3 +307,22 @@ test("a stand-in for the privileged step reads its credential only after install
   }
   assert.ok(!allBytes(prefix).includes(CREDENTIAL));
 });
+
+test("each child's environment holds only PATH and HOME, whatever the caller sets", (t) => {
+  const root = scratch(t, "vcp-caller-env-");
+  const candidate = buildCandidate(root);
+  const record = join(root, "record");
+  const npmBin = fakeTool(root, "npm", { record, then: realTool("npm") });
+  const gitBin = fakeTool(root, "git", { record, then: realTool("git") });
+  const prefix = prefixFolder(root);
+  const env = {
+    NODE_V8_COVERAGE: join(root, "coverage"),
+    LANG: "C.UTF-8",
+    npm_config_registry: "https://example.invalid",
+    GIT_DIR: join(root, "elsewhere"),
+  };
+  expectVerified(runVerifier(installArgs(candidate, prefix), { env, bin: `${npmBin}:${gitBin}` }));
+  const children = [...recorded(record, "npm"), ...recorded(record, "git")];
+  assert.ok(children.length > 1);
+  for (const child of children) assert.deepEqual(Object.keys(child.env).sort(), ["HOME", "PATH"]);
+});

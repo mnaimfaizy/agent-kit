@@ -9,6 +9,7 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -406,4 +407,70 @@ test("the first failure is the one returned", () => {
   const open = prefixFolder(root);
   chmodSync(open, 0o775);
   refused(installArgs({ ...candidate, digest: "0".repeat(64) }, open), "prefix-permissions");
+});
+
+test("row 1: a --prefix the user cannot read", (t) => {
+  if (process.getuid() === 0) return t.skip("root reads any folder");
+  const prefix = prefixFolder(root);
+  chmodSync(prefix, 0o300);
+  try {
+    const run = runVerifier(installArgs(candidate, prefix));
+    expectRefused(run, "usage");
+    assert.equal(run.stderr, "refused: usage: --prefix\n");
+  } finally {
+    chmodSync(prefix, 0o755);
+  }
+  assert.deepEqual(readdirSync(prefix), []);
+});
+
+test("row 1: an empty option value, from a folder that is not above the prefix", () => {
+  const cwd = prefixFolder(root);
+  const prefix = prefixFolder(root);
+  const run = refused(
+    ["install", "--expected=", ...installArgs(candidate, prefix).slice(3)],
+    "usage",
+    { cwd },
+  );
+  assert.equal(run.stderr, "refused: usage: --expected\n");
+});
+
+test("row 2: a folder two levels above the prefix that others can write", () => {
+  const open = prefixFolder(root);
+  chmodSync(open, 0o777);
+  const middle = join(open, "middle");
+  mkdirSync(middle, { mode: 0o755 });
+  const prefix = join(middle, "prefix");
+  mkdirSync(prefix, { mode: 0o755 });
+  const run = refused(installArgs(candidate, prefix), "prefix-permissions");
+  assert.equal(run.stderr, `refused: prefix-permissions: ${realpathSync(open)}\n`);
+  chmodSync(open, 0o755);
+});
+
+test("row 3: a valid expected identity over 32 MiB with its true digest", () => {
+  const base = releaseOf(candidate.manifest);
+  const filler = [];
+  const entry = { type: "file", mode: "0644", sha256: "e".repeat(64), size: 1 };
+  for (let i = 0; filler.length * 120 < 33 * 1024 * 1024; i++) {
+    filler.push({ path: `package/filler/${String(i).padStart(8, "0")}.txt`, ...entry });
+  }
+  const big = withExpected({ ...base, archive_expected: [...base.archive_expected, ...filler] });
+  assert.ok(statSync(big.expected).size > 32 * 1024 * 1024);
+  const run = refused(installArgs(big, prefixFolder(root)), "expected-identity");
+  assert.equal(run.stderr, "refused: expected-identity: --expected\n");
+  rmSync(dirname(big.expected), { recursive: true });
+});
+
+test("row 4 before row 5: no npm on PATH and a wrong archive", () => {
+  const changed = join(prefixFolder(root), "changed.tgz");
+  writeFileSync(changed, "not the archive");
+  const nodeOnly = prefixFolder(root);
+  symlinkSync(process.execPath, join(nodeOnly, "node"));
+  const run = refused(
+    installArgs({ ...candidate, archive: changed }, prefixFolder(root)),
+    "tool-identity",
+    {
+      path: nodeOnly,
+    },
+  );
+  assert.equal(run.stderr, "refused: tool-identity: npm\n");
 });

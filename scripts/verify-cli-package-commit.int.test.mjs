@@ -27,6 +27,8 @@ import {
   realTool,
   runVerifier,
   scratch,
+  releaseOf,
+  writeExpected,
 } from "./verify-cli-package-fixtures.mjs";
 
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
@@ -127,4 +129,19 @@ test("a commit that is not a full object id records null", (t) => {
   );
   const result = expectVerified(run(root, undefined, candidate, { bin: fake }));
   assert.deepEqual(result.verifier, { commit: null, from_expected: false });
+});
+
+test("a verifier whose commit is the expected identity's commit records from_expected", (t) => {
+  const root = scratch(t, "vcp-commit-self-");
+  const candidate = buildCandidate(root);
+  const { verifier, commit } = hostileCheckout(root);
+  const release = releaseOf(candidate.manifest, (r) => ({
+    ...r,
+    repository: { ...r.repository, commit },
+  }));
+  const self = { ...candidate, ...writeExpected(root, release) };
+  const result = expectVerified(
+    runVerifier(installArgs(self, prefixFolder(root)), { script: verifier }),
+  );
+  assert.deepEqual(result.verifier, { commit, from_expected: true });
 });

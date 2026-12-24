@@ -153,7 +153,7 @@ test("the verifier starts npm only as npm install with the options of 5, and git
   }
   assert.match(npm[1].trim(), /archive,$/);
   assert.match(npm[2], /cwd: temp,/);
-  assert.match(npm[2], /env: \{ PATH: SEARCH_PATH, HOME: home \},/);
+  assert.match(npm[2], /env: childEnv\(home\),/);
   assert.match(npm[2], /stdio: "ignore"/);
   assert.deepEqual(listOf(SOURCE, "NPM_INSTALL_OPTIONS"), [
     "--ignore-scripts",
@@ -168,7 +168,11 @@ test("the verifier starts npm only as npm install with the options of 5, and git
       SOURCE,
     );
   assert.ok(git, "the git call");
-  assert.match(git[1], /env: \{ PATH: SEARCH_PATH, HOME: home \},/);
+  assert.match(git[1], /env: childEnv\(home\),/);
+  assert.match(
+    SOURCE,
+    /^const childEnv = \(home\) => \(\{ PATH: SEARCH_PATH, HOME: home, NODE_V8_COVERAGE: undefined \}\);$/m,
+  );
 });
 
 test("no argument list holds publish, push, tag, gh or docker, and git only reads", () => {

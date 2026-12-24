@@ -95,6 +95,11 @@ const plainParts = (path) => path.split("/").every((p) => p !== "" && p !== "." 
 const SEARCH = (process.env.PATH ?? "").split(delimiter).filter((folder) => isAbsolute(folder));
 const SEARCH_PATH = SEARCH.join(delimiter);
 
+// A child's whole environment. Node adds NODE_V8_COVERAGE from the caller to
+// any child whose environment does not name it, so it is named, as undefined,
+// and every child holds PATH and HOME alone whatever the caller sets.
+const childEnv = (home) => ({ PATH: SEARCH_PATH, HOME: home, NODE_V8_COVERAGE: undefined });
+
 function onPath(name) {
   for (const folder of SEARCH) {
     const candidate = join(folder, name);
@@ -174,7 +179,13 @@ function checkUsage(command, options) {
   } catch {
     refuse("usage", "--prefix");
   }
-  if (command === "install" && readdirSync(prefix).length !== 0) refuse("usage", "--prefix");
+  let entries;
+  try {
+    entries = readdirSync(prefix);
+  } catch {
+    refuse("usage", "--prefix");
+  }
+  if (command === "install" && entries.length !== 0) refuse("usage", "--prefix");
   if (inWorkingTree(prefix)) refuse("usage", "--prefix");
   for (const name of ["archive", "expected"]) {
     if (options[name] === undefined) continue;
@@ -465,7 +476,7 @@ export function installArchive({
       ],
       {
         cwd: temp,
-        env: { PATH: SEARCH_PATH, HOME: home },
+        env: childEnv(home),
         timeout,
         stdio: "ignore",
       },
@@ -671,7 +682,7 @@ function verifierCommit(home) {
   const git = (args) => {
     const run = spawnSync(gitPath, ["-c", "core.fsmonitor=false", ...args], {
       cwd: dirname(SCRIPT),
-      env: { PATH: SEARCH_PATH, HOME: home },
+      env: childEnv(home),
       maxBuffer: 64 * 1024 * 1024,
     });
     return run.status === 0 && !run.error ? run.stdout.toString("utf8") : null;
