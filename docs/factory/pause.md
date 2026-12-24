@@ -11,7 +11,7 @@ A person can stop one task, drain the whole Factory, or stop it at once, and los
 
 ## `factory:paused`
 
-Only a person with write access may add or remove it ([label ownership](labels.md)); a label from anyone else is put back. The one exception is the engine's own add for a [refused Stage](#a-stage-refused-before-it-starts), which needs its evidence; only a person removes it.
+Only a person with write access may add or remove it ([label ownership](labels.md)); a label from anyone else is put back. The exceptions are the engine's own adds for a [refused Stage](#a-stage-refused-before-it-starts) and for a [security hold](#a-security-hold), which need their evidence; only a person removes it.
 
 With the label on, the next sweep (an `issues` `labeled` event wakes the [Dispatcher](dispatcher.md) at once) does this for each live Claim on the issue, whatever its Stage and whatever its expiry:
 
@@ -82,6 +82,21 @@ For a task in `factory:repairing-ci`, the Claim is the repair Claim that a defer
 
 **Resume.** Add the secret (or set the variable) the comment names, then remove `factory:paused`. The same Stage runs again and no Attempt was used: a review or security Stage on the same head; a plan Stage from `factory:queued`; a build Stage from `factory:planned`, under a new Claim on a new `factory/<issue>/attempt-<n>` branch; a review-respond or resolve Stage from its own state, on the same head; a repair refused from `factory:repairing-ci` goes back to `factory:planned` and the build Stage runs again on a new branch (the repair is not retried on the old head). A refusal that is still there pauses it again, with a new comment for the new Claim. The refusal check on the head is older than the new Claim, so it never pauses the new run.
 
+## A security hold
+
+A security run that leaves no valid result, or whose token total is unknown, pauses the task for a person ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#4-a-technical-hold-costs-nothing-and-starts-nothing), [#1148](https://github.com/mnaimfaizy/agent-kit/issues/1148)). It counts no Attempt and starts no retry, rebuild or model call.
+
+| Hold      | Taken when                                                                                                                                                                                                                                      | Ends on                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Technical | the judged security Claim's own check is `no audit result`, or an `error` not on the refusal list; no answered check by the Claim's original expiry; a limit stop; a voided Claim; a check newer than the Claim naming another Claim, at expiry | a new head on the pull request, read once the label is off; a person's restart or withdrawal of the task |
+| Usage     | a security Claim since the latest restart ended with `tokens=unknown`, a release comment someone else edited, a voided Claim, or no release comment by its original expiry                                                                      | a person's restart or withdrawal; the full cap stays charged                                             |
+
+The Delivery and Unattributed holds are decided; the sweep models them only as inputs that nothing produces yet, and so the free retry on trusted no-provider evidence and the Confidential-delivery Decision Request.
+
+**What the sweep does**, in this order, so a sweep that stops part way is finished by the next: the security Claim is released `held` if still live (its run cancelled by its nonce), one record per hold is written unless one for that Claim and kind is on the issue, then `factory:paused` is added. A record is a fixed comment ([markers](markers.md)); a record from anyone else is no evidence, and one someone else edited is written again. With the label on, every other live Claim is released `paused` as by any pause. While a hold stands, a removed label is added back by the next sweep, and the record counts the re-adds; a re-add starts, counts and spends nothing. Nothing else ends a hold: not a later check, record, release comment or Claim, nor a Decision Request answered or re-queued. Once every hold has ended, removing the label resumes the task as today.
+
+A run released `paused`, `stopped` or `question` ended on purpose: no hold, no Attempt, and the Stage runs again when the task next may. When QA failed on the same head, QA's failed check moves the task as before and the security run adds no note; a Usage hold is still taken.
+
 ## Quieting CI incident notices
 
 This is separate from pausing a task: it quiets the notices for a [CI incident](../../GLOSSARY.md), never the incident itself. `cli/src/ci-recovery/remind.mjs` is a library that nothing calls yet, so no installation changes until a later ticket wires it in.
@@ -115,7 +130,7 @@ agent-kit factory stop [--repo <owner/name>]
 
 Stops at once, as `gh run cancel` would: it lists the queued and running runs of the Dispatcher, each Stage's Caller (`factory-<stage>.yml`, `factory-review-respond.yml` included) and the merge gate's, and cancels each, Dispatcher first so that it cannot start another. A workflow the repository does not have is skipped. A run that ended meanwhile is not an error. It prints each run it cancelled.
 
-- It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
+- It does not release Claims and moves no label, as `gh run cancel` does not. The cancelled Stages' Claims expire on their own, and an expiry is a failed Attempt; a cancelled security run is a [Technical hold](#a-security-hold) instead. To stop without that, add `factory:paused` to the tasks, or switch the Kill switch off and let running Stages finish.
 - It does not set the Kill switch. When the variable is still exactly `true`, it says so: the next sweep (every 15 minutes, or on a label event) would start new Stages. Switch the Kill switch off to keep the Factory stopped.
 - `--repo` defaults to `gh`'s choice for the current directory. It needs a `gh` login that may cancel Actions runs (`actions: write`).
 

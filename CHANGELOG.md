@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- The Factory's security Stage now pauses the task for a person, counting no Attempt and starting no retry or rebuild, when a run ends without a valid result or with an unknown token total (ADR 0035). A run with no valid result now gives the security audit's `result` output `incomplete` and the Stage check `no audit result`. This also applies to an open task whose earlier security run already has an unknown total.
+
 ## [1.0.0-beta.23] - 2026-12-23
 
 - **Patch:** security audit and deep scan reports are checked more strictly against `report-format.md`, the same way on both engines, and both Fix-pass placement readers read a report's lines the same way: more reports that do not follow the format are filed as a private `FORMAT MISMATCH` draft and held ([format mismatch](docs/security-audit.md#private-delivery-and-public-log-rule)). A report in the expected format, a single `Finding count: 0` included, reads as before. In the Factory a held security audit counts as a failed Attempt, so such a report can now start another build. A deep scan's job now fails when the scan ends without a report, and, after the report is filed, when it is a format mismatch; a limit stop still exits 3. A deep scan's job fails on these with this release's workflow; the newly held formats also need this release's `.github/security-audit/`.
