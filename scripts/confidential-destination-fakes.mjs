@@ -205,6 +205,7 @@ function answer(api, { method, path, body }) {
     api.forbidden.push(`${method} ${path}`);
     return json(403, { message: "Forbidden" });
   }
+  if (rest === "") return json(200, repoJson(api));
   if (contents) {
     const file = files.get(contents[1]);
     return file ? json(200, contentJson(api, contents[1], file)) : NOT_FOUND;
