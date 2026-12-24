@@ -19,7 +19,7 @@ Both start with a **marker**, `{ version: 1, delivery, part, digest, content }`:
 
 - **Execution entry** (part `execution`): the file `executions/<delivery identity>.json` on the default branch, whose bytes are `serialise({ marker, entry })`. `entry` is `{ version: 1, source, mode, head, base, completion }` from the envelope (`base` in `pr` mode only), and `content` is taken over `serialise(entry)`. It holds no finding text, count, severity, repository name or report digest, and its commit message is fixed.
 - **Report issue** (part `report`): one issue with one fixed title. Its first line is `<!-- agent-kit-delivery <serialise(marker)> -->`; the rest is the envelope's `source.id`, `mode`, `head` and `base`, then the report's header, each finding and its notes, in report order.
-  - Every value is set in a fenced code block whose fence is at least three backticks and longer than any backtick run in it, so no mention, reference, link, image or HTML in it is active.
+  - Every value is set in a fenced code block whose fence is at least three backticks and longer than any backtick run in it, so no link, image or HTML in it is active; whether mentions and issue references stay inert there is left to a live check (below).
   - Control characters other than LF and tab, and U+2028 and U+2029, are shown as `\u` escapes. This is a display form: the subject's digest binds the original strings. Trailing white space inside a value is kept.
   - `content` is taken over the body after the first line, with CRLF and lone CR read as LF and white space at its end removed.
   - A body over `BODY_LIMIT` is never sent. GitHub documents no issue body limit, so `BODY_LIMIT`, 65,536 UTF-8 bytes, is the module's own.
@@ -33,7 +33,7 @@ Each call reads afresh:
 2. its collaborators, every page, list no one but the owner (a listing without the owner passes, since the repository read binds the owner); no pending invitation; no deploy key;
 3. no repository webhook, and GitHub Actions off.
 
-All reads match: `{ id, boundary: "approved" }`. Any read that succeeds and does not match: `changed`, even if another failed. Otherwise a failed read throws. A rename with the same id and owner is `approved`; an organisation-owned repository is `changed`. Other installed Apps and notification settings are not read here: the Reporting eligibility facts `destination-integrations` and `notification-containment` cover them before the run.
+All reads match: `{ id, boundary: "approved" }`. Any read that succeeds and does not match: `changed`, even if another failed. Otherwise a failed read throws. The listing binds the name to the id, so when the repository read fails the readers and integrations are still read under the listing's name, and a change seen there is `changed`. A repository read that succeeds with another id stops there as `changed`. A rename with the same id and owner is `approved`; an organisation-owned repository is `changed`. Other installed Apps and notification settings are not read here: the Reporting eligibility facts `destination-integrations` and `notification-containment` cover them before the run.
 
 ## `probe` and `create`
 
@@ -42,7 +42,7 @@ GitHub documents no read of a repository by id. So every call, `check()` include
 - **Probe, `execution`:** the file on the default branch and the commits that touched its path, every page. Not found is `none` only after the read by id succeeded. The writer is GitHub's attribution, as [Attribution](#attribution) explains. No commit listed throws.
 - **Probe, `report`:** every issue, open and closed, every page, oldest first, skipping pull requests. It counts distinct issue numbers whose first line is a marker for this delivery, or starts with the marker's prefix, names it and does not parse: none, one or many. The writer is the issue's author: `publisher`, `other`, or `unknown` when it has none. The author is who created the issue, not who edited it.
 - A record whose marker does not parse, whose `content` does not fit, whose file is not its canonical bytes, or whose title is not the fixed title, answers as a record of another version, which the transitions suspend as `content-incompatible`.
-- **Create** answers `refused` with no request for a digest that is not the subject's, a `report` part for a subject with no findings, or a body over the limit. Otherwise it sends one write: a contents create with no `sha`, or an issue create with the title and body only. It answers `created` only for the documented success status, `201`, describing that path or an issue whose first line is the marker sent. GitHub documents no status as given before anything is written, so `refused` is only for what the module never sent, a failed read before the write included. Every other answer is unknown: a create that GitHub refused leaves its part `intended`, never created again, and it waits for a person. It sends no other write ([ADR 0077](../adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md) point 7).
+- **Create** answers `refused` with no request for a digest that is not the subject's, a `report` part for a subject with no findings, or a body over the limit. After its own listing and repository read it also answers `refused`, with no write, when that read shows another owner, `private` not true or a visibility other than `private`; it does not read the collaborators again. Otherwise it sends one write: a contents create with no `sha`, or an issue create with the title and body only. It answers `created` only for the documented success status, `201`, describing that path or an issue whose first line is the marker sent. GitHub documents no status as given before anything is written, so `refused` is only for what the module never sent, a failed read before the write included. Every other answer is unknown: a create that GitHub refused leaves its part `intended`, never created again, and it waits for a person. It sends no other write ([ADR 0077](../adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md) point 7).
 
 ## Reads and permissions
 
@@ -69,14 +69,15 @@ The execution entry's writer is GitHub's attribution, not proof. GitHub's docume
 
 ## What it can show, and what it cannot
 
-It can show that a second write to an execution entry's path is refused, and that no second report issue is sent for a part held as `intended`. Each probe counts every marked issue in a complete listing, so a listed duplicate suspends the delivery.
+It can show that the execution entry's path holds one file, and that no second create is sent for a part held as `intended`. Each probe counts every marked issue in a complete listing, so a listed duplicate suspends the delivery.
 
 It cannot show:
 
 - that a just-created issue is already listed, that no other issue appears later, or that an issue removed during a listing was not missed;
 - that records stay unchanged after their read-back: a change that recomputes `content`, or rewrites the branch's history to one commit, is not seen, and `check()` does not read the default branch's protection;
 - that a commit attributed to the publisher was not written by someone else with push access, beyond what the fields in [Attribution](#attribution) show;
-- that a record written just before a visibility change was not seen.
+- that a record written just before a visibility change was not seen;
+- that the name read for the destination still names it when the write is sent, or that its readers did not change between `check()` and the write.
 
 Where it cannot show a fact, it answers unreadable or unknown, never `created` or a match.
 
