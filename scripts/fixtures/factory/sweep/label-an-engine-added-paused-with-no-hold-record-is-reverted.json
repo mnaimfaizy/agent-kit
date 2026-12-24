@@ -1,0 +1,105 @@
+{
+  "note": "The engine's factory:paused with no refusal evidence and no hold record: reverted, and nothing else runs.",
+  "now": "2026-12-02T10:00:00Z",
+  "killSwitch": "true",
+  "config": {},
+  "read": {
+    "issues": [
+      {
+        "number": 7,
+        "title": "Issue 7",
+        "labels": ["factory:checking", "factory:paused"],
+        "comments": [
+          {
+            "id": 0,
+            "author": "github-actions[bot]",
+            "body": "<!-- agent-kit-plan plan=1 claim=c7 -->**Plan 1**\n```agent-kit-plan\n{\n  \"plan_version\": 1,\n  \"risk\": \"low\",\n  \"risk_reason\": \"Docs only.\",\n  \"allowed_paths\": [\n    \"docs/**\"\n  ],\n  \"size\": \"s\",\n  \"qa\": \"none\",\n  \"test_plan\": [\n    {\n      \"criterion\": \"The page exists\",\n      \"check\": \"manual\",\n      \"how\": \"Open it.\"\n    }\n  ]\n}\n```\n\n## Agent plan\n\nDo it."
+          },
+          {
+            "id": 1,
+            "author": "github-actions[bot]",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=b7 stage=build attempt=1 run=900 expires=2026-12-02T08:00:00Z released=done -->"
+          },
+          {
+            "id": 1.5,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:10:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=r7 stage=review attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->"
+          },
+          {
+            "id": 2,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "body": "<!-- factory:claim v=1 engine=workflow claim=s1 stage=security attempt=1 run=900 expires=2026-12-02T11:00:00Z released=done -->\n<!-- factory:claim-head v=1 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->\nFactory claim: security stage."
+          },
+          {
+            "id": 3,
+            "author": "github-actions[bot]",
+            "createdAt": "2026-12-02T09:50:00Z",
+            "body": "<!-- factory:release v=1 claim=s1 stage=security attempt=1 outcome=done tokens=1000000 -->\nFactory release."
+          }
+        ],
+        "pulls": [
+          {
+            "number": 9,
+            "state": "OPEN",
+            "branch": "factory/7/attempt-1",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ci": "SUCCESS"
+          }
+        ],
+        "timeline": [
+          {
+            "kind": "labeled",
+            "label": "factory:checking",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:00:00Z"
+          },
+          {
+            "kind": "labeled",
+            "label": "factory:paused",
+            "actor": "github-actions",
+            "at": "2026-12-02T09:56:00Z"
+          }
+        ]
+      }
+    ],
+    "statuses": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        {
+          "context": "factory/qa",
+          "state": "success",
+          "creator": "github-actions[bot]",
+          "description": "passed",
+          "createdAt": "2026-12-02T09:45:00Z"
+        },
+        {
+          "context": "factory/security",
+          "state": "success",
+          "creator": "github-actions[bot]",
+          "description": "passed",
+          "createdAt": "2026-12-02T09:45:00Z",
+          "targetUrl": "https://github.com/o/r/actions/runs/5#s1"
+        }
+      ]
+    },
+    "writers": ["alice"]
+  },
+  "expect": [
+    {
+      "type": "comment",
+      "issue": 7,
+      "body": "<!-- factory:revert v=1 label=factory:paused count=1 actor=github-actions at=2026-12-02T09:56:00Z -->\nThe Factory reverted a label move: `factory:paused` was set by github-actions and the evidence on this issue does not support it, so it was moved off the issue: the evidence supports no state. Reverted 1 time; this comment shows the latest actor.\n\nA person with write access may: add `factory:queued` to an issue with no Factory state; add `factory:spec` to enter a spec; add or remove `factory:paused`; set `factory:needs-decision`; swap `factory:needs-decision` for `factory:queued` once answered; set `factory:queued` to restart (Attempts start again); or remove every factory label to withdraw."
+    },
+    {
+      "type": "revert-label",
+      "issue": 7,
+      "add": [],
+      "remove": ["factory:paused"],
+      "label": "factory:paused",
+      "target": null,
+      "actor": "github-actions",
+      "reason": "wrong-move"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 
 import { isAttemptBranch } from "../build/attempt-branch.mjs";
-import { securityStageCheck } from "../checks/security.mjs";
+import { linkedClaim, securityStageCheck } from "../checks/security.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
 import { newestBuildPull } from "../review/command.mjs";
 import { AUDIT_PROMPT, AUDIT_SKILL } from "./audit-paths.mjs";
@@ -57,13 +57,6 @@ function dispatchClaim(env, readEvent) {
   } catch {
     return undefined;
   }
-}
-
-/** The Claim nonce a status's link names as its fragment, if it names one. */
-export function linkedClaim(targetUrl) {
-  const at = String(targetUrl ?? "").indexOf("#");
-  const nonce = at === -1 ? "" : String(targetUrl).slice(at + 1);
-  return PLAIN_NONCE.test(nonce) ? nonce : undefined;
 }
 
 // The Workflow engine names the Claim as a fragment on the run's link; the

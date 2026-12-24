@@ -52,6 +52,13 @@ export function securityStageCheck({
   return check("failure", SECURITY_HELD);
 }
 
+/** The Claim nonce a status's link names as its fragment, if it names one. */
+export function linkedClaim(targetUrl) {
+  const at = String(targetUrl ?? "").indexOf("#");
+  const nonce = at === -1 ? "" : String(targetUrl).slice(at + 1);
+  return /^[A-Za-z0-9._:+-]+$/.test(nonce) ? nonce : undefined;
+}
+
 /** Whether a Stage check the sweep read says the run left no valid result. */
 export function securityNoResult(check) {
   return check?.state === "failure" && check.description === SECURITY_NO_RESULT;

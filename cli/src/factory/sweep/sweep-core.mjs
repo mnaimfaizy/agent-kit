@@ -16,11 +16,24 @@ import { REVIEW_CONTEXT } from "../checks/review.mjs";
 import {
   SECURITY_CONTEXT,
   securityFixed,
+  securityNoResult,
   securityNotes,
   securityPassed,
 } from "../checks/security.mjs";
+import { securityOutcome } from "../security/outcome.mjs";
 import { engineStageCheck } from "../checks/stage-check.mjs";
 import { latestPlan, planFailureFor } from "../plan/comment.mjs";
+import {
+  holdRecordsOf,
+  newestSecurityStatus,
+  parseClaimHead,
+  readdsSince,
+  renderHoldRecord,
+  renderSecurityClaimComment,
+  securityExecution,
+  standingHolds,
+  unknownSpending,
+} from "./security-hold.mjs";
 import {
   conflictHoldNotice,
   conflictNoteActions,
@@ -1677,7 +1690,89 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // of each live Claim is cancelled by its nonce and the Claim is released
     // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
     // are), whatever the Claim's expiry says. Nothing else starts or moves.
-    if (labels.includes(PAUSED_LABEL)) {
+    // A restart (a Human move) starts the Attempts again: only Claims written
+    // after its comment count, and after every comment already read when the
+    // restart is taken in this very sweep.
+    const restartFloor = reconciled.restartPending
+      ? Math.max(0, ...(issue.comments ?? []).map((c) => Number(c.id)))
+      : Math.max(0, ...restartsOf(issue.comments, isEngine).map((r) => Number(r.commentId)));
+    const paused = labels.includes(PAUSED_LABEL);
+    const bodyOf = new Map((issue.comments ?? []).map((c) => [String(c.id), c.body]));
+    const claimHeadOf = (claim) => parseClaimHead(bodyOf.get(String(claim.commentId)));
+    // A security hold: the engine's record of it, after the latest restart, which ends every hold.
+    const holdRecords = holdRecordsOf(issue.comments, isEngine, restartFloor);
+    const heldClaims = new Set(holdRecords.map((r) => r.claim));
+    // In order: the held run's Claim released `held`, each hold's record unless this Claim's is
+    // on the issue, then the label, so a sweep that stops part way is finished by the next.
+    // While the label is on, every other live Claim is released `paused`, as by any pause.
+    const holdActions = (holds, pull) => {
+      const out = [];
+      const named = new Set(holds.map((h) => h.claim));
+      for (const claim of live) {
+        if (claim.stage === "security" && named.has(claim.claim)) {
+          out.push(...cancelAndRelease(issue, claim, "held"));
+        } else if (paused) {
+          out.push(...cancelAndRelease(issue, claim, "paused"));
+        }
+      }
+      for (const hold of holds) {
+        const record = holdRecords.find((r) => r.kind === hold.kind && r.claim === hold.claim);
+        const readds = record ? readdsSince(issue.timeline, record.createdAt) : 0;
+        const body = renderHoldRecord({ ...hold, head: hold.head, pull: pull?.number, readds });
+        if (!record) out.push({ type: "comment", issue: issue.number, body });
+        else if (record.readds !== readds) {
+          out.push({
+            type: "edit-comment",
+            issue: issue.number,
+            commentId: record.commentId,
+            body,
+          });
+        }
+      }
+      if (!paused) {
+        out.push({ type: "add-label", issue: issue.number, label: PAUSED_LABEL, reason: "held" });
+      }
+      return out;
+    };
+    // A hold stands until its way out (docs/factory/pause.md), whatever the label says, and so
+    // does a run whose total is unknown: no move, start or merge waits behind it but a restart.
+    if (state !== "merged" && issue.state !== "CLOSED") {
+      const holdPull = buildPullOf(issue, claims);
+      const holds = standingHolds(holdRecords, { head: holdPull?.head, paused }).map((r) => ({
+        kind: r.kind,
+        claim: r.claim,
+        head: r.head,
+      }));
+      const unknown = unknownSpending({
+        claims,
+        comments: rawIssue.comments,
+        isEngine,
+        nowMs,
+        floor: restartFloor,
+      });
+      const runHead = unknown ? (claimHeadOf(unknown) ?? holdPull?.head) : undefined;
+      const newest = claims.filter((c) => c.stage === "security").at(-1);
+      // The newest run, ended with no valid result as well, is held for both.
+      const alsoTechnical =
+        unknown === newest &&
+        engineStageCheck(read.statuses?.[runHead], QA_CONTEXT, isEngine)?.state !== "failure" &&
+        securityExecution({
+          claim: unknown,
+          status: newestSecurityStatus(read.statuses?.[runHead], isEngine),
+          nowMs,
+        }).execution === "incomplete";
+      for (const kind of [...(alsoTechnical ? ["technical"] : []), ...(unknown ? ["usage"] : [])]) {
+        if (!holds.some((h) => h.kind === kind && h.claim === unknown.claim)) {
+          holds.push({ kind, claim: unknown.claim, head: runHead });
+        }
+      }
+      if (holds.length) {
+        actions.push(...holdActions(holds, holdPull));
+        if (!paused && RUNNING_STATES.includes(state)) running -= 1;
+        continue;
+      }
+    }
+    if (paused) {
       for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
       continue;
     }
@@ -1709,12 +1804,6 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     const unexpired = live.filter((c) => isLiveClaim(c, nowMs));
     // Failed Attempts of one Stage: its Claims released `expired` or `failed`,
     // and those that have expired since.
-    // A restart (a Human move) starts the Attempts again: only Claims written
-    // after its comment count, and after every comment already read when the
-    // restart is taken in this very sweep.
-    const restartFloor = reconciled.restartPending
-      ? Math.max(0, ...(issue.comments ?? []).map((c) => Number(c.id)))
-      : Math.max(0, ...restartsOf(issue.comments, isEngine).map((r) => Number(r.commentId)));
     // A Decision Request starts the Attempt count again: only Claims written
     // after the latest one count, so an answered task gets a fresh set.
     const lastRequest = latestDecisionRequest(issue.comments, isEngine);
@@ -1775,6 +1864,8 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       let streak = 0;
       for (const c of claims) {
         if (c.stage !== stage || !afterRequest(c)) continue;
+        // A held run counts nothing: a hold waits for a person, and is no Attempt.
+        if (c.released === "held" || (stage === "security" && heldClaims.has(c.claim))) continue;
         // An engine restart that released the Claim is an `error` (docs/factory/engine.md).
         const handoff = c.released === "deferred" ? handoffOf.get(c.claim) : undefined;
         const raw = c.released === "deferred" ? (handoff?.outcome ?? null) : outcomeOf(c);
@@ -3177,11 +3268,12 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
           engineStageCheck(statuses, CHECK_STAGE_CONTEXTS[stage], isEngine),
         ]),
       );
-      const { qa, security } = checkOf;
+      const { qa } = checkOf;
+      let { security } = checkOf;
       // `fixed on next head` is written only on a replaced head. Read on the current one,
       // the pull request's new head has not reached this read yet: no result, and no failure.
       if (securityFixed(security)) checkOf.security = null;
-      const failedStages = stages.filter((stage) => checkOf[stage]?.state === "failure");
+      let failedStages = stages.filter((stage) => checkOf[stage]?.state === "failure");
       // Each Stage runs under its own Claim, as the review Stage does. A check that answered
       // (`success` or `failure`) ends its Stage; every other state (none, `pending`,
       // `error`) means the Stage is running or ended without a result.
@@ -3251,6 +3343,79 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             : cancelAndRelease(issue, claim, "stopped")),
         );
       }
+      // The security run judged: the newest security Claim since the latest restart that no
+      // fix head replaced, leaving out one that lost its race.
+      const judged = stages.includes("security")
+        ? claims
+            .filter(
+              (c) =>
+                c.stage === "security" &&
+                c.released !== "lost-race" &&
+                Number(c.commentId) > restartFloor &&
+                !(madeBy && Number(c.commentId) < madeBy.commentId),
+            )
+            .at(-1)
+        : undefined;
+      const recordedHead = judged ? claimHeadOf(judged) : undefined;
+      if (judged && recordedHead && recordedHead !== pull.head && recordedHead !== madeBy?.head) {
+        // A new head arrived: a live run on the old one is cancelled, and none is judged again.
+        if (judged.released === undefined && !handled.has(judged)) {
+          handled.add(judged);
+          actions.push(...cancelAndRelease(issue, judged, "stopped"));
+        }
+      } else if (judged && !(judged.released === undefined && checkRefusal(security, judged))) {
+        const run = securityExecution({
+          claim: judged,
+          status: newestSecurityStatus(statuses, isEngine),
+          nowMs,
+          limitStopped: stoppedRuns.has(`security:${judged.claim}`),
+        });
+        const suggested = notes.suggestions.some((s) => s.head === pull.head);
+        const policy =
+          run.execution !== "completed"
+            ? "none"
+            : securityPassed(run.check)
+              ? "pass"
+              : securityFixed(run.check)
+                ? "fixed"
+                : run.check.state === "failure"
+                  ? suggested
+                    ? "suggest"
+                    : "held"
+                  : "none";
+        const outcome = securityOutcome({
+          execution: run.execution,
+          policy,
+          delivery: "not-required",
+          authority: "creator",
+          spending: "known",
+          disagree: run.disagree,
+          qaFailed: qa?.state === "failure",
+        });
+        if (outcome.holds.length) {
+          actions.push(
+            ...holdActions(
+              outcome.holds.map((kind) => ({ kind, claim: judged.claim, head: pull.head })),
+              pull,
+            ),
+          );
+          running -= 1;
+          continue;
+        }
+        // A run ended on purpose, or one QA's failure ended, adds no result, note or Attempt; and a
+        // check that is not this run's own (another Claim's, or one older than it) is no result.
+        if ((outcome.action === "release-ended" && run.check) || !run.check) {
+          checkOf.security = null;
+        }
+        if (outcome.action === "qa-failed-check") {
+          failedStages = failedStages.filter((stage) => stage !== "security");
+        }
+      }
+      // A `no audit result` with no run of its own to judge (one held before a restart) is no
+      // result: the Stage runs again.
+      if (!judged && securityNoResult(checkOf.security)) checkOf.security = null;
+      security = checkOf.security;
+      failedStages = failedStages.filter((stage) => checkOf[stage]?.state === "failure");
       // The fix counts one Attempt, with the failed builds, reviews and checks.
       const noted = new Set([...failedCheckHeads(issue, isEngine, afterRequest), ...fixedHeads]);
       if (madeBy && fixedHeads.includes(madeBy.head)) {
@@ -3372,7 +3537,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             handled.add(claim);
             actions.push(...cancelAndRelease(issue, claim));
           }
-          if (unexpired.some((c) => c.stage === stage && !erroredNow.has(c) && !replaced.has(c))) {
+          if (
+            unexpired.some(
+              (c) => c.stage === stage && !erroredNow.has(c) && !replaced.has(c) && !handled.has(c),
+            )
+          ) {
             continue;
           }
           const failedRuns = failedOf(stage);
@@ -3412,7 +3581,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             type: "claim",
             issue: issue.number,
             claim,
-            body: renderClaimComment(claim),
+            // A security Claim records the head it runs on, so a later head does not read its check.
+            body:
+              stage === "security"
+                ? renderSecurityClaimComment(claim, pull.head)
+                : renderClaimComment(claim),
           });
           actions.push({
             type: "start-stage",

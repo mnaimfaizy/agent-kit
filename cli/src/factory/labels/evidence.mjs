@@ -16,6 +16,8 @@ import { latestPlan } from "../plan/comment.mjs";
 import { VERSION_PATTERN } from "../sweep/marker-version.mjs";
 import { buildBranch } from "../sweep/states.mjs";
 import { repairClaimsOf, repairHandoffs } from "../sweep/repair-handoff.mjs";
+import { holdRecordsOf } from "../sweep/security-hold.mjs";
+import { restartsOf } from "./revert.mjs";
 
 /** The evidence rank a label needs; `queued` and `needs-decision` rest on their own rules. */
 export const NEEDS = Object.freeze({
@@ -194,10 +196,19 @@ export function evidenceOf({ issue, rawComments, claims, statuses, isEngine, now
     if (value) refusal = { stage, value };
   }
 
+  // A security hold's record of the engine's, after the latest restart: a restart ends every hold.
+  const restart = Math.max(
+    0,
+    ...restartsOf(issue.comments, isEngine).map((r) => Number(r.commentId)),
+  );
+  const hold = holdRecordsOf(issue.comments, isEngine, restart).length > 0;
+
   return {
     rank,
     // The engine's refusal evidence for `factory:paused`: `{ stage, value }` or null.
     refusal,
+    // Whether a security hold's record stands, the other evidence for `factory:paused`.
+    hold,
     // The state to put a wrong label back to. Where the engine asked and nothing has
     // run since, that is needs-decision: restoring it, not escalating.
     target: asked
