@@ -201,7 +201,7 @@ Each refusal test checks the exit, the reason, that the prefix holds no package 
 
 ## What stays unproven
 
-- **The caller's part.** How an approved digest reaches a caller is open in ADR 0076. So is what protects the prefix between `check` and use, and `PATH` after verification: the command link starts `node` from `PATH` at run time.
+- **The caller's part.** How an approved digest reaches a caller is open in ADR 0076. So is what protects the prefix between `check` and use, and `PATH` after verification: the command link starts `node` from `PATH` at run time. [Binding a local run](cli-package-binding.md) takes up both for local qualification and recovery, and says what it cannot show.
 - **Published bytes.** The verifier checks the file it is given. That the registry serves those bytes is the caller's fetch.
 - **Platforms and credentials.** Whether each platform keeps credentials apart from installers and caches, and other platforms than Linux.
 - **Other npm versions.** The recorded run used npm 10.9.9, and the suites run on the npm of the test image. Another npm may lay out an install differently, which is a refusal to bring back, never a rule to widen.
