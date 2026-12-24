@@ -23,7 +23,7 @@ permissions:
 jobs:
   resolve:
     if: github.event.label.name == 'agent:resolve-conflicts'
-    uses: mnaimfaizy/agent-kit/.github/workflows/agent-resolve-conflicts-reusable.yml@v1.0.0-beta.24
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-resolve-conflicts-reusable.yml@v1.0.0-beta.25
     with:
       kill_switch: ${{ vars.AGENT_KIT_RESOLVE_ENABLED != 'true' }}
       # Your own runner instead of GitHub's ubuntu-latest, for a private
