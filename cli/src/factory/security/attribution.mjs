@@ -2,7 +2,6 @@
 // security result to an authorised, completed run of the security Stage for
 // its Claim and head, and whether its Delivery receipt counts for that run.
 // Pure and synchronous; the caller reads every fact from its trusted source.
-// Nothing imports it yet.
 // See ADR 0035
 
 import { readFileSync } from "node:fs";
@@ -63,26 +62,40 @@ function ownData(value, array) {
   return entries;
 }
 
+// Far deeper than any form of the input, and shallow enough that the copy
+// never nears the stack's limit, so the result never depends on the caller's stack.
+const MAX_DEPTH = 64;
+
 // The whole input, once, into null-prototype objects and fresh arrays. A value
-// reached twice is copied once, so shared branches cost nothing; a cycle is not data.
+// reached twice is copied once, so shared branches cost nothing, and its height
+// is kept so a branch reached again deeper still counts at its full depth. A
+// cycle is not data.
 function copyAll(root) {
   const done = new Map();
   const open = new Set();
-  const walk = (value) => {
+  // The copy and its height: 1 for an object holding no object, 0 for a primitive.
+  const walk = (value, level) => {
     if (typeof value === "function") throw new NotPlain();
-    if (typeof value !== "object" || value === null) return value;
-    if (done.has(value)) return done.get(value);
+    if (typeof value !== "object" || value === null) return [value, 0];
+    if (level > MAX_DEPTH) throw new NotPlain();
+    const seen = done.get(value);
+    if (seen) {
+      if (level - 1 + seen[1] > MAX_DEPTH) throw new NotPlain();
+      return seen;
+    }
     if (types.isProxy(value) || open.has(value)) throw new NotPlain();
     open.add(value);
     const array = Array.isArray(value);
-    const entries = ownData(value, array).map(([k, v]) => [k, walk(v)]);
-    const out = array ? entries.map(([, v]) => v) : Object.create(null);
-    if (!array) for (const [k, v] of entries) out[k] = v;
+    const entries = ownData(value, array).map(([k, v]) => [k, walk(v, level + 1)]);
+    const out = array ? entries.map(([, [v]]) => v) : Object.create(null);
+    if (!array) for (const [k, [v]] of entries) out[k] = v;
+    const height = 1 + entries.reduce((most, [, [, h]]) => Math.max(most, h), 0);
     open.delete(value);
-    done.set(value, out);
-    return out;
+    const copied = [out, height];
+    done.set(value, copied);
+    return copied;
   };
-  return walk(root);
+  return walk(root, 1)[0];
 }
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);

@@ -480,6 +480,25 @@ for (const profile of PROFILES) {
   });
 }
 
+// `count` objects nested in one another; the outermost is the input's `task`.
+function chain(count) {
+  let o = { leaf: 1 };
+  for (let n = 1; n < count; n++) o = { x: o };
+  return o;
+}
+const privateWith = (task) => ({ applicability: { delivery: "private" }, task });
+
+test("the result does not depend on the caller's stack", () => {
+  const under = (frames, fn) => (frames === 0 ? fn() : under(frames - 1, fn));
+  for (const input of [privateWith(chain(63)), privateWith(chain(64)), valid()]) {
+    const top = shownBoth(input);
+    assert.deepEqual(
+      under(3000, () => shownBoth(input)),
+      top,
+    );
+  }
+});
+
 test("rows 1 and 24, and Private delivery", () => {
   const withGetter = valid();
   Object.defineProperty(withGetter.execution[1], "at", { get: () => AT, enumerable: true });
@@ -564,6 +583,16 @@ test("rows 1 and 24, and Private delivery", () => {
     "private with another key": { applicability: { delivery: "private", profile: "workflow" } },
     "private with an unknown top-level key": { applicability: { delivery: "private" }, extra: 1 },
     "private with a function": { applicability: { delivery: "private" }, task: () => ISSUE },
+    "private with a cycle": (() => {
+      const task = {};
+      task.me = task;
+      return { applicability: { delivery: "private" }, task };
+    })(),
+    "private with an object 65 levels deep": privateWith(chain(64)),
+    "private with a shared branch reached again past 64 levels": (() => {
+      const shared = chain(60);
+      return privateWith({ near: shared, far: { a: { b: { c: shared } } } });
+    })(),
     "private with an accessor": (() => {
       const i = { applicability: { delivery: "private" }, task: {} };
       Object.defineProperty(i.task, "issue", { get: () => 1, enumerable: true });
@@ -593,6 +622,11 @@ test("rows 1 and 24, and Private delivery", () => {
     },
     { applicability: Object.freeze({ delivery: "private" }) },
     { applicability: Object.assign(Object.create(null), { delivery: "private" }) },
+    privateWith(chain(63)),
+    (() => {
+      const shared = chain(59);
+      return privateWith({ near: shared, far: { a: { b: { c: shared } } } });
+    })(),
   ];
   for (const input of privately) {
     check(shownBoth, input, NOT_IN_FORCE, "private");
