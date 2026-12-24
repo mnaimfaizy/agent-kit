@@ -142,13 +142,14 @@ test("each change check reads answers changed", async () => {
   }
 });
 
-test("a repository read whose id differs from the listing's answers changed", async () => {
+test("a repository read whose id differs from the listing's answers changed, and reads nothing more", async () => {
   const api = fakeApi();
   api.behave.request = async (req, real) => {
     const got = await real();
     return req.path === REPO ? { ...got, body: { ...got.body, id: REPO_ID + 1 } } : got;
   };
   assert.equal((await destinationOver(api).check()).boundary, "changed");
+  assert.deepEqual(paths(api), FIND);
 });
 
 test("probe and create fail when the repository read gives another id", async () => {
@@ -170,7 +171,8 @@ test("a change wins over a failed read, and a failed read alone throws", async (
     const api = fakeApi();
     failing(api, path);
     await thrown(destinationOver(api).check(), name);
-    if (["listing", "repository", "collaborators"].includes(name)) continue;
+    if (name !== "listing") assert.deepEqual(paths(api), CHECK, `${name}: every read is made`);
+    if (["listing", "collaborators"].includes(name)) continue;
     api.collaborators.push({ id: OTHER, login: "other" });
     assert.equal((await destinationOver(api).check()).boundary, "changed", name);
   }
@@ -487,6 +489,23 @@ test("create refuses, sending no write, when the read before it fails", async ()
     failing(api, path);
     assert.deepEqual(await createOf(api, argsOf(MEDIUM, "report")), { outcome: "refused" });
     assert.deepEqual(api.writes(), []);
+  }
+});
+
+test("create refuses, sending no write, when its own repository read shows another owner or visibility", async () => {
+  const cases = {
+    "owner id": (api) => (api.repo.owner.id = OTHER),
+    "private false": (api) => (api.repo.private = false),
+    "visibility internal": (api) => (api.repo.visibility = "internal"),
+    "visibility public": (api) => Object.assign(api.repo, { private: false, visibility: "public" }),
+  };
+  for (const [name, edit] of Object.entries(cases)) {
+    for (const part of ["execution", "report"]) {
+      const api = fakeApi();
+      edit(api);
+      assert.deepEqual(await createOf(api, argsOf(MEDIUM, part)), { outcome: "refused" }, name);
+      assert.deepEqual(paths(api), FIND, `${name}: ${part}`);
+    }
   }
 });
 

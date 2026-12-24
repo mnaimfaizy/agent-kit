@@ -757,7 +757,7 @@ test("row 5 requests (each record): the create, a probe that does not find it, t
 });
 
 test("row 6 requests: the create, then the check or probe that cannot read, and a later probe that confirms", async () => {
-  for (const path of [...READS.filter((r) => r !== REPO), "contents"]) {
+  for (const path of [...READS, "contents"]) {
     const t = setup();
     afterWrite(t.api, (req, real) =>
       at(path)(req) || (path === "contents" && req.path.includes("/contents/")) ? FAILED : real(),

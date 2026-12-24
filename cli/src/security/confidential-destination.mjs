@@ -261,18 +261,17 @@ async function nameOf(io) {
   return named[0].full_name;
 }
 
-// The repository by its numeric id, and the name later requests in this call use.
-async function repository(io) {
-  const { body } = await read(io, `/repos/${await nameOf(io)}`);
+async function repository(io, name) {
+  const { body } = await read(io, `/repos/${name}`);
   if (!isObject(body) || !isObject(body.owner) || typeof body.full_name !== "string") unreadable();
   if (!FULL_NAME.test(body.full_name) || typeof body.default_branch !== "string") unreadable();
   return body;
 }
 
 const repoOf = async (io) => {
-  const body = await repository(io);
+  const body = await repository(io, await nameOf(io));
   if (body.id !== io.ids.destination) unreadable();
-  return body.full_name;
+  return body;
 };
 
 function nextPage(headers) {
@@ -295,8 +294,6 @@ async function everyPage(io, path, itemsOf = (body) => body) {
   }
 }
 
-// Each read gives true when it matches, false when it reads and does not, and
-// throws when it cannot read.
 const READERS = [
   async (io, repo) => {
     const listed = await everyPage(io, `/repos/${repo}/collaborators?affiliation=all`);
@@ -317,19 +314,27 @@ const READERS = [
 async function check(io) {
   const { destination, owner } = io.ids;
   const changed = { id: destination, boundary: "changed" };
-  const repo = await repository(io);
-  if (typeof repo.owner.type !== "string" || typeof repo.private !== "boolean") unreadable();
-  const same =
-    repo.id === destination &&
-    repo.owner.id === owner &&
-    repo.owner.type === "User" &&
-    repo.visibility === "private" &&
-    repo.private === true;
-  if (!same) return changed;
+  // The listing binds the name to the id, so a failed repository read still lets
+  // the readers be read under it: a change seen there wins over the failure.
+  let name = await nameOf(io);
   let failed = false;
+  try {
+    const repo = await repository(io, name);
+    if (typeof repo.owner.type !== "string" || typeof repo.private !== "boolean") unreadable();
+    const same =
+      repo.id === destination &&
+      repo.owner.id === owner &&
+      repo.owner.type === "User" &&
+      repo.visibility === "private" &&
+      repo.private === true;
+    if (!same) return changed;
+    name = repo.full_name;
+  } catch {
+    failed = true;
+  }
   for (const reader of READERS) {
     try {
-      if (!(await reader(io, repo.full_name))) return changed;
+      if (!(await reader(io, name))) return changed;
     } catch {
       failed = true;
     }
@@ -400,7 +405,7 @@ function entryFile(bytes, delivery, writer) {
 }
 
 async function probeEntry(io, delivery) {
-  const repo = await repoOf(io);
+  const repo = (await repoOf(io)).full_name;
   const path = entryPath(delivery);
   const answer = await send(io, "GET", `/repos/${repo}/contents/${path}`);
   if (answer === null) unreadable();
@@ -426,8 +431,8 @@ async function probeEntry(io, delivery) {
 
 const firstLine = (body) => body.split("\n", 1)[0].replace(/\r$/, "");
 
-// Whether an issue's first line claims this delivery: a marker naming it, or
-// one that starts like a marker, names it and does not parse.
+// A line that starts like a marker but does not parse may still be this
+// delivery's report, changed, so it counts when it names the delivery.
 function claims(line, delivery) {
   if (!line.startsWith(MARKER_PREFIX)) return false;
   const marker = markerOf(line);
@@ -450,7 +455,7 @@ function issueRecord(issue, delivery, publisher) {
 }
 
 async function probeReport(io, delivery) {
-  const repo = await repoOf(io);
+  const repo = (await repoOf(io)).full_name;
   const listed = await everyPage(io, `/repos/${repo}/issues?state=all&sort=created&direction=asc`);
   const marked = new Map();
   for (const issue of listed) {
@@ -482,7 +487,6 @@ const REFUSED = Object.freeze({ outcome: "refused" });
 const CREATED = Object.freeze({ outcome: "created" });
 const UNKNOWN = Object.freeze({ outcome: "unknown" });
 
-// What may be written for these arguments, or null when nothing may be sent.
 function planned(args) {
   if (!isObject(args)) return null;
   const { delivery, part, digest, subject } = args;
@@ -508,9 +512,14 @@ async function create(io, args) {
   } catch {
     return REFUSED;
   }
+  // The read already holds who may see the write, so a change since `check()`
+  // to the owner or visibility is refused at no cost; readers are not reread.
+  const kept =
+    repo.owner.id === io.ids.owner && repo.private === true && repo.visibility === "private";
+  if (!kept) return REFUSED;
   return plan.part === "execution"
-    ? createEntry(io, repo, args.delivery, plan.bytes)
-    : createIssue(io, repo, plan.body);
+    ? createEntry(io, repo.full_name, args.delivery, plan.bytes)
+    : createIssue(io, repo.full_name, plan.body);
 }
 
 async function createEntry(io, repo, delivery, bytes) {
