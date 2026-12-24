@@ -1,11 +1,11 @@
 // See ADR 0076
-// No command writes scripts/cli-install-sites.json, so each new site shows in a diff. `--version
-// <tag>` compares expiries with <tag>: the release-prep pull request can carry no renewal.
-// Blind to: a command built at run time from pieces none of which is an indicator; code or images
-// fetched at run time, an image not built from a tracked Dockerfile, a remote composite action, a
-// Consumer's files; a listed install's options and environment; a here-document, `eval`, an alias,
-// separators in nested quoting; Markdown; the files it skips; what a Kit-owned path does at run.
-// It reads no clock or network, so an expiry turns red only a change that moves the version.
+// No command writes scripts/cli-install-sites.json, so each new site shows in a diff. Run it with
+// plain `node` and `--version <tag>` to compare expiries with <tag>; `node --test` drops the flag.
+// Blind to: commands built at run time from pieces none of which is an indicator; code or images
+// fetched at run time, untracked images, remote actions, a Consumer's files; an install's options
+// and environment; here-documents, `eval`, aliases, nested quoting; install, publish and run forms
+// or options it does not name, URL tarballs, a `COPY` of the whole tree; Markdown, skipped files;
+// what a Kit-owned path does at run time. It reads no clock and no network.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -66,7 +66,8 @@ function kindOf(path, text) {
 const indentOf = (l) => l.length - l.trimStart().length;
 const isHashComment = (t) => t.trimStart().startsWith("#");
 
-/** Drop comment lines of `kind`, then join each line that ends in `\` with the next. */
+// Comment lines go first, so a comment that ends in `\` never swallows the
+// command on the line after it.
 function logicalLines(entries, { hash = true, join = true } = {}) {
   const kept = entries.filter((e) => !(hash && isHashComment(e.text)));
   if (!join) return kept;
@@ -82,21 +83,30 @@ function logicalLines(entries, { hash = true, join = true } = {}) {
   return out;
 }
 
+// Only the comment is dropped: code before a `/*` line or after its `*/`
+// is still read.
 function jsLines(lines) {
   const out = [];
   let block = false;
   lines.forEach((text, i) => {
-    const t = text.trim();
+    let rest = text;
     if (block) {
-      if (t.includes("*/")) block = false;
-      return;
+      const end = rest.indexOf("*/");
+      if (end < 0) return;
+      block = false;
+      rest = rest.slice(end + 2);
     }
+    const t = rest.trim();
     if (t.startsWith("//")) return;
     if (t.startsWith("/*")) {
-      if (!t.slice(2).includes("*/")) block = true;
-      return;
+      const end = t.indexOf("*/", 2);
+      if (end < 0) {
+        block = true;
+        return;
+      }
+      rest = t.slice(end + 2);
     }
-    out.push({ line: i + 1, text });
+    if (rest.trim() !== "") out.push({ line: i + 1, text: rest });
   });
   return out;
 }
@@ -106,7 +116,6 @@ export function normalize(text, version) {
   return version ? flat.split(version).join("<version>") : flat;
 }
 
-/** Shell words from the start of `text`, up to an unquoted separator or redirection. */
 function words(text) {
   const out = [];
   let cur = "";
@@ -145,8 +154,9 @@ function words(text) {
 const bare = (arg) => arg.replace(/(?<=.)@[^@/]*$/, "");
 const segments = (path) => path.split("/");
 const hasCliSegment = (arg) => !arg.startsWith("@") && segments(arg).includes("cli");
-const GIT_SPEC = /^(?:git\+|github:)|^[\w.-]+\/[\w.-]+(?:#\S*)?$/;
+const GIT_SPEC = /^(?:git\+|github:)|^(?!\.{1,2}\/)[\w.-]+\/[\w.-]+(?:#\S*)?$/;
 const PACKAGE = "@mnaimfaizy/agent-kit";
+const NPM_OPTIONS = String.raw`(?:\s+-[\w-]+(?:[= ]\S+)?)*`;
 
 function packageArgs(args) {
   let global = false;
@@ -167,11 +177,17 @@ function packageArgs(args) {
   return { global, positional };
 }
 
-/** Each install or link in `text`, with the form it would be, or none when it is not an indicator. */
 function installsIn(text) {
   const found = [];
-  for (const m of text.matchAll(/\b(npm|pnpm|yarn|bun)\s+(install|i|add|link)(?![\w-])/g)) {
-    const { global, positional } = packageArgs(words(text.slice(m.index + m[0].length)));
+  const install = new RegExp(
+    String.raw`\b(npm|pnpm|yarn|bun)(${NPM_OPTIONS})\s+(install|i|add|link)(?![\w-])`,
+    "g",
+  );
+  for (const m of text.matchAll(install)) {
+    const { global, positional } = packageArgs([
+      ...words(m[2]),
+      ...words(text.slice(m.index + m[0].length)),
+    ]);
     let form = null;
     for (const raw of positional) {
       const base = bare(raw);
@@ -194,7 +210,7 @@ function installsIn(text) {
     }
     if (
       !form &&
-      (m[2] === "link" || (global && (positional.length === 0 || positional.includes("."))))
+      (m[3] === "link" || (global && (positional.length === 0 || positional.includes("."))))
     ) {
       form = "local-install";
     }
@@ -205,9 +221,11 @@ function installsIn(text) {
 
 function execsIn(text) {
   let n = 0;
-  for (const m of text.matchAll(
-    /\b(?:npx|bunx|npm\s+(?:exec|x)|pnpm\s+dlx|yarn\s+dlx)(?![\w-])/g,
-  )) {
+  const exec = new RegExp(
+    String.raw`\b(?:npx|bunx|npm${NPM_OPTIONS}\s+(?:exec|x)|pnpm\s+dlx|yarn\s+dlx)(?![\w-])`,
+    "g",
+  );
+  for (const m of text.matchAll(exec)) {
     const { positional } = packageArgs(words(text.slice(m.index + m[0].length)));
     if (positional.some((a) => /agent-kit$/.test(bare(a)))) n++;
   }
@@ -226,8 +244,11 @@ function gitArchivesIn(text) {
 }
 
 const NODE_RUN = /\bnode\s+(?:-[\w-]+(?:=\S+)?\s+)*["']?([^\s"';|&()]+)/g;
+// A test runner on cli/ is the repository's own test, not a site.
 const nodeSourceRun = (text) =>
-  [...text.matchAll(NODE_RUN)].some((m) => /(?:^|\/)cli\/(?:bin|src)\//.test(m[1]));
+  [...text.matchAll(NODE_RUN)].some(
+    (m) => !/\s--test\b/.test(m[0]) && /(?:^|\/)cli\/(?:bin|src)\//.test(m[1]),
+  );
 const nodeInstalledRun = (text) =>
   [...text.matchAll(NODE_RUN)].some((m) => m[1].includes(`node_modules/${PACKAGE}/`));
 const ASSIGNMENT =
@@ -241,13 +262,20 @@ const cdToCli = (text) =>
     const [to = ""] = words(text.slice(m.index + m[0].length));
     return hasCliSegment(to);
   });
-const PUBLISH = /\bnpm\s+(?:publish|pack)(?![\w-])/;
+const PUBLISH = new RegExp(String.raw`\bnpm${NPM_OPTIONS}\s+(?:publish|pack)(?![\w-])`);
 const COMMAND_AGENT_KIT = /(?:^|&&|\|\||[;|]|\$\(|\bexec\s+)\s*agent-kit(?=$|[\s;|&)])/;
 const GITHUB_PATH_WRITE = /(?:>>?|\btee\b(?:\s+-a)?)\s*["']?\$\{?GITHUB_PATH\b/;
 const OUTPUT_BIN = /\bsteps\.([\w-]+)\.outputs\.bin\b/g;
+// Rule 1's companion lines, each alone on its line: a line that also chains
+// another command runs the CLI from the install step.
+const COMPANION = [
+  /\bbin=.*GITHUB_OUTPUT/,
+  /^\s*printf\b/,
+  /^\s*chmod\b/,
+  /^\s*"?\$\{?\w+\}?[^\s;&|"]*agent-kit"?\s+--version\s*$/,
+];
 
 /**
- * What a line shows: its indicators, the forms it matches, and the run it is.
  * `ctx.shell` is a workflow `run:` line, a shell script or a Dockerfile
  * command; `ctx.cliDir` a workflow step whose working directory is cli/.
  */
@@ -282,7 +310,8 @@ export function readLine(text, ctx = {}) {
     if (m && m[1].toUpperCase() === "WORKDIR" && hasCliSegment(words(m[2])[0] ?? ""))
       add("WORKDIR in cli");
     if (m && m[1].toUpperCase() !== "WORKDIR") {
-      const args = words(m[2]);
+      const json = /^\s*\[(.*)\]\s*$/.exec(m[2]);
+      const args = words(json ? json[1].replace(/,/g, " ") : m[2]);
       if (!args.some((a) => a.startsWith("--from"))) {
         const sources = args.filter((a) => !a.startsWith("--")).slice(0, -1);
         if (sources.some((s) => segments(s.replace(/^(?:\.\/)+/, ""))[0] === "cli")) {
@@ -315,15 +344,12 @@ export function readLine(text, ctx = {}) {
   if (nodeInstalledRun(text)) forms.push("installed-tree");
   if (publishes && (ctx.cliDir || cd)) forms.push("publish");
 
-  const companion =
-    /\bbin=.*GITHUB_OUTPUT/.test(text) ||
-    /^\s*printf\b/.test(text) ||
-    /^\s*chmod\b/.test(text) ||
-    /--version\b/.test(text);
+  const companion = !/&&|\|\||[;|]/.test(text) && COMPANION.some((re) => re.test(text));
   return { indicators: [...indicators], forms: indicators.size ? forms : [], runs, companion };
 }
 
-/** Each line of a workflow, with the job and step it sits in, and whether it is `run:` text. */
+// yaml-subset.mjs gives no line numbers, and every failure names a line, so
+// the job, step and `run:` text of each line are worked out here.
 function workflowLines(lines) {
   const out = [];
   let mode = null;
@@ -435,22 +461,31 @@ function triggersOf(parsed) {
 const grantsWrite = (perms) =>
   isMapping(perms) && (perms["id-token"] === "write" || perms.packages === "write");
 
-/** The guard of a `git archive` variant: the expression behind the shell test that leads to it. */
-function guardOf(runLines, line, env) {
-  const before = runLines.filter((l) => l.line < line && /^\s*(?:el)?if\b/.test(l.text)).at(-1);
-  if (!before) return null;
-  for (const m of before.text.matchAll(/\$\{?([A-Za-z_]\w*)/g)) {
-    const value = isMapping(env) ? env[m[1]] : undefined;
-    const expr = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(String(value ?? "").trim());
-    if (expr) return expr[1];
-  }
-  return normalize(before.text);
-}
+const KIT_TEST = /^if \[ "\$\{([A-Za-z_]\w*):-false\}" = true \]; then$/;
 
 /**
- * Every indicator in `files` ({ path, text }), by file, with the workflow
- * structure the checks need. Pure: it reads nothing but its arguments.
+ * The guard of a `git archive` variant. Only the one test shape the variants
+ * use reads as its `${{ }}` expression; any other open test (inverted, with
+ * another default, nested, an `else`) reads as its own text, and no open test
+ * as null, so each of those changes the guard and fails.
  */
+function guardOf(runLines, line, env) {
+  const open = [];
+  for (const l of runLines) {
+    if (l.line >= line) break;
+    const t = normalize(l.text);
+    if (/^if\b/.test(t) && !/\bfi$/.test(t)) open.push(t);
+    else if (/^(?:elif|else)\b/.test(t) && open.length) open[open.length - 1] = t;
+    else if (/^fi\b/.test(t)) open.pop();
+  }
+  if (open.length === 0) return null;
+  const m = open.length === 1 ? KIT_TEST.exec(open[0]) : null;
+  const value = m && isMapping(env) ? String(env[m[1]] ?? "").trim() : "";
+  const expr = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(value);
+  return expr ? expr[1] : open.join(" && ");
+}
+
+/** Pure: it reads nothing but `files` ({ path, text }). */
 export function scan(files, packageVersion) {
   const found = [];
   const workflows = new Map();
@@ -460,7 +495,7 @@ export function scan(files, packageVersion) {
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
     const push = (entry, ctx, extra = {}) => {
       const read = readLine(entry.text, ctx);
-      if (!read.indicators.length && !read.runs.includes("installed-tree")) return;
+      if (!read.indicators.length) return;
       found.push({
         file: path,
         line: entry.line,
@@ -489,10 +524,8 @@ export function scan(files, packageVersion) {
         });
       }
       for (const l of mapped) {
-        const job = l.job === null ? null : jobs[l.job];
-        const s = l.step === null ? null : stepsOf(job)[l.step];
-        if (l.shell) continue;
-        if (isHashComment(l.text)) continue;
+        if (l.shell || isHashComment(l.text)) continue;
+        const s = l.step === null ? null : stepsOf(jobs[l.job])[l.step];
         push(
           l,
           { workflow: true },
@@ -522,24 +555,32 @@ export function scan(files, packageVersion) {
       for (const l of logical) push(l, { shell: kind === "shell" });
     }
   }
-  dedupe(found);
-  return { found, workflows };
-}
-
-function dedupe(found) {
   const seen = new Set();
-  for (let i = found.length - 1; i >= 0; i--) {
-    const k = `${found[i].file}\u0000${found[i].line}`;
-    if (seen.has(k)) found.splice(i, 1);
-    else seen.add(k);
-  }
-  found.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1));
+  const unique = found.filter((o) => {
+    const k = `${o.file}\u0000${o.line}`;
+    return seen.has(k) ? false : seen.add(k);
+  });
+  unique.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1));
+  return { found: unique, workflows };
 }
 
 const describeKey = (k) =>
   [k.file, k.job !== undefined ? `job ${k.job}` : null, k.step ? `step ${k.step}` : null]
     .filter(Boolean)
     .join(", ");
+
+const FIX = {
+  newForm:
+    "if the change is intended, add the form to the site's entry, with an exception if it obtains a package identity; otherwise restore the recorded form.",
+  stale:
+    "if the site moved, or you renamed its job or step, change its key to the new file, job id, or step id or name; if it is gone, remove the entry.",
+  staleText:
+    "if the line changed, record its new text (and check it is still not a site); if it is gone, remove the entry.",
+  unclassified: (file) =>
+    `if it obtains, packs, publishes or starts the CLI, add a site entry (CONTRIBUTING.md, "Contract tests"); if it runs nothing, add a notSites entry with "file": "${file}", this line's text as "text", and a "reason".`,
+  renew:
+    "in a reviewed pull request of its own, move the site onto the resolver, or renew the exception with a new reason and a later expiry.",
+};
 
 function failure(file, line, reason, message, fix) {
   return { file, line, reason, message, fix };
@@ -553,8 +594,7 @@ export function formatFailure(f) {
 }
 
 function findStep(wf, key) {
-  if (!wf) return null;
-  const job = wf.jobs[key.job];
+  const job = wf?.jobs[key.job];
   if (!job) return null;
   const steps = stepsOf(job);
   let i = steps.findIndex((s) => s.id === key.step);
@@ -562,16 +602,15 @@ function findStep(wf, key) {
   return i < 0 ? null : wf.steps.get(`${key.job}\u0000${i}`);
 }
 
-const conditionOf = (wf, key) => {
+function conditionOf(wf, key) {
   const out = {};
   const jobIf = wf?.jobs[key.job]?.if;
   if (jobIf != null && jobIf !== "") out.job = normalize(jobIf);
   const st = findStep(wf, key);
   if (st?.step.if != null && st.step.if !== "") out.step = normalize(st.step.if);
   return out;
-};
+}
 
-/** Each step of `job` that runs what a site installed, with how. */
 function runSteps(wf, jobId, found, siteSteps) {
   const out = new Map();
   for (const o of found) {
@@ -585,8 +624,13 @@ function runSteps(wf, jobId, found, siteSteps) {
   return out;
 }
 
+const describeRun = (r) =>
+  r.startsWith("bin:")
+    ? `reads steps.${r.slice(4)}.outputs.bin`
+    : ({ path: "writes $GITHUB_PATH", command: "runs agent-kit at command position" }[r] ??
+      "runs the installed tree");
+
 function workOutProfile(site, wf, detectedRuns) {
-  const file = site.key.file;
   if (wf && site.key.job !== undefined) {
     const job = wf.jobs[site.key.job] ?? {};
     const steps = stepsOf(job);
@@ -600,38 +644,36 @@ function workOutProfile(site, wf, detectedRuns) {
       return ["publisher", "its job or workflow grants id-token: write or packages: write"];
     }
     const checkout = steps.some((s) => /^actions\/checkout@/.test(String(s.uses ?? "")));
-    const runs = [...detectedRuns.keys()];
-    if (
-      !checkout &&
-      runs.length > 0 &&
-      runs.every((r) => {
-        const st = wf.steps.get(`${site.key.job}\u0000${detectedRuns.get(r).index}`);
-        return st.run.some((l) => l.text.includes("src/factory/records/main.mjs"));
-      })
-    ) {
+    const runs = [...detectedRuns.values()];
+    const records = (r) =>
+      wf.steps
+        .get(`${site.key.job}\u0000${r.index}`)
+        .run.some((l) => l.text.includes("src/factory/records/main.mjs"));
+    if (!checkout && runs.length > 0 && runs.every(records)) {
       return [
         "operational records",
         "its job has no checkout and every run is src/factory/records/main.mjs",
       ];
     }
-    if (triggersOf(wf.parsed).includes("workflow_call"))
+    if (triggersOf(wf.parsed).includes("workflow_call")) {
       return ["execution", "it is in a reusable workflow"];
+    }
   }
-  if (file.startsWith("examples/")) return ["execution", "it is under examples/"];
+  if (site.key.file.startsWith("examples/")) return ["execution", "it is under examples/"];
   return ["internal", "no other profile's test holds"];
 }
 
 function checkException(site, version, where) {
   const out = [];
-  const forms = (site.forms ?? []).map((f) => f.form);
-  const identity = forms.filter((f) => IDENTITY_FORMS.includes(f));
+  const identity = (site.forms ?? []).map((f) => f.form).filter((f) => IDENTITY_FORMS.includes(f));
   const ex = site.exception;
+  const name = describeKey(site.key);
   const fail = (message, fix) =>
     out.push(failure(where.file, where.line, "exception broken", message, fix));
   if (identity.length === 0) {
     if (ex !== "none" || typeof site.reason !== "string" || site.reason.trim() === "") {
       fail(
-        `site ${describeKey(site.key)} obtains no package identity, so it carries \`"exception": "none"\` and a \`reason\`.`,
+        `site ${name} obtains no package identity, so it carries \`"exception": "none"\` and a \`reason\`.`,
         `set "exception": "none" and give the site a "reason".`,
       );
     }
@@ -639,7 +681,7 @@ function checkException(site, version, where) {
   }
   if (!isMapping(ex)) {
     fail(
-      `site ${describeKey(site.key)} has the identity form ${identity.join(", ")} but no exception (ADR 0076, point 1).`,
+      `site ${name} has the identity form ${identity.join(", ")} but no exception (ADR 0076, point 1).`,
       `give it an "exception" with "reason", "owner" (a GitHub login) and "expires" (a Release line version), or move it onto the resolver.`,
     );
     return out;
@@ -647,38 +689,65 @@ function checkException(site, version, where) {
   for (const field of ["reason", "owner", "expires"]) {
     if (typeof ex[field] !== "string" || ex[field].trim() === "") {
       fail(
-        `the exception of site ${describeKey(site.key)} has no \`${field}\`.`,
+        `the exception of site ${name} has no \`${field}\`.`,
         `add "${field}" to the exception.`,
       );
     }
   }
   if (typeof ex.owner === "string" && ex.owner && !LOGIN.test(ex.owner)) {
-    fail(
-      `the exception owner \`${ex.owner}\` is not a GitHub login.`,
-      `name the person's GitHub login.`,
-    );
+    fail(`the exception owner \`${ex.owner}\` is not a GitHub login.`, `name the person's login.`);
   }
-  if (typeof ex.expires === "string" && ex.expires) {
-    if (!isReleaseTag(`v${ex.expires}`)) {
-      fail(
-        `the exception expiry \`${ex.expires}\` of site ${describeKey(site.key)} is not a Release line version (X.Y.Z or X.Y.Z-alpha|beta|rc.N).`,
-        `write a version such as 1.0.0-rc.1.`,
-      );
-    } else if (compareTags(`v${ex.expires}`, `v${version}`) <= 0) {
-      fail(
-        `the exception of site ${describeKey(site.key)}, owned by ${ex.owner ?? "nobody"}, expires at ${ex.expires}, which is not above the version in force, ${version}.`,
-        `in a reviewed pull request of its own, move the site onto the resolver, or renew the exception with a new reason and a later expiry.`,
-      );
-    }
+  if (typeof ex.expires !== "string" || !ex.expires) return out;
+  if (!isReleaseTag(`v${ex.expires}`)) {
+    fail(
+      `the exception expiry \`${ex.expires}\` of site ${name} is not a Release line version (X.Y.Z or X.Y.Z-alpha|beta|rc.N).`,
+      `write a version such as 1.0.0-rc.1.`,
+    );
+  } else if (compareTags(`v${ex.expires}`, `v${version}`) <= 0) {
+    fail(
+      `the exception of site ${name}, owned by ${ex.owner ?? "nobody"}, expires at ${ex.expires}, which is not above the version in force, ${version}.`,
+      FIX.renew,
+    );
   }
   return out;
 }
 
+function countForms(entry, o, failures) {
+  const recorded = new Set((entry.site.forms ?? []).map((f) => f.form));
+  for (const f of o.forms) {
+    if (!recorded.has(f)) {
+      failures.push(
+        failure(
+          o.file,
+          o.line,
+          "unknown form",
+          `\`${o.text}\` is the form ${f}, which the site ${describeKey(entry.site.key)} does not record (it records ${[...recorded].join(", ") || "none"}).`,
+          FIX.newForm,
+        ),
+      );
+      continue;
+    }
+    entry.counts.set(f, (entry.counts.get(f) ?? 0) + 1);
+    if (f === "git-archive") entry.guards.push({ line: o.line, guard: o.guard ?? null });
+  }
+}
+
+const RUN_ONLY = new Set([
+  "steps.<id>.outputs.bin",
+  "write to $GITHUB_PATH",
+  "agent-kit at command position",
+]);
+// A run line is done with only when everything on it is the run: a chained
+// install after `||` on the same line is still checked.
+const onlyRuns = (o) =>
+  o.indicators.every((i) => RUN_ONLY.has(i)) ||
+  (o.forms.length > 0 &&
+    o.forms.every((f) => f === "installed-tree") &&
+    o.indicators.every((i) => i === "package name" || RUN_ONLY.has(i)));
+
 /**
- * Compare `inventory` with what `scan` found. Returns the failures and a
- * report of every entry with its line numbers. `version` is the version in
- * force for expiries; `packageVersion` the one replaced by `<version>` in
- * line texts.
+ * `version` is the version in force for expiries; `packageVersion` the one
+ * replaced by `<version>` in line texts.
  */
 export function check({ files, inventory, packageVersion, version = packageVersion }) {
   const { found, workflows } = scan(files, packageVersion);
@@ -687,6 +756,8 @@ export function check({ files, inventory, packageVersion, version = packageVersi
   const sites = Array.isArray(inventory?.sites) ? inventory.sites : [];
   const notSites = Array.isArray(inventory?.notSites) ? inventory.notSites : [];
   const filesPresent = new Set(files.map((f) => f.path));
+  const stale = (file, line, message, fix = FIX.stale) =>
+    failures.push(failure(file, line, "stale entry", message, fix));
 
   const stepSites = new Map();
   const fileSites = new Map();
@@ -716,40 +787,24 @@ export function check({ files, inventory, packageVersion, version = packageVersi
         );
       }
     }
+    const entry = { site, counts: new Map(), guards: [], lines: [] };
     if (key.job !== undefined) {
-      const st = findStep(workflows.get(key.file), key);
+      const wf = workflows.get(key.file);
+      const st = findStep(wf, key);
       if (!st) {
-        failures.push(
-          failure(
-            key.file,
-            null,
-            "stale entry",
-            `the site ${describeKey(key)} names a ${!filesPresent.has(key.file) ? "file" : workflows.get(key.file)?.jobs[key.job] ? "step" : "job"} that no longer exists.`,
-            "if the site moved, change its key to where it is now; if it is gone, remove the entry.",
-          ),
+        const gone = !filesPresent.has(key.file) ? "file" : wf?.jobs[key.job] ? "step" : "job";
+        stale(
+          key.file,
+          null,
+          `the site ${describeKey(key)} names a ${gone} that no longer exists.`,
         );
         continue;
       }
-      stepSites.set(`${key.file}\u0000${key.job}\u0000${st.index}`, {
-        site,
-        st,
-        counts: new Map(),
-        guards: [],
-      });
+      stepSites.set(`${key.file}\u0000${key.job}\u0000${st.index}`, { ...entry, st });
+    } else if (!filesPresent.has(key.file)) {
+      stale(key.file, null, `the file site ${key.file} no longer exists.`);
     } else {
-      if (!filesPresent.has(key.file)) {
-        failures.push(
-          failure(
-            key.file,
-            null,
-            "stale entry",
-            `the file site ${key.file} no longer exists.`,
-            "if the site moved, change its key; if it is gone, remove the entry.",
-          ),
-        );
-        continue;
-      }
-      fileSites.set(key.file, { site, counts: new Map(), lines: [] });
+      fileSites.set(key.file, entry);
     }
   }
 
@@ -760,22 +815,23 @@ export function check({ files, inventory, packageVersion, version = packageVersi
     pool.get(k).push(i);
   });
   const used = new Set();
+  const notSiteLines = new Map();
   const takeNotSite = (o) => {
-    const list = pool.get(`${o.file}\u0000${o.text}`);
+    const k = `${o.file}\u0000${o.text}`;
+    const list = pool.get(k);
     if (!list?.length) return false;
     used.add(list.shift());
+    notSiteLines.set(k, [...(notSiteLines.get(k) ?? []), o.line]);
     return true;
   };
-  const notSiteLines = new Map();
 
   const jobRuns = new Map();
-  const siteStepsByJob = new Map();
   for (const { site, st } of stepSites.values()) {
     const k = `${site.key.file}\u0000${site.key.job}`;
-    if (!siteStepsByJob.has(k)) siteStepsByJob.set(k, new Set());
-    siteStepsByJob.get(k).add(st.index);
+    if (!jobRuns.has(k)) jobRuns.set(k, new Set());
+    jobRuns.get(k).add(st.index);
   }
-  for (const [k, steps] of siteStepsByJob) {
+  for (const [k, steps] of jobRuns) {
     const [file, job] = k.split("\u0000");
     jobRuns.set(k, runSteps(workflows.get(file), job, found, steps));
   }
@@ -784,58 +840,28 @@ export function check({ files, inventory, packageVersion, version = packageVersi
     const inStep = o.step !== null && o.step !== undefined;
     const ss = inStep ? stepSites.get(`${o.file}\u0000${o.job}\u0000${o.step}`) : null;
     if (ss) {
-      ss.lines ??= [];
       ss.lines.push(o.line);
-      const recorded = new Set((ss.site.forms ?? []).map((f) => f.form));
-      if (o.forms.length) {
-        for (const f of o.forms) {
-          if (!recorded.has(f)) {
-            failures.push(
-              failure(
-                o.file,
-                o.line,
-                "unknown form",
-                `\`${o.text}\` is the form ${f}, which the site ${describeKey(ss.site.key)} does not record (it records ${[...recorded].join(", ") || "none"}).`,
-                `if the change is intended, add the form to the site's entry, with an exception if it obtains a package identity; otherwise restore the recorded form.`,
-              ),
-            );
-          } else {
-            ss.counts.set(f, (ss.counts.get(f) ?? 0) + 1);
-            if (f === "git-archive") ss.guards.push({ line: o.line, guard: o.guard ?? null });
-          }
-        }
-      } else if (!o.companion) {
+      if (o.forms.length) countForms(ss, o, failures);
+      else if (!o.companion) {
         failures.push(
           failure(
             o.file,
             o.line,
             "unknown form",
-            `\`${o.text}\` sits in the site ${describeKey(ss.site.key)} and shows ${o.indicators.join(", ")}, but matches none of the forms or companion lines (a bin= output, a printf shim, its chmod, a --version run).`,
+            `\`${o.text}\` sits in the site ${describeKey(ss.site.key)} and shows ${o.indicators.join(", ")}, but matches none of the forms or companion lines (a bin= output, a printf shim, its chmod, a --version run, each alone on its line).`,
             `move the line out of the install step, or change it to a recorded form.`,
           ),
         );
       }
       continue;
     }
-    const jobKey = `${o.file}\u0000${o.job}`;
-    const runsHere = jobRuns.get(jobKey);
+    const runsHere = jobRuns.get(`${o.file}\u0000${o.job}`);
     const runKinds = o.runs.filter((r) => r !== "path" || runsHere);
-    if (
-      inStep &&
-      workflows.has(o.file) &&
-      runKinds.length &&
-      (runsHere || runKinds.some((r) => r !== "command"))
-    ) {
+    if (inStep && runKinds.length && (runsHere || runKinds.some((r) => r !== "command"))) {
       const key = o.stepKey;
-      const owners = sites.filter(
-        (s) =>
-          s.key.file === o.file &&
-          s.key.job === o.job &&
-          (s.runs ?? []).includes(key) &&
-          stepSites.has(
-            `${o.file}\u0000${o.job}\u0000${findStep(workflows.get(o.file), s.key)?.index}`,
-          ),
-      );
+      const owners = [...stepSites.values()]
+        .map((s) => s.site)
+        .filter((s) => s.key.file === o.file && s.key.job === o.job && s.runs?.includes(key));
       const bins = runKinds.filter((r) => r.startsWith("bin:")).map((r) => r.slice(4));
       const bound = owners.length > 0 && bins.every((id) => owners.some((s) => s.key.step === id));
       if (!bound) {
@@ -844,36 +870,19 @@ export function check({ files, inventory, packageVersion, version = packageVersi
             o.file,
             o.line,
             "run unbound",
-            `step ${key} of job ${o.job} runs what a site installed (${runKinds.map((r) => (r.startsWith("bin:") ? `reads steps.${r.slice(4)}.outputs.bin` : r === "path" ? "writes $GITHUB_PATH" : r === "command" ? "runs agent-kit at command position" : "runs the installed tree")).join(", ")}), but no site in job ${o.job} lists it in \`runs\`${bins.length ? ` under step ${bins.join(", ")}` : ""}.`,
+            `step ${key} of job ${o.job} runs what a site installed (${runKinds.map(describeRun).join(", ")}), but no site in job ${o.job} lists it in \`runs\`${bins.length ? ` under step ${bins.join(", ")}` : ""}.`,
             `add "${key}" to the \`runs\` of the site whose output it reads, or, if it obtains the CLI itself, list it as a site.`,
           ),
         );
       }
-      if (
-        o.indicators.every((i) =>
-          [
-            "steps.<id>.outputs.bin",
-            "write to $GITHUB_PATH",
-            "agent-kit at command position",
-          ].includes(i),
-        ) ||
-        o.runs.includes("installed-tree")
-      ) {
-        continue;
-      }
+      if (onlyRuns(o)) continue;
     }
-    const fs = fileSites.get(o.file);
-    if (fs && !inStep) {
-      if (takeNotSite(o)) {
-        notSiteLines.set(`${o.file}\u0000${o.text}`, [
-          ...(notSiteLines.get(`${o.file}\u0000${o.text}`) ?? []),
-          o.line,
-        ]);
-        continue;
-      }
+    const fs = inStep ? null : fileSites.get(o.file);
+    if (takeNotSite(o)) continue;
+    if (fs) {
       fs.lines.push(o.line);
-      const recorded = new Set((fs.site.forms ?? []).map((f) => f.form));
-      if (!o.forms.length) {
+      if (o.forms.length) countForms(fs, o, failures);
+      else {
         failures.push(
           failure(
             o.file,
@@ -884,26 +893,6 @@ export function check({ files, inventory, packageVersion, version = packageVersi
           ),
         );
       }
-      for (const f of o.forms) {
-        if (!recorded.has(f)) {
-          failures.push(
-            failure(
-              o.file,
-              o.line,
-              "unknown form",
-              `\`${o.text}\` is the form ${f}, which the file site ${o.file} does not record (it records ${[...recorded].join(", ") || "none"}).`,
-              `add the form to the site's entry, with an exception if it obtains a package identity, or restore the recorded form.`,
-            ),
-          );
-        } else fs.counts.set(f, (fs.counts.get(f) ?? 0) + 1);
-      }
-      continue;
-    }
-    if (takeNotSite(o)) {
-      notSiteLines.set(`${o.file}\u0000${o.text}`, [
-        ...(notSiteLines.get(`${o.file}\u0000${o.text}`) ?? []),
-        o.line,
-      ]);
       continue;
     }
     failures.push(
@@ -912,26 +901,22 @@ export function check({ files, inventory, packageVersion, version = packageVersi
         o.line,
         "indicator unclassified",
         `\`${o.text}\` shows ${o.indicators.join(", ")}, and no entry in ${INVENTORY} accounts for it.`,
-        `if it obtains, packs, publishes or starts the CLI, add a site entry (CONTRIBUTING.md, "Contract tests"); if it runs nothing, add a notSites entry with "file": "${o.file}", this line's text as "text", and a "reason".`,
+        FIX.unclassified(o.file),
       ),
     );
   }
 
-  const allSites = [...stepSites.values(), ...fileSites.values()];
-  for (const entry of allSites) {
+  for (const entry of [...stepSites.values(), ...fileSites.values()]) {
     const { site } = entry;
+    const name = describeKey(site.key);
     const wf = workflows.get(site.key.file);
     const where = { file: site.key.file, line: entry.st?.first ?? null };
     const forms = site.forms ?? [];
     if (forms.length && forms.every((f) => !entry.counts.get(f.form))) {
-      failures.push(
-        failure(
-          where.file,
-          where.line,
-          "stale entry",
-          `the site ${describeKey(site.key)} holds none of its recorded forms (${forms.map((f) => f.form).join(", ")}).`,
-          "if the site moved, change its key to where it is now; if it is gone, remove the entry.",
-        ),
+      stale(
+        where.file,
+        where.line,
+        `the site ${name} holds none of its recorded forms (${forms.map((f) => f.form).join(", ")}).`,
       );
     } else {
       for (const f of forms) {
@@ -942,7 +927,7 @@ export function check({ files, inventory, packageVersion, version = packageVersi
               where.file,
               where.line,
               "count differs",
-              `the site ${describeKey(site.key)} records ${f.matches} match${f.matches === 1 ? "" : "es"} of the form ${f.form}; the tree has ${n}.`,
+              `the site ${name} records ${f.matches} match${f.matches === 1 ? "" : "es"} of the form ${f.form}; the tree has ${n}.`,
               `if the change is intended, set "matches" to ${n} in the entry; otherwise restore the line.`,
             ),
           );
@@ -950,93 +935,88 @@ export function check({ files, inventory, packageVersion, version = packageVersi
       }
     }
     for (const f of forms.filter((x) => x.form === "git-archive")) {
-      for (const g of entry.guards ?? []) {
-        if ((g.guard ?? null) !== (f.guard ?? null)) {
+      for (const g of entry.guards) {
+        if (g.guard !== (f.guard ?? null)) {
           failures.push(
             failure(
               where.file,
               g.line,
               "guard changed",
-              `the git archive variant of ${describeKey(site.key)} runs under \`${g.guard}\`; the entry records \`${f.guard}\`.`,
+              `the git archive variant of ${name} runs under \`${g.guard}\`; the entry records \`${f.guard}\`.`,
               `restore the guard, or, after review, record the new one in the entry's "guard".`,
             ),
           );
         }
       }
     }
+    const detected = jobRuns.get(`${site.key.file}\u0000${site.key.job}`) ?? new Map();
+    let runsBroken = false;
     if (site.key.job !== undefined) {
-      const recordedCondition = site.condition ?? {};
-      const condition = conditionOf(wf, site.key);
-      if (JSON.stringify(sortKeys(recordedCondition)) !== JSON.stringify(sortKeys(condition))) {
+      const recorded = JSON.stringify(sortKeys(site.condition ?? {}));
+      const condition = JSON.stringify(sortKeys(conditionOf(wf, site.key)));
+      if (recorded !== condition) {
         failures.push(
           failure(
             where.file,
             where.line,
             "guard changed",
-            `the site ${describeKey(site.key)} runs under the condition ${JSON.stringify(condition)}; the entry records ${JSON.stringify(recordedCondition)}.`,
+            `the site ${name} runs under the condition ${condition}; the entry records ${recorded}.`,
             `restore the condition, or, after review, record the new one in the entry's "condition".`,
           ),
         );
       }
-      const detected = jobRuns.get(`${site.key.file}\u0000${site.key.job}`) ?? new Map();
       for (const r of site.runs ?? []) {
         const d = detected.get(r);
-        const bindsHere =
-          d && [...d.runs].some((k) => !k.startsWith("bin:") || k === `bin:${site.key.step}`);
-        if (!bindsHere) {
-          failures.push(
-            failure(
-              where.file,
-              d?.first ?? where.line,
-              "run unbound",
-              `the site ${describeKey(site.key)} lists the run \`${r}\`, but that step ${d ? "no longer reads this site's output" : "no longer exists or no longer reads steps.<id>.outputs.bin, writes $GITHUB_PATH, runs agent-kit or runs the installed tree"}.`,
-              `remove "${r}" from the site's runs, or restore the step.`,
-            ),
-          );
+        if (d && [...d.runs].some((k) => !k.startsWith("bin:") || k === `bin:${site.key.step}`)) {
+          continue;
         }
+        runsBroken = true;
+        failures.push(
+          failure(
+            where.file,
+            d?.first ?? where.line,
+            "run unbound",
+            `the site ${name} lists the run \`${r}\`, but that step ${d ? "no longer reads this site's output" : "no longer exists or no longer reads steps.<id>.outputs.bin, writes $GITHUB_PATH, runs agent-kit or runs the installed tree"}.`,
+            `remove "${r}" from the site's runs, or restore the step; if you renamed the step, change the run to its new id or name.`,
+          ),
+        );
       }
     }
-    const mine = jobRuns.get(`${site.key.file}\u0000${site.key.job}`) ?? new Map();
-    const ownRuns = new Map([...mine].filter(([k]) => (site.runs ?? []).includes(k)));
+    // A run that no longer binds changes what the profile rules see, so the
+    // profile is compared only once the runs are right.
+    const ownRuns = new Map([...detected].filter(([k]) => (site.runs ?? []).includes(k)));
     const [profile, why] = workOutProfile(site, wf, ownRuns);
-    if (PROFILES.includes(site.profile) && profile !== site.profile) {
+    if (!runsBroken && PROFILES.includes(site.profile) && profile !== site.profile) {
       failures.push(
         failure(
           where.file,
           where.line,
           "profile differs",
-          `the site ${describeKey(site.key)} records the profile ${site.profile}, but the rules work out ${profile}: ${why}.`,
+          `the site ${name} records the profile ${site.profile}, but the rules work out ${profile}: ${why}.`,
           `record "profile": "${profile}", or change the site so the recorded profile holds.`,
         ),
       );
     }
     failures.push(...checkException(site, version, where));
-    report.push(
-      `site ${describeKey(site.key)} [${site.profile}] lines ${[...new Set(entry.lines ?? [])].sort((a, b) => a - b).join(", ") || "none"}`,
-    );
+    const lines = [...new Set(entry.lines)].sort((a, b) => a - b);
+    report.push(`site ${name} [${site.profile}] lines ${lines.join(", ") || "none"}`);
   }
 
   notSites.forEach((n, i) => {
     if (typeof n.reason !== "string" || n.reason.trim() === "") {
-      failures.push(
-        failure(
-          n.file ?? INVENTORY,
-          null,
-          "stale entry",
-          `the notSites entry \`${n.text}\` in ${n.file} has no reason.`,
-          `give it a "reason".`,
-        ),
+      stale(
+        n.file ?? INVENTORY,
+        null,
+        `the notSites entry \`${n.text}\` in ${n.file} has no reason.`,
+        `give it a "reason".`,
       );
     }
     if (!used.has(i)) {
-      failures.push(
-        failure(
-          n.file ?? INVENTORY,
-          null,
-          "stale entry",
-          `${n.file} no longer holds a line \`${n.text}\` with an indicator, which a notSites entry records.`,
-          "if the line changed, record its new text (and check it is still not a site); if it is gone, remove the entry.",
-        ),
+      stale(
+        n.file ?? INVENTORY,
+        null,
+        `${n.file} no longer holds a line \`${n.text}\` with an indicator, which a notSites entry records.`,
+        FIX.staleText,
       );
     }
   });
@@ -1044,11 +1024,9 @@ export function check({ files, inventory, packageVersion, version = packageVersi
     const [file, text] = k.split("\u0000");
     report.push(`not a site ${file} lines ${lines.join(", ")}: ${text}`);
   }
-  const counts = PROFILES.map((p) => `${p} ${sites.filter((s) => s.profile === p).length}`).join(
-    ", ",
-  );
+  const counts = PROFILES.map((p) => `${p} ${sites.filter((s) => s.profile === p).length}`);
   report.push(
-    `totals: ${sites.length} sites in ${new Set(sites.map((s) => s.key?.file)).size} files (${counts}); ${sites.filter((s) => isMapping(s.exception)).length} exceptions; ${notSites.length} not-site entries; ${found.length} indicator lines`,
+    `totals: ${sites.length} sites in ${new Set(sites.map((s) => s.key?.file)).size} files (${counts.join(", ")}); ${sites.filter((s) => isMapping(s.exception)).length} exceptions; ${notSites.length} not-site entries; ${found.length} indicator lines`,
   );
   return { failures, report, found };
 }
@@ -1057,19 +1035,33 @@ function sortKeys(o) {
   return Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-/** The exceptions that expire at `tag`: an expiry not above it. */
-export function expiringAt(inventory, tag) {
-  const version = tag.replace(/^v/, "");
-  return (inventory.sites ?? []).filter(
-    (s) =>
-      isMapping(s.exception) &&
-      isReleaseTag(`v${s.exception.expires}`) &&
-      compareTags(`v${s.exception.expires}`, `v${version}`) <= 0,
-  );
+/**
+ * The tag of `--version <tag>` or `--version=<tag>`, or null. Any other
+ * argument that names a version throws: a mistyped flag must not pass as an
+ * ordinary run.
+ */
+export function versionArg(argv) {
+  let tag = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--version") tag = argv[++i] ?? "";
+    else if (a.startsWith("--version=")) tag = a.slice("--version=".length);
+    else if (/version/i.test(a) || /^-{1,2}v$/i.test(a)) {
+      throw new Error(`\`${a}\` is not understood: write --version <tag> or --version=<tag>.`);
+    }
+  }
+  if (tag !== null && !isReleaseTag(tag.startsWith("v") ? tag : `v${tag}`)) {
+    throw new Error(`--version takes a Release line tag such as v1.0.0-rc.1, not \`${tag}\`.`);
+  }
+  return tag;
 }
 
 function trackedFiles() {
-  return execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" })
+  return execFileSync("git", ["ls-files", "-z"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  })
     .split("\0")
     .filter((p) => p && !skipped(p))
     .map((path) => {
@@ -1081,18 +1073,15 @@ function trackedFiles() {
     });
 }
 
-function versionArg() {
-  const i = process.argv.indexOf("--version");
-  return i < 0 ? null : (process.argv[i + 1] ?? "");
-}
-
 describe("the CLI install sites at this tree", () => {
-  const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
-  const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
-  const tag = versionArg();
-
   it("match the inventory", (t) => {
+    const tag = versionArg(process.argv.slice(2));
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
     const version = tag ? tag.replace(/^v/, "") : packageVersion;
+    t.diagnostic(
+      `exception expiries compared with ${version} (${tag ? "from --version" : "the version in cli/package.json"})`,
+    );
     const { failures, report } = check({
       files: trackedFiles(),
       inventory,
@@ -1102,30 +1091,6 @@ describe("the CLI install sites at this tree", () => {
     for (const line of report) t.diagnostic(line);
     assert.deepEqual(failures.map(formatFailure), []);
   });
-
-  it(
-    "have no exception that expires at the tag given with --version",
-    { skip: tag === null ? "no --version given" : false },
-    (t) => {
-      assert.ok(
-        isReleaseTag(tag.startsWith("v") ? tag : `v${tag}`),
-        `--version takes a Release line tag, not \`${tag}\``,
-      );
-      const expiring = expiringAt(inventory, tag);
-      for (const s of expiring) {
-        t.diagnostic(
-          `expires at ${tag}: ${describeKey(s.key)} (owner ${s.exception.owner}, expires ${s.exception.expires})`,
-        );
-      }
-      assert.deepEqual(
-        expiring.map(
-          (s) =>
-            `${describeKey(s.key)}: owner ${s.exception.owner}, expires ${s.exception.expires}. Renew or move it in a reviewed pull request of its own before preparing ${tag}.`,
-        ),
-        [],
-      );
-    },
-  );
 });
 
 const V = "9.8.7-beta.3";
@@ -1267,7 +1232,6 @@ function verify(
   return check({ files, inventory, packageVersion, version });
 }
 
-const reasonsOf = (result) => [...new Set(result.failures.map((f) => f.reason))].sort();
 const edit = (path, from, to) => {
   assert.ok(BASE[path].includes(from), `the fixture ${path} holds \`${from}\``);
   return { [path]: BASE[path].replace(from, to) };
@@ -1524,6 +1488,89 @@ describe("the detector, on fixtures", () => {
     );
   });
 
+  it("a registry exec chained after the installed-tree run on the same line", () => {
+    const files = edit(
+      ".github/workflows/rec.yml",
+      'src/factory/records/main.mjs"\n',
+      'src/factory/records/main.mjs" \\\n            || npx --yes "@mnaimfaizy/agent-kit@latest" records\n',
+    );
+    assertFails(verify(tree(files)), "indicator unclassified", ".github/workflows/rec.yml");
+  });
+
+  it("a guard test inverted, or given another default, or closed before the archive", () => {
+    const test = 'if [ "\${KIT_REPOSITORY:-false}" = true ]; then';
+    for (const to of [
+      'if [ "\${KIT_REPOSITORY:-false}" != true ]; then',
+      'if [ "\${KIT_REPOSITORY:-true}" = true ]; then',
+      'if [ "\${KIT_REPOSITORY:-false}" = true ] || true; then',
+    ]) {
+      const files = edit(".github/workflows/run-reusable.yml", test, to);
+      assertFails(verify(tree(files)), "guard changed", ".github/workflows/run-reusable.yml");
+    }
+    for (const after of ["          if true; then\n", ""]) {
+      const moved = edit(
+        ".github/workflows/run-reusable.yml",
+        `${test}\n`,
+        `${test}\n            echo trusted\n          fi\n${after}`,
+      );
+      assertFails(verify(tree(moved)), "guard changed", ".github/workflows/run-reusable.yml");
+    }
+  });
+
+  it("an install with an option before its verb, and a JSON-form COPY of cli", () => {
+    for (const line of ["npm -g install ./cli", "npm --global install ./cli"]) {
+      assertFails(verify(tree({ "scripts/a.sh": `${line}\n` })), "indicator unclassified");
+    }
+    assertFails(
+      verify(tree({ "docker/kit.Dockerfile": 'FROM scratch\nCOPY ["cli", "/app/cli"]\n' })),
+      "indicator unclassified",
+      "docker/kit.Dockerfile",
+    );
+  });
+
+  it("a --version line that also runs the CLI is no companion", () => {
+    const files = edit(
+      ".github/workflows/run-reusable.yml",
+      '          "$prefix/bin/agent-kit" --version\n',
+      '          "$prefix/bin/agent-kit" --version && "$prefix/bin/agent-kit" stage implement\n',
+    );
+    assertFails(verify(tree(files)), "unknown form", ".github/workflows/run-reusable.yml");
+  });
+
+  it("code beside a one-line JavaScript comment is still read", () => {
+    for (const text of [
+      '/* go */ execSync("npx @mnaimfaizy/agent-kit doctor");\n',
+      '/*\n a note\n*/ execSync("npx @mnaimfaizy/agent-kit doctor");\n',
+    ]) {
+      assertFails(
+        verify(tree({ "cli/src/c.mjs": text })),
+        "indicator unclassified",
+        "cli/src/c.mjs",
+      );
+    }
+  });
+
+  it("a renamed run step fails as unbound, with no profile hint to follow", () => {
+    const files = edit(".github/workflows/rec.yml", "name: Write the record", "name: Write it");
+    const result = verify(tree(files));
+    const hits = assertFails(result, "run unbound", ".github/workflows/rec.yml");
+    assert.ok(hits.some((h) => /renamed the step/.test(h.fix)));
+    assert.deepEqual(
+      result.failures.filter((f) => f.reason === "profile differs"),
+      [],
+    );
+  });
+
+  it("a renamed site step names the rename in its fix", () => {
+    const files = edit(
+      ".github/workflows/rec.yml",
+      "name: Install the pinned CLI",
+      "name: Install it",
+    );
+    const [hit] = assertFails(verify(tree(files)), "stale entry", ".github/workflows/rec.yml");
+    assert.match(hit.fix, /renamed its job or step/);
+  });
+
   describe("exceptions", () => {
     const broken = (change) => {
       const inventory = baseInventory();
@@ -1573,11 +1620,32 @@ describe("the detector, on fixtures", () => {
       inventory.sites[2].forms.push({ form: "registry-pin", matches: 1 });
       assertFails(verify(tree(pin), inventory), "exception broken", "scripts/tool.py");
     });
-    it("--version compares each expiry with the tag instead", () => {
-      assert.deepEqual(expiringAt(baseInventory(), "v9.8.7-beta.9"), []);
-      const at = expiringAt(baseInventory(), "v9.8.7-rc.1");
-      assert.equal(at.length, 2);
-      assertFails(verify(tree(), baseInventory(), { version: "9.8.7-rc.1" }), "exception broken");
+    it("--version compares each expiry with the tag instead, naming each entry and its owner", () => {
+      assert.deepEqual(
+        verify(tree(), baseInventory(), { version: "9.8.7-beta.9" }).failures.map(formatFailure),
+        [],
+      );
+      const hits = assertFails(
+        verify(tree(), baseInventory(), { version: "9.8.7-rc.1" }),
+        "exception broken",
+      );
+      assert.equal(hits.length, 2);
+      for (const h of hits)
+        assert.match(h.message, /owned by example-owner, expires at 9\.8\.7-rc\.1/);
+    });
+    it("--version is read in both spellings, and any other spelling is refused", () => {
+      assert.equal(versionArg([]), null);
+      assert.equal(versionArg(["--version", "v1.0.0-rc.1"]), "v1.0.0-rc.1");
+      assert.equal(versionArg(["--version=v1.0.0-rc.1"]), "v1.0.0-rc.1");
+      for (const argv of [
+        ["-version", "v1.0.0-rc.1"],
+        ["--versions", "v1.0.0-rc.1"],
+        ["-v", "v1.0.0-rc.1"],
+        ["--version"],
+        ["--version", "soon"],
+      ]) {
+        assert.throws(() => versionArg(argv), /not understood|Release line tag/, argv.join(" "));
+      }
     });
     it("the suite reads no clock and no network", () => {
       const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
@@ -1622,7 +1690,9 @@ describe("the detector, on fixtures", () => {
         "/**\n * npx @mnaimfaizy/agent-kit doctor\n */\nexport {};\n",
       ],
       "a Markdown page": ["docs/a.md", "npm install ./cli\n"],
-      "a test file, a tests/ file and a fixture": ["tests/a.sh", "npm install ./cli\n"],
+      "a test runner on cli/": ["scripts/t.sh", "node --test cli/src/x.test.mjs\n"],
+      "an install of a sibling folder": ["scripts/d.sh", "npm install ./tools\n"],
+      "a tests/ file": ["tests/a.sh", "npm install ./cli\n"],
       "a fixtures folder": ["scripts/fixtures/a.sh", "npm install ./cli\n"],
       "a test suite": ["scripts/a.test.mjs", "npm install ./cli\n"],
     };
