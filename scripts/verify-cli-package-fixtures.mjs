@@ -134,12 +134,12 @@ export function craftArchive(files) {
   return gzipSync(Buffer.concat([...parts, Buffer.alloc(1024)]));
 }
 
-/** A `release` file derived from an archive's own entries, and the archive written beside nothing. */
+/** A crafted archive in a folder of its own, and a `release` file derived from its entries. */
 export function craftedRelease(root, files, { product, bins = [] } = {}) {
   const bytes = craftArchive(files);
   const archive = join(fresh(root, "archive"), "crafted.tgz");
   writeFileSync(archive, bytes);
-  const pkg = JSON.parse(files["package/package.json"]?.text ?? "{}");
+  const pkg = product === undefined ? JSON.parse(files["package/package.json"].text) : null;
   const release = {
     version: 1,
     kind: "release",
