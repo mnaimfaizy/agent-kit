@@ -6,7 +6,18 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
-import { confidentialDestination } from "../cli/src/security/confidential-destination.mjs";
+import { deliveryPublisher } from "../cli/src/security/audit-delivery.mjs";
+import {
+  confidentialDestination,
+  deliveryParts,
+} from "../cli/src/security/confidential-destination.mjs";
+import {
+  STOPPED,
+  assertCarriesNothing,
+  executionOf,
+  fakeStore,
+  fakeTime,
+} from "./audit-delivery-fakes.mjs";
 
 export const OWNER = 7001;
 export const PUBLISHER = 7002;
@@ -230,4 +241,133 @@ function answer(api, { method, path, body }) {
   if (rest === "/hooks") return paged(api.hooks, q);
   if (rest === "/actions/permissions") return json(200, { ...api.actions, allowed_actions: "all" });
   return NOT_FOUND;
+}
+
+export const REPO = "/repos/owner/reports";
+export const FIND = ["GET /installation/repositories", `GET ${REPO}`];
+export const CHECK = [
+  ...FIND,
+  ...["collaborators", "invitations", "keys", "hooks", "actions/permissions"].map(
+    (r) => `GET ${REPO}/${r}`,
+  ),
+];
+export const paths = (api) => api.log.map((l) => l.replace(/\?.*$/, ""));
+
+// What `check()` reads, a change to each that must stop every write, and a read
+// of each that fails.
+export const CHANGES = {
+  "owner id": (api) => (api.repo.owner.id = OTHER),
+  "organisation owner": (api) => (api.repo.owner.type = "Organization"),
+  visibility: (api) => Object.assign(api.repo, { private: false, visibility: "public" }),
+  collaborator: (api) => api.collaborators.push({ id: OTHER, login: "other" }),
+  invitation: (api) => api.invitations.push({ id: 1 }),
+  "deploy key": (api) => api.keys.push({ id: 1 }),
+  webhook: (api) => api.hooks.push({ id: 1 }),
+  actions: (api) => (api.actions.enabled = true),
+};
+export const READS = [
+  "/installation/repositories",
+  REPO,
+  ...["collaborators", "invitations", "keys", "hooks", "actions/permissions"].map(
+    (r) => `${REPO}/${r}`,
+  ),
+];
+export const FAILED = { status: 500, headers: {}, body: {} };
+
+/** One delivery of `subject` through `deliveryPublisher` over the module and a fake API. */
+export function setup(
+  subject = STOPPED,
+  { api = fakeApi(), store = fakeStore(), time = fakeTime(), via = api } = {},
+) {
+  const dest = destinationOver(via);
+  // Every create answer, probe answer and error the module gave, and every result.
+  const answers = [];
+  const probes = [];
+  const errors = [];
+  const results = [];
+  const kept = (fn, into) => async (args) => {
+    try {
+      const got = await fn(args);
+      into?.push(got);
+      return got;
+    } catch (error) {
+      errors.push(error);
+      throw error;
+    }
+  };
+  const destination = {
+    check: kept(dest.check),
+    probe: kept(dest.probe, probes),
+    create: kept(dest.create, answers),
+  };
+  const publisher = deliveryPublisher({ store, destination, ...time });
+  const request = {
+    execution: executionOf(subject),
+    destination: REPO_ID,
+    subject,
+    parts: deliveryParts(subject),
+  };
+  const deliver = async () => {
+    const got = await publisher.deliver(request);
+    results.push(got);
+    return got;
+  };
+  return { api, store, time, deliver, answers, probes, errors, results, request };
+}
+
+// After the first write the fake sees, `fn` answers in place of the honest answer.
+export function afterWrite(api, fn) {
+  let wrote = false;
+  api.behave.request = async (req, real) => {
+    if (req.method !== "GET") {
+      wrote = true;
+      return real();
+    }
+    return wrote ? fn(req, real) : real();
+  };
+}
+
+export const at = (path) => (req) => req.path.split("?")[0] === path;
+export const statusOf = (store) => store.only().parts.map((p) => `${p.part}:${p.status}`);
+
+/** Asserts that nothing the module or the transitions gave carries text from the subject. */
+export function carriesNothing(t) {
+  // A probe's `found` word is left out: "none" is also a severity word.
+  const records = t.probes.map((p) => p.record);
+  assertCarriesNothing([t.answers, records, t.results, [...t.store.data.values()]]);
+  for (const error of t.errors) {
+    assertCarriesNothing(error.message);
+    assert.equal(error.cause, undefined, "no cause");
+  }
+  t.api.assertOnlyTwoWrites();
+}
+
+/** A view of `api` for one call, which a test can hold at a request it names. */
+export function controlled(api) {
+  const sent = [];
+  let pause = null;
+  const view = {
+    sent,
+    // Resolves once the call is held at the first request `when` names; `sent` is
+    // what the call sent before it.
+    holdAt(when) {
+      return new Promise((held) => {
+        pause = { when, held };
+      });
+    },
+    resume() {},
+    async request(req) {
+      if (pause?.when(req, sent)) {
+        const { held } = pause;
+        pause = null;
+        await new Promise((go) => {
+          view.resume = go;
+          held();
+        });
+      }
+      sent.push(req);
+      return api.request(req);
+    },
+  };
+  return view;
 }
