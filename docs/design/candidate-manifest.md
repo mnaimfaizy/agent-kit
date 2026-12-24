@@ -73,7 +73,7 @@ After packing, the builder reads the gzipped archive in memory, without extracti
 - Every regular file must have its archive mode, except that a `bin` entry may have that mode with all three execute bits added. That difference is listed in `build.archive.modes`. Any other mode difference refuses, with any npm.
 - A folder entry is allowed only where it holds an expected file, and is compared by path only.
 
-Which files npm marks executable follows npm's own rules, not Git's: npm 10.9 packs this repository's `bin/agent-kit.mjs` with mode `0644`, and may add execute bits elsewhere for another layout. If a packer adds, leaves out or rewrites a file against the derivation above, that is a refusal to bring back, never a rule to widen.
+Which files npm marks executable follows npm's own rules, not Git's: npm 10.9 packs this repository's `bin/agent-kit.mjs` with mode `0644`. If a packer adds, leaves out or rewrites a file against the derivation above, that is a refusal to bring back, never a rule to widen.
 
 ## Reproducing one candidate
 
