@@ -81,12 +81,12 @@ Which files npm marks executable follows npm's own rules, not Git's: npm 10.9 pa
 
 ### One build and one reproduce
 
-`feature/private-security-reporting` at `29705bc9ed3c8e87c2e1d2be3c7f230659a5e19f`, built from one clean clone and reproduced from a second, with the builder at `5c51bff` (not the candidate's own commit). Both used Node 22.23.5, npm 10.9.9 and git 2.53.0.
+`feature/private-security-reporting` at `63dfafdccdc4eaf8f272f952154b3021a2e9ffd1`, built from one clean clone and reproduced from a second, with the builder at `5196a0d` (not the candidate's own commit). Both used Node 22.23.5, npm 10.9.9 and git 2.53.0.
 
 | Run         | Subject SHA-256                                                    | Archive `sha256`                                                   | Result                              |
 | ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------- |
-| `build`     | `ebc14a4e31218451b4ecc36e8eeb71f220386fc6f2dc4e9b2d9e499c7e604684` | `28a92f210c40a135d0df05a12e801b4ea49a392821856f7ecaad970e9ecea4d3` | exit 0, `build.archive.modes` empty |
-| `reproduce` | `ebc14a4e31218451b4ecc36e8eeb71f220386fc6f2dc4e9b2d9e499c7e604684` | `28a92f210c40a135d0df05a12e801b4ea49a392821856f7ecaad970e9ecea4d3` | exit 0, `archive digest: same`      |
+| `build`     | `666dcaee3b99a0977f8b1da3f99b380a14f9f6b871fe80a95da309d650920d22` | `fe76cc12e1c543ff0b837e23d02f590aeba6446a74891ac700faf127cc398dd5` | exit 0, `build.archive.modes` empty |
+| `reproduce` | `666dcaee3b99a0977f8b1da3f99b380a14f9f6b871fe80a95da309d650920d22` | `fe76cc12e1c543ff0b837e23d02f590aeba6446a74891ac700faf127cc398dd5` | exit 0, `archive digest: same`      |
 
 The same digest from the same tools on one machine shows nothing about other packers: whether packing is reproducible stays open.
 
