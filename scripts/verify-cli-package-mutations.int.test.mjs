@@ -22,6 +22,9 @@ import { after, before, test as nodeTest } from "node:test";
 
 import {
   SKIP,
+  releaseOf,
+  sha256,
+  writeExpected,
   buildCandidate,
   checkArgs,
   expectRefused,
@@ -78,6 +81,8 @@ test("row 10: a file added or removed", () => {
   differs(({ pkg }) => writeFileSync(join(pkg, "src/extra.mjs"), "export {};\n"));
   differs(({ pkg }) => unlinkSync(join(pkg, "src/resource.json")));
   differs(({ pkg }) => unlinkSync(join(pkg, "package.json")));
+  differs(({ pkg }) => mkdirSync(join(pkg, "extra"), { mode: 0o755 }));
+  differs(({ pkg }) => mkdirSync(join(pkg, "src/a.mjs.d"), { mode: 0o755 }));
 });
 
 test("row 10: a file replaced by a link, or another kind of file", () => {
@@ -187,7 +192,94 @@ test("a faithful copy of an install, links kept as written, checks", () => {
   const prefix = prefixFolder(root);
   expectVerified(runVerifier(installArgs(plain, prefix)));
   const copy = prefixFolder(root);
-  cpSync(prefix, copy, { recursive: true, verbatimSymlinks: true });
+  // npm's modes under umask 022, whatever umask the suite runs under.
+  const mask = process.umask(0o022);
+  try {
+    cpSync(prefix, copy, { recursive: true, verbatimSymlinks: true });
+  } finally {
+    process.umask(mask);
+  }
   chmodSync(copy, 0o755);
   expectVerified(runVerifier(checkArgs(plain, copy)));
+});
+
+// `check` against a release file changed by `change`, after `mutate`.
+function checkedWith(candidate, change, mutate, reason) {
+  const prefix = prefixFolder(root);
+  expectVerified(runVerifier(installArgs(candidate, prefix)));
+  const name = candidate.manifest.subject.product.name;
+  mutate?.({ prefix, pkg: join(prefix, "lib/node_modules", name), bin: join(prefix, "bin") });
+  const release = writeExpected(root, releaseOf(candidate.manifest, change));
+  const run = runVerifier(checkArgs({ ...candidate, ...release }, prefix));
+  expectRefused(run, reason);
+  return run;
+}
+
+test("row 10: an installed package.json that matches its digest but is not a JSON object", () => {
+  for (const text of ["FILE-CONTENT-SHOWN-HERE not json", "null", "[]"]) {
+    const entry = { sha256: sha256(Buffer.from(text)), size: Buffer.byteLength(text) };
+    const run = checkedWith(
+      plain,
+      (r) => ({
+        ...r,
+        archive_expected: r.archive_expected.map((e) =>
+          e.path === "package/package.json" ? { ...e, ...entry } : e,
+        ),
+      }),
+      ({ pkg }) => writeFileSync(join(pkg, "package.json"), text),
+      "installed-content-differs",
+    );
+    assert.equal(
+      run.stderr,
+      "refused: installed-content-differs: lib/node_modules/fixture-cli/package.json\n",
+    );
+  }
+});
+
+test("row 10: a name that is not valid UTF-8, under the root or in bin; row 9 at the prefix", () => {
+  const bad = (folder) =>
+    Buffer.concat([Buffer.from(`${folder}/`), Buffer.from([0xff]), Buffer.from(".js")]);
+  differs(({ pkg }) => writeFileSync(bad(join(pkg, "src")), "x"));
+  differs(({ bin }) => writeFileSync(bad(bin), "x"));
+  dependency(plain, ({ prefix }) => writeFileSync(bad(prefix), "x"));
+});
+
+test("row 10: a product.name that is not a package name, on check", () => {
+  for (const name of ["../x", "a/b/c", "@scope/../x", "x/"]) {
+    checkedWith(
+      plain,
+      (r) => ({ ...r, product: { ...r.product, name } }),
+      null,
+      "installed-content-differs",
+    );
+  }
+});
+
+test("row 10: the scope folder's mode changed", () => {
+  mutated(
+    scoped,
+    ({ prefix }) => chmodSync(join(prefix, "lib/node_modules/@fixture"), 0o700),
+    "installed-content-differs",
+  );
+});
+
+test("row 10: a bin path that is not an expected file", () => {
+  const run = checkedWith(
+    plain,
+    (r) => ({
+      ...r,
+      archive_expected: r.archive_expected.filter((e) => e.path !== "package/bin/x.mjs"),
+      archive_transformations: [],
+    }),
+    ({ pkg }) => rmSync(join(pkg, "bin"), { recursive: true }),
+    "installed-content-differs",
+  );
+  assert.equal(run.stderr, "refused: installed-content-differs: bin/fixture\n");
+});
+
+test("row 10: a command replaced by a regular file", () => {
+  differs(({ bin, pkg }) => {
+    unlinkSync(join(bin, "fixture"));
+    writeFileSync(join(bin, "fixture"), readFileSync(join(pkg, "bin/x.mjs")), { mode: 0o755 });
+  });
 });

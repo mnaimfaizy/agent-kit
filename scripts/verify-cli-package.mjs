@@ -236,7 +236,12 @@ export function readExpected(path, digest, archive) {
   if (sha256(bytes) !== digest) refuse("expected-identity", "--expected-sha256");
   if (archive !== undefined) {
     const folder = folderOf(archive);
-    if (folder !== null && inside(realpathSync(path), folder)) {
+    // Both the path as given and its target: a link beside the archive is
+    // still a file in the archive's folder.
+    if (
+      folder !== null &&
+      (inside(dirname(resolve(path)), folder) || inside(realpathSync(path), folder))
+    ) {
       refuse("expected-identity", "--expected");
     }
   }
@@ -480,7 +485,22 @@ const realFolder = (path) => {
   }
 };
 
-const names = (path) => (realFolder(path) ? readdirSync(path).sort(byCodePoint) : []);
+// Raw names, so one that is not valid UTF-8 is never read under another name.
+const entries = (path) =>
+  readdirSync(path, { encoding: "buffer" })
+    .map((raw) => ({
+      name: raw.toString("utf8"),
+      ok: Buffer.from(raw.toString("utf8")).equals(raw),
+    }))
+    .sort((a, b) => byCodePoint(a.name, b.name));
+
+const names = (path, bad) =>
+  realFolder(path)
+    ? entries(path).map(({ name, ok }) => {
+        if (!ok) bad();
+        return name;
+      })
+    : [];
 
 function rootParts(name) {
   const parts = name.split("/");
@@ -495,7 +515,9 @@ function rootParts(name) {
 function checkInstalledShape(prefix, name) {
   const dependency = (path) => refuse("installed-dependency", path);
   const only = (folder, allowed) => {
-    for (const entry of names(join(prefix, folder))) {
+    for (const entry of names(join(prefix, folder), () =>
+      dependency(folder === "" ? "." : folder),
+    )) {
       if (!allowed.includes(entry)) dependency(folder === "" ? entry : `${folder}/${entry}`);
     }
   };
@@ -504,8 +526,9 @@ function checkInstalledShape(prefix, name) {
   only("lib", ["node_modules"]);
   only("lib/node_modules", [parts[0]]);
   if (parts.length === 2) only(`lib/node_modules/${parts[0]}`, [parts[1]]);
+  // A name that is not UTF-8 is left to row 10, which refuses it.
   const walk = (folder) => {
-    for (const entry of names(join(prefix, folder))) {
+    for (const entry of names(join(prefix, folder), () => {})) {
       const path = `${folder}/${entry}`;
       if (entry === "node_modules") dependency(path);
       walk(path);
@@ -576,7 +599,15 @@ export function checkInstalled(prefix, expected) {
     if (e instanceof Refusal) throw e;
     differs(`${rootRel}/package.json`);
   }
-  const commands = commandsOf(JSON.parse(utf8.decode(pkgFile.bytes)), name);
+  // `check` runs no archive check, so this is the first time these bytes parse.
+  let pkg;
+  try {
+    pkg = JSON.parse(utf8.decode(pkgFile.bytes));
+  } catch {
+    differs(`${rootRel}/package.json`);
+  }
+  if (!isObject(pkg)) differs(`${rootRel}/package.json`);
+  const commands = commandsOf(pkg, name);
   const bins = new Set();
   for (const { command, path } of commands) {
     if (!plainParts(path) || !want.has(path)) differs(`bin/${command}`);
@@ -586,12 +617,16 @@ export function checkInstalled(prefix, expected) {
   const inventory = [];
   const seen = new Set();
   const walk = (rel) => {
-    for (const entry of readdirSync(join(root, rel)).sort(byCodePoint)) {
+    for (const { name: entry, ok } of entries(join(root, rel))) {
+      if (!ok) differs(rel === "" ? rootRel : `${rootRel}/${rel}`);
       const child = rel === "" ? entry : `${rel}/${entry}`;
       const info = lstatSync(join(root, child));
       if (info.isDirectory()) {
         if ((info.mode & 0o7777) !== 0o755) differs(`${rootRel}/${child}`);
+        // An empty folder is an entry the archive could not hold.
+        const before = seen.size;
         walk(child);
+        if (seen.size === before) differs(`${rootRel}/${child}`);
         continue;
       }
       const { info: fileInfo, file } = read(child);
@@ -613,7 +648,7 @@ export function checkInstalled(prefix, expected) {
 
   if (!realFolder(join(prefix, "bin"))) differs("bin");
   if ((lstatSync(join(prefix, "bin")).mode & 0o7777) !== 0o755) differs("bin");
-  const linked = names(join(prefix, "bin"));
+  const linked = names(join(prefix, "bin"), () => differs("bin"));
   const wanted = commands.map((c) => c.command);
   for (const entry of linked) if (!wanted.includes(entry)) differs(`bin/${entry}`);
   for (const entry of wanted) if (!linked.includes(entry)) differs(`bin/${entry}`);
@@ -665,7 +700,8 @@ function verifierCommit(home) {
   ]);
   if (status === null || status.length > 0) return null;
   const head = git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
-  return head === null ? null : head.trim();
+  const commit = head?.trim();
+  return commit !== undefined && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit) ? commit : null;
 }
 
 function runGitAside(tempRoot) {
