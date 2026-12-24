@@ -270,6 +270,10 @@ _Avoid_: Implementation checkpoint, Claim, delivery log
 The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
 _Avoid_: receipt of an API call, acknowledgement
 
+**Reporting eligibility**:
+Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and nothing calls it yet ([design](docs/design/reporting-eligibility.md)).
+_Avoid_: delivery eligibility, reporting readiness
+
 **Medium floor**:
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 
