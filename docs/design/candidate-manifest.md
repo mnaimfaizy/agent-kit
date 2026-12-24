@@ -79,7 +79,16 @@ Which files npm marks executable follows npm's own rules, not Git's: npm 10.9 pa
 
 `reproduce` builds the manifest's commit again in the same way. The new `subject` must be byte-identical to the manifest's, and the new archive's contents must equal its `archive_expected` within the allowance above; otherwise it refuses `not-reproduced`, naming the first differing key. It then reports the archive digest as `archive digest: same`, or `archive digest: differs:` with both digests and both `tools`, and exits 0: an archive holds tool-dependent compression and headers, and whether packing is reproducible is open in ADR 0076.
 
-<!-- The results of one build and one reproduce of a named commit are filled in below. -->
+### One build and one reproduce
+
+`feature/private-security-reporting` at `29705bc9ed3c8e87c2e1d2be3c7f230659a5e19f`, built from one clean clone and reproduced from a second, with the builder at `5c51bff` (not the candidate's own commit). Both used Node 22.23.5, npm 10.9.9 and git 2.53.0.
+
+| Run         | Subject SHA-256                                                    | Archive `sha256`                                                   | Result                              |
+| ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------- |
+| `build`     | `ebc14a4e31218451b4ecc36e8eeb71f220386fc6f2dc4e9b2d9e499c7e604684` | `28a92f210c40a135d0df05a12e801b4ea49a392821856f7ecaad970e9ecea4d3` | exit 0, `build.archive.modes` empty |
+| `reproduce` | `ebc14a4e31218451b4ecc36e8eeb71f220386fc6f2dc4e9b2d9e499c7e604684` | `28a92f210c40a135d0df05a12e801b4ea49a392821856f7ecaad970e9ecea4d3` | exit 0, `archive digest: same`      |
+
+The same digest from the same tools on one machine shows nothing about other packers: whether packing is reproducible stays open.
 
 ## Refusals, in order
 
