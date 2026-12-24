@@ -176,7 +176,10 @@ export function craftedRelease(root, files, { product, bins = [] } = {}) {
  */
 export const CREDENTIAL = dummyCredential();
 
-export function runVerifier(args, { env = {}, bin, path, umask, nodeArgs = [], cwd } = {}) {
+export function runVerifier(
+  args,
+  { env = {}, bin, path, umask, nodeArgs = [], cwd, script = VERIFIER } = {},
+) {
   const PATH = path ?? (bin ? `${bin}:${process.env.PATH}` : (process.env.PATH ?? ""));
   const command = umask
     ? [
@@ -190,7 +193,7 @@ export function runVerifier(args, { env = {}, bin, path, umask, nodeArgs = [], c
           ...args,
         ],
       ]
-    : [process.execPath, [...nodeArgs, VERIFIER, ...args]];
+    : [process.execPath, [...nodeArgs, script, ...args]];
   const run = spawnSync(command[0], command[1], {
     env: { FIXTURE_DUMMY_TOKEN: CREDENTIAL, ...env, PATH },
     cwd: cwd ?? tmpdir(),
