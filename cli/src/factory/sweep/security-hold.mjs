@@ -9,34 +9,37 @@ import { renderClaimMarker } from "./markers.mjs";
 import { VERSION_PATTERN, VERSION_TOKEN } from "./marker-version.mjs";
 import { PAUSED_LABEL } from "./states.mjs";
 
-const SHA = "[0-9a-f]{40}";
-const VALUE = "[A-Za-z0-9._:+-]+";
-const CLAIM_HEAD = new RegExp(`^<!-- factory:claim-head${VERSION_PATTERN} head=(${SHA}) -->$`);
-const HOLD = new RegExp(
-  `^<!-- factory:hold${VERSION_PATTERN} kind=(technical|delivery|unattributed|usage) claim=(${VALUE}) head=(${SHA}|none) readds=(0|[1-9][0-9]*) -->`,
+const SECURITY_HOLD_SHA = "[0-9a-f]{40}";
+const SECURITY_HOLD_VALUE = "[A-Za-z0-9._:+-]+";
+const CLAIM_HEAD_LINE = new RegExp(
+  `^<!-- factory:claim-head${VERSION_PATTERN} head=(${SECURITY_HOLD_SHA}) -->$`,
+);
+const SECURITY_HOLD_MARKER = new RegExp(
+  `^<!-- factory:hold${VERSION_PATTERN} kind=(technical|delivery|unattributed|usage) claim=(${SECURITY_HOLD_VALUE}) head=(${SECURITY_HOLD_SHA}|none) readds=(0|[1-9][0-9]*) -->`,
 );
 
 /** Release reasons that end a run on purpose: never a result, never a hold. */
 export const ENDED_REASONS = Object.freeze(["paused", "stopped", "question"]);
-const ANSWERED = ["success", "failure"];
-const KNOWN_DESCRIPTIONS = ["passed", "held for a maintainer", "fixed on next head"];
+const SECURITY_HOLD_ANSWERED = ["success", "failure"];
+const SECURITY_HOLD_KNOWN_DESCRIPTIONS = ["passed", "held for a maintainer", "fixed on next head"];
 
 /** The line under a security Claim's marker that records the pull request's head. */
 export function renderClaimHead(head) {
-  if (!new RegExp(`^${SHA}$`).test(String(head))) throw new Error("claim head is not a full sha");
+  if (!new RegExp(`^${SECURITY_HOLD_SHA}$`).test(String(head)))
+    throw new Error("claim head is not a full sha");
   return `<!-- factory:claim-head${VERSION_TOKEN} head=${head} -->`;
 }
 
 /** The head on line 2 of a Claim comment, or undefined: a line anywhere else records none. */
 export function parseClaimHead(body) {
-  return CLAIM_HEAD.exec(String(body ?? "").split("\n", 3)[1] ?? "")?.[1];
+  return CLAIM_HEAD_LINE.exec(String(body ?? "").split("\n", 3)[1] ?? "")?.[1];
 }
 
 /** A security Claim comment: the marker, the head line, then one line for a person. */
 export const renderSecurityClaimComment = (claim, head) =>
   `${renderClaimMarker(claim)}\n${renderClaimHead(head)}\nFactory claim: ${claim.stage} stage, attempt ${claim.attempt}, run ${claim.run}. Expires ${claim.expires}.`;
 
-const HOLD_TEXT = Object.freeze({
+const SECURITY_HOLD_TEXT = Object.freeze({
   technical: (pull) =>
     `The security Stage on ${pull} ended without a valid result, so the task is paused with \`${PAUSED_LABEL}\` (a Technical hold).`,
   delivery: (pull) =>
@@ -46,7 +49,7 @@ const HOLD_TEXT = Object.freeze({
   usage: (pull) =>
     `A security Stage run on ${pull} ended with a token total the Factory cannot read, so the task is paused with \`${PAUSED_LABEL}\` (a Usage hold). The run stays charged its full cap.`,
 });
-const HOLD_ENDS = Object.freeze({
+const SECURITY_HOLD_ENDS = Object.freeze({
   technical:
     "The hold ends on a new head on the pull request, read once the label is off, or when a person restarts or withdraws the task.",
   delivery: "The hold ends when a person restarts or withdraws the task.",
@@ -59,22 +62,24 @@ const HOLD_ENDS = Object.freeze({
  * request's and the count of times the label was added back.
  */
 export function renderHoldRecord({ kind, claim, head, pull, readds = 0 }) {
-  if (!HOLD_TEXT[kind]) throw new Error(`not a hold kind: ${kind}`);
-  if (!new RegExp(`^${VALUE}$`).test(String(claim))) throw new Error("hold claim is not plain");
+  if (!SECURITY_HOLD_TEXT[kind]) throw new Error(`not a hold kind: ${kind}`);
+  if (!new RegExp(`^${SECURITY_HOLD_VALUE}$`).test(String(claim)))
+    throw new Error("hold claim is not plain");
   const at = head ?? "none";
-  if (!new RegExp(`^(?:${SHA}|none)$`).test(at)) throw new Error("hold head is not a full sha");
+  if (!new RegExp(`^(?:${SECURITY_HOLD_SHA}|none)$`).test(at))
+    throw new Error("hold head is not a full sha");
   const where = Number.isInteger(pull) ? `pull request #${pull}` : "the task's pull request";
   return [
     `<!-- factory:hold${VERSION_TOKEN} kind=${kind} claim=${claim} head=${at} readds=${readds} -->`,
-    `${HOLD_TEXT[kind](where)} No Attempt was used, and nothing was retried or rebuilt.`,
+    `${SECURITY_HOLD_TEXT[kind](where)} No Attempt was used, and nothing was retried or rebuilt.`,
     "",
-    `${HOLD_ENDS[kind]} Removing the label alone does not end it: the Factory adds it back. Added back: ${readds}.`,
+    `${SECURITY_HOLD_ENDS[kind]} Removing the label alone does not end it: the Factory adds it back. Added back: ${readds}.`,
   ].join("\n");
 }
 
 /** `{ kind, claim, head, readds }` of a hold record's first line, or null. */
 export function parseHoldRecord(body) {
-  const m = HOLD.exec(String(body ?? ""));
+  const m = SECURITY_HOLD_MARKER.exec(String(body ?? ""));
   return m
     ? { kind: m[1], claim: m[2], head: m[3] === "none" ? undefined : m[3], readds: Number(m[4]) }
     : null;
@@ -158,10 +163,10 @@ export function securityExecution({ claim, status, nowMs, limitStopped = false }
     claim.released === "deferred" || Boolean(status && named && named !== claim.claim && notOlder);
   if (ENDED_REASONS.includes(claim.released)) return { execution: "ended", disagree, check };
   if (claim.voided || limitStopped) return { execution: "incomplete", disagree, check };
-  if (check && ANSWERED.includes(check.state)) {
+  if (check && SECURITY_HOLD_ANSWERED.includes(check.state)) {
     if (securityNoResult(check)) return { execution: "incomplete", disagree, check };
     // A description no trusted step writes is waited on, as before.
-    if (KNOWN_DESCRIPTIONS.includes(check.description))
+    if (SECURITY_HOLD_KNOWN_DESCRIPTIONS.includes(check.description))
       return { execution: "completed", disagree, check };
     return { execution: "running", disagree, check };
   }
