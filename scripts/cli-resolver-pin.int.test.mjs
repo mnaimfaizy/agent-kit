@@ -1,0 +1,480 @@
+// The resolver in ordinary pin mode, run as a maintainer runs it, on this
+// tree and on copies of it: what it writes, what it checks, and each refusal
+// that ordinary pin mode can reach, with every file left as it was.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+
+import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+import {
+  INVENTORY,
+  PLAN,
+  ROOT,
+  commit,
+  copyTree,
+  edit,
+  expectRefusal,
+  observe,
+  python,
+  read,
+  runPlanContract,
+  runResolver,
+  sameValue,
+  scratch,
+  write,
+} from "./cli-resolver-fixtures.mjs";
+
+const SKIP = process.platform === "win32" ? "the copies are POSIX repositories" : false;
+const PY = python();
+
+const fresh = (t) => copyTree(scratch(t, "cli-resolver-pin-"));
+const version = (repo) => JSON.parse(read(repo, "cli/package.json")).version;
+// Today's three lines, written by hand.
+const pinLines = (v) =>
+  [
+    '          cd "$RUNNER_TEMP"',
+    '          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\',
+    `            "@mnaimfaizy/agent-kit@${v}"`,
+    "",
+  ].join("\n");
+const OPEN = "          # generated:cli-resolver:plan-cli\n";
+const CLOSE = "          # /generated:cli-resolver:plan-cli\n";
+
+function cliStep(text) {
+  const parsed = parseYamlSubset(text);
+  const index = parsed.jobs.plan.steps.findIndex((s) => s.id === "cli");
+  return { parsed, index };
+}
+
+/** The parsed workflow with that step's run left out: what generate may not touch. */
+function wrappers(text) {
+  const { parsed, index } = cliStep(text);
+  delete parsed.jobs.plan.steps[index].run;
+  return parsed;
+}
+
+describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
+  it("passes check at this tree as committed", () => {
+    const run = spawnSync(process.execPath, ["scripts/cli-resolver.mjs", "check"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, "plan-cli: ok\n");
+  });
+
+  it("holds today's three lines between two markers, and nothing else changes", () => {
+    const text = read(ROOT, PLAN);
+    assert.ok(text.includes(`${OPEN}${pinLines(version(ROOT))}${CLOSE}`));
+    const without = text.replace(OPEN, "").replace(CLOSE, "");
+    assert.equal(without.split("\n").length, text.split("\n").length - 2);
+  });
+
+  it("writes nothing on a second generate", (t) => {
+    const repo = fresh(t);
+    const before = observe(repo);
+    for (let i = 0; i < 2; i++) {
+      const run = runResolver(repo, ["generate"]);
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.stdout, "plan-cli: unchanged\n");
+      sameValue(observe(repo), before);
+    }
+  });
+
+  it("passes check when cli/package.json and the pin move together, and fails when one moves", (t) => {
+    const repo = fresh(t);
+    const v = version(repo);
+    const next = "9.8.7-beta.4";
+    edit(repo, "cli/package.json", `"version": "${v}"`, `"version": "${next}"`);
+    const drift = runResolver(repo, ["check"]);
+    assert.equal(drift.status, 1);
+    assert.equal(drift.stderr, "refused: region-drift: plan-cli\n");
+    edit(repo, PLAN, `agent-kit@${v}"`, `agent-kit@${next}"`);
+    const both = runResolver(repo, ["check"]);
+    assert.equal(both.status, 0, both.stderr);
+    edit(repo, "cli/package.json", `"version": "${next}"`, `"version": "${v}"`);
+    assert.equal(runResolver(repo, ["check"]).stderr, "refused: region-drift: plan-cli\n");
+  });
+
+  it("fails check on an edited region, and generate rewrites only that region", (t) => {
+    const repo = fresh(t);
+    const committed = read(repo, PLAN);
+    edit(repo, PLAN, " --no-fund \\\n", " \\\n");
+    const edited = read(repo, PLAN);
+    const before = observe(repo);
+    const check = runResolver(repo, ["check"]);
+    assert.equal(check.stderr, "refused: region-drift: plan-cli\n");
+    sameValue(observe(repo), before);
+    const run = runResolver(repo, ["generate"]);
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, "plan-cli: written\n");
+    sameValue(read(repo, PLAN), committed);
+    sameValue(wrappers(read(repo, PLAN)), wrappers(edited));
+    assert.equal(runResolver(repo, ["check"]).status, 0);
+  });
+
+  it("keeps bytes added before, after and between regions", (t) => {
+    const repo = fresh(t);
+    const text = read(repo, PLAN);
+    const added = `# added before\n${text
+      .replace(OPEN, `${OPEN}          echo stale\n`)
+      .replace(CLOSE, `${CLOSE}          # added after the region\n`)}# added at the end\n`;
+    write(repo, PLAN, added);
+    assert.equal(runResolver(repo, ["generate"]).status, 0);
+    sameValue(read(repo, PLAN), added.replace(`${OPEN}          echo stale\n`, OPEN));
+  });
+
+  it("gives the step's other keys, the job and the workflow as they were", (t) => {
+    const repo = fresh(t);
+    const edited = read(repo, PLAN).replace(pinLines(version(repo)), "          echo stale\n");
+    write(repo, PLAN, edited);
+    assert.equal(runResolver(repo, ["generate"]).status, 0);
+    const after = read(repo, PLAN);
+    sameValue(wrappers(after), wrappers(edited));
+    sameValue(wrappers(after), wrappers(read(ROOT, PLAN)));
+    const { parsed, index } = cliStep(after);
+    assert.ok(parsed.jobs.plan.steps[index].run.includes(pinLines(version(repo))));
+  });
+
+  it(
+    "loses the bin= and --version lines when the closing marker moves down",
+    { skip: PY ? false : "no Python with PyYAML for the plan workflow's suite" },
+    (t) => {
+      const repo = fresh(t);
+      assert.equal(runPlanContract(PY, repo).status, 0, runPlanContract(PY, repo).stderr);
+      const tail = '          "$prefix/bin/agent-kit" --version\n\n      # The Factory\'s limits';
+      edit(repo, PLAN, CLOSE, "");
+      edit(repo, PLAN, tail, tail.replace("--version\n", `--version\n${CLOSE}`));
+      const run = runResolver(repo, ["generate"]);
+      assert.equal(run.status, 0, run.stderr);
+      const contract = runPlanContract(PY, repo);
+      assert.notEqual(contract.status, 0);
+      assert.match(contract.stderr, /AssertionError/);
+    },
+  );
+
+  it("adds no step to a job with no checkout", (t) => {
+    const repo = fresh(t);
+    const path = ".github/workflows/fixture-free-reusable.yml";
+    const text = [
+      "on:",
+      "  workflow_call:",
+      "jobs:",
+      "  free:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - name: Install",
+      "        id: cli",
+      "        run: |",
+      '          prefix="$RUNNER_TEMP/agent-kit-cli"',
+      "          # generated:cli-resolver:free-cli",
+      "          echo stale",
+      "          # /generated:cli-resolver:free-cli",
+      "",
+    ].join("\n");
+    write(repo, path, text);
+    const inventory = JSON.parse(read(repo, INVENTORY));
+    inventory.sites.push({
+      key: { file: path, job: "free", step: "cli" },
+      forms: [{ form: "registry-pin", matches: 1, resolver: "free-cli" }],
+    });
+    write(repo, INVENTORY, `${JSON.stringify(inventory, null, 2)}\n`);
+    commit(dirname(repo), repo, "a job with no checkout");
+    const run = runResolver(repo, ["generate"]);
+    assert.equal(run.status, 0, run.stderr);
+    const after = parseYamlSubset(read(repo, path));
+    const before = parseYamlSubset(text);
+    assert.equal(after.jobs.free.steps.length, 1);
+    delete after.jobs.free.steps[0].run;
+    delete before.jobs.free.steps[0].run;
+    sameValue(after, before);
+    assert.ok(read(repo, path).includes(pinLines(version(repo))));
+  });
+});
+
+describe("ordinary pin mode refuses", { skip: SKIP }, () => {
+  const refused = (t, change, args, reason) => {
+    const repo = fresh(t);
+    change(repo);
+    return expectRefusal(repo, args, reason);
+  };
+  const none = () => {};
+
+  describe("usage", () => {
+    const cases = {
+      "no command": [],
+      "an unknown command": ["write"],
+      "an unknown option": ["check", "--force"],
+      "an option given twice": ["check", "--candidate", "a", "--candidate", "a"],
+      "an option with no value": ["check", "--candidate"],
+      "an empty value": ["check", "--candidate="],
+      "--admission without --candidate": ["check", "--admission", "a", "--admission-sha256", "b"],
+      "--admission-sha256 alone": ["check", "--admission-sha256", "b"],
+      "--admission without --admission-sha256": ["check", "--candidate", "a", "--admission", "a"],
+      "--admission-sha256 without --admission": [
+        "check",
+        "--candidate",
+        "a",
+        "--admission-sha256",
+        "b",
+      ],
+      "an absolute folder": ["check", "--candidate", "/tmp/x"],
+      "a .. part": ["check", "--candidate", "a/../b"],
+      "a leading ..": ["check", "--candidate", "../a"],
+      "a space": ["check", "--candidate", "a b"],
+      "an empty part": ["check", "--candidate", "a//b"],
+      "a trailing slash": ["check", "--candidate", "a/"],
+    };
+    for (const [name, args] of Object.entries(cases)) {
+      it(name, (t) => refused(t, none, args, "usage"));
+    }
+  });
+
+  describe("pin-source", () => {
+    const pkg = (text) => (repo) => write(repo, "cli/package.json", text);
+    const cases = {
+      "a missing cli/package.json": (repo) => rmSync(join(repo, "cli/package.json")),
+      "a list": pkg("[]\n"),
+      "text that is not JSON": pkg("{\n"),
+      "another name": pkg('{ "name": "agent-kit", "version": "1.0.0" }\n'),
+      "the version latest": pkg('{ "name": "@mnaimfaizy/agent-kit", "version": "latest" }\n'),
+      "a range": pkg('{ "name": "@mnaimfaizy/agent-kit", "version": "^1.0.0" }\n'),
+      "no version": pkg('{ "name": "@mnaimfaizy/agent-kit" }\n'),
+    };
+    for (const [name, change] of Object.entries(cases)) {
+      it(name, (t) => refused(t, change, ["generate"], "pin-source"));
+    }
+  });
+
+  describe("region-markers", () => {
+    const other = ".github/workflows/agent-review-reusable.yml";
+    it("a region name used in a second file", (t) =>
+      refused(
+        t,
+        (repo) =>
+          write(
+            repo,
+            other,
+            `${read(repo, other)}# generated:cli-resolver:plan-cli\n# /generated:cli-resolver:plan-cli\n`,
+          ),
+        ["generate"],
+        "region-markers",
+      ));
+    it("a region opened inside another", (t) =>
+      refused(
+        t,
+        (repo) => edit(repo, PLAN, OPEN, `${OPEN}          # generated:cli-resolver:inner\n`),
+        ["generate"],
+        "region-markers",
+      ));
+    it("a mistyped marker in another workflow", (t) =>
+      refused(
+        t,
+        (repo) => write(repo, other, `${read(repo, other)}# generated:cli_resolver:x\n`),
+        ["check"],
+        "region-markers",
+      ));
+    it("a CR in the file that holds the markers", (t) =>
+      refused(
+        t,
+        (repo) => edit(repo, PLAN, "name: agent-plan-reusable\n", "name: agent-plan-reusable\r\n"),
+        ["generate"],
+        "region-markers",
+      ));
+    it("before the inventory is read", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, CLOSE, "");
+          write(repo, INVENTORY, "not json\n");
+        },
+        ["generate"],
+        "region-markers",
+      ));
+  });
+
+  describe("region-inventory", () => {
+    it("a form on the resolver with no region", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, OPEN, "");
+          edit(repo, PLAN, CLOSE, "");
+        },
+        ["generate"],
+        "region-inventory",
+      ));
+    it("a region the inventory does not name", (t) =>
+      refused(
+        t,
+        (repo) => edit(repo, INVENTORY, '"resolver": "plan-cli"', '"resolver": "plan-cli-other"'),
+        ["check"],
+        "region-inventory",
+      ));
+    it("a resolver name on two forms", (t) =>
+      refused(
+        t,
+        (repo) => {
+          const inventory = JSON.parse(read(repo, INVENTORY));
+          inventory.sites[0].forms[0].resolver = "plan-cli";
+          write(repo, INVENTORY, JSON.stringify(inventory));
+        },
+        ["generate"],
+        "region-inventory",
+      ));
+    it("an inventory that is not JSON", (t) =>
+      refused(t, (repo) => write(repo, INVENTORY, "{"), ["generate"], "region-inventory"));
+  });
+
+  describe("region-misplaced", () => {
+    const key = (step) => (repo) => {
+      const inventory = JSON.parse(read(repo, INVENTORY));
+      const site = inventory.sites.find((s) => s.key.file === PLAN && s.key.step === "cli");
+      Object.assign(site.key, step);
+      write(repo, INVENTORY, JSON.stringify(inventory));
+    };
+    it("markers in another step than the inventory's key names", (t) =>
+      refused(t, key({ step: "path" }), ["generate"], "region-misplaced"));
+    it("an inventory key in another job", (t) =>
+      refused(t, key({ job: "publish" }), ["generate"], "region-misplaced"));
+    it("an inventory key in another file", (t) =>
+      refused(
+        t,
+        key({ file: ".github/workflows/agent-review-reusable.yml" }),
+        ["generate"],
+        "region-misplaced",
+      ));
+    it("markers outside the run script", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, OPEN, "");
+          edit(
+            repo,
+            PLAN,
+            "        id: cli\n",
+            `        id: cli\n${OPEN.replace("          ", "        ")}`,
+          );
+        },
+        ["generate"],
+        "region-misplaced",
+      ));
+    it("a marker below or above the script's indentation", (t) =>
+      refused(
+        t,
+        (repo) => edit(repo, PLAN, CLOSE, `  ${CLOSE}`),
+        ["generate"],
+        "region-misplaced",
+      ));
+    it("markers in a run key under the step's env", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, OPEN, "");
+          edit(repo, PLAN, CLOSE, "");
+          const pin = pinLines(version(repo));
+          edit(
+            repo,
+            PLAN,
+            "        env:\n          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}\n          # The default branch's commit the checkout holds.\n          TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}\n        shell: bash\n",
+            `        env:\n         run: |\n${OPEN}${pin}${CLOSE}         KIT_REPOSITORY: \${{ github.repository == 'mnaimfaizy/agent-kit' }}\n         TRUSTED_SHA: \${{ steps.path.outputs.trusted_sha }}\n        shell: bash\n`,
+          );
+          const step = parseYamlSubset(read(repo, PLAN)).jobs.plan.steps.find(
+            (s) => s.id === "cli",
+          );
+          assert.ok(step.env.run.includes("generated:cli-resolver:plan-cli"));
+          assert.ok(!step.run.includes("generated:cli-resolver"));
+          assert.ok(step.run.includes(pin.split("\n")[2].trim()));
+        },
+        ["check"],
+        "region-misplaced",
+      ));
+    it("markers that span two steps", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, CLOSE, "");
+          edit(
+            repo,
+            PLAN,
+            "          node .github/agent-factory/sweep.mjs stage-limits",
+            `${CLOSE}          node .github/agent-factory/sweep.mjs stage-limits`,
+          );
+        },
+        ["generate"],
+        "region-misplaced",
+      ));
+  });
+
+  describe("template-invalid, with a hostile template in the copy's resolver", () => {
+    const FIRST = 'text: String.raw`          cd "$RUNNER_TEMP"\n';
+    const HOSTILE = {
+      "a line below the marker's indentation": "permissions: write-all",
+      "a tab": "          \techo x",
+      "an expression": '          echo "\\${{ github.token }}"',
+      "a secrets reference": "          echo secrets.anthropic_api_key",
+      GITHUB_ENV: '          echo "A=1" >> "$GITHUB_ENV"',
+      GITHUB_PATH: '          echo "/x" >> "$GITHUB_PATH"',
+      GITHUB_OUTPUT: '          echo "bin=/x" >> "$GITHUB_OUTPUT"',
+      GITHUB_STATE: '          echo "a=1" >> "$GITHUB_STATE"',
+      "a workflow command": "          ::add-mask::x",
+      "an echoed workflow command": '          echo "::stop-commands::x"',
+      "a marker": "          # generated:cli-resolver:other",
+      "a placeholder too many": '          echo "{{version}}"',
+    };
+    for (const [name, line] of Object.entries(HOSTILE)) {
+      it(name, (t) =>
+        refused(
+          t,
+          (repo) => {
+            edit(repo, PLAN, " --no-fund \\\n", " \\\n");
+            edit(repo, "scripts/cli-resolver.mjs", FIRST, `${FIRST}${line}\n`);
+          },
+          ["generate"],
+          "template-invalid",
+        ),
+      );
+    }
+    it("a placeholder too few", (t) =>
+      refused(
+        t,
+        (repo) =>
+          edit(
+            repo,
+            "scripts/cli-resolver.mjs",
+            '"{{name}}@{{version}}"',
+            '"@mnaimfaizy/agent-kit@{{version}}"',
+          ),
+        ["generate"],
+        "template-invalid",
+      ));
+  });
+
+  describe("in the order of the table", () => {
+    it("usage before pin-source", (t) =>
+      refused(t, (repo) => write(repo, "cli/package.json", "[]"), ["generate", "--x"], "usage"));
+    it("pin-source before region-markers", (t) =>
+      refused(
+        t,
+        (repo) => {
+          write(repo, "cli/package.json", "[]");
+          edit(repo, PLAN, CLOSE, "");
+        },
+        ["generate"],
+        "pin-source",
+      ));
+    it("region-inventory before region-misplaced", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, CLOSE, `  ${CLOSE}`);
+          write(repo, INVENTORY, "{");
+        },
+        ["generate"],
+        "region-inventory",
+      ));
+  });
+});

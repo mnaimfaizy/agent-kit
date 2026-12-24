@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { compareTags, isReleaseTag } from "../cli/src/tags.mjs";
 import { isMapping, parseScalar, parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+import { Refusal, TEMPLATES, pinIdentity, regionsOf, render } from "./cli-resolver.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INVENTORY = "scripts/cli-install-sites.json";
@@ -665,7 +666,10 @@ function workOutProfile(site, wf, detectedRuns) {
 
 function checkException(site, version, where) {
   const out = [];
-  const identity = (site.forms ?? []).map((f) => f.form).filter((f) => IDENTITY_FORMS.includes(f));
+  const identity = (site.forms ?? [])
+    .filter((f) => !Object.hasOwn(f, "resolver"))
+    .map((f) => f.form)
+    .filter((f) => IDENTITY_FORMS.includes(f));
   const ex = site.exception;
   const name = describeKey(site.key);
   const fail = (message, fix) =>
@@ -712,6 +716,70 @@ function checkException(site, version, where) {
   return out;
 }
 
+/**
+ * A form on the resolver lies inside the region of its name, and the region
+ * holds what `node scripts/cli-resolver.mjs check` expects in ordinary pin
+ * mode, from the cli/package.json in `files`.
+ */
+function checkResolver(entry, files, where) {
+  const out = [];
+  const name = describeKey(entry.site.key);
+  const fail = (line, message, fix) =>
+    out.push(failure(where.file, line, "resolver broken", message, fix));
+  for (const f of (entry.site.forms ?? []).filter((x) => Object.hasOwn(x, "resolver"))) {
+    const text = files.find((x) => x.path === entry.site.key.file)?.text ?? "";
+    let region;
+    try {
+      region = regionsOf(entry.site.key.file, text).find((r) => r.name === f.resolver);
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      fail(
+        where.line,
+        `the markers of ${entry.site.key.file} are refused: ${e.message}.`,
+        RESOLVER_FIX,
+      );
+      continue;
+    }
+    if (!region) {
+      fail(
+        where.line,
+        `the form ${f.form} of site ${name} is on the resolver as \`${f.resolver}\`, but the file has no region of that name.`,
+        RESOLVER_FIX,
+      );
+      continue;
+    }
+    for (const line of entry.formLines.get(f.form) ?? []) {
+      if (line <= region.open + 1 || line > region.close) {
+        fail(
+          line,
+          `the form ${f.form} of site ${name} is on the resolver, but this line is outside the region \`${f.resolver}\` (lines ${region.open + 1} to ${region.close + 1}).`,
+          RESOLVER_FIX,
+        );
+      }
+    }
+    let expected;
+    try {
+      const pkg = files.find((x) => x.path === "cli/package.json")?.text ?? null;
+      expected = render(TEMPLATES.pin, pinIdentity(pkg));
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      fail(where.line, `the resolver refuses: ${e.message}.`, RESOLVER_FIX);
+      continue;
+    }
+    if (region.body !== expected) {
+      fail(
+        region.open + 1,
+        `the region \`${f.resolver}\` of site ${name} differs from what the resolver writes in ordinary pin mode.`,
+        RESOLVER_FIX,
+      );
+    }
+  }
+  return out;
+}
+
+const RESOLVER_FIX =
+  "run `node scripts/cli-resolver.mjs generate`, or restore the markers around the lines the site records (docs/design/cli-resolver.md).";
+
 function countForms(entry, o, failures) {
   const recorded = new Set((entry.site.forms ?? []).map((f) => f.form));
   for (const f of o.forms) {
@@ -728,6 +796,7 @@ function countForms(entry, o, failures) {
       continue;
     }
     entry.counts.set(f, (entry.counts.get(f) ?? 0) + 1);
+    entry.formLines.set(f, [...(entry.formLines.get(f) ?? []), o.line]);
     if (f === "git-archive") entry.guards.push({ line: o.line, guard: o.guard ?? null });
   }
 }
@@ -787,7 +856,7 @@ export function check({ files, inventory, packageVersion, version = packageVersi
         );
       }
     }
-    const entry = { site, counts: new Map(), guards: [], lines: [] };
+    const entry = { site, counts: new Map(), formLines: new Map(), guards: [], lines: [] };
     if (key.job !== undefined) {
       const wf = workflows.get(key.file);
       const st = findStep(wf, key);
@@ -998,6 +1067,7 @@ export function check({ files, inventory, packageVersion, version = packageVersi
       );
     }
     failures.push(...checkException(site, version, where));
+    failures.push(...checkResolver(entry, files, where));
     const lines = [...new Set(entry.lines)].sort((a, b) => a - b);
     report.push(`site ${name} [${site.profile}] lines ${lines.join(", ") || "none"}`);
   }
@@ -1735,5 +1805,161 @@ describe("the detector, on fixtures", () => {
       without.notSites = without.notSites.filter((n) => n.file !== "cli/package.json");
       assertFails(verify(tree(), without), "indicator unclassified", "cli/package.json");
     });
+  });
+});
+
+// Written by hand, not taken from the resolver's template, so a change to the
+// template shows here as a failure.
+const RESOLVED = `name: resolved
+on:
+  workflow_call:
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+      - name: Install the CLI
+        id: cli
+        env:
+          KIT_REPOSITORY: \${{ github.repository == 'example/kit' }}
+          TRUSTED_SHA: \${{ github.sha }}
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/kit"
+          if [ "\${KIT_REPOSITORY:-false}" = true ]; then
+            git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix/src"
+            exit 0
+          fi
+          # generated:cli-resolver:fixture-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\
+            "@mnaimfaizy/agent-kit@${V}"
+          # /generated:cli-resolver:fixture-cli
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+      - name: Run it
+        id: launch
+        env:
+          AGENT_KIT: \${{ steps.cli.outputs.bin }}
+        run: |
+          "$AGENT_KIT" stage plan
+`;
+const RESOLVED_PATH = ".github/workflows/resolved-reusable.yml";
+
+function resolvedInventory() {
+  const inventory = baseInventory();
+  inventory.sites.push({
+    key: { file: RESOLVED_PATH, job: "launch", step: "cli" },
+    profile: "execution",
+    condition: {},
+    forms: [
+      { form: "git-archive", matches: 1, guard: "github.repository == 'example/kit'" },
+      { form: "registry-pin", matches: 1, resolver: "fixture-cli" },
+    ],
+    runs: ["launch"],
+    exception: { ...EX, reason: "the git-archive form is not on the resolver yet" },
+  });
+  return inventory;
+}
+
+const resolved = (text = RESOLVED, changes = {}) => tree({ [RESOLVED_PATH]: text, ...changes });
+const editResolved = (from, to) => {
+  assert.ok(RESOLVED.includes(from), `the fixture holds \`${from}\``);
+  return RESOLVED.replace(from, to);
+};
+
+describe("a form on the resolver", () => {
+  it("passes inside a region that holds the resolver's ordinary pin text", () => {
+    assert.deepEqual(verify(resolved(), resolvedInventory()).failures.map(formatFailure), []);
+  });
+
+  it("still passes after a release bump moves cli/package.json and the pin together", () => {
+    const next = "9.8.7-beta.4";
+    const files = resolved(RESOLVED.split(V).join(next), {
+      "cli/package.json": BASE["cli/package.json"].split(V).join(next),
+      ".github/workflows/run-reusable.yml": REUSABLE.split(V).join(next),
+      ".github/workflows/rec.yml": RECORD.split(V).join(next),
+    });
+    const result = verify(files, resolvedInventory(), { packageVersion: next });
+    assert.deepEqual(result.failures.map(formatFailure), []);
+  });
+
+  it("fails when only the region's pin moves, or only cli/package.json", () => {
+    const pin = verify(
+      resolved(editResolved(`agent-kit@${V}"`, `agent-kit@9.8.7-beta.4"`)),
+      resolvedInventory(),
+    );
+    const [hit] = assertFails(pin, "resolver broken", RESOLVED_PATH);
+    assert.match(hit.message, /region `fixture-cli` .* differs/);
+    const pkg = verify(
+      resolved(RESOLVED, {
+        "cli/package.json": BASE["cli/package.json"].replace(V, "9.8.7-beta.4"),
+      }),
+      resolvedInventory(),
+    );
+    assertFails(pkg, "resolver broken", RESOLVED_PATH);
+  });
+
+  it("fails when an edited line inside the region drifts", () => {
+    assertFails(
+      verify(resolved(editResolved(" --no-fund \\", " \\")), resolvedInventory()),
+      "resolver broken",
+      RESOLVED_PATH,
+    );
+  });
+
+  it("fails when the form's line lies outside its region", () => {
+    const moved = editResolved(
+      `          # generated:cli-resolver:fixture-cli\n          cd "$RUNNER_TEMP"\n          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\\n`,
+      `          cd "$RUNNER_TEMP"\n          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\\n          # generated:cli-resolver:fixture-cli\n`,
+    );
+    const hits = assertFails(verify(resolved(moved), resolvedInventory()), "resolver broken");
+    assert.ok(
+      hits.some((h) => /outside the region/.test(h.message)),
+      hits.map(formatFailure).join("\n"),
+    );
+  });
+
+  it("fails when the region is missing, or its markers are refused", () => {
+    const none = RESOLVED.replace(/^ *# \/?generated:cli-resolver:fixture-cli\n/gm, "");
+    assert.match(
+      assertFails(verify(resolved(none), resolvedInventory()), "resolver broken")[0].message,
+      /no region of that name/,
+    );
+    const typo = editResolved(
+      "# /generated:cli-resolver:fixture-cli",
+      "# /generated:cli-resolver:fixture_cli",
+    );
+    assert.match(
+      assertFails(verify(resolved(typo), resolvedInventory()), "resolver broken")[0].message,
+      /refused: region-markers/,
+    );
+  });
+
+  it("fails when the region holds approved snapshot text", () => {
+    const snapshot = editResolved(
+      `          cd "$RUNNER_TEMP"\n          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\\n            "@mnaimfaizy/agent-kit@${V}"\n`,
+      `          cd "$RUNNER_TEMP"\n          node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json"\n`,
+    );
+    assertFails(verify(resolved(snapshot), resolvedInventory()), "resolver broken", RESOLVED_PATH);
+  });
+
+  it("needs no exception for a form on the resolver, and still needs one for a form that is not", () => {
+    const inventory = resolvedInventory();
+    delete inventory.sites.at(-1).exception;
+    assert.match(
+      assertFails(verify(resolved(), inventory), "exception broken")[0].message,
+      /has the identity form git-archive but no exception/,
+    );
+    const both = resolvedInventory();
+    const site = both.sites.at(-1);
+    site.forms[0].resolver = "fixture-archive";
+    site.exception = "none";
+    site.reason = "both forms on the resolver";
+    const result = verify(resolved(), both);
+    assert.deepEqual(
+      result.failures.filter((f) => f.reason === "exception broken"),
+      [],
+    );
+    assert.match(assertFails(result, "resolver broken")[0].message, /no region of that name/);
   });
 });
