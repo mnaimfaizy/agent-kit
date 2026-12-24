@@ -982,7 +982,7 @@ export function check({ files, inventory, packageVersion, version = packageVersi
         );
       }
     }
-    // A run that no longer binds changes what the profile rules see, so the
+    // A run that does not bind changes what the profile rules see, so the
     // profile is compared only once the runs are right.
     const ownRuns = new Map([...detected].filter(([k]) => (site.runs ?? []).includes(k)));
     const [profile, why] = workOutProfile(site, wf, ownRuns);
@@ -1037,8 +1037,8 @@ function sortKeys(o) {
 
 /**
  * The tag of `--version <tag>` or `--version=<tag>`, or null. Any other
- * argument that names a version throws: a mistyped flag must not pass as an
- * ordinary run.
+ * argument throws: a mistyped flag must not pass as an ordinary run, and
+ * `node --test` passes the file none.
  */
 export function versionArg(argv) {
   let tag = null;
@@ -1046,7 +1046,7 @@ export function versionArg(argv) {
     const a = argv[i];
     if (a === "--version") tag = argv[++i] ?? "";
     else if (a.startsWith("--version=")) tag = a.slice("--version=".length);
-    else if (/version/i.test(a) || /^-{1,2}v$/i.test(a)) {
+    else {
       throw new Error(`\`${a}\` is not understood: write --version <tag> or --version=<tag>.`);
     }
   }
@@ -1641,6 +1641,8 @@ describe("the detector, on fixtures", () => {
         ["-version", "v1.0.0-rc.1"],
         ["--versions", "v1.0.0-rc.1"],
         ["-v", "v1.0.0-rc.1"],
+        ["--versoin", "v1.0.0-rc.1"],
+        ["v1.0.0-rc.1"],
         ["--version"],
         ["--version", "soon"],
       ]) {
