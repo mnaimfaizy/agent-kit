@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery report marker, version 1",
+  "description": "The marker every Confidential delivery record starts with: the first line of a Report issue and the `marker` of an Execution entry. Rules this schema subset cannot state are kept by cli/src/security/confidential-destination.mjs: how `content` is taken for each record.",
+  "type": "object",
+  "required": ["version", "delivery", "part", "digest", "content"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "delivery": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The Delivery identity."
+    },
+    "part": {
+      "enum": ["execution", "report"]
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The subject digest the create received."
+    },
+    "content": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The lower-case hex SHA-256 of the record's own content after the marker."
+    }
+  }
+}
