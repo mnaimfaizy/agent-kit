@@ -138,7 +138,7 @@ The SemVer tag sequence of Agent-kit, versioning every shipped file together.
 _Avoid_: channel, track
 
 **Candidate manifest**:
-The one versioned record, decided but not yet built, that names a candidate for a release, bound to one reviewed full commit and tree: the CLI archive's digest and expected contents, the Kit-owned paths, workflows, scripts, Node version and Harness image digests of that revision, and the inputs that built them. A reviewer who did not build it approves it. It is evidence about its own revision and never qualifies a release by itself ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)). Not a Host candidate, a hosted address a QA config lists.
+The one versioned record that names a candidate for a release, bound to one reviewed full commit and tree: the CLI archive's digest and expected contents, the Kit-owned paths, workflows, scripts, Node version and Harness image digests of that revision, and the inputs that built them. `scripts/candidate-manifest.mjs` builds it from the commit's Git objects ([The Candidate manifest builder](docs/design/candidate-manifest.md)); no release step runs it yet. A reviewer who did not build it approves it, which is decided but not yet built. It is evidence about its own revision and never qualifies a release by itself ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)). Not a Host candidate, a hosted address a QA config lists.
 _Avoid_: release candidate (that names the `rc` stage), candidate build
 
 **Qualification record**:
