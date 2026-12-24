@@ -204,6 +204,40 @@ test("concurrent writes: two requests on one store, interleaved at every request
   }
 });
 
+// The requests one call sent through its view, written from the issue's rules:
+// each probe and create starts with the lookup by id, and `check()` reads the
+// repository, its readers and its integrations.
+const sentBy = (view) => view.sent.map((r) => `${r.method} ${r.path.replace(/\?.*$/, "")}`);
+function stepsOf(t) {
+  const path = `${REPO}/contents/${entryPath(t.store.only().delivery)}`;
+  const check = [
+    ...FIND,
+    ...["collaborators", "invitations", "keys", "hooks", "actions/permissions"].map(
+      (r) => `GET ${REPO}/${r}`,
+    ),
+  ];
+  return {
+    check,
+    entry: [...FIND, `GET ${path}`],
+    entryFound: [...FIND, `GET ${path}`, `GET ${REPO}/commits`],
+    report: probeReport,
+    putEntry: [...FIND, `PUT ${path}`],
+    postReport: [...FIND, POST],
+  };
+}
+const bothCreates = (s) => [
+  ...s.entry,
+  ...s.report,
+  ...s.check,
+  ...s.putEntry,
+  ...s.check,
+  ...s.entryFound,
+  ...s.check,
+  ...s.postReport,
+  ...s.check,
+  ...s.report,
+];
+
 // A publisher with its own store over the shared fake API, through a view a
 // test can hold.
 function publisherOver(api, subject = MEDIUM) {
@@ -236,6 +270,19 @@ test("row 15: two publishers with separate stores both create the entry: one fil
   for (const p of [one, two]) assert.equal((await p.t.deliver()).status, "delivered");
   assert.equal(api.writes().length, 2, "no third create");
   for (const p of [one, two]) carriesNothing(p.t);
+  for (const p of [one, two]) {
+    const st = stepsOf(p.t);
+    const call = [
+      ...st.entry,
+      ...st.check,
+      ...st.putEntry,
+      ...st.check,
+      ...st.entryFound,
+      ...st.check,
+    ];
+    // The second request of each finds the entry confirmed, and only probes and checks.
+    assert.deepEqual(sentBy(p.view), [...call, ...st.entryFound, ...st.check]);
+  }
 });
 
 // Both publishers past the entry (row 15) and held before their issue creates.
@@ -281,6 +328,7 @@ test("row 16: both issue creates before either probe: two issues, each call susp
     ["PUT", "PUT", "POST", "POST"],
     "no third create",
   );
+  for (const p of [one, two]) assert.deepEqual(sentBy(p.view), bothCreates(stepsOf(p.t)));
 });
 
 test("row 16: one call delivered before the other creates: the later probe finds both, and the delivered one is suspended at its next request, its receipt dropped", async () => {
@@ -304,6 +352,14 @@ test("row 16: one call delivered before the other creates: the later probe finds
     ["PUT", "PUT", "POST", "POST"],
     "no third create",
   );
+  const st = stepsOf(one.t);
+  assert.deepEqual(sentBy(one.view), [
+    ...bothCreates(st),
+    ...st.check,
+    ...st.entryFound,
+    ...st.report,
+  ]);
+  assert.deepEqual(sentBy(two.view), bothCreates(stepsOf(two.t)));
 });
 
 test("a delivered call's results, checkpoints and receipts carry nothing from the subject", async () => {

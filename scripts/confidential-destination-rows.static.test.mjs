@@ -647,3 +647,395 @@ test("row 26: the repository renamed, same id and owner: written under the new n
     carriesNothing(t);
   }
 });
+
+// The requests each step of a call sends, written from the issue's rules: every
+// probe and create starts with the lookup of the repository by id (the
+// installation's listing, then the repository read), and `check()` reads the
+// repository, then its readers, then its integrations.
+function steps(t, repo = REPO) {
+  const path = `${repo}/contents/${entryPath(t.store.only().delivery)}`;
+  const find = ["GET /installation/repositories", `GET ${repo}`];
+  const check = [
+    ...find,
+    ...["collaborators", "invitations", "keys", "hooks", "actions/permissions"].map(
+      (r) => `GET ${repo}/${r}`,
+    ),
+  ];
+  return {
+    list: find.slice(0, 1),
+    find,
+    check,
+    // `check()` stops at the first read that succeeds and does not match.
+    checkTo: (read) => check.slice(0, check.indexOf(`GET ${read}`) + 1),
+    // A failed listing leaves no name to read the rest by; any other failed read
+    // leaves the rest to be read, since a change seen there still counts.
+    checkFailing: (read) => (read === "/installation/repositories" ? find.slice(0, 1) : check),
+    entry: [...find, `GET ${path}`],
+    entryFound: [...find, `GET ${path}`, `GET ${repo}/commits`],
+    report: [...find, `GET ${repo}/issues`],
+    putEntry: [...find, `PUT ${path}`],
+    postReport: [...find, `POST ${repo}/issues`],
+  };
+}
+const SEEN_AT = {
+  "owner id": REPO,
+  "organisation owner": REPO,
+  visibility: REPO,
+  collaborator: `${REPO}/collaborators`,
+  invitation: `${REPO}/invitations`,
+  "deploy key": `${REPO}/keys`,
+  webhook: `${REPO}/hooks`,
+  actions: `${REPO}/actions/permissions`,
+};
+const since = (t, from) => paths(t.api).slice(from);
+// The whole first call of a delivery that ends `delivered`.
+const wholeCall = (s, subject) =>
+  subject === STOPPED
+    ? [...s.entry, ...s.check, ...s.putEntry, ...s.check, ...s.entryFound, ...s.check]
+    : [
+        ...s.entry,
+        ...s.report,
+        ...s.check,
+        ...s.putEntry,
+        ...s.check,
+        ...s.entryFound,
+        ...s.check,
+        ...s.postReport,
+        ...s.check,
+        ...s.report,
+        ...s.check,
+      ];
+
+test("row 2 requests: the probe, then the check up to the read that sees each change, and no write", async () => {
+  for (const [name, apply] of Object.entries(CHANGES)) {
+    const t = setup();
+    let probed = false;
+    t.api.behave.request = (req, real) => {
+      if (req.path.includes("/contents/") && !probed) {
+        probed = true;
+        apply(t.api);
+      }
+      return real();
+    };
+    await t.deliver();
+    const s = steps(t);
+    assert.deepEqual(paths(t.api), [...s.entry, ...s.checkTo(SEEN_AT[name])], name);
+    assert.deepEqual(t.answers, [], name);
+  }
+});
+
+test("row 5 requests (each record): the create, a probe that does not find it, then a later probe that does", async () => {
+  for (const subject of [STOPPED, MEDIUM]) {
+    const t = setup(subject);
+    let posted = false;
+    t.api.behave.request = (req, real) => {
+      const last = subject === STOPPED ? "PUT" : "POST";
+      if (req.method === last) posted = true;
+      const probeOf = subject === STOPPED ? "/contents/" : "/issues?";
+      if (posted && req.method === "GET" && req.path.includes(probeOf) && posted !== "done") {
+        posted = "done";
+        return subject === STOPPED
+          ? { status: 404, headers: {}, body: {} }
+          : { status: 200, headers: {}, body: [] };
+      }
+      return real();
+    };
+    assert.deepEqual(await t.deliver(), { status: "pending", reason: "write-unconfirmed" });
+    const s = steps(t);
+    const first =
+      subject === STOPPED
+        ? [...s.entry, ...s.check, ...s.putEntry, ...s.check, ...s.entry]
+        : [...wholeCall(s, MEDIUM).slice(0, -s.check.length)];
+    assert.deepEqual(paths(t.api), first);
+    assert.deepEqual(t.answers.at(-1), { outcome: "created" });
+    t.time.advance(LATER);
+    const from = t.api.log.length;
+    assert.equal((await t.deliver()).status, DELIVERED);
+    const later = subject === STOPPED ? [] : s.report;
+    assert.deepEqual(since(t, from), [...s.entryFound, ...later, ...s.check]);
+  }
+});
+
+test("row 6 requests: the create, then the check or probe that cannot read, and a later probe that confirms", async () => {
+  for (const path of [...READS.filter((r) => r !== REPO), "contents"]) {
+    const t = setup();
+    afterWrite(t.api, (req, real) =>
+      at(path)(req) || (path === "contents" && req.path.includes("/contents/")) ? FAILED : real(),
+    );
+    await t.deliver();
+    const s = steps(t);
+    const after = path === "contents" ? [...s.check, ...s.entry] : s.checkFailing(path);
+    assert.deepEqual(paths(t.api), [...s.entry, ...s.check, ...s.putEntry, ...after], path);
+    t.api.behave.request = undefined;
+    t.time.advance(LATER);
+    const from = t.api.log.length;
+    assert.equal((await t.deliver()).status, DELIVERED, path);
+    assert.deepEqual(since(t, from), [...s.entryFound, ...s.check], path);
+  }
+});
+
+test("row 7 requests: the probe after the write finds the record changed or by another writer, and a later request sends none", async () => {
+  const cases = {
+    normalised: [MEDIUM, (t) => (t.api.normalise = (b) => b.replaceAll("```", "~~~"))],
+    "another writer": [
+      STOPPED,
+      (t) => (t.api.writer = { id: OTHER, login: "other", type: "User" }),
+    ],
+  };
+  for (const [name, [subject, prepare]] of Object.entries(cases)) {
+    const t = setup(subject);
+    prepare(t);
+    await t.deliver();
+    const s = steps(t);
+    const whole = wholeCall(s, subject);
+    assert.deepEqual(paths(t.api), whole.slice(0, -s.check.length), name);
+    const from = t.api.log.length;
+    await t.deliver();
+    assert.deepEqual(since(t, from), [], name);
+  }
+  const t = setup();
+  let lists = 0;
+  t.api.behave.request = (req, real) => {
+    if (req.path.startsWith("/installation/") && ++lists === 3) {
+      const other = { id: OTHER, login: "other", type: "User" };
+      commitFile(t.api, entryPath(t.store.only().delivery), entryOf(t), { account: other });
+      return FAILED;
+    }
+    return real();
+  };
+  await t.deliver();
+  const s = steps(t);
+  assert.deepEqual(paths(t.api), [...s.entry, ...s.check, ...s.list, ...s.check, ...s.entryFound]);
+});
+
+test("row 8 requests: the create's listing fails, so nothing is sent; a later request creates it", async () => {
+  const t = setup();
+  readBeforeWriteFails(t);
+  await t.deliver();
+  const s = steps(t);
+  assert.deepEqual(paths(t.api), [...s.entry, ...s.check, ...s.list, ...s.check, ...s.entry]);
+  const from = t.api.log.length;
+  assert.equal((await t.deliver()).status, DELIVERED);
+  assert.deepEqual(since(t, from), wholeCall(s, STOPPED));
+});
+
+test("row 9 requests: refused, the check or probe after it cannot read, and a later request only probes", async () => {
+  for (const after of ["check", "probe"]) {
+    const t = setup();
+    let lists = 0;
+    t.api.behave.request = (req, real) => {
+      if (req.path.startsWith("/installation/")) lists += 1;
+      if (lists === 3 && req.path.startsWith("/installation/")) return FAILED;
+      if (after === "check" && lists === 4 && at(`${REPO}/hooks`)(req)) return FAILED;
+      if (after === "probe" && lists === 5 && req.path.includes("/contents/")) return FAILED;
+      return real();
+    };
+    await t.deliver();
+    const s = steps(t);
+    const tail = after === "check" ? s.check : [...s.check, ...s.entry];
+    assert.deepEqual(paths(t.api), [...s.entry, ...s.check, ...s.list, ...tail], after);
+    t.api.behave.request = undefined;
+    t.time.advance(LATER);
+    const from = t.api.log.length;
+    await t.deliver();
+    assert.deepEqual(since(t, from), s.entry, after);
+  }
+});
+
+test("row 10 requests (each record): the create that is lost, a probe that finds nothing, and later probes only", async () => {
+  for (const subject of [STOPPED, MEDIUM]) {
+    const t = setup(subject);
+    const last = subject === STOPPED ? "PUT" : "POST";
+    t.api.behave.request = (req, real) => {
+      if (req.method === last) throw new Error("connection reset");
+      return real();
+    };
+    assert.deepEqual(await t.deliver(), { status: "pending", reason: "write-unconfirmed" });
+    const s = steps(t);
+    // Nothing was written, so the probe after the create finds no entry and reads no commits.
+    const first =
+      subject === STOPPED
+        ? [...s.entry, ...s.check, ...s.putEntry, ...s.check, ...s.entry]
+        : wholeCall(s, MEDIUM).slice(0, -s.check.length);
+    assert.deepEqual(paths(t.api), first);
+    t.api.behave.request = undefined;
+    t.time.advance(LATER);
+    const from = t.api.log.length;
+    await t.deliver();
+    assert.deepEqual(
+      since(t, from),
+      subject === STOPPED ? s.entry : [...s.entryFound, ...s.report],
+    );
+  }
+});
+
+test("row 12 requests: both probes, and no check or write", async () => {
+  const t = setup(MEDIUM);
+  const delivery = await deliveryOf(t);
+  addIssue(t.api, { title: REPORT_TITLE, body: reportBody({ ...reportArgs(t), delivery }) });
+  t.time.advance(LATER);
+  const from = t.api.log.length;
+  await t.deliver();
+  const s = steps(t);
+  assert.deepEqual(since(t, from), [...s.entry, ...s.report]);
+});
+
+test("row 14 requests: the call in progress sends none, and the other sends one whole call", async () => {
+  const t = setup(MEDIUM);
+  const first = await heldAt(t, (req) => req.method === "PUT");
+  const from = t.api.log.length;
+  await t.deliver();
+  assert.equal(t.api.log.length, from, "no request");
+  first.view.resume();
+  await first.result;
+  assert.deepEqual(paths(t.api), wholeCall(steps(t), MEDIUM));
+});
+
+test("row 17 requests: the create, then the check up to the read that sees each change", async () => {
+  for (const [name, apply] of Object.entries(CHANGES)) {
+    const t = setup();
+    afterWrite(t.api, (req, real) => {
+      apply(t.api);
+      return real();
+    });
+    await t.deliver();
+    const s = steps(t);
+    assert.deepEqual(
+      paths(t.api),
+      [...s.entry, ...s.check, ...s.putEntry, ...s.checkTo(SEEN_AT[name])],
+      name,
+    );
+  }
+});
+
+test("row 18 requests: a replay probes both records, then checks up to the read that sees each change", async () => {
+  for (const [name, apply] of Object.entries(CHANGES)) {
+    const t = setup(MEDIUM);
+    await t.deliver();
+    apply(t.api);
+    const from = t.api.log.length;
+    await t.deliver();
+    const s = steps(t);
+    assert.deepEqual(
+      since(t, from),
+      [...s.entryFound, ...s.report, ...s.checkTo(SEEN_AT[name])],
+      name,
+    );
+  }
+});
+
+test("row 19 requests: a replay stops at the read that fails, and the next replay reads everything", async () => {
+  const cases = [...READS, `${REPO}/issues`, `${REPO}/commits`, "contents"];
+  for (const path of cases) {
+    const t = setup(MEDIUM);
+    await t.deliver();
+    t.api.behave.request = (req, real) =>
+      at(path)(req) || (path === "contents" && req.path.includes("/contents/")) ? FAILED : real();
+    const from = t.api.log.length;
+    await t.deliver();
+    const s = steps(t);
+    const lookup = { "/installation/repositories": s.list, [REPO]: s.find }[path];
+    const expected = lookup
+      ? [...lookup, ...lookup]
+      : path === "contents"
+        ? [...s.entry, ...s.report]
+        : path.endsWith("/commits") || path.endsWith("/issues")
+          ? [...s.entryFound, ...s.report]
+          : [...s.entryFound, ...s.report, ...s.check];
+    assert.deepEqual(since(t, from), expected, path);
+    t.api.behave.request = undefined;
+    const again = t.api.log.length;
+    await t.deliver();
+    assert.deepEqual(since(t, again), [...s.entryFound, ...s.report, ...s.check], path);
+  }
+});
+
+test("rows 20 to 24 requests: a later request probes the records and stops before any check or write", async () => {
+  const other = { id: OTHER, login: "other", type: "User" };
+  const cases = {
+    "row 20": [MEDIUM, (t) => (t.api.issues[0].title = "Another title"), "found"],
+    "row 21": [
+      STOPPED,
+      (t) => commitFile(t.api, entryPath(t.store.only().delivery), entryOf(t)),
+      "found",
+    ],
+    "row 22 entry": [
+      MEDIUM,
+      (t) => t.api.files().delete(entryPath(t.store.only().delivery)),
+      "none",
+    ],
+    "row 22 issue": [MEDIUM, (t) => t.api.issues.splice(0, 1), "found"],
+    "row 23": [
+      STOPPED,
+      (t) => {
+        t.api.branches.set("other", new Map());
+        t.api.repo.default_branch = "other";
+      },
+      "none",
+    ],
+    "row 24": [
+      MEDIUM,
+      (t) => addIssue(t.api, { title: REPORT_TITLE, body: t.api.issues[0].body, user: other }),
+      "found",
+    ],
+  };
+  for (const [name, [subject, apply, entry]] of Object.entries(cases)) {
+    const t = setup(subject);
+    await t.deliver();
+    apply(t);
+    const from = t.api.log.length;
+    assert.equal((await t.deliver()).status, "suspended", name);
+    const s = steps(t);
+    const probes = [
+      ...(entry === "found" ? s.entryFound : s.entry),
+      ...(subject === MEDIUM ? s.report : []),
+    ];
+    assert.deepEqual(since(t, from), probes, name);
+  }
+});
+
+test("row 24 requests (entry): the probe finds another account's entry before any create, and nothing more is sent", async () => {
+  const t = setup();
+  const delivery = await deliveryOf(t);
+  const other = { id: OTHER, login: "other", type: "User" };
+  commitFile(t.api, entryPath(delivery), entryOf(t, delivery), { account: other });
+  t.time.advance(LATER);
+  const from = t.api.log.length;
+  await t.deliver();
+  assert.deepEqual(since(t, from), steps(t).entryFound);
+});
+
+test("row 25 requests: the report's create sends nothing, and each later request repeats the same reads", async () => {
+  const long = valid(
+    change(
+      TEXT["full-medium"],
+      "the synthetic handler returns",
+      `the synthetic handler ${"a".repeat(BODY_LIMIT)} returns`,
+    ),
+  );
+  const t = setup(long);
+  await t.deliver();
+  const s = steps(t);
+  const refusedReport = [...s.check, ...s.check, ...s.report];
+  assert.deepEqual(paths(t.api), [
+    ...s.entry,
+    ...s.report,
+    ...s.check,
+    ...s.putEntry,
+    ...s.check,
+    ...s.entryFound,
+    ...refusedReport,
+  ]);
+  t.time.advance(LATER);
+  const from = t.api.log.length;
+  await t.deliver();
+  assert.deepEqual(since(t, from), [...s.entryFound, ...s.report, ...refusedReport]);
+});
+
+test("row 26 requests: every request after the rename goes to the new name", async () => {
+  const t = setup(MEDIUM);
+  t.api.oldNames.push(t.api.fullName());
+  t.api.repo.name = "renamed";
+  await t.deliver();
+  assert.deepEqual(paths(t.api), wholeCall(steps(t, "/repos/owner/renamed"), MEDIUM));
+});
