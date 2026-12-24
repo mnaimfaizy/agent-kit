@@ -282,6 +282,10 @@ _Avoid_: advisory, finding issue
 Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and nothing calls it yet ([design](docs/design/reporting-eligibility.md)).
 _Avoid_: delivery eligibility, reporting readiness
 
+**Execution authority**:
+The decision on whether the evidence a reader holds attributes one security result to an authorised, completed run of the security Stage for its Claim and head: not in force, progress, hold or refuse, with the first failing reason, and two facts kept apart, whether the result is attributed and whether its Delivery receipt counts for that run. Not the **Execution identity** it joins on, the **Delivery receipt** it judges, or the **Reporting eligibility** that says whether Confidential delivery is in force. It is built, and nothing calls it yet ([design](docs/design/execution-authority.md)).
+_Avoid_: Execution record (a QA Plan's last section), run attribution, writer proof
+
 **Medium floor**:
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 

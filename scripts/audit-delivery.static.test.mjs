@@ -163,11 +163,12 @@ test("the publisher refuses to start without each adapter", () => {
   assert.throws(() => deliveryPublisher({ ...full, leaseMs: 0 }), TypeError);
 });
 
-test("nothing in the CLI imports the module but the Confidential destination", () => {
+test("nothing in the CLI imports the module but the Confidential destination and Execution authority", () => {
   const src = join(ROOT, "cli/src");
   const own = [
     join("security", "audit-delivery.mjs"),
     join("security", "confidential-destination.mjs"),
+    join("factory", "security", "attribution.mjs"),
   ];
   const users = readdirSync(src, { recursive: true })
     .filter((f) => f.endsWith(".mjs") && !own.includes(f))
