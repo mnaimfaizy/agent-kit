@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit CLI package expected identity",
+  "description": "What a published release's CLI archive and its install must be, taken from the accepted Publication record (docs/design/package-verification.md). Never approval.",
+  "type": "object",
+  "required": [
+    "version",
+    "kind",
+    "product",
+    "tag",
+    "repository",
+    "archive",
+    "archive_expected",
+    "archive_transformations"
+  ],
+  "properties": {
+    "version": { "enum": [1] },
+    "kind": { "enum": ["release"] },
+    "product": {
+      "type": "object",
+      "required": ["name", "version", "engines"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 4096 },
+        "version": { "type": "string", "maxLength": 4096 },
+        "engines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "range"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 4096 },
+              "range": { "type": "string", "maxLength": 4096 }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "tag": { "type": "string", "maxLength": 255, "pattern": "^[^\\s]+$" },
+    "repository": {
+      "type": "object",
+      "required": ["object_format", "commit", "tree"],
+      "properties": {
+        "object_format": { "enum": ["sha1", "sha256"] },
+        "commit": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+        "tree": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" }
+      },
+      "additionalProperties": false
+    },
+    "archive": {
+      "type": "object",
+      "required": ["sha256", "sha512"],
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "sha512": { "type": "string", "pattern": "^sha512-[A-Za-z0-9+/]{86}==$" }
+      },
+      "additionalProperties": false
+    },
+    "archive_expected": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["path", "type", "mode", "sha256", "size"],
+        "properties": {
+          "path": { "type": "string", "maxLength": 4096, "pattern": "^package/" },
+          "type": { "enum": ["file"] },
+          "mode": { "enum": ["0644", "0755"] },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "size": { "type": "number" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "archive_transformations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "transformation"],
+        "properties": {
+          "path": { "type": "string", "maxLength": 4096, "pattern": "^package/" },
+          "transformation": { "enum": ["bin-may-be-executable"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
