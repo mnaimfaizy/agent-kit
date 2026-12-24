@@ -146,7 +146,7 @@ function run({
       appendOutput("branch=factory/7/attempt-1"),
       0
     ),
-    securityStart: () => (calls.push(["start"]), 0),
+    securityStart: ({ args }) => (calls.push(["start", args.join(" ")]), 0),
     limits: ({ args, appendOutput }) => (
       calls.push(["limits", args.join(" ")]),
       appendOutput("flags=--max-turns 5 --max-tokens 900 --scan-minutes 3"),
@@ -161,7 +161,7 @@ function run({
         refused: at === -1 ? "" : args[at + 1],
       });
       checks.push(check);
-      calls.push(["check", check.state, e.AUDIT_JOB_RESULT, e.AUDIT_RESULT]);
+      calls.push(["check", check.state, e.AUDIT_JOB_RESULT, e.AUDIT_RESULT, args.join(" ")]);
       appendOutput(`state=${check.state}`);
       return 0;
     },
@@ -189,7 +189,7 @@ const worktree =
     };
   };
 
-const checkOf = (calls) => calls.find((c) => c[0] === "check");
+const checkOf = (calls) => calls.find((c) => c[0] === "check").slice(0, 4);
 
 test("a passing audit files the draft advisory and writes `success`, with the usage in the release", async () => {
   const { go, calls, advisories } = run();
@@ -252,6 +252,19 @@ test("the brief is built from the default branch's files and the fenced diff, an
   );
 });
 
+test("the pending status and the answer name the Claim: the pull request's link with its nonce", async () => {
+  for (const opts of [{}, { code: 1, report: "half a report" }]) {
+    const { go, calls } = run(opts);
+    await go();
+    const link = "--run-url https://github.com/o/r/pull/12#n7a1";
+    assert.match(
+      calls.find((c) => c[0] === "start")[1],
+      new RegExp(`^--sha [0-9a-f]{40} ${link}$`),
+    );
+    assert.ok(calls.find((c) => c[0] === "check")[4].includes(link));
+  }
+});
+
 test("a finding holds: the advisory is filed and the check is failing", async () => {
   const { go, calls, advisories } = run({ report: FOUND });
   assert.deepEqual(await go(), { outcome: "failed", state: "failure" });
@@ -263,7 +276,7 @@ test("a finding holds: the advisory is filed and the check is failing", async ()
 test("a Launcher failure holds, and files the failed run's transcript as a draft", async () => {
   const { go, calls, advisories } = run({ code: 1, report: "half a report" });
   assert.equal((await go()).outcome, "failed");
-  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "incomplete"]);
   assert.match(advisories[0].summary, /failed run: empty report/);
   assert.match(advisories[0].description, /the report the incomplete run left/);
 });
@@ -272,13 +285,13 @@ test("a Launcher that never ran the agent files nothing and holds", async () => 
   const { go, calls, advisories } = run({ code: 1, report: null, session: null });
   assert.equal((await go()).outcome, "failed");
   assert.deepEqual(advisories, []);
-  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "incomplete"]);
 });
 
 test("a missing verdict (no report) holds", async () => {
   const { go, calls, advisories } = run({ report: null });
   assert.equal((await go()).outcome, "failed");
-  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "incomplete"]);
   assert.match(advisories[0].summary, /empty report/);
 });
 
@@ -286,14 +299,14 @@ test("a malformed verdict (a header count the headings do not match) holds", asy
   const bad = "## Security audit report\n\n- **Finding count:** 3\n\n### Findings\n\nNone.\n";
   const { go, calls } = run({ report: bad });
   assert.equal((await go()).outcome, "failed");
-  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"]);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "incomplete"]);
 });
 
 test("a publish failure holds, even for a clean report", async () => {
   const { go, calls, advisories } = run({ publish: 1 });
   assert.equal((await go()).outcome, "failed");
   assert.equal(advisories.length, 3);
-  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "held"]);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "failure", "incomplete"]);
 });
 
 test("a cancelled run leaves no check verdict and no release", async () => {
@@ -382,7 +395,7 @@ test("a token the advisories endpoint refuses is an advisories-token refusal; a 
   }
   const { go, checks } = run({ probe: "HTTP 502" });
   await go();
-  assert.deepEqual([checks[0].state, checks[0].description], ["failure", "held for a maintainer"]);
+  assert.deepEqual([checks[0].state, checks[0].description], ["failure", "no audit result"]);
 });
 
 test("limits that refuse, a checkout that is not the head, and a missing trusted file start no Launcher run", async () => {
@@ -589,7 +602,7 @@ test("a Threat pack file missing from the default branch is a threat-pack refusa
   // Another brief failure (the diff cannot be read) stays an ordinary hold.
   const { go, checks } = run({ diffStatus: 1 });
   await go();
-  assert.deepEqual([checks[0].state, checks[0].description], ["failure", "held for a maintainer"]);
+  assert.deepEqual([checks[0].state, checks[0].description], ["failure", "no audit result"]);
 });
 
 test("a missing Threat pack file names both paths, and points at init --factory, doctor and the security page (#804)", async () => {
@@ -831,7 +844,7 @@ test("a format mismatch is held and filed, with or without the verdict", async (
     for (const files of [without, VERDICT_FILES]) {
       const { go, calls, advisories } = run({ report, files });
       assert.equal((await go()).outcome, "failed", report);
-      assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"], report);
+      assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "incomplete"], report);
       assert.match(advisories[0].summary, /FORMAT MISMATCH/, report);
     }
   }
@@ -847,7 +860,7 @@ test("a format mismatch overrides the trusted verdict's word", async () => {
   assert.equal(placeFindings(report), "clean");
   const { go, calls, advisories } = run({ report, files: VERDICT_FILES });
   assert.equal((await go()).outcome, "failed");
-  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "held"]);
+  assert.deepEqual(checkOf(calls).slice(1), ["failure", "success", "incomplete"]);
   assert.match(advisories[0].summary, /FORMAT MISMATCH/);
 });
 

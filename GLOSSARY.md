@@ -562,7 +562,7 @@ A Dispatcher's hold on a Factory task while an agent works on it (not a wayfinde
 _Avoid_: lock state, reservation
 
 **Attempt**:
-One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision. Decided but not yet built: a **Technical hold** or **Delivery hold** on the security Stage, an expired security Claim included, is not one ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
+One try at a Factory task that ends in a failure the Dispatcher counts (a failed build or conflict resolution, changes requested, a failed check, an expired Claim); a set number of them sends the task to needs decision. A **Technical hold**, a **Delivery hold** or a Usage hold on the security Stage, an expired security Claim included, is not one: the sweep builds this for the Technical and Usage holds, and the Delivery hold is decided only ([ADR 0035](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#security-stage-check-authority-amended-2026-12-22)).
 _Avoid_: retry, run
 
 **Merge gate**:
@@ -578,11 +578,11 @@ The commit status (`pending`, `success`, `failure` or `error`) one Stage (review
 _Avoid_: verdict (a Verdict answers one review thread), gate result, approval
 
 **Technical hold**:
-A hold, decided but not yet built, on a Factory task whose security Stage run left no valid result: it crashed, timed out, outlived its Claim, ended after the Launcher started without a valid report, or failed before the Launcher twice in a row or without trusted evidence that no provider was used. The engine pauses the task for it. It is not a finding, counts no **Attempt** and starts no retry or rebuild. Only a revalidated report, an audit-only retry a person authorised, a new head, or a person's restart or withdrawal of the task ends it; removing the label does not ([ADR 0035, point 4](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#4-a-technical-hold-costs-nothing-and-starts-nothing)).
+A hold on a Factory task whose security Stage run left no valid result: it crashed, timed out, outlived its Claim, ended after the Launcher started without a valid report, or failed before the Launcher twice in a row or without trusted evidence that no provider was used. The engine pauses the task for it. It is not a finding, counts no **Attempt** and starts no retry or rebuild. Only a revalidated report, an audit-only retry a person authorised, a new head, or a person's restart or withdrawal of the task ends it; removing the label does not ([ADR 0035, point 4](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#4-a-technical-hold-costs-nothing-and-starts-nothing)). The sweep builds it for a `no audit result` check, an `error` check not on the refusal list, a Claim with no answer by its original expiry, a limit stop and a voided Claim, ended by a new head or a restart or withdrawal; the revalidated report, the audit-only retry and the free retry on trusted no-provider evidence are decided only ([pause](docs/factory/pause.md#a-security-hold)).
 _Avoid_: error retry, failed audit, held for a maintainer
 
 **Delivery hold**:
-A hold, decided but not yet built, on a Factory task whose security result's **Confidential delivery** is missing, failed or uncertain; the engine pauses the task for it. It shows nothing of the withheld result, counts no **Attempt**, and only recovery, a person's decision, or a person's restart or withdrawal of the task ends it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
+A hold, decided but not yet built (the sweep models it only as an input nothing produces yet), on a Factory task whose security result's **Confidential delivery** is missing, failed or uncertain; the engine pauses the task for it. It shows nothing of the withheld result, counts no **Attempt**, and only recovery, a person's decision, or a person's restart or withdrawal of the task ends it ([ADR 0035, point 5](docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md#5-how-a-delivery-hold-is-shown-and-lifted)).
 _Avoid_: delivery failure, undelivered result
 
 **Snapshot**:

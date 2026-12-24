@@ -28,6 +28,7 @@ export const RELEASE_REASONS = Object.freeze([
   "engine-restart",
   "question",
   "deferred",
+  "held",
 ]);
 
 /**

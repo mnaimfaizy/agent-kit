@@ -1,56 +1,15 @@
-// The security Stage's trusted steps, as commands of the Kit-owned bundle
-// (`node .github/agent-factory/sweep.mjs <command>`), run by the
-// `factory-security` Caller (examples/factory/factory-security.yml). No agent
-// runs in these jobs. The audit itself runs in the Caller's `security` job, the
-// security-audit reusable with `factory: true`; its finding text goes to the
-// private draft advisory only. All these steps ever learn of it is the job's
-// result, one bare word (`clean`, `held`, `fixed` or `suggest`) and, for the
-// last two, the Fix pass's patch, which is no finding text (ADR 0055). The
-// status they write is the Stage check (ADR 0035), whose description is exactly
-// `passed` (on `clean` alone), `fixed on next head` or `held for a maintainer`.
-//
-//   security-target  --issue <n>
-//                    finds the open pull request of the task's newest build
-//                    Attempt (branch factory/<issue>/attempt-<n>, from this
-//                    repository) and prints `pr_number=`, `head_sha=`,
-//                    `base_sha=`, `base_ref=` and `branch=` to GITHUB_OUTPUT.
-//                    None: exit 1.
-//   security-start   --sha <head> [--run-url <url>]
-//                    writes `factory/security` as `pending` on the head.
-//   security-fix-check  --sha <head> --audit-result <fixed|suggest> --bundle <file>
-//                    runs the audit's own verdict (.github/agent-runtime/security-fix.mjs)
-//                    on the patch again, before any token exists, and prints
-//                    `verdict=`: `fixed` (push it), `suggest` (post it) or `held`.
-//   security-fix-push  --issue <n> --pr <n> --sha <head> --branch <name> --bundle <file>
-//                    with GH_TOKEN, notes the new head on the issue; then, with
-//                    APP_TOKEN, pushes the patch to factory/<issue>/attempt-<n> and
-//                    prints `pushed=true`. A note that cannot be written pushes nothing.
-//   security-fix-mark  --sha <head>
-//                    with GH_TOKEN the advisories token, marks the findings fixed in
-//                    the head's draft advisory. A failure is a warning: the push stands.
-//   security-suggest  --issue <n> --pr <n> --sha <head> --base-sha <sha> --bundle <file>
-//                    notes the head on the issue, then posts the patch as review
-//                    suggestions with a constant body.
-//   security-check   --sha <head> [--refused <value>] [--run-url <url>]
-//                    with AUDIT_JOB_RESULT (the audit job's result),
-//                    AUDIT_RESULT (the reusable's verdict output) and FIX_PUSHED
-//                    (`true` once the patch is on the branch) in the environment,
-//                    writes `factory/security` on the head: `success` ("passed")
-//                    only for a successful audit whose verdict is `clean`,
-//                    `failure` ("fixed on next head") for a `fixed` one that was
-//                    pushed, otherwise `failure` ("held for a maintainer"); with
-//                    `--refused` a value of the closed list (checks/refusal.mjs,
-//                    #687) writes `error` and its fixed description instead.
-//                    Prints `state=`. Exit 0 whatever the state (the status is
-//                    the result); 1 when the status cannot be written.
-// Exit 2 is a usage error. The status is written with the job's GITHUB_TOKEN,
-// with `statuses: write`, so the creator is the Workflow engine's identity.
+// The security Stage's trusted steps, as commands of the Kit-owned bundle, run
+// by the `factory-security` Caller. No agent runs in these jobs: all they learn
+// of the audit is the job's result, one bare word and, for `fixed` or
+// `suggest`, the Fix pass's patch, which is no finding text. What each step
+// writes is in docs/factory/security.md. Exit 2 is a usage error; statuses are written with the job's token, so their creator is the
+// Workflow engine's identity.
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 
 import { isAttemptBranch } from "../build/attempt-branch.mjs";
-import { securityStageCheck } from "../checks/security.mjs";
+import { linkedClaim, securityStageCheck } from "../checks/security.mjs";
 import { STAGE_REPO, STAGE_SHA, writeStageCheck } from "../checks/stage-check.mjs";
 import { newestBuildPull } from "../review/command.mjs";
 import { AUDIT_PROMPT, AUDIT_SKILL } from "./audit-paths.mjs";
@@ -86,13 +45,66 @@ function securityContext({ env, args, need }) {
   return { option, repo };
 }
 
-const securityRunUrl = (option, env, repo) => {
+/** A Claim nonce as the Claim marker allows it; anything else is left out of the link. */
+const PLAIN_NONCE = /^[A-Za-z0-9._:+-]+$/;
+
+/** The dispatch's `claim` input, from the event payload, when it is a plain value. */
+function dispatchClaim(env, readEvent) {
+  if (!env.GITHUB_EVENT_PATH) return undefined;
+  try {
+    const claim = JSON.parse(readEvent(env.GITHUB_EVENT_PATH))?.inputs?.claim;
+    return typeof claim === "string" && PLAIN_NONCE.test(claim) ? claim : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The Workflow engine names the Claim as a fragment on the run's link; the
+// Orchestrate engine passes a link that already names it. The nonce binds a
+// status to a Claim; it does not prove which run wrote it.
+const securityRunUrl = (option, env, repo, readEvent) => {
   const given = option("run-url");
   if (given) return given;
-  return env.GITHUB_RUN_ID
-    ? `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`
-    : undefined;
+  if (!env.GITHUB_RUN_ID) return undefined;
+  const url = `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`;
+  const claim = dispatchClaim(env, readEvent);
+  return claim ? `${url}#${claim}` : url;
 };
+
+/**
+ * Whether the engine's newest `factory/security` status on the head names
+ * another Claim and is newer, by status id, than this run's own `pending`.
+ * Its own `pending` missing, or a read that fails, is no: the run then writes,
+ * so it is never left without an answer.
+ */
+export function securityAnswerSuperseded({ gh, repo, sha, claim }) {
+  if (!claim) return false;
+  try {
+    const result = gh([
+      "api",
+      `repos/${repo}/commits/${sha}/statuses?per_page=100`,
+      "--paginate",
+      "--slurp",
+    ]);
+    if (result.status !== 0) return false;
+    const pages = JSON.parse(result.stdout || "[]");
+    const statuses = (Array.isArray(pages) ? pages.flat() : []).filter(
+      (s) => s?.context === "factory/security" && Number.isInteger(s.id),
+    );
+    const own = statuses.find((s) => s.state === "pending" && linkedClaim(s.target_url) === claim);
+    if (!own) return false;
+    const engine = own.creator?.login;
+    const newest = statuses
+      .filter((s) => s.creator?.login === engine)
+      .reduce((a, b) => (b.id > a.id ? b : a), own);
+    const named = linkedClaim(newest.target_url);
+    return newest.id > own.id && named !== undefined && named !== claim;
+  } catch {
+    return false;
+  }
+}
+
+const readEventPayload = (path) => readFileSync(path, "utf8");
 
 const securityFailure = (error, title = "Stage check not written") =>
   `::error title=${title}::${String(error.message).replace(/\s+/g, " ")}`;
@@ -138,7 +150,7 @@ export function runSecurityTarget({ gh, env, args, out, err, appendOutput }) {
   }
 }
 
-export function runSecurityStart({ gh, env, args, out, err }) {
+export function runSecurityStart({ gh, env, args, out, err, readEvent = readEventPayload }) {
   const c = securityContext({ env, args, need: ["sha"] });
   if (c.usage) {
     err(`security-start: ${c.usage}`);
@@ -155,7 +167,7 @@ export function runSecurityStart({ gh, env, args, out, err }) {
       repo: c.repo,
       sha,
       check: securityStageCheck({ started: true }),
-      targetUrl: securityRunUrl(c.option, env, c.repo),
+      targetUrl: securityRunUrl(c.option, env, c.repo, readEvent),
     });
     out("factory/security: pending");
     return 0;
@@ -165,7 +177,8 @@ export function runSecurityStart({ gh, env, args, out, err }) {
   }
 }
 
-export function runSecurityCheck({ gh, env, args, out, err, appendOutput }) {
+export function runSecurityCheck(io) {
+  const { gh, env, args, out, err, appendOutput, readEvent = readEventPayload } = io;
   const c = securityContext({ env, args, need: ["sha"] });
   if (c.usage) {
     err(`security-check: ${c.usage}`);
@@ -183,14 +196,13 @@ export function runSecurityCheck({ gh, env, args, out, err, appendOutput }) {
     // The reusable's `refused` output: a value of the closed list is `error`, any other is ignored.
     refused: c.option("refused") ?? "",
   });
+  const targetUrl = securityRunUrl(c.option, env, c.repo, readEvent);
+  if (securityAnswerSuperseded({ gh, repo: c.repo, sha, claim: linkedClaim(targetUrl) })) {
+    out("factory/security: not written, a newer run on this head has answered or started");
+    return 0;
+  }
   try {
-    writeStageCheck({
-      gh,
-      repo: c.repo,
-      sha,
-      check,
-      targetUrl: securityRunUrl(c.option, env, c.repo),
-    });
+    writeStageCheck({ gh, repo: c.repo, sha, check, targetUrl });
     appendOutput(`state=${check.state}`);
     out(`factory/security: ${check.state}`);
     return 0;

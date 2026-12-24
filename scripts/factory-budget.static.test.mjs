@@ -1044,3 +1044,60 @@ test("the recovery budget decides a fit with the Daily cap's own rule", () => {
   assert.equal(budgetFits({ cap: 10, spent: 4, reserved: 3, own: 3 }), true);
   assert.equal(budgetFits({ cap: 10, spent: 4, reserved: 3, own: 4 }), false);
 });
+
+// A security hold changes no charge: a held run's unknown or missing total counts its full cap once,
+// on the day its release or Claim was written, and not again the next day while the hold stands.
+const heldRun = ({ released = true, hold = true } = {}) => {
+  const H = "a".repeat(40);
+  const at = "2026-12-02T08:00:00Z";
+  const claim = {
+    id: 2,
+    issue: 7,
+    author: BOT,
+    createdAt: at,
+    body: `<!-- factory:claim v=1 engine=workflow claim=s1 stage=security attempt=1 run=900 expires=2026-12-02T09:00:00Z released=held -->\n<!-- factory:claim-head v=1 head=${H} -->\nFactory claim.`,
+  };
+  const comments = [
+    claim,
+    ...(released ? [{ ...release("s1", "security", "unknown"), id: 3, issue: 7 }] : []),
+    ...(hold
+      ? [
+          {
+            id: 4,
+            issue: 7,
+            author: BOT,
+            editor: BOT,
+            createdAt: "2026-12-02T08:30:00Z",
+            body: `<!-- factory:hold v=1 kind=usage claim=s1 head=${H} readds=1 -->\nHeld.`,
+          },
+        ]
+      : []),
+  ];
+  return {
+    issues: [
+      {
+        number: 7,
+        title: "Issue 7",
+        labels: hold ? ["factory:checking", "factory:paused"] : ["factory:checking"],
+        comments,
+        pulls: [{ number: 9, state: "OPEN", branch: "factory/7/attempt-1", head: H }],
+      },
+    ],
+    statuses: {},
+    spend: { comments: comments.filter((c) => c.id !== 4) },
+  };
+};
+
+test("a held security run is charged its full cap once, on its day, and not again the next day", () => {
+  const config = { budget: { daily_tokens: 100000000, notify: [] } };
+  const spentOn = (read, now) => budgetOf({ read, config, engine: ENGINE, now });
+  for (const released of [true, false]) {
+    const day = spentOn(heldRun({ released }), "2026-12-02T10:00:00Z");
+    const unheld = spentOn(heldRun({ released, hold: false }), "2026-12-02T10:00:00Z");
+    assert.ok(day.spent > 0, `charged on its day (release ${released})`);
+    assert.equal(day.spent, unheld.spent, "the hold, its record and its re-add change nothing");
+    const next = spentOn(heldRun({ released }), "2026-12-03T10:00:00Z");
+    assert.equal(next.spent, 0, `not charged again the next day (release ${released})`);
+    assert.equal(next.reservedBy.size, 0, "nothing is reserved for a held run");
+  }
+});

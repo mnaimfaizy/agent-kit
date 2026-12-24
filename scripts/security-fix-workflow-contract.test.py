@@ -248,8 +248,8 @@ def test_a_verdict_counts_only_for_a_completed_filed_audit() -> None:
         {"EMPTY_REPORT": "true"},
         {"MISMATCH": "true"},
     ):
-        for word in ("clean", "fixed", "suggest"):
-            assert result_of(CLASSIFIED=word, **change) == "held", (word, change)
+        for word in ("clean", "held", "fixed", "suggest"):
+            assert result_of(CLASSIFIED=word, **change) == "incomplete", (word, change)
 
 
 def test_the_result_is_set_in_the_factory_and_on_every_pr_audit() -> None:
@@ -257,7 +257,7 @@ def test_the_result_is_set_in_the_factory_and_on_every_pr_audit() -> None:
     data = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     call = (data[True] if True in data else data["on"])["workflow_call"]
     description = call["outputs"]["result"]["description"]
-    for word in ("`clean`", "`held`", "`fixed`", "`suggest`"):
+    for word in ("`clean`", "`held`", "`fixed`", "`suggest`", "`incomplete`"):
         assert word in description, word
 
 

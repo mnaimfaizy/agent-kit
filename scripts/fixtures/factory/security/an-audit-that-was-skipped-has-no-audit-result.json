@@ -1,0 +1,12 @@
+{
+  "note": "Skipped (the reusable's kill switch) names no refusal and left no result: `no audit result`. A refused audit is `error`, in the refusal fixtures.",
+  "input": {
+    "jobResult": "skipped",
+    "auditResult": ""
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "no audit result"
+  }
+}

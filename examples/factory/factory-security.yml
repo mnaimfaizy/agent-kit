@@ -20,10 +20,11 @@ name: factory-security
 #             nothing. No agent runs in it;
 #   check     writes the status from that word and the job's result: `success`
 #             ("passed") only for a completed audit that is `clean`, `failure`
-#             ("fixed on next head") once the patch is pushed, and otherwise
-#             `failure` ("held for a maintainer"), and an audit that could not
-#             run is held too. The Dispatcher moves the task on from the Stage
-#             checks and the notes `publish` leaves on the issue.
+#             ("fixed on next head") once the patch is pushed, `failure` ("no
+#             audit result") for an audit with no valid result, and otherwise
+#             `failure` ("held for a maintainer"). The Dispatcher moves the
+#             task on from the Stage checks and the notes `publish` leaves on
+#             the issue.
 #
 # The harness is AGENT_KIT_FACTORY_SECURITY_HARNESS, default `claude-code`. It
 # does not read AGENT_KIT_SECURITY_AUDIT_HARNESS or AGENT_KIT_HARNESS. A harness

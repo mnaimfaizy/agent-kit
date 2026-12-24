@@ -1,0 +1,12 @@
+{
+  "note": "Only the exact words are known: any other word is `no audit result`, never a pass.",
+  "input": {
+    "jobResult": "success",
+    "auditResult": "Clean "
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "no audit result"
+  }
+}

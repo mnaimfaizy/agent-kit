@@ -4,7 +4,7 @@
     "harness-not-wired": {
       "probes": 0,
       "refused": "harness:gemini",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "harness gemini not wired",
@@ -23,7 +23,7 @@
     "missing-credential": {
       "probes": 0,
       "refused": "credential:claude_code_oauth_token",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs secret claude_code_oauth_token",
@@ -42,7 +42,7 @@
     "missing-advisories-token": {
       "probes": 0,
       "refused": "advisories-token",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs advisories token",
@@ -62,7 +62,7 @@
     "advisories-token-cannot-write": {
       "probes": 1,
       "refused": "advisories-token",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs advisories token",
@@ -82,7 +82,7 @@
     "missing-threat-pack": {
       "probes": 1,
       "refused": "threat-pack",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "error",
         "description": "needs threat pack",
@@ -103,10 +103,10 @@
     "probe-inconclusive": {
       "probes": 1,
       "refused": "",
-      "result": "held",
+      "result": "incomplete",
       "stage_check": {
         "state": "failure",
-        "description": "held for a maintainer",
+        "description": "no audit result",
         "log": "factory/security: failure\n"
       },
       "logs": {
@@ -191,7 +191,7 @@
       "stage_check": {
         "context": "factory/security",
         "state": "failure",
-        "description": "held for a maintainer"
+        "description": "no audit result"
       },
       "release": "--issue 7 --claim n7a1 --attempt 1 --stage security --exit-code 1 --launcher-code none --run-id orc-n7a1",
       "outcome": {
@@ -212,19 +212,19 @@
     },
     {
       "kind": "gap",
-      "says": "`probe-inconclusive` is an audit that cannot run for a reason outside the refusal list: it is held like one that found something, and the sweep counts an Attempt for it.",
+      "says": "`probe-inconclusive` is an audit that cannot run for a reason outside the refusal list: its check is `no audit result`, and the sweep takes a Technical hold for it, with no Attempt.",
       "source": "docs/factory/security.md",
-      "quote": "and it does so for an audit that could not run for a reason outside the refusal list too (an unexpected probe answer, a failed step). That is still held and counts an Attempt"
+      "quote": "An audit that could not run for a reason outside the refusal list (an unexpected probe answer, a failed step) writes `no audit result` instead"
     },
     {
       "kind": "gap",
-      "says": "A cancelled audit's check also reads `held for a maintainer` on the Workflow engine: scripts/fixtures/factory/security/an-audit-that-was-cancelled-is-held.json. On the Orchestrate engine a cancelled run keeps the `pending` check it wrote at the start and writes no result check (cli/src/factory/run/pipelines.mjs).",
-      "source": "docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md",
-      "quote": "Today a cancelled audit's check also reads `held for a maintainer`, as the Factory's security docs say."
+      "says": "A cancelled audit's check reads `no audit result` on the Workflow engine: scripts/fixtures/factory/security/an-audit-that-was-cancelled-has-no-audit-result.json, a Technical hold in the sweep. On the Orchestrate engine a cancelled run keeps the `pending` check it wrote at the start and writes no result check (cli/src/factory/run/pipelines.mjs).",
+      "source": "docs/factory/pause.md",
+      "quote": "a cancelled security run is a [Technical hold](#a-security-hold) instead"
     },
     {
       "kind": "rule",
-      "says": "ADR 0035, Security Stage check authority, point 4, decided and not built, will change `probe-inconclusive`: a failure before the Launcher outside the refusal list gets one free retry only with trusted evidence that no provider was used, and is otherwise a Technical hold that pauses the task with no Attempt. Today it is `failure`, `held for a maintainer`. The refusals keep `error` (point 6).",
+      "says": "ADR 0035, Security Stage check authority, point 4, built in the sweep by #1148: `probe-inconclusive` writes `failure`, `no audit result`, and is a Technical hold that pauses the task with no Attempt. The free retry needs trusted evidence that no provider was used, which nothing produces yet. The refusals keep `error` (point 6).",
       "source": "docs/adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md",
       "quote": "A second such failure in a row, or one without that evidence, is a Technical hold."
     }

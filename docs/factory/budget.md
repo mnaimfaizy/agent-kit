@@ -85,6 +85,7 @@ The Factory takes no new Claim once the cap is reached, and starts again at 00:0
 ## Known limits of this slice
 
 - A Stage that ends before its trusted step runs leaves no release comment: its Claim counts at its full cap for the rest of the day.
+- A security run whose total is unknown also pauses the task with a [Usage hold](pause.md#a-security-hold) until a person restarts or withdraws it; the hold changes nothing in `spent`. A run ended on purpose (`paused`, `stopped`, `question`) is charged its full cap and starts no hold.
 - A Claim whose run left no release comment counts at its full cap only when it was written today; one written before midnight is not counted. The sweep cannot see a Claim on a Workflow-engine QA or security caller that is not installed: it reserves its cap until the Claim expires.
 - The variable is read at repository level: an organization-level variable is not seen by a local engine (the dispatcher passes the value in, whatever its level).
 - QA counts 0 (reserved and spent) while it runs no agent, because its release writes `tokens=0`. When the QA Launcher run lands, `stageSpendsTokens` (`cli/src/factory/limits/limits.mjs`) returns true for QA and it reserves `limits.qa.tokens` again.

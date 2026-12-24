@@ -143,7 +143,7 @@ on:
         type: string
         default: ""
       factory:
-        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment; no audit, with or without `factory`, logs report metadata or publisher stdout). The `result` output says only `clean`, `held`, `fixed` or `suggest`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a `pr` audit without it keeps its status comment, with a bare result and no count."
+        description: "The Factory's security Stage (docs/factory/security.md): nothing public carries a finding, its count or its severity (no status comment; no audit, with or without `factory`, logs report metadata or publisher stdout). The `result` output says only `clean`, `held`, `fixed`, `suggest` or `incomplete`. Findings still go to the private draft advisory. The Caller's own job writes the `factory/security` Stage check. Off by default: a `pr` audit without it keeps its status comment, with a bare result and no count."
         required: false
         type: boolean
         default: false
@@ -158,7 +158,7 @@ on:
         description: "The reason only a maintainer can fix when the security audit Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `advisories-token`, `threat-pack` (a Threat pack file missing from the trusted branch on a Factory run, read through the API), `harness:<name>`. Empty for every other outcome, including every failure after the Launcher starts. Never text from the agent, the pull request or a log."
         value: ${{ jobs.security_audit.outputs.refused }}
       result:
-        description: "On a `pr` audit, and with `factory`. `clean`: the audit completed, its draft advisory was filed, and it found nothing the pull request introduced. `fixed`: it did, and a Fix pass patch on ordinary paths is in the `security-fix-patch` artifact. `suggest`: the same, but the patch touches a workflow, a local action, the kit's runtime, a harness's config or instructions, the audit's skill or prompt, or the threat model, so it is for a person to apply. `held`: everything else, a finding it could not place included. Empty on a `full` audit without `factory`, or when the job did not run. Never a count or a severity."
+        description: "On a `pr` audit, and with `factory`. `clean`: the audit completed, its draft advisory was filed, and it found nothing the pull request introduced. `fixed`: it did, and a Fix pass patch on ordinary paths is in the `security-fix-patch` artifact. `suggest`: the same, but the patch touches a workflow, a local action, the kit's runtime, a harness's config or instructions, the audit's skill or prompt, or the threat model, so it is for a person to apply. `held`: a valid result that is held, a finding it could not place included. `incomplete`: the run left no valid result: the Launcher did not exit 0, or the report was not filed as a private draft advisory, did not match its format, or was empty. Empty on a `full` audit without `factory`, or when the job did not run. Never a count or a severity."
         value: ${{ jobs.security_audit.outputs.result }}
     secrets:
       advisories_token:
@@ -1369,12 +1369,12 @@ jobs:
           fi
 
       # The Factory, and a pr audit's Caller, read one bare word from this
-      # audit. Anything but a completed run whose report was filed as a private
-      # draft advisory is held (a failed or skipped step, a format mismatch).
-      # Where the trusted verdict was staged, the word is its own: clean, held,
-      # fixed or suggest, and held when it gave none. Otherwise it is clean for
-      # no finding and held for any. The word never carries a count or a
-      # severity.
+      # audit. A run that left no valid result is incomplete: the Launcher did
+      # not exit 0, or its report was not filed as a private draft advisory, did
+      # not match its format, or was empty. Where the trusted verdict was staged,
+      # the word is its own: clean, held, fixed or suggest, and held when it gave
+      # none. Otherwise it is clean for no finding and held for any. The word
+      # never carries a count or a severity.
       - name: Factory result (a bare verdict)
         id: factory_result
         if: ${{ always() && (inputs.factory || inputs.mode == 'pr') }}
@@ -1391,9 +1391,10 @@ jobs:
           VERDICT_DIR="$RUNNER_TEMP/security-audit-verdict"
           MISMATCH="$(sed -n 's/^format_mismatch=//p' "$VERDICT_DIR/publish" 2>/dev/null | tail -n 1 || true)"
           COUNT="$(cat "$VERDICT_DIR/count" 2>/dev/null || true)"
-          result=held
+          result=incomplete
           if [ "${STAGE_CODE:-}" = 0 ] && [ "$PUBLISHED" = success ] \
             && [ "${MISMATCH:-}" != true ] && [ "${EMPTY_REPORT:-}" != true ]; then
+            result=held
             if [ "${CLASSIFIES:-}" = true ]; then
               case "${CLASSIFIED:-}" in
                 clean | fixed | suggest) result="$CLASSIFIED" ;;

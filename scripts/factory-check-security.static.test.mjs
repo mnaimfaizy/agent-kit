@@ -1,7 +1,7 @@
 // The security Stage check (#511, ADR 0035): a pure function from the audit's
 // result to the `factory/security` commit status, driven through its public
 // input with one fixture per case. The description is exactly `passed`,
-// `fixed on next head` or `held for a maintainer` on a result, and never carries
+// `fixed on next head`, `held for a maintainer` or `no audit result` on a result, and never carries
 // a count, a severity or a link: finding text lives only in the private draft
 // advisory.
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { test } from "node:test";
 import {
   SECURITY_FIXED,
   SECURITY_HELD,
+  SECURITY_NO_RESULT,
   SECURITY_PASSED,
   securityNotes,
   securityFixMarker,
@@ -47,15 +48,18 @@ for (const fixture of fixtures) {
   });
 }
 
-test("a result's description is one of three fixed texts, with no count, severity or link", () => {
+test("a result's description is one of four fixed texts, with no count, severity or link", () => {
   assert.equal(SECURITY_PASSED, "passed");
+  assert.equal(SECURITY_NO_RESULT, "no audit result");
   assert.equal(SECURITY_FIXED, "fixed on next head");
   assert.equal(SECURITY_HELD, "held for a maintainer");
   const results = fixtures.filter((f) => !f.input.started && !f.input.refused);
   assert.ok(results.length > 0);
   for (const fixture of results) {
     assert.ok(
-      [SECURITY_PASSED, SECURITY_FIXED, SECURITY_HELD].includes(fixture.expect.description),
+      [SECURITY_PASSED, SECURITY_FIXED, SECURITY_HELD, SECURITY_NO_RESULT].includes(
+        fixture.expect.description,
+      ),
       fixture.file,
     );
     assert.doesNotMatch(fixture.expect.description, /[0-9]|https?:|critical|high|medium|low/i);
@@ -74,20 +78,27 @@ test("a refusal writes only a fixed description of the closed list, never a find
   }
 });
 
-test("an audit that cannot run writes the held text, whatever it was given", () => {
+test("a job that did not end `success` writes `no audit result`, whatever word it gave", () => {
   for (const jobResult of ["failure", "cancelled", "skipped", "", undefined, "weird"]) {
-    for (const auditResult of ["clean", "held", "fixed", "suggest", "", undefined]) {
-      if (jobResult === "success" && auditResult === "clean") continue;
-      const check = securityStageCheck({
-        jobResult,
-        auditResult,
-        fixPushed: jobResult !== "success",
-      });
-      assert.equal(check.description, SECURITY_HELD, `${jobResult}/${auditResult}`);
+    for (const auditResult of ["clean", "held", "fixed", "suggest", "incomplete", "", undefined]) {
+      const check = securityStageCheck({ jobResult, auditResult, fixPushed: true });
+      assert.equal(check.description, SECURITY_NO_RESULT, `${jobResult}/${auditResult}`);
       assert.equal(check.state, "failure");
     }
   }
-  assert.equal(securityStageCheck().description, SECURITY_HELD);
+  assert.equal(securityStageCheck().description, SECURITY_NO_RESULT);
+});
+
+test("a successful job reads its word: `incomplete` and an unknown word have no audit result", () => {
+  const read = (auditResult, fixPushed = false) =>
+    securityStageCheck({ jobResult: "success", auditResult, fixPushed }).description;
+  assert.equal(read("clean"), SECURITY_PASSED);
+  assert.equal(read("fixed", true), SECURITY_FIXED);
+  for (const word of ["held", "suggest"]) assert.equal(read(word), SECURITY_HELD, word);
+  assert.equal(read("fixed"), SECURITY_HELD);
+  for (const word of ["incomplete", "", undefined, "Clean", "clean ", "passed", "error"]) {
+    assert.equal(read(word), SECURITY_NO_RESULT, String(word));
+  }
 });
 
 test("only a `fixed` result whose patch was pushed says `fixed on next head`", () => {

@@ -235,9 +235,11 @@ test("head statuses are read once per distinct head", () => {
       ok([
         [
           {
+            id: 41,
             context: "factory/review",
             state: "success",
             description: "passed",
+            target_url: "https://github.com/o/r/actions/runs/1#n7a1",
             creator: { login: "github-actions[bot]" },
             created_at: "2026-12-02T09:45:00Z",
           },
@@ -249,9 +251,11 @@ test("head statuses are read once per distinct head", () => {
   assert.equal(calls.length, 1);
   assert.deepEqual(out[sha], [
     {
+      id: 41,
       context: "factory/review",
       state: "success",
       description: "passed",
+      targetUrl: "https://github.com/o/r/actions/runs/1#n7a1",
       creator: "github-actions[bot]",
       createdAt: "2026-12-02T09:45:00Z",
     },

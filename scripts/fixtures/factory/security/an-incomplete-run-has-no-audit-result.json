@@ -1,0 +1,12 @@
+{
+  "note": "The reusable's `incomplete` (the Launcher did not exit 0, or the report was not filed, did not match its format, or was empty) is `no audit result`, even from a job that succeeded.",
+  "input": {
+    "jobResult": "success",
+    "auditResult": "incomplete"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "failure",
+    "description": "no audit result"
+  }
+}

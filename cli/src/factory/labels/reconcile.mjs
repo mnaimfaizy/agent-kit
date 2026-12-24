@@ -130,9 +130,10 @@ export function reconcileIssue({ issue, claims, evidence, isEngine, writers, spe
     if (!move || isWriter(move.actor)) continue;
     const present = labels.includes(modifier);
     if (present && move.kind === "labeled") {
-      // The engine's own pause, on the evidence of a Stage it saw refused: the one case
-      // where a label that is not a write user's stands. Only a person removes it.
-      if (modifier === PAUSED_LABEL && isEngine(move.actor) && evidence.refusal) continue;
+      // The engine's own pause, on the evidence of a Stage it saw refused or of a security hold's
+      // record: the only cases where a label that is not a write user's stands.
+      if (modifier === PAUSED_LABEL && isEngine(move.actor) && (evidence.refusal || evidence.hold))
+        continue;
       wrong({ label: modifier, actor: move.actor, at: move.at, add: [], remove: [modifier] });
       out.stop = true;
     } else if (!present && move.kind === "unlabeled") {
