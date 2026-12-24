@@ -1685,11 +1685,6 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       reconciled.released.includes(c.commentId) ? { ...c, released: "stopped" } : c,
     );
     const live = claims.filter(isUnreleased);
-    // `factory:paused` (only a write user's label, or the engine's own add backed by
-    // refusal evidence, gets this far: labels/reconcile.mjs): the Stage run
-    // of each live Claim is cancelled by its nonce and the Claim is released
-    // `paused`. That is never an Attempt (only `expired`, `failed` and `error`
-    // are), whatever the Claim's expiry says. Nothing else starts or moves.
     // A restart (a Human move) starts the Attempts again: only Claims written
     // after its comment count, and after every comment already read when the
     // restart is taken in this very sweep.
@@ -1773,6 +1768,11 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         continue;
       }
     }
+    // `factory:paused` (only a write user's label, or the engine's own add backed by
+    // refusal evidence or a security hold's record, gets this far:
+    // labels/reconcile.mjs): the Stage run of each live Claim is cancelled by
+    // its nonce and the Claim is released `paused`. That is never an Attempt (only `expired`, `failed` and `error`
+    // are), whatever the Claim's expiry says. Nothing else starts or moves.
     if (paused) {
       for (const claim of live) actions.push(...cancelAndRelease(issue, claim, "paused"));
       continue;

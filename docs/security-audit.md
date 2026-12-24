@@ -86,7 +86,7 @@ A `pr` audit places every finding: `Introduced: yes` means the pull request made
 | `fixed`      | The Fix pass left a patch for the Introduced findings, and it touches ordinary paths only. Nothing in this run proves the patch closes them.                                                                                                                   |
 | `suggest`    | The patch touches a power path: workflows, local actions, the kit's runtime files, a harness's config or instruction files, the audit's skill (under the folder it is linked from too) and prompt, or the threat model. Such a patch is for a person to apply. |
 | `incomplete` | The Launcher exited non-zero, or the report was not filed as a private draft advisory, did not match its format, or was empty. In the Factory the Stage check is `no audit result`.                                                                            |
-| `held`       | Anything else: an `unsure` finding, an Introduced finding with no patch, a patch that touches the findings ledger or is not the one commit asked for, a report whose finding count is missing, given twice or does not add up, or a run that did not complete. |
+| `held`       | Anything else: an `unsure` finding, an Introduced finding with no patch, a patch that touches the findings ledger or is not the one commit asked for, a report whose finding count is missing, given twice or does not add up.                                 |
 
 Which paths are power paths is decided by `.github/agent-runtime/security-fix.mjs`, on top of the protected-path lists implement and Review response already use.
 

@@ -298,6 +298,8 @@ const MARKERS = {
   "factory:check-failed": "scripts/factory-sweep-core.static.test.mjs",
   "factory:review-findings": "scripts/factory-sweep-core.static.test.mjs",
   "factory:review-response": "this file",
+  "factory:claim-head": "scripts/factory-security-hold.static.test.mjs",
+  "factory:hold": "scripts/factory-security-hold.static.test.mjs",
   "factory:review-response-refused": "scripts/factory-sweep-core.static.test.mjs",
   "factory:review-respond-caller-missing": "scripts/factory-sweep-shell.test.mjs",
   "factory:ci-failed": "scripts/factory-sweep-core.static.test.mjs",
