@@ -932,6 +932,11 @@
       "reason": "the prose of an HTML page"
     },
     {
+      "file": "scripts/candidate-manifest.mjs",
+      "text": "if (run.status !== 0 || run.error) refuse(\"pack-failed\", \"npm pack\");",
+      "reason": "a refusal message: the script packs a commit's cli/ files with npm pack from an argument list, which the detector cannot read, and obtains no package identity, so it needs no exception"
+    },
+    {
       "file": "scripts/factory-live-run-wizard.sh",
       "text": "note \"Check that $SCRATCH_TAG's npm version exists first: npm view @mnaimfaizy/agent-kit@${SCRATCH_TAG#v} version\"",
       "reason": "guidance the wizard prints"
