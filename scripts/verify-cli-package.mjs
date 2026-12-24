@@ -184,12 +184,19 @@ function checkUsage(command, options) {
   return prefix;
 }
 
-function checkPrefixPermissions(prefix) {
+/**
+ * Refuses `prefix-permissions` unless the running user owns the prefix and
+ * nobody else can write it or replace a folder above it. `stat` exists for
+ * the suites alone, to stand in for folders owned by another user.
+ * @param {string} prefix the resolved prefix
+ * @param {(path: string) => import("node:fs").Stats} [stat]
+ */
+export function checkPrefixPermissions(prefix, stat = statSync) {
   const me = process.getuid();
-  const own = statSync(prefix);
+  const own = stat(prefix);
   if (own.uid !== me || (own.mode & 0o022) !== 0) refuse("prefix-permissions", prefix);
   for (let at = dirname(prefix); ; at = dirname(at)) {
-    const info = statSync(at);
+    const info = stat(at);
     if (info.uid !== me && info.uid !== 0) refuse("prefix-permissions", at);
     if ((info.mode & 0o002) !== 0 && (info.mode & 0o1000) === 0) {
       refuse("prefix-permissions", at);
@@ -408,10 +415,17 @@ export function checkArchive(bytes, expected) {
 /**
  * Installs `bytes` into `prefix` from a copy in a fresh temporary folder, with
  * scripts off and npm's configuration, cache, HOME and umask fixed. The folder
- * is removed afterwards, on success and on refusal.
- * @param {{ npm: string, bytes: Uint8Array, prefix: string, tempRoot?: string }} options
+ * is removed afterwards, on success and on refusal. `tempRoot` and `timeout`
+ * exist for the suites alone.
+ * @param {{ npm: string, bytes: Uint8Array, prefix: string, tempRoot?: string, timeout?: number }} options
  */
-export function installArchive({ npm, bytes, prefix, tempRoot = TEMP_ROOT }) {
+export function installArchive({
+  npm,
+  bytes,
+  prefix,
+  tempRoot = TEMP_ROOT,
+  timeout = INSTALL_TIMEOUT,
+}) {
   let temp;
   try {
     temp = mkdtempSync(join(tempRoot, `verify-cli-package-${process.pid}-`));
@@ -435,7 +449,8 @@ export function installArchive({ npm, bytes, prefix, tempRoot = TEMP_ROOT }) {
       [
         "install",
         "--global",
-        `--prefix=${prefix}`,
+        "--prefix",
+        prefix,
         ...NPM_INSTALL_OPTIONS,
         `--userconfig=${join(temp, "userconfig")}`,
         `--globalconfig=${join(temp, "globalconfig")}`,
@@ -446,7 +461,7 @@ export function installArchive({ npm, bytes, prefix, tempRoot = TEMP_ROOT }) {
       {
         cwd: temp,
         env: { PATH: SEARCH_PATH, HOME: home },
-        timeout: INSTALL_TIMEOUT,
+        timeout,
         stdio: "ignore",
       },
     );
