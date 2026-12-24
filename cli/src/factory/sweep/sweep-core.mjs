@@ -1755,6 +1755,7 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       // The newest run, ended with no valid result as well, is held for both.
       const alsoTechnical =
         unknown === newest &&
+        !checkRefusal(newestSecurityStatus(read.statuses?.[runHead], isEngine), unknown) &&
         engineStageCheck(read.statuses?.[runHead], QA_CONTEXT, isEngine)?.state !== "failure" &&
         securityExecution({
           claim: unknown,
@@ -3356,7 +3357,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
             )
             .at(-1)
         : undefined;
-      const recordedHead = judged ? claimHeadOf(judged) : undefined;
+      // A Claim with no head line (an earlier sweep's) is on the head its hold record names.
+      const recordedHead = judged
+        ? (claimHeadOf(judged) ?? holdRecords.find((r) => r.claim === judged.claim)?.head)
+        : undefined;
       if (judged && recordedHead && recordedHead !== pull.head && recordedHead !== madeBy?.head) {
         // A new head arrived: a live run on the old one is cancelled, and none is judged again.
         if (judged.released === undefined && !handled.has(judged)) {

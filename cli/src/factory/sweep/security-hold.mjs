@@ -134,6 +134,8 @@ export function unknownSpending({ claims, comments, isEngine, nowMs, floor }) {
     if (claim.stage !== "security" || Number(claim.commentId) <= floor) continue;
     if (ENDED_REASONS.includes(claim.released)) continue;
     if (claim.voided) return claim;
+    // A Claim that lost its race never dispatched a run, so it spent nothing.
+    if (claim.released === "lost-race") continue;
     const expired = Date.parse(claim.originalExpires ?? claim.expires) <= nowMs;
     if (releases.has(claim.claim) ? releases.get(claim.claim) : expired) return claim;
   }
@@ -172,7 +174,9 @@ export function securityExecution({ claim, status, nowMs, limitStopped = false }
   }
   if (check?.state === "error") return { execution: "incomplete", disagree, check };
   // The sweep released `done` only on an answer: one with none here answered on an earlier head.
-  if (claim.released === "done") return { execution: "running", disagree, check };
+  // A newer status naming another Claim after it is a disagreement, never a reason to run again.
+  if (claim.released === "done")
+    return { execution: disagree ? "incomplete" : "running", disagree, check };
   const expired = Date.parse(claim.originalExpires ?? claim.expires) <= nowMs;
   if (expired || claim.released !== undefined) return { execution: "incomplete", disagree, check };
   return { execution: "running", disagree, check };
