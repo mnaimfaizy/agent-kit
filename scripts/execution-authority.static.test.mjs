@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -44,6 +44,29 @@ test("nothing outside scripts/ and the module calls the test-only factory", () =
   const users = outside().filter((f) =>
     readFileSync(join(ROOT, f), "utf8").includes("createExecutionAuthority"),
   );
+  assert.deepEqual(users, []);
+});
+
+// Suites and helpers under scripts/ may call the factory, so an import that
+// reaches one from elsewhere would carry the factory out with it. The CLI ships
+// without scripts/, so nothing under cli/ may import from it at all.
+test("nothing outside scripts/ reaches the factory through a file under scripts/", () => {
+  const SPECIFIER = /(?:from\s*|import\()\s*["']([^"']*\bscripts\/[^"']*)["']/g;
+  const users = [];
+  for (const f of outside()) {
+    for (const [, specifier] of readFileSync(join(ROOT, f), "utf8").matchAll(SPECIFIER)) {
+      const target = relative(ROOT, resolve(ROOT, dirname(f), specifier)).replaceAll("\\", "/");
+      if (!target.startsWith("scripts/")) continue;
+      let text = "";
+      try {
+        text = readFileSync(join(ROOT, target), "utf8");
+      } catch {
+        text = "";
+      }
+      const reaches = text.includes("createExecutionAuthority") || text.includes("attribution.mjs");
+      if (f.startsWith("cli/") || reaches) users.push(`${f} -> ${target}`);
+    }
+  }
   assert.deepEqual(users, []);
 });
 
