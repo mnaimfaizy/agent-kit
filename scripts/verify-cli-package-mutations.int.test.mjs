@@ -69,6 +69,9 @@ test("row 10: a file's mode or a folder's mode changed", () => {
   differs(({ pkg }) => chmodSync(join(pkg, "bin/x.mjs"), 0o644));
   differs(({ pkg }) => chmodSync(join(pkg, "src"), 0o700));
   differs(({ bin }) => chmodSync(bin, 0o700));
+  differs(({ prefix }) => chmodSync(join(prefix, "lib"), 0o700));
+  differs(({ prefix }) => chmodSync(join(prefix, "lib/node_modules"), 0o775));
+  differs(({ pkg }) => chmodSync(pkg, 0o750));
 });
 
 test("row 10: a file added or removed", () => {
