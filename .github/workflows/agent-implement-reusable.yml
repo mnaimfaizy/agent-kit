@@ -208,6 +208,8 @@ jobs:
       contents: read
       # The status comment on the Launcher's path.
       issues: write
+      # The issue's open pull request: a private repository serves it to no other scope.
+      pull-requests: read
       # A private sandbox_image on GHCR.
       packages: read
     outputs:
@@ -394,6 +396,18 @@ jobs:
           fi
           if [ -z "$APP_ID" ] && [ "$HAS_APP_KEY" = true ]; then
             half AGENT_KIT_APP_ID
+          fi
+
+      - name: Check the GitHub CLI
+        # `gh api --slurp` came with 2.48.0, and a distribution's own package on a
+        # self-hosted runner can be older.
+        shell: bash
+        run: |
+          set -euo pipefail
+          HELP="$(gh api --help 2>&1 || true)"
+          if [[ "$HELP" != *--slurp* ]]; then
+            echo "::error title=GitHub CLI too old::This runner needs the GitHub CLI (gh) 2.48.0 or later. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+            exit 1
           fi
 
       - name: Enforce allowlist (optional)
@@ -1174,6 +1188,8 @@ jobs:
     environment: ${{ inputs.factory && 'factory-publish' || '' }}
     permissions:
       contents: write
+      # The plan's earlier revisions, in the issue's comments.
+      issues: read
     outputs:
       sha: ${{ steps.push.outputs.sha }}
       branch: ${{ steps.push.outputs.branch }}
@@ -1294,6 +1310,8 @@ jobs:
         env:
           # The App's token when the Caller has one; else the job token.
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          # Reads the issue's comments, which the App's token may not.
+          JOB_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ needs.prepare.outputs.base_sha }}
           BRANCH: ${{ needs.prepare.outputs.branch }}
           BASE: ${{ inputs.base_branch }}

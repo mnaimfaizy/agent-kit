@@ -9,7 +9,8 @@
       "permissions": {
         "contents": "read",
         "issues": "write",
-        "packages": "read"
+        "packages": "read",
+        "pull-requests": "read"
       }
     },
     "launch": {
@@ -25,7 +26,8 @@
       "needs": "[prepare, launch]",
       "if": "${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' && needs.launch.result == 'success' }}",
       "permissions": {
-        "contents": "write"
+        "contents": "write",
+        "issues": "read"
       }
     },
     "verify": {

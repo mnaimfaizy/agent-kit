@@ -930,6 +930,19 @@ describe("implement publish: one active branch and a stop before extra scope", (
       assert.match(r.output, new RegExp(`^checkpoint=${checkpoint(f)}$`, "m"));
     });
 
+    it("reads the plan's revisions on the job token, which the App's cannot replace", () => {
+      const f = fixture(edit("src/app.js"));
+      const r = stop(f, {
+        result: request(["src/fourth.js"]),
+        env: { GH_TOKEN: "app-token", JOB_TOKEN: "job-token" },
+      });
+      const comments = r.calls.filter((c) => c.path.endsWith("/issues/7/comments?per_page=100"));
+      assert.deepEqual(
+        comments.map((c) => c.token),
+        ["job-token"],
+      );
+    });
+
     it("keeps no checkpoint when the run reused the pull request's branch", () => {
       const f = fixture(edit("src/app.js"));
       git(f.agent, "push", "-q", f.origin, `HEAD:refs/heads/${BRANCH}`);

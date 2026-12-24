@@ -149,7 +149,8 @@ The machine must be x86_64 Linux and have, before the first run:
 
 - Docker, usable by the runner's user without `sudo`;
 - gVisor (`runsc`) release-20261102 or later, registered as a Docker runtime: `sudo runsc install`, then restart Docker once;
-- `git`, `gh`, `jq`, `curl`, `tar` and Node 22 or later on the runner's `PATH`.
+- `gh` 2.48.0 or later on the runner's `PATH`: a distribution's own package can be older, and a job stops with a message when it is ([GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md));
+- `git`, `jq`, `curl`, `tar` and Node 22 or later on the runner's `PATH`.
 
 On a self-hosted runner a job checks for gVisor and stops if it is missing. It does not install gVisor or restart Docker there, so other work on the machine is not interrupted.
 

@@ -84,7 +84,7 @@ def test_the_launch_gives_the_launcher_the_base_and_takes_both_outputs() -> None
 
 def test_the_publish_job_runs_trusted_code_alone_and_only_after_a_result() -> None:
     publish = jobs()["publish"]
-    assert publish["permissions"] == {"contents": "write"}
+    assert publish["permissions"] == {"contents": "write", "issues": "read"}
     assert "needs.launch.result == 'success'" in publish["if"]
     assert "ref" not in publish["steps"][0]["with"], "the commit the run started on"
     run = script(publish)

@@ -378,6 +378,18 @@ jobs:
             echo "launcher=$launcher"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check the GitHub CLI
+        # `gh api --slurp` came with 2.48.0, and a distribution's own package on a
+        # self-hosted runner can be older.
+        shell: bash
+        run: |
+          set -euo pipefail
+          HELP="$(gh api --help 2>&1 || true)"
+          if [[ "$HELP" != *--slurp* ]]; then
+            echo "::error title=GitHub CLI too old::This runner needs the GitHub CLI (gh) 2.48.0 or later. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+            exit 1
+          fi
+
       - name: Check the Launcher's limits
         # They reach the Launcher's command line: only positive numbers, and
         # the two clocks together under the job's timeout. Before any install.
