@@ -355,7 +355,9 @@ describe("the transfer runner (ADR 0019, amended #1161)", () => {
     assert.equal(TRANSFER_OUTPUT_CAP, TRANSFER_SIZE + 4096);
     const at = (n) => fakeSpawn(() => ({ stdout: Buffer.alloc(n, 0x41) }));
     const over = at(TRANSFER_OUTPUT_CAP + 1);
-    assert.deepEqual(await transferRunner(AGE, over).start(["-d", "-i", "-", "/x"]), { ok: false });
+    // Compared by its keys: a result that kept the output would hold a megabyte.
+    const dropped = await transferRunner(AGE, over).start(["-d", "-i", "-", "/x"]);
+    assert.deepEqual([dropped.ok, Object.keys(dropped)], [false, ["ok"]]);
     assert.deepEqual(over.calls[0].killed, ["SIGKILL"]);
     const full = at(TRANSFER_OUTPUT_CAP);
     const got = await transferRunner(AGE, full).start(["-d", "-i", "-", "/x"]);

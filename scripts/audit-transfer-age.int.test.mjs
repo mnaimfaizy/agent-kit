@@ -233,10 +233,12 @@ describe("the sealed transfer, with the pinned age", { skip }, () => {
 
       const spy = counted();
       assert.equal(bodyLength(sized(length + 1)), TRANSFER_SIZE + 1);
-      assert.deepEqual(await seal(sized(length + 1), {}, spy.seams), {
-        ok: false,
-        reason: "oversized",
-      });
+      // Compared by its fields: a seal that went ahead would hold a megabyte of ciphertext.
+      const over = await seal(sized(length + 1), {}, spy.seams);
+      assert.deepEqual(
+        [over.ok, over.reason, Object.keys(over)],
+        [false, "oversized", ["ok", "reason"]],
+      );
       assert.equal(spy.calls, 0);
     });
   });
