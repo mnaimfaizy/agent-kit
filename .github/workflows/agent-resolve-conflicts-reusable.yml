@@ -395,6 +395,19 @@ jobs:
           if [ -z "$APP_ID" ]; then missing AGENT_KIT_APP_ID; fi
           if [ "$HAS_APP_KEY" != true ]; then missing AGENT_KIT_APP_PRIVATE_KEY; fi
 
+      - name: Check the GitHub CLI
+        # `gh api --slurp` came with 2.48.0, and a distribution's own package on a
+        # self-hosted runner can be older.
+        if: steps.check.outputs.proceed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          HELP="$(gh api --help 2>&1 || true)"
+          if [[ "$HELP" != *--slurp* ]]; then
+            echo "::error title=GitHub CLI too old::This runner needs the GitHub CLI (gh) 2.48.0 or later. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+            exit 1
+          fi
+
       # One digest for the whole run, even if the tag moves meanwhile. This step
       # alone, and the pull step, hand the job token to Docker: the Launcher
       # never holds one.

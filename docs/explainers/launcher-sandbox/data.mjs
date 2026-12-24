@@ -76,7 +76,7 @@ export const DATA = {
       role: "other job",
       kind: "outside",
       rows: 2,
-      refs: [`${IP}:1-8`, `${WF}:1161-1163`],
+      refs: [`${IP}:1-8`, `${WF}:1175-1177`],
     },
   ],
   edges: [
@@ -708,7 +708,7 @@ export const DATA = {
           msg: "artifacts",
           caption: "Result and bundle handed to a job where no agent ran.",
           delta: [{ zone: "publish", key: "bundle", value: "received as data" }],
-          refs: [`${WF}:1161-1163`],
+          refs: [`${WF}:1175-1177`],
           detail: {
             shape:
               "upload-artifact: implement.json, branch.bundle\npublish job (needs: launch) downloads them",
@@ -721,7 +721,7 @@ export const DATA = {
           caption:
             "Validate bundle: objects only, ≤20 straight commits, no workflow, symlink, protected path.",
           delta: [{ zone: "publish", key: "bundle", value: "checked" }],
-          refs: [`${IP}:1066-1105`, `${RR}:857-972`],
+          refs: [`${IP}:1067-1106`, `${RR}:857-972`],
           detail: {
             shape:
               "receiveRound (ADR 0005's rules):\n  • fetched as objects only, fsck'd, never checked out\n  • a straight line of at most 20 ordinary commits on the base\n  • no symlink or submodule\n  • no protected or workflow path: the implementer's publish job lifts this\n    only in a granted supervised or custom scope mode, never for secrets, .git\n    or what runs on checkout\n  • no path unsafe to check out\n  • no commit message with a closing keyword before an issue reference, or a Co-authored-by or Signed-off-by trailer\n  • author and committer are the Stage's fixed identity",
@@ -734,7 +734,7 @@ export const DATA = {
           outcome: "ok",
           caption: "Push only if every check passes; else nothing is pushed.",
           delta: [{ zone: "publish", key: "push", value: "pushed, or nothing" }],
-          refs: [`${IP}:1066-1105`, `${WF}:1291-1339`],
+          refs: [`${IP}:1067-1106`, `${WF}:1307-1357`],
           detail: {
             shape:
               "node .github/agent-runtime/implement-publish.mjs push \\\n  --bundle branch.bundle --result implement.json \\\n  --base-sha <base> --branch <branch> --base-branch <base branch>",
@@ -916,13 +916,13 @@ export const DATA = {
       title: "Bundle checks",
       shape:
         "objects only, fsck'd; a straight line of at most 20 ordinary commits on the base;\nno symlink or submodule; no path the scope mode does not permit\n(restricted by default: no workflow, local action, instruction file,\nskill or runtime path; never secrets, .git or what runs on checkout);\nno path unsafe to check out; no commit message that closes an issue or carries an attribution trailer;\nno author or committer but the Stage's fixed identity;\nat most 100 MiB",
-      refs: [`${IP}:1066-1105`, `${IP}:17`, `${IP}:20-28`, `${RR}:857-972`],
+      refs: [`${IP}:1067-1106`, `${IP}:17`, `${IP}:20-28`, `${RR}:857-972`],
     },
     "publish:push": {
       title: "Push",
       shape:
         "only when every check passes, from the trusted commit's script,\nin a job where no agent ran; anything else pushes nothing",
-      refs: [`${IP}:1066-1105`, `${WF}:1291-1339`],
+      refs: [`${IP}:1067-1106`, `${WF}:1307-1357`],
     },
   },
   sandbox: {

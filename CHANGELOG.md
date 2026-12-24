@@ -6,6 +6,9 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Patch:** the implement workflow works in a private repository: its `prepare` job may read pull requests (`pull-requests: read`) and its `publish` job may read the issue's comments (`issues: read`), on the job token also when a GitHub App pushes. Before, `prepare` stopped at "Name the branch" with HTTP 403, and a request for wider paths always asked a person because the plan's earlier revisions could not be read. A public repository behaves as before. **Consumer action:** `agent-kit upgrade`; a Caller that follows the example already grants both scopes.
+- **Patch:** the implement, review, review-response and conflict-resolution workflows stop with a message when the runner's `gh` is older than 2.48.0, which can happen on a self-hosted runner ([your own runner](docs/adopt.md#your-own-runner)). **Consumer action:** none on GitHub's runners; on your own, update `gh`.
+
 ## [1.0.0-beta.24] - 2026-12-24
 
 - **Patch:** the security audit's email is now sent when the report's `Finding count` line is given twice or the report has Windows line endings; before, its subject held a line break and it could not be sent. When the draft advisory cannot be filed, that email carries the report's only copy. When the count is missing or is not one plain number, the subject and the routine notice say it is unknown. A report in the expected form gets the same email as before. **Consumer action:** `agent-kit upgrade` copies `.github/security-audit/` (or copy it from the same tag).
