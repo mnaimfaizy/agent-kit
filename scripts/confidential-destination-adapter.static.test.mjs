@@ -237,6 +237,43 @@ test("probe execution: a commit linked to the publisher only by its email, or tw
   assertCarriesNothing([one, two]);
 });
 
+test("probe execution: the writer is GitHub's attribution with a valid signature, and each field alone can break it", async () => {
+  const path = entryPath(DELIVERY);
+  const bytes = executionEntry(argsOf(MEDIUM));
+  const other = { id: OTHER, login: "other", type: "User" };
+  const cases = {
+    publisher: [{}, "publisher"],
+    "author another account": [{ author: other }, "other"],
+    "committer another account": [{ committer: other }, "other"],
+    "author missing": [{ author: null }, "unknown"],
+    "committer missing": [{ committer: null }, "unknown"],
+    "not verified": [{ verified: false }, "unknown"],
+    "verified, reason not valid": [{ reason: "unknown_key" }, "unknown"],
+    "verification missing": [{ verification: null }, "unknown"],
+    "the publisher's email, no valid signature": [
+      { author: null, committer: null, verified: false },
+      "unknown",
+    ],
+  };
+  for (const [name, [edit, writer]] of Object.entries(cases)) {
+    const api = fakeApi();
+    commitFile(api, path, bytes);
+    api.behave.request = async (req, real) => {
+      const got = await real();
+      if (!req.path.includes("/commits?")) return got;
+      const [c] = got.body;
+      if ("author" in edit) c.author = edit.author;
+      if ("committer" in edit) c.committer = edit.committer;
+      if ("verified" in edit) c.commit.verification.verified = edit.verified;
+      if ("reason" in edit) c.commit.verification.reason = edit.reason;
+      if ("verification" in edit) delete c.commit.verification;
+      return got;
+    };
+    const got = await destinationOver(api).probe({ delivery: DELIVERY, part: "execution" });
+    assert.equal(got.record.writer, writer, name);
+  }
+});
+
 test("probe execution: bytes that no longer fit the marker give a record of another version", async () => {
   const path = entryPath(DELIVERY);
   const bytes = executionEntry(argsOf(MEDIUM));

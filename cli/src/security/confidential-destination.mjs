@@ -368,10 +368,18 @@ const recordOf = (marker, writer) => ({
   writer,
 });
 
-// GitHub's documentation names no commit field that only the publisher could
-// set: the author and committer can be supplied by any writer, and the
-// signature's verification names no account. So no commit proves its writer.
-const commitWriter = () => "unknown";
+// GitHub's attribution, not proof: no documented commit field names who made
+// it, so the account GitHub links as author and committer, with a valid
+// signature, is taken as the writer and checked live at qualification. An
+// email alone links any commit to an account, so it is never enough.
+function commitWriter(commits, publisher) {
+  if (commits.length !== 1) return "unknown";
+  const { author, committer, commit } = commits[0];
+  const ids = [author, committer].map((u) => (isObject(u) && positive(u.id) ? u.id : null));
+  if (ids.some((id) => id !== null && id !== publisher)) return "other";
+  const signed = commit?.verification?.verified === true && commit.verification.reason === "valid";
+  return ids.every((id) => id === publisher) && signed ? "publisher" : "unknown";
+}
 
 function entryFile(bytes, delivery, writer) {
   let file;
@@ -409,7 +417,7 @@ async function probeEntry(io, delivery) {
   if (!fits) unreadable();
   const commits = await everyPage(io, `/repos/${repo}/commits?path=${path}`);
   if (commits.length === 0) unreadable();
-  const writer = commitWriter(commits);
+  const writer = commitWriter(commits, io.ids.publisher);
   return {
     found: "one",
     record: entryFile(Buffer.from(file.content, "base64"), delivery, writer),
