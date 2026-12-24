@@ -1,0 +1,990 @@
+{
+  "sites": [
+    {
+      "key": {
+        "file": ".github/workflows/agent-implement-reusable.yml",
+        "job": "launch",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch && needs.prepare.outputs.launcher == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["launch"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/agent-implement-reusable.yml",
+        "job": "recovery-plan",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !cancelled() && !inputs.kill_switch && !inputs.factory && vars.AGENT_KIT_CI_RECOVERY_ENABLED == 'true' && needs.verify.result == 'failure' }}"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Report what recovery would do"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/agent-implement-reusable.yml",
+        "job": "verify",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !cancelled() && !inputs.kill_switch && inputs.verify_commands != '' && needs.publish.result == 'success' }}",
+        "step": "${{ needs.prepare.outputs.launcher == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Verify in the Sandbox image (agent-kit stage implement)"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/agent-plan-reusable.yml",
+        "job": "plan",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch }}",
+        "step": "steps.path.outputs.launcher == 'true'"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["launch"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/agent-resolve-conflicts-reusable.yml",
+        "job": "launch",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch && needs.gate.outputs.proceed == 'true' }}",
+        "step": "steps.prepare.outputs.state == 'ready'"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Run the resolver (agent-kit stage resolve)"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/agent-review-response-reusable.yml",
+        "job": "launch",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.gate.outputs.launcher == 'true' }}",
+        "step": "steps.extract.outputs.state == 'ready'"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Run the responder (agent-kit stage review-response)"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/agent-review-reusable.yml",
+        "job": "review",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch }}",
+        "step": "steps.gate.outputs.proceed == 'true' && steps.path.outputs.launcher == 'true'"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["launch"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/deep-scan-reusable.yml",
+        "job": "deep_scan",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["scan"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-build.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-ci-repair-reusable.yml",
+        "job": "repair",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch && needs.target.outputs.ending != 'failed' && needs.target.outputs.app_missing != 'true' && needs.target.outputs.refused == '' }}"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["launch"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-ci-repair.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-plan.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-qa.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-resolve-reusable.yml",
+        "job": "resolve",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch && needs.target.outputs.ending != 'question' && needs.target.outputs.app_missing != 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["launch"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-resolve.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-review.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/factory-security.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".github/workflows/harness-live-cursor.yml",
+        "job": "cursor",
+        "step": "Run Cursor CLI against its real backend"
+      },
+      "profile": "internal",
+      "condition": {
+        "job": "github.event_name != 'pull_request'"
+      },
+      "forms": [
+        {
+          "form": "source",
+          "matches": 1
+        }
+      ],
+      "runs": [],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/harness-live-cursor.yml",
+        "job": "cursor",
+        "step": "The image runs the legacy Cursor CLI at its pin"
+      },
+      "profile": "internal",
+      "condition": {
+        "job": "github.event_name != 'pull_request'"
+      },
+      "forms": [
+        {
+          "form": "source",
+          "matches": 1
+        }
+      ],
+      "runs": [],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/harness-live-cursor.yml",
+        "job": "pin",
+        "step": "The image runs the legacy Cursor CLI at its pin"
+      },
+      "profile": "internal",
+      "condition": {
+        "job": "github.event_name == 'pull_request'"
+      },
+      "forms": [
+        {
+          "form": "source",
+          "matches": 1
+        }
+      ],
+      "runs": [],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/harness-live.yml",
+        "job": "suite",
+        "step": "suite"
+      },
+      "profile": "internal",
+      "condition": {
+        "job": "needs.changes.outputs.run == 'true'"
+      },
+      "forms": [
+        {
+          "form": "source",
+          "matches": 1
+        }
+      ],
+      "runs": [],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/publish-cli.yml",
+        "job": "publish",
+        "step": "Publish"
+      },
+      "profile": "publisher",
+      "forms": [
+        {
+          "form": "publish",
+          "matches": 1
+        }
+      ],
+      "runs": [],
+      "exception": "none",
+      "reason": "publishes the package; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/security-audit-reusable.yml",
+        "job": "security_audit",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": {
+        "job": "${{ !inputs.kill_switch }}"
+      },
+      "forms": [
+        {
+          "form": "git-archive",
+          "matches": 1,
+          "guard": "github.repository == 'mnaimfaizy/agent-kit'"
+        },
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["launch"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": ".security/scan-recipe.yml"
+      },
+      "profile": "internal",
+      "forms": [
+        {
+          "form": "source",
+          "matches": 1
+        }
+      ],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": "examples/factory/factory-build.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "examples/factory/factory-ci-repair.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "examples/factory/factory-plan.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "examples/factory/factory-qa.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "examples/factory/factory-resolve.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "examples/factory/factory-review.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "examples/factory/factory-security.yml",
+        "job": "record",
+        "step": "Install the pinned CLI"
+      },
+      "profile": "operational records",
+      "condition": {
+        "job": "${{ always() && vars.AGENT_KIT_FACTORY_ENABLED == 'true' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1
+        }
+      ],
+      "runs": ["Write the Run Record"],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "orchestrate.config.yml"
+      },
+      "profile": "internal",
+      "forms": [
+        {
+          "form": "source",
+          "matches": 2
+        }
+      ],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": "scripts/factory-live-run-wizard.sh"
+      },
+      "profile": "internal",
+      "forms": [
+        {
+          "form": "registry-exec",
+          "matches": 1
+        },
+        {
+          "form": "source",
+          "matches": 2
+        }
+      ],
+      "exception": {
+        "reason": "not on the resolver yet",
+        "owner": "mnaimfaizy",
+        "expires": "1.0.0-rc.1"
+      }
+    },
+    {
+      "key": {
+        "file": "scripts/release.py"
+      },
+      "profile": "internal",
+      "forms": [
+        {
+          "form": "source",
+          "matches": 1
+        }
+      ],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    },
+    {
+      "key": {
+        "file": "security/deep-scan/drive.mjs"
+      },
+      "profile": "internal",
+      "forms": [
+        {
+          "form": "source",
+          "matches": 1
+        }
+      ],
+      "exception": "none",
+      "reason": "runs the CLI's source from this checkout; obtains no package identity"
+    }
+  ],
+  "notSites": [
+    {
+      "file": ".agents/permissions.example.json",
+      "text": "\"command(npm publish)\",",
+      "reason": "a permission rule: text that runs nothing"
+    },
+    {
+      "file": ".github/workflows/agent-implement-reusable.yml",
+      "text": "description: \"Host names, one per line, that setup_commands may reach on the Launcher's path, such as `registry.npmjs.org`. Empty means setup has no network. The proxy sees only the host, not what is sent, so a listed host that also takes uploads lets setup's code send the copy of your code to it under an account of its own. `registry.npmjs.org` serves packages and takes `npm publish` on one host: listing it accepts that risk, and a read-only mirror, or dependencies already in `sandbox_image` so setup needs no network, avoids it. Never list a host that only takes uploads, such as `upload.pypi.org`.\"",
+      "reason": "an input description: text that runs nothing"
+    },
+    {
+      "file": ".github/workflows/agent-resolve-conflicts-reusable.yml",
+      "text": "description: \"Host names, one per line, that setup_commands may reach, such as `registry.npmjs.org`. Empty means setup has no network. The proxy sees only the host, not what is sent, so a listed host that also takes uploads lets setup's code send the copy of your code to it under an account of its own. `registry.npmjs.org` serves packages and takes `npm publish` on one host: listing it accepts that risk, and a read-only mirror, or dependencies already in `sandbox_image` so setup needs no network, avoids it. Never list a host that only takes uploads, such as `upload.pypi.org`.\"",
+      "reason": "an input description: text that runs nothing"
+    },
+    {
+      "file": ".github/workflows/agent-review-response-reusable.yml",
+      "text": "description: \"Host names, one per line, that setup_commands may reach on the Launcher's path, such as `registry.npmjs.org`. Empty means setup has no network. The proxy sees only the host, not what is sent, so a listed host that also takes uploads lets setup's code send the copy of your code to it under an account of its own. `registry.npmjs.org` serves packages and takes `npm publish` on one host: listing it accepts that risk, and a read-only mirror, or dependencies already in `sandbox_image` so setup needs no network, avoids it. Never list a host that only takes uploads, such as `upload.pypi.org`.\"",
+      "reason": "an input description: text that runs nothing"
+    },
+    {
+      "file": ".github/workflows/factory-ci-repair-reusable.yml",
+      "text": "description: \"The registries the setup commands may reach, one per line. The proxy sees only the host, not what is sent, so a listed host that also takes uploads lets setup's code send the copy of your code to it under an account of its own. `registry.npmjs.org` serves packages and takes `npm publish` on one host: listing it accepts that risk, and a read-only mirror avoids it. Never list a host that only takes uploads, such as `upload.pypi.org`.\"",
+      "reason": "an input description: text that runs nothing"
+    },
+    {
+      "file": ".github/workflows/factory-resolve-reusable.yml",
+      "text": "description: \"The registries the setup commands may reach, one per line. The proxy sees only the host, not what is sent, so a listed host that also takes uploads lets setup's code send the copy of your code to it under an account of its own. `registry.npmjs.org` serves packages and takes `npm publish` on one host: listing it accepts that risk, and a read-only mirror avoids it. Never list a host that only takes uploads, such as `upload.pypi.org`.\"",
+      "reason": "an input description: text that runs nothing"
+    },
+    {
+      "file": ".security/scan-recipe.yml",
+      "text": "drives: cli/bin/agent-kit.mjs doctor",
+      "reason": "the scenario's description of the command it drives: text that runs nothing (the recipe's `command` is the site)"
+    },
+    {
+      "file": ".security/scan-recipe.yml",
+      "text": "drives: cli/bin/agent-kit.mjs init",
+      "reason": "the scenario's description of the command it drives: text that runs nothing (the recipe's `command` is the site)"
+    },
+    {
+      "file": ".security/scan-recipe.yml",
+      "text": "drives: cli/bin/agent-kit.mjs upgrade",
+      "reason": "the scenario's description of the command it drives: text that runs nothing (the recipe's `command` is the site)"
+    },
+    {
+      "file": "cli/package.json",
+      "text": "\"agent-kit\": \"bin/agent-kit.mjs\"",
+      "reason": "package metadata: the package's name, bin and files"
+    },
+    {
+      "file": "cli/package.json",
+      "text": "\"bin/agent-kit.mjs\",",
+      "reason": "package metadata: the package's name, bin and files"
+    },
+    {
+      "file": "cli/package.json",
+      "text": "\"name\": \"@mnaimfaizy/agent-kit\",",
+      "reason": "package metadata: the package's name, bin and files"
+    },
+    {
+      "file": "cli/src/deep-scan.mjs",
+      "text": "` env -u GH_TOKEN -u GITHUB_TOKEN npx @mnaimfaizy/agent-kit deep-scan${harnessFlag !== undefined ? ` --harness ${harness}` : \"\"}${provingRun ? \" --proving-run\" : \"\"}`,",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/deep-scan.mjs",
+      "text": "`Bring the skill up to date on ${branch} (npx @mnaimfaizy/agent-kit upgrade, then commit), then run deep-scan --verify again.`,",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/deep-scan/agent.mjs",
+      "text": "`Bring the skill up to date on ${branch} (npx @mnaimfaizy/agent-kit upgrade, then commit), then run deep-scan again.`,",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/deep-scan/credential.mjs",
+      "text": "const command = `npx @mnaimfaizy/agent-kit ${commandName}${claude ? \"\" : ` --harness ${harness}${named}`}${token ? \" --credential subscription\" : \"\"}`;",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/factory/bundle.mjs",
+      "text": "process.stderr.write(`${path} is stale: run node cli/src/factory/bundle.mjs\\n`);",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/factory/init/index.mjs",
+      "text": "` $ ${command(\"npx\", \"@mnaimfaizy/agent-kit\", \"factory\", \"setup\", \"--engine\", engine)}`,",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/factory/init/index.mjs",
+      "text": "`\\`npx @mnaimfaizy/agent-kit upgrade --tag ${tag}\\`, or run init --factory again with --force.`,",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/init.mjs",
+      "text": ": \"Result: done. Review `git status` and `git diff`, commit, then run `npx @mnaimfaizy/agent-kit doctor` for the GitHub-side checks.\",",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/init.mjs",
+      "text": "`tag, run \\`npx @mnaimfaizy/agent-kit upgrade --tag ${tag}\\`. To overwrite anyway, run ` +",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/kit-owned-paths.mjs",
+      "text": "\"update the CLI first (npx @mnaimfaizy/agent-kit@latest).\",",
+      "reason": "guidance the CLI prints"
+    },
+    {
+      "file": "cli/src/tags.mjs",
+      "text": "export const PACKAGE_NAME = \"@mnaimfaizy/agent-kit\";",
+      "reason": "the package name constant; the CLI uses it only in the upgrade guidance it prints"
+    },
+    {
+      "file": "docs/explainers/setup-handoff.html",
+      "text": "<code>apt-get install</code>, <code>npm install -g</code> or a system-wide",
+      "reason": "the prose of an HTML page"
+    },
+    {
+      "file": "docs/explainers/setup-handoff/page.html",
+      "text": "<code>apt-get install</code>, <code>npm install -g</code> or a system-wide",
+      "reason": "the prose of an HTML page"
+    },
+    {
+      "file": "scripts/candidate-manifest.mjs",
+      "text": "if (run.status !== 0 || run.error) refuse(\"pack-failed\", \"npm pack\");",
+      "reason": "a refusal message: the script packs a commit's cli/ files with npm pack from an argument list, which the detector cannot read, and obtains no package identity, so it needs no exception"
+    },
+    {
+      "file": "scripts/factory-live-run-wizard.sh",
+      "text": "note \"Check that $SCRATCH_TAG's npm version exists first: npm view @mnaimfaizy/agent-kit@${SCRATCH_TAG#v} version\"",
+      "reason": "guidance the wizard prints"
+    },
+    {
+      "file": "scripts/install-lychee.sh",
+      "text": "echo \"$dest\" >>\"${GITHUB_PATH:?GITHUB_PATH is not set; run this in GitHub Actions}\"",
+      "reason": "puts the lychee link checker, a tool the repository's own checks use, on $GITHUB_PATH; not the CLI"
+    },
+    {
+      "file": "scripts/release-snapshot-manifest.txt",
+      "text": "cli/bin/agent-kit.mjs",
+      "reason": "a path list: text that runs nothing"
+    },
+    {
+      "file": "scripts/release.py",
+      "text": "\"pull request through the Kit-owned runner (node cli/bin/agent-kit.mjs pr open), which pushes the branch.\"",
+      "reason": "guidance the release script prints"
+    },
+    {
+      "file": "scripts/release.py",
+      "text": "f\"Push it (the push starts the Release and npm publish): bash scripts/cut-release.sh --tag {tag} --apply\"",
+      "reason": "guidance the release script prints"
+    },
+    {
+      "file": "scripts/release.py",
+      "text": "f\"npm view @mnaimfaizy/agent-kit@{tag[1:]} version\"",
+      "reason": "guidance the release script prints"
+    },
+    {
+      "file": "scripts/release.py",
+      "text": "left.append(\"npm publish\")",
+      "reason": "guidance the release script prints"
+    },
+    {
+      "file": "scripts/release.py",
+      "text": "left.append(\"npm publish\")",
+      "reason": "guidance the release script prints"
+    },
+    {
+      "file": "scripts/release.py",
+      "text": "left.append(\"npm publish\")",
+      "reason": "guidance the release script prints"
+    },
+    {
+      "file": "scripts/release.py",
+      "text": "left.append(\"npm publish\")",
+      "reason": "guidance the release script prints"
+    }
+  ]
+}

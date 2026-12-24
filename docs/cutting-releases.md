@@ -24,6 +24,8 @@ A cut is two steps: **prepare** writes the release-prep pull request on a branch
 
 ### 1. Prepare: the release-prep pull request
 
+Before anything else, run `node scripts/cli-install-sites.static.test.mjs --version <tag>`, with plain `node`: `node --test` does not pass the flag on, and the report's first line names the version it compared. It names each CLI install site exception that would expire at `<tag>` ([ADR 0076](adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md), point 1): renew or move each one first, in a reviewed pull request of its own, because the release-prep pull request takes no changed line that does not name the new tag.
+
 Fill in `CHANGELOG.md`'s `[Unreleased]` section first. Then, with a clean working tree on any branch:
 
 ```bash
