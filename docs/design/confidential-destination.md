@@ -1,0 +1,65 @@
+# Confidential destination
+
+**Built, not wired.** `cli/src/security/confidential-destination.mjs` is the Reporting destination for a private GitHub repository: the `destination` that [`deliveryPublisher`](audit-delivery.md) takes, for a Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)). Nothing calls it: no engine, reusable workflow or publisher imports it, so no Consumer sees a change. It has run only against the fake API in `scripts/confidential-destination-fakes.mjs`, never against GitHub. A report too large for one issue is not delivered, while its execution entry is. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
+
+## The calls
+
+| Export                                         | What it does                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `confidentialDestination({ api, boundary })`   | `{ check, probe, create }` over `api.request({ method, path, body })`, which answers `{ status, headers, body }` or throws and follows no redirect. `boundary` holds `destination`, `owner` and `publisher`, three positive integer ids; any other value throws a `TypeError` that names no value. |
+| `deliveryParts(subject)`                       | `["execution", "report"]` for a payload with at least one finding; `["execution"]` for one with none and for an incomplete-run subject.                                                                                                                                                            |
+| `executionEntry(args)`, `reportBody(args)`     | The bytes of the Execution entry and the body of the Report issue for `{ delivery, digest, subject }`.                                                                                                                                                                                             |
+| `entryPath`, `normalised`, `REPORT_TITLE`, ... | The entry's path, the body form `content` is taken over, the fixed title, the commit message, the marker's prefix and `BODY_LIMIT`.                                                                                                                                                                |
+
+It holds no token and reaches nothing but `api`: no `fetch`, `gh`, process, console, or file but its own two schemas, `cli/delivery-execution-entry.schema.json` and `cli/delivery-report-marker.schema.json`, each at `version: 1`.
+
+## The two records
+
+Both start with a **marker**, `{ version: 1, delivery, part, digest, content }`: the Delivery identity, the part, the subject's `sha256` digest, and `content`, the SHA-256 of the record's own content after the marker.
+
+- **Execution entry** (part `execution`): the file `executions/<delivery identity>.json` on the default branch, whose bytes are `serialise({ marker, entry })`. `entry` is `{ version: 1, source, mode, head, base, completion }` from the envelope (`base` in `pr` mode only), and `content` is taken over `serialise(entry)`. It holds no finding text, count, severity, repository name or report digest, and its commit message is fixed.
+- **Report issue** (part `report`): one issue with one fixed title. Its first line is `<!-- agent-kit-delivery <serialise(marker)> -->`; the rest is the envelope's `source.id`, `mode`, `head` and `base`, then the report's header, each finding and its notes, in report order.
+  - Every value is set in a fenced code block whose fence is at least three backticks and longer than any backtick run in it, so no mention, reference, link, image or HTML in it is active.
+  - Control characters other than LF and tab, and U+2028 and U+2029, are shown as `\u` escapes. This is a display form: the subject's digest binds the original strings. Trailing white space inside a value is kept.
+  - `content` is taken over the body after the first line, with CRLF and lone CR read as LF and white space at its end removed.
+  - A body over `BODY_LIMIT` is never sent.
+
+## `check()`
+
+Each call reads afresh:
+
+1. the repository by its numeric id: the id, the owner's id, an owner that is a user, and `private` visibility;
+2. its collaborators, every page, are the owner alone; no pending invitation; no deploy key;
+3. no repository webhook, and GitHub Actions off.
+
+All reads match: `{ id, boundary: "approved" }`. Any read that succeeds and does not match: `changed`, even if another failed. Otherwise a failed read throws. A rename with the same id and owner is `approved`; an organisation-owned repository is `changed`. Other installed Apps and notification settings are not read here: the Reporting eligibility facts `destination-integrations` and `notification-containment` cover them before the run.
+
+## `probe` and `create`
+
+Every call first reads the repository by id and uses the name that read gives for its other requests; an answer that names another repository is a failed read. A `3xx` is a failed read, or an unknown create.
+
+- **Probe, `execution`:** the file on the default branch and the commits that touched its path, every page. Not found is `none` only after the read by id succeeded. The writer is `unknown`, as [Attribution](#attribution) explains. No commit listed throws.
+- **Probe, `report`:** every issue, open and closed, every page, oldest first, skipping pull requests. It counts distinct issue numbers whose first line is a marker for this delivery, or starts with the marker's prefix, names it and does not parse: none, one or many. The writer is the issue's author: `publisher`, `other`, or `unknown` when it has none. The author is who created the issue, not who edited it.
+- A record whose marker does not parse, whose `content` does not fit, whose file is not its canonical bytes, or whose title is not the fixed title, answers as a record of another version, which the transitions suspend as `content-incompatible`.
+- **Create** answers `refused` with no request for a digest that is not the subject's, a `report` part for a subject with no findings, or a body over the limit. Otherwise it sends one write: a contents create with no `sha`, or an issue create with the title and body only. It answers `created` only for the documented success status describing that path or an issue whose first line is the marker sent; `refused` only for a documented refusal; anything else is unknown. It sends no other write ([ADR 0077](../adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md) point 7).
+
+## Attribution
+
+GitHub's documentation names no commit field that only the publisher could set. A contents create takes a `committer` and an `author` from the caller, and GitHub links a commit to an account by its email ([Create or update file contents](https://docs.github.com/en/rest/repos/contents?apiVersion=2022-11-28#create-or-update-file-contents); [Why are my commits linked to the wrong user?](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/troubleshooting-commits/why-are-my-commits-linked-to-the-wrong-user)). A commit's `verification` names no account ([About commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification#signature-verification-for-bots)). So every execution entry's writer is `unknown`, and the transitions suspend it as `ownership-uncertain`: as built, no delivery through this destination ends `delivered`.
+
+## What it can show, and what it cannot
+
+It can show that a second write to an execution entry's path is refused, and that no second report issue is sent for a part held as `intended`. Each probe counts every marked issue in a complete listing, so a listed duplicate suspends the delivery.
+
+It cannot show:
+
+- that a just-created issue is already listed, that no other issue appears later, or that an issue removed during a listing was not missed;
+- that records stay unchanged after their read-back: a change that recomputes `content`, or rewrites the branch's history to one commit, is not seen, and `check()` does not read the default branch's protection;
+- that a commit attributed to the publisher was not written by someone else with push access, beyond what the fields in [Attribution](#attribution) show;
+- that a record written just before a visibility change was not seen.
+
+Where it cannot show a fact, it answers unreadable or unknown, never `created` or a match.
+
+## Nothing confidential outside the report issue
+
+Only the report issue's body holds finding detail. No other record, commit message, title, answer or error holds finding text, count or severity. Each error has a fixed message, names no value from the subject, an answer or the repository, and carries no `cause`. The module writes nothing to the console.

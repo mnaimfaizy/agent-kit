@@ -270,6 +270,14 @@ _Avoid_: Implementation checkpoint, Claim, delivery log
 The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
 _Avoid_: receipt of an API call, acknowledgement
 
+**Execution entry**:
+The minimal record of one audit execution that a Confidential delivery writes to a GitHub Reporting destination, clean, incomplete or with findings alike: a file named by the Delivery identity, holding the run's source id, mode, revisions and completion, and no finding text, count or severity.
+_Avoid_: execution record (a QA Plan's last section), audit log
+
+**Report issue**:
+The one confidential issue a Confidential delivery opens in a GitHub Reporting destination for an audit with findings to act on, holding all of its finding detail, its first line a marker naming the Delivery identity.
+_Avoid_: advisory, finding issue
+
 **Reporting eligibility**:
 Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and nothing calls it yet ([design](docs/design/reporting-eligibility.md)).
 _Avoid_: delivery eligibility, reporting readiness

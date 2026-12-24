@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery execution entry, version 1",
+  "description": "The file an Execution entry holds: its marker and the run it records, with no finding text, count or severity. `marker` repeats delivery-report-marker.schema.json and `entry.completion` repeats audit-envelope.schema.json, which this schema subset cannot reference. Rules it cannot state are kept by cli/src/security/confidential-destination.mjs: `source` is a positive integer, `base` is there in `pr` mode only, and always, and the file is the canonical bytes of the whole.",
+  "type": "object",
+  "required": ["marker", "entry"],
+  "additionalProperties": false,
+  "properties": {
+    "marker": {
+      "type": "object",
+      "required": ["version", "delivery", "part", "digest", "content"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "delivery": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The Delivery identity."
+        },
+        "part": {
+          "enum": ["execution", "report"]
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The subject digest the create received."
+        },
+        "content": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The lower-case hex SHA-256 of the record's own content after the marker."
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["version", "source", "mode", "head", "completion"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "source": {
+          "type": "number",
+          "description": "The audited repository's numeric id: a positive integer."
+        },
+        "mode": {
+          "enum": ["full", "pr"]
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["state"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["completed"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["no-report"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state", "limit"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["stopped"]
+                },
+                "limit": {
+                  "enum": ["wall clock", "turns", "tokens"]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["state", "exit_code"],
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": ["failed"]
+                },
+                "exit_code": {
+                  "type": "number",
+                  "description": "A positive integer: any exit other than 0."
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

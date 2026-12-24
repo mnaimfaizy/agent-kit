@@ -116,4 +116,6 @@ cli/delivery-execution.schema.json
 cli/delivery-incomplete-run.schema.json
 cli/delivery-checkpoint.schema.json
 cli/delivery-receipt.schema.json
+cli/delivery-execution-entry.schema.json
+cli/delivery-report-marker.schema.json
 cli/reporting-policy.schema.json

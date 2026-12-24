@@ -19,6 +19,8 @@
     "delivery-incomplete-run.schema.json",
     "delivery-checkpoint.schema.json",
     "delivery-receipt.schema.json",
+    "delivery-execution-entry.schema.json",
+    "delivery-report-marker.schema.json",
     "reporting-policy.schema.json"
   ],
   "engines": {
