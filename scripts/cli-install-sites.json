@@ -104,12 +104,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "plan-cli"
         }
       ],
       "runs": ["launch"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -935,6 +936,11 @@
       "file": "scripts/candidate-manifest.mjs",
       "text": "if (run.status !== 0 || run.error) refuse(\"pack-failed\", \"npm pack\");",
       "reason": "a refusal message: the script packs a commit's cli/ files with npm pack from an argument list, which the detector cannot read, and obtains no package identity, so it needs no exception"
+    },
+    {
+      "file": "scripts/cli-resolver.mjs",
+      "text": "const PACKAGE = \"@mnaimfaizy/agent-kit\";",
+      "reason": "the package name the resolver requires in cli/package.json; it runs nothing here"
     },
     {
       "file": "scripts/factory-live-run-wizard.sh",

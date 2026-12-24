@@ -1,0 +1,587 @@
+// The resolver in approved snapshot mode on a copy of this tree with a made-up
+// history: what it writes at the plan workflow's site, each refusal of the
+// admission, the snapshot and the candidate's ancestry, and that a refusal
+// writes nothing and never falls back to a pin, another version or `latest`.
+
+import assert from "node:assert/strict";
+import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+
+import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+import { sampleManifest } from "./candidate-manifest-fixtures.mjs";
+import { serialise } from "./candidate-manifest.mjs";
+import {
+  CANDIDATE,
+  INVENTORY,
+  PLAN,
+  VERIFIER_FILES,
+  commit,
+  edit,
+  expectRefusal,
+  git,
+  manifestBytes,
+  observe,
+  python,
+  read,
+  runPlanContract,
+  runResolver,
+  sameValue,
+  scratch,
+  sha256,
+  snapshotArgs,
+  snapshotRepo,
+  write,
+  writeAdmission,
+  writeSnapshot,
+} from "./cli-resolver-fixtures.mjs";
+
+const SKIP = process.platform === "win32" ? "the copies are POSIX repositories" : false;
+const PY = python();
+
+function setup(t, fields = {}) {
+  const root = scratch(t, "cli-resolver-snap-");
+  const { repo, at, manifest } = snapshotRepo(root);
+  const admission = writeAdmission(root, {
+    manifest_sha256: sha256(manifest),
+    verifier_commit: at.verifier,
+    ...fields,
+  });
+  return { root, repo, at, manifest, admission };
+}
+
+const blobAt = (root, repo, commitId, path) =>
+  git(repo, ["rev-parse", `${commitId}:${path}`], { home: join(root, "home") }).trim();
+
+function wrappers(text) {
+  const parsed = parseYamlSubset(text);
+  delete parsed.jobs.plan.steps.find((s) => s.id === "cli").run;
+  return parsed;
+}
+
+describe("approved snapshot mode on a copy of the tree", { skip: SKIP }, () => {
+  it("writes the snapshot region at the plan workflow's site, and nothing else", (t) => {
+    const { root, repo, at, manifest, admission } = setup(t);
+    const before = read(repo, PLAN);
+    const run = runResolver(repo, snapshotArgs("generate", admission));
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, "plan-cli: written\n");
+    const ids = VERIFIER_FILES.map((p) => blobAt(root, repo, at.verifier, p));
+    const d = CANDIDATE;
+    const pair = (path, id) => [
+      `          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:${d}/verifier/${path}")" = "${id}" || exit 1`,
+      `          git cat-file blob "${id}" > "$verifier/${path}"`,
+    ];
+    const expected = [
+      "          # generated:cli-resolver:plan-cli",
+      '          manifest="$RUNNER_TEMP/agent-kit-manifest"',
+      '          archive="$RUNNER_TEMP/agent-kit-archive"',
+      '          verifier="$RUNNER_TEMP/agent-kit-verifier"',
+      '          mkdir -m 755 "$prefix" "$manifest" "$archive" "$verifier"',
+      '          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"',
+      ...pair("scripts/verify-cli-package.mjs", ids[0]),
+      ...pair("scripts/cli-package-expected.schema.json", ids[1]),
+      ...pair("scripts/candidate-manifest.mjs", ids[2]),
+      ...pair("scripts/candidate-manifest.schema.json", ids[3]),
+      ...pair("cli/src/harness/custom/schema.mjs", ids[4]),
+      `          git cat-file blob "$TRUSTED_SHA:${d}/manifest.json" > "$manifest/manifest.json"`,
+      `          git cat-file blob "$TRUSTED_SHA:${d}/cli.tgz" > "$archive/cli.tgz"`,
+      '          cd "$RUNNER_TEMP"',
+      '          node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json" \\',
+      `            --expected-sha256 "${sha256(manifest)}" --archive "$archive/cli.tgz" --prefix "$prefix"`,
+      "          # /generated:cli-resolver:plan-cli",
+      '          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"',
+      '          "$prefix/bin/agent-kit" --version',
+      "",
+    ].join("\n");
+    const after = read(repo, PLAN);
+    assert.ok(after.includes(expected));
+    sameValue(wrappers(after), wrappers(before));
+    const rest = (text) =>
+      text.replace(/# generated:cli-resolver:plan-cli\n[\s\S]*# \/generated/, "");
+    sameValue(rest(after), rest(before));
+    const again = runResolver(repo, snapshotArgs("generate", admission));
+    assert.equal(again.stdout, "plan-cli: unchanged\n");
+    assert.equal(runResolver(repo, snapshotArgs("check", admission)).status, 0);
+  });
+
+  it("fails check without options, and the plan workflow's install contract", (t) => {
+    const { repo, admission } = setup(t);
+    assert.equal(runResolver(repo, snapshotArgs("generate", admission)).status, 0);
+    const check = runResolver(repo, ["check"]);
+    assert.equal(check.status, 1);
+    assert.equal(check.stderr, "refused: region-drift: plan-cli\n");
+    if (PY) {
+      const contract = runPlanContract(PY, repo);
+      assert.notEqual(contract.status, 0);
+      assert.match(contract.stderr, /AssertionError/);
+    } else {
+      t.diagnostic("no Python with PyYAML: the plan workflow's suite is not run here");
+    }
+  });
+
+  it("returns to the pin text when ordinary pin mode runs again", (t) => {
+    const { repo, admission } = setup(t);
+    const before = read(repo, PLAN);
+    assert.equal(runResolver(repo, snapshotArgs("generate", admission)).status, 0);
+    assert.equal(runResolver(repo, ["generate"]).status, 0);
+    sameValue(read(repo, PLAN), before);
+  });
+});
+
+describe("approved snapshot mode refuses", { skip: SKIP }, () => {
+  const refuse = (t, { fields, change, args, reason, watch }) => {
+    const ctx = setup(t, fields);
+    change?.(ctx);
+    return expectRefusal(ctx.repo, args?.(ctx) ?? snapshotArgs("generate", ctx.admission), reason, {
+      watch: watch?.(ctx) ?? [ctx.repo, ctx.root],
+    });
+  };
+
+  describe("an absent admission", () => {
+    it("--candidate with no admission", (t) =>
+      refuse(t, {
+        args: () => ["generate", "--candidate", CANDIDATE],
+        reason: "admission-absent",
+      }));
+    it("a missing file", (t) =>
+      refuse(t, {
+        change: ({ admission }) => rmSync(admission.path),
+        reason: "admission-absent",
+        watch: ({ repo }) => [repo],
+      }));
+    it("a folder", (t) =>
+      refuse(t, {
+        args: ({ root, admission }) => {
+          mkdirSync(join(root, "folder"));
+          return snapshotArgs("generate", { ...admission, path: join(root, "folder") });
+        },
+        reason: "admission-absent",
+      }));
+    it("a link to the file", (t) =>
+      refuse(t, {
+        args: ({ root, admission }) => {
+          symlinkSync(admission.path, join(root, "link.json"));
+          return snapshotArgs("generate", { ...admission, path: join(root, "link.json") });
+        },
+        reason: "admission-absent",
+      }));
+  });
+
+  describe("admission-digest", () => {
+    const digest = (value) => ({
+      args: ({ admission }) => snapshotArgs("check", { ...admission, digest: value }),
+      reason: "admission-digest",
+    });
+    it("a short digest", (t) => refuse(t, digest("a".repeat(63))));
+    it("an upper-case digest", (t) =>
+      refuse(t, {
+        args: ({ admission }) =>
+          snapshotArgs("check", { ...admission, digest: admission.digest.toUpperCase() }),
+        reason: "admission-digest",
+      }));
+    it("another file's digest", (t) => refuse(t, digest(sha256("other"))));
+  });
+
+  describe("admission-invalid", () => {
+    it("an unknown key", (t) =>
+      refuse(t, { fields: { approved: true }, reason: "admission-invalid" }));
+    it("a missing key", (t) =>
+      refuse(t, { fields: { state: undefined }, reason: "admission-invalid" }));
+    it("another kind", (t) =>
+      refuse(t, { fields: { kind: "candidate-approval" }, reason: "admission-invalid" }));
+    it("a version 2", (t) => refuse(t, { fields: { version: 2 }, reason: "admission-invalid" }));
+    it("an abbreviated verifier commit", (t) =>
+      refuse(t, {
+        change: (ctx) =>
+          Object.assign(ctx, {
+            admission: writeAdmission(ctx.root, {
+              ...ctx.admission.value,
+              verifier_commit: ctx.at.verifier.slice(0, 12),
+            }),
+          }),
+        reason: "admission-invalid",
+      }));
+    it("bytes that are not canonical", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          ctx.admission = writeAdmission(
+            ctx.root,
+            {},
+            { raw: `${JSON.stringify(ctx.admission.value, null, 2)}\n` },
+          );
+        },
+        reason: "admission-invalid",
+      }));
+    it("an expiry that names no real moment", (t) =>
+      refuse(t, { fields: { expires: "2999-02-30T00:00:00Z" }, reason: "admission-invalid" }));
+    it("an expiry in another time zone", (t) =>
+      refuse(t, { fields: { expires: "2999-01-01T00:00:00+01:00" }, reason: "admission-invalid" }));
+    it("an approver that is not a GitHub login", (t) =>
+      refuse(t, { fields: { approver: "-someone" }, reason: "admission-invalid" }));
+    it("regions out of order", (t) =>
+      refuse(t, { fields: { regions: ["plan-cli", "free-cli"] }, reason: "admission-invalid" }));
+    it("a region named twice", (t) =>
+      refuse(t, { fields: { regions: ["plan-cli", "plan-cli"] }, reason: "admission-invalid" }));
+    it("no region", (t) => refuse(t, { fields: { regions: [] }, reason: "admission-invalid" }));
+  });
+
+  it("a revoked admission", (t) =>
+    refuse(t, { fields: { state: "revoked" }, reason: "admission-revoked" }));
+  it("a stale admission", (t) =>
+    refuse(t, { fields: { expires: "2000-01-01T00:00:00Z" }, reason: "admission-stale" }));
+
+  describe("snapshot", () => {
+    const missing = (path) => ({
+      change: ({ repo }) => rmSync(join(repo, CANDIDATE, path)),
+      reason: "snapshot",
+    });
+    it("a missing manifest.json", (t) => refuse(t, missing("manifest.json")));
+    it("a missing cli.tgz", (t) => refuse(t, missing("cli.tgz")));
+    for (const path of VERIFIER_FILES) {
+      it(`a missing verifier copy of ${path}`, (t) => refuse(t, missing(`verifier/${path}`)));
+    }
+    it("a verifier copy that differs from the verifier commit", (t) =>
+      refuse(t, {
+        change: ({ repo }) =>
+          edit(
+            repo,
+            `${CANDIDATE}/verifier/scripts/verify-cli-package.mjs`,
+            "#!/usr/bin/env node\n",
+            "#!/usr/bin/env node\n// changed\n",
+          ),
+        reason: "snapshot",
+      }));
+    it("a snapshot folder that is a link", (t) =>
+      refuse(t, {
+        change: ({ repo }) => {
+          renameSync(join(repo, CANDIDATE), join(repo, "candidates/real"));
+          symlinkSync("real", join(repo, CANDIDATE));
+        },
+        reason: "snapshot",
+      }));
+    const commitIs = (pick) => ({
+      change: (ctx) => {
+        ctx.admission = writeAdmission(ctx.root, {
+          ...ctx.admission.value,
+          verifier_commit: pick(ctx),
+        });
+      },
+      reason: "snapshot",
+    });
+    it("a verifier commit the repository does not hold", (t) =>
+      refuse(
+        t,
+        commitIs(() => "f".repeat(40)),
+      ));
+    it("a verifier commit in another object format", (t) =>
+      refuse(
+        t,
+        commitIs(() => "f".repeat(64)),
+      ));
+    it("a tree id as the verifier commit", (t) =>
+      refuse(
+        t,
+        commitIs(({ root, repo, at }) =>
+          git(repo, ["rev-parse", `${at.verifier}^{tree}`], { home: join(root, "home") }).trim(),
+        ),
+      ));
+    it("a verifier commit whose files differ", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          edit(
+            ctx.repo,
+            "scripts/candidate-manifest.mjs",
+            "#!/usr/bin/env node\n",
+            "#!/usr/bin/env node\n// moved on\n",
+          );
+          const moved = commit(ctx.root, ctx.repo, "the verifier moves");
+          ctx.admission = writeAdmission(ctx.root, {
+            ...ctx.admission.value,
+            verifier_commit: moved,
+          });
+        },
+        reason: "snapshot",
+      }));
+  });
+
+  it("an admission of another manifest", (t) =>
+    refuse(t, {
+      fields: { manifest_sha256: sha256("another manifest") },
+      reason: "admission-mismatch",
+    }));
+
+  describe("manifest-invalid", () => {
+    const manifest = (bytes) => ({
+      change: (ctx) => {
+        write(ctx.repo, `${CANDIDATE}/manifest.json`, bytes(ctx));
+        ctx.admission = writeAdmission(ctx.root, {
+          ...ctx.admission.value,
+          manifest_sha256: sha256(bytes(ctx)),
+        });
+      },
+      reason: "manifest-invalid",
+    });
+    it("bytes that are not canonical", (t) =>
+      refuse(
+        t,
+        manifest(
+          ({ at }) => `${JSON.stringify(JSON.parse(manifestBytes(at.candidate)), null, 2)}\n`,
+        ),
+      ));
+    it("a manifest the schema refuses", (t) =>
+      refuse(
+        t,
+        manifest(() => {
+          const m = sampleManifest();
+          delete m.subject.cli;
+          return serialise(m);
+        }),
+      ));
+    it("text that is not JSON", (t) =>
+      refuse(
+        t,
+        manifest(() => "{"),
+      ));
+  });
+
+  describe("self-verification, unless the verifier commit is a proper ancestor of the candidate", () => {
+    const pair = (verifier, candidate) => ({
+      change: (ctx) => {
+        const bytes = manifestBytes(candidate(ctx.at));
+        writeSnapshot(ctx.repo, bytes);
+        ctx.admission = writeAdmission(ctx.root, {
+          ...ctx.admission.value,
+          manifest_sha256: sha256(bytes),
+          verifier_commit: verifier(ctx.at),
+        });
+      },
+      reason: "self-verification",
+    });
+    for (const [name, pick] of [
+      ["the parent", (at) => at.verifier],
+      ["a further ancestor", (at) => at.root],
+    ]) {
+      it(`passes for a proper ancestor: ${name}`, (t) => {
+        const ctx = setup(t);
+        const admission = writeAdmission(ctx.root, {
+          ...ctx.admission.value,
+          verifier_commit: pick(ctx.at),
+        });
+        const run = runResolver(ctx.repo, snapshotArgs("generate", admission));
+        assert.equal(run.status, 0, run.stderr);
+      });
+    }
+    it("the candidate itself", (t) =>
+      refuse(
+        t,
+        pair(
+          (at) => at.candidate,
+          (at) => at.candidate,
+        ),
+      ));
+    it("a descendant of the candidate", (t) =>
+      refuse(
+        t,
+        pair(
+          (at) => at.snapshot,
+          (at) => at.candidate,
+        ),
+      ));
+    it("a commit on diverged history", (t) =>
+      refuse(
+        t,
+        pair(
+          (at) => at.side,
+          (at) => at.candidate,
+        ),
+      ));
+    it("a commit on unrelated history", (t) =>
+      refuse(
+        t,
+        pair(
+          (at) => at.unrelated,
+          (at) => at.candidate,
+        ),
+      ));
+    it("a candidate the repository does not hold", (t) =>
+      refuse(
+        t,
+        pair(
+          (at) => at.verifier,
+          () => "e".repeat(40),
+        ),
+      ));
+    it("a shallow clone", (t) => {
+      const ctx = setup(t);
+      const clone = join(ctx.root, "shallow");
+      git(ctx.root, ["clone", "-q", "--depth", "3", `file://${ctx.repo}`, clone], {
+        home: join(ctx.root, "home"),
+      });
+      const shallow = git(clone, ["rev-parse", "--is-shallow-repository"], {
+        home: join(ctx.root, "home"),
+      });
+      assert.equal(shallow.trim(), "true");
+      git(clone, ["cat-file", "-e", `${ctx.at.verifier}^{commit}`], {
+        home: join(ctx.root, "home"),
+      });
+      expectRefusal(clone, snapshotArgs("generate", ctx.admission), "self-verification", {
+        watch: [clone, dirname(ctx.admission.path)],
+      });
+    });
+  });
+
+  describe("admission-scope", () => {
+    it("a region the admission does not name", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          ctx.admission = writeAdmission(ctx.root, {
+            ...ctx.admission.value,
+            regions: ["other-cli"],
+          });
+        },
+        reason: "admission-scope",
+      }));
+    it("an admitted region that does not exist", (t) =>
+      refuse(t, { fields: { regions: ["other-cli", "plan-cli"] }, reason: "admission-scope" }));
+  });
+
+  describe("no-trusted-checkout", () => {
+    const freeSite = (ctx, { checkout, trusted }) => {
+      const path = ".github/workflows/fixture-free-reusable.yml";
+      write(
+        ctx.repo,
+        path,
+        [
+          "on:",
+          "  workflow_call:",
+          "jobs:",
+          "  free:",
+          "    runs-on: ubuntu-latest",
+          "    steps:",
+          ...(checkout
+            ? ["      - uses: actions/checkout@0000000000000000000000000000000000000000"]
+            : []),
+          "      - name: Install",
+          "        id: cli",
+          ...(trusted ? ["        env:", "          TRUSTED_SHA: x"] : []),
+          "        run: |",
+          "          # generated:cli-resolver:free-cli",
+          "          # /generated:cli-resolver:free-cli",
+          "",
+        ].join("\n"),
+      );
+      const inventory = JSON.parse(read(ctx.repo, INVENTORY));
+      inventory.sites.push({
+        key: { file: path, job: "free", step: "cli" },
+        forms: [{ form: "registry-pin", matches: 1, resolver: "free-cli" }],
+      });
+      write(ctx.repo, INVENTORY, JSON.stringify(inventory));
+      commit(ctx.root, ctx.repo, "a second site");
+      ctx.admission = writeAdmission(ctx.root, {
+        ...ctx.admission.value,
+        regions: ["free-cli", "plan-cli"],
+      });
+    };
+    it("a job with no checkout", (t) =>
+      refuse(t, {
+        change: (ctx) => freeSite(ctx, { checkout: false, trusted: true }),
+        reason: "no-trusted-checkout",
+      }));
+    it("a step with no TRUSTED_SHA", (t) =>
+      refuse(t, {
+        change: (ctx) => freeSite(ctx, { checkout: true, trusted: false }),
+        reason: "no-trusted-checkout",
+      }));
+    it("passes with both", (t) => {
+      const ctx = setup(t);
+      freeSite(ctx, { checkout: true, trusted: true });
+      const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.stdout, "plan-cli: written\nfree-cli: written\n");
+    });
+  });
+
+  describe("template-invalid, with a hostile template in the copy's resolver", () => {
+    const FIRST = 'text: String.raw`          manifest="$RUNNER_TEMP/agent-kit-manifest"\n';
+    const HOSTILE = {
+      "a line below the marker's indentation": "permissions: write-all",
+      "a tab": "          \techo x",
+      "an expression": '          echo "\\${{ github.token }}"',
+      "a secrets reference": "          echo secrets.anthropic_api_key",
+      GITHUB_ENV: '          echo "A=1" >> "$GITHUB_ENV"',
+      GITHUB_PATH: '          echo "/x" >> "$GITHUB_PATH"',
+      GITHUB_OUTPUT: '          echo "bin=/x" >> "$GITHUB_OUTPUT"',
+      GITHUB_STATE: '          echo "a=1" >> "$GITHUB_STATE"',
+      "a workflow command": "          ::add-mask::x",
+      "an echoed workflow command": '          echo "::stop-commands::x"',
+      "a marker": "          # generated:cli-resolver:other",
+      "a placeholder too many": '          echo "{{manifest_sha256}}"',
+    };
+    for (const [name, line] of Object.entries(HOSTILE)) {
+      it(name, (t) =>
+        refuse(t, {
+          change: ({ repo }) => edit(repo, "scripts/cli-resolver.mjs", FIRST, `${FIRST}${line}\n`),
+          reason: "template-invalid",
+        }),
+      );
+    }
+  });
+
+  describe("in the order of the table", () => {
+    it("revoked before stale", (t) =>
+      refuse(t, {
+        fields: { state: "revoked", expires: "2000-01-01T00:00:00Z" },
+        reason: "admission-revoked",
+      }));
+    it("admission-invalid before admission-revoked", (t) =>
+      refuse(t, { fields: { state: "revoked", approver: "-x" }, reason: "admission-invalid" }));
+    it("stale before snapshot", (t) =>
+      refuse(t, {
+        fields: { expires: "2000-01-01T00:00:00Z" },
+        change: ({ repo }) => rmSync(join(repo, CANDIDATE, "cli.tgz")),
+        reason: "admission-stale",
+      }));
+    it("snapshot before admission-mismatch", (t) =>
+      refuse(t, {
+        fields: { manifest_sha256: sha256("x") },
+        change: ({ repo }) => rmSync(join(repo, CANDIDATE, "cli.tgz")),
+        reason: "snapshot",
+      }));
+    it("self-verification before region-markers", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          ctx.admission = writeAdmission(ctx.root, {
+            ...ctx.admission.value,
+            verifier_commit: ctx.at.side,
+          });
+          edit(ctx.repo, PLAN, "          # /generated:cli-resolver:plan-cli\n", "");
+        },
+        reason: "self-verification",
+      }));
+    it("admission-scope before no-trusted-checkout and template-invalid", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          ctx.admission = writeAdmission(ctx.root, {
+            ...ctx.admission.value,
+            regions: ["other-cli"],
+          });
+          edit(
+            ctx.repo,
+            "scripts/cli-resolver.mjs",
+            "text: String.raw`          manifest=",
+            "text: String.raw`\tmanifest=",
+          );
+        },
+        reason: "admission-scope",
+      }));
+  });
+
+  it("leaves the working tree and the history as they were on each refusal", (t) => {
+    const ctx = setup(t, { state: "revoked" });
+    const refs = () => git(ctx.repo, ["for-each-ref"], { home: join(ctx.root, "home") });
+    const before = [observe(ctx.repo), refs()];
+    expectRefusal(ctx.repo, snapshotArgs("generate", ctx.admission), "admission-revoked");
+    sameValue([observe(ctx.repo), refs()], before);
+  });
+});
