@@ -189,7 +189,7 @@ function checkUsage(command, options) {
  * nobody else can write it or replace a folder above it. `stat` exists for
  * the suites alone, to stand in for folders owned by another user.
  * @param {string} prefix the resolved prefix
- * @param {(path: string) => import("node:fs").Stats} [stat]
+ * @param {(path: string) => { uid: number, mode: number }} [stat]
  */
 export function checkPrefixPermissions(prefix, stat = statSync) {
   const me = process.getuid();
