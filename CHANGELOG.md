@@ -7,6 +7,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 ## [Unreleased]
 
 - **Patch:** the security audit's email is now sent when the report's `Finding count` line is given twice or the report has Windows line endings; before, its subject held a line break and it could not be sent. When the draft advisory cannot be filed, that email carries the report's only copy. When the count is missing or is not one plain number, the subject and the routine notice say it is unknown. A report in the expected form gets the same email as before. **Consumer action:** `agent-kit upgrade` copies `.github/security-audit/` (or copy it from the same tag).
+- **Patch:** `init` lists the committed dependency files, in any folder, that the `setup_commands` it writes do not install, and names the Callers to edit. The presets are unchanged: they read the repository's top folder only and skip the rest without a message.
 
 ## [1.0.0-beta.23] - 2026-12-23
 
