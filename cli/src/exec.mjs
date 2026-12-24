@@ -1,10 +1,11 @@
 // Runs commands as argument arrays, never through a shell, so no string from a
 // Consumer file or a GitHub response is parsed as shell syntax. Each subcommand's
-// runner runs only its own allowlist, and the `transfer` runner only the pinned
-// age binary, in two argument shapes and a fixed environment, so no runner can
-// reach a tool another command needs. Modules take a runner as a parameter, so
-// tests inject a fake. A runner's `start` runs a command without blocking, so an
-// interrupt can stop a long sandbox step and the sandbox still be torn down.
+// runner runs only its own allowlist, and nothing here runs a command around it.
+// The `transfer` runner runs only the one file it is given, which its one caller
+// checks against age's pin right before each run, in two argument shapes and a
+// fixed environment. Modules take a runner as a parameter, so tests inject a fake.
+// A runner's `start` runs a command without blocking, so an interrupt can stop a
+// long sandbox step and the sandbox still be torn down.
 
 import { spawn as spawnChild, spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";

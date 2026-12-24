@@ -111,7 +111,7 @@ describe("the sealed transfer is dormant", () => {
 describe("the transfer runner's record", () => {
   it("exec.mjs's header comment lists it", () => {
     const header = read("cli/src/exec.mjs").split("\nimport ")[0];
-    assert.match(header, /the `transfer` runner only the pinned\n\/\/ age binary/);
+    assert.match(header, /The `transfer` runner runs only the one file it is given/);
   });
 
   it("ADR 0019 stays proposed and carries the amendment word for word", () => {

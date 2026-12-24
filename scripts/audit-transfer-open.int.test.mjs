@@ -12,7 +12,11 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { serialise } from "../cli/src/security/audit-payload.mjs";
-import { openTransfer, TRANSFER_SIZE } from "../cli/src/security/audit-transfer.mjs";
+import {
+  checkTransferKey,
+  openTransfer,
+  TRANSFER_SIZE,
+} from "../cli/src/security/audit-transfer.mjs";
 import {
   DESTINATION,
   executionOf,
@@ -331,5 +335,27 @@ describe("openTransfer's rows, case by case", () => {
       fault(s);
       await assert.rejects(open(s), TypeError);
     }
+  });
+});
+
+describe("checkTransferKey qualifies the tool again", () => {
+  it("right before the decrypt, and answers false with no decrypt when it no longer qualifies", async () => {
+    const checks = [];
+    const qualify = (path) => {
+      checks.push(path);
+      return { ok: checks.length === 1 };
+    };
+    const fake = fakeSpawn(() => ({ stdout: Buffer.from("probe-ciphertext") }));
+    const got = await checkTransferKey(
+      { tool: AGE, keys: KEYS, id: ACTIVE.id, identity: IDENTITY[ACTIVE.id] },
+      { qualify, spawnAsync: fake.spawnAsync },
+    );
+    assert.deepEqual(got, { id: ACTIVE.id, ok: false });
+    assert.equal(checks.length, 2);
+    assert.deepEqual(
+      fake.calls.map((c) => c.args.slice(0, 2)),
+      [["-e", "-r"]],
+      "the encrypt ran, the decrypt did not",
+    );
   });
 });

@@ -370,6 +370,8 @@ describe("the sealed transfer, with the pinned age", { skip }, () => {
       assert.deepEqual(await ask(A.id, A.identity), { id: A.id, ok: true });
       assert.deepEqual(await ask(B.id, B.identity), { id: B.id, ok: true });
       assert.deepEqual(await ask(A.id, B.identity), { id: A.id, ok: false });
+      // The right identity on a second line must not pass as a match.
+      assert.deepEqual(await ask(A.id, `${B.identity}\n${A.identity}`), { id: A.id, ok: false });
       assert.deepEqual(await ask(B.id, "not an identity"), { id: B.id, ok: false });
     });
 
