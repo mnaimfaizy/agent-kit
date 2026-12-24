@@ -114,7 +114,8 @@ function contentJson(api, path, file) {
 }
 
 function commitJson(api, commit) {
-  const user = (u) => (u === null ? null : { ...u });
+  // GitHub gives an empty object, not null, for an account it does not name.
+  const user = (u) => (u === null ? {} : { ...u });
   return {
     sha: commit.sha,
     author: user(commit.author),
@@ -146,7 +147,7 @@ export function commitFile(
   api,
   path,
   bytes,
-  { account = api.writer, signed = api.signed, branch } = {},
+  { account = api.writer, signed = api.signed, branch, message = "a commit" } = {},
 ) {
   const files = api.branches.get(branch ?? api.repo.default_branch);
   const held = files.get(path);
@@ -155,7 +156,7 @@ export function commitFile(
     author: account,
     committer: account,
     email: `${account?.id ?? 0}@users.noreply.github.com`,
-    message: "a commit",
+    message,
     signed,
   };
   files.set(path, {
@@ -198,12 +199,20 @@ function answer(api, { method, path, body }) {
   const contents = /^\/contents\/(.+)$/.exec(rest);
   if (method === "PUT" && contents) {
     const target = contents[1];
-    if (files.has(target) && body?.sha === undefined)
+    const branch = body?.branch ?? api.repo.default_branch;
+    const onBranch = api.branches.get(branch);
+    if (onBranch === undefined) return NOT_FOUND;
+    if (onBranch.has(target) && body?.sha === undefined)
       return json(422, { message: "Invalid request." });
-    commitFile(api, target, Buffer.from(body.content, "base64"));
+    // A committer the request names is not the App, so GitHub does not sign the commit.
+    commitFile(api, target, Buffer.from(body.content, "base64"), {
+      branch,
+      message: body.message,
+      ...(body.committer === undefined ? {} : { signed: false }),
+    });
     return json(201, {
-      content: contentJson(api, target, files.get(target)),
-      commit: commitJson(api, files.get(target).commits.at(-1)),
+      content: contentJson(api, target, onBranch.get(target)),
+      commit: commitJson(api, onBranch.get(target).commits.at(-1)),
     });
   }
   if (method === "POST" && rest === "/issues") {

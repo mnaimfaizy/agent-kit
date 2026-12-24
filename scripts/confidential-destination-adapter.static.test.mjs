@@ -3,9 +3,11 @@
 // Static: every request goes to an in-memory fake, and nothing is started.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mock, test } from "node:test";
 
 import { subjectDigest } from "../cli/src/security/audit-delivery.mjs";
+import { serialise } from "../cli/src/security/audit-payload.mjs";
 import {
   BODY_LIMIT,
   ENTRY_MESSAGE,
@@ -30,6 +32,7 @@ import {
 } from "./confidential-destination-fakes.mjs";
 
 const DELIVERY = "d".repeat(64);
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const MEDIUM = SUBJECT["full-medium"];
 const argsOf = (subject, part = "execution") => ({
   delivery: DELIVERY,
@@ -249,6 +252,10 @@ test("probe execution: the writer is GitHub's attribution with a valid signature
     "committer another account": [{ committer: other }, "other"],
     "author missing": [{ author: null }, "unknown"],
     "committer missing": [{ committer: null }, "unknown"],
+    "author empty": [{ author: {} }, "unknown"],
+    "committer empty": [{ committer: {} }, "unknown"],
+    "author id zero": [{ author: { id: 0, login: "x" } }, "unknown"],
+    "committer id a string": [{ committer: { id: String(PUBLISHER), login: "x" } }, "unknown"],
     "not verified": [{ verified: false }, "unknown"],
     "verified, reason not valid": [{ reason: "unknown_key" }, "unknown"],
     "verification missing": [{ verification: null }, "unknown"],
@@ -280,6 +287,9 @@ test("probe execution: bytes that no longer fit the marker give a record of anot
   const path = entryPath(DELIVERY);
   const bytes = executionEntry(argsOf(MEDIUM));
   const file = JSON.parse(bytes.toString("utf8"));
+  // Canonical bytes whose marker fits the entry, so only the rule under test fails.
+  const refit = (entry) =>
+    serialise({ marker: { ...file.marker, content: sha256(serialise(entry)) }, entry });
   const edits = {
     "not JSON": Buffer.from("{"),
     "not canonical": Buffer.from(JSON.stringify(file, null, 2)),
@@ -289,6 +299,9 @@ test("probe execution: bytes that no longer fit the marker give a record of anot
     "another version": Buffer.from(
       JSON.stringify({ ...file, marker: { ...file.marker, version: 2 } }),
     ),
+    "part report": serialise({ ...file, marker: { ...file.marker, part: "report" } }),
+    "base in full mode": refit({ ...file.entry, base: "4".repeat(40) }),
+    "pr mode without base": refit({ ...file.entry, mode: "pr" }),
   };
   for (const [name, changed] of Object.entries(edits)) {
     const api = fakeApi();
@@ -363,6 +376,27 @@ test("probe report: a pull request with a marker is skipped, and a marker that d
   assert.equal((await probeReport(api)).found, "one");
 });
 
+test("probe report: another delivery's valid report issue is not counted", async () => {
+  const api = fakeApi();
+  addIssue(api, {
+    title: REPORT_TITLE,
+    body: reportBody({ ...argsOf(MEDIUM), delivery: "e".repeat(64) }),
+  });
+  assert.deepEqual(await probeReport(api), { found: "none" });
+  reportIssue(api);
+  const got = await probeReport(api);
+  assert.deepEqual([got.found, got.record.version], ["one", 1]);
+});
+
+test("probe report: a marker that parses but is not the canonical line is another version", async () => {
+  const api = fakeApi();
+  const body = reportBody(argsOf(MEDIUM)).replace(`${MARKER_PREFIX}{`, `${MARKER_PREFIX}{ `);
+  assert.doesNotThrow(() => JSON.parse(body.split("\n")[0].slice(MARKER_PREFIX.length, -4)));
+  addIssue(api, { title: REPORT_TITLE, body });
+  const got = await probeReport(api);
+  assert.deepEqual([got.found, got.record.version, got.record.digest], ["one", 0, null]);
+});
+
 test("probe report: an issue listed on two pages is one issue, not many", async () => {
   const api = fakeApi();
   for (let i = 0; i < 99; i += 1) addIssue(api, { title: "filler", body: "" });
@@ -430,12 +464,17 @@ test("probe report: a changed body, marker or title gives a record of another ve
 test("create writes the execution entry once, at its path, with the fixed message", async () => {
   const api = fakeApi();
   const args = argsOf(STOPPED);
+  const sent = [];
+  api.behave.request = (req, real) => (req.method === "PUT" && sent.push(req.body), real());
   assert.deepEqual(await createOf(api, args), { outcome: "created" });
   assert.deepEqual(paths(api), [...FIND, `PUT ${REPO}/contents/${entryPath(DELIVERY)}`]);
+  assert.deepEqual(sent, [
+    { message: ENTRY_MESSAGE, content: executionEntry(args).toString("base64") },
+  ]);
   const file = api.files().get(entryPath(DELIVERY));
   assert.ok(file.bytes.equals(executionEntry(args)));
-  assert.equal(file.commits[0].message, "a commit");
-  assertCarriesNothing([file.bytes.toString("utf8"), ENTRY_MESSAGE, REPORT_TITLE]);
+  assert.equal(file.commits[0].message, ENTRY_MESSAGE);
+  assertCarriesNothing([file.bytes.toString("utf8"), sent[0].message, REPORT_TITLE]);
   assert.deepEqual(await createOf(api, args), { outcome: "unknown" }, "an existing path");
   assert.equal(api.files().get(entryPath(DELIVERY)).commits.length, 1);
   api.assertOnlyTwoWrites();
@@ -575,6 +614,143 @@ test("the fake API fails a test on any other write", async () => {
   const api = fakeApi();
   await api.request({ method: "DELETE", path: `${REPO}/contents/x` });
   assert.throws(() => api.assertOnlyTwoWrites(), assert.AssertionError);
+});
+
+// A report body of `bytes` UTF-8 bytes, padded with `char` inside a finding's text.
+function reportOf(bytes, char) {
+  const padded = (n) =>
+    valid(
+      change(
+        TEXT["full-medium"],
+        "the synthetic handler returns",
+        `the synthetic handler ${char.repeat(n)} returns`,
+      ),
+    );
+  const size = (n) => Buffer.byteLength(reportBody(argsOf(padded(n), "report")));
+  const step = size(2) - size(1);
+  const n = 1 + (bytes - size(1)) / step;
+  assert.ok(Number.isInteger(n), "the padding reaches the size exactly");
+  return padded(n);
+}
+
+test("create sends a report of exactly the limit, and refuses one over it in bytes but not characters", async () => {
+  const at = argsOf(reportOf(BODY_LIMIT, "a"), "report");
+  assert.equal(Buffer.byteLength(reportBody(at)), BODY_LIMIT);
+  const sent = fakeApi();
+  assert.deepEqual(await createOf(sent, at), { outcome: "created" });
+  assert.deepEqual(paths(sent), [...FIND, `POST ${REPO}/issues`]);
+  const over = argsOf(reportOf(BODY_LIMIT + 1, "\u00e9"), "report");
+  const body = reportBody(over);
+  assert.ok(Buffer.byteLength(body) > BODY_LIMIT && body.length <= BODY_LIMIT);
+  const refused = fakeApi();
+  assert.deepEqual(await createOf(refused, over), { outcome: "refused" });
+  assert.deepEqual(refused.log, []);
+});
+
+test("a delivery identity that is not 64 hex digits sends no request", async () => {
+  for (const delivery of ["../x", "D".repeat(64), "d".repeat(63)]) {
+    const api = fakeApi();
+    for (const part of ["execution", "report"]) {
+      await thrown(destinationOver(api).probe({ delivery, part }));
+      const args = { ...argsOf(MEDIUM, part), delivery };
+      assert.deepEqual(await createOf(api, args), { outcome: "refused" }, delivery);
+    }
+    assert.deepEqual(api.log, [], delivery);
+  }
+});
+
+// Replaces the installation listing's answer with `edit` of it.
+const listing = (api, edit) => {
+  api.behave.request = async (req, real) =>
+    req.path.startsWith("/installation/") ? edit(await real()) : real();
+};
+
+test("the listing's entry for the id must be one, with a name, before any other request", async () => {
+  const cases = {
+    "a name that leaves the path": (got) => {
+      got.body.repositories.at(-1).full_name = "../x";
+      return got;
+    },
+    "two entries with the id": (got) => {
+      got.body.repositories.unshift({ id: REPO_ID, full_name: "owner/elsewhere" });
+      return got;
+    },
+    "an item that is not an object": (got) => {
+      got.body.repositories.unshift(1);
+      return got;
+    },
+    "a link header that is not a string": (got) => ({
+      ...got,
+      headers: { link: [`<${"https://api.github.com"}/next>; rel="next"`] },
+    }),
+  };
+  for (const [name, edit] of Object.entries(cases)) {
+    const api = fakeApi();
+    listing(api, edit);
+    await thrown(destinationOver(api).check(), name);
+    await thrown(destinationOver(api).probe({ delivery: DELIVERY, part: "report" }), name);
+    assert.deepEqual(await createOf(api, argsOf(MEDIUM, "report")), { outcome: "refused" }, name);
+    assert.deepEqual(
+      paths(api),
+      Array(3).fill("GET /installation/repositories"),
+      `${name}: no other request`,
+    );
+  }
+});
+
+test("probe report: an issue page whose link header is not a string throws, never none", async () => {
+  const api = fakeApi();
+  api.behave.request = async (req, real) => {
+    const got = await real();
+    return req.path.includes("/issues?") ? { ...got, headers: { link: 1 } } : got;
+  };
+  await thrown(probeReport(api));
+});
+
+test("probe execution: a commit page item that is not an object throws", async () => {
+  const api = fakeApi();
+  commitFile(api, entryPath(DELIVERY), executionEntry(argsOf(MEDIUM)));
+  api.behave.request = async (req, real) => {
+    const got = await real();
+    return req.path.includes("/commits?") ? { ...got, body: ["x"] } : got;
+  };
+  await thrown(destinationOver(api).probe({ delivery: DELIVERY, part: "execution" }));
+});
+
+test("check: a collaborator with no numeric id is a failed read, and private false alone is changed", async () => {
+  const api = fakeApi();
+  api.collaborators.push({ login: "nobody" });
+  await thrown(destinationOver(api).check());
+  assert.deepEqual(paths(api), CHECK);
+  const open = fakeApi();
+  open.repo.private = false;
+  assert.equal((await destinationOver(open).check()).boundary, "changed");
+  assert.deepEqual(paths(open), FIND);
+});
+
+test("an entry answer for another path or another repository is not the entry", async () => {
+  const path = entryPath(DELIVERY);
+  const edits = {
+    path: (c) => (c.path = "executions/other.json"),
+    url: (c) => (c.url = c.url.replace("/repos/owner/reports/", "/repos/owner/other/")),
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    const probed = fakeApi();
+    commitFile(probed, path, executionEntry(argsOf(MEDIUM)));
+    probed.behave.request = async (req, real) => {
+      const got = await real();
+      if (req.path.includes("/contents/")) edit(got.body);
+      return got;
+    };
+    await thrown(destinationOver(probed).probe({ delivery: DELIVERY, part: "execution" }), name);
+    const created = fakeApi();
+    created.behave.request = async (req, real) => {
+      const got = await real();
+      if (req.method === "PUT") edit(got.body.content);
+      return got;
+    };
+    assert.deepEqual(await createOf(created, argsOf(MEDIUM)), { outcome: "unknown" }, name);
+  }
 });
 
 const INERT = "@octocat #12 owner/reports#3 https://example.com/x <img src=x onerror=1> ``````";
