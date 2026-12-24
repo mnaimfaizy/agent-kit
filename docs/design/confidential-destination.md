@@ -22,26 +22,46 @@ Both start with a **marker**, `{ version: 1, delivery, part, digest, content }`:
   - Every value is set in a fenced code block whose fence is at least three backticks and longer than any backtick run in it, so no mention, reference, link, image or HTML in it is active.
   - Control characters other than LF and tab, and U+2028 and U+2029, are shown as `\u` escapes. This is a display form: the subject's digest binds the original strings. Trailing white space inside a value is kept.
   - `content` is taken over the body after the first line, with CRLF and lone CR read as LF and white space at its end removed.
-  - A body over `BODY_LIMIT` is never sent.
+  - A body over `BODY_LIMIT` is never sent. GitHub documents no issue body limit, so `BODY_LIMIT`, 65,536 UTF-8 bytes, is the module's own.
+  - GitHub's documentation does not say whether it changes a stored issue body, or that mentions and issue references are inactive in a code block: the [GFM spec](https://github.github.com/gfm/#fenced-code-blocks) makes only links, images, HTML and autolinks literal there. The fake API changes no body. Both are left to a live check.
 
 ## `check()`
 
 Each call reads afresh:
 
 1. the repository by its numeric id: the id, the owner's id, an owner that is a user, and `private` visibility;
-2. its collaborators, every page, are the owner alone; no pending invitation; no deploy key;
+2. its collaborators, every page, list no one but the owner (a listing without the owner passes, since the repository read binds the owner); no pending invitation; no deploy key;
 3. no repository webhook, and GitHub Actions off.
 
 All reads match: `{ id, boundary: "approved" }`. Any read that succeeds and does not match: `changed`, even if another failed. Otherwise a failed read throws. A rename with the same id and owner is `approved`; an organisation-owned repository is `changed`. Other installed Apps and notification settings are not read here: the Reporting eligibility facts `destination-integrations` and `notification-containment` cover them before the run.
 
 ## `probe` and `create`
 
-Every call first reads the repository by id and uses the name that read gives for its other requests; an answer that names another repository is a failed read. A `3xx` is a failed read, or an unknown create.
+GitHub documents no read of a repository by id. So every call, `check()` included, first lists the repositories the installation can access, every page, takes the entry whose `id` is the boundary's `destination`, and reads the repository by that entry's `full_name`, where the id must match again. The call's other requests use that name, so a rename still works and the boundary holds no name. No entry with the id, in a complete listing, is a failed read, and so is an answer that names another repository. A `3xx` is a failed read, or an unknown create.
 
 - **Probe, `execution`:** the file on the default branch and the commits that touched its path, every page. Not found is `none` only after the read by id succeeded. The writer is `unknown`, as [Attribution](#attribution) explains. No commit listed throws.
 - **Probe, `report`:** every issue, open and closed, every page, oldest first, skipping pull requests. It counts distinct issue numbers whose first line is a marker for this delivery, or starts with the marker's prefix, names it and does not parse: none, one or many. The writer is the issue's author: `publisher`, `other`, or `unknown` when it has none. The author is who created the issue, not who edited it.
 - A record whose marker does not parse, whose `content` does not fit, whose file is not its canonical bytes, or whose title is not the fixed title, answers as a record of another version, which the transitions suspend as `content-incompatible`.
-- **Create** answers `refused` with no request for a digest that is not the subject's, a `report` part for a subject with no findings, or a body over the limit. Otherwise it sends one write: a contents create with no `sha`, or an issue create with the title and body only. It answers `created` only for the documented success status describing that path or an issue whose first line is the marker sent; `refused` only for a documented refusal; anything else is unknown. It sends no other write ([ADR 0077](../adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md) point 7).
+- **Create** answers `refused` with no request for a digest that is not the subject's, a `report` part for a subject with no findings, or a body over the limit. Otherwise it sends one write: a contents create with no `sha`, or an issue create with the title and body only. It answers `created` only for the documented success status, `201`, describing that path or an issue whose first line is the marker sent. GitHub documents no status as given before anything is written, so `refused` is only for what the module never sent, a failed read before the write included. Every other answer is unknown: a create that GitHub refused leaves its part `intended`, never created again, and it waits for a person. It sends no other write ([ADR 0077](../adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md) point 7).
+
+## Reads and permissions
+
+| Request                                         | Endpoint                                                                                                                                                                              | Permission            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `GET /installation/repositories`                | [List repositories accessible to the app installation](https://docs.github.com/en/rest/apps/installations?apiVersion=2022-11-28#list-repositories-accessible-to-the-app-installation) | none listed           |
+| `GET /repos/{owner}/{repo}`                     | [Get a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2022-11-28#get-a-repository)                                                                                | Metadata (read)       |
+| `GET /repos/{owner}/{repo}/collaborators`       | [List repository collaborators](https://docs.github.com/en/rest/collaborators/collaborators?apiVersion=2022-11-28#list-repository-collaborators)                                      | Metadata (read)       |
+| `GET /repos/{owner}/{repo}/invitations`         | [List repository invitations](https://docs.github.com/en/rest/collaborators/invitations?apiVersion=2022-11-28#list-repository-invitations)                                            | Administration (read) |
+| `GET /repos/{owner}/{repo}/keys`                | [List deploy keys](https://docs.github.com/en/rest/deploy-keys/deploy-keys?apiVersion=2022-11-28#list-deploy-keys)                                                                    | Administration (read) |
+| `GET /repos/{owner}/{repo}/hooks`               | [List repository webhooks](https://docs.github.com/en/rest/repos/webhooks?apiVersion=2022-11-28#list-repository-webhooks)                                                             | Webhooks (read)       |
+| `GET /repos/{owner}/{repo}/actions/permissions` | [Get GitHub Actions permissions for a repository](https://docs.github.com/en/rest/actions/permissions?apiVersion=2022-11-28#get-github-actions-permissions-for-a-repository)          | Administration (read) |
+| `GET /repos/{owner}/{repo}/contents/{path}`     | [Get repository content](https://docs.github.com/en/rest/repos/contents?apiVersion=2022-11-28#get-repository-content)                                                                 | Contents (read)       |
+| `GET /repos/{owner}/{repo}/commits?path=`       | [List commits](https://docs.github.com/en/rest/commits/commits?apiVersion=2022-11-28#list-commits)                                                                                    | Contents (read)       |
+| `GET /repos/{owner}/{repo}/issues?state=all`    | [List repository issues](https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28#list-repository-issues)                                                                  | Issues (read)         |
+| `PUT /repos/{owner}/{repo}/contents/{path}`     | [Create or update file contents](https://docs.github.com/en/rest/repos/contents?apiVersion=2022-11-28#create-or-update-file-contents)                                                 | Contents (write)      |
+| `POST /repos/{owner}/{repo}/issues`             | [Create an issue](https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28#create-an-issue)                                                                                | Issues (write)        |
+
+Listings are read page by page while the `link` header has `rel="next"`, by page number, so no URL from an answer is followed.
 
 ## Attribution
 

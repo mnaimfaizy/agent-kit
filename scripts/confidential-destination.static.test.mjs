@@ -80,6 +80,7 @@ test("the module imports only security modules, the schema subset and node: buil
   const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map(([, from]) => from);
   assert.deepEqual(imports.sort(), [
     "../harness/custom/schema.mjs",
+    "./audit-delivery.mjs",
     "./audit-payload.mjs",
     "node:crypto",
     "node:fs",
@@ -101,7 +102,9 @@ test("nothing imports the module yet", () => {
   const tracked = ["cli", "scripts", ".github"]
     .flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true }).map((f) => join(dir, f)))
     .filter((f) => /\.(mjs|js|sh|yml)$/.test(f) && !f.includes("node_modules"))
-    .filter((f) => f !== MODULE && !f.startsWith("scripts/confidential-destination"));
+    .filter((f) => f !== MODULE && !f.startsWith("scripts/confidential-destination"))
+    // It names the module only to exempt it from its own rule.
+    .filter((f) => f !== "scripts/audit-delivery.static.test.mjs");
   for (const file of tracked) {
     const text = readFileSync(join(ROOT, file), "utf8");
     assert.ok(!text.includes("confidential-destination"), file);

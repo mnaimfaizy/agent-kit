@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { problems } from "../harness/custom/schema.mjs";
+import { subjectDigest } from "./audit-delivery.mjs";
 import { serialise } from "./audit-payload.mjs";
 
 const schemaOf = (name) =>
@@ -22,8 +23,8 @@ export const ENTRY_MESSAGE = "Record a security audit execution";
 export const MARKER_PREFIX = "<!-- agent-kit-delivery ";
 const MARKER_SUFFIX = " -->";
 
-// GitHub documents no issue body limit; this one is counted in UTF-8 bytes,
-// never fewer than characters however they are counted.
+// GitHub documents no issue body limit, so this is the module's own, counted in
+// UTF-8 bytes, never fewer than characters however they are counted.
 export const BODY_LIMIT = 65536;
 
 const CONTENTS_CREATED = 201;
@@ -250,9 +251,19 @@ async function read(io, path, status = 200) {
   return answer;
 }
 
+// GitHub documents no read of a repository by id, so the id is found in the
+// installation's complete listing, and its name read; a rename keeps the id.
+async function nameOf(io) {
+  const pages = await everyPage(io, "/installation/repositories", (b) => b?.repositories);
+  const named = pages.filter((r) => r.id === io.ids.destination);
+  if (named.length !== 1 || typeof named[0].full_name !== "string") unreadable();
+  if (!FULL_NAME.test(named[0].full_name)) unreadable();
+  return named[0].full_name;
+}
+
 // The repository by its numeric id, and the name later requests in this call use.
 async function repository(io) {
-  const { body } = await read(io, `/repositories/${io.ids.destination}`);
+  const { body } = await read(io, `/repos/${await nameOf(io)}`);
   if (!isObject(body) || !isObject(body.owner) || typeof body.full_name !== "string") unreadable();
   if (!FULL_NAME.test(body.full_name) || typeof body.default_branch !== "string") unreadable();
   return body;
@@ -272,13 +283,14 @@ function nextPage(headers) {
 }
 
 // Every page of a listing, or a throw: a part of a listing is never read as all of it.
-async function everyPage(io, path) {
+async function everyPage(io, path, itemsOf = (body) => body) {
   const items = [];
   for (let page = 1; ; page += 1) {
     const sep = path.includes("?") ? "&" : "?";
     const { body, headers } = await read(io, `${path}${sep}per_page=${PER_PAGE}&page=${page}`);
-    if (!Array.isArray(body) || !body.every(isObject)) unreadable();
-    items.push(...body);
+    const listed = itemsOf(body);
+    if (!Array.isArray(listed) || !listed.every(isObject)) unreadable();
+    items.push(...listed);
     if (!nextPage(headers)) return items;
   }
 }
@@ -289,8 +301,8 @@ const READERS = [
   async (io, repo) => {
     const listed = await everyPage(io, `/repos/${repo}/collaborators?affiliation=all`);
     if (!listed.every((c) => positive(c.id))) unreadable();
-    const distinct = new Set(listed.map((c) => c.id));
-    return distinct.size === 1 && distinct.has(io.ids.owner);
+    // The owner is bound by the repository read, so a listing without it passes.
+    return listed.every((c) => c.id === io.ids.owner);
   },
   async (io, repo) => (await everyPage(io, `/repos/${repo}/invitations`)).length === 0,
   async (io, repo) => (await everyPage(io, `/repos/${repo}/keys`)).length === 0,
@@ -468,7 +480,7 @@ function planned(args) {
   const { delivery, part, digest, subject } = args;
   if (typeof delivery !== "string" || !HEX64.test(delivery)) return null;
   try {
-    if (typeof digest !== "string" || sha256(serialise(subject)) !== digest) return null;
+    if (typeof digest !== "string" || subjectDigest(subject).sha256 !== digest) return null;
     if (!deliveryParts(subject).includes(part)) return null;
     if (part === "execution") return { part, bytes: executionEntry({ delivery, digest, subject }) };
     const body = reportBody({ delivery, digest, subject });
@@ -482,6 +494,7 @@ async function create(io, args) {
   const plan = planned(args);
   if (plan === null) return REFUSED;
   let repo;
+  // A failed read before the write sends nothing, so the part may be created later.
   try {
     repo = await repoOf(io);
   } catch {

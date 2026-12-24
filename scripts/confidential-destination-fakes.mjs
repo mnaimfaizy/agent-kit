@@ -29,6 +29,8 @@ export function fakeApi({ id = REPO_ID, owner = OWNER, publisher = PUBLISHER } =
     },
     // Names the repository had before a rename: GitHub answers them with a redirect.
     oldNames: [],
+    // The installation's other repositories, listed before this one.
+    installed: [],
     branches: new Map([["main", new Map()]]),
     issues: [],
     collaborators: [{ id: owner, login: "owner" }],
@@ -163,8 +165,13 @@ export function addIssue(api, { title, body, user = api.writer, pull = false }) 
 function answer(api, { method, path, body }) {
   const url = new URL(path, API);
   const q = url.searchParams;
-  if (method === "GET" && url.pathname === `/repositories/${api.repo.id}`)
-    return json(200, repoJson(api));
+  if (method === "GET" && url.pathname === "/installation/repositories") {
+    const listed = paged([...api.installed, repoJson(api)], q);
+    return {
+      ...listed,
+      body: { total_count: api.installed.length + 1, repositories: listed.body },
+    };
+  }
   const m = /^\/repos\/([^/]+\/[^/]+)(\/.*)?$/.exec(url.pathname);
   if (m === null) return NOT_FOUND;
   const [, name, rest = ""] = m;
@@ -172,7 +179,7 @@ function answer(api, { method, path, body }) {
     return json(
       301,
       { message: "Moved Permanently" },
-      { location: `${API}/repositories/${api.repo.id}${rest}` },
+      { location: `${API}/repos/${api.fullName()}${rest}` },
     );
   }
   if (name !== api.fullName()) return NOT_FOUND;
