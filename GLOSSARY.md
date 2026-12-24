@@ -137,6 +137,18 @@ _Avoid_: Copilot flow, second runner
 The SemVer tag sequence of Agent-kit, versioning every shipped file together.
 _Avoid_: channel, track
 
+**Candidate manifest**:
+The one versioned record, decided but not yet built, that names a candidate for a release, bound to one reviewed full commit and tree: the CLI archive's digest and expected contents, the Kit-owned paths, workflows, scripts, Node version and Harness image digests of that revision, and the inputs that built them. A reviewer who did not build it approves it. It is evidence about its own revision and never qualifies a release by itself ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)). Not a Host candidate, a hosted address a QA config lists.
+_Avoid_: release candidate (that names the `rc` stage), candidate build
+
+**Qualification record**:
+The record, decided but not yet built, that qualifies one exact release: bound to its release-prepared commit and tree, the tag the cut will create, the archive packed from that commit, each Harness image digest and each reusable workflow, it lists every required check and its result. It counts only once a reviewer who did not write the change verifies it and the maintainer accepts it; green CI or a provenance attestation never stands in for it ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
+_Avoid_: qualification report, green build
+
+**Publication record**:
+The record, decided but not yet built, linked to a Qualification record, that compares a published release with the qualified one: the tag and its commit, the published archive's digest and contents as a Consumer fetches them, the provenance result and the installation result. It is verified and accepted as a Qualification record is ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
+_Avoid_: release record, provenance
+
 ### Gates and trust
 
 **Kill switch**:
@@ -215,7 +227,7 @@ A security audit delivery path, not yet built, that a Consumer would turn on. Wh
 _Avoid_: private reporting, private delivery
 
 **Reporting destination**:
-The private place, owned by one Consumer and used only for Confidential delivery, that holds its records, readable only within the Consumer's approved boundary. It is not a Sink: it holds confidential report detail, never Run Records.
+The private place, owned by one Consumer and used only for Confidential delivery, that holds its records, readable only within the Consumer's approved boundary. It is not a Sink: it holds confidential report detail, never Run Records. It also holds the Response decisions about the findings it holds ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)); that is decided and not built.
 _Avoid_: Sink, report sink, advisory
 
 **Deep scan**:
@@ -242,6 +254,22 @@ _Avoid_: Execution record, audit result, report JSON
 The facts the host knows about one audit run, filled in from its own state and never from anything the agent wrote: the audited repository, the mode, the head and base, how the run ended, and the size, digest and format of the report file it read.
 _Avoid_: Execution record, run metadata, report header
 
+**Execution identity**:
+The authorised audit execution a Confidential delivery is bound to, built by the host from its own state and never from the report: the audited repository's numeric id, the mode, the head and base, and an opaque key for the execution. A repeated publish or a recovery keeps it; running the audit again gets a new one ([design](docs/design/audit-delivery.md)).
+_Avoid_: Execution record, Run attempt identity, run id
+
+**Delivery identity**:
+The digest of one Execution identity and one Reporting destination's numeric id. It leaves out the report's digest, so other content for the same delivery is refused as a conflict rather than delivered a second time.
+_Avoid_: delivery id, advisory id
+
+**Delivery checkpoint**:
+The stored state of one Delivery identity, changed only by a conditional write on its revision: each part planned, intended or confirmed, the holder and its lease, the attempts, and the receipt once verified. It holds the digest and part list but never the report. A part it holds as intended is never created again.
+_Avoid_: Implementation checkpoint, Claim, delivery log
+
+**Delivery receipt**:
+The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
+_Avoid_: receipt of an API call, acknowledgement
+
 **Reporting eligibility**:
 Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and nothing calls it yet ([design](docs/design/reporting-eligibility.md)).
 _Avoid_: delivery eligibility, reporting readiness
@@ -250,11 +278,11 @@ _Avoid_: delivery eligibility, reporting readiness
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 
 **Introduced finding**:
-A security finding that is exploitable on a pull request's head but not on its base, including code the pull request makes reachable. It is fixed in that pull request by a Fix pass where the harness has earned one or on a Proving run, and its draft advisory is still filed, marked fixed once the fix is pushed; with no Fix pass it is advised and holds the pull request.
+A security finding that is exploitable on a pull request's head but not on its base, including code the pull request makes reachable. It is fixed in that pull request by a Fix pass where the harness has earned one or on a Proving run, and its draft advisory is still filed, marked fixed once the fix is pushed; with no Fix pass it is advised and holds the pull request. Where Confidential delivery is in force, [ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) says what happens to it instead.
 _Avoid_: regression, new finding, PR finding
 
 **Pre-existing finding**:
-A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request, unless the trusted verdict is missing from the trusted commit, where any finding holds.
+A security finding already exploitable on a pull request's base. It goes to Private delivery and does not hold the pull request, unless the trusted verdict is missing from the trusted commit, where any finding holds. Where Confidential delivery is in force, [ADR 0075](docs/adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) says what happens to it instead.
 _Avoid_: old finding, base finding
 
 **Scope mode**:
@@ -270,8 +298,20 @@ The security Stage's second pass on a pull request, which turns its own Introduc
 _Avoid_: auto-fix, remediation, security fix Stage
 
 **Security Response Run**:
-One pass of a maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final.
+One pass of a maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final. Where Confidential delivery is in force, its decisions are Response decisions ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)); that is decided and not built.
 _Avoid_: security board, advisory run, triage session
+
+**Response decision**:
+A person's formal decision about a finding delivered by Confidential delivery: its evidence outcome, its severity, accepting a risk, recording a fix with no check behind it, or closing it. Who may author one and where it is kept: [ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md). Decided and not built.
+_Avoid_: triage outcome, approval, Verdict
+
+**Approved operator account**:
+A GitHub account the Consumer approves in trusted settings to author Response decisions. It names an account, not the person using it ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md); decided and not built).
+_Avoid_: operator, approver, maintainer account
+
+**Occurrence**:
+One audit execution's report of a finding, kept in that finding's history in the Reporting destination ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md); decided and not built).
+_Avoid_: instance, hit, duplicate
 
 ### Manual QA
 

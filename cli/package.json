@@ -15,6 +15,10 @@
     "audit-envelope.schema.json",
     "audit-payload.schema.json",
     "audit-structured.schema.json",
+    "delivery-execution.schema.json",
+    "delivery-incomplete-run.schema.json",
+    "delivery-checkpoint.schema.json",
+    "delivery-receipt.schema.json",
     "reporting-policy.schema.json"
   ],
   "engines": {
