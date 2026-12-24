@@ -53,6 +53,8 @@ NOREPLY_SUFFIX = "@users.noreply.github.com"
 # CI's checks, which the `main branch` ruleset requires (CONTRIBUTING.md, Branch protection). The
 # ruleset's `Harness live` is not one: it reports on pull requests, never on a push to main.
 REQUIRED_CHECKS = ("Tests", "Lint and format", "Internal links")
+# cli-os.yml's checks. It runs on main and not on pull requests, so the cut is what requires them.
+CLI_OS_CHECKS = ("CLI suites (windows-latest)", "CLI suites (macos-latest)")
 PUBLISH_WORKFLOW = "publish-cli.yml"
 # The weekly live suite puts this label on its issue when a Guard probe failed (ADR 0031,
 # .github/harness-live/report-failure.mjs). An open one blocks the next release.
@@ -792,7 +794,7 @@ def ci_problem(sha: str) -> str | None:
             newest[name] = (started, status, conclusion)
     runs = {name: (status, conclusion) for name, (_, status, conclusion) in newest.items()}
     problems = []
-    for name in REQUIRED_CHECKS:
+    for name in REQUIRED_CHECKS + CLI_OS_CHECKS:
         status, conclusion = runs.get(name, ("", ""))
         if not status:
             problems.append(f"'{name}' has not reported")

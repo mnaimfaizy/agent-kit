@@ -17,9 +17,10 @@ SKILL_SUITES = "tests/skills/*/*.test.mjs"
 
 
 def test_ci_runs_every_skill_suite() -> None:
-    # The Tests job runs the test image's runner, which holds the commands.
+    # The test jobs run the test image's runner, which holds the commands; that they run
+    # every group of them is test-image.static.test.mjs's to hold.
     assert "run: npm run test:container" in CI.read_text(encoding="utf-8"), (
-        "ci.yml's Tests job must run `npm run test:container`"
+        "ci.yml's test jobs must run `npm run test:container`"
     )
     assert f"node --test {SKILL_SUITES}" in RUNNER.read_text(encoding="utf-8"), (
         f"scripts/test-container.mjs must run `node --test {SKILL_SUITES}`"

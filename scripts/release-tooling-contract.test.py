@@ -29,12 +29,14 @@ import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 PUBLISH = ROOT / ".github" / "workflows" / "publish-cli.yml"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
+CLI_OS = ROOT / ".github" / "workflows" / "cli-os.yml"
 
 _spec = importlib.util.spec_from_file_location("agent_kit_release", SCRIPTS / "release.py")
 release = importlib.util.module_from_spec(_spec)
@@ -90,7 +92,7 @@ class FakeGh:
     def __init__(self) -> None:
         self.installed = True
         self.signed_in = True
-        self.checks = {name: ("completed", "success") for name in release.REQUIRED_CHECKS}
+        self.checks = {name: ("completed", "success") for name in release.REQUIRED_CHECKS + release.CLI_OS_CHECKS}
         self.release_url: str | None = None
         self.runs: list[dict] = []
         # Extra check runs as (name, status, conclusion, started_at), beside the green ones above.
@@ -884,7 +886,13 @@ def test_cut_requires_green_ci_and_a_working_gh() -> None:
         assert code == 1
         for phrase in ("'Tests' is in_progress", "'Lint and format' concluded failure", "'Internal links' has not"):
             assert phrase in out, out
-        fake.checks = {name: ("completed", "success") for name in release.REQUIRED_CHECKS}
+        fake.checks = {name: ("completed", "success") for name in release.REQUIRED_CHECKS + release.CLI_OS_CHECKS}
+        fake.checks["CLI suites (windows-latest)"] = ("completed", "failure")
+        del fake.checks["CLI suites (macos-latest)"]
+        code, out = run("cut", "--tag", "v1.0.0-beta.2")
+        assert code == 1 and "'CLI suites (windows-latest)' concluded failure" in out, out
+        assert "'CLI suites (macos-latest)' has not reported" in out, out
+        fake.checks |= {name: ("completed", "success") for name in release.CLI_OS_CHECKS}
         fake.extra_checks = [("Tests", "completed", "failure", "2026-11-14T09:00:00Z")]
         assert run("cut", "--tag", "v1.0.0-beta.2")[0] == 0, "an older failed run does not count"
         fake.extra_checks = [("Tests", "completed", "failure", "2026-11-14T11:00:00Z")]
@@ -1064,7 +1072,9 @@ def test_cut_and_prepare_wrappers_find_a_working_python() -> None:
 
 def test_required_checks_are_the_ci_job_names() -> None:
     jobs = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
-    assert set(release.REQUIRED_CHECKS) == {job["name"] for job in jobs.values()}
+    # The groups of suites report through the Tests job, which needs them all.
+    assert set(release.REQUIRED_CHECKS) == {job["name"] for key, job in jobs.items() if key != "suites"}
+    assert jobs["test"]["needs"] == "suites"
     # Like the ruleset, count only GitHub Actions' checks: another app could report the same name.
     assert 'select(.app.slug == "github-actions")' in (SCRIPTS / "release.py").read_text(encoding="utf-8")
 
@@ -1083,14 +1093,14 @@ def test_the_tag_push_creates_the_release_before_npm_publishes() -> None:
     assert wf["on"] == {"push": {"tags": ["v*"]}}
     assert wf["permissions"] == {}
     jobs = wf["jobs"]
-    assert set(jobs) == {"release", "publish"}
+    assert set(jobs) == {"release", "cli-os", "publish"}
     rel, pub = jobs["release"], jobs["publish"]
     # Least privilege: only the release job writes, only the publish job mints an OIDC token.
     assert rel["permissions"] == {"contents": "write"}
     assert "environment" not in rel
     assert pub["permissions"] == {"contents": "read", "id-token": "write"}
     assert pub["environment"] == "npm"
-    assert pub["needs"] == "release", "npm publishes after the Release exists"
+    assert pub["needs"] == ["release", "cli-os"], "npm publishes after the Release exists and the CLI passed on each OS"
     names = [step.get("name", "") for step in rel["steps"]]
     create = names.index("Create the Release from release-notes/<tag>.md")
     assert names.index("Check the tagged commit is on main") < create
@@ -1109,9 +1119,52 @@ def test_the_tag_push_creates_the_release_before_npm_publishes() -> None:
     # Unfinished notes are refused here too, not only by the cut.
     assert "grep -q 'TODO(release-notes)' \"$notes\"" in script
     assert script.index("TODO(release-notes)") < script.index('gh release create "$TAG"')
-    for job in jobs.values():
+    for job in (rel, pub):
         runs = "\n".join(s.get("run", "") for s in job["steps"])
         assert 'git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main' in runs
+
+
+def test_a_release_needs_the_cli_suites_of_every_os_on_its_commit() -> None:
+    cli_os = yaml.safe_load(CLI_OS.read_text(encoding="utf-8"))
+    # Every push to main, with no path filter: a commit with no run could not be released.
+    assert cli_os[True] == {"push": {"branches": ["main"]}, "workflow_dispatch": None}
+    assert cli_os["concurrency"] == {"group": "cli-os-${{ github.sha }}", "cancel-in-progress": False}
+    job = cli_os["jobs"]["cli"]
+    systems = job["strategy"]["matrix"]["os"]
+    assert tuple(job["name"].replace("${{ matrix.os }}", name) for name in systems) == release.CLI_OS_CHECKS
+    guard = publish_workflow()["jobs"]["cli-os"]
+    assert guard["permissions"] == {"checks": "read"}
+    script = guard["steps"][0]["run"]
+    assert f"for os in {' '.join(systems)}; do" in script
+    assert 'name="CLI suites ($os)"' in script and '.app.slug == "github-actions"' in script
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
+@pytest.mark.parametrize(
+    ("rows", "passes"),
+    [
+        (["1 windows-latest success", "1 macos-latest success"], True),
+        (["2 windows-latest success", "1 windows-latest failure", "1 macos-latest success"], True),
+        (["1 windows-latest success", "2 windows-latest failure", "1 macos-latest success"], False),
+        (["1 windows-latest in_progress", "1 macos-latest success"], False),
+        (["1 windows-latest success"], False),
+        ([], False),
+    ],
+)
+def test_the_publish_guard_reads_the_newest_run_of_each_os(tmp_path: Path, rows: list[str], passes: bool) -> None:
+    lines = [f"2026-12-25T0{at}:00:00Z\tCLI suites ({name})\t{state}" for at, name, state in map(str.split, rows)]
+    (tmp_path / "rows").write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    fake = tmp_path / "gh"
+    fake.write_text('#!/usr/bin/env bash\ncat "$(dirname "$0")/rows"\n', encoding="utf-8")
+    fake.chmod(0o755)
+    script = publish_workflow()["jobs"]["cli-os"]["steps"][0]["run"]
+    env = os.environ | {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_SHA": "abc",
+    }
+    done = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True, check=False)
+    assert (done.returncode == 0) is passes, done.stdout + done.stderr
 
 
 def test_cutting_doc_lists_every_history_path() -> None:
@@ -1176,6 +1229,7 @@ if __name__ == "__main__":
     test_cut_treats_a_tag_on_origin_as_final()
     test_cut_and_prepare_wrappers_find_a_working_python()
     test_required_checks_are_the_ci_job_names()
+    test_a_release_needs_the_cli_suites_of_every_os_on_its_commit()
     test_the_tag_push_creates_the_release_before_npm_publishes()
     test_cutting_doc_describes_the_two_step_flow()
     print("release tooling contract: ok")

@@ -1,40 +1,24 @@
 name: CLI on Windows and macOS
 
 # The CLI runs on Consumers' own machines, so its suites also run on Windows
-# and macOS.
-
-# The suites also load skills, runtime scripts, demo data and the reusable
-# workflows, so a change to any of them can break a suite on one OS.
+# and macOS. They take longer than the rest of CI and seldom fail alone, so they
+# run on main and not on pull requests; for a change to paths, shells or
+# processes, run this by hand on the branch.
+#
+# Every push to main runs them, whatever it changes: a release needs both checks
+# green on the commit it tags (scripts/release.py, publish-cli.yml).
 on:
-  pull_request:
-    paths:
-      - "cli/**"
-      - "scripts/cli-*"
-      - "scripts/dashboard-demo/**"
-      - "skills/**"
-      - ".github/agent-*/**"
-      - ".github/workflows/*-reusable.yml"
-      - ".github/workflows/cli-os.yml"
-      - ".nvmrc"
   push:
     branches: [main]
-    paths:
-      - "cli/**"
-      - "scripts/cli-*"
-      - "scripts/dashboard-demo/**"
-      - "skills/**"
-      - ".github/agent-*/**"
-      - ".github/workflows/*-reusable.yml"
-      - ".github/workflows/cli-os.yml"
-      - ".nvmrc"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: cli-os-${{ github.ref }}
-  cancel-in-progress: true
+  # By commit, so a later merge never cancels the run a release waits for.
+  group: cli-os-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   cli:
@@ -56,3 +40,32 @@ jobs:
       - name: CLI suites
         shell: bash
         run: node --test "scripts/cli-*.test.mjs"
+
+  report:
+    name: Report a failure on main
+    needs: cli
+    # A job that timed out ends as cancelled, so anything but success counts.
+    if: ${{ always() && github.event_name == 'push' && needs.cli.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue, or add to the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "CLI suites fail on Windows or macOS"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          body="The CLI suites failed on main at $GITHUB_SHA: $RUN_URL
+
+          A release cannot be cut from a commit where they fail."
+          existing="$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
+            --jq 'map(select(.title == env.TITLE))[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$TITLE" --label needs-triage --body "$body"
+          fi

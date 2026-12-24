@@ -55,7 +55,7 @@ bash scripts/cut-release.sh --tag <tag> --apply --publish    # create the tag an
 Before it tags, the cut checks that:
 
 - you are on `main`, the working tree is clean, and `HEAD` equals `origin/main` after a fetch;
-- CI on that commit is green: the `Tests`, `Lint and format` and `Internal links` checks, read with `gh`;
+- CI on that commit is green: the `Tests`, `Lint and format` and `Internal links` checks, and the CLI suites on Windows and macOS ([cli-os.yml](../.github/workflows/cli-os.yml), which runs on every push to `main` and takes about 13 minutes), read with `gh`;
 - no open issue carries the `guard-failure` label: a Guard probe failed (see [A failed Guard probe](#a-failed-guard-probe));
 - the tag is not on `origin`, and it comes after the latest tag there;
 - `cli/package.json`'s version at `HEAD` is the tag without its `v`;
@@ -79,7 +79,7 @@ If the Release job fails (missing notes, say), the npm publish does not run eith
 
 ## Publishing the CLI to npm
 
-Each pushed `v*` tag also publishes `cli/` as `@mnaimfaizy/agent-kit` through [publish-cli.yml](../.github/workflows/publish-cli.yml), with npm trusted publishing: the job's OIDC token is exchanged for a short-lived publish credential, and `npm publish --provenance --access public` links the package to the run. The repository stores no npm token. It publishes only a tag whose commit is on `main`. The package version must equal the tag without its `v`: `cut-release.sh` refuses to tag otherwise, and the workflow checks again before it publishes. `prepare-release.sh` sets `cli/package.json`'s `version` to the tag you are about to cut, for example `1.0.0-beta.25` for `v1.0.0-beta.25`. Every Release-line tag is published as `latest`, because the line only moves forward.
+Each pushed `v*` tag also publishes `cli/` as `@mnaimfaizy/agent-kit` through [publish-cli.yml](../.github/workflows/publish-cli.yml), with npm trusted publishing: the job's OIDC token is exchanged for a short-lived publish credential, and `npm publish --provenance --access public` links the package to the run. The repository stores no npm token. It publishes only a tag whose commit is on `main` and passed the CLI suites on Windows and macOS there. The package version must equal the tag without its `v`: `cut-release.sh` refuses to tag otherwise, and the workflow checks again before it publishes. `prepare-release.sh` sets `cli/package.json`'s `version` to the tag you are about to cut, for example `1.0.0-beta.25` for `v1.0.0-beta.25`. Every Release-line tag is published as `latest`, because the line only moves forward.
 
 ### One-time setup
 
