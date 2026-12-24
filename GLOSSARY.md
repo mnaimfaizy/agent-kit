@@ -242,6 +242,22 @@ _Avoid_: Execution record, audit result, report JSON
 The facts the host knows about one audit run, filled in from its own state and never from anything the agent wrote: the audited repository, the mode, the head and base, how the run ended, and the size, digest and format of the report file it read.
 _Avoid_: Execution record, run metadata, report header
 
+**Execution identity**:
+The authorised audit execution a Confidential delivery is bound to, built by the host from its own state and never from the report: the audited repository's numeric id, the mode, the head and base, and an opaque key for the execution. A repeated publish or a recovery keeps it; running the audit again gets a new one ([design](docs/design/audit-delivery.md)).
+_Avoid_: Execution record, Run attempt identity, run id
+
+**Delivery identity**:
+The digest of one Execution identity and one Reporting destination's numeric id. It leaves out the report's digest, so other content for the same delivery is refused as a conflict rather than delivered a second time.
+_Avoid_: delivery id, advisory id
+
+**Delivery checkpoint**:
+The stored state of one Delivery identity, changed only by a conditional write on its revision: each part planned, intended or confirmed, the holder and its lease, the attempts, and the receipt once verified. It holds the digest and part list but never the report. A part it holds as intended is never created again.
+_Avoid_: Implementation checkpoint, Claim, delivery log
+
+**Delivery receipt**:
+The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
+_Avoid_: receipt of an API call, acknowledgement
+
 **Medium floor**:
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 

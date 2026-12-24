@@ -68,6 +68,7 @@ def test_files_whitelist_is_strict() -> None:
     # harnesses.json: the generated harness facts preflight reads (ADR 0030).
     # custom-harness.schema.json: what a Custom harness file is checked against (ADR 0027).
     # audit-*.schema.json: the audit payload's three versioned forms (cli/src/security/).
+    # delivery-*.schema.json: the delivery transitions' four versioned forms (cli/src/security/).
     expected = [
         "bin/agent-kit.mjs",
         "src/",
@@ -76,6 +77,10 @@ def test_files_whitelist_is_strict() -> None:
         "audit-envelope.schema.json",
         "audit-payload.schema.json",
         "audit-structured.schema.json",
+        "delivery-execution.schema.json",
+        "delivery-incomplete-run.schema.json",
+        "delivery-checkpoint.schema.json",
+        "delivery-receipt.schema.json",
     ]
     assert files == expected, f"unexpected files whitelist {files}"
     for entry in files:

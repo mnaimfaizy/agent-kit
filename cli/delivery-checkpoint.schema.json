@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery checkpoint, version 1",
+  "description": "One delivery's durable state, changed only by a conditional write on its revision. It never holds the subject or any text from it. `execution` and `receipt` repeat delivery-execution.schema.json and delivery-receipt.schema.json, which this schema subset cannot reference. Rules between fields are kept by cli/src/security/audit-delivery.mjs.",
+  "type": "object",
+  "required": [
+    "version",
+    "delivery",
+    "execution",
+    "destination",
+    "digest",
+    "parts",
+    "state",
+    "holder",
+    "lease",
+    "revision",
+    "attempts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "delivery": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "execution": {
+      "type": "object",
+      "required": ["version", "source", "mode", "head", "execution"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "source": {
+          "type": "number",
+          "description": "The audited repository's numeric id: a positive integer."
+        },
+        "mode": {
+          "enum": ["full", "pr"]
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "execution": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "description": "An opaque key the host gives for the authorised execution. A repeated publish or a recovery keeps it; a new audit run gets a new one."
+        }
+      }
+    },
+    "destination": {
+      "type": "number",
+      "description": "The Reporting destination's numeric id: a positive integer."
+    },
+    "digest": {
+      "type": "object",
+      "required": ["sha256", "size"],
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "type": "number",
+          "description": "The subject's canonical byte length: a positive integer."
+        }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["part", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "part": {
+            "enum": ["execution", "report"]
+          },
+          "status": {
+            "enum": ["planned", "intended", "confirmed"]
+          }
+        }
+      }
+    },
+    "state": {
+      "enum": ["reserved", "writing", "verified", "suspended", "cancelled"]
+    },
+    "holder": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lease": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the holder's lease ends, in milliseconds since the epoch; null with no holder."
+    },
+    "revision": {
+      "type": "number",
+      "description": "A positive integer, one more on every write."
+    },
+    "receipt": {
+      "type": "object",
+      "required": ["version", "delivery", "execution", "destination", "confirmed"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "delivery": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "execution": {
+          "type": "object",
+          "required": ["version", "source", "mode", "head", "execution"],
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "enum": [1]
+            },
+            "source": {
+              "type": "number",
+              "description": "The audited repository's numeric id: a positive integer."
+            },
+            "mode": {
+              "enum": ["full", "pr"]
+            },
+            "head": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "base": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "execution": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "description": "An opaque key the host gives for the authorised execution. A repeated publish or a recovery keeps it; a new audit run gets a new one."
+            }
+          }
+        },
+        "destination": {
+          "type": "number",
+          "description": "The id the destination check after read-back gave: a positive integer."
+        },
+        "confirmed": {
+          "type": "number",
+          "description": "The confirmation time, in milliseconds since the epoch, from the injected clock."
+        }
+      }
+    },
+    "attempts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["number", "started", "left"],
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "started": {
+            "type": "number"
+          },
+          "cause": {
+            "enum": ["delivery", "recovery"]
+          },
+          "left": {
+            "enum": ["reserved", "writing", "verified", "suspended", "cancelled"]
+          }
+        }
+      }
+    }
+  }
+}
