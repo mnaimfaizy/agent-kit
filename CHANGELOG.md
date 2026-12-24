@@ -8,6 +8,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 - **Patch:** the security audit's email is now sent when the report's `Finding count` line is given twice or the report has Windows line endings; before, its subject held a line break and it could not be sent. When the draft advisory cannot be filed, that email carries the report's only copy. When the count is missing or is not one plain number, the subject and the routine notice say it is unknown. A report in the expected form gets the same email as before. **Consumer action:** `agent-kit upgrade` copies `.github/security-audit/` (or copy it from the same tag).
 - **Patch:** `init` lists the committed dependency files, in any folder, that the `setup_commands` it writes do not install, and names the Callers to edit. The presets are unchanged: they read the repository's top folder only and skip the rest without a message.
+- **Minor:** a private repository can run the plan, implement, review, review-response, conflict-resolution, comment-audit, security-audit and approval-command workflows on its own runner: the new `runner` input takes one label or a JSON array of labels. Empty, the default, stays on GitHub's `ubuntu-latest`, and a run never moves to another runner by itself. The Deep scan stays on GitHub's machines. On a self-hosted runner a job uses the gVisor already there and installs nothing. **Consumer action:** none; to use it, prepare the machine and set `runner` in your Callers ([Your own runner](docs/adopt.md#your-own-runner)).
 
 ## [1.0.0-beta.23] - 2026-12-23
 

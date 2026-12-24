@@ -22,6 +22,9 @@ jobs:
     with:
       # Off until the repository variable is exactly "true".
       kill_switch: ${{ vars.AGENT_KIT_COMMENT_AUDIT_ENABLED != 'true' }}
+      # Your own runner instead of GitHub's ubuntu-latest, for a private
+      # repository (docs/adopt.md#your-own-runner):
+      # runner: '["self-hosted", "linux", "x64"]'
       # If your triage label has another name:
       # needs_triage_label: "needs-triage"
       # If the skill is somewhere else:

@@ -87,7 +87,9 @@ def test_the_launcher_is_this_releases_cli_on_gvisor_installed_outside_the_check
     deep = yaml.safe_load((ROOT / ".github" / "workflows" / "deep-scan-reusable.yml").read_text(encoding="utf-8"))
     gvisor = "Install gVisor (pinned, checksum-verified)"
     held = next(s for s in deep["jobs"]["deep_scan"]["steps"] if s.get("name") == gvisor)
-    assert step(gvisor)["run"] == held["run"], "the release the Deep scan installs"
+    pinned = 'GVISOR_RELEASE="'
+    ours = step(gvisor)["run"]
+    assert ours[ours.index(pinned) :] == held["run"][held["run"].index(pinned) :], "the release the Deep scan installs"
 
 
 def run_launch(tmp: Path, code: int = 0, transcript: bool = True, **env: str):
