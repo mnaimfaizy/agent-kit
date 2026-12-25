@@ -55,6 +55,21 @@ RUN test -n "${PLAYWRIGHT_VERSION}" \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     && chmod -R a+rX /ms-playwright
 
+# age, for the sealed transfer suites, which this image requires. Both the
+# release archive and the age binary in it are checked against the digests
+# cli/src/security/audit-transfer.mjs pins for linux-amd64, so a moved release
+# or a changed archive stops the build.
+RUN python3 -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' \
+        https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
+        /tmp/age.tar.gz \
+    && echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  /tmp/age.tar.gz" | sha256sum -c - \
+    && mkdir /tmp/age \
+    && tar -xzf /tmp/age.tar.gz -C /tmp/age --no-same-owner age/age age/age-keygen \
+    && echo "6626cb0c408c915ed7a0142e07a372407b7026acc851ae9850bdfed17f5707af  /tmp/age/age/age" | sha256sum -c - \
+    && install -m 0755 /tmp/age/age/age /tmp/age/age/age-keygen /usr/local/bin/ \
+    && rm -rf /tmp/age /tmp/age.tar.gz
+ENV AGENT_KIT_REQUIRE_AGE=1
+
 # Not root: CI's runner user is not, and tests that deny a read by its mode
 # would pass as root.
 USER ubuntu

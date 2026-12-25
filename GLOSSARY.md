@@ -294,6 +294,18 @@ _Avoid_: delivery eligibility, reporting readiness
 The decision on whether the evidence a reader holds attributes one security result to an authorised, completed run of the security Stage for its Claim and head: not in force, progress, hold or refuse, with the first failing reason, and two facts kept apart, whether the result is attributed and whether its Delivery receipt counts for that run. Not the **Execution identity** it joins on, the **Delivery receipt** it judges, or the **Reporting eligibility** that says whether Confidential delivery is in force. It is built, and nothing calls it yet ([design](docs/design/execution-authority.md)).
 _Avoid_: Execution record (a QA Plan's last section), run attribution, writer proof
 
+**Sealed transfer**:
+One audit subject and its Transfer record, padded to a fixed size and encrypted with the pinned age to the active key of the Transfer key set, so it can cross from the job that ran the audit to the one that publishes it. Only the publisher's context holds a key that opens it, and opening it checks the binding to the expected execution, destination and key. It does not show who sealed it. It is built, and nothing calls it yet ([design](docs/design/audit-transfer.md)).
+_Avoid_: encrypted artifact, sealed report
+
+**Transfer record**:
+What a Sealed transfer binds its subject to: the Execution identity, the Reporting destination's id, the sealing key's id, an expiry, and the subject's kind and digest.
+_Avoid_: transfer metadata, envelope (the Audit envelope)
+
+**Transfer key set**:
+The Consumer's public keys for Sealed transfers, each with an id, a post-quantum age recipient and a state: active (at most one), retiring until a set time, or revoked. It holds no secret identity, which only the publisher's context holds.
+_Avoid_: keyring, reporting credential
+
 **Medium floor**:
 The severity below which a confirmed security finding gets hardening rather than an advisory.
 
