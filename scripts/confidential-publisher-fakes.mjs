@@ -6,6 +6,7 @@
 // every value made up.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,6 +102,40 @@ export function workspace(t, subject) {
   const age = standInAge();
   age.seal(paths.transfer, recordFor(subject, { key: KEY.id, execution }), subject);
   return { ...paths, identity: execution, age };
+}
+
+/**
+ * An inert age key pair made with `keygen`, in memory only: never written,
+ * never printed. The suite passes the transfer module's `keyId`, which this
+ * file may not import.
+ */
+export function inertKey(keygen, keyId) {
+  const made = spawnSync(keygen, [], { env: { PATH: "" }, encoding: "utf8" });
+  assert.equal(made.status, 0, "age-keygen ran");
+  const identity = made.stdout.split("\n").find((l) => l.startsWith("AGE-SECRET-KEY-PQ-1"));
+  const recipient = /^# public key: (age1pq1\S+)$/m.exec(made.stdout)?.[1];
+  assert.ok(identity && recipient, "age-keygen made a post-quantum pair");
+  return { identity, recipient, id: keyId(recipient), state: "active" };
+}
+
+/**
+ * A workspace whose transfer the real `age` sealed to `key` with the suite's
+ * `sealTransfer`, and whose key set and tool are that key and that age.
+ */
+export async function sealedWorkspace(t, subject, { age, key, sealTransfer, record = {} }) {
+  const ws = workspace(t, subject);
+  const keys = keySet({ id: key.id, recipient: key.recipient, state: "active" });
+  writeFileSync(ws.keySet, JSON.stringify(keys));
+  const sealed = await sealTransfer({
+    tool: age,
+    keys,
+    record: { ...recordFor(subject, { key: key.id, execution: ws.identity }), ...record },
+    subject,
+    now: START,
+  });
+  assert.ok(sealed.ok, "the real age sealed the transfer");
+  writeFileSync(ws.transfer, sealed.ciphertext);
+  return { ...ws, tool: age };
 }
 
 /** The command's arguments over a workspace, with `over` replacing any. */
