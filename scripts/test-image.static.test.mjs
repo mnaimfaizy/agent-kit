@@ -225,6 +225,15 @@ describe("test-image.yml", () => {
     assert.equal(REGISTRY, "ghcr.io/mnaimfaizy");
   });
 
+  it("pushes no attestation, which would create the package unlinked to this repository", () => {
+    const source = read("scripts/test-container.mjs");
+    assert.match(source, /build\(remote, dockerfile, playwright, \["--provenance=false"\]\)/);
+    assert.match(
+      source,
+      /org\.opencontainers\.image\.source=https:\/\/github\.com\/mnaimfaizy\/agent-kit"/,
+    );
+  });
+
   it("runs when an input of the image's tag changes", () => {
     const { paths } = workflow.on.push;
     for (const path of [DOCKERFILE, "package-lock.json", "scripts/test-container.mjs"]) {

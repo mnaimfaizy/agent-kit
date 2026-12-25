@@ -146,7 +146,7 @@ function git(args) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-function build(tag, dockerfile, playwright) {
+function build(tag, dockerfile, playwright, extra = []) {
   // The Dockerfile copies nothing from a context, so it is sent on stdin with none.
   const args = [
     "build",
@@ -157,6 +157,7 @@ function build(tag, dockerfile, playwright) {
     "org.opencontainers.image.source=https://github.com/mnaimfaizy/agent-kit",
     "--build-arg",
     `PLAYWRIGHT_VERSION=${playwright}`,
+    ...extra,
     "-t",
     tag,
     "-",
@@ -186,7 +187,9 @@ function publish(tag, dockerfile, playwright) {
     console.log(`${remote} is published already.`);
     return 0;
   }
-  build(remote, dockerfile, playwright);
+  // An attestation is pushed before the image and has no source label, so GHCR
+  // would create the package unlinked to this repository and refuse the image.
+  build(remote, dockerfile, playwright, ["--provenance=false"]);
   return docker(["push", remote]);
 }
 
