@@ -1,0 +1,361 @@
+// What the Response record suites share: a fake GitHub REST API for one
+// Reporting destination, read by an Approved operator account's own login,
+// that logs every request and records any write but one comment create; the
+// Report issue and Execution entry shapes the CLI writes, rebuilt here so the
+// suites run with the skill alone; and recognisable fake values to search for.
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+
+import {
+  MARKER_PREFIX,
+  MARKER_SUFFIX,
+  REPORT_TITLE,
+  canonical,
+  fenced,
+  field,
+  normalised,
+  recordBody,
+  sha256,
+} from "../../../skills/security-response/response-records.mjs";
+
+// Recognisable values, searched for in every error and output string.
+export const DESTINATION = 918273645;
+export const OWNER = 7001;
+export const PUBLISHER = 7002;
+export const SOURCE = 4242;
+export const OTHER = 7003;
+export const SECOND = 7004;
+export const PLANTED_TEXT = "ZQXPLANTED";
+export const ISSUE_BASE = 3133700;
+export const COMMENT_BASE = 271828100;
+export const delivery = (n) => `c0ffee${String(n).padStart(58, "0")}`;
+export const digestOf = (n) => `d1e5e1${String(n).padStart(58, "0")}`;
+export const HEAD = "1".repeat(40);
+export const FIX = "abcdef0123456789abcdef0123456789abcdef01";
+export const FULL = "owner/reports";
+export const T0 = Date.UTC(2026, 0, 1);
+export const MINUTE = 60_000;
+
+export const settings = (extra = {}) => ({
+  destination: DESTINATION,
+  owner: OWNER,
+  source: SOURCE,
+  publisher: PUBLISHER,
+  operators: [
+    { account: OWNER, from: 0 },
+    { account: SECOND, from: 0 },
+  ],
+  ...extra,
+});
+
+export const stamp = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+const FINDING_FIELDS = [
+  ["Title", "title"],
+  ["Severity", "severity"],
+  ["Evidence class", "evidence_class"],
+  ["Introduced", "introduced"],
+  ["Asset", "asset"],
+  ["Location", "location"],
+  ["Attack path", "attack_path"],
+  ["Evidence", "evidence"],
+  ["Preconditions", "preconditions"],
+  ["Fix direction", "fix_direction"],
+];
+const others = (list) =>
+  list.flatMap(({ name, value }) => [field("Name", name), field("Value", value)]);
+
+/** A subject in the shape `auditPayload` gives, with `concepts` as its findings. */
+export function subjectOf({ concepts, source = SOURCE, mode = "full", head = HEAD, notes = null }) {
+  return {
+    version: 1,
+    envelope: {
+      version: 1,
+      source: { id: source, repository: "owner/repo" },
+      mode,
+      head,
+      ...(mode === "pr" ? { base: "2".repeat(40) } : {}),
+      completion: { state: "completed" },
+    },
+    report: {
+      header: {
+        mode,
+        scope: "whole repository",
+        date: "2026-01-01",
+        max_severity: "high",
+        finding_count: concepts.length,
+        other: [],
+      },
+      findings: concepts.map((id, i) => ({
+        title: `${PLANTED_TEXT} finding ${i + 1}`,
+        severity: "high",
+        evidence: `${PLANTED_TEXT} evidence`,
+        concept_id: { id },
+        other: [],
+      })),
+      notes,
+    },
+  };
+}
+
+// The text `reportText` in the CLI writes for a subject: a suite holds the two equal.
+export function reportText(subject) {
+  const { envelope, report } = subject;
+  const { header } = report;
+  const blocks = [
+    "## Run",
+    field("Source repository id", envelope.source.id),
+    field("Mode", envelope.mode),
+    field("Head", envelope.head),
+    ...(envelope.mode === "pr" ? [field("Base", envelope.base)] : []),
+    "## Header",
+    field("Mode", header.mode),
+    field("Scope", header.scope),
+    field("Date", header.date),
+    field("Max severity", header.max_severity),
+    field("Finding count", header.finding_count),
+    ...others(header.other),
+  ];
+  report.findings.forEach((f, i) => {
+    blocks.push(`## Finding ${i + 1}`);
+    for (const [label, k] of FINDING_FIELDS) {
+      if (Object.hasOwn(f, k)) blocks.push(field(label, f[k]));
+    }
+    blocks.push(field("Concept id (provisional)", f.concept_id.id), ...others(f.other));
+  });
+  blocks.push("## Notes", report.notes === null ? "No notes." : fenced(report.notes));
+  return blocks.join("\n\n");
+}
+
+const deliveryLine = (marker) => `${MARKER_PREFIX}${canonical(marker)}${MARKER_SUFFIX}`;
+
+/** A Report issue's body, as `reportBody` writes it. */
+export function reportBodyOf({ delivery: d, digest, subject }) {
+  const rest = reportText(subject);
+  const content = sha256(normalised(rest));
+  return `${deliveryLine({ version: 1, delivery: d, part: "report", digest, content })}\n${rest}`;
+}
+
+/** An Execution entry's bytes, as `executionEntry` writes them. */
+export function entryBytesOf({ delivery: d, digest, subject, completion }) {
+  const { envelope } = subject;
+  const entry = {
+    version: 1,
+    source: envelope.source.id,
+    mode: envelope.mode,
+    head: envelope.head,
+    ...(envelope.mode === "pr" ? { base: envelope.base } : {}),
+    completion: completion ?? envelope.completion,
+  };
+  const marker = {
+    version: 1,
+    delivery: d,
+    part: "execution",
+    digest,
+    content: sha256(canonical(entry)),
+  };
+  return Buffer.from(canonical({ marker, entry }), "utf8");
+}
+
+const user = (id) => (id === null ? null : { id, login: `user-${id}`, type: "User" });
+
+/** A fake GitHub REST API for one personal, private Reporting destination. */
+export function fakeApi({ login = OWNER, pageSize = 2 } = {}) {
+  const api = {
+    login,
+    pageSize,
+    userRepos: [
+      { id: 1, full_name: "owner/other" },
+      { id: DESTINATION, full_name: FULL },
+    ],
+    repo: {
+      id: DESTINATION,
+      full_name: FULL,
+      owner: { id: OWNER, login: "owner", type: "User" },
+      private: true,
+      visibility: "private",
+    },
+    collaborators: [{ id: OWNER }],
+    invitations: [],
+    keys: [],
+    hooks: [],
+    actions: { enabled: false },
+    issues: [],
+    comments: new Map(),
+    files: new Map(),
+    // Applied to every issue and comment listing before it is paged.
+    order: (list) => list,
+    // The time a comment create is stamped with.
+    now: T0 + 10_000 * MINUTE,
+    nextComment: COMMENT_BASE + 900,
+    log: [],
+    forbidden: [],
+    behave: {},
+    async request(req) {
+      api.log.push(`${req.method} ${req.path}`);
+      const real = () => answer(api, req);
+      return structuredClone(await (api.behave.request ? api.behave.request(req, real) : real()));
+    },
+    writes: () => api.log.filter((l) => !l.startsWith("GET ")),
+    assertWrites(n) {
+      assert.equal(api.forbidden.length, 0, "only a comment create is ever sent");
+      assert.equal(api.writes().length, n, "the number of writes");
+    },
+  };
+  return api;
+}
+
+/** Adds a Report issue, and its Execution entry unless `entry` is false. */
+export function addReport(api, options) {
+  const {
+    n,
+    concepts,
+    time,
+    author = PUBLISHER,
+    entry = true,
+    completion,
+    title = REPORT_TITLE,
+    signed = true,
+    entryAuthor = PUBLISHER,
+    source,
+    head,
+  } = options;
+  const subject = subjectOf({ concepts, source, head });
+  const d = delivery(n);
+  const digest = digestOf(n);
+  const number = ISSUE_BASE + n;
+  const body = Object.hasOwn(options, "body")
+    ? options.body
+    : reportBodyOf({ delivery: d, digest, subject });
+  api.issues.push({
+    number,
+    title,
+    body,
+    user: user(author),
+    created_at: stamp(time),
+    repository_url: `https://api.github.com/repos/${FULL}`,
+  });
+  if (entry) {
+    api.files.set(`executions/${d}.json`, {
+      bytes: options.entryBytes ?? entryBytesOf({ delivery: d, digest, subject, completion }),
+      commits: [
+        {
+          sha: "f".repeat(40),
+          author: user(entryAuthor),
+          committer: user(entryAuthor),
+          commit: { verification: { verified: signed, reason: signed ? "valid" : "unsigned" } },
+        },
+      ],
+    });
+  }
+  return { number, delivery: d, digest };
+}
+
+/** Adds a comment to issue `number`. */
+export function addComment(api, number, { id, body, author = OWNER, time, updated }) {
+  const list = api.comments.get(number) ?? [];
+  list.push({
+    id,
+    body,
+    user: user(author),
+    created_at: stamp(time),
+    updated_at: stamp(updated ?? time),
+    issue_url: `https://api.github.com/repos/${FULL}/issues/${number}`,
+  });
+  api.comments.set(number, list);
+}
+
+/** A record's body for `kind` over `occurrences` of `concept`. */
+export const body = (kind, concept, occurrences, values, replaces = null, source = SOURCE) =>
+  recordBody({ kind, scope: { source, concept, occurrences }, replaces, values });
+
+export const idOf = (text) => JSON.parse(text.split("\n", 1)[0].slice(24, -4)).id;
+export const digestOfText = (text) => createHash("sha256").update(text).digest("hex");
+
+function paged(api, list, params) {
+  const page = Number(params.get("page") ?? "1");
+  const start = (page - 1) * api.pageSize;
+  const more = start + api.pageSize < list.length;
+  const headers = more
+    ? { link: `<https://api.github.com/next?page=${page + 1}>; rel="next"` }
+    : {};
+  return { status: 200, headers, body: list.slice(start, start + api.pageSize) };
+}
+
+const NOT_FOUND = { status: 404, headers: {}, body: { message: "Not Found" } };
+
+function answer(api, req) {
+  const [path, query = ""] = req.path.split("?");
+  const params = new URLSearchParams(query);
+  const repo = `/repos/${api.repo.full_name}`;
+  if (req.method === "POST") {
+    const m =
+      path.startsWith(`${repo}/issues/`) && /^\/(\d+)\/comments$/.exec(path.slice(repo.length + 7));
+    const keys = Object.keys(req.body ?? {});
+    if (!m || keys.length !== 1 || keys[0] !== "body") {
+      api.forbidden.push(`${req.method} ${req.path}`);
+      return { status: 403, headers: {}, body: {} };
+    }
+    const number = Number(m[1]);
+    const id = api.nextComment++;
+    addComment(api, number, { id, body: req.body.body, author: api.login, time: api.now });
+    return { status: 201, headers: {}, body: api.comments.get(number).at(-1) };
+  }
+  if (req.method !== "GET") {
+    api.forbidden.push(`${req.method} ${req.path}`);
+    return { status: 403, headers: {}, body: {} };
+  }
+  if (path === "/user") return { status: 200, headers: {}, body: user(api.login) };
+  if (path === "/user/repos") return paged(api, api.userRepos, params);
+  if (path === repo) return { status: 200, headers: {}, body: api.repo };
+  const tail = path.slice(repo.length);
+  if (!path.startsWith(`${repo}/`)) return NOT_FOUND;
+  const lists = {
+    "/collaborators": api.collaborators,
+    "/invitations": api.invitations,
+    "/keys": api.keys,
+    "/hooks": api.hooks,
+  };
+  if (Object.hasOwn(lists, tail)) return paged(api, lists[tail], params);
+  if (tail === "/actions/permissions") return { status: 200, headers: {}, body: api.actions };
+  if (tail === "/issues") return paged(api, api.order([...api.issues]), params);
+  const comments = /^\/issues\/(\d+)\/comments$/.exec(tail);
+  if (comments)
+    return paged(api, api.order([...(api.comments.get(Number(comments[1])) ?? [])]), params);
+  const one = /^\/issues\/comments\/(\d+)$/.exec(tail);
+  if (one) {
+    const found = [...api.comments.values()].flat().find((c) => c.id === Number(one[1]));
+    return found ? { status: 200, headers: {}, body: found } : NOT_FOUND;
+  }
+  if (tail.startsWith("/contents/")) {
+    const file = api.files.get(tail.slice("/contents/".length));
+    if (!file) return NOT_FOUND;
+    return {
+      status: 200,
+      headers: {},
+      body: {
+        type: "file",
+        path: tail.slice("/contents/".length),
+        encoding: "base64",
+        content: file.bytes.toString("base64"),
+        url: `https://api.github.com${path}?ref=main`,
+      },
+    };
+  }
+  if (tail === "/commits") {
+    const file = api.files.get(params.get("path"));
+    return paged(api, file ? file.commits : [], params);
+  }
+  return NOT_FOUND;
+}
+
+/** Every permutation-like order a suite tries: as listed, reversed and interleaved. */
+export const ORDERS = [
+  (l) => l,
+  (l) => [...l].reverse(),
+  (l) => [...l.filter((_, i) => i % 2), ...l.filter((_, i) => !(i % 2))],
+];
+
+/** Whether two values are equal, compared by digest so a failure prints no value. */
+export const same = (a, b) => digestOfText(canonical(a)) === digestOfText(canonical(b));
