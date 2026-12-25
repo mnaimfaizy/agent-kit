@@ -243,7 +243,7 @@ function readRevision(folder, n) {
   const fd = openSync(join(folder, `${n}.json`), fs.O_RDONLY | fs.O_NOFOLLOW);
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || !ownedBy(info, [me()])) throw storeError();
+    if (!info.isFile() || !ownedBy(info, [me()]) || (info.mode & 0o022) !== 0) throw storeError();
     return JSON.parse(readFileSync(fd, "utf8"));
   } finally {
     closeSync(fd);

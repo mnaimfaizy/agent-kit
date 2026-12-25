@@ -45,6 +45,8 @@ Each step runs only once those before it pass. The first failure ends the call `
 | 14   | `reach-unreadable`   | `installationRepositories(api)` throws                                                                                                                                                                                           |
 | 15   | `reach-mismatch`     | the listing is not exactly one repository whose `id` is the policy's destination                                                                                                                                                 |
 
+A policy, Execution identity or key set file that is a link, is not a regular file, or is larger than 1 MiB counts as unreadable.
+
 A **Factory credential name** is `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `AGENT_KIT_APP_PRIVATE_KEY`, every name in `CREDENTIAL_VARS`, and every name matching `^AGENT_KIT_[A-Z0-9_]*_TOKEN$` but `AGENT_KIT_REPORTING_TOKEN`. So `AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN` is one, and `AGENT_KIT_FACTORY_DAILY_TOKENS`, a budget, is not. Step 2 reads the environment's names only, never a value.
 
 After step 15 it calls `deliver({ execution, destination, subject, parts: deliveryParts(subject), cause: "delivery" })` on a `deliveryPublisher` over the Checkpoint folder, `confidentialDestination` with the boundary `{ destination, owner, publisher }` from the policy, the clock and a random holder. Its answer is the result, unchanged. The attempt is the host's `execution` key and `deliver`'s attempt entries; no field is added to either.
@@ -92,7 +94,7 @@ For this command only, 3 and 4 mean what the table says; the exit-code comment a
 
 A receipt that cannot be written gives `pending` `receipt-unwritten`, exit 3; the checkpoint stays `verified`, so a repeated call returns the stored receipt. stdout gets one line, `security publish: <status>[ <reason>]`, such as `security publish: refused usage`; at step 13 it is `security publish: refused transfer <reason>`, and the transfer's `field` is not printed. Nothing else is printed. Every reason is a fixed word of the publisher's, `openTransfer`'s or `deliver`'s, so no line, error or exit holds a delivery identity, destination, id, digest, part, finding, count or severity.
 
-Optional telemetry stays independent: the publisher writes no Run Record and imports nothing under `cli/src/factory/` (ADR 0075, "What stays as it is"), and a failing stdout changes neither the receipt nor the exit.
+Optional telemetry stays independent: the publisher writes no Run Record and imports nothing under `cli/src/factory/` (ADR 0075, "What stays as it is"), and a failing stdout changes neither the receipt nor the exit. For a closed stdout, `cli/bin/agent-kit.mjs` drops the stream's error for `security` alone, so the exit stays the call's own and nothing reaches stderr.
 
 ## Unexpected executable changes
 
@@ -119,7 +121,7 @@ The publisher is one further subcommand under [ADR 0019](../adr/0019-the-npm-cli
 | `scripts/confidential-publisher.static.test.mjs`          | who imports the module and what it imports; who calls the test factory; no allowlist and no runner; nothing invokes the command; the reasons are fixed words; the ADR amendment                             |
 | `scripts/confidential-publisher-order.int.test.mjs`       | each row of the order, reached with no earlier row, over recording secret getters and a recording fake API; the throws before and from `deliver`                                                            |
 | `scripts/confidential-publisher-checkpoints.int.test.mjs` | the Checkpoint folder over real files: two processes racing, a killed write, a gap, a damaged revision, links, and each folder rule at step 10                                                              |
-| `scripts/confidential-publisher-delivery.int.test.mjs`    | clean, actionable and incomplete-run subjects delivered end to end over the fake GitHub API; a repeat; an unwritable receipt; a failing stdout                                                              |
+| `scripts/confidential-publisher-delivery.int.test.mjs`    | clean, actionable and incomplete-run subjects delivered end to end over the fake GitHub API; a repeat; an unwritable receipt; a failing stdout, and the real bin's closed one                               |
 | `scripts/confidential-publisher-api.test.mjs`             | the GitHub API client's headers, origin, redirects and errors                                                                                                                                               |
 | `scripts/confidential-publisher-age.int.test.mjs`         | steps 9 to 15 and the three deliveries with the real pinned age and no seams; it skips, saying why, where that age is absent                                                                                |
 | `scripts/confidential-publisher-package.int.test.mjs`     | the packed, installed and checked package: `check` refuses a changed file before any credential, then the installed publisher delivers and the installed command refuses `dormant` and `factory-credential` |

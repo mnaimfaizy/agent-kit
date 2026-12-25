@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
@@ -42,6 +42,13 @@ import {
 
 const DORMANT = { kind: "dormant" };
 const SUBJ = SUBJECT["full-medium"];
+// A link to a valid file, and a valid file padded past 1 MiB with whitespace
+// JSON allows: each is refused for what it is, not for what it holds.
+const linked = (name) => (ws) => {
+  renameSync(ws[name], `${ws[name]}.target`);
+  symlinkSync(`${ws[name]}.target`, ws[name]);
+};
+const oversized = (name) => (ws) => appendFileSync(ws[name], " ".repeat(1_048_576));
 
 function parse(argv) {
   try {
@@ -135,13 +142,12 @@ test("step 1: usage, before every other row", async (t) => {
 });
 
 // Every Factory credential name today's tree holds: the fixed names, the
-// model credentials, and each AGENT_KIT_..._TOKEN found in tracked files.
+// model credentials, and each AGENT_KIT_..._TOKEN anywhere in the tracked tree.
 function factoryNames() {
-  const found = spawnSync(
-    "git",
-    ["grep", "-ohE", "\\bAGENT_KIT_[A-Z0-9_]*_TOKEN\\b", "--", "cli", "scripts", ".github", "docs"],
-    { cwd: ROOT, encoding: "utf8" },
-  );
+  const found = spawnSync("git", ["grep", "-ohE", "\\bAGENT_KIT_[A-Z0-9_]*_TOKEN\\b"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
   assert.equal(found.status, 0, "git grep ran");
   const kit = new Set(found.stdout.split("\n").filter(Boolean));
   kit.delete(TOKEN_VAR);
@@ -200,6 +206,8 @@ test("step 4: an unreadable or invalid policy", async (t) => {
     writes("policy", policyOf({ publisher: 0 })),
     writes("policy", { version: 2, delivery: "private" }),
     writes("policy", { version: 1, delivery: "private", owner: OWNER }),
+    linked("policy"),
+    oversized("policy"),
   ]) {
     const r = await run(t, { prepare });
     refusedAt(r, "policy-invalid");
@@ -237,6 +245,14 @@ test("step 7: an unreadable or invalid key set or Execution identity", async (t)
     writes("execution", { version: 1 }),
     (ws) => writes("execution", { ...ws.identity, version: 2 })(ws),
     (ws) => writes("execution", { ...ws.identity, base: ws.identity.head })(ws),
+    linked("keySet"),
+    oversized("keySet"),
+    linked("execution"),
+    (ws) => {
+      rmSync(ws.execution);
+      mkdirSync(ws.execution);
+    },
+    oversized("execution"),
   ]) {
     const r = await run(t, { prepare });
     refusedAt(r, "input-invalid");

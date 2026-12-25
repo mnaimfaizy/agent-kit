@@ -113,6 +113,7 @@ test("two concurrent puts on one revision, in two processes, give one true", asy
     assert.notEqual(b[i], "threw");
     // A process that lost revision n + 1 cannot win any later one on its own expect.
     assert.ok(!(a[i] === true && b[i] === true), `revision ${i + 2} won twice`);
+    assert.ok(a[i] === true || b[i] === true, `revision ${i + 2} had no winner`);
   }
   const winners = a.filter(Boolean).length + b.filter(Boolean).length;
   const top = await checkpointStore(root).get(KEY);
@@ -145,7 +146,7 @@ test("get reads up to the first gap, and throws on a file whose revision is not 
   await assert.rejects(store.get(KEY));
 });
 
-test("a link for a revision or a key's folder is refused", async (t) => {
+test("a link for a revision or a key's folder, and a revision others can write, are refused", async (t) => {
   const root = folder(t);
   const store = checkpointStore(root);
   mkdirSync(join(root, "elsewhere"), { mode: 0o700 });
@@ -159,6 +160,13 @@ test("a link for a revision or a key's folder is refused", async (t) => {
   await assert.rejects(store.get(KEY));
   chmodSync(join(root, KEY), 0o770);
   await assert.rejects(store.put(KEY, value(2), { expect: 1 }));
+  rmSync(join(root, KEY), { recursive: true });
+  await store.put(KEY, value(1), { expect: null });
+  assert.deepEqual(await store.get(KEY), value(1));
+  for (const writable of [0o620, 0o602]) {
+    chmodSync(join(root, KEY, "1.json"), writable);
+    await assert.rejects(store.get(KEY));
+  }
 });
 
 test("deliveryPublisher delivers over the store, and a second call returns the stored receipt", async (t) => {

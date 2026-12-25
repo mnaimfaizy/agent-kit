@@ -1,10 +1,12 @@
 // The publisher end to end over the fake GitHub API behind a `fetch` stub,
 // with a stand-in age: a clean payload, an actionable payload and an
 // incomplete-run subject each deliver and write a receipt; a repeated call
-// creates nothing; an unwritable receipt and a failing stdout. Integration:
-// it writes a temporary workspace.
+// creates nothing; an unwritable receipt; a failing stdout, and the real
+// bin's closed one. Integration: it writes a temporary workspace and starts
+// the bin.
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -110,6 +112,32 @@ test("a stdout that throws leaves the receipt and the exit as they were", async 
   assert.equal(got.exit, 0);
   assert.equal(got.status, "delivered");
   assert.deepEqual(problems(RECEIPT_SCHEMA, JSON.parse(readFileSync(ws.receipt))), []);
+});
+
+// The shipped stdout fails late, on the stream, not by throwing: start the
+// real bin with the pipe's read end already closed.
+function binWithClosedStdout(args, cwd) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [join(ROOT, "cli/bin/agent-kit.mjs"), ...args], {
+      cwd,
+      env: { PATH: process.env.PATH },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child.stdout.destroy();
+    let stderr = "";
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("close", (status) => resolve({ status, stderr }));
+  });
+}
+
+test("the command's exit stays its own and stderr stays empty when stdout is a closed pipe", async (t) => {
+  const ws = workspace(t, SUBJECT["full-clean"]);
+  const usage = await binWithClosedStdout(["security", "publish", "--no-such-option"], ws.root);
+  assert.equal(usage.status, 2, "exit 2 for usage");
+  assert.equal(usage.stderr, "");
+  const dormant = await binWithClosedStdout(["security", ...argvOf(ws)], ws.root);
+  assert.equal(dormant.status, 1, "exit 1 for dormant");
+  assert.equal(dormant.stderr, "");
 });
 
 test("a destination that changes before the create suspends, exit 4, and writes no receipt", async (t) => {
