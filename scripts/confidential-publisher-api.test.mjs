@@ -60,8 +60,6 @@ test("a path that leaves the origin is refused before any request", async () => 
     "\\\\example.invalid\\x",
   ]) {
     const { api, seen } = stub();
-    const origin = new URL(path, "https://api.github.com").origin;
-    if (origin === "https://api.github.com" && !path.includes("@")) continue;
     await assert.rejects(api.request({ method: "GET", path }), assertNoSecret);
     assert.deepEqual(seen, [], path);
   }

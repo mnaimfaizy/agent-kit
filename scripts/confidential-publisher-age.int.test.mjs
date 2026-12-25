@@ -52,7 +52,9 @@ describe("the publisher with the real pinned age", { skip }, () => {
     const out = capture();
     const publisher = createPublisher({ stage: PREVIEW, fetch, env, now: () => START });
     const got = await publisher.run(parse(argvOf(space, { tool: space.tool, ...over })), out);
-    const said = [...out.lines, JSON.stringify(got)].join("\n");
+    // A delivered result carries the receipt, which holds the destination's id.
+    const result = { status: got.status, reason: got.reason, exit: got.exit };
+    const said = [...out.lines, JSON.stringify(result)].join("\n");
     assertNothingPlanted(said);
     for (const k of [key, other]) assert.ok(!said.includes(k.identity), "holds an identity");
     return { got, out, reads, seen, api, ws: space };
