@@ -14,6 +14,7 @@ import {
   ISSUE_BASE,
   ORDERS,
   OTHER,
+  PUBLISHER,
   SECOND,
   SOURCE,
   delivery,
@@ -462,10 +463,11 @@ test("D: a released close needs the fix on the default branch, in the tag, and f
 test("D: an Execution entry with no Report issue is never evidence of a fix", async () => {
   const { s, close } = released({ fresh: false });
   const subject = subjectOf({ concepts: ["other"] });
-  s.api.files.set(`executions/${delivery(50)}.json`, {
-    bytes: entryBytesOf({ delivery: delivery(50), digest: digestOf(50), subject }),
-    commits: [],
-  });
+  s.api.files.set(
+    `executions/${delivery(50)}.json`,
+    entryBytesOf({ delivery: delivery(50), digest: digestOf(50), subject }),
+    { by: PUBLISHER },
+  );
   const out = await run(s.api);
   assert.equal(recordResult(out, close), "incomplete");
   assert.equal(rowOf(out, "alpha").final, false);
@@ -1091,32 +1093,71 @@ test("once report 2 reads as a report again, the row is judged as usual", async 
   });
 });
 
-test("an entry deleted after the board was made: the row is held open, and the occurrence is missing", async () => {
-  const s = heldBySecond("report", [[1, 1]])();
-  s.api.comments.get(ISSUE_BASE + 1).length = 0;
-  s.record(1, "evidence", "alpha", BOTH, EV("rejected"), { minute: 4 });
-  s.record(1, "close", "alpha", BOTH, CLOSE("rejected"), { minute: 5 });
-  const board = await run(s.api);
-  assert.equal(rowOf(board, "alpha").final, true);
-  const path = `executions/${delivery(2)}.json`;
-  const entry = s.api.files.get(path);
-  s.api.files.delete(path);
-  const out = await run(s.api, { board });
-  assert.equal(rowOf(out, "alpha").final, false);
-  assert.deepEqual(rowItems(out), ["alpha:2:unconfirmed"]);
-  assert.equal(waitingFor(out, "missing").filter((w) => w.item === "occurrence").length, 1);
-  s.api.files.set(path, entry);
-  const restored = await run(s.api, { board });
-  assert.equal(rowOf(restored, "alpha").final, true, "the restored entry is judged as usual");
-  assert.ok(same(restored.rows, board.rows));
+// The listing orders and page sizes `everyWay` tries, for a test that must
+// change the destination between a board and the rebuild that is given it.
+async function eachListing(build, check) {
+  const ways = [{}, ...ORDERS.flatMap((order) => [1, 3].map((pageSize) => ({ order, pageSize })))];
+  for (const { order, pageSize } of ways) {
+    const s = build(pageSize === undefined ? undefined : { pageSize });
+    if (order) s.api.order = order;
+    await check(s);
+  }
+}
+const missingOccurrences = (out) =>
+  waitingFor(out, "missing").filter((w) => w.item === "occurrence").length;
+
+test("an entry deleted or written back holds the row open until the path holds the publisher's one commit again", async () => {
+  // With BOTH the close also misses (2, 1); with (1, 1) only the hold keeps the row open.
+  for (const [occ, before, after] of [
+    [BOTH, true, "out-of-scope"],
+    [[[1, 1]], false, "applied"],
+  ]) {
+    await eachListing(heldBySecond("report", occ), async (s) => {
+      const board = await run(s.api);
+      assert.equal(rowOf(board, "alpha").final, before);
+      const path = `executions/${delivery(2)}.json`;
+      const entry = s.api.files.get(path);
+      const history = [...s.api.commits.get(path)];
+      const held = async (label) => {
+        for (const given of [null, board]) {
+          const out = await run(s.api, { board: given });
+          assert.equal(recordResult(out, s.ids.close), after, label);
+          assert.deepEqual(rowOf(out, "alpha").held, [ISSUE_BASE + 2], label);
+          assert.equal(rowOf(out, "alpha").final, false, label);
+          assert.deepEqual(rowItems(out), ["alpha:2:unconfirmed"], label);
+          assert.equal(missingOccurrences(out), given === null ? 0 : 1, label);
+        }
+      };
+      s.api.files.delete(path);
+      await held("deleted");
+      s.api.files.set(path, entry);
+      await held("written back by a person");
+      s.api.files.delete(path);
+      s.api.files.set(path, entry, { by: PUBLISHER });
+      await held("written back by the publisher");
+      s.api.commits.set(path, history);
+      for (const given of [null, board]) {
+        const out = await run(s.api, { board: given });
+        assert.deepEqual(rowOf(out, "alpha").held, []);
+        assert.ok(same(out.rows, board.rows), "the publisher's one commit again");
+        assert.deepEqual(rowItems(out), []);
+      }
+    });
+  }
 });
 
 test("a report changed so that A2 refuses it holds nothing: the row can become final, and only the issue is raised", async () => {
-  const s = heldBySecond("report", [[1, 1]])();
-  const second = s.api.issues.find((i) => i.number === ISSUE_BASE + 2);
-  second.body = `${second.body}\n\nedited`;
-  const out = await run(s.api);
-  assert.equal(rowOf(out, "alpha").final, true);
-  assert.deepEqual(rowItems(out), []);
-  assert.ok(out.waiting.some((w) => w.item === "issue" && w.result === "malformed"));
+  await eachListing(heldBySecond("report", [[1, 1]]), async (s) => {
+    const board = await run(s.api);
+    assert.equal(rowOf(board, "alpha").final, false);
+    const second = s.api.issues.find((i) => i.number === ISSUE_BASE + 2);
+    second.body = `${second.body}\n\nedited`;
+    for (const given of [null, board]) {
+      const out = await run(s.api, { board: given });
+      assert.equal(rowOf(out, "alpha").final, true);
+      assert.deepEqual(rowItems(out), []);
+      assert.ok(out.waiting.some((w) => w.item === "issue" && w.result === "malformed"));
+      assert.equal(missingOccurrences(out), given === null ? 0 : 1, "or the difference from it");
+    }
+  });
 });

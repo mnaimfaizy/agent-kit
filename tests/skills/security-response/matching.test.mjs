@@ -78,6 +78,12 @@ test("B6: an applied close at or before the occurrence's time makes it a raised 
   assert.equal(out.occurrences.length, 3, "each still gives an occurrence");
 });
 
+test("B4: a kebab-case concept id of up to 200 characters makes a row", () => {
+  for (const concept of ["a", "a-b", "a1-2b", "a".repeat(200)]) {
+    assert.deepEqual(results(tableB([report(1, [concept])], new Set())), ["B4:untriaged:false"]);
+  }
+});
+
 test("B4 comes before B6: a first occurrence makes a row even after a close of nothing", () => {
   const out = tableB([report(1, ["a"])], new Set(), () => true);
   assert.deepEqual(results(out), ["B4:untriaged:false"]);

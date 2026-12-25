@@ -10,6 +10,7 @@ import { rebuild } from "../../../skills/security-response/response-rebuild.mjs"
 import { recordBody, sha256 } from "../../../skills/security-response/response-records.mjs";
 import { submitRecord } from "../../../skills/security-response/response-submit.mjs";
 import {
+  DESTINATION,
   ISSUE_BASE,
   OTHER,
   OWNER,
@@ -93,6 +94,11 @@ const refusals = {
         ? { status: 502, headers: {}, body: [] }
         : real()),
   "3: no repository with the id": (api) => (api.userRepos = api.userRepos.slice(0, 1)),
+  "3: two repositories with the id": (api) =>
+    api.userRepos.push({ id: DESTINATION, full_name: "owner/copy" }),
+  "3: a read by name that gives another id": (api) => (api.repo.id = DESTINATION + 1),
+  "3: an owner that is not a user": (api) => (api.repo.owner.type = "Organization"),
+  "3: private, but another visibility": (api) => (api.repo.visibility = "internal"),
   "3: another owner": (api) => (api.repo.owner.id = OTHER),
   "3: not private": (api) => (api.repo.private = false),
   "3: a collaborator": (api) => api.collaborators.push({ id: SECOND }),

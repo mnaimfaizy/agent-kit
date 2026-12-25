@@ -24,7 +24,7 @@ test("each script imports only the others and node: built-ins", () => {
     const text = source(f);
     const specifiers = [
       ...text.matchAll(
-        /\bfrom\s+"([^"]+)"|\bimport\s*\(\s*["'`]([^"'`]+)|\bimport\s+"([^"]+)"|\brequire\s*\(/g,
+        /\b(?:import|export)\b[^;"']*\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["'`]([^"'`]+)|\bimport\s*["']([^"']+)["']|\brequire\s*\(/g,
       ),
     ].map((m) => m[1] ?? m[2] ?? m[3] ?? "require(");
     assert.ok(specifiers.length > 0 || f === "response-records.mjs", f);
@@ -43,6 +43,15 @@ test("no script holds fetch, a process, a socket, the console or an HTTP module"
     /\beval\(|new Function\b/,
   ];
   for (const f of scripts) for (const b of banned) assert.doesNotMatch(source(f), b, f);
+});
+
+test("the only thing a script takes from node:fs is readFileSync", () => {
+  for (const f of scripts) {
+    const text = source(f);
+    const named = [...text.matchAll(/\bimport\b([^;"']*)\bfrom\s*["']node:fs["']/g)];
+    for (const [, clause] of named) assert.equal(clause.trim(), "{ readFileSync }", f);
+    assert.equal(named.length, (text.match(/["']node:fs["']/g) ?? []).length, `${f}: only so`);
+  }
 });
 
 test("the only file a script reads is its own schema", () => {

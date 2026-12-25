@@ -11,6 +11,7 @@ import {
   MINUTE,
   ORDERS,
   OTHER,
+  OWNER,
   PUBLISHER,
   SOURCE,
   T0,
@@ -145,11 +146,18 @@ test("A5: a missing, unfit, mismatched or unattributed Execution entry is unconf
     { signed: false },
   ];
   for (const c of cases) assert.equal(await resultOf(oneReport(c), 1), "unconfirmed");
-  const two = oneReport();
-  two.files
-    .get(`executions/${delivery(1)}.json`)
-    .commits.push(two.files.get(`executions/${delivery(1)}.json`).commits[0]);
-  assert.equal(await resultOf(two, 1), "unconfirmed", "two commits on the path");
+  for (const by of [PUBLISHER, OWNER]) {
+    const changed = oneReport();
+    const path = `executions/${delivery(1)}.json`;
+    const entry = changed.files.get(path);
+    changed.files.set(path, Buffer.from(`${entry.toString()} `), { by });
+    changed.files.set(path, entry, { by });
+    assert.equal(await resultOf(changed, 1), "unconfirmed", "a later commit, even undone");
+    const back = oneReport();
+    back.files.delete(path, { by });
+    back.files.set(path, entry, { by });
+    assert.equal(await resultOf(back, 1), "unconfirmed", "a file written back");
+  }
 });
 
 test("A5 comes after A4, and A6 after A5", async () => {

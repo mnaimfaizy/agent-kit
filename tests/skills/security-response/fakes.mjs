@@ -160,6 +160,44 @@ export function entryBytesOf({ delivery: d, digest, subject, completion }) {
 
 const user = (id) => (id === null ? null : { id, login: `user-${id}`, type: "User" });
 
+// The default branch's files, with each path's commits kept apart in
+// `history` as GitHub keeps them: a path keeps its history after a delete,
+// and changing a file, deleting it or writing it back each adds a commit.
+class Branch extends Map {
+  constructor(history) {
+    super();
+    this.history = history;
+    this.made = 0;
+  }
+
+  /** Writes `bytes` at `path` as one commit by `by`, signed unless `signed` is false. */
+  set(path, bytes, { by = OWNER, signed = true } = {}) {
+    const before = super.get(path);
+    if (before !== undefined && before.equals(bytes)) return this;
+    super.set(path, bytes);
+    return this.commit(path, by, signed);
+  }
+
+  delete(path, { by = OWNER } = {}) {
+    if (!super.delete(path)) return false;
+    this.commit(path, by, true);
+    return true;
+  }
+
+  commit(path, by, signed) {
+    this.made += 1;
+    const list = this.history.get(path) ?? [];
+    list.unshift({
+      sha: this.made.toString(16).padStart(40, "f"),
+      author: user(by),
+      committer: user(by),
+      commit: { verification: { verified: signed, reason: signed ? "valid" : "unsigned" } },
+    });
+    this.history.set(path, list);
+    return this;
+  }
+}
+
 /** A fake GitHub REST API for one personal, private Reporting destination. */
 export function fakeApi({ login = OWNER, pageSize = 2 } = {}) {
   const api = {
@@ -183,7 +221,7 @@ export function fakeApi({ login = OWNER, pageSize = 2 } = {}) {
     actions: { enabled: false },
     issues: [],
     comments: new Map(),
-    files: new Map(),
+    commits: new Map(),
     // Applied to every issue and comment listing before it is paged.
     order: (list) => list,
     // The time a comment create is stamped with.
@@ -203,6 +241,7 @@ export function fakeApi({ login = OWNER, pageSize = 2 } = {}) {
       assert.equal(api.writes().length, n, "the number of writes");
     },
   };
+  api.files = new Branch(api.commits);
   return api;
 }
 
@@ -237,17 +276,11 @@ export function addReport(api, options) {
     repository_url: `https://api.github.com/repos/${FULL}`,
   });
   if (entry) {
-    api.files.set(`executions/${d}.json`, {
-      bytes: options.entryBytes ?? entryBytesOf({ delivery: d, digest, subject, completion }),
-      commits: [
-        {
-          sha: "f".repeat(40),
-          author: user(entryAuthor),
-          committer: user(entryAuthor),
-          commit: { verification: { verified: signed, reason: signed ? "valid" : "unsigned" } },
-        },
-      ],
-    });
+    api.files.set(
+      `executions/${d}.json`,
+      options.entryBytes ?? entryBytesOf({ delivery: d, digest, subject, completion }),
+      { by: entryAuthor, signed },
+    );
   }
   return { number, delivery: d, digest };
 }
@@ -329,8 +362,8 @@ function answer(api, req) {
     return found ? { status: 200, headers: {}, body: found } : NOT_FOUND;
   }
   if (tail.startsWith("/contents/")) {
-    const file = api.files.get(tail.slice("/contents/".length));
-    if (!file) return NOT_FOUND;
+    const bytes = api.files.get(tail.slice("/contents/".length));
+    if (!bytes) return NOT_FOUND;
     return {
       status: 200,
       headers: {},
@@ -338,14 +371,13 @@ function answer(api, req) {
         type: "file",
         path: tail.slice("/contents/".length),
         encoding: "base64",
-        content: file.bytes.toString("base64"),
+        content: bytes.toString("base64"),
         url: `https://api.github.com${path}?ref=main`,
       },
     };
   }
   if (tail === "/commits") {
-    const file = api.files.get(params.get("path"));
-    return paged(api, file ? file.commits : [], params);
+    return paged(api, api.commits.get(params.get("path")) ?? [], params);
   }
   return NOT_FOUND;
 }
