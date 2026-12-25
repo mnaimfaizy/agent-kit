@@ -286,20 +286,35 @@ export async function rebuild(options) {
     ask,
     occurrencesOf,
     current: (concept, kind) => current.get(slot(concept, kind)) ?? null,
-    freshCandidates: (concept, time) =>
-      reports.filter(
+    freshCandidates: (concept, time) => {
+      // A clean run older than the last report of the finding says nothing
+      // about the code that report came from, so it must be strictly newer.
+      const reported = occurrencesOf(concept)
+        .filter((o) => o.time < time)
+        .reduce((latest, o) => Math.max(latest, o.time), -Infinity);
+      return reports.filter(
         (rep) =>
+          rep.created > reported &&
           rep.created < time &&
           rep.completion === "completed" &&
           !raisedFindings.has(rep.number) &&
           !first.occurrences.some((o) => o.issue === rep.number && o.concept === concept),
-      ),
+      );
+    },
   };
+  // A close names the latest close that passed C1 to C8, applied or not, so a
+  // failed close can be replaced without deleting it; only an applied close
+  // becomes current.
+  const latestClose = new Map();
   for (const r of live) {
     if (r.result !== null) continue;
     const { marker } = r.record;
     const s = slot(marker.scope.concept, marker.kind);
-    if (marker.replaces !== (current.get(s)?.id ?? null)) {
+    const named =
+      marker.kind === "close"
+        ? (latestClose.get(marker.scope.concept) ?? null)
+        : (current.get(s)?.id ?? null);
+    if (marker.replaces !== named) {
       r.result = "stale";
       continue;
     }
@@ -309,6 +324,7 @@ export async function rebuild(options) {
       continue;
     }
     if (marker.kind === "close") {
+      latestClose.set(marker.scope.concept, marker.id);
       const failed = await tableD({ ...r.record, created: r.comment.created }, ctx);
       if (failed !== null) {
         r.result = failed;
@@ -338,7 +354,22 @@ export async function rebuild(options) {
   for (const f of second.findings.filter((x) => x.raised)) {
     waiting.push({ item: "finding", issue: f.issue, finding: f.finding, result: f.result });
   }
-  for (const r of records.filter((x) => !x.repeat && x.result !== "applied")) {
+  // A failed close that a later close names has been taken over, and only
+  // the later one is raised if it fails too.
+  const takenOver = new Set(
+    live
+      .filter(
+        (r) =>
+          r.record.marker.kind === "close" &&
+          ["applied", "unverifiable", "incomplete"].includes(r.result),
+      )
+      .map((r) => r.record.marker.replaces),
+  );
+  const raisedRecord = (x) =>
+    !x.repeat &&
+    x.result !== "applied" &&
+    !(["unverifiable", "incomplete"].includes(x.result) && takenOver.has(x.record.marker.id));
+  for (const r of records.filter(raisedRecord)) {
     waiting.push({
       item: "record",
       comment: r.comment.id,

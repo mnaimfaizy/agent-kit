@@ -37,8 +37,8 @@ const waitingFor = (out, result) => out.waiting.filter((w) => w.result === resul
 const EV = (outcome) => ({ outcome, rationale: "why" });
 const CLOSE = (disposition) => ({ disposition, rationale: "done" });
 
-// Every record kind, a close, a recurrence after it, a second close, and an
-// occurrence at exactly that close's time.
+// Every record kind, a close, a recurrence after it, a clean run after the
+// recurrence, a second close, and an occurrence at exactly that close's time.
 function longScenario(options) {
   const s = scenario(options);
   s.report(1, ["alpha", "beta", "delta"], 1);
@@ -125,6 +125,7 @@ function longScenario(options) {
     { minute: 9 },
   );
   s.report(4, ["alpha"], 10);
+  s.report(6, ["omega"], 11);
   s.report(5, ["alpha"], 12);
   ids.close2 = s.record(
     1,
@@ -690,4 +691,226 @@ test("what is raised: A2 to A6 and every record result but applied; never A1, A7
   assert.deepEqual(raised, ["edited", "malformed", "not-approved-account", "not-yet-approved"]);
   assert.equal(recordResult(out, applied), "applied");
   assert.equal(rowOf(out, "alpha").records.length, 4, "the repeat is not listed again");
+});
+
+// Runs `check` on the rebuild with the board lost and given, in every listing
+// order and page size, since neither may change a result.
+async function everyWay(build, check, options = {}) {
+  const base = build();
+  const lost = await run(base.api, options);
+  await check(lost, base.ids);
+  await check(await run(base.api, { ...options, board: lost }), base.ids);
+  for (const order of ORDERS) {
+    for (const pageSize of [1, 3]) {
+      const again = build({ pageSize });
+      again.api.order = order;
+      await check(await run(again.api, options), again.ids);
+      await check(await run(again.api, { ...options, board: lost }), again.ids);
+    }
+  }
+}
+
+const HEAD_A = "a".repeat(40);
+const HEAD_B = "b".repeat(40);
+
+// Two reports of alpha, its evidence, fix and release, and a clean run at
+// minute 6; `closes` adds the closes and answers their ids.
+function failedCloses(closes) {
+  return (options) => {
+    const s = scenario(options);
+    s.report(1, ["alpha"], 1);
+    s.report(2, ["alpha"], 2);
+    s.record(1, "evidence", "alpha", [[1, 1]], EV("confirmed"), { minute: 3 });
+    s.record(1, "fix-commit", "alpha", [[1, 1]], { commit: FIX, rationale: "" }, { minute: 4 });
+    s.record(1, "release", "alpha", [[1, 1]], { tag: "v1", rationale: "" }, { minute: 5 });
+    s.report(3, ["other"], 6, { head: HEAD_A });
+    const ids = {};
+    const close = (name, occ, minute, replaces = null, disposition = "released") => {
+      ids[name] = s.record(
+        1,
+        "close",
+        "alpha",
+        occ,
+        { disposition, rationale: name },
+        {
+          minute,
+          replaces: replaces && ids[replaces],
+        },
+      );
+    };
+    closes(close, s);
+    return { ...s, ids };
+  };
+}
+const BOTH = [
+  [1, 1],
+  [2, 1],
+];
+const raisedRecords = (out) => out.waiting.filter((w) => w.item === "record").map((w) => w.result);
+
+test("C7 for a close: a correct close names the failed one and takes over; null beside it is a conflict", async () => {
+  await everyWay(
+    failedCloses((close) => {
+      close("early", BOTH, 4);
+      close("good", BOTH, 9, "early");
+    }),
+    (out, ids) => {
+      assert.equal(recordResult(out, ids.early), "incomplete", "no release record yet");
+      assert.equal(recordResult(out, ids.good), "applied");
+      assert.equal(rowOf(out, "alpha").decisions.close.record, ids.good);
+      assert.equal(rowOf(out, "alpha").final, true);
+      assert.deepEqual(raisedRecords(out), [], "the failed close is taken over, not raised");
+      assert.ok(
+        rowOf(out, "alpha").records.some(
+          (r) => r.record === ids.early && r.result === "incomplete",
+        ),
+        "kept in the row's history",
+      );
+    },
+  );
+  await everyWay(
+    failedCloses((close) => {
+      close("early", BOTH, 4);
+      close("good", BOTH, 9);
+      close("after", BOTH, 10, "early");
+    }),
+    (out, ids) => {
+      assert.equal(recordResult(out, ids.early), "conflict");
+      assert.equal(recordResult(out, ids.good), "conflict");
+      assert.equal(recordResult(out, ids.after), "stale", "a close in conflict passed no C8");
+      assert.equal(rowOf(out, "alpha").final, false);
+      assert.deepEqual(raisedRecords(out), ["conflict", "conflict", "stale"]);
+    },
+  );
+});
+
+test("C7 for a close: a chain of two failed closes, then a good one that names the latest", async () => {
+  const closes = (last) => (close) => {
+    close("first", BOTH, 4);
+    close("second", [[1, 1]], 7, "first");
+    close("good", BOTH, 9, last);
+  };
+  await everyWay(failedCloses(closes("second")), (out, ids) => {
+    assert.equal(recordResult(out, ids.first), "incomplete");
+    assert.equal(recordResult(out, ids.second), "incomplete", "it does not name occurrence 2");
+    assert.equal(recordResult(out, ids.good), "applied");
+    assert.equal(rowOf(out, "alpha").final, true);
+    assert.deepEqual(raisedRecords(out), []);
+  });
+  await everyWay(failedCloses(closes("first")), (out, ids) => {
+    assert.equal(recordResult(out, ids.second), "conflict", "C8 is unchanged");
+    assert.equal(recordResult(out, ids.good), "conflict");
+    assert.equal(rowOf(out, "alpha").final, false);
+    assert.deepEqual(
+      raisedRecords(out).sort(),
+      ["conflict", "conflict", "incomplete"],
+      "no close that passed C8 names the first",
+    );
+  });
+  await everyWay(
+    failedCloses((close) => {
+      close("first", BOTH, 4);
+      close("second", [[1, 1]], 7, "first");
+      close("backdated", BOTH, 6, "second");
+    }),
+    (out, ids) => {
+      assert.equal(recordResult(out, ids.backdated), "stale", "at its turn the latest is first");
+      assert.equal(recordResult(out, ids.second), "incomplete");
+      assert.deepEqual(raisedRecords(out).sort(), ["incomplete", "stale"]);
+    },
+  );
+  await everyWay(
+    failedCloses((close) => {
+      close("first", BOTH, 4);
+      close("second", [[1, 1]], 7, "first");
+    }),
+    (out) => assert.deepEqual(raisedRecords(out), ["incomplete"], "only the latest is raised"),
+  );
+});
+
+test("C7 for a close: a failed close after an applied one leaves the applied one current", async () => {
+  const closes = (last) => (close) => {
+    close("applied", BOTH, 7);
+    close("failed", [[1, 1]], 8, "applied");
+    close("next", BOTH, 9, last);
+  };
+  await everyWay(failedCloses(closes("failed")), (out, ids) => {
+    assert.equal(recordResult(out, ids.applied), "applied");
+    assert.equal(recordResult(out, ids.failed), "incomplete");
+    assert.equal(recordResult(out, ids.next), "applied");
+    assert.equal(rowOf(out, "alpha").decisions.close.record, ids.next);
+    assert.deepEqual(raisedRecords(out), []);
+  });
+  await everyWay(failedCloses(closes("applied")), (out, ids) => {
+    assert.equal(recordResult(out, ids.next), "conflict", "it must name the failed close");
+    assert.equal(recordResult(out, ids.failed), "conflict");
+    assert.equal(rowOf(out, "alpha").decisions.close.record, ids.applied, "still current");
+    assert.equal(rowOf(out, "alpha").final, true);
+    assert.deepEqual(raisedRecords(out), ["conflict", "conflict"]);
+  });
+  await everyWay(
+    failedCloses((close) => {
+      close("applied", BOTH, 7);
+      close("failed", [[1, 1]], 8, "applied");
+    }),
+    (out, ids) => {
+      assert.equal(rowOf(out, "alpha").decisions.close.record, ids.applied, "still current");
+      assert.equal(rowOf(out, "alpha").final, true, "a failed close un-applies nothing");
+      assert.deepEqual(raisedRecords(out), ["incomplete"]);
+    },
+  );
+});
+
+test("C7 for a close: a failed close that later passes keeps the row final and its successor current", async () => {
+  const build = failedCloses((close, s) => {
+    close("first", BOTH, 7);
+    s.report(4, ["other"], 8, { head: HEAD_B });
+    close("second", BOTH, 9, "first");
+  });
+  const descends = (unavailable) =>
+    sourcesOf({ descends: (head) => (head === unavailable ? "unavailable" : "yes") });
+  await everyWay(
+    build,
+    (out, ids) => {
+      assert.equal(recordResult(out, ids.first), "unverifiable", "its only fresh run is unread");
+      assert.equal(recordResult(out, ids.second), "applied");
+      assert.equal(rowOf(out, "alpha").final, true);
+      assert.deepEqual(raisedRecords(out), []);
+    },
+    { sources: descends(HEAD_A) },
+  );
+  const { api } = build();
+  const before = await run(api, { sources: descends(HEAD_A) });
+  for (const board of [null, before]) {
+    const after = await run(api, { sources: descends(null), board });
+    const { ids } = build();
+    assert.equal(recordResult(after, ids.first), "applied");
+    assert.equal(recordResult(after, ids.second), "applied");
+    assert.equal(rowOf(after, "alpha").decisions.close.record, ids.second);
+    assert.equal(rowOf(after, "alpha").final, true, "the row does not reopen");
+  }
+});
+
+test("D: fresh evidence is newer than every occurrence before the close, and at an equal time it is not", async () => {
+  const build = (minute) => (options) => {
+    const s = scenario(options);
+    s.report(1, ["alpha"], 1);
+    s.record(1, "evidence", "alpha", [[1, 1]], EV("confirmed"), { minute: 2 });
+    s.record(1, "fix-commit", "alpha", [[1, 1]], { commit: FIX, rationale: "" }, { minute: 3 });
+    s.record(1, "release", "alpha", [[1, 1]], { tag: "v1", rationale: "" }, { minute: 4 });
+    s.report(2, ["alpha"], 6);
+    s.report(3, ["other"], minute);
+    const ids = { close: s.record(1, "close", "alpha", BOTH, CLOSE("released"), { minute: 9 }) };
+    return { ...s, ids };
+  };
+  for (const [minute, result] of [
+    [5, "incomplete"],
+    [6, "incomplete"],
+    [7, "applied"],
+  ]) {
+    await everyWay(build(minute), (out, ids) => {
+      assert.equal(recordResult(out, ids.close), result, `a clean run at minute ${minute}`);
+      assert.equal(rowOf(out, "alpha").final, result === "applied");
+    });
+  }
 });
