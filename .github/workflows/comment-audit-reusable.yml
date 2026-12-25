@@ -10,6 +10,11 @@ on:
         required: false
         type: boolean
         default: false
+      runner:
+        description: 'Where every job of this flow runs: one runner label, or a JSON array of labels a runner must all have, such as ["self-hosted", "linux", "x64"]. Empty means GitHub''s ubuntu-latest. A run waits for a matching runner and never moves to another. Only for a private repository, on a machine prepared as docs/adopt.md#your-own-runner says.'
+        required: false
+        type: string
+        default: ""
       skill_dir:
         description: "Folder of the comment-audit skill in your repository, from its root, read from the default branch."
         required: false
@@ -33,7 +38,7 @@ concurrency:
 jobs:
   file-tickets:
     if: ${{ !inputs.kill_switch }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read

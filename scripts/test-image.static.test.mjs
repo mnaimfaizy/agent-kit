@@ -1,7 +1,7 @@
 /**
  * Contract test: one test image is the reference platform, so a suite that
  * passes in CI passes locally. Its pins live in docker/test.Dockerfile alone
- * and follow the repository's own version files; ci.yml's Tests job and
+ * and follow the repository's own version files; ci.yml's test jobs and
  * `npm run test:container` both run scripts/test-container.mjs.
  */
 
@@ -13,12 +13,16 @@ import { fileURLToPath } from "node:url";
 import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 import {
   COMMANDS,
+  commandsFor,
   containerScript,
   DOCKERFILE,
+  GROUPS,
   hostScript,
   imageTag,
   PLATFORM,
   playwrightVersion,
+  REGISTRY,
+  SETUP,
 } from "./test-container.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -137,7 +141,7 @@ describe("scripts/test-container.mjs", () => {
     );
     for (const command of [
       "uv sync --locked",
-      "uv run pytest",
+      "uv run pytest -n 4",
       "uv run python scripts/verify_release_snapshot.py",
     ]) {
       assert.ok(COMMANDS.includes(command), command);
@@ -162,7 +166,35 @@ describe("scripts/test-container.mjs", () => {
   it("builds and runs the image for CI's platform, whose archive the snapshot serves", () => {
     assert.equal(PLATFORM, "linux/amd64");
     const source = read("scripts/test-container.mjs");
-    assert.equal(source.match(/"--platform",\s*PLATFORM,/g)?.length, 2, "on both build and run");
+    assert.equal(source.match(/"--platform",\s*PLATFORM,/g)?.length, 3, "on build, pull and run");
+  });
+
+  it("splits the suites into groups that together run all of them, each after the setup", () => {
+    const groups = Object.keys(GROUPS).map((group) => commandsFor(group));
+    for (const commands of groups) assert.deepEqual(commands.slice(0, SETUP.length), SETUP);
+    const suites = groups.flatMap((commands) => commands.slice(SETUP.length));
+    assert.deepEqual([...SETUP, ...suites], COMMANDS);
+    assert.deepEqual(commandsFor(undefined), COMMANDS);
+  });
+
+  it("shards the scripts group, and refuses a group or shard that does not exist", () => {
+    assert.deepEqual(commandsFor("scripts:2/3"), [
+      ...SETUP,
+      "node --test --test-shard=2/3 scripts/*.test.mjs",
+    ]);
+    for (const bad of ["", "nope", "constructor", "python:1/2", "scripts:3/2", "scripts:0/2"]) {
+      assert.throws(() => commandsFor(bad), undefined, bad);
+    }
+  });
+
+  it("runs only the group's commands, in the image and on a host with no docker", () => {
+    for (const script of [
+      containerScript(null, commandsFor("python")),
+      hostScript(commandsFor("python")),
+    ]) {
+      assert.match(script, /^uv run pytest -n 4$/m);
+      assert.doesNotMatch(script, /^node --test/m);
+    }
   });
 
   it("stops at the first failing command, and runs each one", () => {
@@ -189,18 +221,68 @@ describe("scripts/test-container.mjs", () => {
   });
 });
 
-describe("ci.yml's Tests job", () => {
-  const ci = parseYamlSubset(read(".github/workflows/ci.yml"));
-  const job = ci.jobs.test;
+describe("ci.yml's test jobs", () => {
+  const { suites, test } = parseYamlSubset(read(".github/workflows/ci.yml")).jobs;
 
-  it("runs npm run test:container and no suite of its own", () => {
-    assert.equal(job.name, "Tests");
-    const runs = job.steps.filter((step) => step.run).map((step) => step.run);
-    assert.deepEqual(runs, ["npm run test:container"]);
+  it("run npm run test:container on their group, and no suite of their own", () => {
+    const steps = suites.steps.filter((step) => step.run);
+    assert.deepEqual(
+      steps.map((step) => step.run),
+      ['npm run test:container -- "$GROUP"'],
+    );
+    assert.deepEqual(steps[0].env, { GROUP: "${{ matrix.group }}" });
   });
 
-  it("names no image, so the Dockerfile is the one place it is pinned", () => {
-    assert.equal(job.container, undefined);
-    assert.doesNotMatch(JSON.stringify(job), /sha256:|docker/);
+  it("run every group, and every shard of a group that has them", () => {
+    const run = suites.strategy.matrix.group.map(String);
+    for (const group of run) commandsFor(group);
+    const expected = Object.keys(GROUPS).flatMap((group) => {
+      const shards = run.filter((name) => name.startsWith(`${group}:`)).length;
+      return shards === 0
+        ? [group]
+        : Array.from({ length: shards }, (_, i) => `${group}:${i + 1}/${shards}`);
+    });
+    assert.deepEqual([...run].sort(), expected.sort());
+  });
+
+  it("name no image, so the Dockerfile is the one place it is pinned", () => {
+    assert.equal(suites.container, undefined);
+    assert.doesNotMatch(JSON.stringify(suites), /sha256:|docker/);
+  });
+
+  it("are gated by the one required check, which fails unless every group passed", () => {
+    assert.equal(test.name, "Tests");
+    assert.equal(test.needs, "suites");
+    assert.equal(test.if, "always()");
+    assert.equal(test.steps[0].env.SUITES, "${{ needs.suites.result }}");
+    assert.match(test.steps[0].run, /"\$SUITES" != success/);
+  });
+});
+
+describe("test-image.yml", () => {
+  const workflow = parseYamlSubset(read(".github/workflows/test-image.yml"));
+
+  it("publishes from main alone, so no pull request writes the image other runs pull", () => {
+    assert.deepEqual(Object.keys(workflow.on).sort(), ["push", "workflow_dispatch"]);
+    const { publish } = workflow.jobs;
+    assert.equal(publish.if, "github.ref == 'refs/heads/main'");
+    assert.equal(publish.steps.at(-1).run, "node scripts/test-container.mjs publish");
+    assert.equal(REGISTRY, "ghcr.io/mnaimfaizy");
+  });
+
+  it("pushes no attestation, which would create the package unlinked to this repository", () => {
+    const source = read("scripts/test-container.mjs");
+    assert.match(source, /build\(remote, dockerfile, playwright, \["--provenance=false"\]\)/);
+    assert.match(
+      source,
+      /org\.opencontainers\.image\.source=https:\/\/github\.com\/mnaimfaizy\/agent-kit"/,
+    );
+  });
+
+  it("runs when an input of the image's tag changes", () => {
+    const { paths } = workflow.on.push;
+    for (const path of [DOCKERFILE, "package-lock.json", "scripts/test-container.mjs"]) {
+      assert.ok(paths.includes(path), path);
+    }
   });
 });

@@ -11,6 +11,11 @@
         "required": false,
         "default": false
       },
+      "runner": {
+        "type": "string",
+        "required": false,
+        "default": ""
+      },
       "allowlist_actors": {
         "type": "string",
         "required": false,

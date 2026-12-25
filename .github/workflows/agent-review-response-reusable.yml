@@ -69,6 +69,11 @@ on:
         required: false
         type: boolean
         default: false
+      runner:
+        description: 'Where every job of this flow runs: one runner label, or a JSON array of labels a runner must all have, such as ["self-hosted", "linux", "x64"]. Empty means GitHub''s ubuntu-latest. A run waits for a matching runner and never moves to another. Only for a private repository, on a machine prepared as docs/adopt.md#your-own-runner says.'
+        required: false
+        type: string
+        default: ""
       allowlist_actors:
         description: "JSON array of logins allowed to start a round. Their thread replies are also the only Maintainer guidance a round accepts. Empty skips the actor check and accepts guidance from no one."
         required: false
@@ -229,7 +234,7 @@ concurrency:
 jobs:
   gate:
     if: ${{ !inputs.kill_switch }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       # Reading the default branch's tip.
@@ -398,6 +403,18 @@ jobs:
           fi
           if [ -z "$APP_ID" ] && [ "$HAS_APP_KEY" = true ]; then
             half AGENT_KIT_APP_ID
+          fi
+
+      - name: Check the GitHub CLI
+        # `gh api --slurp` came with 2.48.0, and a distribution's own package on a
+        # self-hosted runner can be older.
+        shell: bash
+        run: |
+          set -euo pipefail
+          HELP="$(gh api --help 2>&1 || true)"
+          if [[ "$HELP" != *--slurp* ]]; then
+            echo "::error title=GitHub CLI too old::This runner needs the GitHub CLI (gh) 2.48.0 or later. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+            exit 1
           fi
 
       - name: Choose how the Review responder runs
@@ -617,7 +634,7 @@ jobs:
   launch:
     needs: gate
     if: ${{ !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.gate.outputs.launcher == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 90
     # Read-only, and no id-token: this job runs pull request code, so it is
     # given nothing that can change the repository or mint a credential.
@@ -743,6 +760,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The machine is its owner's: installing would replace a system file
+            # and restart Docker under other work. The Launcher refuses a gVisor
+            # that is too old.
+            if ! command -v runsc >/dev/null || ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+              echo "::error title=gVisor is not ready::This self-hosted runner needs gVisor (runsc), registered as a Docker runtime. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+              exit 1
+            fi
+            runsc --version | head -n 1
+            exit 0
+          fi
           GVISOR_RELEASE="20261102"
           GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
           if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
@@ -807,7 +835,7 @@ jobs:
           fi
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.23"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.25"
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
@@ -926,7 +954,7 @@ jobs:
     # Runs after a failed round too: whatever the response proves is still
     # published, and a missing one is reported.
     if: ${{ always() && !inputs.kill_switch && needs.gate.outputs.proceed == 'true' && needs.launch.result != 'skipped' && needs.launch.result != 'cancelled' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       round_ready: ${{ steps.lpush.outcome == 'success' && inputs.factory }}

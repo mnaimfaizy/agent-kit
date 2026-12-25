@@ -393,6 +393,46 @@ function presetText(snap, name) {
   return text;
 }
 
+/** Files that say which packages a folder needs, for the installers a Consumer may use. */
+const DEPENDENCY_FILES = [
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lock",
+  "bun.lockb",
+  "requirements.txt",
+  "uv.lock",
+  "poetry.lock",
+  "pdm.lock",
+  "Pipfile.lock",
+];
+/** The flows whose Caller takes `setup_commands`. */
+const SETUP_FLOWS = ["pipeline", "review-response", "resolve"];
+
+/**
+ * The committed dependency files that `script`, the `setup_commands` init
+ * writes (null for none), does not install. A preset reads the repository's
+ * top folder only and skips a file that is not there, so setup succeeds and
+ * `verify_commands` fails later, after the agent's run is paid for.
+ */
+function uninstalledDependencies({ runner, root, script }) {
+  const r = runner("git", [
+    "-C",
+    root,
+    // Quoted, a path with a control character prints as one plain line.
+    "-c",
+    "core.quotePath=true",
+    "ls-files",
+    "--",
+    ...DEPENDENCY_FILES.map((name) => `:(glob)**/${name}`),
+  ]);
+  if (r.status !== 0) return [];
+  return r.stdout
+    .split("\n")
+    .filter((path) => path && !(DEPENDENCY_FILES.includes(path) && script?.includes(path)));
+}
+
 /** A line of text that prints as one line, as it is. */
 const isLine = (v) => typeof v === "string" && v !== "" && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v);
 
@@ -687,7 +727,7 @@ export function planInit({ runner, root, snap, answers, force }) {
       if (err instanceof TemplateError) throw new Refusal(err.message);
       throw err;
     }
-    if (["pipeline", "review-response", "resolve"].includes(flow) && preset?.sandbox) {
+    if (SETUP_FLOWS.includes(flow) && preset?.sandbox) {
       rendered = withSandbox(rendered, preset.sandbox, { preset: answers.preset, tag });
     }
     if (fileTarget(caller, "Caller")) {
@@ -696,6 +736,13 @@ export function planInit({ runner, root, snap, answers, force }) {
     }
     writes.push({ path: caller, bytes: Buffer.from(rendered, "utf8") });
   }
+
+  const setupCallers = answers.flows
+    .filter((flow) => SETUP_FLOWS.includes(flow))
+    .map((flow) => FLOWS[flow].caller);
+  const uninstalled = setupCallers.length
+    ? uninstalledDependencies({ runner, root, script: values.preset })
+    : [];
 
   if (answers.flows.includes("audit")) {
     const files = THREAT_PACK_FILES.map((f) => [f, tagText(snap, `examples/threat-pack/${f}`)]);
@@ -765,6 +812,8 @@ export function planInit({ runner, root, snap, answers, force }) {
     links,
     unlinks,
     skillsFor,
+    setupCallers,
+    uninstalled,
   };
 }
 
@@ -1118,6 +1167,15 @@ export async function runInit({
     if (plan.writes.some((w) => w.path === `${answers.threatPackDir}/threat-model.md`)) {
       out("");
       out(fillInLine(`${answers.threatPackDir}/threat-model.md`));
+    }
+    if (plan.uninstalled.length) {
+      out("");
+      out(
+        `${plan.uninstalled.length} dependency file(s) are not installed by setup_commands ` +
+          `(${answers.preset ? `the ${answers.preset} preset does not cover them` : "none were written, --preset none"}). ` +
+          `If verify_commands need them, add their install commands in ${plan.setupCallers.join(", ")}:`,
+      );
+      for (const path of listed(plan.uninstalled)) out(`  ${path}`);
     }
 
     out("");

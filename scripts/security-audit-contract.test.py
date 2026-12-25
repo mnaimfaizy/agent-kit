@@ -673,6 +673,10 @@ def run_notifier(tmp_path: Path, *args: str) -> tuple[subprocess.CompletedProces
     python.write_text(
         "#!/usr/bin/env bash\n"
         "cat > /dev/null\n"
+        # Set the subject on a real EmailMessage, which refuses a header with a
+        # line break, as the real script would before it sends anything.
+        f'"{sys.executable}" -I -c \'import os; from email.message import EmailMessage; '
+        f'EmailMessage()["Subject"] = os.environ["SUBJECT"]\' || exit 1\n'
         # The body must arrive as a file: an environment string over 128 KiB
         # makes execve fail on Linux, and the transcript is often that large.
         f'printf "%s\\n---\\n" "$SUBJECT" > "{message.as_posix()}"\n'
@@ -712,6 +716,54 @@ def test_notifier_routine_notice_stays_counts_only(tmp_path: Path) -> None:
     subject, body = message.read_text(encoding="utf-8").split("\n---\n", 1)
     assert "(2 findings)" in subject
     assert SECRET not in body
+
+
+def notifier_subject_and_body(tmp_path: Path, report_text: str, mode: str) -> tuple[str, str]:
+    """The subject and body notify-email.sh builds for a report, in `notice` or `publish-failed` mode."""
+    case_dir = tmp_path / mode
+    case_dir.mkdir(exist_ok=True)
+    report = case_dir / "security-audit-report.md"
+    report.write_bytes(report_text.encode("utf-8"))
+    result, message = run_notifier(case_dir, str(report), *([] if mode == "notice" else [mode]))
+    assert result.returncode == 0, (mode, report_text, result.stdout + result.stderr)
+    subject, body = message.read_bytes().decode("utf-8").split("\n---\n", 1)
+    assert "\n" not in subject and "\r" not in subject, (mode, subject)
+    return subject, body
+
+
+def test_notifier_shows_a_single_plain_count_in_the_subject(tmp_path: Path) -> None:
+    reports = {"LF": "- **Finding count:** 2\n\nbody\n", "CRLF": "- **Finding count:** 2\r\n\r\nbody\r\n"}
+    for name, text in reports.items():
+        case = tmp_path / name
+        case.mkdir()
+        subject, body = notifier_subject_and_body(case, text, "notice")
+        assert subject == "Security audit completed (2 findings)"
+        assert body == (
+            "Security audit completed with 2 Medium+ finding(s)."
+            " Full details are available in the private draft GHSA.\n"
+        )
+        subject, body = notifier_subject_and_body(case, text, "publish-failed")
+        assert subject == "[publish failed] Security audit report (2 findings)"
+        assert body.endswith(text)
+
+
+def test_notifier_still_sends_when_the_count_line_is_not_in_the_expected_form(tmp_path: Path) -> None:
+    reports = {
+        "repeated": "- **Finding count:** 2\n- **Finding count:** 3\n",
+        "not a number": "- **Finding count:** two TEXT\n",
+        "missing": "No count here.\n",
+        "empty": "- **Finding count:** \n",
+    }
+    for name, text in reports.items():
+        case = tmp_path / name.replace(" ", "-")
+        case.mkdir()
+        subject, body = notifier_subject_and_body(case, text, "notice")
+        assert subject == "Security audit completed (finding count unknown)", (name, subject)
+        assert "finding count is unknown" in body and "TEXT" not in body, (name, body)
+        assert "0" not in subject + body, (name, subject, body)
+        subject, body = notifier_subject_and_body(case, text, "publish-failed")
+        assert subject == "[publish failed] Security audit report (finding count unknown)", (name, subject)
+        assert body.endswith(text), (name, body)
 
 
 EMPTY = "steps.collect.outputs.empty_report == 'true'"

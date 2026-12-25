@@ -92,6 +92,7 @@ def test_the_caller_contract() -> None:
     contract = workflow()["on"]["workflow_call"]
     assert set(contract["inputs"]) == {
         "kill_switch",
+        "runner",
         "allowlist_actors",
         "trigger_label",
         "pr_number",
