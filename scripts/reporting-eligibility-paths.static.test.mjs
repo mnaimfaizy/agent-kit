@@ -2,8 +2,9 @@
 // Launchers, `runStage` and `runDeepScan`, and the Reporting eligibility gate
 // stands inside both, right after the trusted commit is resolved and before
 // any sandbox, proxy or harness. Only the Orchestrate engine's `auditOn`
-// passes a kind. Static: it reads the source as text, so it proves the sites
-// it finds and the order of the calls it names, not that no other route exists.
+// passes a kind. Static: it reads the source and the YAML as text, so it proves
+// the sites it finds and the order of the calls it names, not that no other
+// route exists.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -98,25 +99,151 @@ test("every module that names a Launcher is a site of rule 1, and no other is", 
   assert.deepEqual(found, IN_PROCESS);
 });
 
+// A named, namespace or dynamic import of `cli.mjs`, or a string that names the bin or
+// `cli/src/cli.mjs` for a child process to start.
+const STARTS_MAIN = [
+  /import\s*\{[^}]*\bmain\b[^}]*\}\s*from\s*["'][^"']*\bcli\.mjs["']/,
+  /import\s*\*\s*as\s+[\w$]+\s+from\s*["'][^"']*\bcli\.mjs["']/,
+  /import\(\s*["'`][^"'`]*\bcli\.mjs["'`]/,
+  /^(?!\s*import\b)(?!\s*(?:\/\/|\*|\/\*)).*["'`][^"'`\n]*(?:bin\/agent-kit\.mjs|src\/cli\.mjs)["'`]/m,
+];
+
 test("every module that starts the CLI's main is a by-hand site, and no other is", () => {
-  const callers = SOURCE.filter((path) =>
-    /import\s*\{[^}]*\bmain\b[^}]*\}\s*from\s*["'][^"']*\bcli\.mjs["']/.test(read(path)),
-  );
+  const callers = SOURCE.filter((path) => {
+    const text = read(path);
+    return STARTS_MAIN.some((form) => form.test(text));
+  });
   assert.deepEqual(callers, MAIN_CALLERS);
 });
 
-test("each reusable runs one Launcher step, and no other workflow or Caller runs one", () => {
-  const files = [...filesUnder(".github/workflows", [".yml"]), ...filesUnder("examples", [".yml"])];
+test("each form of starting main is found, and a comment naming the CLI is not", () => {
+  for (const text of [
+    'import { main } from "../cli.mjs";',
+    'import { main as launcher } from "../src/cli.mjs";',
+    'import * as cli from "../cli.mjs";',
+    'const { main } = await import("../cli.mjs");',
+    'spawnSync(process.execPath, ["cli/bin/agent-kit.mjs", "stage", "audit"]);',
+    "execFile(node, [`${root}/cli/src/cli.mjs`, 'deep-scan']);",
+  ]) {
+    assert.ok(
+      STARTS_MAIN.some((form) => form.test(text)),
+      text,
+    );
+  }
+  for (const text of [
+    "/** what `cli/src/cli.mjs` parses with. */",
+    "// starts bin/agent-kit.mjs",
+    'import { VERSION } from "../cli.mjs";',
+    'import { main } from "./main.mjs";',
+  ]) {
+    assert.ok(!STARTS_MAIN.some((form) => form.test(text)), text);
+  }
+});
+
+/** The shell of every `run:` value in a YAML text, one string per value, block scalars included. */
+function runScripts(text) {
+  const lines = text.split("\n");
+  const scripts = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const key = /^(\s*)(?:-\s+)?run:\s*(.*)$/.exec(lines[i]);
+    if (!key) continue;
+    const value = key[2].replace(/\s+#.*$/, "");
+    if (!/^[|>][-+0-9]*$/.test(value)) {
+      if (value !== "") scripts.push(value);
+      continue;
+    }
+    const block = [];
+    const indent = lines[i].length - lines[i].trimStart().length;
+    for (i += 1; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim() !== "" && line.length - line.trimStart().length <= indent) break;
+      block.push(line);
+    }
+    i -= 1;
+    scripts.push(block.join("\n"));
+  }
+  return scripts;
+}
+
+// The CLI as a command word, anywhere in a shell line: `$AGENT_KIT`, `agent-kit`
+// (through npx, a scope or a version) or `agent-kit.mjs`, then the Launcher's command.
+const LAUNCHER_COMMAND =
+  /(?:^|[\s;&|(!`])(?:"?\$\{?AGENT_KIT\}?"?|(?:\S*\/)?agent-kit(?:@\S+)?|(?:\S*\/)?agent-kit\.mjs)\s+(stage\s+audit|deep-scan)\b/;
+
+/** `line` with each quoted text that expands nothing emptied, quotes read left to right. */
+function withoutProse(line) {
+  let shell = "";
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (c !== "'" && c !== '"') {
+      shell += c;
+      continue;
+    }
+    let end = i + 1;
+    while (end < line.length && line[end] !== c) end += c === '"' && line[end] === "\\" ? 2 : 1;
+    const inside = line.slice(i + 1, end);
+    shell += c === '"' && inside.includes("$") ? `"${inside}"` : `${c}${c}`;
+    i = end;
+  }
+  return shell;
+}
+
+/** The Launcher commands a YAML text runs: comments and quoted prose in its scripts aside. */
+function launcherCommands(text) {
   const found = [];
-  const launcher =
-    /^\s*(?:"?\$\{?AGENT_KIT\}?"?|(?:npx\s+\S*)?agent-kit(?:@\S+)?)\s+(stage\s+audit|deep-scan)\b/;
-  for (const path of files) {
-    for (const line of read(path).split("\n")) {
-      const match = launcher.exec(line);
-      if (match) found.push(`${path}: ${match[1].replace(/\s+/, " ")}`);
+  for (const script of runScripts(text)) {
+    const joined = script.replace(/\\\n/g, " ");
+    for (const line of joined.split("\n")) {
+      if (/^\s*#/.test(line)) continue;
+      // Quoted text with no expansion is prose: an echo cannot start the CLI.
+      const shell = withoutProse(line);
+      const match = LAUNCHER_COMMAND.exec(shell);
+      if (match) found.push(match[1].replace(/\s+/, " "));
     }
   }
+  return found;
+}
+
+test("each reusable runs one Launcher step, and no other workflow, action or Caller runs one", () => {
+  const files = [
+    ...filesUnder(".github", [".yml", ".yaml"]),
+    ...filesUnder("examples", [".yml", ".yaml"]),
+  ];
+  const found = [];
+  for (const path of files) {
+    for (const command of launcherCommands(read(path))) found.push(`${path}: ${command}`);
+  }
   assert.deepEqual(found.sort(), WORKFLOW_SITES);
+});
+
+test("a Launcher command is found in each shell form, and prose naming it is not", () => {
+  const run = (script) => `jobs:\n  a:\n    steps:\n      - name: x\n        run: ${script}\n`;
+  const block = (...lines) =>
+    `runs:\n  steps:\n    - shell: bash\n      run: |\n${lines.map((l) => `        ${l}`).join("\n")}\n`;
+  for (const [text, command] of [
+    [run('"$AGENT_KIT" stage audit --mode pr'), "stage audit"],
+    [run("timeout 6h npx @mnaimfaizy/agent-kit@1.0.0 stage audit"), "stage audit"],
+    [run("npx agent-kit deep-scan"), "deep-scan"],
+    [
+      block("set -e", "if ! node cli/bin/agent-kit.mjs deep-scan; then", "  exit 1", "fi"),
+      "deep-scan",
+    ],
+    [block('"$AGENT_KIT" \\', '  stage audit "${args[@]}"'), "stage audit"],
+    [block("timeout 6h ${AGENT_KIT} deep-scan --report r.md"), "deep-scan"],
+    [block('out=$("$AGENT_KIT" stage audit)'), "stage audit"],
+  ]) {
+    assert.deepEqual(launcherCommands(text), [command], text);
+  }
+  for (const text of [
+    "      - name: Run security audit (agent-kit stage audit)\n        run: echo done\n",
+    '    description: "Each runs through `agent-kit stage audit` (the Launcher)."\n',
+    "# Every harness runs on the Launcher (`agent-kit stage audit`).\n",
+    block("# agent-kit deep-scan runs here", 'echo "agent-kit stage audit exited 20."'),
+    block("echo 'run agent-kit deep-scan by hand'"),
+    block('"$AGENT_KIT" stage resolve "${args[@]}"', '"$AGENT_KIT" stage auditor'),
+  ]) {
+    assert.deepEqual(launcherCommands(text), [], text);
+  }
 });
 
 // The calls that start a sandbox, a runtime, the model proxy or the harness, or copy the
@@ -131,6 +258,35 @@ const STARTS = [
   "buildSandbox(",
   "runLifecycle(",
 ];
+
+/**
+ * The text before each `{` still open at `at` in `body`, one per brace, as its line reads up
+ * to the brace. Strings, template literals and comments are skipped.
+ */
+function openBraces(body, at) {
+  const open = [];
+  for (let i = 0; i < at; i += 1) {
+    const c = body[i];
+    if (c === "/" && body[i + 1] === "/") i = body.indexOf("\n", i);
+    else if (c === "/" && body[i + 1] === "*") i = body.indexOf("*/", i) + 1;
+    else if (c === '"' || c === "'" || c === "`") {
+      for (i += 1; i < at && body[i] !== c; i += 1) if (body[i] === "\\") i += 1;
+    } else if (c === "{") open.push(body.slice(body.lastIndexOf("\n", i) + 1, i + 1).trim());
+    else if (c === "}") open.pop();
+  }
+  return open;
+}
+
+/** Each line of the gate call's argument, which must name each key once and spread nothing. */
+function gateArgument(body, label) {
+  const argument = callArgument(body, "checkAuditPath");
+  assert.doesNotMatch(argument, /\.\.\./, `${label}: the gate's argument spreads nothing`);
+  return argument
+    .slice(1, -1)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l !== "");
+}
 
 /** Where the gate stands in `body`, after `resolved` and before every start it holds. */
 function assertGateOrder(body, resolved, label) {
@@ -154,9 +310,20 @@ function assertGateOrder(body, resolved, label) {
 test("runStage calls the gate for the audit, after the trusted commit and before any start", () => {
   const body = bodyOf(read("cli/src/stage.mjs"), "export async function runStage(");
   const call = assertGateOrder(body, "commitOf(trustedRef)", "runStage");
-  assert.match(body, /if \(stage === "audit"\) \{\s*const gate = checkAuditPath\(/);
   assert.match(call, /kind: reportingKind,/);
-  assert.match(call, /commit: trusted,/);
+  assert.deepEqual(gateArgument(body, "runStage"), [
+    "runner,",
+    "root,",
+    "commit: trusted,",
+    "kind: reportingKind,",
+    "repositoryId,",
+    "deepScan: false,",
+    "fixPass: bundlePath !== undefined,",
+  ]);
+  // Only the audit's own condition stands round the call.
+  const gate = body.indexOf("const gate = checkAuditPath({");
+  assert.ok(gate >= 0, "runStage: the call is its own statement");
+  assert.deepEqual(openBraces(body, gate).slice(1), ['if (stage === "audit") {']);
   // The one start before it: a sandbox for `--verify-commands`, which the audit never takes.
   const before = body.slice(0, body.indexOf("checkAuditPath("));
   assert.deepEqual(
@@ -168,13 +335,26 @@ test("runStage calls the gate for the audit, after the trusted commit and before
 
 test("the audit takes no --verify-commands, so no audit route reaches the sandbox before the gate", async () => {
   const audit = await import("../cli/src/stage/audit.mjs");
-  assert.notEqual(audit.TAKES_SANDBOX, true);
+  assert.ok(!audit.TAKES_SANDBOX);
 });
 
 test("runDeepScan calls the gate after the default branch's commit and before any start", () => {
   const body = bodyOf(read("cli/src/deep-scan.mjs"), "export async function runDeepScan(");
   const call = assertGateOrder(body, "^{commit}", "runDeepScan");
   assert.match(call, /kind: reportingKind,/);
+  assert.deepEqual(gateArgument(body, "runDeepScan"), [
+    "runner,",
+    "root,",
+    "commit,",
+    "kind: reportingKind,",
+    "repositoryId,",
+    "deepScan: true,",
+    "fixPass: false,",
+  ]);
+  // No condition stands round the call: only the function's own body is open.
+  const gate = body.indexOf("const gate = checkAuditPath({");
+  assert.ok(gate >= 0, "runDeepScan: the call is its own statement");
+  assert.deepEqual(openBraces(body, gate).slice(1), []);
   assert.ok(
     body.indexOf("checkAuditPath(") < body.indexOf("readRecipeAtRef("),
     "before the recipe",

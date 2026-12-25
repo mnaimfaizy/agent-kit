@@ -203,6 +203,20 @@ describe("readPolicyAt: unreadable for anything else", () => {
       };
       assert.deepEqual(readPolicyAt({ runner: odd, root, commit }), UNREADABLE, `listing ${n}`);
     }
+    for (const n of [0, 1, 2]) {
+      let i = 0;
+      const elsewhere = (c, a, o) => {
+        const r = runner(c, a, o);
+        if (i++ !== n) return r;
+        const [entry] = r.stdout.split("\0");
+        return { ...r, stdout: `${entry.slice(0, entry.indexOf("\t"))}\tother/path\0` };
+      };
+      assert.deepEqual(
+        readPolicyAt({ runner: elsewhere, root, commit }),
+        UNREADABLE,
+        `one entry for another path at listing ${n}`,
+      );
+    }
     let i = 0;
     const text = (c, a, o) =>
       i++ === 3 ? runner(c, a, { ...o, encoding: "utf8" }) : runner(c, a, o);

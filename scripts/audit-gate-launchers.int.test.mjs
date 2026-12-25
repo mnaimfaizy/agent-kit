@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { runnerFor } from "../cli/src/exec.mjs";
+import { runDeepScan } from "../cli/src/deep-scan.mjs";
 import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
 import { runStage as launch } from "../cli/src/stage.mjs";
 import {
@@ -329,6 +330,48 @@ describe("deep-scan: Reporting eligibility at the default branch's tip", () => {
     const env = { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY, ...GITHUB_ENV };
     const res = await run(dir, [], { host: reportingHost(), env });
     assertRefused(res, "unsupported-profile");
+  });
+
+  it("asks as a Deep scan: called as the engine would, it is refused `deep-scan`", async () => {
+    const dir = makeRepo({
+      committed: { ".security/scan-recipe.yml": VALID, [POLICY_PATH]: confidential("orchestrate") },
+    });
+    const host = reportingHost();
+    const calls = [];
+    const envs = [];
+    const out = [];
+    const errs = [];
+    const reportDir = mkdtempSync(join(tmp, "report-"));
+    const code = await runDeepScan({
+      cwd: dir,
+      runner: runnerFor("deep-scan", {
+        spawn: spawnFor(host, calls, envs),
+        spawnAsync: spawnAsyncFor(host, calls, undefined, envs),
+      }),
+      provingRun: true,
+      reportingKind: "orchestrate",
+      repositoryId: SOURCE,
+      platform: host.platform,
+      env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY },
+      signals: new EventEmitter(),
+      modelApi: "http://127.0.0.1:9",
+      timers: fakeTimers(),
+      reportDir,
+      out: (s) => out.push(s),
+      err: (s) => errs.push(s),
+    });
+    assertRefused(
+      {
+        code,
+        err: errs.join("\n"),
+        text: [...out, ...errs].join("\n"),
+        calls,
+        envs,
+        shims: calls.filter(([cmd]) => cmd !== "git"),
+      },
+      "deep-scan",
+    );
+    assert.deepEqual(readdirSync(reportDir), []);
   });
 
   it("refuses a Verification run too", async () => {
