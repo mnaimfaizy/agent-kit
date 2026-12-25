@@ -514,9 +514,11 @@ jobs:
             "$prefix/bin/agent-kit" --version
             exit 0
           fi
+          # generated:cli-resolver:plan-cli
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
             "@mnaimfaizy/agent-kit@1.0.0-beta.23"
+          # /generated:cli-resolver:plan-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 
