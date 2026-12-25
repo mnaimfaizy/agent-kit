@@ -8,6 +8,8 @@ import { readDestination } from "../../../skills/security-response/response-dest
 import { rebuild } from "../../../skills/security-response/response-rebuild.mjs";
 import {
   FIX,
+  MINUTE,
+  T0,
   ISSUE_BASE,
   ORDERS,
   SECOND,
@@ -628,4 +630,64 @@ test("bad sources, destination or board are a TypeError", async () => {
       TypeError,
     );
   }
+});
+
+test("what is raised: A2 to A6 and every record result but applied; never A1, A7 or a repeat", async () => {
+  const s = scenario();
+  s.report(1, ["alpha"], 1);
+  s.report(2, ["beta"], 2, { title: "Other" });
+  s.report(3, ["gamma"], 3, { author: 9999 });
+  s.report(4, ["delta"], 4, { entry: false });
+  s.report(5, ["epsilon"], 5, { source: SOURCE + 1 });
+  s.report(6, ["zeta"], 6);
+  s.api.issues.push({ ...s.api.issues.at(-1), number: ISSUE_BASE + 60, user: { id: 9999 } });
+  s.api.issues.push({ ...s.api.issues[0], number: ISSUE_BASE + 70, body: "a plain issue" });
+  const occ = [[1, 1]];
+  s.record(1, "evidence", "alpha", occ, {}, { body: "<!-- agent-kit-response {} -->", minute: 7 });
+  s.record(1, "evidence", "alpha", occ, EV("confirmed"), { minute: 7, author: 9999 });
+  s.record(
+    1,
+    "severity",
+    "alpha",
+    occ,
+    { severity: "low", rationale: "" },
+    { minute: 7, author: SECOND },
+  );
+  s.record(1, "fork-pr", "alpha", occ, { ref: "x#1", rationale: "" }, { minute: 7, updated: 0 });
+  const applied = s.record(
+    1,
+    "fix-commit",
+    "alpha",
+    occ,
+    { commit: FIX, rationale: "" },
+    { minute: 8 },
+  );
+  s.record(1, "fix-commit", "alpha", occ, { commit: FIX, rationale: "" }, { minute: 9 });
+  const out = await run(s.api, {
+    extra: {
+      operators: [
+        { account: 7001, from: 0 },
+        { account: SECOND, from: T0 + 60 * MINUTE },
+      ],
+    },
+  });
+  const issues = out.waiting
+    .filter((w) => w.item === "issue")
+    .map((w) => w.result)
+    .sort();
+  assert.deepEqual(issues, [
+    "ambiguous-delivery",
+    "foreign",
+    "foreign",
+    "malformed",
+    "out-of-scope",
+    "unconfirmed",
+  ]);
+  const raised = out.waiting
+    .filter((w) => w.item === "record")
+    .map((w) => w.result)
+    .sort();
+  assert.deepEqual(raised, ["edited", "malformed", "not-approved-account", "not-yet-approved"]);
+  assert.equal(recordResult(out, applied), "applied");
+  assert.equal(rowOf(out, "alpha").records.length, 4, "the repeat is not listed again");
 });
