@@ -1,0 +1,48 @@
+name: Test image
+
+# Publishes the test image (docker/test.Dockerfile) to GHCR, so CI's test jobs
+# and `npm run test:container` pull it and do not build it. Its tag is a hash
+# of its inputs, and a tag that exists is never rebuilt. Only main pushes: a
+# pull request's own code must not write what other runs pull. The package must
+# be public, since the runs pull with no login (CONTRIBUTING.md, Checks).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docker/test.Dockerfile
+      - package-lock.json
+      - scripts/test-container.mjs
+      - .github/workflows/test-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the test image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push the image, unless it is there
+        run: node scripts/test-container.mjs publish

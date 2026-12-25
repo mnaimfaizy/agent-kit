@@ -86,9 +86,34 @@ jobs:
           fi
           gh release create "$TAG" "${args[@]}"
 
+  cli-os:
+    name: Check the CLI on Windows and macOS
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+    steps:
+      - name: Check both suites passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # cli-os.yml ran them when the commit reached main. The cut checks this
+          # too (scripts/release.py), but a tag can be pushed without the cut.
+          set -euo pipefail
+          runs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | select(.app.slug == "github-actions") | [.started_at, .name, .conclusion // .status] | @tsv')"
+          for os in windows-latest macos-latest; do
+            # The newest run of a check is its current answer.
+            state="$(sort <<<"$runs" | awk -F '\t' -v name="CLI suites ($os)" '$2 == name {s = $3} END {print s}')"
+            if [ "$state" != success ]; then
+              echo "::error::CLI suites ($os) on $GITHUB_SHA: ${state:-not run}. Get them green (cli-os.yml), then re-run this job."
+              exit 1
+            fi
+          done
+
   publish:
     name: Publish to npm
-    needs: release
+    needs: [release, cli-os]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
