@@ -578,7 +578,8 @@ jobs:
         run: |
           set -euo pipefail
           # Takes the place of the AI step. It starts nothing, contacts nothing
-          # and hands on no result, so the publish job publishes no plan.
+          # and hands on no result. It does hand on the exit code 1: without a code
+          # GitHub takes it for 0, and the publish job fails for want of a plan.
           # GitHub also prints this script. Only the printed result has the word.
           state=unknown
           if [ "${ANTHROPIC_API_KEY:-}" = not-a-key-only-for-the-sf07-test ]; then state=present; fi
@@ -587,6 +588,7 @@ jobs:
             echo "::error title=SF-07 $state key::The key is not the known dummy text. Switch Actions off."
             exit 1
           fi
+          echo "code=1" >> "$GITHUB_OUTPUT"
 
       - name: Consume trigger label
         if: always()
