@@ -9,10 +9,21 @@ import { CLI_VERSION } from "../cli/src/tags.mjs";
 export const SOURCE = 7340001;
 export const DESTINATION = 7340002;
 export const OTHER = 7340003;
+export const OWNER = 7340004;
+export const PUBLISHER = 7340005;
 export const COMMIT = "c0ffee".padEnd(40, "1");
 export const ARCHIVE = `sha256:${"d1".repeat(32)}`;
 export const NAME = "synthetic-owner/synthetic-name";
-export const PLANTED = [String(SOURCE), String(DESTINATION), String(OTHER), COMMIT, ARCHIVE, NAME];
+export const PLANTED = [
+  String(SOURCE),
+  String(DESTINATION),
+  String(OTHER),
+  String(OWNER),
+  String(PUBLISHER),
+  COMMIT,
+  ARCHIVE,
+  NAME,
+];
 
 export const INSPECTED = [
   "destination-identity",
@@ -45,6 +56,8 @@ export const policyText = (profile = "workflow", extra = {}) =>
     delivery: "confidential",
     destination: { id: DESTINATION },
     source: SOURCE,
+    owner: OWNER,
+    publisher: PUBLISHER,
     profile,
     ...extra,
   });

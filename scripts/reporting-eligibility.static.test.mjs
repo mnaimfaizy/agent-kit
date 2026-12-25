@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
-import { DESTINATION, SOURCE } from "./reporting-eligibility-fixtures.mjs";
+import { DESTINATION, OWNER, PUBLISHER, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULE = "cli/src/security/eligibility.mjs";
@@ -38,6 +38,8 @@ test("the reporting policy schema is at version 1 and refuses any other version"
     delivery: "confidential",
     destination: { id: DESTINATION },
     source: SOURCE,
+    owner: OWNER,
+    publisher: PUBLISHER,
     profile: "workflow",
   };
   const valid = [
@@ -59,6 +61,10 @@ test("the reporting policy schema is at version 1 and refuses any other version"
     { ...confidential, destination: "owner/name" },
     { ...confidential, destination: { id: DESTINATION, name: "owner/name" } },
     { ...confidential, profile: "cli" },
+    { version: 1, delivery: "private", owner: OWNER },
+    { version: 1, delivery: "private", publisher: PUBLISHER },
+    Object.fromEntries(Object.entries(confidential).filter(([k]) => k !== "owner")),
+    Object.fromEntries(Object.entries(confidential).filter(([k]) => k !== "publisher")),
   ]) {
     assert.notDeepEqual(problems(SCHEMA, doc), [], JSON.stringify(doc));
   }

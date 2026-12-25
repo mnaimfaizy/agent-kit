@@ -254,11 +254,25 @@ async function read(io, path, status = 200) {
 // GitHub documents no read of a repository by id, so the id is found in the
 // installation's complete listing, and its name read; a rename keeps the id.
 async function nameOf(io) {
-  const pages = await everyPage(io, "/installation/repositories", (b) => b?.repositories);
+  const pages = await installationRepositories(io);
   const named = pages.filter((r) => r.id === io.ids.destination);
   if (named.length !== 1 || typeof named[0].full_name !== "string") unreadable();
   if (!FULL_NAME.test(named[0].full_name)) unreadable();
   return named[0].full_name;
+}
+
+/**
+ * Every repository the installation's token reaches, every page read as the
+ * destination's own reads take it. It throws on any failed or partial read.
+ * @param {{ request: Function }} api
+ * @returns {Promise<object[]>}
+ */
+export function installationRepositories(api) {
+  if (!isObject(api) || typeof api.request !== "function") {
+    throw new TypeError("the listing needs an api with a request function");
+  }
+  const io = { request: api.request.bind(api) };
+  return guarded(() => everyPage(io, "/installation/repositories", (b) => b?.repositories));
 }
 
 async function repository(io, name) {

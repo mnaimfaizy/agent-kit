@@ -14,6 +14,7 @@ import {
   checkpointKey,
   deliveryIdentity,
   deliveryPublisher,
+  executionFault,
   incompleteRunSubject,
   subjectDigest,
 } from "../cli/src/security/audit-delivery.mjs";
@@ -161,6 +162,41 @@ test("the publisher refuses to start without each adapter", () => {
     assert.throws(() => deliveryPublisher({ ...full, [key]: undefined }), TypeError, key);
   }
   assert.throws(() => deliveryPublisher({ ...full, leaseMs: 0 }), TypeError);
+});
+
+test("executionFault gives the reason deliver refuses an execution identity with", async () => {
+  const good = executionOf(SUBJECT["full-clean"]);
+  const { version, ...noVersion } = good;
+  const cases = [
+    good,
+    { ...good, version: 2 },
+    noVersion,
+    { ...good, source: 0 },
+    { ...good, base: good.head },
+    { ...good, execution: "" },
+    { ...good, extra: true },
+    null,
+    [],
+  ];
+  for (const execution of cases) {
+    const fault = executionFault(execution);
+    const publisher = deliveryPublisher({
+      store: fakeStore(),
+      destination: fakeDestination().adapter,
+      ...fakeTime(),
+    });
+    const got = await publisher.deliver({
+      execution,
+      destination: DESTINATION,
+      subject: SUBJECT["full-clean"],
+      parts: ["execution"],
+    });
+    if (fault === null) assert.equal(got.status, "delivered", JSON.stringify(execution));
+    else assert.deepEqual(got, { status: "refused", reason: fault }, JSON.stringify(execution));
+  }
+  assert.equal(executionFault(good), null);
+  assert.equal(executionFault({ ...good, version: 2 }), "version-unsupported");
+  assert.equal(executionFault(noVersion), "input-invalid");
 });
 
 test("nothing in the CLI imports the module but the Confidential destination and Execution authority", () => {
