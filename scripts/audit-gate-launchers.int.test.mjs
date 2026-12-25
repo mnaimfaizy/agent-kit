@@ -27,6 +27,7 @@ import {
   AGENT_PLAYS,
   fakeModelApi,
   fakeTimers,
+  findingFile,
   git,
   isAgentStep,
   lifecycle,
@@ -35,6 +36,7 @@ import {
   REAL_KEY,
   reportingHost,
   run,
+  shimCalls,
   spawnAsyncFor,
   spawnFor,
   tarEntries,
@@ -42,6 +44,7 @@ import {
   VALID,
   verifyArgs,
   verifyHost,
+  VERIFY_REPORT,
   verifyRepo,
   writeTree,
 } from "./cli-deep-scan-fixtures.mjs";
@@ -101,7 +104,61 @@ const AS_POLICY = {
   "workspace/.gh/kit/other.json": `workspace/${POLICY_PATH}`,
 };
 const PRIVATE_POLICY = { [POLICY_PATH]: PRIVATE_TEXT };
+// An audit that finds an Introduced finding, so its Fix pass runs, and the bundle that pass leaves.
+const FIX_REPORT = readFileSync(
+  join(import.meta.dirname, "fixtures/security-fix/introduced-only.md"),
+  "utf8",
+);
+const FIX_BUNDLE = "# v2 git bundle\nFIX-PASS\n";
+const fixHost = () => stageHost({ report: FIX_REPORT, bundle: FIX_BUNDLE, extra: AGENT_PLAYS });
 const digest = (bytes) => (bytes ? createHash("sha256").update(bytes).digest("hex") : null);
+
+/** Commits once more on `dir`, and gives the commit before it: a trusted commit behind the head. */
+function ahead(dir) {
+  const trusted = git(dir, "rev-parse", "HEAD");
+  writeTree(dir, { "src/app.js": "the head's code\n" });
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "the head");
+  return trusted;
+}
+
+/** The head's commit as masks, where it is not `commit`. */
+function tipOf(dir, commit) {
+  const tip = git(dir, "rev-parse", "HEAD");
+  return tip === commit
+    ? []
+    : [
+        [tip, "HEAD"],
+        [tip.slice(0, 12), "HEAD12"],
+      ];
+}
+
+/**
+ * A git pack as each commit it holds: its text without the tree's id or its times, and its
+ * files, the one renamed path put back. The two runs' commits differ only by that path.
+ */
+function packed(bytes, policy) {
+  const repo = mkdtempSync(join(tmp, "pack-"));
+  git(repo, "init", "-q", "--bare");
+  const file = join(repo, "objects", "pack", "seed.pack");
+  writeFileSync(file, bytes);
+  git(repo, "index-pack", file);
+  const objects = git(
+    repo,
+    "cat-file",
+    "--batch-all-objects",
+    "--batch-check=%(objecttype) %(objectname)",
+  );
+  return [...objects.matchAll(/^commit ([0-9a-f]{40})$/gm)].map(([, id]) => [
+    // The fixture commits at the clock's time.
+    git(repo, "cat-file", "commit", id)
+      .replace(/^tree [0-9a-f]{40}\n/, "")
+      .replace(/^((?:author|committer) .*>) \d+ ([+-]\d{4})$/gm, "$1 TIME $2"),
+    git(repo, "ls-tree", "-r", "--full-tree", id)
+      .split("\n")
+      .map((l) => (policy ? l : l.replace(/\t\.gh\/kit\/other\.json$/, `\t${POLICY_PATH}`))),
+  ]);
+}
 
 /** The gate's Git reads at `commit`: one listing with no `.github`; the listings and the blob with a policy. */
 function gateReads(dir, commit, policy) {
@@ -116,15 +173,24 @@ function gateReads(dir, commit, policy) {
 
 /**
  * Everything a run did, the gate's reads at `at` taken out after they are checked exactly, and
- * each random value masked in its own form only: the folders and commit of this run, the fake
- * model API's port, the sandbox's random name, its expiry label, the subnet's random octets and
- * the placeholder key's random part.
+ * each random value masked in its own form only: the folders and commit of this run and any other
+ * random value it names in `masks`, the fake model API's port, the sandbox's random name, its
+ * expiry label once its lifetime is kept, the subnet's random octets and the placeholder key's
+ * random part.
  */
-function recorded(res, { dir, at, policy, folder, api, commit = git(dir, "rev-parse", "HEAD") }) {
+function recorded(
+  res,
+  { dir, at, policy, folder, api, start, end, commit = git(dir, "rev-parse", "HEAD"), masks = [] },
+) {
   const gate = gateReads(dir, commit, policy);
   // Both lists are cut by the same indices: one call recorded in one list only would shift them.
   assert.equal(res.calls.length, res.envs.length, "an environment for each call");
   assert.deepEqual(res.calls.slice(at, at + gate.length), gate, "the gate's reads, in place");
+  const before = JSON.stringify(res.envs[at - 1]);
+  assert.ok(
+    res.envs.slice(at, at + gate.length).every((env) => JSON.stringify(env) === before),
+    "each gate read has the environment of the call before it",
+  );
   const rest = (list) => list.filter((_, i) => i < at || i >= at + gate.length);
   // A tar on stdin as its entries, so the one renamed file and its folders compare by content.
   const stdin = (file) => {
@@ -135,7 +201,11 @@ function recorded(res, { dir, at, policy, folder, api, commit = git(dir, "rev-pa
       policy ? e.name : (AS_POLICY[e.name] ?? e.name),
       e.type,
       // The Launcher's own inputs as text, so their commit and paths are masked as the rest.
-      e.name.startsWith("agent-kit/in/") ? e.data.toString("utf8") : digest(e.data),
+      e.name.startsWith("agent-kit/in/")
+        ? e.data.toString("utf8")
+        : e.name.endsWith(".pack")
+          ? packed(e.data, policy)
+          : digest(e.data),
     ]);
   };
   const read = (name) =>
@@ -150,51 +220,105 @@ function recorded(res, { dir, at, policy, folder, api, commit = git(dir, "rev-pa
     written: readdirSync(folder)
       .sort()
       .map((name) => [name, read(name)]),
-    timers: res.timers.set.map((t) => t.ms),
+    timers: res.timers.set.map((t) => [t.ms, t.cleared]),
     model: modelProbes(res.host),
     api: api.seen,
   };
-  const text = JSON.stringify(run)
-    .replaceAll(dir, "REPO")
-    .replaceAll(folder, "FOLDER")
-    .replaceAll(commit, "COMMIT")
-    .replaceAll(commit.slice(0, 12), "COMMIT12")
-    .replaceAll(new URL(api.url).host, "MODEL-API")
+  let text = JSON.stringify(run);
+  // The expiry is the clock at the sandbox's start plus its lifetime: kept as seconds after the
+  // run began, with the run's own length, before the label is masked.
+  const expiries = new Set(
+    [...text.matchAll(/\bagent-kit\.deep-scan\.expires=(\d{10})\b/g)].map((m) => Number(m[1])),
+  );
+  run.lifetime = [...expiries].map((s) => s - Math.floor(start / 1000));
+  run.slack = Math.ceil((end - start) / 1000) + 1;
+  for (const [value, name] of [
+    [dir, "REPO"],
+    [folder, "FOLDER"],
+    [commit, "COMMIT"],
+    [commit.slice(0, 12), "COMMIT12"],
+    ...masks,
+    [new URL(api.url).host, "MODEL-API"],
+  ]) {
+    text = text.replaceAll(value, name);
+  }
+  text = text
     .replace(/\b(agent-kit-deep-|agent-kit\.deep-scan=)[0-9a-f]{12}\b/g, "$1NAME")
     .replace(/\b(agent-kit\.deep-scan\.expires=)\d{10}\b/g, "$1TIME")
     .replace(/\b198\.1[89]\.\d{1,3}\.(?=\d)/g, "198.18.N.")
     .replace(/\b(placeholder)-[0-9a-f]{48}\b/g, "$1-KEY");
-  // The host-side proxies' ports, as each relay forwards one: masked wherever they are named.
+  // The host-side proxies' ports, as each relay forwards one: masked only where a port is named.
   const ports = new Set(
     [...text.matchAll(/"forward","(\d+)","127\.0\.0\.1","\1"/g)].map((m) => m[1]),
   );
-  return JSON.parse(
-    [...ports].reduce(
-      (t, port, i) => t.replace(new RegExp(`\\b${port}\\b`, "g"), `PORT${i}`),
-      text,
-    ),
-  );
+  [...ports].forEach((port, i) => {
+    text = text
+      // In a relay's arguments, `forward <port> <host> <port>` and `probe <host> <port> ...`.
+      .replace(
+        new RegExp(`("(?:forward|[0-9N]+(?:\\.[0-9N]+){3})",)"${port}"`, "g"),
+        `$1"PORT${i}"`,
+      )
+      .replace(new RegExp(`:${port}(?!\\d)`, "g"), `:PORT${i}`);
+  });
+  return { ...JSON.parse(text), lifetime: run.lifetime, slack: run.slack };
 }
 
-// Names only where the runs differ: an environment holds the host's own variables.
-function assertSameRun(none, priv) {
+// Names only where the runs differ: an environment holds the host's own variables. Each of the
+// `steps` agent steps calls the model once.
+function assertSameRun(none, priv, steps) {
   assert.equal(none.code, 0);
   assert.ok(
     none.calls.some((c) => c[0] === "docker" && isAgentStep(c.slice(1))),
     "the harness started",
   );
-  assert.deepEqual(none.model, [
-    ["messages", 200],
-    ["evil.example", 403],
-  ]);
-  assert.equal(none.api.length, 1);
+  assert.equal(
+    none.calls.filter((c) => c[0] === "docker" && isAgentStep(c.slice(1))).length,
+    steps,
+  );
+  assert.deepEqual(
+    none.model,
+    Array.from({ length: steps }).flatMap(() => [
+      ["messages", 200],
+      ["evil.example", 403],
+    ]),
+  );
+  assert.equal(none.api.length, steps);
+  // One expiry each, the same lifetime to within the two runs' lengths, which stay under a minute.
+  assert.ok(none.lifetime.length === 1 && priv.lifetime.length === 1, "one sandbox expiry");
+  assert.ok(none.slack + priv.slack < 60, "the runs are short enough to compare the lifetime");
+  assert.ok(
+    Math.abs(none.lifetime[0] - priv.lifetime[0]) <= none.slack + priv.slack,
+    "the runs differ in the sandbox's lifetime",
+  );
   for (const key of Object.keys(none)) {
+    if (key === "lifetime" || key === "slack") continue;
     const [a, b] = [none[key], priv[key]];
     if (JSON.stringify(a) === JSON.stringify(b)) continue;
     const items = typeof a === "string" ? [a.split("\n"), String(b).split("\n")] : [a, b];
     const at = items[0].findIndex((v, i) => JSON.stringify(v) !== JSON.stringify(items[1][i]));
     assert.fail(`the runs differ in ${key} at ${at === -1 ? items[0].length : at}`);
   }
+}
+
+/**
+ * Runs `launcher(files, modelApi)` once with no policy and once with a valid private one, and
+ * asserts the two are the same but for the gate's reads. It gives `{ res, ...where }`, `where`
+ * as `recorded` takes it; a Fix pass has two agent steps.
+ */
+async function assertRunsAsBefore(launcher, steps = 1) {
+  const runs = [];
+  for (const [files, policy] of [
+    [NO_POLICY, false],
+    [PRIVATE_POLICY, true],
+  ]) {
+    const api = await fakeModelApi();
+    const start = Date.now();
+    const { res, ...where } = await launcher(files, api.url);
+    const end = Date.now();
+    await api.close();
+    runs.push(recorded(res, { ...where, policy, api, start, end }));
+  }
+  assertSameRun(...runs, steps);
 }
 
 describe("stage audit: Reporting eligibility at the trusted commit", () => {
@@ -296,24 +420,29 @@ describe("stage audit: Reporting eligibility at the trusted commit", () => {
     assert.equal(res.code, 2);
   });
 
-  it("runs as before with no policy or a valid private one: only the gate's reads differ", async () => {
-    const runs = [];
-    for (const [files, policy] of [
-      [NO_POLICY, false],
-      [PRIVATE_POLICY, true],
-    ]) {
-      const dir = auditRepo(files);
-      const api = await fakeModelApi();
-      const res = await runStage(dir, [], {
-        host: stageHost({ extra: AGENT_PLAYS }),
-        modelApi: api.url,
-      });
-      await api.close();
-      // Right after `rev-parse --show-toplevel` and the commit's `rev-parse --verify`.
-      runs.push(recorded(res, { dir, at: 2, policy, folder: res.outDir, api }));
-    }
-    assertSameRun(...runs);
-  });
+  // Each form a caller runs: plain, at the workflows' trusted commit with the head a commit on,
+  // and as a Fix pass. The gate comes right after `rev-parse --show-toplevel` and the commits'
+  // `rev-parse --verify`: the head's, then a trusted ref's.
+  for (const [form, at, args, fix] of [
+    ["", 2, () => []],
+    [" at --trusted-ref", 3, (dir) => ["--trusted-ref", ahead(dir)]],
+    [" as a Fix pass", 2, () => [], true],
+  ]) {
+    it(`runs as before${form} with no policy or a valid private one: only the gate's reads differ`, () =>
+      assertRunsAsBefore(
+        async (files, modelApi) => {
+          const dir = auditRepo(files);
+          const commit = git(dir, "rev-parse", "HEAD");
+          const res = await runStage(dir, args(dir), {
+            host: fix ? fixHost() : stageHost({ extra: AGENT_PLAYS }),
+            modelApi,
+            bundle: Boolean(fix),
+          });
+          return { res, dir, at, folder: res.outDir, commit, masks: tipOf(dir, commit) };
+        },
+        fix ? 2 : 1,
+      ));
+  }
 
   it("gates only the audit: another Stage is not checked", async () => {
     const res = await runStage(auditRepo({ [POLICY_PATH]: confidential() }), [], {
@@ -352,7 +481,8 @@ describe("the Launcher as the engine calls it", () => {
       timers,
       out: (s) => out.push(s),
       err: (s) => out.push(s),
-      ...opts,
+      // A function of the run's folder, for the paths `auditOn` puts there.
+      ...(typeof opts === "function" ? opts(files) : opts),
     });
     return {
       code,
@@ -361,7 +491,7 @@ describe("the Launcher as the engine calls it", () => {
       text: out.join("\n"),
       calls,
       envs,
-      shims: calls.filter(([cmd]) => cmd !== "git"),
+      shims: shimCalls(host),
       written: readdirSync(files).filter((f) => f !== "brief.md"),
       host,
       timers,
@@ -412,24 +542,40 @@ describe("the Launcher as the engine calls it", () => {
     assert.equal(res.code, 0);
   });
 
-  it("runs as before with no policy or a valid private one: only the gate's reads differ", async () => {
-    const runs = [];
-    for (const [files, policy] of [
-      [NO_POLICY, false],
-      [PRIVATE_POLICY, true],
-    ]) {
-      const dir = auditRepo(files);
-      const api = await fakeModelApi();
-      const res = await engine(
-        dir,
-        { reportingKind: "orchestrate", repositoryId: SOURCE, modelApi: api.url },
-        stageHost({ extra: AGENT_PLAYS }),
-      );
-      await api.close();
-      runs.push(recorded(res, { dir, at: 2, policy, folder: res.folder, api }));
-    }
-    assertSameRun(...runs);
-  });
+  // With every option `auditOn` hands over, as the engine's own test shows them; that test
+  // asserts the names, so a new one fails there and points here.
+  for (const [form, fix] of [
+    ["", false],
+    [" as a Fix pass", true],
+  ]) {
+    it(`runs as before${form} with no policy or a valid private one: only the gate's reads differ`, () =>
+      assertRunsAsBefore(
+        async (files, modelApi) => {
+          const dir = auditRepo(files);
+          const trusted = git(dir, "rev-parse", "HEAD");
+          const host = fix ? fixHost() : stageHost({ extra: AGENT_PLAYS });
+          const res = await engine(
+            dir,
+            (folder) => ({
+              harness: "claude-code",
+              model: undefined,
+              effort: undefined,
+              usagePath: join(folder, "usage.json"),
+              ...(fix ? { bundlePath: join(folder, "fix.bundle") } : {}),
+              trustedRef: trusted,
+              reportingKind: "orchestrate",
+              repositoryId: SOURCE,
+              limitFlags: { "max-turns": "5", "max-tokens": "900", "scan-minutes": "3" },
+              modelApi,
+            }),
+            host,
+          );
+          // After the head's and the trusted ref's `rev-parse --verify`.
+          return { res, dir, at: 3, folder: res.folder };
+        },
+        fix ? 2 : 1,
+      ));
+  }
 
   it("with no usable id from the repository read, refuses a confidential policy and runs without one", async () => {
     const refused = await engine(orchestrate(), {
@@ -534,19 +680,31 @@ describe("deep-scan: Reporting eligibility at the default branch's tip", () => {
     assert.equal((await run(fix, verifyArgs(), { host: verifyHost() })).code, 0);
   });
 
-  it("runs as before with no policy or a valid private one: only the gate's reads differ", async () => {
-    const runs = [];
-    for (const [files, policy] of [
-      [NO_POLICY, false],
-      [PRIVATE_POLICY, true],
-    ]) {
-      const dir = makeRepo({ committed: { ".security/scan-recipe.yml": VALID, ...files } });
-      const api = await fakeModelApi();
-      const res = await run(dir, [], { host: reportingHost(AGENT_PLAYS), modelApi: api.url });
-      await api.close();
-      // Right after the default branch's tip is resolved.
-      runs.push(recorded(res, { dir, at: 3, policy, folder: res.reportDir, api }));
-    }
-    assertSameRun(...runs);
-  });
+  // A Deep scan, and a Verification run with the policy on the default branch.
+  for (const [form, verify] of [
+    ["", false],
+    [" as a Verification run", true],
+  ]) {
+    it(`runs as before${form} with no policy or a valid private one: only the gate's reads differ`, () =>
+      assertRunsAsBefore(async (files, modelApi) => {
+        const dir = verify
+          ? verifyRepo({ committed: files })
+          : makeRepo({ committed: { ".security/scan-recipe.yml": VALID, ...files } });
+        const file = verify ? findingFile() : null;
+        const res = await run(dir, verify ? verifyArgs(file) : [], {
+          host: verify ? verifyHost(VERIFY_REPORT, AGENT_PLAYS) : reportingHost(AGENT_PLAYS),
+          modelApi,
+        });
+        const fix = verify ? git(dir, "rev-parse", "fix/upload") : null;
+        const masks = verify
+          ? [
+              [file, "FINDINGS"],
+              [fix, "FIX"],
+              [fix.slice(0, 12), "FIX12"],
+            ]
+          : [];
+        // Right after the default branch's tip is resolved.
+        return { res, dir, at: 3, folder: res.reportDir, masks };
+      }));
+  }
 });

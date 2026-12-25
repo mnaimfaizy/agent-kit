@@ -1183,10 +1183,11 @@ async function realLaunch(files) {
   const sha = git(dir, "rev-parse", "HEAD");
   const runDir = mkdtempSync(join(tmp, "engine-run-"));
   const host = stageHost({ report: CLEAN, extra: AGENT_PLAYS });
-  const [spawned, envs, said] = [[], [], []];
+  const [spawned, envs, handed] = [[], [], []];
   const api = await fakeModelApi();
   // As createLauncher wraps runStage, with the fake model API and timers it has no seam for.
-  const launch = ({ signal, cwd, ...opts }) =>
+  const launch = ({ signal, cwd, ...opts }) => (
+    handed.push(Object.keys({ signal, cwd, ...opts }).sort()),
     runStage({
       ...opts,
       cwd: cwd ?? dir,
@@ -1199,9 +1200,10 @@ async function realLaunch(files) {
       signals: signalsOf(signal),
       modelApi: api.url,
       timers: fakeTimers(),
-      out: (line) => said.push(`launcher: ${line}`),
-      err: (line) => said.push(`launcher: ${line}`),
-    });
+      out: (line) => ran.logs.push(`launcher: ${line}`),
+      err: (line) => ran.logs.push(`launcher: ${line}`),
+    })
+  );
   const read = (path) => (existsSync(path) ? readFileSync(path) : null);
   const ran = run({
     head: sha,
@@ -1217,6 +1219,27 @@ async function realLaunch(files) {
   });
   const outcome = await ran.go();
   await api.close();
+  // The Launcher test of the engine's call compares the Launcher's own work with these options: a
+  // new one fails here, to be added there.
+  assert.deepEqual(handed, [
+    [
+      "briefPath",
+      "cwd",
+      "effort",
+      "errorLogPath",
+      "harness",
+      "limitFlags",
+      "model",
+      "reportingKind",
+      "repositoryId",
+      "resultPath",
+      "signal",
+      "stage",
+      "transcriptPath",
+      "trustedRef",
+      "usagePath",
+    ],
+  ]);
   assert.ok(
     spawned.some((c) => c[0] === "docker" && isAgentStep(c.slice(1))),
     "the harness started",
@@ -1233,7 +1256,6 @@ async function realLaunch(files) {
     asked: ran.asked,
     writes: ran.writes,
     logs: ran.logs,
-    said,
     model: api.seen.length,
   };
   return JSON.parse(
