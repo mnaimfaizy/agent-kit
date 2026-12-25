@@ -173,3 +173,183 @@ test(
     }
   },
 );
+
+const SKILL = new URL("skills/security-response/", root);
+const textOf = (url) => readFileSync(url, "utf8");
+
+// The text of a top-level declaration: from `start` to the first line after it
+// that closes it at column 0.
+function declaration(source, start) {
+  const at = source.indexOf(start);
+  assert.notEqual(at, -1, `the source has no ${start}`);
+  const end = /\n(\}|\};|\];)\n/g;
+  end.lastIndex = at;
+  const close = end.exec(source);
+  assert.ok(close, `${start} is not closed`);
+  return source.slice(at, close.index + close[0].length - 1);
+}
+
+test("the copied claims, markerOf, shown and fenced are the CLI's text", { skip }, () => {
+  const cli = textOf(cliModule);
+  const copy = textOf(new URL("response-destination.mjs", SKILL));
+  assert.equal(
+    declaration(copy, "function claims("),
+    declaration(cli, "function claims("),
+    "claims (A4) is the CLI's",
+  );
+  // The two differences are named: the copy checks the marker with its own
+  // schema reading, which the cases below hold to the CLI's schema, and builds
+  // the line with the canonical JSON held equal above.
+  const cliMarker = declaration(cli, "function markerOf(")
+    .replace(
+      "if (!isObject(marker) || problems(MARKER_SCHEMA, marker).length) return null;",
+      "if (!deliveryMarkerFits(marker)) return null;",
+    )
+    .replace("markerLine(marker)", "deliveryLine(marker)");
+  assert.equal(declaration(copy, "function markerOf("), cliMarker, "markerOf is the CLI's");
+  const recordsText = textOf(new URL("response-records.mjs", SKILL));
+  const hidden = (text) => text.split("\n").find((l) => l.startsWith("const HIDDEN = "));
+  assert.equal(hidden(recordsText), hidden(cli), "HIDDEN is the CLI's");
+  // From `shown` through `fenced`, which follows it in both, with `export` dropped.
+  const shownOf = (text) => declaration(text.replace(/^export /gm, ""), "const shown = ");
+  assert.equal(shownOf(recordsText), shownOf(cli), "shown and fenced are the CLI's");
+});
+
+// Copies that differ from the CLI on purpose, pinned on both sides: a change to
+// either fails here, and the person who made it checks the copy against the
+// CLI, then pins the pair again.
+const PINNED = [
+  {
+    what: "the commit attribution: writtenByPublisher is commitWriter(...) === 'publisher'",
+    cli: ["function commitWriter("],
+    copy: ["response-destination.mjs", "function writtenByPublisher("],
+    digests: [
+      "915b8e02243af5e151c5dde383e5c1c7038fba35317780aacc38ef5a979c190c",
+      "88c915549c699fc7fe9699ce539412e20526b963c7eba36416fbf1331aa398e8",
+    ],
+  },
+  {
+    what: "the Execution entry rules: entryFits refuses what entryFile reads as another version",
+    cli: ["function entryFile("],
+    copy: ["response-destination.mjs", "export function entryFits("],
+    digests: [
+      "2b01a60659651aa0c4479a5a25e80ac168d658e5eb1949bb4aa89f5e67ee67ab",
+      "904e35ae371237934ee117a22fd0f325145c8b5f8bea2a284a536a41038d139b",
+    ],
+  },
+  {
+    what: "the repository checks: destinationRepo, from nameOf, repository and repoOf",
+    cli: ["async function nameOf(", "async function repository(", "const repoOf = "],
+    copy: ["response-destination.mjs", "export async function destinationRepo("],
+    digests: [
+      "767e8b45277c557410b923646a2e32ce060e99f16fd0073bf855b83cc53c17dd",
+      "5d74b2ccf6c39ccecdbee6028d5359aabc586dfe5b4a870b5d226bf6a414c377",
+    ],
+  },
+  {
+    what: "the reader checks: READERS, an unreadable answer read as a refusal",
+    cli: ["const READERS = ["],
+    copy: ["response-submit.mjs", "const READERS = ["],
+    digests: [
+      "c8522dfb8c35a778849fc546361f223e2067aa37de59800d491ba568556439c8",
+      "e2e4c4b50650c5ce6a8cefc59f9cde8d778c5804e0f62aecbef038829ef32d38",
+    ],
+  },
+];
+
+test("the copies that differ from the CLI on purpose are pinned on both sides", { skip }, () => {
+  const cli = textOf(cliModule);
+  for (const {
+    what,
+    cli: starts,
+    copy: [file, start],
+    digests,
+  } of PINNED) {
+    const cliText = starts.map((s) => declaration(cli, s)).join("\n");
+    const copyText = declaration(textOf(new URL(file, SKILL)), start);
+    assert.equal(records.sha256(cliText), digests[0], `the CLI changed ${what}: check the copy`);
+    assert.equal(records.sha256(copyText), digests[1], `the copy changed ${what}: check the CLI`);
+  }
+});
+
+test(
+  "markers and entries the copy refuses, and what the CLI's schemas say of them",
+  { skip },
+  async () => {
+    const { cli } = await load();
+    const { problems } = await import(new URL("cli/src/harness/custom/schema.mjs", root));
+    const schema = (name) => JSON.parse(textOf(new URL(`cli/${name}.schema.json`, root)));
+    const markerSchema = schema("delivery-report-marker");
+    const entrySchema = schema("delivery-execution-entry");
+    const entryOf = (mode) => {
+      const envelope = {
+        source: { id: 4242 },
+        mode,
+        head: "1".repeat(40),
+        base: "2".repeat(40),
+        completion: { state: "completed" },
+      };
+      const bytes = cli.executionEntry({
+        delivery: "c".repeat(64),
+        digest: "d".repeat(64),
+        subject: { envelope },
+      });
+      return JSON.parse(bytes.toString("utf8"));
+    };
+    const bytesOf = (file) => Buffer.from(records.canonical(file), "utf8");
+    // Each case breaks one rule: `content` is computed again unless the case is about it.
+    const changed = (mode, change, { content = true } = {}) => {
+      const file = entryOf(mode);
+      change(file);
+      if (content) file.marker.content = records.sha256(records.canonical(file.entry));
+      return file;
+    };
+    const cases = [
+      { name: "base in full mode", file: changed("full", (f) => (f.entry.base = "2".repeat(40))) },
+      { name: "pr mode with no base", file: changed("pr", (f) => delete f.entry.base) },
+      {
+        name: "a wrong content",
+        file: changed("full", (f) => (f.marker.content = "0".repeat(64)), { content: false }),
+      },
+      { name: "source 0", file: changed("full", (f) => (f.entry.source = 0)) },
+      { name: "source 1.5", file: changed("full", (f) => (f.entry.source = 1.5)) },
+      { name: "part report", file: changed("full", (f) => (f.marker.part = "report")) },
+      { name: "an extra entry key", schema: true, file: changed("full", (f) => (f.entry.x = 1)) },
+      { name: "an extra file key", schema: true, file: changed("full", (f) => (f.x = 1)) },
+      { name: "an extra marker key", schema: true, file: changed("full", (f) => (f.marker.x = 1)) },
+      { name: "version 2", schema: true, file: changed("full", (f) => (f.entry.version = 2)) },
+      {
+        name: "an unknown limit",
+        schema: true,
+        file: changed("full", (f) => (f.entry.completion = { state: "stopped", limit: "minutes" })),
+      },
+    ];
+    for (const mode of ["full", "pr"]) {
+      const file = entryOf(mode);
+      assert.ok(destination.entryFits(file, bytesOf(file)), `${mode}: the CLI's own entry fits`);
+      assert.equal(problems(entrySchema, file).length, 0);
+    }
+    for (const { name, file, schema: bySchema = false } of cases) {
+      assert.equal(destination.entryFits(file, bytesOf(file)), false, `the copy refuses ${name}`);
+      assert.equal(problems(entrySchema, file).length > 0, bySchema, `the CLI's schema on ${name}`);
+    }
+    const good = entryOf("full");
+    const pretty = Buffer.from(JSON.stringify(good, null, 2), "utf8");
+    assert.equal(destination.entryFits(good, pretty), false, "bytes that are not canonical");
+
+    const markers = [
+      { ...good.marker, x: 1 },
+      { ...good.marker, version: 2 },
+      { ...good.marker, part: "other" },
+      { ...good.marker, delivery: "c".repeat(63) },
+      { ...good.marker, digest: "D".repeat(64) },
+      Object.fromEntries(Object.entries(good.marker).filter(([k]) => k !== "content")),
+    ];
+    assert.ok(destination.deliveryMarkerFits(good.marker));
+    assert.equal(problems(markerSchema, good.marker).length, 0);
+    for (const [n, m] of markers.entries()) {
+      assert.equal(destination.deliveryMarkerFits(m), false, `marker case ${n}`);
+      assert.ok(problems(markerSchema, m).length > 0, `the CLI's schema refuses marker case ${n}`);
+    }
+  },
+);
