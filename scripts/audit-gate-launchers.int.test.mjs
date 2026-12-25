@@ -6,8 +6,16 @@
 // fixture repositories and answers every runtime CLI with a fake.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -16,19 +24,22 @@ import { runDeepScan } from "../cli/src/deep-scan.mjs";
 import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
 import { runStage as launch } from "../cli/src/stage.mjs";
 import {
+  AGENT_PLAYS,
+  fakeModelApi,
   fakeTimers,
   git,
   isAgentStep,
   lifecycle,
   makeRepo,
+  modelProbes,
   REAL_KEY,
   reportingHost,
   run,
   spawnAsyncFor,
   spawnFor,
+  tarEntries,
   tmp,
   VALID,
-  verb,
   verifyArgs,
   verifyHost,
   verifyRepo,
@@ -79,6 +90,110 @@ const GITHUB_ENV = {
   AGENT_KIT_REPORTING_KIND: "orchestrate",
   AGENT_KIT_REPOSITORY_ID: String(SOURCE),
 };
+
+// A run with no policy and one with a valid private policy, recorded in full and compared. The
+// two repositories differ only in one file's path, `.gh/kit/other.json` against the policy, which
+// sorts to the same place in a listing or an archive, its folders too.
+const NO_POLICY = { ".gh/kit/other.json": PRIVATE_TEXT };
+const AS_POLICY = {
+  "workspace/.gh/": "workspace/.github/",
+  "workspace/.gh/kit/": "workspace/.github/agent-kit/",
+  "workspace/.gh/kit/other.json": `workspace/${POLICY_PATH}`,
+};
+const PRIVATE_POLICY = { [POLICY_PATH]: PRIVATE_TEXT };
+const digest = (bytes) => (bytes ? createHash("sha256").update(bytes).digest("hex") : null);
+
+/** The gate's Git reads at `commit`: one listing with no `.github`; the listings and the blob with a policy. */
+function gateReads(dir, commit, policy) {
+  const list = (path) => ["git", "-C", dir, "ls-tree", "--full-tree", "-z", commit, "--", path];
+  if (!policy) return [list(".github")];
+  const blob = git(dir, "rev-parse", `${commit}:${POLICY_PATH}`);
+  return [
+    ...[".github", ".github/agent-kit", POLICY_PATH].map(list),
+    ["git", "-C", dir, "cat-file", "blob", blob],
+  ];
+}
+
+/**
+ * Everything a run did, the gate's reads at `at` taken out after they are checked exactly, and
+ * each random value masked in its own form only: the folders and commit of this run, the fake
+ * model API's port, the sandbox's random name, its expiry label, the subnet's random octets and
+ * the placeholder key's random part.
+ */
+function recorded(res, { dir, at, policy, folder, api, commit = git(dir, "rev-parse", "HEAD") }) {
+  const gate = gateReads(dir, commit, policy);
+  assert.deepEqual(res.calls.slice(at, at + gate.length), gate, "the gate's reads, in place");
+  const rest = (list) => list.filter((_, i) => i < at || i >= at + gate.length);
+  // A tar on stdin as its entries, so the one renamed file and its folders compare by content.
+  const stdin = (file) => {
+    const bytes = readFileSync(join(res.host.dir, file));
+    const entries = tarEntries(bytes);
+    if (entries.length === 0) return digest(bytes);
+    return entries.map((e) => [
+      policy ? e.name : (AS_POLICY[e.name] ?? e.name),
+      e.type,
+      // The Launcher's own inputs as text, so their commit and paths are masked as the rest.
+      e.name.startsWith("agent-kit/in/") ? e.data.toString("utf8") : digest(e.data),
+    ]);
+  };
+  const read = (name) =>
+    digest(existsSync(join(folder, name)) ? readFileSync(join(folder, name)) : null);
+  const run = {
+    code: res.code,
+    calls: rest(res.calls),
+    envs: rest(res.envs),
+    shims: res.shims.map((c) => c.map((a) => (a?.stdin ? { stdin: stdin(a.stdin) } : a))),
+    out: res.out,
+    err: res.err,
+    written: readdirSync(folder)
+      .sort()
+      .map((name) => [name, read(name)]),
+    timers: res.timers.set.map((t) => t.ms),
+    model: modelProbes(res.host),
+    api: api.seen,
+  };
+  const text = JSON.stringify(run)
+    .replaceAll(dir, "REPO")
+    .replaceAll(folder, "FOLDER")
+    .replaceAll(commit, "COMMIT")
+    .replaceAll(commit.slice(0, 12), "COMMIT12")
+    .replaceAll(new URL(api.url).host, "MODEL-API")
+    .replace(/\b(agent-kit-deep-|agent-kit\.deep-scan=)[0-9a-f]{12}\b/g, "$1NAME")
+    .replace(/\b(agent-kit\.deep-scan\.expires=)\d{10}\b/g, "$1TIME")
+    .replace(/\b198\.1[89]\.\d{1,3}\.(?=\d)/g, "198.18.N.")
+    .replace(/\b(placeholder)-[0-9a-f]{48}\b/g, "$1-KEY");
+  // The host-side proxies' ports, as each relay forwards one: masked wherever they are named.
+  const ports = new Set(
+    [...text.matchAll(/"forward","(\d+)","127\.0\.0\.1","\1"/g)].map((m) => m[1]),
+  );
+  return JSON.parse(
+    [...ports].reduce(
+      (t, port, i) => t.replace(new RegExp(`\\b${port}\\b`, "g"), `PORT${i}`),
+      text,
+    ),
+  );
+}
+
+// Names only where the runs differ: an environment holds the host's own variables.
+function assertSameRun(none, priv) {
+  assert.equal(none.code, 0);
+  assert.ok(
+    none.calls.some((c) => c[0] === "docker" && isAgentStep(c.slice(1))),
+    "the harness started",
+  );
+  assert.deepEqual(none.model, [
+    ["messages", 200],
+    ["evil.example", 403],
+  ]);
+  assert.equal(none.api.length, 1);
+  for (const key of Object.keys(none)) {
+    const [a, b] = [none[key], priv[key]];
+    if (JSON.stringify(a) === JSON.stringify(b)) continue;
+    const items = typeof a === "string" ? [a.split("\n"), String(b).split("\n")] : [a, b];
+    const at = items[0].findIndex((v, i) => JSON.stringify(v) !== JSON.stringify(items[1][i]));
+    assert.fail(`the runs differ in ${key} at ${at === -1 ? items[0].length : at}`);
+  }
+}
 
 describe("stage audit: Reporting eligibility at the trusted commit", () => {
   for (const [profile, args] of [
@@ -179,27 +294,23 @@ describe("stage audit: Reporting eligibility at the trusted commit", () => {
     assert.equal(res.code, 2);
   });
 
-  it("runs as before with no policy or a valid private one", async () => {
+  it("runs as before with no policy or a valid private one: only the gate's reads differ", async () => {
     const runs = [];
-    // The same number of files in each, so only the policy's place differs.
-    for (const files of [{ "docs/other.json": PRIVATE_TEXT }, { [POLICY_PATH]: PRIVATE_TEXT }]) {
-      const res = await runStage(auditRepo(files));
-      assert.equal(res.code, 0);
-      runs.push({
-        steps: lifecycle(res).map(verb),
-        result: res.result?.toString("utf8"),
-        out: res.out
-          .split("\n")
-          .filter((l) => !l.includes(tmp))
-          .map((l) =>
-            l
-              .replace(/agent-kit-deep-[0-9a-f]{12}/g, "NAME")
-              .replace(/ of [0-9a-f]{12} /, " of COMMIT "),
-          ),
-        err: res.err,
+    for (const [files, policy] of [
+      [NO_POLICY, false],
+      [PRIVATE_POLICY, true],
+    ]) {
+      const dir = auditRepo(files);
+      const api = await fakeModelApi();
+      const res = await runStage(dir, [], {
+        host: stageHost({ extra: AGENT_PLAYS }),
+        modelApi: api.url,
       });
+      await api.close();
+      // Right after `rev-parse --show-toplevel` and the commit's `rev-parse --verify`.
+      runs.push(recorded(res, { dir, at: 2, policy, folder: res.outDir, api }));
     }
-    assert.deepEqual(runs[1], runs[0]);
+    assertSameRun(...runs);
   });
 
   it("gates only the audit: another Stage is not checked", async () => {
@@ -213,13 +324,13 @@ describe("stage audit: Reporting eligibility at the trusted commit", () => {
 });
 
 describe("the Launcher as the engine calls it", () => {
-  async function engine(dir, opts) {
-    const host = stageHost();
+  async function engine(dir, opts, host = stageHost()) {
     const calls = [];
     const envs = [];
     const out = [];
     const files = mkdtempSync(join(tmp, "engine-"));
     writeFileSync(join(files, "brief.md"), BRIEF);
+    const timers = fakeTimers();
     const code = await launch({
       cwd: dir,
       runner: runnerFor("deep-scan", {
@@ -236,13 +347,14 @@ describe("the Launcher as the engine calls it", () => {
       env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY },
       signals: new EventEmitter(),
       modelApi: "http://127.0.0.1:9",
-      timers: fakeTimers(),
+      timers,
       out: (s) => out.push(s),
       err: (s) => out.push(s),
       ...opts,
     });
     return {
       code,
+      out: out.join("\n"),
       err: out.filter((l) => l.startsWith("REFUSED")).join("\n"),
       text: out.join("\n"),
       calls,
@@ -250,6 +362,8 @@ describe("the Launcher as the engine calls it", () => {
       shims: calls.filter(([cmd]) => cmd !== "git"),
       written: readdirSync(files).filter((f) => f !== "brief.md"),
       host,
+      timers,
+      folder: files,
     };
   }
 
@@ -294,6 +408,25 @@ describe("the Launcher as the engine calls it", () => {
   it("runs as before with no policy, whatever kind and id it is given", async () => {
     const res = await engine(auditRepo(), { reportingKind: "orchestrate", repositoryId: OTHER });
     assert.equal(res.code, 0);
+  });
+
+  it("runs as before with no policy or a valid private one: only the gate's reads differ", async () => {
+    const runs = [];
+    for (const [files, policy] of [
+      [NO_POLICY, false],
+      [PRIVATE_POLICY, true],
+    ]) {
+      const dir = auditRepo(files);
+      const api = await fakeModelApi();
+      const res = await engine(
+        dir,
+        { reportingKind: "orchestrate", repositoryId: SOURCE, modelApi: api.url },
+        stageHost({ extra: AGENT_PLAYS }),
+      );
+      await api.close();
+      runs.push(recorded(res, { dir, at: 2, policy, folder: res.folder, api }));
+    }
+    assertSameRun(...runs);
   });
 
   it("with no usable id from the repository read, refuses a confidential policy and runs without one", async () => {
@@ -399,14 +532,19 @@ describe("deep-scan: Reporting eligibility at the default branch's tip", () => {
     assert.equal((await run(fix, verifyArgs(), { host: verifyHost() })).code, 0);
   });
 
-  it("runs as before with no policy or a valid private one", async () => {
+  it("runs as before with no policy or a valid private one: only the gate's reads differ", async () => {
     const runs = [];
-    for (const files of [{}, { [POLICY_PATH]: PRIVATE_TEXT }]) {
+    for (const [files, policy] of [
+      [NO_POLICY, false],
+      [PRIVATE_POLICY, true],
+    ]) {
       const dir = makeRepo({ committed: { ".security/scan-recipe.yml": VALID, ...files } });
-      const res = await run(dir, [], { host: reportingHost() });
-      assert.equal(res.code, 0);
-      runs.push(lifecycle(res).map(verb));
+      const api = await fakeModelApi();
+      const res = await run(dir, [], { host: reportingHost(AGENT_PLAYS), modelApi: api.url });
+      await api.close();
+      // Right after the default branch's tip is resolved.
+      runs.push(recorded(res, { dir, at: 3, policy, folder: res.reportDir, api }));
     }
-    assert.deepEqual(runs[1], runs[0]);
+    assertSameRun(...runs);
   });
 });
