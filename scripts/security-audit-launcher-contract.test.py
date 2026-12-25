@@ -518,19 +518,6 @@ def test_the_refusal_advice_names_the_factory_variable(tmp_path: Path) -> None:
     assert "FACTORY" not in step(CHECK)["env"]
 
 
-if __name__ == "__main__":
-    import inspect
-
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            if inspect.signature(fn).parameters:
-                with tempfile.TemporaryDirectory() as tmp:
-                    fn(Path(tmp))
-            else:
-                fn()
-    print("security-audit-launcher-contract tests passed")
-
-
 REFUSED_OUTPUT = "refused=reporting-eligibility\n"
 NOT_REFUSED = "steps.launch.outputs.refused == ''"
 # Each step that delivers or notifies, with its condition before the refusal was added.
@@ -612,9 +599,7 @@ def hold(refused: str, tmp: Path) -> subprocess.CompletedProcess:
 
 def test_hold_the_merge_names_the_refusal_and_no_advisory_when_refused(tmp_path: Path) -> None:
     held = step("Hold the merge until the head is clean")
-    assert (
-        held["if"] == "${{ !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}"
-    )
+    assert held["if"] == f"${{{{ {HOLD_IF} }}}}"
     assert held["env"] == {"REFUSED": "${{ steps.launch.outputs.refused }}"}
     refused = hold("reporting-eligibility", tmp_path)
     assert refused.returncode == 1
@@ -625,3 +610,136 @@ def test_hold_the_merge_names_the_refusal_and_no_advisory_when_refused(tmp_path:
         assert today.returncode == 1, other
         assert "::error title=This head is not clean::" in today.stdout, other
         assert "Reporting eligibility" not in today.stdout, other
+
+
+HOLD = "Hold the merge until the head is clean"
+HOLD_BEFORE = "!inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean'"
+HOLD_IF = f"(success() || (failure() && steps.launch.outputs.refused == 'reporting-eligibility')) && {HOLD_BEFORE}"
+STATUS_FUNCTIONS = ("success()", "failure()", "always()", "cancelled()")
+
+
+class Context(dict):
+    # A missing output reads as "", as in a workflow expression.
+    def __getattr__(self, name: str):
+        return self[name] if name in self else Context()
+
+    def __eq__(self, other: object) -> bool:
+        return other == "" if not self else dict.__eq__(self, other)
+
+    def __ne__(self, other: object) -> bool:
+        return not self == other
+
+    __hash__ = None
+
+
+def runs(condition: str, status: str, state: dict) -> bool:
+    # A workflow puts `success() &&` in front of a condition with no status function.
+    expr = condition.strip()
+    if expr.startswith("${{") and expr.endswith("}}"):
+        expr = expr[3:-2].strip()
+    if not any(f in expr for f in STATUS_FUNCTIONS):
+        expr = f"success() && ({expr})"
+    python = re.sub(r"!(?!=)", " not ", expr.replace("&&", " and ").replace("||", " or "))
+    for f in STATUS_FUNCTIONS:
+        python = python.replace(f, f.replace("()", "_()"))
+
+    def ctx(value):
+        return Context({k: ctx(v) for k, v in value.items()}) if isinstance(value, dict) else value
+
+    names = {
+        "success_": lambda: status == "success",
+        "failure_": lambda: status == "failure",
+        "always_": lambda: True,
+        "cancelled_": lambda: status == "cancelled",
+        "inputs": ctx(state.get("inputs", {})),
+        "steps": ctx(state.get("steps", {})),
+    }
+    return bool(eval(python, {"__builtins__": {}}, names))
+
+
+def states():
+    # Each way the job can stand when the steps after the Launcher are reached.
+    for status in ("success", "failure", "cancelled"):
+        for refused in ("", "reporting-eligibility"):
+            if refused and status == "success":
+                continue
+            for factory in (False, True):
+                for mode in ("pr", "full"):
+                    for result in ("", "clean", "held", "incomplete", "fixed"):
+                        for notify in (False, True):
+                            for publish in ("", "success", "failure"):
+                                for empty in ("", "true"):
+                                    yield (
+                                        status,
+                                        {
+                                            "inputs": {"factory": factory, "mode": mode, "notify_email": notify},
+                                            "steps": {
+                                                "launch": {"outputs": {"refused": refused}},
+                                                "factory_result": {"outputs": {"result": result}},
+                                                "publish": {"outcome": publish},
+                                                "collect": {"outputs": {"empty_report": empty}},
+                                            },
+                                        },
+                                    )
+
+
+def test_the_condition_helper_adds_the_implied_success() -> None:
+    state = {"inputs": {"mode": "pr", "factory": False}, "steps": {}}
+    assert runs("${{ inputs.mode == 'pr' }}", "success", state)
+    assert not runs("${{ inputs.mode == 'pr' }}", "failure", state)
+    assert not runs("${{ inputs.mode == 'pr' }}", "cancelled", state)
+    assert runs("${{ always() && inputs.mode == 'pr' }}", "failure", state)
+    assert runs("${{ failure() && !inputs.factory }}", "failure", state)
+    assert not runs("${{ failure() && !inputs.factory }}", "success", state)
+    assert runs("${{ steps.none.outputs.x == '' }}", "success", state)
+    assert not runs("${{ success() || inputs.mode != 'pr' }}", "failure", state)
+
+
+def test_hold_the_merge_runs_after_the_refusal_and_otherwise_as_before() -> None:
+    held = step(HOLD)["if"]
+    for status, state in states():
+        refused = state["steps"]["launch"]["outputs"]["refused"]
+        before = runs(HOLD_BEFORE, status, state)
+        now = runs(held, status, state)
+        if refused and status == "failure":
+            inputs, result = state["inputs"], state["steps"]["factory_result"]["outputs"]["result"]
+            assert now == (not inputs["factory"] and inputs["mode"] == "pr" and result != "clean"), (status, state)
+        else:
+            assert now == before, (status, state)
+    # Without its status functions the step would be skipped after the refusal.
+    refusal = {
+        "inputs": {"factory": False, "mode": "pr"},
+        "steps": {
+            "launch": {"outputs": {"refused": "reporting-eligibility"}},
+            "factory_result": {"outputs": {"result": "incomplete"}},
+        },
+    }
+    assert runs(held, "failure", refusal)
+    assert not runs(HOLD_BEFORE, "failure", refusal)
+    stripped = held.replace("success() || ", "").replace("failure() && ", "")
+    assert not any(f in stripped for f in STATUS_FUNCTIONS)
+    assert not runs(stripped, "failure", refusal)
+
+
+def test_each_changed_delivery_condition_is_as_before_unless_refused() -> None:
+    for name, before in DELIVERY.items():
+        now = step(name)["if"]
+        for status, state in states():
+            refused = state["steps"]["launch"]["outputs"]["refused"]
+            if refused:
+                assert not runs(now, status, state), (name, status, state)
+            else:
+                assert runs(now, status, state) == runs(before, status, state), (name, status, state)
+
+
+if __name__ == "__main__":
+    import inspect
+
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            if inspect.signature(fn).parameters:
+                with tempfile.TemporaryDirectory() as tmp:
+                    fn(Path(tmp))
+            else:
+                fn()
+    print("security-audit-launcher-contract tests passed")

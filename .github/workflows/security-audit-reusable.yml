@@ -1463,9 +1463,10 @@ jobs:
 
       # The check branch protection holds the merge on (ADR 0055): outside the
       # Factory a pr audit fails unless its head is clean. In the Factory the
-      # `factory/security` Stage check does this.
+      # `factory/security` Stage check does this. It also runs after the
+      # Launcher step failed with the one refusal, so the check names it.
       - name: Hold the merge until the head is clean
-        if: ${{ !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}
+        if: ${{ (success() || (failure() && steps.launch.outputs.refused == 'reporting-eligibility')) && !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}
         env:
           REFUSED: ${{ steps.launch.outputs.refused }}
         shell: bash
