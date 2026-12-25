@@ -1,6 +1,7 @@
 // Reporting eligibility's committed schema, and that the module stays dormant:
-// nothing imports it, and only the suites under scripts/ call its test-only
-// factory. Static: it reads tracked files and starts nothing.
+// nothing but the dormant publisher imports it, and only the suites under
+// scripts/ call its test-only factory. Static: it reads tracked files and
+// starts nothing.
 
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -31,6 +32,8 @@ function codeFiles(dir = ROOT) {
 }
 
 const outside = () => codeFiles().filter((f) => !f.startsWith("scripts/") && f !== MODULE);
+// The dormant publisher imports the module; any other importer still fails.
+const PUBLISHER_MODULE = "cli/src/security/publisher.mjs";
 
 test("the reporting policy schema is at version 1 and refuses any other version", () => {
   const confidential = {
@@ -76,8 +79,9 @@ test("the CLI package ships the schema the module reads", () => {
   assert.match(readFileSync(join(ROOT, MODULE), "utf8"), /reporting-policy\.schema\.json/);
 });
 
-test("nothing outside scripts/ imports the module, so it stays dormant", () => {
+test("nothing outside scripts/ but the dormant publisher imports the module, so it stays dormant", () => {
   const users = outside().filter((f) => {
+    if (f === PUBLISHER_MODULE) return false;
     const text = readFileSync(join(ROOT, f), "utf8");
     return (
       text.includes("security/eligibility.mjs") ||

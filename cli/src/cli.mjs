@@ -4,7 +4,8 @@
 // (including a missing answer when there is no terminal to ask on), 3 a
 // deep-scan or stage limit stopped the run (after copying out any report and
 // tearing the sandbox down), 130 or 143 one was interrupted by SIGINT or
-// SIGTERM (likewise).
+// SIGTERM (likewise). For `security publish` only, 3 means the delivery may be
+// completed by a later call and 4 that it waits for a person.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -28,6 +29,7 @@ import { PR_OPEN_OPTIONS } from "./pull-request/command.mjs";
 import { runPrOpen } from "./pull-request/local.mjs";
 import { runCommit } from "./commit/command.mjs";
 import { runRecoveryPlan } from "./recovery/command.mjs";
+import { PUBLISH_OPTIONS, runSecurityPublish } from "./security/publisher.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
@@ -132,6 +134,7 @@ Commands:
              own Custom harness file, against a stub model, in the real
              sandbox under gVisor. The first half of a Proving run. It needs
              no model credential.
+  security   security publish: internal and dormant; refuses every call.
 
 Options for recovery plan:
   --issue <n>        The issue the implement run is for.
@@ -606,6 +609,19 @@ export async function main(argv, io) {
   const clean = (text) => String(text).split("\n").map(sanitizeLine).join("\n");
   const stdout = (text) => io.stdout(clean(text));
   const stderr = (text) => io.stderr(clean(text));
+  // It builds no runner and prints only its own result line, so it is parsed apart.
+  if (argv[0] === "security") {
+    let options = null;
+    try {
+      options = parseArgs({
+        args: argv.slice(1),
+        options: PUBLISH_OPTIONS,
+        allowPositionals: true,
+        strict: true,
+      });
+    } catch {}
+    return runSecurityPublish(options, { env: io.env ?? process.env, stdout });
+  }
   let parsed;
   try {
     parsed = parseArgs({

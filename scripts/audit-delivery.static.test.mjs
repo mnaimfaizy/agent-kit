@@ -199,12 +199,13 @@ test("executionFault gives the reason deliver refuses an execution identity with
   assert.equal(executionFault(noVersion), "input-invalid");
 });
 
-test("nothing in the CLI imports the module but the Confidential destination and Execution authority", () => {
+test("nothing in the CLI imports the module but the Confidential destination, Execution authority and the dormant publisher", () => {
   const src = join(ROOT, "cli/src");
   const own = [
     join("security", "audit-delivery.mjs"),
     join("security", "confidential-destination.mjs"),
     join("factory", "security", "attribution.mjs"),
+    join("security", "publisher.mjs"),
   ];
   const users = readdirSync(src, { recursive: true })
     .filter((f) => f.endsWith(".mjs") && !own.includes(f))

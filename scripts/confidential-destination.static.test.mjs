@@ -1,5 +1,5 @@
 // The Confidential destination's two record schemas, what it imports, and
-// that nothing imports it yet.
+// that nothing but the dormant publisher imports it.
 // Static: it reads tracked files and starts nothing.
 
 import assert from "node:assert/strict";
@@ -98,13 +98,15 @@ test("the module imports only security modules, the schema subset and node: buil
   assert.ok(!/\bcause\s*[:,}]/.test(source), "no error carries a cause");
 });
 
-test("nothing imports the module yet", () => {
+test("nothing imports the module but the dormant publisher and its suites", () => {
   const tracked = ["cli", "scripts", ".github"]
     .flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true }).map((f) => join(dir, f)))
     .filter((f) => /\.(mjs|js|sh|yml)$/.test(f) && !f.includes("node_modules"))
     .filter((f) => f !== MODULE && !f.startsWith("scripts/confidential-destination"))
     // It names the module only to exempt it from its own rule.
-    .filter((f) => f !== "scripts/audit-delivery.static.test.mjs");
+    .filter((f) => f !== "scripts/audit-delivery.static.test.mjs")
+    .filter((f) => f !== "cli/src/security/publisher.mjs")
+    .filter((f) => !/^scripts\/confidential-publisher[^/]*\.test\.mjs$/.test(f));
   for (const file of tracked) {
     const text = readFileSync(join(ROOT, file), "utf8");
     assert.ok(!text.includes("confidential-destination"), file);
