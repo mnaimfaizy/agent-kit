@@ -291,7 +291,7 @@ The one confidential issue a Confidential delivery opens in a GitHub Reporting d
 _Avoid_: advisory, finding issue
 
 **Reporting eligibility**:
-Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and imported only by the dormant publisher, which nothing calls ([design](docs/design/reporting-eligibility.md)).
+Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. Both Launchers check it on every audit and Deep scan path, from `.github/agent-kit/reporting-policy.json`, before any sandbox or model; with the build's stage dormant, every run that asks for Confidential delivery is refused ([design](docs/design/reporting-eligibility.md)).
 _Avoid_: delivery eligibility, reporting readiness
 
 **Execution authority**:
