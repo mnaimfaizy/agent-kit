@@ -236,3 +236,18 @@ test("the shipped command takes no stage, seams, fetch or clock from its caller"
   assert.ok(!/seams/.test(body), "no seams");
   assert.match(source, /checkpointFolderSafe\(args\.checkpoints\)\)/, "step 10 passes no stat");
 });
+
+test("ADR 0019 stays proposed and carries the publisher's amendment word for word", () => {
+  const adr = read("docs/adr/0019-the-npm-cli-runs-deep-scans.md");
+  assert.match(adr, /^---\nstatus: proposed\n---\n/);
+  assert.ok(
+    adr.includes(
+      "- **Amended for the Confidential delivery publisher (#1169):** one further subcommand, `security publish`, with no entry in `ALLOWLISTS`: it builds no runner of its own and starts no process except age, through `openTransfer`'s `transfer` runner, whose rules do not change. It reads a reporting App's installation token and transfer identities from its environment, only after the order in its design page, and sends requests only to `https://api.github.com`. No npm runtime dependency is added.",
+    ),
+  );
+  const sealed = adr.indexOf("- **Amended for sealed transfers (#1161):**");
+  assert.ok(
+    sealed > 0 && adr.indexOf("(#1169):**") > sealed,
+    "after the sealed-transfers amendment",
+  );
+});

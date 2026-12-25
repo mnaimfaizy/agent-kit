@@ -1,6 +1,6 @@
 # Confidential destination
 
-**Built, not wired.** `cli/src/security/confidential-destination.mjs` is the Reporting destination for a private GitHub repository: the `destination` that [`deliveryPublisher`](audit-delivery.md) takes, for a Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)). Nothing calls it: no engine, reusable workflow or publisher imports it, so no Consumer sees a change. It has run only against the fake API in `scripts/confidential-destination-fakes.mjs`, never against GitHub. A report too large for one issue is not delivered, while its execution entry is. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
+**Built, not wired.** `cli/src/security/confidential-destination.mjs` is the Reporting destination for a private GitHub repository: the `destination` that [`deliveryPublisher`](audit-delivery.md) takes, for a Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)). It is imported only by the dormant publisher, which nothing calls ([design](confidential-publisher.md)): no engine or reusable workflow imports it, so no Consumer sees a change. It has run only against the fake API in `scripts/confidential-destination-fakes.mjs`, never against GitHub. A report too large for one issue is not delivered, while its execution entry is. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
 ## The calls
 

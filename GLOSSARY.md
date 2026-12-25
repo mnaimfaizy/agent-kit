@@ -274,6 +274,10 @@ _Avoid_: delivery id, advisory id
 The stored state of one Delivery identity, changed only by a conditional write on its revision: each part planned, intended or confirmed, the holder and its lease, the attempts, and the receipt once verified. It holds the digest and part list but never the report. A part it holds as intended is never created again.
 _Avoid_: Implementation checkpoint, Claim, delivery log
 
+**Checkpoint folder**:
+The local folder that holds the Delivery checkpoints of the Confidential delivery publisher, one file for each revision, created once under an exclusive name and never changed. It is a real folder of the running user's, on one local file system, with no link or `.git` entry at or above it. A new or lost folder is a new store, and the delivery falls back to the destination's own reconciliation ([design](docs/design/confidential-publisher.md)).
+_Avoid_: checkpoint store, state folder
+
 **Delivery receipt**:
 The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
 _Avoid_: receipt of an API call, acknowledgement
@@ -287,7 +291,7 @@ The one confidential issue a Confidential delivery opens in a GitHub Reporting d
 _Avoid_: advisory, finding issue
 
 **Reporting eligibility**:
-Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and nothing calls it yet ([design](docs/design/reporting-eligibility.md)).
+Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. It is built, and imported only by the dormant publisher, which nothing calls ([design](docs/design/reporting-eligibility.md)).
 _Avoid_: delivery eligibility, reporting readiness
 
 **Execution authority**:
@@ -295,7 +299,7 @@ The decision on whether the evidence a reader holds attributes one security resu
 _Avoid_: Execution record (a QA Plan's last section), run attribution, writer proof
 
 **Sealed transfer**:
-One audit subject and its Transfer record, padded to a fixed size and encrypted with the pinned age to the active key of the Transfer key set, so it can cross from the job that ran the audit to the one that publishes it. Only the publisher's context holds a key that opens it, and opening it checks the binding to the expected execution, destination and key. It does not show who sealed it. It is built, and nothing calls it yet ([design](docs/design/audit-transfer.md)).
+One audit subject and its Transfer record, padded to a fixed size and encrypted with the pinned age to the active key of the Transfer key set, so it can cross from the job that ran the audit to the one that publishes it. Only the publisher's context holds a key that opens it, and opening it checks the binding to the expected execution, destination and key. It does not show who sealed it. It is built, and imported only by the dormant publisher, which nothing calls ([design](docs/design/audit-transfer.md)).
 _Avoid_: encrypted artifact, sealed report
 
 **Transfer record**:
