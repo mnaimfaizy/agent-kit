@@ -9,6 +9,7 @@ import { rebuild } from "../../../skills/security-response/response-rebuild.mjs"
 import { MARKER_PREFIX } from "../../../skills/security-response/response-records.mjs";
 import {
   FIX,
+  HEAD,
   MINUTE,
   T0,
   ISSUE_BASE,
@@ -242,21 +243,16 @@ test("C5: another source, an occurrence table B did not give, or not on the firs
   );
   const d = s.record(1, "evidence", "alpha", [[2, 2]], EV("rejected"), { minute: 3 });
   const out = await run(s.api);
-  for (const id of [a, b, c, d]) {
-    assert.ok(out.waiting.some((w) => w.result === "out-of-scope"));
-    assert.ok([undefined, "out-of-scope"].includes(recordResult(out, id)));
-  }
-  assert.equal(
-    waitingFor(out, "out-of-scope").length,
-    3 + 0 + 1,
-    "c is on the second issue; b and d name occurrences B never gave",
-  );
+  for (const [name, id] of Object.entries({ a, b, c, d }))
+    assert.equal(recordResult(out, id), "out-of-scope", name);
+  assert.equal(waitingFor(out, "out-of-scope").length, 4, "each of the four is raised");
 });
 
-test("C6: a predecessor that is unknown, of another kind, or failed C1 to C5", async () => {
+test("C6: a predecessor that is unknown, of another kind or concept, or failed C1 to C5", async () => {
   const s = scenario();
-  s.report(1, ["alpha"], 1);
+  s.report(1, ["alpha", "beta"], 1);
   const occ = [[1, 1]];
+  const betaEvidence = s.record(1, "evidence", "beta", [[1, 2]], EV("confirmed"), { minute: 2 });
   const sev = s.record(
     1,
     "severity",
@@ -285,10 +281,15 @@ test("C6: a predecessor that is unknown, of another kind, or failed C1 to C5", a
     { outcome: "rejected", rationale: "5" },
     { minute: 5, replaces: foreign },
   );
+  const otherConcept = s.record(1, "evidence", "alpha", occ, EV("rejected"), {
+    minute: 6,
+    replaces: betaEvidence,
+  });
   const out = await run(s.api);
-  for (const id of [unknown, otherKind, fromForeign])
+  for (const id of [unknown, otherKind, fromForeign, otherConcept])
     assert.equal(recordResult(out, id), "missing-predecessor");
-  assert.equal(waitingFor(out, "missing-predecessor").length, 3);
+  assert.equal(waitingFor(out, "missing-predecessor").length, 4);
+  assert.equal(recordResult(out, betaEvidence), "applied");
   assert.equal(rowOf(out, "alpha").evidence, "untriaged");
 });
 
@@ -404,7 +405,8 @@ test("a record written again counts once, at its earliest comment that passes C1
 function released({
   fresh = true,
   freshOptions = {},
-  over = {},
+  fixCommit = true,
+  release = true,
   closeOcc = [
     [1, 1],
     [2, 1],
@@ -415,17 +417,29 @@ function released({
   s.report(1, ["alpha"], 1);
   s.report(2, ["alpha"], 2);
   s.record(1, "evidence", "alpha", [[1, 1]], EV("confirmed"), { minute: 3 });
-  s.record(1, "fix-commit", "alpha", [[1, 1]], { commit: FIX, rationale: "" }, { minute: 4 });
-  s.record(1, "release", "alpha", [[1, 1]], { tag: "v1", rationale: "" }, { minute: 5 });
+  if (fixCommit)
+    s.record(1, "fix-commit", "alpha", [[1, 1]], { commit: FIX, rationale: "" }, { minute: 4 });
+  if (release)
+    s.record(1, "release", "alpha", [[1, 1]], { tag: "v1", rationale: "" }, { minute: 5 });
   if (fresh) s.report(3, freshOptions.concepts ?? ["other"], 6, freshOptions);
   const close = s.record(1, "close", "alpha", closeOcc, CLOSE("released"), { minute: minuteClose });
-  return { s, close, over };
+  return { s, close };
 }
+
+// Sources that answer yes only for the fix, tag and head the released close
+// rests on, so a question about anything else answers no.
+const onlyThe = (fix, tag, head) =>
+  sourcesOf({
+    onDefaultBranch: (commit) => (commit === fix ? "yes" : "no"),
+    tagContains: (t, commit) => (t === tag && commit === fix ? "yes" : "no"),
+    descends: (h, commit) => (h === head && commit === fix ? "yes" : "no"),
+  });
+const STRICT = onlyThe(FIX, "v1", HEAD);
 
 test("D: a released close needs the fix on the default branch, in the tag, and fresh evidence", async () => {
   const ok = released();
-  assert.equal(recordResult(await run(ok.s.api), ok.close), "applied");
-  assert.equal(rowOf(await run(ok.s.api), "alpha").final, true);
+  assert.equal(recordResult(await run(ok.s.api, { sources: STRICT }), ok.close), "applied");
+  assert.equal(rowOf(await run(ok.s.api, { sources: STRICT }), "alpha").final, true);
   const cases = [
     [{}, { onDefaultBranch: () => "no" }, "incomplete"],
     [{}, { tagContains: () => "no" }, "incomplete"],
@@ -442,10 +456,16 @@ test("D: a released close needs the fix on the default branch, in the tag, and f
     ],
     [{}, { descends: () => "maybe" }, "unverifiable"],
     [{ fresh: false }, {}, "incomplete"],
+    // With every other proof in hand, and sources that answer yes to anything.
+    [{ fixCommit: false }, sourcesOf(), "incomplete"],
+    [{ release: false }, sourcesOf(), "incomplete"],
     [{ freshOptions: { completion: { state: "stopped", limit: "turns" } } }, {}, "incomplete"],
     [{ freshOptions: { concepts: ["alpha"] } }, {}, "incomplete"],
     [{ freshOptions: { concepts: ["Bad", "other"] } }, {}, "incomplete"],
     [{ freshOptions: { concepts: ["x", "x"] } }, {}, "incomplete"],
+    // A run whose entry was read, but which table A does not give as a report.
+    [{ freshOptions: { source: SOURCE + 1 } }, {}, "incomplete"],
+    [{ freshOptions: { entryAuthor: OTHER } }, {}, "incomplete"],
     [{ minuteClose: 6 }, {}, "incomplete"],
     [{ closeOcc: [[1, 1]] }, {}, "incomplete"],
     // C9 comes before C10.
@@ -453,7 +473,7 @@ test("D: a released close needs the fix on the default branch, in the tag, and f
   ];
   for (const [shape, over, result] of cases) {
     const { s, close } = released(shape);
-    const out = await run(s.api, { sources: sourcesOf(over) });
+    const out = await run(s.api, { sources: { ...STRICT, ...over } });
     assert.equal(recordResult(out, close), result);
     assert.equal(rowOf(out, "alpha").final, false);
     assert.equal(waitingFor(out, result).length, 1);
@@ -497,6 +517,32 @@ test("D: other dispositions need their current records", async () => {
       "applied",
     ],
     ["fixed", [["evidence", EV("confirmed")]], "incomplete"],
+    ["fixed", [["fixed", { checked: "c", rationale: "" }]], "incomplete"],
+    [
+      "fixed",
+      [
+        ["evidence", EV("rejected")],
+        ["fixed", { checked: "c", rationale: "" }],
+      ],
+      "incomplete",
+    ],
+    // The current evidence decides, not one it replaced.
+    [
+      "rejected",
+      [
+        ["evidence", EV("rejected")],
+        ["evidence", EV("confirmed"), "replaces"],
+      ],
+      "incomplete",
+    ],
+    [
+      "rejected",
+      [
+        ["evidence", EV("confirmed")],
+        ["evidence", EV("rejected"), "replaces"],
+      ],
+      "applied",
+    ],
     [
       "fixed",
       [
@@ -513,12 +559,26 @@ test("D: other dispositions need their current records", async () => {
       ],
       "incomplete",
     ],
+    [
+      "released",
+      [
+        ["evidence", EV("confirmed")],
+        ["release", { tag: "v1", rationale: "" }],
+      ],
+      "incomplete",
+    ],
   ];
   for (const [disposition, before, result] of cases) {
     const s = scenario();
     s.report(1, ["alpha"], 1);
-    before.forEach(([kind, values], i) =>
-      s.record(1, kind, "alpha", [[1, 1]], values, { minute: 2 + i }),
+    const ids = [];
+    before.forEach(([kind, values, replaces], i) =>
+      ids.push(
+        s.record(1, kind, "alpha", [[1, 1]], values, {
+          minute: 2 + i,
+          replaces: replaces ? ids[i - 1] : null,
+        }),
+      ),
     );
     const close = s.record(1, "close", "alpha", [[1, 1]], CLOSE(disposition), { minute: 9 });
     const out = await run(s.api);
@@ -969,7 +1029,7 @@ const factSources = (out) =>
 test("only the current fact of each kind is checked at its source; a replaced one is kept with no answer", async () => {
   const onlyRight = sourcesOf({
     onDefaultBranch: (commit) => (commit === FIX ? "yes" : "no"),
-    tagContains: (tag) => (tag === "v2" ? "yes" : "no"),
+    tagContains: (tag, commit) => (tag === "v2" && commit === FIX ? "yes" : "no"),
     pullRequest: (ref) => (ref === "hg89#3" ? "yes" : "no"),
   });
   await everyWay(
@@ -1160,4 +1220,189 @@ test("a report changed so that A2 refuses it holds nothing: the row can become f
       assert.equal(missingOccurrences(out), given === null ? 0 : 1, "or the difference from it");
     }
   });
+});
+
+test("D: a released close asks each source about the current fix, not one it replaced", async () => {
+  const build = (options) => {
+    const s = scenario(options);
+    s.report(1, ["alpha"], 1);
+    s.report(2, ["alpha"], 2);
+    s.record(1, "evidence", "alpha", [[1, 1]], EV("confirmed"), { minute: 3 });
+    const bad = s.record(
+      1,
+      "fix-commit",
+      "alpha",
+      [[1, 1]],
+      { commit: WRONG_FIX, rationale: "" },
+      {
+        minute: 4,
+      },
+    );
+    s.record(
+      1,
+      "fix-commit",
+      "alpha",
+      [[1, 1]],
+      { commit: FIX, rationale: "" },
+      {
+        minute: 5,
+        replaces: bad,
+      },
+    );
+    s.record(1, "release", "alpha", [[1, 1]], { tag: "v1", rationale: "" }, { minute: 6 });
+    s.report(3, ["other"], 7, { head: HEAD_A });
+    const ids = { close: s.record(1, "close", "alpha", BOTH, CLOSE("released"), { minute: 9 }) };
+    return { ...s, ids };
+  };
+  await everyWay(
+    build,
+    (out, ids) => {
+      assert.equal(recordResult(out, ids.close), "applied");
+      assert.equal(rowOf(out, "alpha").final, true);
+    },
+    { sources: onlyThe(FIX, "v1", HEAD_A) },
+  );
+  const right = onlyThe(FIX, "v1", HEAD_A);
+  const replaced = onlyThe(WRONG_FIX, "v1", HEAD_A);
+  for (const name of ["onDefaultBranch", "tagContains", "descends"]) {
+    await everyWay(
+      build,
+      (out, ids) => assert.equal(recordResult(out, ids.close), "incomplete", name),
+      { sources: { ...right, [name]: replaced[name] } },
+    );
+  }
+});
+
+test("C7: a record with no replaces once a chain has moved on conflicts with the first, by C8", async () => {
+  await everyWay(
+    (options) => {
+      const s = scenario(options);
+      s.report(1, ["alpha"], 1);
+      const ids = {};
+      ids.e1 = s.record(1, "evidence", "alpha", [[1, 1]], EV("confirmed"), { minute: 2 });
+      ids.e2 = s.record(1, "evidence", "alpha", [[1, 1]], EV("rejected"), {
+        minute: 3,
+        replaces: ids.e1,
+      });
+      ids.e3 = s.record(1, "evidence", "alpha", [[1, 1]], EV("below-floor"), { minute: 5 });
+      return { ...s, ids };
+    },
+    (out, ids) => {
+      assert.equal(recordResult(out, ids.e1), "conflict");
+      assert.equal(recordResult(out, ids.e3), "conflict");
+      assert.equal(recordResult(out, ids.e2), "stale", "its predecessor is in conflict");
+      assert.equal(rowOf(out, "alpha").evidence, "untriaged");
+    },
+  );
+});
+
+test("records at one time are taken by record id, then by comment id, whatever order the destination gives", async () => {
+  const { body, idOf } = await import("./fakes.mjs");
+  const seen = new Set();
+  for (const rationale of ["0", "1", "2", "3", "4", "5", "6", "7"]) {
+    const s = scenario();
+    s.report(1, ["alpha"], 1);
+    const occ = [[1, 1]];
+    const e1 = s.record(
+      1,
+      "evidence",
+      "alpha",
+      occ,
+      { outcome: "confirmed", rationale },
+      {
+        minute: 2,
+        id: 20,
+      },
+    );
+    const values = { outcome: "rejected", rationale: "" };
+    const text = body("evidence", "alpha", [{ delivery: delivery(1), finding: 1 }], values, e1);
+    const e1First = e1 < idOf(text);
+    seen.add(e1First);
+    // The comment ids run against the record ids, so only the record id decides.
+    const e2 = s.record(
+      1,
+      "evidence",
+      "alpha",
+      occ,
+      {},
+      {
+        body: text,
+        minute: 2,
+        id: e1First ? 10 : 30,
+      },
+    );
+    const sev = s.record(
+      1,
+      "severity",
+      "alpha",
+      occ,
+      { severity: "low", rationale: "" },
+      {
+        minute: 3,
+        id: 41,
+      },
+    );
+    s.record(
+      1,
+      "severity",
+      "alpha",
+      occ,
+      { severity: "low", rationale: "" },
+      { minute: 3, id: 40 },
+    );
+    const s2 = settings();
+    const destination = await readDestination({ api: s.api, settings: s2 });
+    for (const order of ORDERS) {
+      const out = await rebuild({
+        settings: s2,
+        destination: { ...destination, comments: order([...destination.comments]) },
+        sources: sourcesOf(),
+        board: null,
+      });
+      assert.equal(recordResult(out, e1), "applied");
+      assert.equal(recordResult(out, e2), e1First ? "applied" : "stale");
+      assert.equal(rowOf(out, "alpha").decisions.evidence.record, e1First ? e2 : e1);
+      const copy = rowOf(out, "alpha").records.find((r) => r.record === sev);
+      assert.equal(copy.comment, 40, "a copy counts at its lower comment id");
+    }
+  }
+  assert.equal(seen.size, 2, "both record id orders are tried");
+});
+
+test("differences: a row the board lacks is added", async () => {
+  const s = scenario();
+  s.report(1, ["alpha"], 1);
+  const board = await run(s.api);
+  s.report(2, ["beta"], 2);
+  const out = await run(s.api, { board });
+  assert.deepEqual(out.differences, [{ concept: "beta", change: "added" }]);
+});
+
+test("each question is asked of a source once per rebuild", async () => {
+  const { s } = released();
+  s.record(1, "fork-pr", "alpha", [[1, 1]], { ref: "hg89#2", rationale: "" }, { minute: 8 });
+  const calls = new Map();
+  const counted = Object.fromEntries(
+    Object.entries(STRICT).map(([name, fn]) => [
+      name,
+      (...args) => {
+        const k = JSON.stringify([name, ...args]);
+        calls.set(k, (calls.get(k) ?? 0) + 1);
+        return fn(...args);
+      },
+    ]),
+  );
+  const out = await run(s.api, { sources: counted });
+  assert.equal(rowOf(out, "alpha").final, true);
+  const names = new Set([...calls.keys()].map((k) => JSON.parse(k)[0]));
+  assert.deepEqual([...names].sort(), [
+    "descends",
+    "onDefaultBranch",
+    "pullRequest",
+    "tagContains",
+  ]);
+  assert.ok(
+    [...calls.values()].every((n) => n === 1),
+    "a question asked twice",
+  );
 });

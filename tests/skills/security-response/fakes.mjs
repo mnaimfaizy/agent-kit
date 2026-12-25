@@ -259,6 +259,7 @@ export function addReport(api, options) {
     entryAuthor = PUBLISHER,
     source,
     head,
+    state = "open",
   } = options;
   const subject = subjectOf({ concepts, source, head });
   const d = delivery(n);
@@ -272,6 +273,7 @@ export function addReport(api, options) {
     title,
     body,
     user: user(author),
+    state,
     created_at: stamp(time),
     repository_url: `https://api.github.com/repos/${FULL}`,
   });
@@ -352,7 +354,12 @@ function answer(api, req) {
   };
   if (Object.hasOwn(lists, tail)) return paged(api, lists[tail], params);
   if (tail === "/actions/permissions") return { status: 200, headers: {}, body: api.actions };
-  if (tail === "/issues") return paged(api, api.order([...api.issues]), params);
+  if (tail === "/issues") {
+    // GitHub lists only open issues unless the query asks for another state.
+    const state = params.get("state") ?? "open";
+    const listed = api.issues.filter((i) => state === "all" || i.state === state);
+    return paged(api, api.order(listed), params);
+  }
   const comments = /^\/issues\/(\d+)\/comments$/.exec(tail);
   if (comments)
     return paged(api, api.order([...(api.comments.get(Number(comments[1])) ?? [])]), params);

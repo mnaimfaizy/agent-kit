@@ -63,6 +63,7 @@ const RECORD = {
 };
 
 const messages = [];
+const outcomes = new Set();
 const FIXED = new Set([
   "the Reporting destination could not be read",
   "the settings are not ones the response scripts take",
@@ -78,14 +79,17 @@ async function captured() {
   const strings = [];
   const keep = (e) => {
     messages.push(e.message);
-    strings.push(String(e), e.message, ...Object.keys(e));
+    strings.push(String(e), e.message, JSON.stringify(e));
+    for (const k of Object.keys(e)) strings.push(k, String(e[k]), "property");
     if (e.cause !== undefined) strings.push("cause");
   };
   const tryIt = async (fn) => {
     try {
       const out = await fn();
-      if (out && typeof out === "object" && Object.hasOwn(out, "outcome"))
+      if (out && typeof out === "object" && Object.hasOwn(out, "outcome")) {
+        outcomes.add(out.outcome);
         strings.push(JSON.stringify(out));
+      }
     } catch (e) {
       keep(e);
     }
@@ -227,11 +231,17 @@ test("no error or answer holds a planted value, a severity, a count or a cause, 
     "every error has one of the fixed messages",
   );
   assert.ok(strings.length >= 20, "the runs gave errors and answers to search");
+  assert.deepEqual(
+    [...outcomes].sort(),
+    ["recorded", "refused", "unconfirmed"],
+    "each answer of submitRecord is searched",
+  );
   for (const s of strings) {
     for (const [what, value] of Object.entries(PLANTED))
       assert.ok(!s.includes(value), `an error or answer holds ${what}`);
     assert.ok(!SEVERITY.test(s), "an error or answer holds a severity");
     assert.ok(!/[0-9]/.test(s), "an error or answer holds a number");
     assert.ok(s !== "cause", "an error carries a cause");
+    assert.ok(s !== "property", "an error carries a property of its own");
   }
 });

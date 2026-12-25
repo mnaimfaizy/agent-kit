@@ -105,6 +105,14 @@ test("a record that is not one the format writes is a TypeError naming no value"
     { kind: "severity", values: { severity: "high", rationale: "a\u0000b" } },
     { kind: "severity", values: { severity: "high", rationale: "a\rb" } },
     { kind: "severity", values: { severity: "high", rationale: "", extra: "" } },
+    { kind: "severity", values: { severity: "high", rationale: "a\u2028b" } },
+    { kind: "severity", values: { severity: "high", rationale: "a\u2029b" } },
+    { kind: "severity", values: { severity: "urgent", rationale: "" } },
+    { kind: "close", values: { disposition: "wontfix", rationale: "" } },
+    { kind: "fork-pr", values: { ref: "hg89#2\n", rationale: "" } },
+    { kind: "fork-pr", values: { ref: "hg89\n#2", rationale: "" } },
+    { kind: "release", values: { tag: "v1\n", rationale: "" } },
+    { kind: "release", values: { tag: "v1\nv2", rationale: "" } },
     { kind: "nope", values: {} },
   ];
   for (const { kind, values } of bad) {
@@ -127,9 +135,23 @@ test("a record that is not one the format writes is a TypeError naming no value"
       TypeError,
     );
   }
-  assert.throws(() =>
-    recordBody({ kind: "severity", scope: scopes[0], replaces: "x", values: {} }),
+  const scope = { source: SOURCE, concept: "a", occurrences: occ };
+  for (const replaces of ["x", "E".repeat(64), "e".repeat(63), "e".repeat(65), 1]) {
+    assert.throws(
+      () => recordBody({ kind: "severity", scope, replaces, values: VALUES.severity }),
+      { name: "TypeError", message: "the record is not one the response scripts write" },
+    );
+  }
+  assert.ok(
+    recordBody({ kind: "severity", scope, replaces: "e".repeat(64), values: VALUES.severity }),
   );
+});
+
+test("a value may hold a tab or a line feed, and reads back the same", () => {
+  const values = { severity: "high", rationale: "one\ttab\nand a second line" };
+  const read = readRecord(body("severity", "a-concept", occ, values));
+  assert.ok(read);
+  assert.equal(read.values.rationale, values.rationale);
 });
 
 test("fences: a value with a mention, an issue reference, HTML, --> and six backticks", () => {
@@ -172,6 +194,22 @@ test("table C1: a forged or altered body is malformed", () => {
     swap("```\nfine\n```", "```\nfine"),
     `<!-- agent-kit-response ${canonical({ ...m, kind: "severity" })} -->\n${rest.join("\n")}`,
   ];
+  // Occurrences out of order or repeated, with the id recomputed to match.
+  const two = body("evidence", "a-concept", [...occ, { delivery: delivery(2), finding: 1 }], {
+    outcome: "confirmed",
+    rationale: "fine",
+  });
+  const m2 = JSON.parse(firstLine(two).slice(24, -4));
+  for (const occurrences of [
+    [...m2.scope.occurrences].reverse(),
+    [m2.scope.occurrences[0], ...m2.scope.occurrences],
+  ]) {
+    const { kind, replaces, content } = m2;
+    const scope = { ...m2.scope, occurrences };
+    const id = recordId({ kind, scope, replaces, content });
+    forged.push(`<!-- agent-kit-response ${canonical({ ...m2, scope, id })} -->\n${restOf(two)}`);
+  }
+  assert.ok(readRecord(two));
   for (const [i, text] of forged.entries()) assert.equal(readRecord(text), null, `forgery ${i}`);
   assert.ok(readRecord(good));
   assert.ok(readRecord(good.replaceAll("\n", "\r\n").replace("\r\n", "\n")), "CRLF reads as LF");
@@ -242,6 +280,9 @@ test("settings: any other key or type, or an id that is not a positive safe inte
     settings({ operators: {} }),
     settings({ operators: [{ account: OWNER }] }),
     settings({ operators: [{ account: OWNER, from: -1 }] }),
+    settings({ operators: [{ account: OWNER, from: 1.5 }] }),
+    settings({ operators: [{ account: OWNER, from: 2 ** 53 }] }),
+    settings({ operators: [{ account: 0, from: 0 }] }),
     settings({ operators: [{ account: OWNER, from: 0, extra: 1 }] }),
     settings({
       operators: [
@@ -250,8 +291,19 @@ test("settings: any other key or type, or an id that is not a positive safe inte
       ],
     }),
     JSON.parse(`{"destination":1,"owner":1,"source":1,"publisher":1,"__proto__":[]}`),
+    JSON.parse(
+      `{"destination":1,"owner":1,"source":1,"publisher":1,"operators":[{"account":1,"from":0}],"__proto__":[]}`,
+    ),
     Object.assign(Object.create({ inherited: 1 }), settings()),
   ];
   for (const value of bad) assert.throws(() => readSettings(value), { name: "TypeError", message });
+  assert.ok(
+    readSettings(
+      JSON.parse(
+        `{"destination":1,"owner":1,"source":1,"publisher":1,"operators":[{"account":1,"from":0}]}`,
+      ),
+    ),
+    "the same settings without __proto__ are taken",
+  );
   assert.ok(Object.isFrozen(readSettings(settings())));
 });

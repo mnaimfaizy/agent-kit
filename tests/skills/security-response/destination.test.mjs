@@ -66,6 +66,9 @@ test("A2: a marker that does not parse, another part, a content that does not fi
     `${line}\n${rest} changed`,
     line,
     `${line} \n${rest}`,
+    // The same marker, not in its canonical form.
+    withMarker(Object.fromEntries(Object.entries(sorted(m)).reverse())),
+    `<!-- agent-kit-delivery ${JSON.stringify(sorted(m), null, 1).replaceAll("\n", "")} -->\n${rest}`,
   ];
   for (const text of bodies)
     assert.equal(await resultOf(oneReport({ body: text }), 1), "malformed");
@@ -204,6 +207,7 @@ test("every page, any listing order, gives the same read", async () => {
     for (let n = 1; n <= 5; n += 1)
       addReport(api, { n, concepts: [`c${n}`], time: T0 + (5 - n) * MINUTE });
     addReport(api, { n: 6, concepts: ["c6"], time: T0, author: OTHER });
+    addReport(api, { n: 7, concepts: ["c7"], time: T0 + MINUTE, state: "closed" });
     for (let i = 0; i < 5; i += 1) {
       addComment(api, ISSUE_BASE + 1, {
         id: 500 + i,
@@ -218,7 +222,12 @@ test("every page, any listing order, gives the same read", async () => {
     return read(api);
   };
   const first = await build(ORDERS[0], 100);
-  assert.equal(first.issues.length, 6);
+  assert.equal(first.issues.length, 7);
+  assert.equal(
+    first.issues.find((i) => i.number === ISSUE_BASE + 7).result,
+    "report",
+    "a closed issue is read",
+  );
   assert.equal(first.comments.length, 5, "only comments that start as a record");
   assert.ok(
     first.issues.every((i, k) => k === 0 || first.issues[k - 1].created <= i.created),
@@ -289,10 +298,19 @@ test("a destination that is not the owner's private repository is not read", asy
   }
 });
 
-test("the same issue listed twice is a malformed listing", async () => {
+test("the same issue or comment listed twice is a malformed listing", async () => {
   const api = oneReport();
   api.issues.push({ ...api.issues[0] });
   await assert.rejects(read(api), { message: "the Reporting destination could not be read" });
+  const twice = oneReport();
+  const text = body("severity", "a-concept", [{ delivery: delivery(1), finding: 1 }], {
+    severity: "low",
+    rationale: "",
+  });
+  addComment(twice, ISSUE_BASE + 1, { id: 5, time: T0, body: text });
+  assert.equal((await read(twice)).comments.length, 1);
+  twice.comments.get(ISSUE_BASE + 1).push({ ...twice.comments.get(ISSUE_BASE + 1)[0] });
+  await assert.rejects(read(twice), { message: "the Reporting destination could not be read" });
 });
 
 test("bad settings or api are a TypeError, before any request", async () => {
