@@ -706,6 +706,8 @@ jobs:
           elif [ "$CODE" = 0 ]; then
             echo "Deep scan: the scan ended without writing a report; nothing was filed."
             exit 1
+          elif [ "$CODE" = 20 ]; then
+            echo "Deep scan: refused before the scan by Reporting eligibility."
           else
             echo "Deep scan: no report came out (deep-scan's own lines above say why); nothing was filed."
           fi

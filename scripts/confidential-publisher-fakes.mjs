@@ -50,6 +50,7 @@ export const policyOf = (over = {}) => ({
   source: SOURCE.id,
   owner: OWNER,
   publisher: PUBLISHER,
+  operators: [],
   profile: "workflow",
   ...over,
 });

@@ -767,13 +767,15 @@ def test_notifier_still_sends_when_the_count_line_is_not_in_the_expected_form(tm
 
 
 EMPTY = "steps.collect.outputs.empty_report == 'true'"
+# A Reporting eligibility refusal reaches no step that delivers or notifies.
+NOT_REFUSED = "steps.launch.outputs.refused == ''"
 
 
 def test_an_empty_report_files_a_failed_run_draft_through_the_staged_publisher() -> None:
     data = read(WORKFLOW)
     assert data.index("- name: Collect transcript") < data.index("- name: Publish failed-run draft after empty report")
     step = audit_step("Publish failed-run draft after empty report")
-    assert step["if"] == f"${{{{ failure() && {EMPTY} }}}}"
+    assert step["if"] == f"${{{{ failure() && {EMPTY} && {NOT_REFUSED} }}}}"
     assert step["env"]["GH_TOKEN"] == "${{ secrets.advisories_token }}"
     assert step["env"]["GH_CONFIG_DIR"] == "${{ runner.temp }}/gh-empty-config"
     assert step["env"]["SCRIPT_SHA256"] == "${{ steps.stage.outputs.publisher_sha256 }}"
@@ -786,7 +788,7 @@ def test_an_empty_report_files_a_failed_run_draft_through_the_staged_publisher()
 
 def test_an_empty_report_emails_the_transcript_only_when_email_is_on() -> None:
     step = audit_step("Email transcript after empty report")
-    assert step["if"] == f"${{{{ failure() && {EMPTY} && inputs.notify_email }}}}"
+    assert step["if"] == f"${{{{ failure() && {EMPTY} && inputs.notify_email && {NOT_REFUSED} }}}}"
     assert step["env"]["SCRIPT_SHA256"] == "${{ steps.stage.outputs.notifier_sha256 }}"
     run = step["run"]
     assert 'SCRIPT="$STAGED_DIR/notify-email.sh"' in run
@@ -968,9 +970,10 @@ def test_the_factory_input_is_off_by_default_and_the_result_output_is_a_bare_ver
         "head_sha": "${{ steps.delivery.outputs.head }}",
         "stage_code": "${{ steps.launch.outputs.code }}",
         "stage_usage": "${{ steps.launch.outputs.usage }}",
-        # The early check steps' fixed word (#687), never agent text.
+        # The early check steps' fixed word, and the Launcher step's, never agent text.
         "refused": (
-            "${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}"
+            "${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused"
+            " || steps.launch.outputs.refused }}"
         ),
     }
     assert audit_step("Factory result (a bare verdict)")["if"] == (
@@ -2074,7 +2077,7 @@ AUDIT_WIRING = {
         },
     ),
     "Publish draft GHSA (required private delivery)": (
-        None,
+        "${{ success() && steps.launch.outputs.refused == '' }}",
         {
             "GH_TOKEN": "${{ secrets.advisories_token }}",
             "GITHUB_TOKEN": "${{ secrets.advisories_token }}",
@@ -2084,7 +2087,10 @@ AUDIT_WIRING = {
             "STAGED_DIR": "${{ steps.stage.outputs.dir }}",
         },
     ),
-    "Optional email notification": ("${{ success() && inputs.notify_email }}", {}),
+    "Optional email notification": (
+        "${{ success() && inputs.notify_email && steps.launch.outputs.refused == '' }}",
+        {},
+    ),
     "Publish failed-run draft after empty report": (
         ...,
         {

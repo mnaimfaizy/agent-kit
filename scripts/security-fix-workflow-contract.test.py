@@ -473,7 +473,8 @@ def test_the_check_names_the_harnesses_whose_fix_pass_is_cited() -> None:
 def test_a_head_that_is_not_clean_fails_the_check_outside_the_factory() -> None:
     hold = step(HOLD)
     assert hold["if"] == (
-        "${{ !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}"
+        "${{ (success() || (failure() && steps.launch.outputs.refused == 'reporting-eligibility')) && "
+        "!inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}"
     )
     # Last, so the patch is handed on and the status comment edited first.
     assert names()[-1] == HOLD

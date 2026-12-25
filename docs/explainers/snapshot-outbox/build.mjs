@@ -542,7 +542,7 @@ const reference = [
     "how fresh is what the Chief of Staff reads?",
     `          <ul>
             <li>The engine's sweep (the Dispatcher's poll) runs every 60 s by default, and every 30 s at the least. It does not drive the Snapshot. ${refs([RC + ":49-50"])}</li>
-            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. ${refs([FB + ":39", FB + ":464-471", PL + ":1052-1057"])}</li>
+            <li>The build pump: every 15 s the engine reads new Outbox entries, acts, and rewrites the Snapshot. ${refs([FB + ":39", FB + ":464-471", PL + ":1064-1069"])}</li>
             <li>${c("snapshot.json")}'s ${c("sweep.number")} counts Snapshot writes: the first before the launch, then one after each build pump. ${refs([FB + ":165-195", FB + ":425"])}</li>
             <li>Each write re-reads the pull request, its checks and its threads; the issue, the plan, the base and the findings are read once, when the Stage starts. ${refs([FB + ":130-137", FB + ":165-195"])}</li>
             <li>The live link pump: every 2 s it copies a changed Snapshot in and stable Outbox files out. ${refs([SB + ":47", LV + ":243-256"])}</li>
@@ -570,7 +570,7 @@ const reference = [
     `          <ul>
             <li>A new generation is made only when the digest of the Snapshot's files changed. ${refs([LV + ":181-182"])}</li>
             <li>Each generation goes under ${c("/agent-kit/snapshots/<n>")}, written by root and made read-only with ${c("chmod -R a-w")}; ${c("/agent-kit/snapshot")} is swapped to it with ${c("ln -sfn")}, and older generations are removed. ${refs([LV + ":183-194"])}</li>
-            <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. ${refs([STG + ":962-964"])}</li>
+            <li>Read-only holds only because the harness is not root: a root or unknown harness user is refused, and the sandbox is torn down. ${refs([STG + ":985-987"])}</li>
             <li>The Snapshot is capped at 64 MiB of files, with Delegation bundles counted apart at 256 MiB. Over either cap, the Chief of Staff keeps reading the last generation it has. ${refs([SB + ":43-45", LV + ":35-60", LV + ":175-179"])}</li>
             <li>If the first generation cannot be put in place, the Chief of Staff is not started. ${refs([LV + ":274-278"])}</li>
           </ul>`,

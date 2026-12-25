@@ -1,5 +1,5 @@
 // Reporting eligibility's committed schema, and that the module stays dormant:
-// nothing but the dormant publisher imports it, and only the suites under
+// nothing but the audit gate and the dormant publisher imports it, and only the suites under
 // scripts/ call its test-only factory. Static: it reads tracked files and
 // starts nothing.
 
@@ -32,8 +32,8 @@ function codeFiles(dir = ROOT) {
 }
 
 const outside = () => codeFiles().filter((f) => !f.startsWith("scripts/") && f !== MODULE);
-// The dormant publisher imports the module; any other importer still fails.
-const PUBLISHER_MODULE = "cli/src/security/publisher.mjs";
+// The audit gate and the dormant publisher import the module; any other importer still fails.
+const IMPORTERS = new Set(["cli/src/security/audit-gate.mjs", "cli/src/security/publisher.mjs"]);
 
 test("the reporting policy schema is at version 1 and refuses any other version", () => {
   const confidential = {
@@ -43,6 +43,7 @@ test("the reporting policy schema is at version 1 and refuses any other version"
     source: SOURCE,
     owner: OWNER,
     publisher: PUBLISHER,
+    operators: [],
     profile: "workflow",
   };
   const valid = [
@@ -79,9 +80,9 @@ test("the CLI package ships the schema the module reads", () => {
   assert.match(readFileSync(join(ROOT, MODULE), "utf8"), /reporting-policy\.schema\.json/);
 });
 
-test("nothing outside scripts/ but the dormant publisher imports the module, so it stays dormant", () => {
+test("nothing outside scripts/ but the audit gate and the dormant publisher imports the module", () => {
   const users = outside().filter((f) => {
-    if (f === PUBLISHER_MODULE) return false;
+    if (IMPORTERS.has(f)) return false;
     const text = readFileSync(join(ROOT, f), "utf8");
     return (
       text.includes("security/eligibility.mjs") ||

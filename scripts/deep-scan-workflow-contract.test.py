@@ -1371,3 +1371,53 @@ if __name__ == "__main__":
         if name.startswith("test_") and callable(fn):
             fn()
     print("deep-scan-workflow-contract tests passed")
+
+
+def status_of(code: str, report: str, published: str) -> subprocess.CompletedProcess:
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "status.sh"
+        script.write_text(step("Status")["run"], encoding="utf-8", newline="\n")
+        env = {
+            "PATH": os.environ["PATH"],
+            "RUNNER_TEMP": tmp,
+            "CODE": code,
+            "REPORT_OUT": report,
+            "PUBLISHED": published,
+        }
+        return subprocess.run(["bash", script.as_posix()], env=env, capture_output=True, text=True, check=False)
+
+
+REFUSED_LINE = "Deep scan: refused before the scan by Reporting eligibility."
+NO_REPORT_LINE = "Deep scan: no report came out (deep-scan's own lines above say why); nothing was filed."
+
+
+def test_status_names_the_eligibility_refusal_for_exit_20_with_no_report_and_fails() -> None:
+    res = status_of("20", "false", "skipped")
+    assert res.returncode == 1
+    assert REFUSED_LINE in res.stdout.splitlines()
+    assert NO_REPORT_LINE not in res.stdout
+    assert "Deep scan: deep-scan exited 20." in res.stdout.splitlines()
+
+
+def test_status_is_unchanged_for_every_other_case() -> None:
+    for code in ("1", "2", "3", "19", "21", "137"):
+        res = status_of(code, "false", "skipped")
+        assert res.returncode == 1, code
+        assert NO_REPORT_LINE in res.stdout.splitlines(), code
+        assert REFUSED_LINE not in res.stdout, code
+    for published, filed in (("success", True), ("failure", False)):
+        res = status_of("20", "true", published)
+        assert REFUSED_LINE not in res.stdout, published
+        assert ("the report was filed" in res.stdout) is filed, published
+        assert res.returncode == 1, published
+    res = status_of("0", "false", "skipped")
+    assert "the scan ended without writing a report" in res.stdout
+    assert REFUSED_LINE not in res.stdout
+
+
+def test_publish_and_email_still_need_a_report_which_a_refusal_never_writes() -> None:
+    assert (
+        step("Publish draft GHSA (private delivery)")["if"] == "${{ always() && steps.scan.outputs.report == 'true' }}"
+    )
+    for name in ("Email the report", "Email report after failed publish"):
+        assert "steps.publish.outcome" in step(name)["if"], name

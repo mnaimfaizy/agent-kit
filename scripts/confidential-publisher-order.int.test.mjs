@@ -215,6 +215,14 @@ test("step 4: an unreadable or invalid policy", async (t) => {
   }
 });
 
+test("step 4: a confidential policy without its operators", async (t) => {
+  const { operators, ...noOperators } = policyOf();
+  assert.deepEqual(operators, []);
+  const r = await run(t, { prepare: writes("policy", noOperators) });
+  refusedAt(r, "policy-invalid");
+  readNothing(r);
+});
+
 test("step 5: a private policy", async (t) => {
   const r = await run(t, { prepare: writes("policy", { version: 1, delivery: "private" }) });
   refusedAt(r, "not-confidential");

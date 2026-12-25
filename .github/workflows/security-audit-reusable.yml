@@ -154,13 +154,13 @@ on:
         default: false
     outputs:
       stage_code:
-        description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run."
+        description: "With `factory`: the Launcher's exit code (0 completed, 3 a limit stopped it). Empty when the Launcher did not run, and when it refused the run by Reporting eligibility (`refused` is `reporting-eligibility`)."
         value: ${{ jobs.security_audit.outputs.stage_code }}
       stage_usage:
         description: 'With `factory`: the Launcher''s usage, `{"tokens":<n>,"stopped":<turns|tokens|minutes|null>}`, from the model proxy and the Launcher''s clocks. With a Token split it adds the split, the model id and the credential kind, never agent text. Empty when the Launcher wrote none.'
         value: ${{ jobs.security_audit.outputs.stage_usage }}
       refused:
-        description: "The reason only a maintainer can fix when the security audit Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `advisories-token`, `threat-pack` (a Threat pack file missing from the trusted branch on a Factory run, read through the API), `harness:<name>`. Empty for every other outcome, including every failure after the Launcher starts. Never text from the agent, the pull request or a log."
+        description: "The reason only a maintainer can fix when the security audit Stage was refused before the Launcher started, set only by the early check step (Kit code, before any pull request code is checked out) and only to a value of a closed list: `credential:<secret input name>`, `advisories-token`, `threat-pack` (a Threat pack file missing from the trusted branch on a Factory run, read through the API), `harness:<name>`. One value comes from the Launcher step instead: `reporting-eligibility`, a fixed string set only when `agent-kit stage audit` exits 20 and wrote no transcript (the Launcher refused the run by the reporting policy before any sandbox or model). Empty for every other outcome, including every other failure after the Launcher starts. Never text from the agent, the pull request or a log."
         value: ${{ jobs.security_audit.outputs.refused }}
       result:
         description: "On a `pr` audit, and with `factory`. `clean`: the audit completed, its draft advisory was filed, and it found nothing the pull request introduced. `fixed`: it did, and a Fix pass patch on ordinary paths is in the `security-fix-patch` artifact. `suggest`: the same, but the patch touches a workflow, a local action, the kit's runtime, a harness's config or instructions, the audit's skill or prompt, or the threat model, so it is for a person to apply. `held`: a valid result that is held, a finding it could not place included. `incomplete`: the run left no valid result: the Launcher did not exit 0, or the report was not filed as a private draft advisory, did not match its format, or was empty. Empty on a `full` audit without `factory`, or when the job did not run. Never a count or a severity."
@@ -232,7 +232,7 @@ jobs:
       head_sha: ${{ steps.delivery.outputs.head }}
       stage_code: ${{ steps.launch.outputs.code }}
       stage_usage: ${{ steps.launch.outputs.usage }}
-      refused: ${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused }}
+      refused: ${{ steps.settings.outputs.refused || steps.gate.outputs.refused || steps.pack.outputs.refused || steps.launch.outputs.refused }}
     env:
       MODE: ${{ inputs.mode }}
       THREAT_MODEL_PATH: ${{ inputs.threat_model_path }}
@@ -1156,6 +1156,13 @@ jobs:
           "$AGENT_KIT" stage audit "${args[@]}"
           code=$?
           set -e
+          # Exit 20 is the Launcher's Reporting eligibility refusal only when no
+          # transcript exists: a harness that ran could have exited 20 too. The
+          # value is fixed here, and no code is written, so stage_code stays empty.
+          if [ "$code" = 20 ] && [ ! -e "$SESSION" ]; then
+            echo "refused=reporting-eligibility" >> "$GITHUB_OUTPUT"
+            exit 20
+          fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "${FACTORY:-false}" = true ] && [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\r\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
           # With no transcript file the agent never ran: nothing to deliver. An
@@ -1232,6 +1239,7 @@ jobs:
       # Never upload the report or the transcript — artifacts are world-readable on a public repo.
       - name: Publish draft GHSA (required private delivery)
         id: publish
+        if: ${{ success() && steps.launch.outputs.refused == '' }}
         env:
           GH_TOKEN: ${{ secrets.advisories_token }}
           GITHUB_TOKEN: ${{ secrets.advisories_token }}
@@ -1267,7 +1275,7 @@ jobs:
           GITHUB_OUTPUT="$VERDICT_DIR/publish" "$SCRIPT" "$REPORT_PATH" "$cli_log" "$session" > /dev/null
 
       - name: Optional email notification
-        if: ${{ success() && inputs.notify_email }}
+        if: ${{ success() && inputs.notify_email && steps.launch.outputs.refused == '' }}
         continue-on-error: true
         env:
           NOTIFY_EMAIL_TO: ${{ secrets.notify_email_to }}
@@ -1290,7 +1298,7 @@ jobs:
       # this runner. Email it in full: the one case where email carries finding
       # detail. The job stays failed, because the token still needs fixing.
       - name: Email report after failed publish
-        if: ${{ failure() && steps.publish.outcome == 'failure' && inputs.notify_email }}
+        if: ${{ failure() && steps.publish.outcome == 'failure' && inputs.notify_email && steps.launch.outputs.refused == '' }}
         env:
           NOTIFY_EMAIL_TO: ${{ secrets.notify_email_to }}
           NOTIFY_EMAIL_FROM: ${{ secrets.notify_email_from }}
@@ -1313,7 +1321,7 @@ jobs:
       # draft marked as a failed run, then email it when email is on. The job
       # stays failed, and the log keeps saying only "Empty report".
       - name: Publish failed-run draft after empty report
-        if: ${{ failure() && steps.collect.outputs.empty_report == 'true' }}
+        if: ${{ failure() && steps.collect.outputs.empty_report == 'true' && steps.launch.outputs.refused == '' }}
         env:
           GH_TOKEN: ${{ secrets.advisories_token }}
           GITHUB_TOKEN: ${{ secrets.advisories_token }}
@@ -1338,7 +1346,7 @@ jobs:
 
       # Runs even if the draft above failed: failure() stays true either way.
       - name: Email transcript after empty report
-        if: ${{ failure() && steps.collect.outputs.empty_report == 'true' && inputs.notify_email }}
+        if: ${{ failure() && steps.collect.outputs.empty_report == 'true' && inputs.notify_email && steps.launch.outputs.refused == '' }}
         env:
           NOTIFY_EMAIL_TO: ${{ secrets.notify_email_to }}
           NOTIFY_EMAIL_FROM: ${{ secrets.notify_email_from }}
@@ -1455,11 +1463,18 @@ jobs:
 
       # The check branch protection holds the merge on (ADR 0055): outside the
       # Factory a pr audit fails unless its head is clean. In the Factory the
-      # `factory/security` Stage check does this.
+      # `factory/security` Stage check does this. It also runs after the
+      # Launcher step failed with the one refusal, so the check names it.
       - name: Hold the merge until the head is clean
-        if: ${{ !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}
+        if: ${{ (success() || (failure() && steps.launch.outputs.refused == 'reporting-eligibility')) && !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}
+        env:
+          REFUSED: ${{ steps.launch.outputs.refused }}
         shell: bash
         run: |
+          if [ "${REFUSED:-}" = reporting-eligibility ]; then
+            echo "::error title=Refused by Reporting eligibility::The audit was refused before it started by the reporting policy (.github/agent-kit/reporting-policy.json at the trusted commit); the Launcher's line above names the reason. Nothing was delivered."
+            exit 1
+          fi
           echo "::error title=This head is not clean::The audit found something this pull request introduced, or could not place a finding. The details are in the private draft advisory."
           exit 1
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Reporting policy, version 1",
-  "description": "The reporting settings, read at the trusted commit. With `private`, only `version` and `delivery` are present; with `confidential`, every key is required, `owner` and `publisher` included. The code also checks what this schema subset cannot state: every number is written as digits only, every id is a positive safe integer, and no object names a key twice.",
+  "description": "The reporting settings, read at the trusted commit. With `private`, only `version` and `delivery` are present; with `confidential`, every key is required, `owner`, `publisher` and `operators` included. The code also checks what this schema subset cannot state: every number is written as digits only, every id and every `from` is a positive safe integer, no account is listed twice, and no object names a key twice.",
   "anyOf": [
     {
       "type": "object",
@@ -18,7 +18,16 @@
     },
     {
       "type": "object",
-      "required": ["version", "delivery", "destination", "source", "owner", "publisher", "profile"],
+      "required": [
+        "version",
+        "delivery",
+        "destination",
+        "source",
+        "owner",
+        "publisher",
+        "operators",
+        "profile"
+      ],
       "additionalProperties": false,
       "properties": {
         "version": {
@@ -49,6 +58,25 @@
         "publisher": {
           "type": "number",
           "description": "The numeric account id of the dedicated App that publishes there."
+        },
+        "operators": {
+          "type": "array",
+          "description": "The Approved operator accounts: each once, with when it was approved. It may be empty.",
+          "items": {
+            "type": "object",
+            "required": ["account", "from"],
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "type": "number",
+                "description": "The Approved operator account's numeric id."
+              },
+              "from": {
+                "type": "number",
+                "description": "When the account was approved, in milliseconds since the epoch."
+              }
+            }
+          }
         },
         "profile": {
           "enum": ["workflow", "orchestrate"]

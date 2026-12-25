@@ -840,6 +840,21 @@ export function createGithubTracker({ gh, repo }) {
     defaultBranch() {
       return run(["api", `repos/${repo}`, "--jq", ".default_branch"]).trim();
     },
+
+    /**
+     * The default branch and the repository's numeric id, from the one `repos/{repo}` read: the
+     * branch is `""` and the id `null` when the answer holds no usable value.
+     * @returns {{ defaultBranch: string, id: number | null }}
+     */
+    repository() {
+      const data = json(["api", `repos/${repo}`, "--jq", "{default_branch, id}"]);
+      const branch = data?.default_branch;
+      const id = data?.id;
+      return {
+        defaultBranch: typeof branch === "string" ? branch.trim() : "",
+        id: Number.isSafeInteger(id) && id > 0 ? id : null,
+      };
+    },
   };
   return tracker;
 }

@@ -23,7 +23,7 @@
       "start": "# Do not upload a workflow artifact: artifacts are world-readable on a public repository.",
       "end": "echo \"Filed the report as a private draft advisory.\""
     },
-    "cli/src/deep-scan.mjs:319": {
+    "cli/src/deep-scan.mjs:327": {
       "file": "cli/src/deep-scan.mjs",
       "start": "// The trusted ref: the default branch's tip as this checkout has it."
     },

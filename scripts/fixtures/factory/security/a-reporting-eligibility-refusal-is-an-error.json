@@ -1,0 +1,13 @@
+{
+  "note": "the Launcher refused the run by Reporting eligibility (exit 20, no transcript): `refused` is read before `result`, so the check names the refusal, never `no audit result`",
+  "input": {
+    "jobResult": "failure",
+    "auditResult": "incomplete",
+    "refused": "reporting-eligibility"
+  },
+  "expect": {
+    "context": "factory/security",
+    "state": "error",
+    "description": "needs reporting eligibility"
+  }
+}

@@ -34,6 +34,7 @@ import {
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
 const TRUSTED = "c".repeat(40);
+const REPOSITORY_ID = 424242;
 const CLEAN =
   "## Security audit report\n\n- **Mode:** pr\n- **Finding count:** 0\n\n### Findings\n\nNone.\n";
 const FOUND =
@@ -59,6 +60,9 @@ function run({
   repoGit,
   targetBase = BASE,
   pushStatus = 0,
+  errorLog = null,
+  usage = "{}",
+  repositoryId = REPOSITORY_ID,
 } = {}) {
   const calls = [];
   const written = new Map();
@@ -114,6 +118,7 @@ function run({
       return { status: diffStatus, stdout: "diff --git a/src/a.mjs b/src/a.mjs\n+x\n" };
     },
     trustedCommit: () => TRUSTED,
+    repositoryId: () => repositoryId,
     ...(checkout ? { checkout: (sha) => checkout(sha, calls) } : {}),
     readTrusted: (path) => {
       calls.push(["trusted", path]);
@@ -134,7 +139,8 @@ function run({
       if (session !== null) disk.set(opts.transcriptPath, session);
       if (report !== null) disk.set(opts.resultPath, report);
       if (patch && opts.bundlePath) writeFileSync(opts.bundlePath, patch);
-      disk.set(opts.usagePath, "{}");
+      if (errorLog !== null) disk.set(opts.errorLogPath, errorLog);
+      if (usage !== null) disk.set(opts.usagePath, usage);
       return code;
     },
   };
@@ -1064,4 +1070,80 @@ test("a draft that cannot be filed holds, and the report stays in the run folder
   });
   assert.deepEqual({ fixture: expected.fixture, waits, ...got }, expected);
   assertTellsNothing("publish-failed", report, got);
+});
+
+test("the audit is checked as `orchestrate` with the repository's id from the run's context, and nothing else passes a kind", async () => {
+  for (const repositoryId of [REPOSITORY_ID, null]) {
+    const { go, calls } = run({ repositoryId });
+    await go();
+    const launch = calls.find((c) => c[0] === "launch")[1];
+    assert.equal(launch.reportingKind, "orchestrate");
+    assert.equal(launch.repositoryId, repositoryId);
+  }
+});
+
+test("exit 20 with nothing left is the reporting-eligibility refusal: no advisory, `needs reporting eligibility`, zero tokens", async () => {
+  const { go, calls, advisories, checks } = run({
+    code: 20,
+    report: null,
+    session: null,
+    usage: null,
+  });
+  assert.equal((await go()).outcome, "failed");
+  assert.deepEqual(advisories, []);
+  assert.deepEqual(checkOf(calls).slice(1), ["error", "failure", "incomplete"]);
+  assert.deepEqual(
+    [checks[0].state, checks[0].description],
+    ["error", "needs reporting eligibility"],
+  );
+  const release = calls.find((c) => c[0] === "release")[1];
+  assert.match(release, /--exit-code 1 --launcher-code 20 /);
+  assert.match(release, /--refused reporting-eligibility/);
+  assert.doesNotMatch(release, /--usage/);
+});
+
+test("exit 20 that left a transcript or an error log, and any other code with nothing left, are held as today", async () => {
+  const today = async (opts) => {
+    const { go, calls, advisories, checks } = run(opts);
+    const outcome = (await go()).outcome;
+    const release = calls.find((c) => c[0] === "release")[1];
+    return {
+      outcome,
+      check: checkOf(calls).slice(1),
+      description: checks[0].description,
+      advisories: advisories.length,
+      refused: /--refused/.test(release),
+    };
+  };
+  for (const [left, opts] of [
+    ["a transcript", { session: "transcript" }],
+    ["an error log", { session: null, errorLog: "harness said no" }],
+    ["a transcript and an error log", { session: "transcript", errorLog: "x" }],
+  ]) {
+    const twenty = await today({ code: 20, report: null, ...opts });
+    const one = await today({ code: 1, report: null, ...opts });
+    assert.deepEqual(twenty, one, left);
+    assert.equal(twenty.refused, false, left);
+    assert.equal(twenty.advisories, 1, left);
+  }
+  for (const code of [1, 2, 3, 19, 21, 130]) {
+    const held = await today({ code, report: null, session: null });
+    assert.deepEqual(
+      held,
+      {
+        outcome: "failed",
+        check: ["failure", "failure", "incomplete"],
+        description: "no audit result",
+        advisories: 0,
+        refused: false,
+      },
+      String(code),
+    );
+  }
+});
+
+test("a run cancelled while the Launcher refused files nothing and releases nothing, as any cancel", async () => {
+  const { go, calls } = run({ code: 20, report: null, session: null, cancelAt: "launch" });
+  assert.equal((await go()).outcome, "cancelled");
+  assert.ok(!calls.some((c) => c[0] === "check" || c[0] === "release"));
 });

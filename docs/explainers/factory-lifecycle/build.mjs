@@ -727,7 +727,7 @@ ${holdList}
     "why is my task paused when nobody paused it?",
     `          <ul>
             <li>A plan, build, review, review-respond, security, resolve or ci-repair Stage refused before its Launcher started, for a reason only a maintainer can fix, is paused, not retried, and is not an Attempt. QA is never refused. ${refs([RP + ":21-22", SC + ":1045-1063"])}</li>
-            <li>The refusal is one value of a closed list; anything else is no refusal and keeps the retry rules. ${refs([RF + ":1-19", RF + ":52-65", RF + ":68-75"])}</li>
+            <li>The refusal is one value of a closed list; anything else is no refusal and keeps the retry rules. ${refs([RF + ":1-19", RF + ":54-68", RF + ":71-79"])}</li>
           </ul>
 ${refusalTable}
           <ul>

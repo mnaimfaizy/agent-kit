@@ -24,6 +24,7 @@ import { STATES } from "../cli/src/factory/sweep/states.mjs";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
+const REPOSITORY_ID = 515151;
 
 /** A runner that answers what the engine asks of GitHub, and records every call. */
 function fakeGithub({
@@ -158,6 +159,9 @@ function fakeGithub({
     if (joined.includes("contents/"))
       return { status: 1, stdout: "", stderr: "HTTP 404 Not Found" };
     if (joined.includes("--jq .default_branch")) return ok("main\n");
+    if (joined.includes("--jq {default_branch, id}")) {
+      return ok(JSON.stringify({ default_branch: "main", id: REPOSITORY_ID }));
+    }
     return ok("{}");
   };
   runner.start = async () => ({ status: 0, aborted: false, stdout: Buffer.alloc(0), stderr: "" });
@@ -921,13 +925,22 @@ const PROMPT_PATHS = [
 ];
 
 /** A fake git: HEAD holds "checkout" content, the fetched default branch holds "remote" content. */
-function withFakeGit(github, { fetch = ok(), missing = [], branch = "trunk" } = {}) {
-  const gitCalls = [];
+function withFakeGit(
+  github,
+  { fetch = ok(), missing = [], branch = "trunk", repositoryId = REPOSITORY_ID } = {},
+) {
+  const gitCalls = Object.assign([], { repositoryReads: [] });
   const inner = github.runner;
   const runner = Object.assign(
     (cmd, args, opts = {}) => {
       if (cmd !== "git") {
+        if (/^api repos\/[^/]+\/[^/]+$/.test(args.slice(0, 2).join(" "))) {
+          gitCalls.repositoryReads.push(args);
+        }
         if (args.join(" ").includes("--jq .default_branch")) return ok(`${branch}\n`);
+        if (args.join(" ").includes("--jq {default_branch, id}")) {
+          return ok(JSON.stringify({ default_branch: branch, id: repositoryId }));
+        }
         return inner(cmd, args, opts);
       }
       gitCalls.push({ args, env: opts.env });
@@ -1041,7 +1054,12 @@ test("a Stage's context gives the fetched default branch commit and the security
     host: {
       pipelines: {
         plan: async (ctx) => (
-          seen.push({ commit: ctx.trustedCommit(), again: ctx.trustedCommit(), env: ctx.env }),
+          seen.push({
+            commit: ctx.trustedCommit(),
+            again: ctx.trustedCommit(),
+            repositoryId: ctx.repositoryId(),
+            env: ctx.env,
+          }),
           { outcome: "done" }
         ),
       },
@@ -1051,6 +1069,13 @@ test("a Stage's context gives the fetched default branch commit and the security
   assert.equal(seen.length, 1);
   assert.equal(seen[0].commit, "abc123");
   assert.equal(seen[0].again, "abc123");
+  assert.equal(seen[0].repositoryId, REPOSITORY_ID);
+  // The context's one `repos/{repo}` read gives the branch and the id; the other readers of the
+  // default branch keep their own read.
+  assert.deepEqual(gitCalls.repositoryReads.map((args) => args.slice(2)).sort(), [
+    ["--jq", ".default_branch"],
+    ["--jq", "{default_branch, id}"],
+  ]);
   // One fetch for both calls, and the same commit `readTrusted` would read.
   assert.equal(gitCalls.filter((c) => c.args[0] === "fetch").length, 1);
   assert.equal(seen[0].env.AGENT_KIT_SECURITY_AUDIT_HARNESS, "codex");

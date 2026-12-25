@@ -10,6 +10,7 @@ import { createBuildHost } from "../build/host.mjs";
 import { isAttemptBranch } from "../build/attempt-branch.mjs";
 import {
   ADVISORIES_TOKEN_REFUSAL,
+  REPORTING_ELIGIBILITY_REFUSAL,
   THREAT_PACK_REFUSAL,
   credentialRefusal,
   harnessRefusal,
@@ -69,6 +70,7 @@ import {
 } from "../security/audit.mjs";
 import { runSecurityCheck, runSecurityStart, runSecurityTarget } from "../security/command.mjs";
 import { loadFixVerdict } from "../security/fix-verdict.mjs";
+import { REFUSED_EXIT } from "../../security/audit-gate.mjs";
 import {
   fixNote,
   markAdvisoriesFixed,
@@ -454,6 +456,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const usagePath = join(dir, "usage.json");
   const patchPath = join(dir, "security-fix.bundle");
   let trustedRef;
+  let repositoryId;
   try {
     // The Launcher copies the checkout's commit in: it is the audit only when it is the pull request's head.
     const head = co.git(["rev-parse", "HEAD"]);
@@ -487,6 +490,8 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     // from it (the pull request's head must not rewrite the instructions that audit it).
     trustedRef = ctx.trustedCommit();
     if (!trustedRef) throw new Error("the default branch's commit is not known");
+    // From the same read as the trusted commit; with none, a confidential policy is refused.
+    repositoryId = ctx.repositoryId();
     const names = co.git(["diff", "--name-only", `${base}...HEAD`]);
     const diff = co.git([
       "diff",
@@ -542,6 +547,8 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     usagePath,
     ...(verdict ? { bundlePath: patchPath } : {}),
     trustedRef,
+    reportingKind: "orchestrate",
+    repositoryId,
     limitFlags: limitFlagsOf(limits.outputs.flags),
     signal: ctx.signal,
   });
@@ -555,6 +562,11 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   let session = readText(ctx, sessionPath);
   const errorLog = readText(ctx, logPath);
   const left = readText(ctx, resultPath);
+  // Exit 20 is the eligibility refusal only when the run left nothing: a harness that ran could
+  // have chosen the same code.
+  if (code === REFUSED_EXIT && session === null && errorLog === null) {
+    return held(undefined, REPORTING_ELIGIBILITY_REFUSAL);
+  }
   // The agent never ran: held. The release is still told the Launcher's real code, never a guess.
   if (code !== 0 && session === null && errorLog === null) return held();
   session ??= "No transcript came out of the sandbox.";
