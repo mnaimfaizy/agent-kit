@@ -135,7 +135,8 @@ function tipOf(dir, commit) {
 
 /**
  * A git pack as each commit it holds: its text without the tree's id or its times, and its
- * files, the one renamed path put back. The two runs' commits differ only by that path.
+ * files, the one renamed path put back. The two runs' commits differ only by that path. Every
+ * other object counts too: a tree by its number, as the path changes its id, the rest by id.
  */
 function packed(bytes, policy) {
   const repo = mkdtempSync(join(tmp, "pack-"));
@@ -149,7 +150,10 @@ function packed(bytes, policy) {
     "--batch-all-objects",
     "--batch-check=%(objecttype) %(objectname)",
   );
-  return [...objects.matchAll(/^commit ([0-9a-f]{40})$/gm)].map(([, id]) => [
+  const ids = (type) =>
+    [...objects.matchAll(/^(\w+) ([0-9a-f]{40})$/gm)].filter((m) => m[1] === type).map((m) => m[2]);
+  assert.ok(ids("commit").length > 0, "the pack holds a commit");
+  const commits = ids("commit").map((id) => [
     // The fixture commits at the clock's time.
     git(repo, "cat-file", "commit", id)
       .replace(/^tree [0-9a-f]{40}\n/, "")
@@ -158,6 +162,7 @@ function packed(bytes, policy) {
       .split("\n")
       .map((l) => (policy ? l : l.replace(/\t\.gh\/kit\/other\.json$/, `\t${POLICY_PATH}`))),
   ]);
+  return { commits, trees: ids("tree").length, blobs: ids("blob"), tags: ids("tag") };
 }
 
 /** The gate's Git reads at `commit`: one listing with no `.github`; the listings and the blob with a policy. */
@@ -258,7 +263,7 @@ function recorded(
         new RegExp(`("(?:forward|[0-9N]+(?:\\.[0-9N]+){3})",)"${port}"`, "g"),
         `$1"PORT${i}"`,
       )
-      .replace(new RegExp(`:${port}(?!\\d)`, "g"), `:PORT${i}`);
+      .replace(new RegExp(`(?<=[\\w.\\]-]):${port}(?!\\d)`, "g"), `:PORT${i}`);
   });
   return { ...JSON.parse(text), lifetime: run.lifetime, slack: run.slack };
 }
@@ -283,11 +288,14 @@ function assertSameRun(none, priv, steps) {
     ]),
   );
   assert.equal(none.api.length, steps);
-  // One expiry each, the same lifetime to within the two runs' lengths, which stay under a minute.
+  // One expiry each, the same lifetime to within the longer run's length, which stays under a minute.
   assert.ok(none.lifetime.length === 1 && priv.lifetime.length === 1, "one sandbox expiry");
-  assert.ok(none.slack + priv.slack < 60, "the runs are short enough to compare the lifetime");
   assert.ok(
-    Math.abs(none.lifetime[0] - priv.lifetime[0]) <= none.slack + priv.slack,
+    Math.max(none.slack, priv.slack) < 60,
+    "the runs are short enough to compare the lifetime",
+  );
+  assert.ok(
+    Math.abs(none.lifetime[0] - priv.lifetime[0]) <= Math.max(none.slack, priv.slack),
     "the runs differ in the sandbox's lifetime",
   );
   for (const key of Object.keys(none)) {

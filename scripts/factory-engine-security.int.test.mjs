@@ -1187,7 +1187,7 @@ async function realLaunch(files) {
   const api = await fakeModelApi();
   // As createLauncher wraps runStage, with the fake model API and timers it has no seam for.
   const launch = ({ signal, cwd, ...opts }) => (
-    handed.push(Object.keys({ signal, cwd, ...opts }).sort()),
+    handed.push({ cwd, ...opts }),
     runStage({
       ...opts,
       cwd: cwd ?? dir,
@@ -1221,24 +1221,22 @@ async function realLaunch(files) {
   await api.close();
   // The Launcher test of the engine's call compares the Launcher's own work with these options: a
   // new one fails here, to be added there.
-  assert.deepEqual(handed, [
-    [
-      "briefPath",
-      "cwd",
-      "effort",
-      "errorLogPath",
-      "harness",
-      "limitFlags",
-      "model",
-      "reportingKind",
-      "repositoryId",
-      "resultPath",
-      "signal",
-      "stage",
-      "transcriptPath",
-      "trustedRef",
-      "usagePath",
-    ],
+  assert.equal(handed.length, 1);
+  assert.deepEqual(Object.keys(handed[0]).sort(), [
+    "briefPath",
+    "cwd",
+    "effort",
+    "errorLogPath",
+    "harness",
+    "limitFlags",
+    "model",
+    "reportingKind",
+    "repositoryId",
+    "resultPath",
+    "stage",
+    "transcriptPath",
+    "trustedRef",
+    "usagePath",
   ]);
   assert.ok(
     spawned.some((c) => c[0] === "docker" && isAgentStep(c.slice(1))),
@@ -1256,6 +1254,7 @@ async function realLaunch(files) {
     asked: ran.asked,
     writes: ran.writes,
     logs: ran.logs,
+    handed,
     model: api.seen.length,
   };
   return JSON.parse(
