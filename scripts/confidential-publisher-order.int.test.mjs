@@ -144,7 +144,7 @@ test("step 1: usage, before every other row", async (t) => {
 // Every Factory credential name today's tree holds: the fixed names, the
 // model credentials, and each AGENT_KIT_..._TOKEN anywhere in the tracked tree.
 function factoryNames() {
-  const found = spawnSync("git", ["grep", "-ohE", "\\bAGENT_KIT_[A-Z0-9_]*_TOKEN\\b"], {
+  const found = spawnSync("git", ["grep", "-I", "-ohE", "\\bAGENT_KIT_[A-Z0-9_]*_TOKEN\\b"], {
     cwd: ROOT,
     encoding: "utf8",
   });

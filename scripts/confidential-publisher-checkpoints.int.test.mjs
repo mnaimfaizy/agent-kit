@@ -111,7 +111,7 @@ test("two concurrent puts on one revision, in two processes, give one true", asy
   for (let i = 0; i < a.length; i++) {
     assert.notEqual(a[i], "threw");
     assert.notEqual(b[i], "threw");
-    // A process that lost revision n + 1 cannot win any later one on its own expect.
+    // By then each put's expect file exists, so exactly one process links each revision.
     assert.ok(!(a[i] === true && b[i] === true), `revision ${i + 2} won twice`);
     assert.ok(a[i] === true || b[i] === true, `revision ${i + 2} had no winner`);
   }
