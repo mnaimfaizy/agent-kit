@@ -266,3 +266,38 @@ for (const [name, change] of Object.entries(RULES)) {
     assert.deepEqual(seen, []);
   });
 }
+
+// No folder of another user's can be made without root, so these stand in for
+// the owner through `checkpointFolderSafe`'s `stat`, as `checkPrefixPermissions`
+// does for its suites; the publisher passes no `stat`.
+const ownedByOther = (path) => (at) => {
+  const info = lstatSync(at);
+  if (at !== path) return info;
+  return Object.assign(Object.create(Object.getPrototypeOf(info)), info, {
+    uid: process.getuid() + 1,
+  });
+};
+
+test("checkpointFolderSafe refuses a folder of another user's: the folder itself, a folder above, but not root's above", (t) => {
+  const ws = workspace(t, SUBJECT["full-clean"]);
+  assert.equal(checkpointFolderSafe(ws.checkpoints, ownedByOther(ws.checkpoints)), false);
+  assert.equal(checkpointFolderSafe(ws.checkpoints, ownedByOther(ws.root)), false);
+  const rootOwned = (at) => {
+    const info = lstatSync(at);
+    if (at !== ws.root) return info;
+    return Object.assign(Object.create(Object.getPrototypeOf(info)), info, { uid: 0 });
+  };
+  assert.equal(checkpointFolderSafe(ws.checkpoints, rootOwned), true);
+  assert.equal(checkpointFolderSafe(ws.checkpoints, lstatSync), true);
+});
+
+test("a revision holds the whole value, however large", async (t) => {
+  const ws = workspace(t, SUBJECT["full-clean"]);
+  const store = checkpointStore(ws.checkpoints);
+  const key = checkpointKey("b".repeat(64));
+  const value = { revision: 1, filler: "x".repeat(4 * 1024 * 1024) };
+  assert.equal(await store.put(key, value, { expect: null }), true);
+  const got = await store.get(key);
+  assert.equal(got.revision, 1);
+  assert.equal(got.filler.length, value.filler.length);
+});

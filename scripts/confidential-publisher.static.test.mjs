@@ -112,3 +112,127 @@ test("no workflow, Caller, example or other command invokes it", () => {
   );
   assert.deepEqual(naming, []);
 });
+
+// Every reason that can reach the result line, as the three modules write it.
+// A reason built from a value would show here as an argument that is not a
+// word, so a later one holding an id cannot pass unseen.
+const REASONS = {
+  "cli/src/security/publisher.mjs": [
+    "checkpoints-unsafe",
+    "credential-kind",
+    "credential-missing",
+    "dormant",
+    "factory-credential",
+    "input-invalid",
+    "internal",
+    "not-confidential",
+    "policy-invalid",
+    "reach-mismatch",
+    "reach-unreadable",
+    "receipt-unwritten",
+    "settings-conflict",
+    "source-mismatch",
+    "tool-unapproved",
+    "usage",
+  ],
+  "cli/src/security/audit-transfer.mjs": [
+    "binding-mismatch",
+    "digest-mismatch",
+    "expired",
+    "key-revoked",
+    "malformed",
+    "no-active-key",
+    "oversized",
+    "tool-unapproved",
+    "unopenable",
+    "wrong-key",
+  ],
+  "cli/src/security/audit-delivery.mjs": [
+    "cancel-after-write",
+    "checkpoint-damaged",
+    "content-incompatible",
+    "destination-changed",
+    "destination-unreadable",
+    "digest-mismatch",
+    "execution-mismatch",
+    "input-invalid",
+    "ownership-uncertain",
+    "parts-mismatch",
+    "record-missing",
+    "run-not-completed",
+    "store-unavailable",
+    "suspended",
+    "version-unsupported",
+    "write-refused",
+    "write-unconfirmed",
+  ],
+};
+// The reasons not written as a word where they are made, each passed on from
+// one of the words above: a Refusal's, `openTransfer`'s after `transfer `, and
+// `deliver`'s own tables and faults.
+const PASSED_ON = {
+  "cli/src/security/publisher.mjs": [
+    'error instanceof Refusal ? error.reason : "internal"',
+    "reason",
+  ],
+  "cli/src/security/audit-transfer.mjs": [],
+  "cli/src/security/audit-delivery.mjs": [
+    "checked.refusal",
+    "fault",
+    "reason",
+    "rule.then.pending",
+    "rule.then.suspend",
+  ],
+};
+
+function reasonsIn(text) {
+  const code = text.replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "");
+  const words = new Set();
+  const passed = new Set();
+  const take = (arg) => {
+    const word = /^"([a-z-]+)"$/.exec(arg.trim());
+    if (word) words.add(word[1]);
+    else passed.add(arg.trim());
+  };
+  const calls = [
+    /\b(?:refuse|refused|pending|suspendedAs)\(([^()]*)\)/g,
+    /\bresult\("[a-z-]+",\s*([^()]*)\)/g,
+    /\bsuspend\(call,\s*([^()]*)\)/g,
+    /\b(?:reason|refusal):\s*("[^"]*"|[\w.]+)/g,
+    /\bthen: \{ (?:suspend|pending): ("[^"]*")/g,
+  ];
+  for (const pattern of calls) for (const [, arg] of code.matchAll(pattern)) take(arg);
+  // A fault function's answer is the reason `deliver` refuses with.
+  for (const [body] of code.matchAll(/^(?:export )?function \w+Fault\([\s\S]*?^\}$/gm)) {
+    for (const [, arg] of body.matchAll(/\breturn ([^;]+);/g)) {
+      for (const [, word] of arg.matchAll(/(?:^|[?:])\s*"([a-z-]+)"/g)) words.add(word);
+    }
+  }
+  return { words: [...words].sort(), passed: [...passed].sort() };
+}
+
+for (const [file, expected] of Object.entries(REASONS)) {
+  test(`every reason ${file} can give the result line is a fixed word`, () => {
+    const { words, passed } = reasonsIn(read(file));
+    assert.deepEqual(words, expected);
+    assert.deepEqual(passed, PASSED_ON[file]);
+  });
+}
+
+test("the transfer reason is printed after a fixed word, and its field never", () => {
+  assert.match(source, /new Refusal\(`transfer \$\{opened\.reason\}`\)/);
+  assert.ok(!/opened\.field/.test(source));
+});
+
+test("the shipped command takes no stage, seams, fetch or clock from its caller", () => {
+  const start = source.indexOf("export async function runSecurityPublish(");
+  assert.ok(start > 0);
+  const body = source.slice(start);
+  assert.match(body, /^export async function runSecurityPublish\(parsed, \{ env, stdout \}\) \{$/m);
+  assert.match(
+    body,
+    /bind\(\{ stage: BUILD_STAGE, fetch: globalThis\.fetch, env, now: Date\.now \}\)/,
+  );
+  assert.ok(!/seams/.test(body), "no seams");
+  assert.match(source, /checkpointFolderSafe\(args\.checkpoints\)\)/, "step 10 passes no stat");
+});

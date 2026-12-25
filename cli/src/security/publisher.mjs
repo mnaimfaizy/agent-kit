@@ -20,7 +20,6 @@ import {
   realpathSync,
   unlinkSync,
   writeFileSync,
-  writeSync,
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
@@ -178,16 +177,17 @@ const ownedBy = (info, uids) => uids.includes(info.uid);
  * running user and writable by no one else, each folder above owned by that
  * user or root and not writable by others unless sticky.
  * @param {string} path an absolute path
+ * @param {(path: string) => object} [stat] `lstatSync`; another only from the suites, to stand in for an owner they cannot make; the publisher passes none
  * @returns {boolean}
  */
-export function checkpointFolderSafe(path) {
+export function checkpointFolderSafe(path, stat = lstatSync) {
   try {
     if (typeof path !== "string" || !isAbsolute(path) || realpathSync(path) !== path) return false;
-    const own = lstatSync(path);
+    const own = stat(path);
     if (!own.isDirectory() || !ownedBy(own, [me()]) || (own.mode & 0o022) !== 0) return false;
     for (let at = path; ; at = dirname(at)) {
       if (at !== path) {
-        const info = lstatSync(at);
+        const info = stat(at);
         if (!info.isDirectory() || !ownedBy(info, [me(), 0])) return false;
         if ((info.mode & 0o002) !== 0 && (info.mode & 0o1000) === 0) return false;
       }
@@ -311,7 +311,9 @@ function putRevision(root, key, value, expect) {
   const fd = openSync(temporary, fs.O_WRONLY | fs.O_CREAT | fs.O_EXCL | fs.O_NOFOLLOW, 0o600);
   try {
     try {
-      writeSync(fd, JSON.stringify(value));
+      // On a descriptor `writeFileSync` writes until every byte is written, so a
+      // short write is never flushed and linked as a revision.
+      writeFileSync(fd, JSON.stringify(value));
       fsyncSync(fd);
     } finally {
       closeSync(fd);

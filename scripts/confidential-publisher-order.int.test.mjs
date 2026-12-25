@@ -12,7 +12,11 @@ import { test } from "node:test";
 import { parseArgs } from "node:util";
 
 import { CREDENTIAL_VARS } from "../cli/src/deep-scan/credential-names.mjs";
-import { createPublisher, PUBLISH_OPTIONS } from "../cli/src/security/publisher.mjs";
+import {
+  createPublisher,
+  PUBLISH_OPTIONS,
+  runSecurityPublish,
+} from "../cli/src/security/publisher.mjs";
 import { SUBJECT } from "./audit-delivery-fakes.mjs";
 import { ROOT, SOURCE } from "./audit-payload-fixtures.mjs";
 import { recordFor } from "./audit-transfer-fakes.mjs";
@@ -386,4 +390,29 @@ test("the publisher's own checks pass for a valid input: it delivers", async (t)
   assertOneLine(r.out, "security publish: delivered");
   assert.equal(r.seen[0].href.split("?")[0], `https://api.github.com/installation/repositories`);
   assert.ok(r.api.writes().length >= 1);
+});
+
+test("runSecurityPublish ignores a stage, seams, fetch or clock its caller adds", async (t) => {
+  const ws = workspace(t, SUBJECT["full-clean"]);
+  const { env, reads } = recordingEnv();
+  const { fetch, seen } = fetchOver(fakeApi());
+  const lines = [];
+  const parsed = parseArgs({
+    args: argvOf(ws),
+    options: PUBLISH_OPTIONS,
+    allowPositionals: true,
+    strict: true,
+  });
+  const exit = await runSecurityPublish(parsed, {
+    env,
+    stdout: (line) => lines.push(line),
+    stage: PREVIEW,
+    seams: ws.age.seams(),
+    fetch,
+    now: () => START,
+  });
+  assert.equal(exit, 1);
+  assert.deepEqual(lines, ["security publish: refused dormant"]);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(seen, []);
 });
