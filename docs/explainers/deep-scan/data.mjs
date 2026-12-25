@@ -753,7 +753,7 @@ export const DATA = {
             { zone: "repo", key: "ledger", value: "+1 line · Status fixed" },
             { zone: "response", key: "proposed", value: "applied by close" },
           ],
-          refs: [RUN + ":290", RUN + ":300"],
+          refs: [RUN + ":292", RUN + ":302"],
           detail: {
             shape: "see the Ledger line record: Repository › ledger",
           },
@@ -800,7 +800,7 @@ export const DATA = {
       waitsOn:
         "The maintainer makes every row and advisory final, approves the previewed ledger lines and merges the ledger pull request.",
       gate: "Maintainer merges the ledger PR",
-      refs: [RUN + ":294-300"],
+      refs: [RUN + ":296-302"],
     },
   ],
   inspect: {
@@ -909,7 +909,7 @@ export const DATA = {
       title: "Proposed ledger row",
       shape:
         "| Concept id | Status | First seen | Advisory | Notes |\nNotes: one public-safe line\nonly a Security Response Run's close applies it",
-      refs: [OF + ":57-66", RUN + ":290"],
+      refs: [OF + ":57-66", RUN + ":292"],
     },
     "github:advisory": {
       title: "Draft security advisory",
