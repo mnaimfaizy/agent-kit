@@ -531,9 +531,26 @@ jobs:
             exit 0
           fi
           # generated:cli-resolver:plan-cli
+          manifest="$RUNNER_TEMP/agent-kit-manifest"
+          archive="$RUNNER_TEMP/agent-kit-archive"
+          verifier="$RUNNER_TEMP/agent-kit-verifier"
+          mkdir -m 755 "$prefix" "$manifest" "$archive" "$verifier"
+          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"
+          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:agent-kit-package/verifier/scripts/verify-cli-package.mjs")" = "6858fe27f073212d3fade4d5cb7c005ae4efc132" || exit 1
+          git cat-file blob "6858fe27f073212d3fade4d5cb7c005ae4efc132" > "$verifier/scripts/verify-cli-package.mjs"
+          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:agent-kit-package/verifier/scripts/cli-package-expected.schema.json")" = "f6ae9cb374e9d320f4696494777bf733c5525670" || exit 1
+          git cat-file blob "f6ae9cb374e9d320f4696494777bf733c5525670" > "$verifier/scripts/cli-package-expected.schema.json"
+          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:agent-kit-package/verifier/scripts/candidate-manifest.mjs")" = "74400a54d3ffaba25260eff68bcfc781f1abfef1" || exit 1
+          git cat-file blob "74400a54d3ffaba25260eff68bcfc781f1abfef1" > "$verifier/scripts/candidate-manifest.mjs"
+          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:agent-kit-package/verifier/scripts/candidate-manifest.schema.json")" = "5a1d4353e7095a1d730c48cca3cbb66304eb8d7c" || exit 1
+          git cat-file blob "5a1d4353e7095a1d730c48cca3cbb66304eb8d7c" > "$verifier/scripts/candidate-manifest.schema.json"
+          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:agent-kit-package/verifier/cli/src/harness/custom/schema.mjs")" = "aa0047f59eb1cc7055da7d279c12018108d25fd0" || exit 1
+          git cat-file blob "aa0047f59eb1cc7055da7d279c12018108d25fd0" > "$verifier/cli/src/harness/custom/schema.mjs"
+          git cat-file blob "$TRUSTED_SHA:agent-kit-package/manifest.json" > "$manifest/manifest.json"
+          git cat-file blob "$TRUSTED_SHA:agent-kit-package/cli.tgz" > "$archive/cli.tgz"
           cd "$RUNNER_TEMP"
-          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json" \
+            --expected-sha256 "52a2fc75820f20e968c5951218610d4e348d0e7e7224f92f69242be1a7379671" --archive "$archive/cli.tgz" --prefix "$prefix"
           # /generated:cli-resolver:plan-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
@@ -552,85 +569,24 @@ jobs:
           set -euo pipefail
           node .github/agent-factory/sweep.mjs stage-limits --stage plan --harness "$HARNESS"
 
-      - name: Run planner (agent-kit stage plan)
+      - name: Stand-in for the planner (SF-07 test, no model)
         id: launch
         if: steps.path.outputs.launcher == 'true'
         env:
-          # The model credential: this step alone. The Launcher keeps it in its
-          # model proxy, removes it from every command it runs, and refuses to
-          # start if GH_TOKEN or GITHUB_TOKEN is set.
           ANTHROPIC_API_KEY: ${{ secrets.anthropic_api_key }}
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude_code_oauth_token }}
-          OPENAI_API_KEY: ${{ secrets.openai_api_key }}
-          GEMINI_API_KEY: ${{ secrets.gemini_api_key }}
-          CURSOR_API_KEY: ${{ secrets.cursor_api_key }}
-          HARNESS: ${{ steps.settings.outputs.harness }}
-          MODEL: ${{ steps.settings.outputs.model }}
-          EFFORT: ${{ steps.settings.outputs.effort }}
-          AGENT_KIT: ${{ steps.cli.outputs.bin }}
-          # The commit the instruction files come from, as the CLI's.
-          TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}
-          # Agent-kit's own repository alone makes a Proving run (ADR 0028).
-          KIT_REPOSITORY: ${{ github.repository == 'mnaimfaizy/agent-kit' }}
-          FACTORY: ${{ inputs.factory }}
-          # The Factory's limits as the Launcher's flags (a trusted step's numbers).
-          FACTORY_FLAGS: ${{ steps.limits.outputs.flags }}
         shell: bash
         run: |
           set -euo pipefail
-          # The per-Stage tool lists retire on this path (ADR 0027).
-          echo "No tool list applies on the Launcher path: the sandbox bounds what the planner can do."
-          # GITHUB_ACTIONS=true puts the Launcher in its public-log mode: it
-          # prints nothing the agent shaped. Only the harness's own credential
-          # stays set; on claude-code a subscription token wins over an API key.
-          case "$HARNESS" in
-            codex) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GEMINI_API_KEY CURSOR_API_KEY ;;
-            gemini | antigravity) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY CURSOR_API_KEY ;;
-            cursor) unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY ;;
-            *)
-              unset OPENAI_API_KEY GEMINI_API_KEY CURSOR_API_KEY
-              if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then unset ANTHROPIC_API_KEY; fi
-              ;;
-          esac
-          # The raw transcript and the error output stay here on the runner:
-          # nothing reads them, and nothing uploads them.
-          OUT="$RUNNER_TEMP/plan-stage"
-          rm -rf "$OUT"
-          mkdir -m 700 "$OUT"
-          args=(--harness "$HARNESS" --model "$MODEL" --trusted-ref "$TRUSTED_SHA"
-            --brief "$GITHUB_WORKSPACE/planner-brief.md"
-            --result "$OUT/plan.md" --transcript "$OUT/session.log" --error-log "$OUT/cli.log")
-          # An empty effort leaves --effort off, so the harness's default applies.
-          if [ -n "$EFFORT" ]; then args+=(--effort "$EFFORT"); fi
-          if [ "${KIT_REPOSITORY:-false}" = true ]; then args+=(--proving-run); fi
-          # The Factory bounds the run (turns, minutes, tokens, enforced from outside
-          # the sandbox) and has the Launcher write its usage for the release comment.
-          if [ "${FACTORY:-false}" = true ]; then
-            # Only the three flags with whole numbers reach the Launcher.
-            flags_re='^--max-turns [0-9]+ --max-tokens [0-9]+ --scan-minutes [0-9]+$'
-            if [[ ! "$FACTORY_FLAGS" =~ $flags_re ]]; then
-              echo "::error title=Factory limits missing::the Factory's limit flags must be --max-turns <n> --max-tokens <n> --scan-minutes <n>."
-              exit 1
-            fi
-            read -r -a limit_flags <<< "$FACTORY_FLAGS"
-            args+=("${limit_flags[@]}" --usage "$OUT/usage.json")
+          # Takes the place of the AI step. It starts nothing, contacts nothing
+          # and hands on no result, so the publish job publishes no plan.
+          # GitHub also prints this script. Only the printed result has the word.
+          state=unknown
+          if [ "${ANTHROPIC_API_KEY:-}" = not-a-key-only-for-the-sf07-test ]; then state=present; fi
+          echo "SF-07 stand-in reached, dummy key: $state"
+          if [ "$state" != present ]; then
+            echo "::error title=SF-07 $state key::The key is not the known dummy text. Switch Actions off."
+            exit 1
           fi
-          set +e
-          "$AGENT_KIT" stage plan "${args[@]}"
-          code=$?
-          set -e
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          if [ -f "$OUT/usage.json" ]; then echo "usage=$(tr -d '\r\n' < "$OUT/usage.json")" >> "$GITHUB_OUTPUT"; fi
-          # Only a completed run's result goes to the publish job.
-          if [ "$code" != 0 ]; then exit "$code"; fi
-          # In four parts: one environment variable holds at most 128 KiB, and a
-          # result at its cap is about 350000 characters of base64.
-          encoded="$(base64 -w0 "$OUT/plan.md")"
-          {
-            for part in 0 1 2 3; do
-              echo "result_$part=${encoded:$((part * 100000)):100000}"
-            done
-          } >> "$GITHUB_OUTPUT"
 
       - name: Consume trigger label
         if: always()
