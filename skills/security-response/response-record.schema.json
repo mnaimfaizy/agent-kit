@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Response record marker, version 1",
+  "description": "The marker on the first line of a Response record, an issue comment on a Report issue: `<!-- agent-kit-response <marker> -->`. Rules this schema subset cannot state are kept by response-records.mjs: the line is the marker's canonical JSON, `occurrences` is sorted by `delivery`, then `finding`, with no repeats, `content` is taken over the body after the first line, `id` over `{ kind, scope, replaces, content }`, and the body holds the fields its kind names.",
+  "type": "object",
+  "required": ["version", "id", "kind", "scope", "replaces", "content"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The lower-case hex SHA-256 of the canonical JSON of `{ kind, scope, replaces, content }`."
+    },
+    "kind": {
+      "enum": [
+        "evidence",
+        "severity",
+        "accepted-risk",
+        "fixed",
+        "close",
+        "fork-pr",
+        "fix-commit",
+        "release",
+        "cve-request"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "required": ["source", "concept", "occurrences"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The audited repository's numeric id."
+        },
+        "concept": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "One concept id, in kebab-case."
+        },
+        "occurrences": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["delivery", "finding"],
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "The Delivery identity of the occurrence's Report issue."
+              },
+              "finding": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "The finding's number in its Report issue."
+              }
+            }
+          }
+        }
+      }
+    },
+    "replaces": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      ],
+      "description": "The `id` of the record this one replaces for its concept and kind, or null."
+    },
+    "content": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The lower-case hex SHA-256 of the body after the first line, normalised."
+    }
+  }
+}

@@ -349,6 +349,10 @@ _Avoid_: operator, approver, maintainer account
 One audit execution's report of a finding, kept in that finding's history in the Reporting destination ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md); decided and not built).
 _Avoid_: instance, hit, duplicate
 
+**Response record**:
+One issue comment on a Report issue, written with an Approved operator account's own login, that holds one Response decision or one recorded fact (a fork pull request, a fix commit, a release tag or a CVE request). Its first line is a marker with its own id, the record it replaces and the Occurrences it covers. It counts only once read back, and only while its author is approved. It is built, and no mode runs it ([design](docs/design/response-records.md)).
+_Avoid_: decision comment, response comment
+
 ### Manual QA
 
 The `qa-plan` and `manual-qa` Portable skills; why they are two skills: [ADR 0003](docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md); how an autonomous `orchestrate` run follows them from a brief: [ADR 0032](docs/adr/0032-autonomous-qa-handover-nothing-asked-mid-run.md), which supersedes ADR 0013. Each skill's `DESIGN.md` ([`qa-plan`](skills/qa-plan/DESIGN.md#glossary), [`manual-qa`](skills/manual-qa/DESIGN.md#glossary)) carries the same definitions, word for word, so the skill keeps them when it is installed alone; `scripts/qa-glossary-contract.test.py` keeps the three the same.

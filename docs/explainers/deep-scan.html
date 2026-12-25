@@ -1424,13 +1424,13 @@ a stopped run exits 3</pre>
                 <p class="refs">Refs: <code>skills/security-finding-triage/SKILL.md:21</code>, <code>skills/security-finding-triage/OUTCOME-FORMAT.md:57-66</code></p>
               </div>
             </li>
-            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> The maintainer makes every row and advisory final, approves the previewed ledger lines and merges the ledger pull request. Gate action: “Maintainer merges the ledger PR”. <p class="refs">Refs: <code>skills/security-response/RUN.md:294-300</code></p></li>
+            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> The maintainer makes every row and advisory final, approves the previewed ledger lines and merges the ledger pull request. Gate action: “Maintainer merges the ledger PR”. <p class="refs">Refs: <code>skills/security-response/RUN.md:296-302</code></p></li>
             <li class="log-beat" data-beat="close-3">
               <a class="log-go" href="#story" data-go-beat="close-3"><span class="n">8.3</span> <span class="actor" title="Maintainer"><span aria-hidden="true">●</span><span class="sr-only">Maintainer:</span></span> <span class="route">Security Response Run → Repository</span> <code>ledger PR</code> <span class="cap">Close appends ledger lines through one public pull request the human merges.</span></a>
               <div class="detail">
                 <pre>see the Ledger line record: Repository › ledger</pre>
 
-                <p class="refs">Refs: <code>skills/security-response/RUN.md:290</code>, <code>skills/security-response/RUN.md:300</code></p>
+                <p class="refs">Refs: <code>skills/security-response/RUN.md:292</code>, <code>skills/security-response/RUN.md:302</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="close-4">
@@ -1632,7 +1632,7 @@ closed by writing the findings ledger once every row and advisory is final</pre>
 carries a Proposed ledger row; triage never edits the ledger</pre><p class="refs">Refs: <code>skills/security-finding-triage/SKILL.md:21</code>, <code>skills/security-finding-triage/OUTCOME-FORMAT.md:57-66</code></p></dd>
             <dd><strong>Proposed ledger row</strong> <span class="muted">(ledger row)</span><pre class="shape">| Concept id | Status | First seen | Advisory | Notes |
 Notes: one public-safe line
-only a Security Response Run's close applies it</pre><p class="refs">Refs: <code>skills/security-finding-triage/OUTCOME-FORMAT.md:57-66</code>, <code>skills/security-response/RUN.md:290</code></p></dd>
+only a Security Response Run's close applies it</pre><p class="refs">Refs: <code>skills/security-finding-triage/OUTCOME-FORMAT.md:57-66</code>, <code>skills/security-response/RUN.md:292</code></p></dd>
             <dt>GitHub <span class="muted">(private)</span></dt>
             <dd><p class="refs">Refs: <code>.github/workflows/deep-scan-reusable.yml:602-633</code></p></dd>
             <dd><strong>Draft security advisory</strong> <span class="muted">(advisory)</span><pre class="shape">a private draft GHSA, filed from the report by the workflow's delivery step
@@ -2904,8 +2904,8 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "skills/security-response/RUN.md:290",
-      "skills/security-response/RUN.md:300"
+      "skills/security-response/RUN.md:292",
+      "skills/security-response/RUN.md:302"
      ],
      "detail": {
       "shape": "see the Ledger line record: Repository › ledger"
@@ -2962,7 +2962,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "waitsOn": "The maintainer makes every row and advisory final, approves the previewed ledger lines and merges the ledger pull request.",
    "gate": "Maintainer merges the ledger PR",
    "refs": [
-    "skills/security-response/RUN.md:294-300"
+    "skills/security-response/RUN.md:296-302"
    ]
   }
  ],
@@ -3123,7 +3123,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "| Concept id | Status | First seen | Advisory | Notes |\nNotes: one public-safe line\nonly a Security Response Run's close applies it",
    "refs": [
     "skills/security-finding-triage/OUTCOME-FORMAT.md:57-66",
-    "skills/security-response/RUN.md:290"
+    "skills/security-response/RUN.md:292"
    ]
   },
   "github:advisory": {
@@ -3811,16 +3811,16 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "file": "skills/security-response/RUN.md",
    "start": "3. **No open run, and draft advisories exist:** the mode opens a run. List the drafts with `gh api --paginate \"repos/\u003cowner>/\u003crepo>/security-advisories?state=draft\"`. Pass the ignore gate above, make the folder (the next free `\u003crun>` name), save each draft to `originals/\u003cGHSA-id>.json`, give each finding its provisional concept id ([Concept ids](#concept-ids)) and each draft with no `F\u003cn>` its no-findings line ([No-findings advisories](#no-findings-advisories)), and write the board and the first `activity.md` entry."
   },
-  "skills/security-response/RUN.md:290": {
+  "skills/security-response/RUN.md:292": {
    "file": "skills/security-response/RUN.md",
    "start": "`security-response close` writes the findings ledger once, through one public pull request the human merges, and the run closes only when those lines are on `main`. The ledger is the run's only public projection: nothing else in the run folder leaves the machine."
   },
-  "skills/security-response/RUN.md:294-300": {
+  "skills/security-response/RUN.md:296-302": {
    "file": "skills/security-response/RUN.md",
    "start": "A run is closable only when every row and every advisory is final ([Final](#final)). `next` then recommends `close`: Waiting on you holds one item, `Run security-response close to preview the ledger lines`, below any contradicted-final entry not yet acknowledged ([Final rows and advisories](#final-rows-and-advisories)), and Next (agent) reads `nothing until one of the above lands`. Nothing closes on its own.",
    "end": "Before anything is written, `close` shows the exact ledger lines it would append ([Row to line](#row-to-line)), in the ledger's five columns, with the ledger's path and each row that adds no line and why. Nothing is written without a yes. The human may edit the Notes of any line; the other four columns come from the board and are not edited. After an edit the run checks the Notes for what it never copies ([Notes](#notes)), shows the preview again, and asks again."
   },
-  "skills/security-response/RUN.md:300": {
+  "skills/security-response/RUN.md:302": {
    "file": "skills/security-response/RUN.md",
    "start": "Before anything is written, `close` shows the exact ledger lines it would append ([Row to line](#row-to-line)), in the ledger's five columns, with the ledger's path and each row that adds no line and why. Nothing is written without a yes. The human may edit the Notes of any line; the other four columns come from the board and are not edited. After an edit the run checks the Notes for what it never copies ([Notes](#notes)), shows the preview again, and asks again."
   },
