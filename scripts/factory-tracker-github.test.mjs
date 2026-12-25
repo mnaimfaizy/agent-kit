@@ -937,3 +937,30 @@ test("openRecurrenceIssue finds an open issue by its marker and otherwise opens 
 test("the recurrence issue is not an operation the sweep's bundle knows", () => {
   assert.ok(!OPERATION_NAMES.includes("open-recurrence-issue"));
 });
+
+test("repository() gives the default branch and the numeric id from one read, and no id it cannot use", () => {
+  const answer = (stdout, status = 0) => {
+    const calls = [];
+    const tracker = createGithubTracker({
+      gh: (args) => (calls.push(args), { status, stdout, stderr: "HTTP 500" }),
+      repo: "o/r",
+    });
+    return { tracker, calls };
+  };
+  const { tracker, calls } = answer(JSON.stringify({ default_branch: "trunk", id: 1234 }));
+  assert.deepEqual(tracker.repository(), { defaultBranch: "trunk", id: 1234 });
+  assert.deepEqual(calls, [["api", "repos/o/r", "--jq", "{default_branch, id}"]]);
+  for (const id of [0, -1, 1.5, 2 ** 53, "1234", null, undefined, true]) {
+    const { tracker: t } = answer(JSON.stringify({ default_branch: "main", id }));
+    assert.deepEqual(t.repository(), { defaultBranch: "main", id: null }, String(id));
+  }
+  for (const branch of [null, 7, undefined]) {
+    const { tracker: t } = answer(JSON.stringify({ default_branch: branch, id: 9 }));
+    assert.deepEqual(t.repository(), { defaultBranch: "", id: 9 }, String(branch));
+  }
+  assert.throws(() => answer("", 1).tracker.repository(), /gh api repos\/o\/r --jq failed/);
+  // `defaultBranch()` keeps its own read and its string for every other caller.
+  const old = answer("main\n");
+  assert.equal(old.tracker.defaultBranch(), "main");
+  assert.deepEqual(old.calls, [["api", "repos/o/r", "--jq", ".default_branch"]]);
+});

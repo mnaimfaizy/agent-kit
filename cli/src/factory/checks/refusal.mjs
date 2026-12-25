@@ -43,6 +43,8 @@ const WORKFLOW_ENGINE = "workflow";
 
 export const ADVISORIES_TOKEN_REFUSAL = "advisories-token";
 export const THREAT_PACK_REFUSAL = "threat-pack";
+// Not an early check's: the security audit's Launcher step sets it, from exit 20 with no transcript.
+export const REPORTING_ELIGIBILITY_REFUSAL = "reporting-eligibility";
 
 /** Where a maintainer sets the secrets and variables: the setup page. */
 const DOCS = "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/factory";
@@ -53,6 +55,7 @@ export function parseRefusal(value) {
   const text = String(value ?? "");
   if (text === ADVISORIES_TOKEN_REFUSAL) return { kind: "advisories-token" };
   if (text === THREAT_PACK_REFUSAL) return { kind: "threat-pack" };
+  if (text === REPORTING_ELIGIBILITY_REFUSAL) return { kind: "reporting-eligibility" };
   const credential = /^credential:([a-z_]+)$/.exec(text);
   if (credential && REFUSAL_SECRETS.includes(credential[1])) {
     return { kind: "credential", name: credential[1] };
@@ -71,6 +74,7 @@ export function refusalDescription(value) {
   if (refusal.kind === "credential") return `needs secret ${refusal.name}`;
   if (refusal.kind === "advisories-token") return "needs advisories token";
   if (refusal.kind === "threat-pack") return "needs threat pack";
+  if (refusal.kind === "reporting-eligibility") return "needs reporting eligibility";
   return `harness ${refusal.name} not wired`;
 }
 
@@ -84,6 +88,7 @@ export function refusalOfDescription(description) {
   if (secret) return parseRefusal(`credential:${secret[1]}`) ? `credential:${secret[1]}` : null;
   if (text === "needs advisories token") return ADVISORIES_TOKEN_REFUSAL;
   if (text === "needs threat pack") return THREAT_PACK_REFUSAL;
+  if (text === "needs reporting eligibility") return REPORTING_ELIGIBILITY_REFUSAL;
   const harness = /^harness ([a-z-]+) not wired$/.exec(text);
   if (harness) return parseRefusal(`harness:${harness[1]}`) ? `harness:${harness[1]}` : null;
   return null;
@@ -120,6 +125,15 @@ export function refusalFix(value, engine = WORKFLOW_ENGINE, stage) {
       ? "the trusted branch (`trusted_branch`, else the default branch)"
       : "the default branch";
     return `Commit the Consumer's Threat pack (the threat model and the findings ledger the security Caller names) to ${branch}.`;
+  }
+  if (refusal.kind === "reporting-eligibility") {
+    // The Launcher reads the policy at the commit it takes its trusted files from: the Workflow
+    // engine's `pr` audit at the trusted branch (else the default branch), the Orchestrate engine
+    // at the fetched default branch.
+    const branch = workflow
+      ? "the trusted branch (`trusted_branch`, else the default branch)"
+      : "the default branch";
+    return `Correct or remove \`.github/agent-kit/reporting-policy.json\` on ${branch}; the run's log names the reason.`;
   }
   const names = harnessVariables(workflow, stage);
   const where = workflow ? "the Factory's harness variable" : "the engine's environment";

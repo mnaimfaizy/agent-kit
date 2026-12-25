@@ -529,3 +529,99 @@ if __name__ == "__main__":
             else:
                 fn()
     print("security-audit-launcher-contract tests passed")
+
+
+REFUSED_OUTPUT = "refused=reporting-eligibility\n"
+NOT_REFUSED = "steps.launch.outputs.refused == ''"
+# Each step that delivers or notifies, with its condition before the refusal was added.
+DELIVERY = {
+    "Publish draft GHSA (required private delivery)": "success()",
+    "Optional email notification": "success() && inputs.notify_email",
+    "Email report after failed publish": "failure() && steps.publish.outcome == 'failure' && inputs.notify_email",
+    "Publish failed-run draft after empty report": "failure() && steps.collect.outputs.empty_report == 'true'",
+    "Email transcript after empty report": (
+        "failure() && steps.collect.outputs.empty_report == 'true' && inputs.notify_email"
+    ),
+}
+
+
+def test_exit_20_with_no_transcript_is_the_refusal_with_no_code(tmp_path: Path) -> None:
+    result, _, _, output = run_launch(tmp_path, code=20, transcript=False)
+    assert result.returncode == 20
+    assert output == REFUSED_OUTPUT
+
+
+def test_exit_20_with_no_transcript_writes_no_usage_on_a_factory_run(tmp_path: Path) -> None:
+    result, _, _, output = run_launch(
+        tmp_path,
+        code=20,
+        transcript=False,
+        FACTORY="true",
+        FACTORY_FLAGS="--max-turns 7 --max-tokens 9 --scan-minutes 3",
+        RUNNER_TEMP=tmp_path.as_posix(),
+    )
+    assert result.returncode == 20
+    assert output == REFUSED_OUTPUT
+
+
+def test_exit_20_after_a_transcript_and_every_other_code_are_as_before(tmp_path: Path) -> None:
+    for code, transcript, step_code in (
+        (20, True, 0),
+        (0, True, 0),
+        (3, True, 0),
+        (1, False, 1),
+        (21, False, 21),
+        (2, False, 2),
+    ):
+        tmp = tmp_path / f"{code}-{transcript}"
+        tmp.mkdir()
+        result, _, _, output = run_launch(tmp, code=code, transcript=transcript)
+        assert result.returncode == step_code, (code, transcript)
+        assert output == f"code={code}\n", (code, transcript)
+
+
+def test_the_refused_value_is_a_fixed_string_never_the_runs_text() -> None:
+    run = step(LAUNCH)["run"]
+    lines = [line.strip() for line in run.splitlines() if "refused=" in line]
+    assert lines == ['echo "refused=reporting-eligibility" >> "$GITHUB_OUTPUT"']
+
+
+def test_the_jobs_refused_output_adds_the_launchers_and_the_descriptions_name_it() -> None:
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    refused = doc["jobs"]["security_audit"]["outputs"]["refused"]
+    assert refused == (
+        "${{ steps.settings.outputs.refused || steps.gate.outputs.refused || "
+        "steps.pack.outputs.refused || steps.launch.outputs.refused }}"
+    )
+    outputs = doc[True]["workflow_call"]["outputs"]
+    assert "`reporting-eligibility`" in outputs["refused"]["description"]
+    assert "exits 20 and wrote no transcript" in outputs["refused"]["description"]
+    assert "refused the run by Reporting eligibility" in outputs["stage_code"]["description"]
+
+
+def test_every_delivery_step_after_the_launcher_also_needs_no_refusal() -> None:
+    order = names()
+    for name, before in DELIVERY.items():
+        assert order.index(name) > order.index(LAUNCH), name
+        assert step(name)["if"] == f"${{{{ {before} && {NOT_REFUSED} }}}}", name
+
+
+def hold(refused: str, tmp: Path) -> subprocess.CompletedProcess:
+    return run_script(step("Hold the merge until the head is clean")["run"], {"REFUSED": refused}, tmp)
+
+
+def test_hold_the_merge_names_the_refusal_and_no_advisory_when_refused(tmp_path: Path) -> None:
+    held = step("Hold the merge until the head is clean")
+    assert (
+        held["if"] == "${{ !inputs.factory && inputs.mode == 'pr' && steps.factory_result.outputs.result != 'clean' }}"
+    )
+    assert held["env"] == {"REFUSED": "${{ steps.launch.outputs.refused }}"}
+    refused = hold("reporting-eligibility", tmp_path)
+    assert refused.returncode == 1
+    assert "Refused by Reporting eligibility" in refused.stdout
+    assert "draft advisory" not in refused.stdout
+    for other in ("", "threat-pack", "harness:gemini"):
+        today = hold(other, tmp_path)
+        assert today.returncode == 1, other
+        assert "::error title=This head is not clean::" in today.stdout, other
+        assert "Reporting eligibility" not in today.stdout, other

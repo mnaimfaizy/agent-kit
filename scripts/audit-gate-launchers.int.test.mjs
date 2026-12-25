@@ -294,6 +294,20 @@ describe("the Launcher as the engine calls it", () => {
     const res = await engine(auditRepo(), { reportingKind: "orchestrate", repositoryId: OTHER });
     assert.equal(res.code, 0);
   });
+
+  it("with no usable id from the repository read, refuses a confidential policy and runs without one", async () => {
+    const refused = await engine(orchestrate(), {
+      reportingKind: "orchestrate",
+      repositoryId: null,
+    });
+    assertRefused(refused, "input-invalid");
+    assert.deepEqual(refused.written, []);
+    for (const dir of [auditRepo(), auditRepo({ [POLICY_PATH]: PRIVATE_TEXT })]) {
+      const res = await engine(dir, { reportingKind: "orchestrate", repositoryId: null });
+      assert.equal(res.code, 0);
+      assert.doesNotMatch(res.text, /reporting eligibility/);
+    }
+  });
 });
 
 describe("deep-scan: Reporting eligibility at the default branch's tip", () => {

@@ -330,7 +330,8 @@ async function runEngine(
       let trustedCommit;
       const trustedRoot = () => {
         if (trustedCommit) return trustedCommit;
-        const branch = tracker.defaultBranch();
+        // The read that names the branch also gives the repository's id, for the audit's eligibility.
+        const { defaultBranch: branch, id: repositoryId } = tracker.repository();
         if (!branch) throw new Error("the repository's default branch could not be resolved");
         // The repository is the tracker's, by URL, never the checkout's `origin` (a fork, or none).
         // The token rides in the child's environment (`GIT_CONFIG_*`), never in the repository's
@@ -358,7 +359,7 @@ async function runEngine(
         if (sha.status !== 0 || !commit) {
           throw new Error(`could not resolve the fetched default branch ${branch}`);
         }
-        trustedCommit = { branch, commit };
+        trustedCommit = { branch, commit, repositoryId };
         return trustedCommit;
       };
       return {
@@ -384,6 +385,7 @@ async function runEngine(
         sleep,
         runDir: (name) => join(runsDir, String(name).replace(/[^A-Za-z0-9._-]/g, "_")),
         trustedCommit: () => trustedRoot().commit,
+        repositoryId: () => trustedRoot().repositoryId,
         readTrusted: (path) => {
           const { branch, commit } = trustedRoot();
           let shown = runner("git", ["show", `${commit}:${path}`], { cwd });

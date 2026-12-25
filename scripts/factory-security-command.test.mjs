@@ -154,6 +154,7 @@ test("security-check writes the refusal description, as an error, for a refused 
   for (const [refused, description] of [
     ["advisories-token", "needs advisories token"],
     ["threat-pack", "needs threat pack"],
+    ["reporting-eligibility", "needs reporting eligibility"],
     ["credential:openai_api_key", "needs secret openai_api_key"],
     ["harness:gemini", "harness gemini not wired"],
   ]) {
@@ -255,4 +256,13 @@ test("security-check writes when its own pending is the newer one, or the other 
 test("security-check writes when its own pending is missing or the read fails", () => {
   assert.equal(wrote(guarded([status(3, "pending", "new")])), true);
   assert.equal(wrote(guarded([], { read: 1 })), true);
+});
+
+test("security-check reads a reporting-eligibility refusal before the `incomplete` result (#1172)", () => {
+  const r = run(runSecurityCheck, {
+    args: ["--sha", HEAD, "--refused", "reporting-eligibility"],
+    env: { AUDIT_JOB_RESULT: "failure", AUDIT_RESULT: "incomplete" },
+  });
+  assert.equal(r.code, 0, r.err.join("\n"));
+  assert.deepEqual(written(r), [["error", "factory/security", "needs reporting eligibility"]]);
 });

@@ -37,7 +37,7 @@ REUSABLES = {
 }
 CLOSED_LIST = re.compile(
     r"^(credential:(claude_code_oauth_token|anthropic_api_key|openai_api_key|gemini_api_key|cursor_api_key)"
-    r"|advisories-token|threat-pack|harness:(claude-code|codex|gemini|antigravity|opencode|cursor|custom))$"
+    r"|advisories-token|threat-pack|reporting-eligibility|harness:(claude-code|codex|gemini|antigravity|opencode|cursor|custom))$"
 )
 
 
@@ -93,10 +93,12 @@ def test_each_reusable_exposes_refused_from_its_early_check_step() -> None:
         assert "closed list" in output["description"], stage
         wired = doc["jobs"][job]["outputs"]["refused"]
         assert "steps.settings.outputs.refused" in wired, stage
-        # No step but the early check ones writes `refused`.
+        # No step but the early check ones writes `refused`, and the security audit's Launcher
+        # step its one fixed value.
         for step in doc["jobs"][job]["steps"]:
             if "refused=" in step.get("run", ""):
-                assert step.get("id") in {"settings", "gate", "pack"}, (stage, step.get("name"))
+                allowed = {"settings", "gate", "pack"} | ({"launch"} if stage == "security" else set())
+                assert step.get("id") in allowed, (stage, step.get("name"))
         # The step runs before pull request code is checked out.
         names = [s.get("name") for s in doc["jobs"][job]["steps"]]
         assert names.index(SETTINGS) == 0, stage
@@ -110,7 +112,13 @@ def test_the_security_audit_reads_refused_from_its_gate_only_before_the_checkout
         assert names.index(step["name"]) < names.index("Checkout"), early
     checkout = next(i for i, s in enumerate(steps) if s.get("name") == "Checkout")
     for step in steps[checkout:]:
-        assert "refused=" not in step.get("run", ""), step.get("name")
+        run = step.get("run", "")
+        if step.get("id") == "launch":
+            # The Launcher's own refusal: one fixed value, from the exit code alone.
+            written = [line.strip() for line in run.splitlines() if "refused=" in line]
+            assert written == ['echo "refused=reporting-eligibility" >> "$GITHUB_OUTPUT"']
+            continue
+        assert "refused=" not in run, step.get("name")
 
 
 # --- the settings step, run under bash ------------------------------------------

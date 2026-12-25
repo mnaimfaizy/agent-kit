@@ -974,3 +974,36 @@ test("a usage file's split must add up to its total, or the file is no usage", (
     assert.equal(parseUsage(JSON.stringify(bad)), null, JSON.stringify(bad));
   }
 });
+
+test("stage-release --refused reporting-eligibility writes tokens=0 and failed, whatever the exit code and usage say (#1172)", () => {
+  const usage = JSON.stringify({ tokens: 2000000, stopped: "tokens" });
+  for (const [exitCode, launcherCode] of [
+    ["1", "20"],
+    ["0", "20"],
+    ["3", "3"],
+  ]) {
+    const t = tracker();
+    const r = run(
+      runStageRelease,
+      ["--issue", "7", "--claim", "n7a1", "--attempt", "1", "--stage", "security"].concat([
+        "--exit-code",
+        exitCode,
+        "--launcher-code",
+        launcherCode,
+        "--usage",
+        "u.json",
+        "--refused",
+        "reporting-eligibility",
+      ]),
+      t,
+      { readFile: () => Buffer.from(usage) },
+    );
+    assert.equal(r.code, 0, exitCode);
+    const posted = parseReleaseComment(t.state.posted[0].body);
+    assert.deepEqual(
+      [posted.refused, posted.tokens, posted.outcome],
+      ["reporting-eligibility", 0, "failed"],
+      exitCode,
+    );
+  }
+});

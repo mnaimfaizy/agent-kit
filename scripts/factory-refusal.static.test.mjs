@@ -14,13 +14,18 @@ import {
   refusalOfDescription,
 } from "../cli/src/factory/checks/refusal.mjs";
 import { describeStageGaps, stageStartupGaps } from "../cli/src/factory/run/secrets.mjs";
-import { renderRefusalComment } from "../cli/src/factory/sweep/refusal-pause.mjs";
+import {
+  checkRefusal,
+  refusalPauseActions,
+  renderRefusalComment,
+} from "../cli/src/factory/sweep/refusal-pause.mjs";
 import { validStageCheck } from "../cli/src/factory/checks/stage-check.mjs";
 
 const VALUES = [
   ...REFUSAL_SECRETS.map((name) => `credential:${name}`),
   "advisories-token",
   "threat-pack",
+  "reporting-eligibility",
   ...REFUSAL_HARNESSES.map((name) => `harness:${name}`),
 ];
 
@@ -38,6 +43,8 @@ test("every value of the list has a fixed description that reads back to it", ()
   assert.equal(refusalDescription("credential:openai_api_key"), "needs secret openai_api_key");
   assert.equal(refusalDescription("advisories-token"), "needs advisories token");
   assert.equal(refusalDescription("threat-pack"), "needs threat pack");
+  assert.equal(refusalDescription("reporting-eligibility"), "needs reporting eligibility");
+  assert.deepEqual(parseRefusal("reporting-eligibility"), { kind: "reporting-eligibility" });
   assert.equal(refusalDescription("harness:opencode"), "harness opencode not wired");
 });
 
@@ -58,6 +65,10 @@ test("a value outside the list is no refusal", () => {
     "threat-pack ",
     "threat-pack:x",
     "Threat-Pack",
+    "reporting-eligibility ",
+    "reporting-eligibility:dormant",
+    "reporting eligibility",
+    "Reporting-Eligibility",
     "stolen secret",
   ]) {
     assert.equal(parseRefusal(value), null, JSON.stringify(value));
@@ -208,10 +219,11 @@ test("the docs tables list every value and description of the closed list (#684)
     ["credential:<secret input>", "needs secret <name>", "credential:openai_api_key"],
     ["advisories-token", "needs advisories token", "advisories-token"],
     ["threat-pack", "needs threat pack", "threat-pack"],
+    ["reporting-eligibility", "needs reporting eligibility", "reporting-eligibility"],
     ["harness:<name>", "harness <name> not wired", "harness:opencode"],
   ];
   for (const [, , sample] of shapes) assert.ok(VALUES.includes(sample), sample);
-  assert.equal(shapes.length, 4, "a new kind of refusal needs a row in both tables");
+  assert.equal(shapes.length, 5, "a new kind of refusal needs a row in both tables");
   for (const [pauseValue, description, sample] of shapes) {
     assert.ok(pause.includes(`\`${pauseValue}\``), `pause.md lists ${pauseValue}`);
     assert.ok(errorRow.includes(`"${description}"`), `security.md lists ${description}`);
@@ -226,4 +238,64 @@ test("the docs tables list every value and description of the closed list (#684)
     );
     assert.ok(named, `${real} has a row`);
   }
+});
+
+test("the reporting-eligibility fix names the policy file and the branch each engine reads it from, not a harness (#1172)", () => {
+  const workflow = refusalFix("reporting-eligibility", "workflow");
+  const orchestrate = refusalFix("reporting-eligibility", "orchestrate");
+  for (const fix of [workflow, orchestrate]) {
+    assert.match(fix, /^Correct or remove `\.github\/agent-kit\/reporting-policy\.json` on /);
+    assert.match(fix, /; the run's log names the reason\.$/);
+    assert.doesNotMatch(fix, /harness|secret|token/i);
+  }
+  assert.match(workflow, /the trusted branch \(`trusted_branch`, else the default branch\)/);
+  assert.match(orchestrate, / on the default branch;/);
+  assert.equal(refusalFix("reporting-eligibility"), workflow);
+  for (const stage of ["security", "review", undefined]) {
+    assert.equal(refusalFix("reporting-eligibility", "orchestrate", stage), orchestrate);
+  }
+});
+
+test("a security check that needs reporting eligibility pauses the task: comment, label, Claim released `paused` (#1172)", () => {
+  const check = {
+    state: "error",
+    description: "needs reporting eligibility",
+    createdAt: "2026-12-02T09:45:00Z",
+  };
+  for (const engine of ["workflow", "orchestrate"]) {
+    const claim = {
+      stage: "security",
+      claim: "s7",
+      commentId: 2,
+      engine,
+      createdAt: "2026-12-02T09:30:00Z",
+    };
+    const value = checkRefusal(check, claim);
+    assert.equal(value, "reporting-eligibility", engine);
+    const issue = { number: 7, comments: [] };
+    const actions = refusalPauseActions({ issue, claim, value, isEngine: () => true });
+    assert.deepEqual(
+      actions.map((a) => [a.type, a.label ?? a.reason ?? ""]),
+      [
+        ["comment", ""],
+        ["add-label", "factory:paused"],
+        ["release", "paused"],
+      ],
+      engine,
+    );
+    assert.ok(actions[0].body.includes(refusalFix(value, engine, "security")), engine);
+    assert.match(actions[0].body, /the security Stage runs again on the same head\./);
+    // The comment comes from the closed list and the Stage alone: no reason id from the run.
+    assert.doesNotMatch(actions[0].body, /dormant|unsupported|source-not-permitted|settings-/);
+  }
+  // A check older than the Claim is no evidence.
+  assert.equal(
+    checkRefusal(
+      { ...check, createdAt: "2026-12-02T09:00:00Z" },
+      {
+        createdAt: "2026-12-02T09:30:00Z",
+      },
+    ),
+    null,
+  );
 });
