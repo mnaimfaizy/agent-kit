@@ -105,7 +105,7 @@ const STARTS_MAIN = [
   /import\s*\{[^}]*\bmain\b[^}]*\}\s*from\s*["'][^"']*\bcli\.mjs["']/,
   /import\s*\*\s*as\s+[\w$]+\s+from\s*["'][^"']*\bcli\.mjs["']/,
   /import\(\s*["'`][^"'`]*\bcli\.mjs["'`]/,
-  /^(?!\s*import\b)(?!\s*(?:\/\/|\*|\/\*)).*["'`][^"'`\n]*(?:bin\/agent-kit\.mjs|src\/cli\.mjs)["'`]/m,
+  /^(?!\s*import\b)(?!\s*\}\s*from\b)(?!\s*(?:\/\/|\*|\/\*)).*["'`][^"'`\n]*(?:bin\/agent-kit\.mjs|src\/cli\.mjs)["'`]/m,
 ];
 
 test("every module that starts the CLI's main is a by-hand site, and no other is", () => {
@@ -134,6 +134,7 @@ test("each form of starting main is found, and a comment naming the CLI is not",
     "/** what `cli/src/cli.mjs` parses with. */",
     "// starts bin/agent-kit.mjs",
     'import { VERSION } from "../cli.mjs";',
+    'import {\n  VERSION,\n  OTHER,\n} from "../cli/src/cli.mjs";',
     'import { main } from "./main.mjs";',
   ]) {
     assert.ok(!STARTS_MAIN.some((form) => form.test(text)), text);
@@ -149,7 +150,9 @@ function runScripts(text) {
     if (!key) continue;
     const value = key[2].replace(/\s+#.*$/, "");
     if (!/^[|>][-+0-9]*$/.test(value)) {
-      if (value !== "") scripts.push(value);
+      // A value in YAML quotes: they are not the shell's.
+      const quoted = /^(["'])(.*)\1$/.exec(value);
+      if (value !== "") scripts.push(quoted ? quoted[2] : value);
       continue;
     }
     const block = [];
@@ -224,6 +227,8 @@ test("a Launcher command is found in each shell form, and prose naming it is not
     [run('"$AGENT_KIT" stage audit --mode pr'), "stage audit"],
     [run("timeout 6h npx @mnaimfaizy/agent-kit@1.0.0 stage audit"), "stage audit"],
     [run("npx agent-kit deep-scan"), "deep-scan"],
+    [run("'npx agent-kit stage audit'"), "stage audit"],
+    [run('"agent-kit deep-scan"'), "deep-scan"],
     [
       block("set -e", "if ! node cli/bin/agent-kit.mjs deep-scan; then", "  exit 1", "fi"),
       "deep-scan",
