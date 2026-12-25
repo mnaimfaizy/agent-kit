@@ -132,6 +132,28 @@ updates:
           - "*-rc.*"
 ```
 
+## Your own runner
+
+Every job runs on GitHub's `ubuntu-latest` unless a Caller job sets `runner`: one runner label, or a JSON array of labels a runner must all have.
+
+```yaml
+with:
+  runner: '["self-hosted", "linux", "x64"]'
+```
+
+Set it in each Caller job you want to move; a job without it stays on GitHub's machine. A run whose runner is offline waits, and never moves to a GitHub-hosted machine. The Deep scan has no `runner` input: it attacks a running target, so its machine must be thrown away afterwards ([ADR 0018](adr/0018-a-deep-scan-runs-locally-by-default.md)). The Factory's own workflows (`factory-*-reusable.yml`) have none yet. All of these stay on GitHub's machines.
+
+**Use it only in a private repository**, on a machine set aside for this work. A job can do anything the runner's user can, and access to Docker amounts to root on the machine. The gVisor sandbox confines the agent and the commands it runs, not the job's own steps, and a self-hosted machine is not wiped between jobs as a GitHub-hosted one is. The model credentials you store as secrets reach that machine.
+
+The machine must be x86_64 Linux and have, before the first run:
+
+- Docker, usable by the runner's user without `sudo`;
+- gVisor (`runsc`) release-20261102 or later, registered as a Docker runtime: `sudo runsc install`, then restart Docker once;
+- `gh` 2.48.0 or later on the runner's `PATH`: a distribution's own package can be older, and a job stops with a message when it is ([GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md));
+- `git`, `jq`, `curl`, `tar` and Node 22 or later on the runner's `PATH`.
+
+On a self-hosted runner a job checks for gVisor and stops if it is missing. It does not install gVisor or restart Docker there, so other work on the machine is not interrupted.
+
 ## Check an adoption with doctor
 
 `npx @mnaimfaizy/agent-kit doctor` checks a Consumer against the tag its Callers pin (CLI from `v1.0.0-alpha.12`; how to run it: [Getting started](getting-started.md#check-the-setup-with-doctor)). It is read-only: it runs git in your checkout without hooks or configured filter commands, writes nothing to it, and never changes GitHub settings. Kit files come from the git tag, not from the npm package, and tags without `kit-owned-paths.txt` (up to `v1.0.0-alpha.10`) are refused: adopt those by hand with that tag's `docs/adopt.md`.

@@ -317,7 +317,7 @@ The reasons for each limit: [Workflow controls](security-model.md#workflow-contr
 
 ## Runner controls
 
-No hook confines the agent: the gVisor sandbox confines what it reads and runs. The runner needs Docker and gVisor, which each job installs (GitHub-hosted `ubuntu-latest` takes both).
+No hook confines the agent: the gVisor sandbox confines what it reads and runs. The runner needs Docker and gVisor. On GitHub-hosted `ubuntu-latest`, the default, each job installs gVisor; [your own runner](adopt.md#your-own-runner) must have both already.
 
 Checkouts set `persist-credentials: false`, and no GitHub token reaches the agent. The implementer's pull request is opened with the job token, which then starts the held `ci_workflow` run, or with [your own GitHub App](#your-own-github-app-optional).
 

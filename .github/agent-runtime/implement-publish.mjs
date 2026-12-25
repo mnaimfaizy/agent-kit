@@ -796,6 +796,7 @@ function planRevisions(issue) {
   try {
     const comments = api(`repos/${slugOf()}/issues/${issue}/comments?per_page=100`, {
       paginate: true,
+      token: process.env.JOB_TOKEN,
     });
     if (!Array.isArray(comments)) return undefined;
     const numbers = comments
@@ -1118,8 +1119,8 @@ function dropCheckpoint(issue) {
   }
 }
 
-/** `gh api`, with a JSON request body on stdin, on the job token. */
-function api(path, { method, input, paginate } = {}) {
+/** `gh api`, with a JSON request body on stdin, on `token` or else GH_TOKEN. */
+function api(path, { method, input, paginate, token } = {}) {
   const args = [
     "api",
     ...(method ? ["-X", method] : []),
@@ -1127,6 +1128,7 @@ function api(path, { method, input, paginate } = {}) {
     path,
   ];
   const options = { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 };
+  if (token) options.env = { ...process.env, GH_TOKEN: token };
   if (input) {
     args.push("--input", "-");
     options.input = JSON.stringify(input);

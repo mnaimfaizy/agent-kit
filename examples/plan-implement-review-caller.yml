@@ -41,9 +41,12 @@ jobs:
     if: |
       (github.event_name == 'issues' && github.event.label.name == 'agent:plan') ||
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'plan')
-    uses: mnaimfaizy/agent-kit/.github/workflows/agent-plan-reusable.yml@v1.0.0-beta.23
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-plan-reusable.yml@v1.0.0-beta.25
     with:
       kill_switch: ${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_PLAN_ENABLED == 'false' }}
+      # Your own runner instead of GitHub's ubuntu-latest, for a private
+      # repository (docs/adopt.md#your-own-runner):
+      # runner: '["self-hosted", "linux", "x64"]'
       harness: ${{ vars.AGENT_KIT_PLAN_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
       model: ${{ vars.AGENT_KIT_PLAN_MODEL || vars.AGENT_KIT_MODEL || '' }}
       effort: ${{ vars.AGENT_KIT_PLAN_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
@@ -72,9 +75,12 @@ jobs:
       pull-requests: write
       actions: write
       packages: read
-    uses: mnaimfaizy/agent-kit/.github/workflows/agent-implement-reusable.yml@v1.0.0-beta.23
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-implement-reusable.yml@v1.0.0-beta.25
     with:
       kill_switch: ${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_IMPLEMENT_ENABLED == 'false' }}
+      # Your own runner instead of GitHub's ubuntu-latest, for a private
+      # repository (docs/adopt.md#your-own-runner):
+      # runner: '["self-hosted", "linux", "x64"]'
       harness: ${{ vars.AGENT_KIT_IMPLEMENT_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
       model: ${{ vars.AGENT_KIT_IMPLEMENT_MODEL || vars.AGENT_KIT_MODEL || '' }}
       effort: ${{ vars.AGENT_KIT_IMPLEMENT_EFFORT || vars.AGENT_KIT_EFFORT || '' }}
@@ -151,9 +157,12 @@ jobs:
       issues: read
       pull-requests: write
       actions: write
-    uses: mnaimfaizy/agent-kit/.github/workflows/agent-review-reusable.yml@v1.0.0-beta.23
+    uses: mnaimfaizy/agent-kit/.github/workflows/agent-review-reusable.yml@v1.0.0-beta.25
     with:
       kill_switch: ${{ vars.AGENT_KIT_AGENT_FLOW_ENABLED != 'true' || vars.AGENT_KIT_REVIEW_ENABLED == 'false' }}
+      # Your own runner instead of GitHub's ubuntu-latest, for a private
+      # repository (docs/adopt.md#your-own-runner):
+      # runner: '["self-hosted", "linux", "x64"]'
       harness: ${{ vars.AGENT_KIT_REVIEW_HARNESS || vars.AGENT_KIT_HARNESS || 'claude-code' }}
       model: ${{ vars.AGENT_KIT_REVIEW_MODEL || vars.AGENT_KIT_MODEL || '' }}
       effort: ${{ vars.AGENT_KIT_REVIEW_EFFORT || vars.AGENT_KIT_EFFORT || '' }}

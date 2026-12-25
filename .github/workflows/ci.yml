@@ -17,12 +17,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Tests
+  suites:
+    name: Test suites (${{ matrix.group }})
     runs-on: ubuntu-latest
-    # Building the test image adds a few minutes to the suites, and a slow
-    # Ubuntu snapshot server has stretched that build to about 19 minutes.
+    # The test image is pulled, but a pull request that changes it builds it,
+    # and a slow Ubuntu snapshot server has stretched that to about 19 minutes.
     timeout-minutes: 45
+    strategy:
+      # Every group reports: one group's failure hides none of the others'.
+      fail-fast: false
+      matrix:
+        # The groups of scripts/test-container.mjs.
+        group:
+          - python
+          - scripts:1/3
+          - scripts:2/3
+          - scripts:3/3
+          - skills
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +43,27 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Suites in the test image
-        run: npm run test:container
+        env:
+          GROUP: ${{ matrix.group }}
+        run: npm run test:container -- "$GROUP"
+
+  test:
+    # The one check to require: it passes only when every group passed.
+    name: Tests
+    needs: suites
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Pass only when every group of suites passed
+        env:
+          SUITES: ${{ needs.suites.result }}
+        run: |
+          if [ "$SUITES" != success ]; then
+            echo "::error title=Tests failed::suites: $SUITES."
+            exit 1
+          fi
 
   lint:
     name: Lint and format

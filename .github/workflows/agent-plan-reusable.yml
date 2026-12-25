@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: false
+      runner:
+        description: 'Where every job of this flow runs: one runner label, or a JSON array of labels a runner must all have, such as ["self-hosted", "linux", "x64"]. Empty means GitHub''s ubuntu-latest. A run waits for a matching runner and never moves to another. Only for a private repository, on a machine prepared as docs/adopt.md#your-own-runner says.'
+        required: false
+        type: string
+        default: ""
       allowlist_actors:
         description: "Optional JSON array of allowed actor logins. Empty array skips the check."
         required: false
@@ -125,7 +130,7 @@ concurrency:
 jobs:
   plan:
     if: ${{ !inputs.kill_switch }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     # The Launcher's limits alone are 10 minutes of setup and 20 of planning,
     # and the gVisor and CLI installs need room around them.
     timeout-minutes: 50
@@ -454,6 +459,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The machine is its owner's: installing would replace a system file
+            # and restart Docker under other work. The Launcher refuses a gVisor
+            # that is too old.
+            if ! command -v runsc >/dev/null || ! docker info --format '{{json .Runtimes}}' | jq -e 'has("runsc")' >/dev/null; then
+              echo "::error title=gVisor is not ready::This self-hosted runner needs gVisor (runsc), registered as a Docker runtime. Agent-kit installs nothing on it: see docs/adopt.md#your-own-runner."
+              exit 1
+            fi
+            runsc --version | head -n 1
+            exit 0
+          fi
           GVISOR_RELEASE="20261102"
           GVISOR_SHA512="2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05"
           if [[ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]]; then
@@ -517,7 +533,7 @@ jobs:
           # generated:cli-resolver:plan-cli
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.23"
+            "@mnaimfaizy/agent-kit@1.0.0-beta.25"
           # /generated:cli-resolver:plan-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
@@ -638,7 +654,7 @@ jobs:
   publish:
     needs: plan
     if: ${{ always() && !inputs.kill_switch && needs.plan.outputs.launcher == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read

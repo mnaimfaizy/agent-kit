@@ -580,6 +580,65 @@ describe("init: choices", () => {
     assert.doesNotMatch(res.text, /gh label create|AGENT_KIT_AGENT_FLOW_ENABLED/);
   });
 
+  describe("dependency files the setup_commands do not install", () => {
+    const LOCKS = {
+      "package-lock.json": "{}\n",
+      "requirements.txt": "\n",
+      "frontend/package-lock.json": "{}\n",
+      "backend/uv.lock": "\n",
+      "backend/not-a-uv.lock": "\n",
+    };
+    const NAMED = /not installed by setup_commands[^\n]*\n((?: {2}\S[^\n]*\n)+)/;
+    const named = (text) =>
+      NAMED.exec(text)?.[1]
+        .trimEnd()
+        .split("\n")
+        .map((line) => line.trim());
+    const withPreset = (preset, flows = "pipeline") => [
+      ...FULL.slice(0, FULL.indexOf("--preset") + 1),
+      preset,
+      "--flows",
+      flows,
+      "--yes",
+    ];
+
+    it("names each one, in any folder, that the preset skips", async () => {
+      const node = await init(makeConsumer(LOCKS), withPreset("node"));
+      assert.equal(node.code, 0, node.text);
+      assert.deepEqual(named(node.text), [
+        "backend/uv.lock",
+        "frontend/package-lock.json",
+        "requirements.txt",
+      ]);
+      assert.match(node.text, /setup_commands[^\n]*\.github\/workflows\/agent-pipeline\.yml/);
+      const mixed = await init(makeConsumer(LOCKS), withPreset("mixed"));
+      assert.deepEqual(named(mixed.text), ["backend/uv.lock", "frontend/package-lock.json"]);
+    });
+
+    it("names all of them with no preset", async () => {
+      const res = await init(makeConsumer(LOCKS), withPreset("none", "review-response"));
+      assert.equal(res.code, 0, res.text);
+      assert.equal(named(res.text).length, 4);
+      assert.match(res.text, /setup_commands[^\n]*\.github\/workflows\/agent-review-response\.yml/);
+    });
+
+    it("says nothing when the preset covers them, or no flow runs setup_commands", async () => {
+      const covered = await init(makeConsumer({ "package-lock.json": "{}\n" }), withPreset("node"));
+      assert.equal(covered.code, 0, covered.text);
+      assert.equal(named(covered.text), undefined);
+      const audit = await init(makeConsumer(LOCKS), withPreset("node", "audit"));
+      assert.equal(audit.code, 0, audit.text);
+      assert.equal(named(audit.text), undefined);
+    });
+
+    it("reads committed files only, and prints an odd path on one line", async () => {
+      const dir = makeConsumer({ "caf\u00e9/uv.lock": "\n" });
+      writeTree(dir, { "scratch/uv.lock": "\n" });
+      const res = await init(dir, withPreset("node"));
+      assert.deepEqual(named(res.text), ['"caf\\303\\251/uv.lock"']);
+    });
+  });
+
   it("--preset none leaves the commented setup_commands block", async () => {
     const dir = makeConsumer();
     const res = await init(dir, [

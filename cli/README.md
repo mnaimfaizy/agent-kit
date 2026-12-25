@@ -63,6 +63,6 @@ Opens the checked-out branch's pull request, or updates the one already open for
 - `--evidence-file <path>` (with `--result-file`) is JSON `{ "records": [...], "required": [...] }`: the revision evidence to show in the body. `--refresh-pr <number>` opens nothing and rewrites the kit's managed blocks of that open pull request for its current head. `--replace-body` sends a new body whole on an update instead of keeping a person's text.
 - `--base`, `--draft`, `--reviewer <login>` (none by default), `--repo <owner/name>`, `--head <branch>` (already pushed: push nothing) and `--force-with-lease` (after a rebase).
 
-The package version matches the Agent-kit Release line: `@mnaimfaizy/agent-kit@1.0.0-beta.23` is published from tag `v1.0.0-beta.23`, with npm provenance.
+The package version matches the Agent-kit Release line: `@mnaimfaizy/agent-kit@1.0.0-beta.25` is published from tag `v1.0.0-beta.25`, with npm provenance.
 
 Full documentation: [Getting started](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/getting-started.md) and [Adopt](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adopt.md#check-an-adoption-with-doctor).

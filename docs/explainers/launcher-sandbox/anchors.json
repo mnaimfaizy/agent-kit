@@ -15,7 +15,7 @@
       "start": "// The trusted publish of the implement Stage, run from the trusted commit in",
       "end": "// See ADR 0026."
     },
-    ".github/agent-runtime/implement-publish.mjs:1066-1105": {
+    ".github/agent-runtime/implement-publish.mjs:1067-1106": {
       "file": ".github/agent-runtime/implement-publish.mjs",
       "start": "async function push({",
       "end": "output({ branch, sha: round.tip });"
@@ -29,12 +29,12 @@
       "start": "/** Refused along with the protected paths and workflow files. */",
       "end": "const HARNESS_NAMES = new Set("
     },
-    ".github/workflows/agent-implement-reusable.yml:1145-1147": {
+    ".github/workflows/agent-implement-reusable.yml:1175-1177": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
       "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
     },
-    ".github/workflows/agent-implement-reusable.yml:1275-1323": {
+    ".github/workflows/agent-implement-reusable.yml:1307-1357": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Validate the bundle and push the branch",
       "end": "fi"
