@@ -369,7 +369,7 @@ export async function tableA(issues, settings, entry) {
   return out;
 }
 
-function checkedComment(comment, repo, number) {
+export function checkedComment(comment, repo, number) {
   const fitsComment =
     positive(comment.id) &&
     typeof comment.body === "string" &&

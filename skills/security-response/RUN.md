@@ -45,6 +45,8 @@ Each fact on the board is checked against the source that owns it:
 | `fixed` (no code)            | the API, where it can                                   | the setting through `gh api` where there is an endpoint for it (a ruleset, say); otherwise the human's report stands                                                        |
 | Concept ids already recorded | the findings ledger                                     | read only, to flag a concept id already there; the Caller's `findings_ledger_path`, otherwise `.security/findings-ledger.md`                                                |
 
+A second source, the Reporting destination where Confidential delivery is in force, is built and not in force, and no mode runs it: the dormant scripts `response-records.mjs`, `response-destination.mjs`, `response-rebuild.mjs` and `response-submit.mjs` beside this file read Response records from it and rebuild the board from them alone, and have met only a fake API ([design](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/design/response-records.md)). Every mode and `record` form still reads draft advisories only.
+
 ### Who wins
 
 When the board and a source disagree:

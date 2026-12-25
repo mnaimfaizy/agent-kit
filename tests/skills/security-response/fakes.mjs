@@ -359,3 +359,47 @@ export const ORDERS = [
 
 /** Whether two values are equal, compared by digest so a failure prints no value. */
 export const same = (a, b) => digestOfText(canonical(a)) === digestOfText(canonical(b));
+
+/** Sources that answer `yes` to every check, with `over` replacing some. */
+export const sourcesOf = (over = {}) => ({
+  onDefaultBranch: () => "yes",
+  tagContains: () => "yes",
+  descends: () => "yes",
+  pullRequest: () => "yes",
+  ...over,
+});
+
+/**
+ * A destination built step by step: `report(n, concepts, minute)` adds Report
+ * issue n; `record(n, kind, concept, occurrences, values, options)` adds a
+ * record comment on issue n, occurrences given as `[report, finding]` pairs,
+ * and answers its id.
+ */
+export function scenario(options) {
+  const api = fakeApi(options);
+  let next = COMMENT_BASE;
+  return {
+    api,
+    report: (n, concepts, minute, extra = {}) =>
+      addReport(api, { n, concepts, time: T0 + minute * MINUTE, ...extra }),
+    record(n, kind, concept, occurrences, values, extra = {}) {
+      const occ = occurrences
+        .map(([r, finding]) => ({ delivery: delivery(r), finding }))
+        .sort((a, b) =>
+          a.delivery < b.delivery ? -1 : a.delivery > b.delivery ? 1 : a.finding - b.finding,
+        );
+      const text =
+        extra.body ?? body(kind, concept, occ, values, extra.replaces ?? null, extra.source);
+      const time = T0 + (extra.minute ?? 0) * MINUTE;
+      next += 1;
+      addComment(api, ISSUE_BASE + n, {
+        id: extra.id ?? next,
+        body: text,
+        author: extra.author ?? OWNER,
+        time,
+        updated: extra.updated,
+      });
+      return idOf(text);
+    },
+  };
+}

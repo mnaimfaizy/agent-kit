@@ -164,6 +164,13 @@ test("A6: a report or entry for another source is out of scope", async () => {
   const subject = subjectOf({ concepts: ["a-concept"], source: SOURCE + 1 });
   const entryBytes = entryBytesOf({ delivery: delivery(1), digest: digestOf(1), subject });
   assert.equal(await resultOf(oneReport({ entryBytes }), 1), "out-of-scope");
+  const own = subjectOf({ concepts: ["a-concept"] });
+  const ownEntry = entryBytesOf({ delivery: delivery(1), digest: digestOf(1), subject: own });
+  assert.equal(
+    await resultOf(oneReport({ source: SOURCE + 1, entryBytes: ownEntry }), 1),
+    "out-of-scope",
+    "the report's source alone",
+  );
 });
 
 test("A7: otherwise a report, with its findings and run", async () => {

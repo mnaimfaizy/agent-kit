@@ -14,6 +14,7 @@ test("the scripts are found", () => {
     "response-destination.mjs",
     "response-rebuild.mjs",
     "response-records.mjs",
+    "response-submit.mjs",
   ]);
 });
 

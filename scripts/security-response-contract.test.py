@@ -895,7 +895,33 @@ def test_guardrails_point_to_the_response_authority_record() -> None:
     assert f"{call} ({link})." in guard
 
 
+RESPONSE_RECORDS_URL = "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/design/response-records.md"
+RESPONSE_SCRIPTS = ["response-records.mjs", "response-destination.mjs", "response-rebuild.mjs", "response-submit.mjs"]
+
+
+def test_the_second_source_is_built_and_not_in_force() -> None:
+    # The skill is installed alone, so it links the design page on main rather than by a relative path.
+    assert (ROOT / "docs" / "design" / "response-records.md").exists(), "the linked design page must exist"
+    for script in RESPONSE_SCRIPTS:
+        assert (SKILL_DIR / script).exists(), f"{script} must exist beside RUN.md"
+    sources = flat(subsection(read(RUN), "Sources"))
+    named = ", ".join(f"`{s}`" for s in RESPONSE_SCRIPTS[:-1]) + f" and `{RESPONSE_SCRIPTS[-1]}`"
+    paragraph = (
+        "A second source, the Reporting destination where Confidential delivery is in force, is built and not in"
+        f" force, and no mode runs it: the dormant scripts {named} beside this file read Response records from it"
+        " and rebuild the board from them alone, and have met only a fake API"
+        f" ([design]({RESPONSE_RECORDS_URL})). Every mode and `record` form still reads draft advisories only."
+    )
+    assert paragraph in sources, "RUN.md, Sources, must say the second source is built and not in force"
+    assert flat(read(RUN)).count("A second source, the Reporting destination") == 1
+    guard = flat(section(read(SKILL), "Guardrails"))
+    assert "This skill makes no Response decision and reads no Reporting destination" in guard
+    for script in RESPONSE_SCRIPTS:
+        assert script not in read(SKILL), "SKILL.md names no response script: no mode runs them"
+
+
 if __name__ == "__main__":
+    test_the_second_source_is_built_and_not_in_force()
     test_argument_hint_and_mode_list()
     test_every_mode_opens_or_resumes_the_run()
     test_status_prints_the_board()
