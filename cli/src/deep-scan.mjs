@@ -63,6 +63,7 @@ import {
   verificationProcedure,
   VERIFY_DOCS_URL,
 } from "./deep-scan/verify.mjs";
+import { checkAuditPath, REFUSED_EXIT, refusalLine } from "./security/audit-gate.mjs";
 import { CLI_VERSION } from "./tags.mjs";
 
 /** Each harness, as `cli/harnesses.json` describes it. */
@@ -94,6 +95,8 @@ const PROVING_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VE
  *   ref?: string,
  *   provingRun?: boolean,
  *   limitFlags?: Record<string, string | undefined>,
+ *   reportingKind?: "cli" | "orchestrate",
+ *   repositoryId?: number,
  *   platform?: string,
  *   env?: Record<string, string | undefined>,
  *   fetch?: typeof globalThis.fetch,
@@ -108,6 +111,8 @@ const PROVING_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VE
  *   Verification run.
  *   `provingRun` runs a harness below `tried` for the Deep scan, to record
  *   the evidence that raises its level; it relaxes nothing else.
+ *   `reportingKind` (default `cli`) and `repositoryId` are how Reporting
+ *   eligibility is checked; no flag or environment value can set them.
  *   `platform`, `env`, `fetch`, `signals` and `timers` are the host's
  *   (`process.platform`, `process.env`, the public-HTTPS grounding fetch, `process`, the
  *   real clock), and `reportDir` is a new private temporary folder, and
@@ -115,7 +120,8 @@ const PROVING_DOCS_URL = `https://github.com/mnaimfaizy/agent-kit/blob/v${CLI_VE
  *   can change them.
  * @returns {Promise<number>} exit code: 0 the sandbox ran and the report came
  *   out, 1 refused or a step failed, 2 usage error, 3 a limit stopped the
- *   run, 130 or 143 interrupted
+ *   run, 20 refused by Reporting eligibility before the scan, 130 or 143
+ *   interrupted
  */
 export async function runDeepScan({
   cwd,
@@ -132,6 +138,8 @@ export async function runDeepScan({
   ref,
   provingRun = false,
   limitFlags = {},
+  reportingKind = "cli",
+  repositoryId,
   platform = process.platform,
   env = process.env,
   fetch = publicHttpsFetch,
@@ -338,6 +346,19 @@ export async function runDeepScan({
     ]);
   }
   const commit = tip.stdout.trim();
+  const gate = checkAuditPath({
+    runner,
+    root,
+    commit,
+    kind: reportingKind,
+    repositoryId,
+    deepScan: true,
+    fixPass: false,
+  });
+  if (gate.refused !== null) {
+    err(refusalLine(gate.refused));
+    return REFUSED_EXIT;
+  }
   const at = `${path} on ${branch} (${commit.slice(0, 12)})`;
 
   let recipe;

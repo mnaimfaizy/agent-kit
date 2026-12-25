@@ -74,6 +74,7 @@ import * as plan from "./stage/plan.mjs";
 import * as resolveConflicts from "./stage/resolve-conflicts.mjs";
 import * as review from "./stage/review.mjs";
 import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
+import { checkAuditPath, REFUSED_EXIT, refusalLine } from "./security/audit-gate.mjs";
 import { CLI_VERSION } from "./tags.mjs";
 
 /** Each Stage the command runs, by the name it takes. */
@@ -163,6 +164,8 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   setupPath?: string,
  *   setupPaths?: string,
  *   verifyPath?: string,
+ *   reportingKind?: "cli" | "orchestrate",
+ *   repositoryId?: number,
  *   platform?: string,
  *   env?: Record<string, string | undefined>,
  *   signals?: { on: Function, off: Function },
@@ -180,11 +183,14 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   `setupPath` (a file of commands) shape the sandbox of a Stage that takes
  *   them, with `setupPaths` the paths outside the workspace that cross from
  *   setup's container to the agent's, and `verifyPath` (a file of commands) makes the run the verify run,
- *   with no agent. `platform`, `env`, `signals`, `timers` are
+ *   with no agent. `reportingKind` (default `cli`) and `repositoryId` are how
+ *   an audit's Reporting eligibility is checked: only the engine passes them, and
+ *   no flag or environment value can. `platform`, `env`, `signals`, `timers` are
  *   the host's and `modelApi` the real model API; only tests pass others.
  * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
  *   result, 1 refused or failed, 2 usage error, 3 a limit stopped the run,
- *   130 or 143 interrupted
+ *   20 an audit refused by Reporting eligibility before anything ran, 130 or
+ *   143 interrupted
  */
 export async function runStage({
   cwd,
@@ -214,6 +220,8 @@ export async function runStage({
   setupPath,
   setupPaths,
   verifyPath,
+  reportingKind = "cli",
+  repositoryId,
   platform = process.platform,
   env = process.env,
   signals = process,
@@ -495,6 +503,21 @@ export async function runStage({
     return refuse([
       `The trusted ref ${trustedRef} is not a commit this checkout has: fetch it, or leave --trusted-ref out.`,
     ]);
+  }
+  if (stage === "audit") {
+    const gate = checkAuditPath({
+      runner,
+      root,
+      commit: trusted,
+      kind: reportingKind,
+      repositoryId,
+      deepScan: false,
+      fixPass: bundlePath !== undefined,
+    });
+    if (gate.refused !== null) {
+      err(refusalLine(gate.refused));
+      return REFUSED_EXIT;
+    }
   }
 
   const request = { stage: definition.STAGE, credentialKind: chosen.kind };

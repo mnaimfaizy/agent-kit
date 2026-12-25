@@ -292,175 +292,171 @@
       "file": "cli/src/model-proxy/core.mjs",
       "start": "return got.length === want.length && timingSafeEqual(got, want);"
     },
-    "cli/src/stage.mjs:1069-1073": {
+    "cli/src/stage.mjs:1021-1022": {
+      "file": "cli/src/stage.mjs",
+      "start": "// The Stage is over: no route out is left open while anything comes out.",
+      "end": "await driver.close();"
+    },
+    "cli/src/stage.mjs:1092-1096": {
       "file": "cli/src/stage.mjs",
       "start": "const file = fixed?.report",
       "end": "});"
     },
-    "cli/src/stage.mjs:1082-1086": {
+    "cli/src/stage.mjs:1105-1109": {
       "file": "cli/src/stage.mjs",
       "start": "// A stopped writing Stage may have left half its work: nothing is taken.",
       "end": "}"
     },
-    "cli/src/stage.mjs:1094-1096": {
+    "cli/src/stage.mjs:1117-1119": {
       "file": "cli/src/stage.mjs",
       "start": "const bundle = definition.WRITES_BUNDLE",
       "end": ": (fixed?.patch ?? null);"
     },
-    "cli/src/stage.mjs:1097-1107": {
+    "cli/src/stage.mjs:1120-1130": {
       "file": "cli/src/stage.mjs",
       "start": "if (hosts !== null) {",
       "end": "});"
     },
-    "cli/src/stage.mjs:1109-1119": {
+    "cli/src/stage.mjs:1132-1142": {
       "file": "cli/src/stage.mjs",
       "start": "if (bundle) writeFileSync(files[\"--bundle\"], bundle, { mode: 0o600, flag: \"wx\" });",
       "end": "out(`Git bundle: ${files[\"--bundle\"]}. Nothing was pushed.`);"
     },
-    "cli/src/stage.mjs:113-135": {
+    "cli/src/stage.mjs:114-136": {
       "file": "cli/src/stage.mjs",
       "start": "// How a Stage runs:",
       "end": "// file and never read. Nothing is written to GitHub."
     },
-    "cli/src/stage.mjs:1220-1246": {
+    "cli/src/stage.mjs:1243-1269": {
       "file": "cli/src/stage.mjs",
       "start": "async function seedRepository({ driver, definition, commit, seed, sandbox, out }) {",
       "end": "/**"
     },
-    "cli/src/stage.mjs:1250-1272": {
+    "cli/src/stage.mjs:1273-1295": {
       "file": "cli/src/stage.mjs",
       "start": "async function copyBundle({ driver, definition, commit, task, publicLog }) {",
       "end": "if (why !== null) throw fail(why);"
     },
-    "cli/src/stage.mjs:1281-1303": {
+    "cli/src/stage.mjs:1304-1326": {
       "file": "cli/src/stage.mjs",
       "start": "async function copyStream(driver, path, file, what, { publicLog, out, err }) {",
       "end": "* name, in any letter case where the host's filesystem usually ignores it."
     },
-    "cli/src/stage.mjs:463": {
+    "cli/src/stage.mjs:471": {
       "file": "cli/src/stage.mjs",
       "start": "const stray = strayTokenRefusal(env);"
     },
-    "cli/src/stage.mjs:475": {
+    "cli/src/stage.mjs:483": {
       "file": "cli/src/stage.mjs",
       "start": "const runner = withoutCredentials("
     },
-    "cli/src/stage.mjs:475-479": {
+    "cli/src/stage.mjs:483-487": {
       "file": "cli/src/stage.mjs",
       "start": "const runner = withoutCredentials(",
       "end": ");"
     },
-    "cli/src/stage.mjs:513": {
+    "cli/src/stage.mjs:536": {
       "file": "cli/src/stage.mjs",
       "start": "workspace = await workspaceTar({ ...copy, untracked });"
     },
-    "cli/src/stage.mjs:530-532": {
+    "cli/src/stage.mjs:553-555": {
       "file": "cli/src/stage.mjs",
       "start": "const choice = selectRuntime({ runner, platform });",
       "end": "out(`Sandbox runtime: ${choice.runtime.name}.`);"
     },
-    "cli/src/stage.mjs:538-541": {
+    "cli/src/stage.mjs:561-564": {
       "file": "cli/src/stage.mjs",
       "start": "out(",
       "end": ": `Model credential: ${chosen.kind === SUBSCRIPTION ? \"a Claude subscription token\" : \"an API key\"} from ${key.from}; it stays in the model proxy, outside the sandbox.`,"
     },
-    "cli/src/stage.mjs:552-554": {
+    "cli/src/stage.mjs:575-577": {
       "file": "cli/src/stage.mjs",
       "start": "// The factory-mode build Stage's Snapshot is read-only only to a user that is not root:",
       "end": "runtime: definition.FACTORY ? { ...choice.runtime, agentUser: true } : choice.runtime,"
     },
-    "cli/src/stage.mjs:608-616": {
+    "cli/src/stage.mjs:631-639": {
       "file": "cli/src/stage.mjs",
       "start": "function strayTokenRefusal(env) {",
       "end": "}"
     },
-    "cli/src/stage.mjs:790": {
+    "cli/src/stage.mjs:813": {
       "file": "cli/src/stage.mjs",
       "start": "await driver.copyIn(workspace.tar, \"copying the repository in\");"
     },
-    "cli/src/stage.mjs:795-798": {
+    "cli/src/stage.mjs:818-821": {
       "file": "cli/src/stage.mjs",
       "start": "if (sandbox.setup === null) {",
       "end": "return;"
     },
-    "cli/src/stage.mjs:795-814": {
+    "cli/src/stage.mjs:818-837": {
       "file": "cli/src/stage.mjs",
       "start": "if (sandbox.setup === null) {",
       "end": ");"
     },
-    "cli/src/stage.mjs:797": {
+    "cli/src/stage.mjs:820": {
       "file": "cli/src/stage.mjs",
       "start": "await cut();"
     },
-    "cli/src/stage.mjs:800-808": {
+    "cli/src/stage.mjs:823-831": {
       "file": "cli/src/stage.mjs",
       "start": "const egress = await driver.openSetupEgress(steps.registries);",
       "end": "});"
     },
-    "cli/src/stage.mjs:800-813": {
+    "cli/src/stage.mjs:823-836": {
       "file": "cli/src/stage.mjs",
       "start": "const egress = await driver.openSetupEgress(steps.registries);",
       "end": "`Sandbox: the setup container is removed, with every process setup left; ${installAgent ? \"the agent runs\" : \"verify_commands run\"} in a fresh ${driver.container} from the same image.`,"
     },
-    "cli/src/stage.mjs:800-815": {
+    "cli/src/stage.mjs:823-838": {
       "file": "cli/src/stage.mjs",
       "start": "const egress = await driver.openSetupEgress(steps.registries);",
       "end": "await driver.copyIn(carried, \"carrying setup's files over\");"
     },
-    "cli/src/stage.mjs:809": {
+    "cli/src/stage.mjs:832": {
       "file": "cli/src/stage.mjs",
       "start": "const carried = await carryOut({ driver, paths: sandbox.paths, out });"
     },
-    "cli/src/stage.mjs:810": {
-      "file": "cli/src/stage.mjs",
-      "start": "await cut();"
-    },
-    "cli/src/stage.mjs:811-814": {
+    "cli/src/stage.mjs:834-837": {
       "file": "cli/src/stage.mjs",
       "start": "await driver.renew();",
       "end": ");"
     },
-    "cli/src/stage.mjs:815": {
+    "cli/src/stage.mjs:838": {
       "file": "cli/src/stage.mjs",
       "start": "await driver.copyIn(carried, \"carrying setup's files over\");"
     },
-    "cli/src/stage.mjs:816-820": {
+    "cli/src/stage.mjs:839-843": {
       "file": "cli/src/stage.mjs",
       "start": "await restoreCheckout({ driver, shape, workspace, root: definition.WORKSPACE });",
       "end": ");"
     },
-    "cli/src/stage.mjs:830-840": {
+    "cli/src/stage.mjs:853-863": {
       "file": "cli/src/stage.mjs",
       "start": "async function requireNonRootHarness(driver) {",
       "end": "}"
     },
-    "cli/src/stage.mjs:876": {
+    "cli/src/stage.mjs:899": {
       "file": "cli/src/stage.mjs",
       "start": "clocks.begin(\"setup\", limits.setupMinutes);"
     },
-    "cli/src/stage.mjs:892-911": {
+    "cli/src/stage.mjs:915-934": {
       "file": "cli/src/stage.mjs",
       "start": "const hosts = egressHosts(shape);",
       "end": ": `Egress route: only the Launcher's allowlist proxy (${route.note}), which forwards to ${hosts.join(\", \")} on port 443 alone.`,"
     },
-    "cli/src/stage.mjs:917-925": {
+    "cli/src/stage.mjs:940-948": {
       "file": "cli/src/stage.mjs",
       "start": "await driver.copyIn(",
       "end": "\"copying the brief in\","
     },
-    "cli/src/stage.mjs:952": {
+    "cli/src/stage.mjs:975": {
       "file": "cli/src/stage.mjs",
       "start": "clocks.begin(\"scan\", limits.scanMinutes);"
     },
-    "cli/src/stage.mjs:968-971": {
+    "cli/src/stage.mjs:991-994": {
       "file": "cli/src/stage.mjs",
       "start": "agent = await driver.exec(",
       "end": ");"
-    },
-    "cli/src/stage.mjs:998-999": {
-      "file": "cli/src/stage.mjs",
-      "start": "// The Stage is over: no route out is left open while anything comes out.",
-      "end": "await driver.close();"
     },
     "cli/src/stage/implement/carry.mjs:7": {
       "file": "cli/src/stage/implement/carry.mjs",

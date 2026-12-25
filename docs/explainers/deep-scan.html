@@ -1068,7 +1068,7 @@ td {
 path: .security/scan-recipe.yml
 never the working tree, never issue or pull request text</pre>
                 <p>There is no fallback to a full audit: a missing or invalid recipe is a refusal that says what is wrong.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan.mjs:7-10</code>, <code>cli/src/deep-scan.mjs:319</code>, <code>cli/src/deep-scan/recipe.mjs:20</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan.mjs:7-10</code>, <code>cli/src/deep-scan.mjs:327</code>, <code>cli/src/deep-scan/recipe.mjs:20</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="read-2">
@@ -1571,9 +1571,9 @@ a stopped run exits 3</pre>
           <p class="settles">Settles: what does each zone hold?</p>
           <dl class="records">
             <dt>Repository <span class="muted">(trusted ref · public)</span></dt>
-            <dd><p class="refs">Refs: <code>cli/src/deep-scan.mjs:319</code>, <code>cli/src/deep-scan/agent.mjs:20-29</code>, <code>cli/src/deep-scan/recipe.mjs:20</code></p></dd>
+            <dd><p class="refs">Refs: <code>cli/src/deep-scan.mjs:327</code>, <code>cli/src/deep-scan/agent.mjs:20-29</code>, <code>cli/src/deep-scan/recipe.mjs:20</code></p></dd>
             <dd><strong>The trusted ref</strong> <span class="muted">(ref)</span><pre class="shape">the default branch's tip, as this checkout has it
-the recipe, the Threat pack and the skill files are all read there, with git</pre><p class="refs">Refs: <code>cli/src/deep-scan.mjs:319</code>, <code>cli/src/deep-scan.mjs:7-10</code></p></dd>
+the recipe, the Threat pack and the skill files are all read there, with git</pre><p class="refs">Refs: <code>cli/src/deep-scan.mjs:327</code>, <code>cli/src/deep-scan.mjs:7-10</code></p></dd>
             <dd><strong>Threat pack</strong> <span class="muted">(Threat pack)</span><pre class="shape">threat model: what the agent walks (scope, assets, trust boundaries, attack paths)
 findings ledger: what repeat scans skip, reopen or flag
 defaults: .security/threat-model.md, .security/findings-ledger.md</pre><p class="refs">Refs: <code>cli/src/deep-scan/agent.mjs:25-29</code>, <code>examples/threat-pack/threat-model.md:7-37</code>, <code>examples/threat-pack/findings-ledger.md:3</code></p></dd>
@@ -1715,7 +1715,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "label": "Repository",
    "role": "trusted ref · public",
    "refs": [
-    "cli/src/deep-scan.mjs:319",
+    "cli/src/deep-scan.mjs:327",
     "cli/src/deep-scan/agent.mjs:20-29",
     "cli/src/deep-scan/recipe.mjs:20"
    ]
@@ -2038,7 +2038,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "cli/src/deep-scan.mjs:7-10",
-      "cli/src/deep-scan.mjs:319",
+      "cli/src/deep-scan.mjs:327",
       "cli/src/deep-scan/recipe.mjs:20"
      ],
      "detail": {
@@ -2971,7 +2971,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "title": "The trusted ref",
    "shape": "the default branch's tip, as this checkout has it\nthe recipe, the Threat pack and the skill files are all read there, with git",
    "refs": [
-    "cli/src/deep-scan.mjs:319",
+    "cli/src/deep-scan.mjs:327",
     "cli/src/deep-scan.mjs:7-10"
    ]
   },
@@ -3349,7 +3349,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "# Do not upload a workflow artifact: artifacts are world-readable on a public repository.",
    "end": "echo \"Filed the report as a private draft advisory.\""
   },
-  "cli/src/deep-scan.mjs:319": {
+  "cli/src/deep-scan.mjs:327": {
    "file": "cli/src/deep-scan.mjs",
    "start": "// The trusted ref: the default branch's tip as this checkout has it."
   },

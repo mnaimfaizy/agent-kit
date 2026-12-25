@@ -58,6 +58,7 @@ export const policyText = (profile = "workflow", extra = {}) =>
     source: SOURCE,
     owner: OWNER,
     publisher: PUBLISHER,
+    operators: [],
     profile,
     ...extra,
   });

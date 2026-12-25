@@ -293,6 +293,7 @@ test("row 4: a policy that breaks a rule of 1", () => {
     source: SOURCE,
     owner: OWNER,
     publisher: PUBLISHER,
+    operators: [],
     profile: "workflow",
   };
   const without = (key) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== key));
@@ -464,6 +465,7 @@ test("row 6: the destination is the source", () => {
     source: SOURCE,
     owner: OWNER,
     publisher: PUBLISHER,
+    operators: [],
     profile: "workflow",
   });
   refused(production, withPolicy(text), "settings-conflict");

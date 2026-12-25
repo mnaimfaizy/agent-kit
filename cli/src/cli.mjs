@@ -1,11 +1,11 @@
 // Argument parsing and dispatch. Exit codes: 0 ok, 1 a check failed (or a
-// warning under --strict, the tag or the change was refused, or deep-scan
-// refused, a sandbox step failed, or a Stage did not complete), 2 usage error
-// (including a missing answer when there is no terminal to ask on), 3 a
-// deep-scan or stage limit stopped the run (after copying out any report and
-// tearing the sandbox down), 130 or 143 one was interrupted by SIGINT or
-// SIGTERM (likewise). For `security publish` only, 3 means the delivery may be
-// completed by a later call and 4 that it waits for a person.
+// warning under --strict, a refused tag, change or deep-scan, a failed sandbox
+// step, a Stage that did not complete), 2 usage error (a missing answer with no
+// terminal included), 3 a deep-scan or stage limit stopped the run (after any
+// report is copied out and the sandbox torn down), 20 Reporting eligibility
+// refused a `stage audit` or `deep-scan` before anything ran, 130 or 143
+// interrupted by SIGINT or SIGTERM (likewise). For `security publish` only, 3
+// means a later call may complete the delivery and 4 that it waits for a person.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -309,6 +309,10 @@ Options for deep-scan:
 In GitHub Actions (GITHUB_ACTIONS=true) deep-scan keeps the Public-log
 rule: it prints nothing the scan shaped (the harness's error output, the
 model proxy's refusals), since the Actions log is world-readable.
+Exit codes: 0 the report came out, 1 refused or failed, 2 usage error, 3 a
+limit stopped the run, 20 Reporting eligibility refused the scan before it
+started, by the reporting policy at the default branch's tip (the REFUSED
+line names the reason).
 
 Options for stage audit (--harness, --credential, --credential-from,
 --model, --effort, --setup-minutes, --scan-minutes, --max-turns and
@@ -346,7 +350,9 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           or as a Proving run, and only when a finding is
                           Introduced and every finding is placed.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
-refused or failed, 2 usage error, 3 a limit stopped the run.
+refused or failed, 2 usage error, 3 a limit stopped the run, 20 Reporting
+eligibility refused the audit before it started, by the reporting policy at
+the trusted commit (the REFUSED line names the reason).
 
 Options for stage plan (stage audit's, without --untracked; the harness
 also from AGENT_KIT_PLAN_HARNESS. It runs on a pair at documented, with

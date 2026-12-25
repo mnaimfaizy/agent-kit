@@ -1,8 +1,9 @@
 // Reporting eligibility: whether one run may use Confidential delivery,
 // decided before any model or provider is called. The stage, the verifier,
 // the clock and the Kit version are the module's own, so nothing a caller
-// passes can stand in for a qualification. It is imported only by the dormant
-// publisher, which nothing calls.
+// passes can stand in for a qualification. It is imported only by the audit
+// gate, which both Launchers call, and by the dormant publisher, which nothing
+// calls.
 // See ADR 0075
 
 import { readFileSync } from "node:fs";
@@ -170,15 +171,30 @@ function readPolicy(text) {
   }
   if (
     doc.delivery === "confidential" &&
-    ![doc.source, doc.destination.id, doc.owner, doc.publisher].every(positiveId)
+    (![doc.source, doc.destination.id, doc.owner, doc.publisher].every(positiveId) ||
+      !validOperators(doc.operators))
   ) {
     return { reason: "settings-invalid" };
   }
   return { doc };
 }
 
-// The Reporting destination is never its source, and the publisher never its owner.
-const settingsConflict = (doc) => doc.destination.id === doc.source || doc.publisher === doc.owner;
+// The form the response scripts' readSettings takes, narrowed so that `from`
+// is a positive id like every other number: the digits-only rule then holds.
+function validOperators(operators) {
+  const accounts = operators.map((op) => op.account);
+  return (
+    operators.every((op) => positiveId(op.account) && positiveId(op.from)) &&
+    new Set(accounts).size === accounts.length
+  );
+}
+
+// The Reporting destination is never its source, the publisher never its
+// owner, and the publisher is never an Approved operator.
+const settingsConflict = (doc) =>
+  doc.destination.id === doc.source ||
+  doc.publisher === doc.owner ||
+  doc.operators.some((op) => op.account === doc.publisher);
 
 function validInput({ run, kit, facts }) {
   if (!isRecord(run) || !isRecord(kit) || !Array.isArray(facts)) return false;

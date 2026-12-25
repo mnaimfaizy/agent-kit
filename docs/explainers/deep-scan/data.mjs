@@ -82,7 +82,7 @@ export const DATA = {
       id: "repo",
       label: "Repository",
       role: "trusted ref · public",
-      refs: [DS + ":319", AG + ":20-29", RE + ":20"],
+      refs: [DS + ":327", AG + ":20-29", RE + ":20"],
     },
     {
       id: "launcher",
@@ -217,7 +217,7 @@ export const DATA = {
             { zone: "launcher", key: "recipe", value: "✓ " + M.defaultScanRecipePath },
             { zone: "repo", key: "recipe", value: "✓ scan-recipe.yml" },
           ],
-          refs: [DS + ":7-10", DS + ":319", RE + ":20"],
+          refs: [DS + ":7-10", DS + ":327", RE + ":20"],
           detail: {
             shape: `read with git at the trusted ref (the default branch's tip)\npath: ${M.defaultScanRecipePath}\nnever the working tree, never issue or pull request text`,
             note: "There is no fallback to a full audit: a missing or invalid recipe is a refusal that says what is wrong.",
@@ -808,7 +808,7 @@ export const DATA = {
       title: "The trusted ref",
       shape:
         "the default branch's tip, as this checkout has it\nthe recipe, the Threat pack and the skill files are all read there, with git",
-      refs: [DS + ":319", DS + ":7-10"],
+      refs: [DS + ":327", DS + ":7-10"],
     },
     "repo:pack": {
       title: "Threat pack",
