@@ -122,6 +122,8 @@ function gateReads(dir, commit, policy) {
  */
 function recorded(res, { dir, at, policy, folder, api, commit = git(dir, "rev-parse", "HEAD") }) {
   const gate = gateReads(dir, commit, policy);
+  // Both lists are cut by the same indices: one call recorded in one list only would shift them.
+  assert.equal(res.calls.length, res.envs.length, "an environment for each call");
   assert.deepEqual(res.calls.slice(at, at + gate.length), gate, "the gate's reads, in place");
   const rest = (list) => list.filter((_, i) => i < at || i >= at + gate.length);
   // A tar on stdin as its entries, so the one renamed file and its folders compare by content.
