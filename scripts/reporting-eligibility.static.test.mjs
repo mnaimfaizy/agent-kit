@@ -1,6 +1,7 @@
 // Reporting eligibility's committed schema, and that the module stays dormant:
-// nothing imports it, and only the suites under scripts/ call its test-only
-// factory. Static: it reads tracked files and starts nothing.
+// nothing but the dormant publisher imports it, and only the suites under
+// scripts/ call its test-only factory. Static: it reads tracked files and
+// starts nothing.
 
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -9,7 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
-import { DESTINATION, SOURCE } from "./reporting-eligibility-fixtures.mjs";
+import { DESTINATION, OWNER, PUBLISHER, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULE = "cli/src/security/eligibility.mjs";
@@ -31,6 +32,8 @@ function codeFiles(dir = ROOT) {
 }
 
 const outside = () => codeFiles().filter((f) => !f.startsWith("scripts/") && f !== MODULE);
+// The dormant publisher imports the module; any other importer still fails.
+const PUBLISHER_MODULE = "cli/src/security/publisher.mjs";
 
 test("the reporting policy schema is at version 1 and refuses any other version", () => {
   const confidential = {
@@ -38,6 +41,8 @@ test("the reporting policy schema is at version 1 and refuses any other version"
     delivery: "confidential",
     destination: { id: DESTINATION },
     source: SOURCE,
+    owner: OWNER,
+    publisher: PUBLISHER,
     profile: "workflow",
   };
   const valid = [
@@ -59,6 +64,10 @@ test("the reporting policy schema is at version 1 and refuses any other version"
     { ...confidential, destination: "owner/name" },
     { ...confidential, destination: { id: DESTINATION, name: "owner/name" } },
     { ...confidential, profile: "cli" },
+    { version: 1, delivery: "private", owner: OWNER },
+    { version: 1, delivery: "private", publisher: PUBLISHER },
+    Object.fromEntries(Object.entries(confidential).filter(([k]) => k !== "owner")),
+    Object.fromEntries(Object.entries(confidential).filter(([k]) => k !== "publisher")),
   ]) {
     assert.notDeepEqual(problems(SCHEMA, doc), [], JSON.stringify(doc));
   }
@@ -70,8 +79,9 @@ test("the CLI package ships the schema the module reads", () => {
   assert.match(readFileSync(join(ROOT, MODULE), "utf8"), /reporting-policy\.schema\.json/);
 });
 
-test("nothing outside scripts/ imports the module, so it stays dormant", () => {
+test("nothing outside scripts/ but the dormant publisher imports the module, so it stays dormant", () => {
   const users = outside().filter((f) => {
+    if (f === PUBLISHER_MODULE) return false;
     const text = readFileSync(join(ROOT, f), "utf8");
     return (
       text.includes("security/eligibility.mjs") ||

@@ -16,6 +16,7 @@ import {
   deliveryParts,
   entryPath,
   executionEntry,
+  installationRepositories,
   reportBody,
 } from "../cli/src/security/confidential-destination.mjs";
 import { STOPPED, SUBJECT, TEXT, assertCarriesNothing } from "./audit-delivery-fakes.mjs";
@@ -811,4 +812,40 @@ test("the module writes nothing to the console, and its answers carry nothing", 
   mock.restoreAll();
   assert.deepEqual(said, []);
   assertCarriesNothing(answers);
+});
+
+test("installationRepositories lists every page, as the destination's own reads take it", async () => {
+  const api = fakeApi();
+  api.installed = Array.from({ length: 150 }, (_, i) => ({ id: 20_000 + i, full_name: `o/r${i}` }));
+  const listed = await installationRepositories(api);
+  assert.equal(listed.length, 151);
+  assert.deepEqual(
+    listed.map((r) => r.id),
+    [...api.installed.map((r) => r.id), REPO_ID],
+  );
+  const own = api.log.slice();
+  api.log.length = 0;
+  await destinationOver(api).check();
+  const firstReads = api.log.filter((l) => l.startsWith("GET /installation/repositories"));
+  assert.deepEqual(own, firstReads);
+});
+
+test("installationRepositories throws a fixed error on a failed or partial read", async () => {
+  for (const fail of [
+    () => ({ status: 500, headers: {}, body: {} }),
+    () => ({ status: 200, headers: {}, body: { repositories: "x" } }),
+    () => ({ status: 200, headers: { link: 7 }, body: { repositories: [] } }),
+    () => {
+      throw new Error(`secret ${MARKER_PREFIX}`);
+    },
+  ]) {
+    const api = fakeApi();
+    api.behave.request = fail;
+    await assert.rejects(installationRepositories(api), (error) => {
+      assert.equal(error.message, "the Reporting destination could not be read");
+      assert.equal(error.cause, undefined);
+      return true;
+    });
+  }
+  assert.throws(() => installationRepositories({}), TypeError);
 });

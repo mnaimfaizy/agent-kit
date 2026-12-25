@@ -58,7 +58,13 @@ function versionFault(v) {
   return Object.hasOwn(v, "version") ? "version-unsupported" : "input-invalid";
 }
 
-function executionFault(e) {
+/**
+ * What is wrong with an execution identity, as `deliver` reads it: `null`, or
+ * `input-invalid` or `version-unsupported`.
+ * @param {unknown} e
+ * @returns {string | null}
+ */
+export function executionFault(e) {
   const fault = versionFault(e);
   if (fault !== null) return fault;
   if (problems(EXECUTION_SCHEMA, e).length) return "input-invalid";

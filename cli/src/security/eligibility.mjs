@@ -1,7 +1,8 @@
 // Reporting eligibility: whether one run may use Confidential delivery,
 // decided before any model or provider is called. The stage, the verifier,
 // the clock and the Kit version are the module's own, so nothing a caller
-// passes can stand in for a qualification. Nothing imports it yet.
+// passes can stand in for a qualification. It is imported only by the dormant
+// publisher, which nothing calls.
 // See ADR 0075
 
 import { readFileSync } from "node:fs";
@@ -17,7 +18,7 @@ const SCHEMA = JSON.parse(
 
 // General opt-in has no stage kind: it waits until it is accepted, so no
 // build can claim it.
-const STAGE = { kind: "dormant" };
+const STAGE = Object.freeze({ kind: "dormant" });
 
 const NONE = Object.freeze({ status: "none" });
 const NO_PROOF = Object.freeze({
@@ -169,12 +170,15 @@ function readPolicy(text) {
   }
   if (
     doc.delivery === "confidential" &&
-    !(positiveId(doc.source) && positiveId(doc.destination.id))
+    ![doc.source, doc.destination.id, doc.owner, doc.publisher].every(positiveId)
   ) {
     return { reason: "settings-invalid" };
   }
   return { doc };
 }
+
+// The Reporting destination is never its source, and the publisher never its owner.
+const settingsConflict = (doc) => doc.destination.id === doc.source || doc.publisher === doc.owner;
 
 function validInput({ run, kit, facts }) {
   if (!isRecord(run) || !isRecord(kit) || !Array.isArray(facts)) return false;
@@ -289,7 +293,7 @@ function decide(raw, stage, verifier, now) {
 
   if (!validInput(input)) return refuse("input-invalid");
   const { run, kit } = input;
-  if (doc.destination.id === doc.source) return refuse("settings-conflict");
+  if (settingsConflict(doc)) return refuse("settings-conflict");
   if (run.source !== doc.source) return refuse("source-not-permitted");
   if (run.kind === "cli" || run.kind !== doc.profile) return refuse("unsupported-profile");
   if (run.deep_scan) return refuse("deep-scan");
@@ -412,3 +416,14 @@ export const reportingEligibility = production.reportingEligibility;
  * @returns {{ result: object, started: boolean }}
  */
 export const guarded = production.guarded;
+
+/** The build's stage, frozen: what the production check and the publisher read. */
+export const BUILD_STAGE = STAGE;
+
+/**
+ * The reporting policy as Reporting eligibility reads it: `{ doc }`, or
+ * `{ reason }` with `settings-invalid` or `unknown-version`.
+ * @param {string} text
+ * @returns {{ doc: object } | { reason: string }}
+ */
+export const readReportingPolicy = readPolicy;

@@ -6,8 +6,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  BUILD_STAGE,
   createReportingEligibility,
   guarded,
+  readReportingPolicy,
   reportingEligibility,
 } from "../cli/src/security/eligibility.mjs";
 import { hasRepeatedKey } from "../cli/src/security/repeated-key.mjs";
@@ -18,7 +20,9 @@ import {
   DORMANT,
   NAME,
   OTHER,
+  OWNER,
   PREVIEW,
+  PUBLISHER,
   PRIVATE_TEXT,
   SOURCE,
   admitting,
@@ -287,6 +291,8 @@ test("row 4: a policy that breaks a rule of 1", () => {
     delivery: "confidential",
     destination: { id: DESTINATION },
     source: SOURCE,
+    owner: OWNER,
+    publisher: PUBLISHER,
     profile: "workflow",
   };
   const without = (key) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== key));
@@ -311,11 +317,22 @@ test("row 4: a policy that breaks a rule of 1", () => {
     { ...c, source: -1 },
     { ...c, source: 2 ** 53 },
     { ...c, destination: { id: 0 } },
+    ...["owner", "publisher"].flatMap((key) => [
+      { ...c, [key]: 0 },
+      { ...c, [key]: -1 },
+      { ...c, [key]: 2 ** 53 },
+      { ...c, [key]: String(c[key]) },
+      { ...c, [key]: { id: c[key] } },
+      { version: 1, delivery: "private", [key]: c[key] },
+    ]),
+    { version: 1, delivery: "private", owner: OWNER, publisher: PUBLISHER },
     { ...c, profile: "cli" },
     { ...c, profile: "Workflow" },
     without("destination"),
     without("source"),
     without("profile"),
+    without("owner"),
+    without("publisher"),
     without("delivery"),
   ];
   for (const doc of cases) refused(production, withPolicy(JSON.stringify(doc)), "settings-invalid");
@@ -329,6 +346,9 @@ test("row 4: a number in the policy text not written as digits", () => {
     policyText().replace(String(DESTINATION), `${DESTINATION - 1}.6`),
     policyText().replace(String(DESTINATION), `${DESTINATION}e0`),
     policyText().replace(String(SOURCE), "9007199254740990.6"),
+    policyText().replace(String(OWNER), `${OWNER}.0`),
+    policyText().replace(String(PUBLISHER), `${PUBLISHER - 1}.5`),
+    policyText().replace(String(PUBLISHER), `${PUBLISHER}e0`),
   ]) {
     refused(production, withPolicy(text), "settings-invalid");
   }
@@ -442,10 +462,30 @@ test("row 6: the destination is the source", () => {
     delivery: "confidential",
     destination: { id: SOURCE },
     source: SOURCE,
+    owner: OWNER,
+    publisher: PUBLISHER,
     profile: "workflow",
   });
   refused(production, withPolicy(text), "settings-conflict");
   refused(preview(), withPolicy(text), "settings-conflict");
+});
+
+test("row 6: the publisher is the owner", () => {
+  for (const same of [OWNER, PUBLISHER]) {
+    const text = policyText("workflow", { owner: same, publisher: same });
+    refused(production, withPolicy(text), "settings-conflict");
+    refused(preview(), withPolicy(text), "settings-conflict");
+  }
+});
+
+test("row 6 comes after row 5 and before row 7, as for the destination", () => {
+  const conflict = policyText("workflow", { publisher: OWNER });
+  refused(production, { ...input(), policy: present(conflict), run: undefined }, "input-invalid");
+  refused(
+    production,
+    input("workflow", { policy: present(conflict), run: { ...input().run, source: OTHER } }),
+    "settings-conflict",
+  );
 });
 
 test("row 7: the run's source is not the policy's", () => {
@@ -630,6 +670,41 @@ test("the production export never admits a fully valid input with every fact", (
       { commit: COMMIT, archive: ARCHIVE },
     ]) {
       refused(production, input(profile, { kit }), "dormant");
+    }
+  }
+});
+
+test("BUILD_STAGE is the frozen stage the production export runs at", () => {
+  assert.ok(Object.isFrozen(BUILD_STAGE));
+  assert.deepEqual({ ...BUILD_STAGE }, { kind: "dormant" });
+  const atBuildStage = createReportingEligibility({ stage: BUILD_STAGE });
+  for (const value of [input(), input("orchestrate"), withPolicy(PRIVATE_TEXT)]) {
+    assert.deepEqual(atBuildStage.reportingEligibility(value), reportingEligibility(value));
+  }
+});
+
+test("readReportingPolicy reads a policy text as the check's own path does", () => {
+  const texts = [
+    policyText(),
+    policyText("orchestrate"),
+    PRIVATE_TEXT,
+    "not json",
+    "[]",
+    JSON.stringify({ version: 2, delivery: "private" }),
+    policyText("workflow", { owner: 0 }),
+    policyText().replace(String(OWNER), `${OWNER}.0`),
+    `{"version":1,"delivery":"private","delivery":"private"}`,
+  ];
+  for (const text of texts) {
+    const read = readReportingPolicy(text);
+    const checked = reportingEligibility(withPolicy(text));
+    if (read.reason) {
+      assert.deepEqual(Object.keys(read), ["reason"], text);
+      assert.equal(checked.reason, read.reason, text);
+    } else {
+      assert.deepEqual(read.doc, JSON.parse(text), text);
+      assert.notEqual(checked.reason, "settings-invalid", text);
+      assert.notEqual(checked.reason, "unknown-version", text);
     }
   }
 });

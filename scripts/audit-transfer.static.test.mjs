@@ -28,6 +28,9 @@ const FILES = codeFiles();
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 const OWN_SUITES =
   /^scripts\/audit-transfer(-[a-z]+)?(\.static|\.int)?\.test\.mjs$|^scripts\/audit-transfer-fakes\.mjs$/;
+// The dormant publisher and its suites, by name: any other importer still fails.
+const PUBLISHER =
+  /^cli\/src\/security\/publisher\.mjs$|^scripts\/confidential-publisher[^/]*\.test\.mjs$/;
 
 describe("the sealed transfer is dormant", () => {
   it("finds the code it searches", () => {
@@ -43,7 +46,7 @@ describe("the sealed transfer is dormant", () => {
       ),
     );
     assert.deepEqual(
-      naming.filter((f) => !OWN_SUITES.test(f)),
+      naming.filter((f) => !OWN_SUITES.test(f) && !PUBLISHER.test(f)),
       [],
     );
     assert.ok(naming.includes("scripts/audit-transfer-fakes.mjs"));
