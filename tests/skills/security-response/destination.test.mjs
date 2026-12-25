@@ -293,3 +293,25 @@ test("bad settings or api are a TypeError, before any request", async () => {
   await assert.rejects(readDestination({ api: {}, settings: settings() }), TypeError);
   assert.equal(api.log.length, 0);
 });
+
+test("an ambiguous-delivery or unconfirmed issue gives the concept ids its body names; no other result does", async () => {
+  const issueOf = async (api) => (await read(api)).issues.find((i) => i.number === ISSUE_BASE + 1);
+  const ambiguous = oneReport({ concepts: ["a-concept", "b-concept"] });
+  ambiguous.issues.push({
+    ...ambiguous.issues[0],
+    number: ISSUE_BASE + 99,
+    body: `<!-- agent-kit-delivery broken ${delivery(1)} -->`,
+  });
+  const unconfirmed = oneReport({ concepts: ["a-concept", "b-concept"], entry: false });
+  for (const [api, result] of [
+    [ambiguous, "ambiguous-delivery"],
+    [unconfirmed, "unconfirmed"],
+  ]) {
+    const issue = await issueOf(api);
+    assert.equal(issue.result, result);
+    assert.deepEqual(issue.concepts, ["a-concept", "b-concept"]);
+  }
+  for (const api of [oneReport(), oneReport({ author: OTHER }), oneReport({ title: "Other" })]) {
+    assert.equal(Object.hasOwn(await issueOf(api), "concepts"), false);
+  }
+});

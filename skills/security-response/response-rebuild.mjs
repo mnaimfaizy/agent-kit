@@ -70,12 +70,13 @@ export function tableB(reports, onBoard, closedAt = () => false) {
       else rule = closedAt(f.concept, report.created) ? "B6" : "B5";
       rows.add(f.concept);
       const result = { B4: "untriaged", B5: "recurrence", B6: "recurrence-after-close" }[rule];
-      findings.push({
-        ...at,
-        result: onBoard.has(k) ? "replay" : result,
-        rule: onBoard.has(k) ? "B3" : rule,
-        raised: rule === "B6",
-      });
+      // One the board holds is B3 here, but `read` keeps what this read gives,
+      // so "Waiting on you" is the same with the board or without it.
+      findings.push(
+        onBoard.has(k)
+          ? { ...at, result: "replay", rule: "B3", read: result, raised: rule === "B6" }
+          : { ...at, result, rule, raised: rule === "B6" },
+      );
       occurrences.push({
         concept: f.concept,
         ...occurrence,
@@ -135,6 +136,10 @@ function readSources(sources) {
   };
 }
 
+// Table A results whose report the publisher wrote but which give no
+// occurrence; each holds open the rows its concepts name.
+const HOLDING = ["ambiguous-delivery", "unconfirmed"];
+
 function readDestinationResult(destination) {
   const fitsResult =
     isObject(destination) &&
@@ -142,6 +147,11 @@ function readDestinationResult(destination) {
     Array.isArray(destination.issues) &&
     Array.isArray(destination.comments) &&
     destination.issues.every(isObject) &&
+    destination.issues.every(
+      (i) =>
+        !HOLDING.includes(i.result) ||
+        (Array.isArray(i.concepts) && i.concepts.every((c) => typeof c === "string")),
+    ) &&
     destination.comments.every(isObject);
   if (!fitsResult) throw new TypeError("the destination is not one readDestination gave");
   return destination;
@@ -343,7 +353,10 @@ export async function rebuild(options) {
       (r) => r.record.marker.scope.concept === concept && r.comment.created <= time,
     );
   const second = tableB(reports, onBoard, closedAt);
-  const rows = await rowsOf(second.occurrences, records, current, ask);
+  const holding = destination.issues.filter((i) => HOLDING.includes(i.result));
+  const heldBy = (concept) =>
+    holding.filter((i) => i.concepts.includes(concept)).map((i) => i.number);
+  const rows = await rowsOf(second.occurrences, records, current, ask, heldBy);
 
   const waiting = [];
   for (const issue of destination.issues) {
@@ -352,7 +365,12 @@ export async function rebuild(options) {
     }
   }
   for (const f of second.findings.filter((x) => x.raised)) {
-    waiting.push({ item: "finding", issue: f.issue, finding: f.finding, result: f.result });
+    waiting.push({
+      item: "finding",
+      issue: f.issue,
+      finding: f.finding,
+      result: f.read ?? f.result,
+    });
   }
   // A failed close that a later close names has been taken over, and only
   // the later one is raised if it fails too.
@@ -378,7 +396,13 @@ export async function rebuild(options) {
     });
   }
   for (const row of rows) {
-    for (const fact of row.facts.filter((f) => f.source === "no")) {
+    for (const number of row.held) {
+      const { result } = holding.find((i) => i.number === number);
+      waiting.push({ item: "row", concept: row.concept, issue: number, result });
+    }
+    // The board wins for a fork PR number once the fork is gone, so a `no`
+    // for it is kept and not raised.
+    for (const fact of row.facts.filter((f) => f.source === "no" && f.kind !== "fork-pr")) {
       waiting.push({
         item: "fact",
         concept: row.concept,
@@ -404,7 +428,7 @@ const FACTS = {
   "fix-commit": (v) => ["onDefaultBranch", v.commit],
 };
 
-async function rowsOf(occurrences, records, current, ask) {
+async function rowsOf(occurrences, records, current, ask, heldBy) {
   const concepts = [...new Set(occurrences.map((o) => o.concept))];
   const rows = [];
   for (const concept of concepts) {
@@ -414,9 +438,14 @@ async function rowsOf(occurrences, records, current, ask) {
     const facts = [];
     for (const r of mine.filter((x) => x.result === "applied")) {
       const { kind } = r.record.marker;
+      // A replaced fact is history: only the current one is asked about, so
+      // a corrected fix or a gone fork leaves nothing raised for good.
+      const isCurrent = cur(kind)?.id === r.record.marker.id;
       let source = null;
-      if (Object.hasOwn(FACTS, kind)) source = await ask(...FACTS[kind](r.record.values));
-      if (kind === "release") {
+      if (isCurrent && Object.hasOwn(FACTS, kind)) {
+        source = await ask(...FACTS[kind](r.record.values));
+      }
+      if (isCurrent && kind === "release") {
         const fix = cur("fix-commit")?.values.commit;
         source =
           fix === undefined ? "unavailable" : await ask("tagContains", r.record.values.tag, fix);
@@ -436,6 +465,7 @@ async function rowsOf(occurrences, records, current, ask) {
         cur(kind) && { record: cur(kind).id, values: cur(kind).values },
       ]),
     );
+    const held = heldBy(concept);
     rows.push({
       concept,
       evidence: decisions.evidence?.values.outcome ?? "untriaged",
@@ -459,7 +489,8 @@ async function rowsOf(occurrences, records, current, ask) {
         result: r.result,
         rule: RULES[r.result],
       })),
-      final: close !== null && own.every(covered),
+      held,
+      final: close !== null && own.every(covered) && held.length === 0,
     });
   }
   return rows;

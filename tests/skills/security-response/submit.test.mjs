@@ -140,6 +140,15 @@ test("4: an occurrence table B did not give its concept is refused", async () =>
   s.api.assertWrites(0);
 });
 
+test("4: a record whose scope names another source is refused, with no write", async () => {
+  const s = setUp();
+  const record = { ...RECORD, scope: { ...RECORD.scope, source: SOURCE + 1 } };
+  assert.deepEqual(await submit(s.api, { record, approved: sha256(recordBody(record)) }), {
+    outcome: "refused",
+  });
+  s.api.assertWrites(0);
+});
+
 test("4: an existing copy that passes C1 to C4 is recorded with no write; one by another author is not", async () => {
   const s = setUp();
   s.record(1, "evidence", "alpha", [], {}, { body: BODY, minute: 3 });

@@ -6,12 +6,14 @@ import { test } from "node:test";
 
 import { readDestination } from "../../../skills/security-response/response-destination.mjs";
 import { rebuild } from "../../../skills/security-response/response-rebuild.mjs";
+import { MARKER_PREFIX } from "../../../skills/security-response/response-records.mjs";
 import {
   FIX,
   MINUTE,
   T0,
   ISSUE_BASE,
   ORDERS,
+  OTHER,
   SECOND,
   SOURCE,
   delivery,
@@ -33,6 +35,8 @@ const recordResult = (out, id) =>
   out.rows.flatMap((r) => r.records).find((r) => r.record === id)?.result;
 const rowOf = (out, concept) => out.rows.find((r) => r.concept === concept);
 const waitingFor = (out, result) => out.waiting.filter((w) => w.result === result);
+// Only what the board holds and the destination no longer shows may differ.
+const waitingOf = (out) => out.waiting.filter((w) => w.result !== "missing");
 
 const EV = (outcome) => ({ outcome, rationale: "why" });
 const CLOSE = (disposition) => ({ disposition, rationale: "done" });
@@ -179,7 +183,7 @@ test("lost board: the same rows, occurrences and facts with and without the boar
   assert.equal(alpha.decisions.close.record, ids.close2);
   assert.deepEqual(
     alpha.facts.map((f) => `${f.kind}:${f.source}`),
-    ["fork-pr:yes", "fork-pr:yes", "fix-commit:yes", "release:yes", "cve-request:null"],
+    ["fork-pr:null", "fork-pr:yes", "fix-commit:yes", "release:yes", "cve-request:null"],
   );
   assert.ok(
     alpha.facts.some((f) => f.values.ref === "hg89#2"),
@@ -201,13 +205,19 @@ test("lost board: the same rows, occurrences and facts with and without the boar
     withBoard.findings.every((f) => f.rule !== "B4" && f.rule !== "B5"),
     "reading again adds no occurrence",
   );
+  assert.ok(same(waitingOf(withBoard), waitingOf(withoutBoard)), "the same items waiting");
+  assert.ok(waitingFor(withBoard, "recurrence-after-close").length === 2);
 
   for (const order of ORDERS) {
     for (const pageSize of [1, 3]) {
       const again = longScenario({ pageSize });
       again.api.order = order;
-      assert.ok(same((await run(again.api)).rows, withoutBoard.rows), "any order");
-      assert.ok(same((await run(again.api, { board: withoutBoard })).rows, withoutBoard.rows));
+      const lost = await run(again.api);
+      const given = await run(again.api, { board: withoutBoard });
+      assert.ok(same(lost.rows, withoutBoard.rows), "any order");
+      assert.ok(same(given.rows, withoutBoard.rows));
+      assert.ok(same(waitingOf(lost), waitingOf(withoutBoard)), "the same items waiting");
+      assert.ok(same(waitingOf(given), waitingOf(withoutBoard)));
     }
   }
 });
@@ -623,6 +633,14 @@ test("bad sources, destination or board are a TypeError", async () => {
     { sources: { ...sourcesOf(), extra: () => "yes" } },
     { sources: { ...sourcesOf(), descends: "yes" } },
     { destination: { version: 2, issues: [], comments: [] } },
+    { destination: { version: 1, issues: [{ number: 1, result: "unconfirmed" }], comments: [] } },
+    {
+      destination: {
+        version: 1,
+        issues: [{ number: 1, result: "ambiguous-delivery", concepts: [1] }],
+        comments: [],
+      },
+    },
     { board: { version: 1 } },
   ];
   for (const b of bad) {
@@ -913,4 +931,192 @@ test("D: fresh evidence is newer than every occurrence before the close, and at 
       assert.equal(rowOf(out, "alpha").final, result === "applied");
     });
   }
+});
+
+const WRONG_FIX = "0".repeat(40);
+
+// Two fork PRs, a wrong fix-commit replaced by the right one, and two releases.
+function replacedFacts(options) {
+  const s = scenario(options);
+  s.report(1, ["alpha"], 1);
+  const ids = {};
+  const fact = (name, kind, values, minute, replaces) => {
+    ids[name] = s.record(
+      1,
+      kind,
+      "alpha",
+      [[1, 1]],
+      { ...values, rationale: "" },
+      {
+        minute,
+        replaces: replaces && ids[replaces],
+      },
+    );
+  };
+  fact("fp1", "fork-pr", { ref: "hg89#2" }, 2);
+  fact("fp2", "fork-pr", { ref: "hg89#3" }, 3, "fp1");
+  fact("bad", "fix-commit", { commit: WRONG_FIX }, 3);
+  fact("good", "fix-commit", { commit: FIX }, 4, "bad");
+  fact("rel1", "release", { tag: "v1" }, 5);
+  fact("rel2", "release", { tag: "v2" }, 6, "rel1");
+  return { ...s, ids };
+}
+const factSources = (out) =>
+  Object.fromEntries(rowOf(out, "alpha").facts.map((f) => [f.record, f.source]));
+
+test("only the current fact of each kind is checked at its source; a replaced one is kept with no answer", async () => {
+  const onlyRight = sourcesOf({
+    onDefaultBranch: (commit) => (commit === FIX ? "yes" : "no"),
+    tagContains: (tag) => (tag === "v2" ? "yes" : "no"),
+    pullRequest: (ref) => (ref === "hg89#3" ? "yes" : "no"),
+  });
+  await everyWay(
+    replacedFacts,
+    (out, ids) => {
+      const got = factSources(out);
+      for (const name of ["fp1", "bad", "rel1"]) assert.equal(got[ids[name]], null, name);
+      for (const name of ["fp2", "good", "rel2"]) assert.equal(got[ids[name]], "yes", name);
+      assert.equal(waitingFor(out, "source-disagrees").length, 0, "a corrected fix is not raised");
+    },
+    { sources: onlyRight },
+  );
+  const currentWrong = sourcesOf({ onDefaultBranch: () => "no", tagContains: () => "no" });
+  await everyWay(
+    replacedFacts,
+    (out, ids) => {
+      const got = factSources(out);
+      assert.equal(got[ids.bad], null);
+      assert.equal(got[ids.good], "no");
+      assert.equal(got[ids.rel2], "no");
+      assert.deepEqual(
+        waitingFor(out, "source-disagrees").map((w) => w.record),
+        [ids.good, ids.rel2],
+        "the current fix and release are raised, the replaced fix is not",
+      );
+    },
+    { sources: currentWrong },
+  );
+});
+
+test("a fork PR its source no longer shows is kept with its answer and not raised", async () => {
+  await everyWay(
+    replacedFacts,
+    (out, ids) => {
+      assert.equal(factSources(out)[ids.fp2], "no", "the answer sits beside the fact");
+      assert.equal(waitingFor(out, "source-disagrees").length, 0);
+    },
+    { sources: sourcesOf({ pullRequest: () => "no" }) },
+  );
+});
+
+test("a finding the board holds is raised with what the read gives, not replay", async () => {
+  await everyWay(
+    (options) => {
+      const s = scenario(options);
+      s.report(1, ["alpha"], 1);
+      s.record(1, "evidence", "alpha", [[1, 1]], EV("rejected"), { minute: 2 });
+      s.record(1, "close", "alpha", [[1, 1]], CLOSE("rejected"), { minute: 3 });
+      s.report(2, ["alpha"], 4);
+      return { ...s, ids: {} };
+    },
+    (out) => {
+      const raised = out.waiting.filter((w) => w.item === "finding");
+      assert.deepEqual(
+        raised.map((w) => `${w.issue - ISSUE_BASE}:${w.result}`),
+        ["2:recurrence-after-close"],
+      );
+    },
+  );
+});
+
+// Report 1 and report 2 both give alpha; `variant` rules report 2 out at A4
+// or A5 or leaves it a report, and the evidence and close name `occ`.
+function heldBySecond(variant, occ) {
+  return (options) => {
+    const s = scenario(options);
+    s.report(1, ["alpha"], 1);
+    s.report(2, ["alpha"], 2, variant === "unconfirmed" ? { entry: false } : {});
+    if (variant === "ambiguous-delivery") {
+      const second = s.api.issues.find((i) => i.number === ISSUE_BASE + 2);
+      s.api.issues.push({
+        ...second,
+        number: ISSUE_BASE + 50,
+        body: `${MARKER_PREFIX}broken ${delivery(2)} -->`,
+        user: { id: OTHER },
+      });
+    }
+    const ids = {};
+    ids.ev = s.record(1, "evidence", "alpha", occ, EV("rejected"), { minute: 4 });
+    ids.close = s.record(1, "close", "alpha", occ, CLOSE("rejected"), { minute: 5 });
+    return { ...s, ids };
+  };
+}
+const rowItems = (out) =>
+  out.waiting
+    .filter((w) => w.item === "row" && w.result !== "missing")
+    .map((w) => `${w.concept}:${w.issue - ISSUE_BASE}:${w.result}`);
+
+test("a report ruled out at A4 or A5 holds open the rows it names, and its row is raised beside it", async () => {
+  for (const variant of ["ambiguous-delivery", "unconfirmed"]) {
+    await everyWay(heldBySecond(variant, [[1, 1]]), (out, ids) => {
+      const alpha = rowOf(out, "alpha");
+      assert.equal(recordResult(out, ids.close), "applied", "records are judged as now");
+      assert.equal(alpha.occurrences.length, 1, "the issue still gives no occurrence");
+      assert.deepEqual(alpha.held, [ISSUE_BASE + 2]);
+      assert.equal(alpha.final, false, `${variant}: an unreadable report never finishes it`);
+      assert.deepEqual(rowItems(out), [`alpha:2:${variant}`]);
+      assert.ok(
+        out.waiting.some((w) => w.item === "issue" && w.issue === ISSUE_BASE + 2),
+        "the issue is raised too",
+      );
+    });
+    await everyWay(heldBySecond(variant, BOTH), (out, ids) => {
+      assert.equal(recordResult(out, ids.close), "out-of-scope");
+      assert.equal(rowOf(out, "alpha").final, false);
+    });
+  }
+});
+
+test("once report 2 reads as a report again, the row is judged as usual", async () => {
+  await everyWay(heldBySecond("report", [[1, 1]]), (out, ids) => {
+    assert.equal(recordResult(out, ids.close), "incomplete", "it does not name (2, 1)");
+    assert.deepEqual(rowOf(out, "alpha").held, []);
+    assert.equal(rowOf(out, "alpha").final, false);
+    assert.deepEqual(rowItems(out), []);
+  });
+  await everyWay(heldBySecond("report", BOTH), (out, ids) => {
+    assert.equal(recordResult(out, ids.close), "applied");
+    assert.equal(rowOf(out, "alpha").final, true);
+    assert.deepEqual(rowItems(out), []);
+  });
+});
+
+test("an entry deleted after the board was made: the row is held open, and the occurrence is missing", async () => {
+  const s = heldBySecond("report", [[1, 1]])();
+  s.api.comments.get(ISSUE_BASE + 1).length = 0;
+  s.record(1, "evidence", "alpha", BOTH, EV("rejected"), { minute: 4 });
+  s.record(1, "close", "alpha", BOTH, CLOSE("rejected"), { minute: 5 });
+  const board = await run(s.api);
+  assert.equal(rowOf(board, "alpha").final, true);
+  const path = `executions/${delivery(2)}.json`;
+  const entry = s.api.files.get(path);
+  s.api.files.delete(path);
+  const out = await run(s.api, { board });
+  assert.equal(rowOf(out, "alpha").final, false);
+  assert.deepEqual(rowItems(out), ["alpha:2:unconfirmed"]);
+  assert.equal(waitingFor(out, "missing").filter((w) => w.item === "occurrence").length, 1);
+  s.api.files.set(path, entry);
+  const restored = await run(s.api, { board });
+  assert.equal(rowOf(restored, "alpha").final, true, "the restored entry is judged as usual");
+  assert.ok(same(restored.rows, board.rows));
+});
+
+test("a report changed so that A2 refuses it holds nothing: the row can become final, and only the issue is raised", async () => {
+  const s = heldBySecond("report", [[1, 1]])();
+  const second = s.api.issues.find((i) => i.number === ISSUE_BASE + 2);
+  second.body = `${second.body}\n\nedited`;
+  const out = await run(s.api);
+  assert.equal(rowOf(out, "alpha").final, true);
+  assert.deepEqual(rowItems(out), []);
+  assert.ok(out.waiting.some((w) => w.item === "issue" && w.result === "malformed"));
 });

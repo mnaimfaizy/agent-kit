@@ -50,9 +50,11 @@ async function account(request, settings) {
   return positive(id) && approved && id !== settings.publisher ? id : null;
 }
 
-// Step 4: the issue is a report that holds the record's first occurrence, and
-// table B gives every occurrence it covers to its concept.
-function holdsFirst(destination, issue, marker) {
+// Step 4: the record is for this source, the issue is a report that holds
+// its first occurrence, and table B gives every occurrence it covers to its
+// concept.
+function holdsFirst(destination, issue, marker, settings) {
+  if (marker.scope.source !== settings.source) return false;
   const reports = destination.issues.filter((i) => i.result === "report");
   if (!reports.some((r) => r.number === issue)) return false;
   const byKey = new Map(tableB(reports, new Set()).occurrences.map((o) => [key(o), o]));
@@ -100,7 +102,7 @@ export async function submitRecord(options) {
       if (!(await reader(request, name, settings.owner))) return REFUSED;
     }
     const destination = await readWith(request, settings);
-    if (!holdsFirst(destination, issue, marker)) return REFUSED;
+    if (!holdsFirst(destination, issue, marker, settings)) return REFUSED;
     const copies = destination.comments.filter((c) => c.issue === issue);
     if (copies.some((c) => passes(c, settings, writer, marker.id))) return RECORDED;
   } catch {

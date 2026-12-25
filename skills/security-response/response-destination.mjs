@@ -306,7 +306,8 @@ const author = (user) => (isObject(user) && positive(user.id) ? user.id : null);
 
 /**
  * Table A for every issue but pull requests, in time order. Each issue is
- * `{ number, created, result }`; a report adds what table B reads.
+ * `{ number, created, result }`; a report adds what table B reads, and an
+ * `ambiguous-delivery` or `unconfirmed` issue adds the `concepts` it names.
  * @param {object[]} issues checked issues
  * @param {ReturnType<typeof readSettings>} settings
  * @param {(delivery: string) => Promise<object | null>} entry the Execution entry, or null
@@ -339,9 +340,13 @@ export async function tableA(issues, settings, entry) {
       out.push({ ...at, result: "foreign" });
       continue;
     }
+    // The publisher wrote this body and it reads as a report, so its concept
+    // ids are known even when A4 or A5 rules out its occurrences: a row they
+    // name must not become final because the report stopped counting.
+    const held = { ...at, concepts: report.findings.map((f) => f.concept) };
     const claimants = lines.filter((l) => l !== null && claims(l, marker.delivery)).length;
     if (claimants > 1) {
-      out.push({ ...at, result: "ambiguous-delivery" });
+      out.push({ ...held, result: "ambiguous-delivery" });
       continue;
     }
     const file = await entry(marker.delivery);
@@ -350,7 +355,7 @@ export async function tableA(issues, settings, entry) {
       file.marker.delivery !== marker.delivery ||
       file.marker.digest !== marker.digest
     ) {
-      out.push({ ...at, result: "unconfirmed" });
+      out.push({ ...held, result: "unconfirmed" });
       continue;
     }
     if (report.source !== settings.source || file.entry.source !== settings.source) {
