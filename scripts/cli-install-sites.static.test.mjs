@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { compareTags, isReleaseTag } from "../cli/src/tags.mjs";
 import { isMapping, parseScalar, parseYamlSubset } from "../cli/src/yaml-subset.mjs";
-import { Refusal, TEMPLATES, pinIdentity, regionsOf, render } from "./cli-resolver.mjs";
+import { PROFILE_TEMPLATES, Refusal, pinIdentity, regionsOf, render } from "./cli-resolver.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INVENTORY = "scripts/cli-install-sites.json";
@@ -719,9 +719,10 @@ function checkException(site, version, where) {
 /**
  * A form on the resolver lies inside the region of its name, and the region
  * holds what `node scripts/cli-resolver.mjs check` expects in ordinary pin
- * mode, from the cli/package.json in `files`.
+ * mode for the site's profile, from the cli/package.json in `files`. Each
+ * region on the resolver adds a line to `report`.
  */
-function checkResolver(entry, files, where) {
+function checkResolver(entry, files, where, report) {
   const out = [];
   const name = describeKey(entry.site.key);
   const fail = (line, message, fix) =>
@@ -757,10 +758,23 @@ function checkResolver(entry, files, where) {
         );
       }
     }
+    const template = Object.hasOwn(PROFILE_TEMPLATES, String(entry.site.profile))
+      ? PROFILE_TEMPLATES[entry.site.profile].pin
+      : null;
+    if (template === null) {
+      fail(
+        where.line,
+        `the profile \`${entry.site.profile}\` of site ${name} has no resolver template.`,
+        RESOLVER_FIX,
+      );
+      continue;
+    }
     let expected;
+    let identity;
     try {
       const pkg = files.find((x) => x.path === "cli/package.json")?.text ?? null;
-      expected = render(TEMPLATES.pin, pinIdentity(pkg));
+      identity = pinIdentity(pkg);
+      expected = render(template, identity);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       fail(where.line, `the resolver refuses: ${e.message}.`, RESOLVER_FIX);
@@ -773,8 +787,30 @@ function checkResolver(entry, files, where) {
         RESOLVER_FIX,
       );
     }
+    report.push(
+      `resolver ${name} [${entry.site.profile}] region ${f.resolver}: ${identity.name}@${identity.version}`,
+    );
   }
   return out;
+}
+
+// A workflow pin off the resolver installs an identity that no region checks,
+// so an exception does not excuse it.
+function checkOnResolver(entry) {
+  const { site } = entry;
+  if (site.key.job === undefined) return [];
+  return (site.forms ?? [])
+    .filter((f) => IDENTITY_FORMS.includes(f.form) && f.form !== "git-archive")
+    .filter((f) => !Object.hasOwn(f, "resolver"))
+    .map((f) =>
+      failure(
+        site.key.file,
+        entry.formLines.get(f.form)?.[0] ?? entry.st?.first ?? null,
+        "not on the resolver",
+        `the form ${f.form} of site ${describeKey(site.key)} is in a workflow, so it is on the resolver; an exception does not stand in for it.`,
+        "put the lines between markers of a region of their own, give the form a `resolver` with that name, and run `node scripts/cli-resolver.mjs generate` (docs/design/cli-resolver.md).",
+      ),
+    );
 }
 
 const RESOLVER_FIX =
@@ -1067,7 +1103,8 @@ export function check({ files, inventory, packageVersion, version = packageVersi
       );
     }
     failures.push(...checkException(site, version, where));
-    failures.push(...checkResolver(entry, files, where));
+    failures.push(...checkOnResolver(entry));
+    failures.push(...checkResolver(entry, files, where, report));
     const lines = [...new Set(entry.lines)].sort((a, b) => a - b);
     report.push(`site ${name} [${site.profile}] lines ${lines.join(", ") || "none"}`);
   }
@@ -1195,8 +1232,11 @@ jobs:
             echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          npm install --global --prefix "$prefix" --ignore-scripts \\
+          # generated:cli-resolver:run-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\
             "@mnaimfaizy/agent-kit@${V}"
+          # /generated:cli-resolver:run-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
       - name: Run it
@@ -1219,8 +1259,10 @@ jobs:
     steps:
       - name: Install the pinned CLI
         run: |
-          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts \\
+          # generated:cli-resolver:rec-record
+          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \\
             "@mnaimfaizy/agent-kit@${V}"
+          # /generated:cli-resolver:rec-record
       - name: Write the record
         run: |
           node "$RUNNER_TEMP/kit/lib/node_modules/@mnaimfaizy/agent-kit/src/factory/records/main.mjs"
@@ -1241,9 +1283,10 @@ const baseInventory = () =>
         key: { file: ".github/workflows/rec.yml", job: "record", step: "Install the pinned CLI" },
         profile: "operational records",
         condition: { job: "${{ always() }}" },
-        forms: [{ form: "registry-pin", matches: 1 }],
+        forms: [{ form: "registry-pin", matches: 1, resolver: "rec-record" }],
         runs: ["Write the record"],
-        exception: EX,
+        exception: "none",
+        reason: "its one identity form is on the resolver",
       },
       {
         key: { file: ".github/workflows/run-reusable.yml", job: "launch", step: "cli" },
@@ -1251,10 +1294,10 @@ const baseInventory = () =>
         condition: { job: "${{ !inputs.kill_switch }}" },
         forms: [
           { form: "git-archive", matches: 1, guard: "github.repository == 'example/kit'" },
-          { form: "registry-pin", matches: 1 },
+          { form: "registry-pin", matches: 1, resolver: "run-cli" },
         ],
         runs: ["launch"],
-        exception: EX,
+        exception: { ...EX, reason: "the git-archive form is not on the resolver yet" },
       },
       {
         key: { file: "scripts/tool.py" },
@@ -1699,7 +1742,7 @@ describe("the detector, on fixtures", () => {
         verify(tree(), baseInventory(), { version: "9.8.7-rc.1" }),
         "exception broken",
       );
-      assert.equal(hits.length, 2);
+      assert.equal(hits.length, 1);
       for (const h of hits)
         assert.match(h.message, /owned by example-owner, expires at 9\.8\.7-rc\.1/);
     });
@@ -1961,5 +2004,119 @@ describe("a form on the resolver", () => {
       [],
     );
     assert.match(assertFails(result, "resolver broken")[0].message, /no region of that name/);
+  });
+});
+
+describe("each workflow pin on the resolver, by its site's profile", () => {
+  const EXEC_PIN = `          cd "$RUNNER_TEMP"\n          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\\n            "@mnaimfaizy/agent-kit@${V}"\n`;
+  const RECORD_PIN = `          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \\\n            "@mnaimfaizy/agent-kit@${V}"\n`;
+  const edit = (path, from, to) => {
+    assert.equal(BASE[path].split(from).length, 2, `the fixture holds \`${from}\` once`);
+    return tree({ [path]: BASE[path].replace(from, to) });
+  };
+
+  it("passes the fixture tree, and reports each region with its profile and identity", () => {
+    const result = verify(tree());
+    assert.deepEqual(result.failures.map(formatFailure), []);
+    assert.deepEqual(
+      result.report.filter((l) => l.startsWith("resolver ")),
+      [
+        `resolver .github/workflows/rec.yml, job record, step Install the pinned CLI [operational records] region rec-record: @mnaimfaizy/agent-kit@${V}`,
+        `resolver .github/workflows/run-reusable.yml, job launch, step cli [execution] region run-cli: @mnaimfaizy/agent-kit@${V}`,
+      ],
+    );
+  });
+
+  it("the execution text in a record region fails", () => {
+    const hits = assertFails(
+      verify(
+        edit(
+          ".github/workflows/rec.yml",
+          RECORD_PIN,
+          EXEC_PIN.replace('"$prefix"', '"$RUNNER_TEMP/kit"'),
+        ),
+      ),
+      "resolver broken",
+      ".github/workflows/rec.yml",
+    );
+    assert.match(hits[0].message, /region `rec-record`/);
+  });
+
+  it("the record text in an execution region fails", () => {
+    const hits = assertFails(
+      verify(edit(".github/workflows/run-reusable.yml", EXEC_PIN, RECORD_PIN)),
+      "resolver broken",
+      ".github/workflows/run-reusable.yml",
+    );
+    assert.match(hits[0].message, /region `run-cli`/);
+  });
+
+  it("a stale pin in one region fails, naming that region alone", () => {
+    const result = verify(
+      edit(".github/workflows/rec.yml", `agent-kit@${V}"`, `agent-kit@9.8.7-beta.2"`),
+    );
+    const hits = result.failures.filter((f) => f.reason === "resolver broken");
+    assert.equal(hits.length, 1);
+    assert.match(hits[0].message, /region `rec-record`/);
+  });
+
+  it("a site whose profile has no template fails", () => {
+    const inventory = baseInventory();
+    inventory.sites[0].profile = "internal";
+    assert.match(
+      assertFails(verify(tree(), inventory), "resolver broken", ".github/workflows/rec.yml")[0]
+        .message,
+      /profile `internal` of site .* has no resolver template/,
+    );
+  });
+
+  for (const [what, exception] of [
+    ["with an exception", EX],
+    ["with no exception", undefined],
+  ]) {
+    it(`a new workflow pin ${what} and no resolver fails with "not on the resolver"`, () => {
+      const files = tree({
+        ".github/workflows/rec.yml": BASE[".github/workflows/rec.yml"]
+          .split("\n")
+          .filter((l) => !l.includes("generated:cli-resolver"))
+          .join("\n"),
+      });
+      const inventory = baseInventory();
+      const site = inventory.sites[0];
+      delete site.forms[0].resolver;
+      delete site.reason;
+      if (exception === undefined) delete site.exception;
+      else site.exception = exception;
+      const hits = assertFails(
+        verify(files, inventory),
+        "not on the resolver",
+        ".github/workflows/rec.yml",
+      );
+      assert.equal(hits.length, 1);
+      assert.match(hits[0].message, /registry-pin of site .*rec\.yml/);
+    });
+  }
+
+  it("a git-archive form with no resolver is not refused as off the resolver", () => {
+    const result = verify(tree());
+    assert.deepEqual(
+      result.failures.filter((f) => f.reason === "not on the resolver"),
+      [],
+    );
+  });
+
+  it("a pin outside a workflow is not held to the resolver", () => {
+    const inventory = baseInventory();
+    inventory.sites.push({
+      key: { file: "scripts/wizard.sh" },
+      profile: "internal",
+      forms: [{ form: "registry-exec", matches: 1 }],
+      exception: EX,
+    });
+    const files = tree({ "scripts/wizard.sh": `npx -y "@mnaimfaizy/agent-kit@${V}" doctor\n` });
+    assert.deepEqual(
+      verify(files, inventory).failures.filter((f) => f.reason === "not on the resolver"),
+      [],
+    );
   });
 });

@@ -96,60 +96,62 @@ export function edit(repo, path, from, to) {
   write(repo, path, text.replace(from, to));
 }
 
-/**
- * Sites of this tree that the copies put on the resolver, with the region
- * each gets: `pin` is which `npm install --global` line of the file is the
- * site's, counted from 0.
- */
-export const SITES = {
-  "implement-launch-cli": {
-    file: ".github/workflows/agent-implement-reusable.yml",
-    job: "launch",
-    pin: 0,
-  },
-  "implement-verify-cli": {
-    file: ".github/workflows/agent-implement-reusable.yml",
-    job: "verify",
-    pin: 1,
-  },
-  "implement-recovery-cli": {
-    file: ".github/workflows/agent-implement-reusable.yml",
-    job: "recovery-plan",
-    pin: 2,
-  },
-  // TRUSTED_SHA is in the job's env, not the step's.
-  "resolve-conflicts-cli": {
-    file: ".github/workflows/agent-resolve-conflicts-reusable.yml",
-    job: "launch",
-    pin: 0,
-  },
-  "record-build": { file: ".github/workflows/factory-build.yml", job: "record", pin: 0 },
-  "example-record-build": { file: "examples/factory/factory-build.yml", job: "record", pin: 0 },
-};
+const IMPLEMENT = ".github/workflows/agent-implement-reusable.yml";
+const execution = (file, job) => ({ file: `.github/workflows/${file}`, job, profile: "execution" });
+const record = (folder, stage) => ({
+  file: `${folder}/factory-${stage}.yml`,
+  job: "record",
+  profile: "operational records",
+});
 
 /**
- * Puts the named SITES of a copy on the resolver: markers around the pin's
- * lines (with the `cd` line before it, where there is one) and `resolver` on
- * the site's `registry-pin` form; then commits.
+ * The 25 Resolver regions of this tree, with each site's file, job and
+ * profile, in the order `generate` and `check` print them (by file, then by
+ * place in the file). Written by hand, so that a region that moves, goes or
+ * changes profile fails a case.
  */
-export function markSites(root, repo, names) {
-  const inventory = JSON.parse(read(repo, INVENTORY));
-  for (const name of names) {
-    const { file, job, pin } = SITES[name];
-    const lines = read(repo, file).split("\n");
-    const at = lines.flatMap((l, i) => (/^ *npm install --global /.test(l) ? [i] : []))[pin];
-    assert.ok(at !== undefined, `${file} has pin ${pin}`);
-    const first = lines[at - 1].trim() === 'cd "$RUNNER_TEMP"' ? at - 1 : at;
-    const indent = lines[at].slice(0, lines[at].length - lines[at].trimStart().length);
-    lines.splice(at + 2, 0, `${indent}# /generated:cli-resolver:${name}`);
-    lines.splice(first, 0, `${indent}# generated:cli-resolver:${name}`);
-    write(repo, file, lines.join("\n"));
-    const sites = inventory.sites.filter((s) => s.key.file === file && s.key.job === job);
-    assert.equal(sites.length, 1, `${file} ${job} is one site`);
-    sites[0].forms.find((f) => f.form === "registry-pin").resolver = name;
-  }
-  write(repo, INVENTORY, `${JSON.stringify(inventory, null, 2)}\n`);
-  return commit(root, repo, `on the resolver: ${names.join(", ")}`);
+export const SITES = {
+  "implement-launch-cli": { file: IMPLEMENT, job: "launch", profile: "execution" },
+  "implement-verify-cli": { file: IMPLEMENT, job: "verify", profile: "execution" },
+  "implement-recovery-cli": { file: IMPLEMENT, job: "recovery-plan", profile: "execution" },
+  "plan-cli": execution("agent-plan-reusable.yml", "plan"),
+  // TRUSTED_SHA is in the job's env, not the step's.
+  "resolve-conflicts-cli": execution("agent-resolve-conflicts-reusable.yml", "launch"),
+  "review-response-cli": execution("agent-review-response-reusable.yml", "launch"),
+  "review-cli": execution("agent-review-reusable.yml", "review"),
+  "deep-scan-cli": execution("deep-scan-reusable.yml", "deep_scan"),
+  "record-build": record(".github/workflows", "build"),
+  "factory-ci-repair-cli": execution("factory-ci-repair-reusable.yml", "repair"),
+  "record-ci-repair": record(".github/workflows", "ci-repair"),
+  "record-plan": record(".github/workflows", "plan"),
+  "record-qa": record(".github/workflows", "qa"),
+  "factory-resolve-cli": execution("factory-resolve-reusable.yml", "resolve"),
+  "record-resolve": record(".github/workflows", "resolve"),
+  "record-review": record(".github/workflows", "review"),
+  "record-security": record(".github/workflows", "security"),
+  "security-audit-cli": execution("security-audit-reusable.yml", "security_audit"),
+  "example-record-build": record("examples/factory", "build"),
+  "example-record-ci-repair": record("examples/factory", "ci-repair"),
+  "example-record-plan": record("examples/factory", "plan"),
+  "example-record-qa": record("examples/factory", "qa"),
+  "example-record-resolve": record("examples/factory", "resolve"),
+  "example-record-review": record("examples/factory", "review"),
+  "example-record-security": record("examples/factory", "security"),
+};
+export const REGIONS = Object.keys(SITES);
+export const EXECUTION = REGIONS.filter((name) => SITES[name].profile === "execution");
+export const RECORDS = REGIONS.filter((name) => SITES[name].profile === "operational records");
+
+/**
+ * What `generate` or `check` prints for this tree: one line per region with
+ * `result`, and ` (held)` after each region that `admitted` does not name
+ * when `admitted` is given.
+ */
+export function resultLines(result, admitted, results = {}) {
+  return REGIONS.map((name) => {
+    const held = admitted !== undefined && !admitted.includes(name);
+    return `${name}: ${results[name] ?? result}${held ? " (held)" : ""}\n`;
+  }).join("");
 }
 
 /** The text between a region's markers, or null when the file has no such region. */

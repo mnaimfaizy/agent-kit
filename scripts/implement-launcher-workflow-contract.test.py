@@ -314,6 +314,21 @@ def test_setup_reaches_the_launcher_as_files_and_hosts() -> None:
             assert flag in s["run"], (job, flag)
 
 
+# Region names differ between sites, so a Resolver region's marker lines are
+# left out of the comparison and every other line is compared.
+RESOLVER_MARKER = re.compile(r"^ *# /?generated:cli-resolver:[a-z]+(?:-[a-z]+)*\n", re.M)
+
+
+def without_markers(value):
+    if isinstance(value, str):
+        return RESOLVER_MARKER.sub("", value)
+    if isinstance(value, dict):
+        return {k: without_markers(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [without_markers(v) for v in value]
+    return value
+
+
 def test_verify_runs_in_the_sandbox_with_no_agent() -> None:
     verify = jobs()["verify"]
     run = step(verify, VERIFY_STEP)
@@ -334,7 +349,8 @@ def test_verify_runs_in_the_sandbox_with_no_agent() -> None:
     ):
         mine = step(verify, name)
         theirs = step(jobs()["launch"], name)
-        assert mine.get("run") == theirs.get("run") and mine.get("uses") == theirs.get("uses"), name
+        assert without_markers(mine.get("run")) == without_markers(theirs.get("run")), name
+        assert mine.get("uses") == theirs.get("uses"), name
 
 
 GOOD_FLAGS = "--max-turns 40 --max-tokens 2000000 --scan-minutes 30"

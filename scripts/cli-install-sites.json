@@ -18,12 +18,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "implement-launch-cli"
         }
       ],
       "runs": ["launch"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -46,12 +47,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "implement-recovery-cli"
         }
       ],
       "runs": ["Report what recovery would do"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -75,12 +77,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "implement-verify-cli"
         }
       ],
       "runs": ["Verify in the Sandbox image (agent-kit stage implement)"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -134,12 +137,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "resolve-conflicts-cli"
         }
       ],
       "runs": ["Run the resolver (agent-kit stage resolve)"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -163,12 +167,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "review-response-cli"
         }
       ],
       "runs": ["Run the responder (agent-kit stage review-response)"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -192,12 +197,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "review-cli"
         }
       ],
       "runs": ["launch"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -215,15 +221,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "deep-scan-cli"
         }
       ],
       "runs": ["scan"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -238,15 +242,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "record-build"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -266,12 +268,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "factory-ci-repair-cli"
         }
       ],
       "runs": ["launch"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -289,15 +292,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "record-ci-repair"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -312,15 +313,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "record-plan"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -335,15 +334,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "record-qa"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -363,12 +360,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "factory-resolve-cli"
         }
       ],
       "runs": ["launch"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -386,15 +384,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "record-resolve"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -409,15 +405,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "record-review"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -432,15 +426,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "record-security"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -557,12 +549,13 @@
         },
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "security-audit-cli"
         }
       ],
       "runs": ["launch"],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "the git-archive form is not on the resolver yet",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }
@@ -594,15 +587,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "example-record-build"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -617,15 +608,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "example-record-ci-repair"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -640,15 +629,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "example-record-plan"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -663,15 +650,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "example-record-qa"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -686,15 +671,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "example-record-resolve"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -709,15 +692,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "example-record-review"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -732,15 +713,13 @@
       "forms": [
         {
           "form": "registry-pin",
-          "matches": 1
+          "matches": 1,
+          "resolver": "example-record-security"
         }
       ],
       "runs": ["Write the Run Record"],
-      "exception": {
-        "reason": "not on the resolver yet",
-        "owner": "mnaimfaizy",
-        "expires": "1.0.0-rc.1"
-      }
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
     },
     {
       "key": {
@@ -772,7 +751,7 @@
         }
       ],
       "exception": {
-        "reason": "not on the resolver yet",
+        "reason": "a maintainer's wizard no workflow starts; its version is the tag it tests",
         "owner": "mnaimfaizy",
         "expires": "1.0.0-rc.1"
       }

@@ -11,19 +11,22 @@ import { describe, it } from "node:test";
 
 import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 import {
+  EXECUTION,
   INVENTORY,
   PLAN,
+  RECORDS,
+  REGIONS,
   ROOT,
   SITES,
   commit,
   copyTree,
   edit,
   expectRefusal,
-  markSites,
   observe,
   python,
   read,
   regionText,
+  resultLines,
   runPlanContract,
   runResolver,
   sameValue,
@@ -74,7 +77,21 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
       encoding: "utf8",
     });
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(run.stdout, "plan-cli: ok\n");
+    assert.equal(run.stdout, resultLines("ok"));
+  });
+
+  it("finds each region at the site, job and profile the inventory gives it", () => {
+    const found = {};
+    for (const site of JSON.parse(read(ROOT, INVENTORY)).sites) {
+      for (const form of site.forms) {
+        if (form.resolver === undefined) continue;
+        found[form.resolver] = { file: site.key.file, job: site.key.job, profile: site.profile };
+      }
+    }
+    assert.deepEqual(Object.keys(found).sort(), [...REGIONS].sort());
+    for (const name of REGIONS) assert.deepEqual(found[name], SITES[name], name);
+    assert.equal(EXECUTION.length, 11);
+    assert.equal(RECORDS.length, 14);
   });
 
   it("holds today's three lines between two markers, and nothing else changes", () => {
@@ -90,7 +107,7 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
     for (let i = 0; i < 2; i++) {
       const run = runResolver(repo, ["generate"]);
       assert.equal(run.status, 0, run.stderr);
-      assert.equal(run.stdout, "plan-cli: unchanged\n");
+      assert.equal(run.stdout, resultLines("unchanged"));
       sameValue(observe(repo), before);
     }
   });
@@ -100,14 +117,20 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
     const v = version(repo);
     const next = "9.8.7-beta.4";
     edit(repo, "cli/package.json", `"version": "${v}"`, `"version": "${next}"`);
+    const every = `refused: region-drift: ${REGIONS.join(", ")}\n`;
     const drift = runResolver(repo, ["check"]);
     assert.equal(drift.status, 1);
-    assert.equal(drift.stderr, "refused: region-drift: plan-cli\n");
-    edit(repo, PLAN, `agent-kit@${v}"`, `agent-kit@${next}"`);
+    assert.equal(drift.stderr, every);
+    for (const name of REGIONS) {
+      const { file } = SITES[name];
+      const body = regionText(repo, file, name);
+      const open = `# generated:cli-resolver:${name}\n`;
+      edit(repo, file, `${open}${body}`, `${open}${body.replace(`@${v}"`, `@${next}"`)}`);
+    }
     const both = runResolver(repo, ["check"]);
     assert.equal(both.status, 0, both.stderr);
     edit(repo, "cli/package.json", `"version": "${next}"`, `"version": "${v}"`);
-    assert.equal(runResolver(repo, ["check"]).stderr, "refused: region-drift: plan-cli\n");
+    assert.equal(runResolver(repo, ["check"]).stderr, every);
   });
 
   it("fails check on an edited region, and generate rewrites only that region", (t) => {
@@ -121,7 +144,7 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
     sameValue(observe(repo), before);
     const run = runResolver(repo, ["generate"]);
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(run.stdout, "plan-cli: written\n");
+    assert.equal(run.stdout, resultLines("unchanged", undefined, { "plan-cli": "written" }));
     sameValue(read(repo, PLAN), committed);
     sameValue(wrappers(read(repo, PLAN)), wrappers(edited));
     assert.equal(runResolver(repo, ["check"]).status, 0);
@@ -211,20 +234,8 @@ describe(
   "ordinary pin mode picks each region's template by its site's profile",
   { skip: SKIP },
   () => {
-    const MARKED = ["example-record-build", "implement-launch-cli", "record-build"];
-    const marked = (t) => {
-      const root = scratch(t, "cli-resolver-pin-");
-      const repo = copyTree(root);
-      markSites(root, repo, MARKED);
-      return { root, repo };
-    };
-    const ALL_OK = [
-      "implement-launch-cli: ok",
-      "plan-cli: ok",
-      "record-build: ok",
-      "example-record-build: ok",
-      "",
-    ].join("\n");
+    const marked = (t) => ({ repo: fresh(t) });
+    const ALL_OK = resultLines("ok");
 
     it("finds each site's own lines already in place: two for a record, three for execution", (t) => {
       const { repo } = marked(t);
@@ -235,13 +246,12 @@ describe(
       assert.equal(run.stdout, ALL_OK.replaceAll(": ok", ": unchanged"));
       sameValue(observe(repo), before);
       assert.equal(runResolver(repo, ["check"]).stdout, ALL_OK);
-      for (const name of ["record-build", "example-record-build"]) {
+      for (const name of RECORDS) {
         assert.equal(regionText(repo, SITES[name].file, name), recordLines(v), name);
       }
-      assert.equal(
-        regionText(repo, SITES["implement-launch-cli"].file, "implement-launch-cli"),
-        pinLines(v),
-      );
+      for (const name of EXECUTION) {
+        assert.equal(regionText(repo, SITES[name].file, name), pinLines(v), name);
+      }
     });
 
     it("refuses the execution text in a record region, and the reverse, naming that region alone", (t) => {
@@ -251,13 +261,7 @@ describe(
       edit(repo, record, recordLines(v), pinLines(v).replace('"$prefix"', '"$RUNNER_TEMP/kit"'));
       assert.equal(runResolver(repo, ["check"]).stderr, "refused: region-drift: record-build\n");
       const run = runResolver(repo, ["generate"]);
-      assert.equal(
-        run.stdout,
-        ALL_OK.replaceAll(": ok", ": unchanged").replace(
-          "record-build: unchanged",
-          "record-build: written",
-        ),
-      );
+      assert.equal(run.stdout, resultLines("unchanged", undefined, { "record-build": "written" }));
       assert.equal(regionText(repo, record, "record-build"), recordLines(v));
 
       const implement = SITES["implement-launch-cli"].file;
@@ -282,7 +286,7 @@ describe(
       edit(repo, "cli/package.json", `"version": "${v}"`, `"version": "${next}"`);
       assert.equal(
         runResolver(repo, ["check"]).stderr,
-        "refused: region-drift: implement-launch-cli, plan-cli, record-build, example-record-build\n",
+        `refused: region-drift: ${REGIONS.join(", ")}\n`,
       );
       assert.equal(runResolver(repo, ["generate"]).status, 0);
       assert.equal(runResolver(repo, ["check"]).stdout, ALL_OK);

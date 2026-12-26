@@ -139,9 +139,31 @@ def test_the_job_says_when_no_record_was_kept_and_never_fails_the_run() -> None:
     assert "AGENT_KIT_RECORDS_TOKEN" in main
 
 
+# Region names differ between sites, so a Resolver region's marker lines are
+# left out of the comparison and every other line is compared.
+RESOLVER_MARKER = re.compile(r"^ *# /?generated:cli-resolver:[a-z]+(?:-[a-z]+)*\n", re.M)
+
+
+def without_markers(value):
+    if isinstance(value, str):
+        return RESOLVER_MARKER.sub("", value)
+    if isinstance(value, dict):
+        return {k: without_markers(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [without_markers(v) for v in value]
+    return value
+
+
+# Every stage whose Caller has a record job, held by hand: STAGES feeds the
+# other tests, which do not cover ci-repair and resolve.
+RECORD_STAGES = ["build", "ci-repair", "plan", "qa", "resolve", "review", "security"]
+
+
 def test_the_example_and_the_dogfood_callers_hold_the_same_record_job() -> None:
-    for stage in STAGES:
-        assert record_job(WORKFLOWS / f"factory-{stage}.yml") == record_job(EXAMPLES / f"factory-{stage}.yml"), stage
+    for stage in RECORD_STAGES:
+        dogfood = record_job(WORKFLOWS / f"factory-{stage}.yml")
+        example = record_job(EXAMPLES / f"factory-{stage}.yml")
+        assert without_markers(dogfood) == without_markers(example), stage
 
 
 def test_no_transcript_reaches_an_artifact_or_a_log() -> None:

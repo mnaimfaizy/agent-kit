@@ -474,14 +474,19 @@ jobs:
 
       - name: Install the agent-kit CLI (pinned)
         id: cli
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
           # This tag's CLI, installed without the model secret in reach and
           # with install scripts off.
           prefix="$RUNNER_TEMP/agent-kit-cli"
+          # generated:cli-resolver:deep-scan-cli
+          cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
             "@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          # /generated:cli-resolver:deep-scan-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 

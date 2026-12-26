@@ -14,8 +14,10 @@ import { sampleManifest } from "./candidate-manifest-fixtures.mjs";
 import { serialise } from "./candidate-manifest.mjs";
 import {
   CANDIDATE,
+  EXECUTION,
   INVENTORY,
   PLAN,
+  REGIONS,
   SITES,
   VERIFIER_FILES,
   commit,
@@ -23,11 +25,11 @@ import {
   expectRefusal,
   git,
   manifestBytes,
-  markSites,
   observe,
   python,
   read,
   regionText,
+  resultLines,
   runPlanContract,
   runResolver,
   sameValue,
@@ -89,6 +91,18 @@ function snapshotLines({ root, repo, at, manifest }) {
 const heldLines = (name) =>
   [`          echo "refused: region-held: ${name}" >&2`, "          exit 1", ""].join("\n");
 
+/**
+ * What `generate` prints in snapshot mode with the made-up free-cli site of
+ * `fixture-free-reusable.yml` in the copy: its line comes after
+ * record-security's, as that file comes after factory-security.yml.
+ */
+function withFree(admitted, free) {
+  const lines = resultLines("written", admitted);
+  const after = "\nrecord-security: written (held)\n";
+  assert.equal(lines.split(after).length, 2);
+  return lines.replace(after, `${after}free-cli: ${free}\n`);
+}
+
 function wrappers(text) {
   const parsed = parseYamlSubset(text);
   delete parsed.jobs.plan.steps.find((s) => s.id === "cli").run;
@@ -96,13 +110,13 @@ function wrappers(text) {
 }
 
 describe("approved snapshot mode on a copy of the tree", { skip: SKIP }, () => {
-  it("writes the snapshot region at the plan workflow's site, and nothing else", (t) => {
+  it("writes the snapshot region at the plan workflow's site, and nothing else in its file", (t) => {
     const ctx = setup(t);
     const { repo, admission } = ctx;
     const before = read(repo, PLAN);
     const run = runResolver(repo, snapshotArgs("generate", admission));
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(run.stdout, "plan-cli: written\n");
+    assert.equal(run.stdout, resultLines("written", ["plan-cli"]));
     const expected = [
       "          # generated:cli-resolver:plan-cli",
       `${snapshotLines(ctx)}          # /generated:cli-resolver:plan-cli`,
@@ -117,7 +131,7 @@ describe("approved snapshot mode on a copy of the tree", { skip: SKIP }, () => {
       text.replace(/# generated:cli-resolver:plan-cli\n[\s\S]*# \/generated/, "");
     sameValue(rest(after), rest(before));
     const again = runResolver(repo, snapshotArgs("generate", admission));
-    assert.equal(again.stdout, "plan-cli: unchanged\n");
+    assert.equal(again.stdout, resultLines("unchanged", ["plan-cli"]));
     assert.equal(runResolver(repo, snapshotArgs("check", admission)).status, 0);
   });
 
@@ -126,7 +140,7 @@ describe("approved snapshot mode on a copy of the tree", { skip: SKIP }, () => {
     assert.equal(runResolver(repo, snapshotArgs("generate", admission)).status, 0);
     const check = runResolver(repo, ["check"]);
     assert.equal(check.status, 1);
-    assert.equal(check.stderr, "refused: region-drift: plan-cli\n");
+    assert.equal(check.stderr, `refused: region-drift: ${REGIONS.join(", ")}\n`);
     if (PY) {
       const contract = runPlanContract(PY, repo);
       assert.notEqual(contract.status, 0);
@@ -149,18 +163,9 @@ describe(
   "approved snapshot mode holds every region an admission does not name",
   { skip: SKIP },
   () => {
-    const ALL = [
-      ["implement-launch-cli", SITES["implement-launch-cli"].file],
-      ["implement-verify-cli", SITES["implement-verify-cli"].file],
-      ["implement-recovery-cli", SITES["implement-recovery-cli"].file],
-      ["plan-cli", PLAN],
-      ["resolve-conflicts-cli", SITES["resolve-conflicts-cli"].file],
-      ["record-build", SITES["record-build"].file],
-      ["example-record-build", SITES["example-record-build"].file],
-    ];
+    const ALL = REGIONS.map((name) => [name, SITES[name].file]);
     const marked = (t, regions) => {
       const ctx = setup(t);
-      markSites(ctx.root, ctx.repo, Object.keys(SITES));
       ctx.admission = writeAdmission(ctx.root, { ...ctx.admission.value, regions });
       return ctx;
     };
@@ -174,16 +179,7 @@ describe(
         "an admission of the two implement regions",
         ["implement-launch-cli", "implement-verify-cli"],
       ],
-      [
-        "an admission of every execution region",
-        [
-          "implement-launch-cli",
-          "implement-recovery-cli",
-          "implement-verify-cli",
-          "plan-cli",
-          "resolve-conflicts-cli",
-        ],
-      ],
+      ["an admission of every execution region", [...EXECUTION].sort()],
     ]) {
       it(`${name}: those regions take the candidate and every other one is held`, (t) => {
         const ctx = marked(t, regions);
@@ -192,11 +188,7 @@ describe(
         const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
         assert.equal(run.status, 0, run.stderr);
         const isHeld = (r) => !regions.includes(r);
-        const order = ALL.map(([r]) => r);
-        assert.equal(
-          run.stdout,
-          order.map((r) => `${r}: written${isHeld(r) ? " (held)" : ""}\n`).join(""),
-        );
+        assert.equal(run.stdout, resultLines("written", regions));
         for (const [region, file] of ALL) {
           const text = regionText(ctx.repo, file, region);
           assert.equal(text, isHeld(region) ? heldLines(region) : snapshotLines(ctx), region);
@@ -579,7 +571,6 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
   describe("admission-scope", () => {
     const named = (regions) => ({
       change: (ctx) => {
-        markSites(ctx.root, ctx.repo, Object.keys(SITES));
         ctx.admission = writeAdmission(ctx.root, { ...ctx.admission.value, regions });
       },
       reason: "admission-scope",
@@ -679,7 +670,7 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
         freeSite(ctx, { checkout: true, trusted });
         const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
         assert.equal(run.status, 0, run.stderr);
-        assert.equal(run.stdout, "plan-cli: written\nfree-cli: written\n");
+        assert.equal(run.stdout, withFree(["free-cli", "plan-cli"], "written"));
         assert.equal(
           regionText(ctx.repo, ".github/workflows/fixture-free-reusable.yml", "free-cli"),
           snapshotLines(ctx),
@@ -691,7 +682,7 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
       freeSite(ctx, { checkout: false, trusted: null, admitted: false });
       const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
       assert.equal(run.status, 0, run.stderr);
-      assert.equal(run.stdout, "plan-cli: written\nfree-cli: written (held)\n");
+      assert.equal(run.stdout, withFree(["plan-cli"], "written (held)"));
       assert.equal(
         regionText(ctx.repo, ".github/workflows/fixture-free-reusable.yml", "free-cli"),
         heldLines("free-cli"),
@@ -782,7 +773,6 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
       "",
     ];
     const profileless = (ctx) => {
-      markSites(ctx.root, ctx.repo, ["record-build"]);
       const inventory = JSON.parse(read(ctx.repo, INVENTORY));
       delete inventory.sites.find((s) => s.forms.some((f) => f.resolver === "record-build"))
         .profile;
@@ -812,7 +802,6 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
     it("admission-scope before no-trusted-checkout", (t) =>
       refuse(t, {
         change: (ctx) => {
-          markSites(ctx.root, ctx.repo, ["implement-launch-cli", "implement-verify-cli"]);
           edit(ctx.repo, PLAN, UNTRUSTED[0], UNTRUSTED[1]);
           ctx.admission = writeAdmission(ctx.root, {
             ...ctx.admission.value,

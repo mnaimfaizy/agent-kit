@@ -17,6 +17,7 @@
 """
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -190,6 +191,21 @@ def test_the_check_job_learns_only_the_job_result_the_bare_verdict_and_the_push(
         assert load(path)["jobs"]["check"]["needs"] == ["target", "security", "publish"]
 
 
+# Region names differ between sites, so a Resolver region's marker lines are
+# left out of the comparison and every other line is compared.
+RESOLVER_MARKER = re.compile(r"^ *# /?generated:cli-resolver:[a-z]+(?:-[a-z]+)*\n", re.M)
+
+
+def without_markers(value):
+    if isinstance(value, str):
+        return RESOLVER_MARKER.sub("", value)
+    if isinstance(value, dict):
+        return {k: without_markers(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [without_markers(v) for v in value]
+    return value
+
+
 def test_the_dogfood_caller_is_the_blueprint() -> None:
     blueprint, dogfood = load(BLUEPRINT), load(DOGFOOD)
     assert dogfood["name"] == blueprint["name"] == "factory-security"
@@ -204,7 +220,7 @@ def test_the_dogfood_caller_is_the_blueprint() -> None:
         .pop("uses")
         .endswith("/security-audit-reusable.yml@v" + json.loads(CLI_PACKAGE.read_text(encoding="utf-8"))["version"])
     )
-    assert dogfood == blueprint
+    assert without_markers(dogfood) == without_markers(blueprint)
 
 
 if __name__ == "__main__":

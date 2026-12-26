@@ -31,8 +31,8 @@ import {
   VERIFIER_FILES,
   commit,
   git,
-  markSites,
   read,
+  resultLines,
   runResolver,
   scratch,
   sha256,
@@ -232,22 +232,19 @@ describe("the approved snapshot region under bash", { skip: SKIP }, () => {
 });
 
 /**
- * A copy of this tree with the implement launch site and the build record
- * sites on the resolver, generated in approved snapshot mode with an
- * admission of plan-cli alone, so that those regions are held.
+ * A copy of this tree, generated in approved snapshot mode with an admission
+ * of plan-cli alone, so that the other 24 regions are held.
  */
 function heldTree(t) {
   const root = scratch(t, "cli-resolver-held-");
   const { repo, at, manifest } = snapshotRepo(root);
-  markSites(root, repo, ["implement-launch-cli", "record-build", "example-record-build"]);
   const admission = writeAdmission(root, {
     manifest_sha256: sha256(manifest),
     verifier_commit: at.verifier,
   });
   const run = runResolver(repo, snapshotArgs("generate", admission));
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /^implement-launch-cli: written \(held\)$/m);
-  assert.match(run.stdout, /^record-build: written \(held\)$/m);
+  assert.equal(run.stdout, resultLines("written", ["plan-cli"]));
   return { root, repo };
 }
 
