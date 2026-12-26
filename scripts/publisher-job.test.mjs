@@ -599,6 +599,11 @@ const BREAKS = [
   [5, "a Factory credential name in the job's env", job("    env:\n      GITHUB_TOKEN: x\n")],
   [
     5,
+    "a Factory credential name in the job's container env",
+    job("    container:\n      image: node:22\n      env:\n        GH_TOKEN: x\n"),
+  ],
+  [
+    5,
     "a Factory credential name in the workflow's env",
     edit("jobs:\n", "env:\n  CLAUDE_CODE_OAUTH_TOKEN: x\njobs:\n"),
   ],

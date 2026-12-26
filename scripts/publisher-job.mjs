@@ -330,6 +330,10 @@ export function publisherJobProblems(text, jobId) {
     const reach = [
       ...Object.keys(isMapping(wf.env) ? wf.env : {}).map((k) => ["workflow env", k]),
       ...Object.keys(isMapping(job.env) ? job.env : {}).map((k) => ["job env", k]),
+      ...Object.keys(isMapping(job.container?.env) ? job.container.env : {}).map((k) => [
+        "job's container env",
+        k,
+      ]),
       ...Object.keys(env).map((k) => ["publish step env", k]),
     ];
     for (const [where, k] of reach) {
