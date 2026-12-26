@@ -524,6 +524,7 @@ describe("ordinary pin mode refuses", { skip: SKIP }, () => {
       ["an unknown profile", "executions"],
       ["a profile in another case", "Execution"],
       ["a profile that is not text", 1],
+      ["a list that holds a known profile", ["execution"]],
       ["the publisher profile, which has no template", "publisher"],
       ["the internal profile, which has no template", "internal"],
       ["a name of the object's prototype", "toString"],

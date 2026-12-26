@@ -611,6 +611,7 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
   });
 
   describe("no-trusted-checkout", () => {
+    const CHECKOUT = "      - uses: actions/checkout@0000000000000000000000000000000000000000";
     const freeSite = (ctx, { checkout, trusted, admitted = true }) => {
       const path = ".github/workflows/fixture-free-reusable.yml";
       write(
@@ -624,15 +625,14 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
           "    runs-on: ubuntu-latest",
           ...(trusted === "job" ? ["    env:", "      TRUSTED_SHA: x"] : []),
           "    steps:",
-          ...(checkout
-            ? ["      - uses: actions/checkout@0000000000000000000000000000000000000000"]
-            : []),
+          ...(checkout === true ? [CHECKOUT] : []),
           "      - name: Install",
           "        id: cli",
           ...(trusted === "step" ? ["        env:", "          TRUSTED_SHA: x"] : []),
           "        run: |",
           "          # generated:cli-resolver:free-cli",
           "          # /generated:cli-resolver:free-cli",
+          ...(checkout === "after" ? [CHECKOUT] : []),
           "",
         ].join("\n"),
       );
@@ -654,6 +654,13 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
         change: (ctx) => freeSite(ctx, { checkout: false, trusted: "step" }),
         reason: "no-trusted-checkout",
       }));
+    it("a job whose only checkout comes after the region's step", (t) => {
+      const run = refuse(t, {
+        change: (ctx) => freeSite(ctx, { checkout: "after", trusted: "step" }),
+        reason: "no-trusted-checkout",
+      });
+      assert.equal(run.stderr, "refused: no-trusted-checkout: free-cli\n");
+    });
     it("a job with no checkout and TRUSTED_SHA in the job's env", (t) =>
       refuse(t, {
         change: (ctx) => freeSite(ctx, { checkout: false, trusted: "job" }),
