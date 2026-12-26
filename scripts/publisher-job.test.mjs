@@ -1,0 +1,809 @@
+// The install rules for a publication job, on fixture workflows only: no
+// fixture is run, and no publisher is started or given an input.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import { isFactoryCredentialName, publisherJobProblems } from "./publisher-job.mjs";
+
+const PUBLISHER_JOB = `name: publish
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+          ref: \${{ github.event.repository.default_branch }}
+      - name: Trusted commit
+        id: trusted
+        run: echo "sha=$(git rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install the CLI
+        id: cli
+        env:
+          TRUSTED_SHA: \${{ steps.trusted.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          # generated:cli-resolver:pub-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\
+            "@mnaimfaizy/agent-kit@9.8.7-beta.3"
+          # /generated:cli-resolver:pub-cli
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+      - name: Mint the reporting token
+        id: app
+        env:
+          APP_KEY: \${{ secrets.REPORTING_APP_KEY }}
+        run: ./mint.sh
+      - name: Publish
+        id: publish
+        env:
+          AGENT_KIT: \${{ steps.cli.outputs.bin }}
+          AGENT_KIT_REPORTING_TOKEN: \${{ steps.app.outputs.token }}
+          AGENT_KIT_TRANSFER_IDENTITIES: \${{ secrets.TRANSFER_IDENTITIES }}
+        run: |
+          "$AGENT_KIT" security publish --policy-file "$RUNNER_TEMP/policy.json" \\
+            --receipt "$RUNNER_TEMP/receipt.json"
+`;
+
+const edit = (from, to, text = PUBLISHER_JOB) => {
+  assert.equal(text.split(from).length, 2, `the fixture holds \`${from}\` once`);
+  return text.replace(from, to);
+};
+const rulesOf = (text) =>
+  [...new Set(publisherJobProblems(text, "publish").map((p) => p.rule))].sort();
+const shows = (text) =>
+  publisherJobProblems(text, "publish")
+    .map((p) => `rule ${p.rule}: ${p.message}`)
+    .join("\n") || "no problem";
+
+const CHECKOUT = "      - uses: actions/checkout@0000000000000000000000000000000000000000\n";
+const TRUSTED = '        run: echo "sha=$(git rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"\n';
+const INSTALL = "      - name: Install the CLI\n";
+const MINT = "      - name: Mint the reporting token\n";
+const MINT_STEP =
+  "      - name: Mint the reporting token\n        id: app\n        env:\n          APP_KEY: ${{ secrets.REPORTING_APP_KEY }}\n        run: ./mint.sh\n";
+const PUBLISH_RUN = '          "$AGENT_KIT" security publish --policy-file';
+const PUBLISH_ENV = "          AGENT_KIT: ${{ steps.cli.outputs.bin }}\n";
+const JOB_PERMS = "    permissions:\n      contents: read\n    steps:\n";
+const BEGIN = "          # generated:cli-resolver:pub-cli\n";
+const END = "          # /generated:cli-resolver:pub-cli\n";
+const before = (step) => edit(INSTALL, `${step}${INSTALL}`);
+const job = (lines) => edit("    runs-on: ubuntu-latest\n", `    runs-on: ubuntu-latest\n${lines}`);
+const publishEnv = (line) => edit(PUBLISH_ENV, `${PUBLISH_ENV}${line}`);
+const remove = (text) => edit(text, "");
+const after = (step) => `${PUBLISHER_JOB}${step}`;
+const VERIFIER = 'node "$RUNNER_TEMP/verifier/scripts/verify-cli-package.mjs" check';
+const SUM = "a".repeat(64);
+const CHECK_VALUES = {
+  expected: "$RUNNER_TEMP/agent-kit-manifest/manifest.json",
+  "expected-sha256": SUM,
+  prefix: "$RUNNER_TEMP/agent-kit-cli",
+};
+const checkStep = (options) =>
+  `      - name: Check the installed folder\n        run: ${VERIFIER}${options}\n`;
+const CHECK_OPTIONS = ` --expected "${CHECK_VALUES.expected}" --expected-sha256 "${SUM}" --prefix "${CHECK_VALUES.prefix}"`;
+const VERIFY = checkStep(CHECK_OPTIONS);
+// The options the verifier's own `check` requires, read from its text.
+const verifierCheckOptions = () => {
+  const text = readFileSync(new URL("./verify-cli-package.mjs", import.meta.url), "utf8");
+  const list = /^\s*check:\s*\[([^\]]*)\]/m.exec(text);
+  assert.ok(list, "the verifier's COMMANDS.check");
+  return [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+};
+
+describe("a job that keeps the six rules", () => {
+  it("has no problem", () => {
+    assert.deepEqual(publisherJobProblems(PUBLISHER_JOB, "publish"), []);
+  });
+
+  for (const [name, text] of [
+    [
+      "the path written as ${AGENT_KIT}",
+      edit(PUBLISH_RUN, '          "${AGENT_KIT}" security publish --policy-file'),
+    ],
+    [
+      "the job token in an earlier step of a read-only job",
+      edit(TRUSTED, `        env:\n          GH_TOKEN: \${{ github.token }}\n${TRUSTED}`),
+    ],
+    [
+      "a step given a secret that runs on success()",
+      after(
+        "      - name: Tell\n        if: success()\n        env:\n          X: ${{ secrets.NOTE }}\n        run: ./tell.sh\n",
+      ),
+    ],
+    [
+      "a step with always() and no secret",
+      after("      - name: Clean\n        if: always()\n        run: rm -rf x\n"),
+    ],
+    ["the verifier's check before the mint", edit(MINT, `${VERIFY}${MINT}`)],
+    ["the verifier's check after the publish step", after(VERIFY)],
+    [
+      "the verifier's check over two lines",
+      after(
+        VERIFY.replace(" check --expected", " \\\n          check --expected").replace(
+          "run: node",
+          "run: |\n          node",
+        ),
+      ),
+    ],
+    [
+      "the verifier's check with its options in another order",
+      after(
+        checkStep(
+          ` --prefix "${CHECK_VALUES.prefix}" --expected-sha256 "${SUM}" --expected "${CHECK_VALUES.expected}"`,
+        ),
+      ),
+    ],
+    [
+      "the verifier's check with the digest in a shell variable",
+      after(checkStep(CHECK_OPTIONS.replace(SUM, "$SUM"))),
+    ],
+    [
+      "the verifier's check with the digest as ${SUM}",
+      after(checkStep(CHECK_OPTIONS.replace(SUM, "${SUM}"))),
+    ],
+    [
+      "a later step whose name and id name the CLI",
+      after(
+        "      - name: Tell about the agent-kit result\n        id: agent-kit-note\n        run: ./tell.sh\n",
+      ),
+    ],
+    [
+      "a model secret compared with ''",
+      before(
+        "      - name: Gate\n        if: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n        run: 'true'\n",
+      ),
+    ],
+  ]) {
+    it(`passes with ${name}`, () => assert.deepEqual(rulesOf(text), [], shows(text)));
+  }
+});
+
+// Each fixture breaks one clause of one rule, and the result names that rule.
+const BREAKS = [
+  // Rule 1: the job runs the installed CLI once, as `security publish`.
+  [1, "no run", remove(PUBLISH_ENV).replace(PUBLISH_RUN, "          echo none")],
+  [1, "two runs in the publish step", edit(PUBLISH_RUN, `${PUBLISH_RUN} a\n${PUBLISH_RUN}`)],
+  [
+    1,
+    "two runs in two steps",
+    after(
+      "      - name: Again\n        env:\n          CLI: ${{ steps.cli.outputs.bin }}\n        run: '\"$CLI\" security publish'\n",
+    ),
+  ],
+  [1, "another command", edit(PUBLISH_RUN, '          "$AGENT_KIT" security audit --policy-file')],
+  [
+    1,
+    "a second run read through printenv",
+    `${PUBLISHER_JOB}          "$(printenv AGENT_KIT)" doctor\n`,
+  ],
+  [
+    1,
+    "a second run read by indirection",
+    `${PUBLISHER_JOB}          n=AGENT_KIT; "\${!n}" doctor\n`,
+  ],
+  [
+    1,
+    "a policy path that names the CLI",
+    edit('"$RUNNER_TEMP/policy.json"', '"$RUNNER_TEMP/agent-kit/policy.json"'),
+  ],
+  [
+    1,
+    "the install step's output read as steps.CLI in a later step",
+    after("      - name: Again\n        run: '\"${{ steps.CLI.outputs.bin }}\" doctor'\n"),
+  ],
+  [
+    1,
+    "the CLI's binary in the verifier's step",
+    after(
+      VERIFY.replace(
+        'agent-kit-cli"\n',
+        'agent-kit-cli"; "$RUNNER_TEMP/agent-kit-cli/bin/agent-kit" doctor\n',
+      ),
+    ),
+  ],
+  [
+    1,
+    "the CLI's binary on its own line of the verifier's step",
+    after(
+      VERIFY.replace("run: node", "run: |\n          node").replace(
+        'agent-kit-cli"\n',
+        'agent-kit-cli"\n          "$RUNNER_TEMP/agent-kit-cli/bin/agent-kit" --version\n',
+      ),
+    ),
+  ],
+  [
+    1,
+    "the CLI's binary in the verifier's step's env",
+    after(
+      VERIFY.replace(
+        "        run:",
+        '        env:\n          BIN: "$RUNNER_TEMP/agent-kit-cli/bin/agent-kit"\n        run:',
+      ),
+    ),
+  ],
+  [
+    1,
+    "the verifier's check with --prefix alone",
+    after(checkStep(` --prefix "${CHECK_VALUES.prefix}"`)),
+  ],
+  ...Object.keys(CHECK_VALUES).map((name) => [
+    1,
+    `the verifier's check without --${name}`,
+    after(
+      checkStep(
+        Object.entries(CHECK_VALUES)
+          .filter(([n]) => n !== name)
+          .map(([n, v]) => ` --${n} "${v}"`)
+          .join(""),
+      ),
+    ),
+  ]),
+  [
+    1,
+    "the verifier's check with --prefix twice",
+    after(checkStep(`${CHECK_OPTIONS} --prefix "${CHECK_VALUES.prefix}"`)),
+  ],
+  [
+    1,
+    "the verifier's check with another option",
+    after(checkStep(`${CHECK_OPTIONS} --archive "$RUNNER_TEMP/a.tgz"`)),
+  ],
+  [
+    1,
+    "the verifier's check with --prefix outside $RUNNER_TEMP",
+    after(
+      checkStep(CHECK_OPTIONS.replace('"$RUNNER_TEMP/agent-kit-cli"', '"$HOME/agent-kit-cli"')),
+    ),
+  ],
+  [
+    1,
+    "the verifier's check with --expected above $RUNNER_TEMP",
+    after(checkStep(CHECK_OPTIONS.replace("$RUNNER_TEMP/agent-kit-manifest/", "$RUNNER_TEMP/../"))),
+  ],
+  [
+    1,
+    "the verifier's check with --prefix at $RUNNER_TEMP itself",
+    after(checkStep(CHECK_OPTIONS.replace('"$RUNNER_TEMP/agent-kit-cli"', '"$RUNNER_TEMP"'))),
+  ],
+  [
+    1,
+    "the verifier's check with a digest in upper case",
+    after(checkStep(CHECK_OPTIONS.replace(SUM, "A".repeat(64)))),
+  ],
+  [
+    1,
+    "the verifier's check with a digest of 63 digits",
+    after(checkStep(CHECK_OPTIONS.replace(SUM, "a".repeat(63)))),
+  ],
+  [
+    1,
+    "the verifier's check with a digest of two variables",
+    after(checkStep(CHECK_OPTIONS.replace(SUM, "$A$B"))),
+  ],
+  [
+    1,
+    "the verifier's check with a value not quoted",
+    after(checkStep(CHECK_OPTIONS.replace(`"${SUM}"`, SUM))),
+  ],
+  [
+    1,
+    "the verifier's check with an option written with =",
+    after(checkStep(CHECK_OPTIONS.replace('--prefix "', '--prefix="'))),
+  ],
+  [
+    1,
+    "a verifier inside the installed folder",
+    after(VERIFY.replace("verifier/scripts", "agent-kit-cli/lib/scripts")),
+  ],
+  [
+    1,
+    "another command in a later step",
+    after("      - name: Doctor\n        run: agent-kit doctor\n"),
+  ],
+  [
+    1,
+    "another command from the install step",
+    edit(
+      '          "$prefix/bin/agent-kit" --version\n',
+      '          "$prefix/bin/agent-kit" stage plan\n',
+    ),
+  ],
+  [
+    1,
+    "the path read other than as the command",
+    edit(PUBLISH_RUN, `          echo "$AGENT_KIT"\n${PUBLISH_RUN}`),
+  ],
+  [
+    1,
+    "another command in the publish step",
+    edit(PUBLISH_RUN, `          agent-kit doctor\n${PUBLISH_RUN}`),
+  ],
+  [
+    1,
+    "the path read in another value of the publish step",
+    publishEnv("          COPY: ${{ env.AGENT_KIT }}\n"),
+  ],
+  [
+    1,
+    "the install step's output read by another step",
+    after(
+      "      - name: Copy\n        with:\n          path: ${{ steps.cli.outputs.bin }}\n        uses: a/b@0000000000000000000000000000000000000000\n",
+    ),
+  ],
+  [
+    1,
+    "the install step's output by a key that is no literal",
+    after("      - name: Peek\n        run: echo '${{ steps[inputs.s].outputs.bin }}'\n"),
+  ],
+
+  // Rule 2: the first step checks out the default branch, without credentials.
+  [
+    2,
+    "a checkout that is not first",
+    edit(CHECKOUT, `      - name: Hello\n        run: echo hi\n${CHECKOUT}`),
+  ],
+  [
+    2,
+    "no checkout",
+    remove(
+      `${CHECKOUT}        with:\n          persist-credentials: false\n          ref: \${{ github.event.repository.default_branch }}\n`,
+    ),
+  ],
+  [2, "another ref", edit("ref: ${{ github.event.repository.default_branch }}", "ref: main")],
+  [2, "no ref", remove("          ref: ${{ github.event.repository.default_branch }}\n")],
+  [
+    2,
+    "another repository",
+    edit(
+      "          persist-credentials: false\n",
+      "          persist-credentials: false\n          repository: other/repo\n",
+    ),
+  ],
+  [
+    2,
+    "a checkout that keeps its credentials",
+    edit("persist-credentials: false", "persist-credentials: true"),
+  ],
+  [2, "persist-credentials not set", remove("          persist-credentials: false\n")],
+
+  // Rule 3: the install step holds a region of its own, no git-archive form, and TRUSTED_SHA.
+  [3, "no region", remove(BEGIN).replace(END, "")],
+  [
+    3,
+    "two regions in the install step",
+    edit(
+      END,
+      `${END}${BEGIN.replace("pub-cli", "pub-two")}          true\n${END.replace("pub-cli", "pub-two")}`,
+    ),
+  ],
+  [
+    3,
+    "a marker in another step's with",
+    after(
+      '      - uses: actions/github-script@0000000000000000000000000000000000000000\n        with:\n          script: "# generated:cli-resolver:pub-two"\n',
+    ),
+  ],
+  [
+    3,
+    "a region in another step",
+    after(
+      `      - name: Other\n        run: |\n${BEGIN.replace("pub-cli", "pub-two")}          true\n${END.replace("pub-cli", "pub-two")}`,
+    ),
+  ],
+  [
+    3,
+    "a git-archive form",
+    edit(BEGIN, `          git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix"\n${BEGIN}`),
+  ],
+  [
+    3,
+    "a git-archive form over two lines",
+    edit(
+      BEGIN,
+      `          git \\\n            archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix"\n${BEGIN}`,
+    ),
+  ],
+  [
+    3,
+    "TRUSTED_SHA in the job's env alone",
+    remove(
+      "        env:\n          TRUSTED_SHA: ${{ steps.trusted.outputs.sha }}\n        shell: bash\n",
+    ).replace(
+      "    runs-on: ubuntu-latest\n",
+      "    runs-on: ubuntu-latest\n    env:\n      TRUSTED_SHA: ${{ github.sha }}\n",
+    ),
+  ],
+  [
+    3,
+    "no TRUSTED_SHA",
+    edit(
+      "          TRUSTED_SHA: ${{ steps.trusted.outputs.sha }}\n",
+      "          OTHER_SHA: ${{ steps.trusted.outputs.sha }}\n",
+    ),
+  ],
+
+  // Rule 4: nothing up to and including the install is given a secret or a write-capable token.
+  [
+    4,
+    "secrets.x in an earlier step",
+    edit(TRUSTED, `        env:\n          X: \${{ secrets.X }}\n${TRUSTED}`),
+  ],
+  [
+    4,
+    "secrets['x'] in an earlier step",
+    edit(TRUSTED, `        env:\n          X: \${{ secrets['x'] }}\n${TRUSTED}`),
+  ],
+  [
+    4,
+    "SECRETS.X in upper case",
+    edit(TRUSTED, `        env:\n          X: \${{ SECRETS.X }}\n${TRUSTED}`),
+  ],
+  [
+    4,
+    "a secret in the earlier step's run",
+    edit(TRUSTED, '        run: echo "${{ secrets.X }}"\n'),
+  ],
+  [
+    4,
+    "a secret in the checkout's with",
+    edit(
+      "          persist-credentials: false\n",
+      "          persist-credentials: false\n          token: ${{ secrets.X }}\n",
+    ),
+  ],
+  [
+    4,
+    "a secret in the install step",
+    edit(
+      "          TRUSTED_SHA: ${{ steps.trusted.outputs.sha }}\n",
+      "          TRUSTED_SHA: ${{ steps.trusted.outputs.sha }}\n          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}\n",
+    ),
+  ],
+  [
+    4,
+    "the App token minted before the install",
+    remove(MINT_STEP).replace(INSTALL, `${MINT_STEP}${INSTALL}`),
+  ],
+  [
+    4,
+    "a model secret by suffix before the install",
+    edit(
+      TRUSTED,
+      `        env:\n          K: \${{ secrets.AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY }}\n${TRUSTED}`,
+    ),
+  ],
+  [
+    4,
+    "a secret in the workflow's env",
+    edit(
+      "permissions:\n  contents: read\njobs:\n",
+      "permissions:\n  contents: read\nenv:\n  X: ${{ secrets.X }}\njobs:\n",
+    ),
+  ],
+  [4, "a secret in the job's env", job("    env:\n      X: ${{ secrets.X }}\n")],
+  [
+    4,
+    "container.credentials",
+    job(
+      "    container:\n      image: ghcr.io/a/b:1\n      credentials:\n        username: u\n        password: ${{ secrets.REGISTRY }}\n",
+    ),
+  ],
+  [
+    4,
+    "services",
+    job(
+      "    services:\n      db:\n        image: ghcr.io/a/db:1\n        env:\n          PASSWORD: ${{ secrets.DB }}\n",
+    ),
+  ],
+  [
+    4,
+    "a job with a write permission",
+    edit(JOB_PERMS, "    permissions:\n      contents: read\n      issues: write\n    steps:\n"),
+  ],
+  [4, "a job at write-all", edit(JOB_PERMS, "    permissions: write-all\n    steps:\n")],
+  [
+    4,
+    "no permissions anywhere",
+    edit("permissions:\n  contents: read\njobs:\n", "jobs:\n").replace(JOB_PERMS, "    steps:\n"),
+  ],
+  [
+    4,
+    "permissions inherited at write",
+    edit(
+      "permissions:\n  contents: read\njobs:\n",
+      "permissions:\n  contents: write\njobs:\n",
+    ).replace(JOB_PERMS, "    steps:\n"),
+  ],
+  [
+    4,
+    "permissions from an expression",
+    edit(JOB_PERMS, "    permissions: ${{ inputs.perms }}\n    steps:\n"),
+  ],
+  [
+    4,
+    "an expression with no end before the install",
+    edit(TRUSTED, `        env:\n          X: \${{ secrets.X\n${TRUSTED}`),
+  ],
+  // A reference with no single name gives every secret, the publisher's too.
+  [
+    [4, 5],
+    "toJSON(secrets) in an earlier step",
+    edit(TRUSTED, `        env:\n          ALL: \${{ toJSON(secrets) }}\n${TRUSTED}`),
+  ],
+
+  // Rule 5: the publisher's two names in its step's env alone, and no Factory credential name.
+  [
+    5,
+    "no AGENT_KIT_REPORTING_TOKEN",
+    remove("          AGENT_KIT_REPORTING_TOKEN: ${{ steps.app.outputs.token }}\n"),
+  ],
+  [
+    5,
+    "no AGENT_KIT_TRANSFER_IDENTITIES",
+    remove("          AGENT_KIT_TRANSFER_IDENTITIES: ${{ secrets.TRANSFER_IDENTITIES }}\n"),
+  ],
+  [
+    5,
+    "the reporting token in the job's env too",
+    job("    env:\n      AGENT_KIT_REPORTING_TOKEN: x\n"),
+  ],
+  [
+    5,
+    "the identities in the workflow's env too",
+    edit("jobs:\n", "env:\n  AGENT_KIT_TRANSFER_IDENTITIES: x\njobs:\n"),
+  ],
+  [
+    5,
+    "the reporting token in another step",
+    after(
+      "      - name: Tell\n        env:\n          AGENT_KIT_REPORTING_TOKEN: ${{ steps.app.outputs.token }}\n        run: ./tell.sh\n",
+    ),
+  ],
+  [
+    5,
+    "the identities' secret read by another step",
+    after(
+      "      - name: Tell\n        env:\n          I: ${{ secrets.agent_kit_transfer_identities }}\n        run: ./tell.sh\n",
+    ),
+  ],
+  [
+    5,
+    "the reporting token in the publish step's run",
+    edit(PUBLISH_RUN, `          test -n "$AGENT_KIT_REPORTING_TOKEN"\n${PUBLISH_RUN}`),
+  ],
+  [5, "GH_TOKEN in the publish step", publishEnv("          GH_TOKEN: x\n")],
+  [5, "gh_token in lower case", publishEnv("          gh_token: x\n")],
+  [5, "a model secret's name in the publish step", publishEnv("          OPENAI_API_KEY: x\n")],
+  [
+    5,
+    "an AGENT_KIT_*_TOKEN name in the publish step",
+    publishEnv("          AGENT_KIT_RECORDS_TOKEN: x\n"),
+  ],
+  [
+    5,
+    "AGENT_KIT_APP_PRIVATE_KEY in the publish step",
+    publishEnv("          AGENT_KIT_APP_PRIVATE_KEY: x\n"),
+  ],
+  [5, "a Factory credential name in the job's env", job("    env:\n      GITHUB_TOKEN: x\n")],
+  [
+    5,
+    "a Factory credential name in the job's container env",
+    job("    container:\n      image: node:22\n      env:\n        GH_TOKEN: x\n"),
+  ],
+  [
+    5,
+    "a Factory credential name in the workflow's env",
+    edit("jobs:\n", "env:\n  CLAUDE_CODE_OAUTH_TOKEN: x\njobs:\n"),
+  ],
+  [5, "the job token in the publish step", publishEnv("          T: ${{ github.token }}\n")],
+  [5, "a Factory secret under another name", publishEnv("          T: ${{ secrets.GH_TOKEN }}\n")],
+  [5, "toJSON(secrets) in the publish step", publishEnv("          ALL: ${{ toJSON(secrets) }}\n")],
+  [
+    5,
+    "the identities' secret under another name in a later step",
+    after(
+      "      - name: Debug\n        env:\n          T: ${{ secrets.TRANSFER_IDENTITIES }}\n        run: ./post.sh\n",
+    ),
+  ],
+  [
+    5,
+    "the identities' secret in another case and form",
+    after(
+      "      - name: Debug\n        env:\n          T: ${{ secrets['transfer_identities'] }}\n        run: ./post.sh\n",
+    ),
+  ],
+  [
+    5,
+    "the identities' secret in another job",
+    edit(
+      "jobs:\n",
+      "jobs:\n  other:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ secrets.TRANSFER_IDENTITIES }}\n",
+    ),
+  ],
+  [
+    5,
+    "the identities' secret under a second key of the publish step",
+    publishEnv("          T: ${{ secrets.TRANSFER_IDENTITIES }}\n"),
+  ],
+  [5, "the job token in the job's env", job("    env:\n      T: ${{ github.token }}\n")],
+  [
+    5,
+    "the job token in the workflow's env",
+    edit("jobs:\n", "env:\n  T: ${{ github['token'] }}\njobs:\n"),
+  ],
+  [
+    5,
+    "the job token in the job's container",
+    job(
+      "    container:\n      image: node:22\n      credentials:\n        username: u\n        password: ${{ github.token }}\n",
+    ),
+  ],
+  [
+    5,
+    "the job token in the job's services",
+    job(
+      "    services:\n      cache:\n        image: redis:7\n        env:\n          T: ${{ github.token }}\n",
+    ),
+  ],
+  [
+    5,
+    "toJSON(secrets) in a later step",
+    after(
+      "      - name: Tell\n        env:\n          ALL: ${{ toJSON(secrets) }}\n        run: ./tell.sh\n",
+    ),
+  ],
+
+  // Rule 6: no continue-on-error, and no step given a secret under always(), failure() or cancelled().
+  [6, "continue-on-error on the job", job("    continue-on-error: true\n")],
+  [
+    6,
+    "continue-on-error on the install step",
+    edit("        id: cli\n", "        id: cli\n        continue-on-error: true\n"),
+  ],
+  [
+    6,
+    "continue-on-error on the publish step",
+    edit("        id: publish\n", "        id: publish\n        continue-on-error: true\n"),
+  ],
+  [
+    6,
+    "continue-on-error: false on the publish step",
+    edit("        id: publish\n", "        id: publish\n        continue-on-error: false\n"),
+  ],
+  [
+    6,
+    "always() on the publish step",
+    edit("        id: publish\n", "        id: publish\n        if: always()\n"),
+  ],
+  [
+    6,
+    "failure() on the publish step",
+    edit("        id: publish\n", "        id: publish\n        if: failure()\n"),
+  ],
+  [
+    6,
+    "cancelled() on the publish step",
+    edit("        id: publish\n", "        id: publish\n        if: ${{ !cancelled() }}\n"),
+  ],
+  [
+    6,
+    "always() on the mint step",
+    edit("        id: app\n", "        id: app\n        if: Always ()\n"),
+  ],
+  [
+    6,
+    "failure() on a later step given a secret",
+    after(
+      "      - name: Tell\n        if: failure()\n        env:\n          X: ${{ secrets.NOTE }}\n        run: ./tell.sh\n",
+    ),
+  ],
+  [
+    6,
+    "cancelled() on a later step given a secret in its run",
+    after("      - name: Tell\n        if: cancelled()\n        run: echo ${{ secrets.NOTE }}\n"),
+  ],
+
+  [
+    6,
+    "always() on a later step whose secret cannot be read",
+    after(
+      '      - name: Tell\n        if: always()\n        env:\n          X: "${{ secrets.X"\n        run: ./tell.sh\n',
+    ),
+  ],
+
+  // A form the rules cannot read.
+  [
+    "unreadable",
+    "a YAML anchor",
+    edit("        env:\n          APP_KEY:", "        env: &keys\n          APP_KEY:"),
+  ],
+  [
+    "unreadable",
+    "a value over two lines",
+    after(
+      "      - name: Tell\n        env:\n          X: a\n            ${{ secrets.NOTE }}\n        run: ./tell.sh\n",
+    ),
+  ],
+  [
+    "unreadable",
+    "a \\u escape",
+    after(
+      '      - name: Tell\n        env:\n          X: "\\u0024{{ secrets.NOTE }}"\n        run: ./tell.sh\n',
+    ),
+  ],
+  ["unreadable", "a step that is not a mapping", after("      - ./tell.sh\n")],
+];
+
+describe("each clause of the six rules, broken alone", () => {
+  for (const [rule, name, text] of BREAKS) {
+    const want = [rule].flat().sort();
+    it(`rule ${want.join(" and ")}: ${name}`, () => {
+      assert.deepEqual(rulesOf(text), want, shows(text));
+    });
+  }
+
+  it("a job that is not there cannot be read", () => {
+    assert.deepEqual(
+      publisherJobProblems(PUBLISHER_JOB, "other").map((p) => p.rule),
+      ["unreadable"],
+    );
+  });
+});
+
+describe("the verifier's check, with the options its own text requires", () => {
+  it("passes the command built from the verifier's own list", () => {
+    const names = verifierCheckOptions();
+    assert.ok(names.length > 0);
+    const options = names.map((name) => {
+      assert.ok(Object.hasOwn(CHECK_VALUES, name), `a value for --${name}`);
+      return ` --${name} "${CHECK_VALUES[name]}"`;
+    });
+    assert.deepEqual(rulesOf(after(checkStep(options.join("")))), []);
+  });
+
+  it("fails the same command with any one of those options left out", () => {
+    const names = verifierCheckOptions();
+    for (const left of names) {
+      const options = names
+        .filter((n) => n !== left)
+        .map((n) => ` --${n} "${CHECK_VALUES[n]}"`)
+        .join("");
+      assert.deepEqual(rulesOf(after(checkStep(options))), [1], left);
+    }
+  });
+});
+
+describe("Factory credential names, as the publisher's step 2 gives them", () => {
+  for (const name of [
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "AGENT_KIT_APP_PRIVATE_KEY",
+    "ANTHROPIC_API_KEY",
+    "AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN",
+    "github_token",
+  ]) {
+    it(`${name} is one`, () => assert.equal(isFactoryCredentialName(name), true));
+  }
+  for (const name of [
+    "AGENT_KIT_REPORTING_TOKEN",
+    "AGENT_KIT_TRANSFER_IDENTITIES",
+    "AGENT_KIT_FACTORY_DAILY_TOKENS",
+    "APP_KEY",
+  ]) {
+    it(`${name} is not one`, () => assert.equal(isFactoryCredentialName(name), false));
+  }
+});

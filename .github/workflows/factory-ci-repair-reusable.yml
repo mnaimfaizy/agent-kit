@@ -361,9 +361,11 @@ jobs:
             "$prefix/bin/agent-kit" --version
             exit 0
           fi
+          # generated:cli-resolver:factory-ci-repair-cli
           cd "$RUNNER_TEMP"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
             "@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          # /generated:cli-resolver:factory-ci-repair-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
 

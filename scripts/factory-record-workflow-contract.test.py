@@ -19,11 +19,16 @@ and the record code's source.
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from resolver_markers import without_markers  # noqa: E402 - needs the sys.path entry above
+
 WORKFLOWS = ROOT / ".github" / "workflows"
 EXAMPLES = ROOT / "examples" / "factory"
 RECORDS = ROOT / "cli" / "src" / "factory" / "records"
@@ -139,9 +144,32 @@ def test_the_job_says_when_no_record_was_kept_and_never_fails_the_run() -> None:
     assert "AGENT_KIT_RECORDS_TOKEN" in main
 
 
+# Every stage whose Caller has a record job, held by hand: STAGES feeds the
+# other tests, which do not cover ci-repair and resolve.
+RECORD_STAGES = ["build", "ci-repair", "plan", "qa", "resolve", "review", "security"]
+
+
 def test_the_example_and_the_dogfood_callers_hold_the_same_record_job() -> None:
-    for stage in STAGES:
-        assert record_job(WORKFLOWS / f"factory-{stage}.yml") == record_job(EXAMPLES / f"factory-{stage}.yml"), stage
+    for stage in RECORD_STAGES:
+        dogfood = record_job(WORKFLOWS / f"factory-{stage}.yml")
+        example = record_job(EXAMPLES / f"factory-{stage}.yml")
+        assert without_markers(dogfood) == without_markers(example), stage
+
+
+def test_without_markers_leaves_out_the_marker_lines_alone() -> None:
+    region = "record-plan"
+    script = (
+        f"          set -e\n          # generated:cli-resolver:{region}\n          npm i x\n"
+        f"          # /generated:cli-resolver:{region}\n          # ours\n"
+    )
+    assert without_markers({"run": [script]}) == {"run": ["          set -e\n          npm i x\n          # ours\n"]}
+    for kept in (
+        f"          # generated:cli-resolver:{region} and more\n",
+        f"\t# generated:cli-resolver:{region}\n",
+        "          # generated:cli-resolver:Record\n",
+        f"          # generated:cli-resolver:{region}  \n",
+    ):
+        assert without_markers(kept) == kept
 
 
 def test_no_transcript_reaches_an_artifact_or_a_log() -> None:

@@ -14,11 +14,16 @@
 """
 
 import json
+import sys
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from resolver_markers import without_markers  # noqa: E402 - needs the sys.path entry above
+
 BLUEPRINT = ROOT / "examples" / "factory" / "factory-qa.yml"
 DOGFOOD = ROOT / ".github" / "workflows" / "factory-qa.yml"
 REUSABLE = ROOT / ".github" / "workflows" / "factory-qa-reusable.yml"
@@ -136,7 +141,7 @@ def test_the_dogfood_caller_is_the_blueprint() -> None:
     # They differ in one line: the dogfood calls the reusable in this checkout.
     assert dogfood["jobs"]["qa"].pop("uses").startswith("./.github/workflows/")
     assert blueprint["jobs"]["qa"].pop("uses").startswith("mnaimfaizy/agent-kit/.github/workflows/")
-    assert dogfood == blueprint
+    assert without_markers(dogfood) == without_markers(blueprint)
 
 
 if __name__ == "__main__":

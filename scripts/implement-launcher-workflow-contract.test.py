@@ -8,12 +8,17 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from resolver_markers import without_markers  # noqa: E402 - needs the sys.path entry above
+
 WORKFLOW = ROOT / ".github" / "workflows" / "agent-implement-reusable.yml"
 CALLERS = (
     ROOT / "examples" / "plan-implement-review-caller.yml",
@@ -334,7 +339,8 @@ def test_verify_runs_in_the_sandbox_with_no_agent() -> None:
     ):
         mine = step(verify, name)
         theirs = step(jobs()["launch"], name)
-        assert mine.get("run") == theirs.get("run") and mine.get("uses") == theirs.get("uses"), name
+        assert without_markers(mine.get("run")) == without_markers(theirs.get("run")), name
+        assert mine.get("uses") == theirs.get("uses"), name
 
 
 GOOD_FLAGS = "--max-turns 40 --max-tokens 2000000 --scan-minutes 30"

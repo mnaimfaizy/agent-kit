@@ -1,7 +1,11 @@
 // The approved snapshot region, run under bash in a fixture repository with a
 // candidate the builder made: it installs with the real verifier, a stand-in
 // for `launch` reads a dummy credential only after it exits 0, and a changed
-// verifier file, manifest.json or cli.tgz each stop it first.
+// verifier file, manifest.json or cli.tgz each stop it first. Then held
+// regions of this tree's own steps, run under bash with a stand-in `npm`: an
+// execution site stops before its launch stand-in, and a record job says that
+// no Run Record was kept and ends with status 0. Last, each of the 25 pins of
+// this tree, run as its step runs it with a stand-in `npm`, calls it once.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,20 +20,25 @@ import {
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 
+import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+
 import { baseFiles, expectBuild, makeRepo } from "./candidate-manifest-fixtures.mjs";
 import {
   CANDIDATE,
   INVENTORY,
   RESOLVER_FILES,
   ROOT,
+  SITES,
   VERIFIER_FILES,
   commit,
   git,
   read,
+  resultLines,
   runResolver,
   scratch,
   sha256,
   snapshotArgs,
+  snapshotRepo,
   write,
   writeAdmission,
 } from "./cli-resolver-fixtures.mjs";
@@ -72,6 +81,7 @@ function fixture(t) {
     sites: [
       {
         key: { file: WORKFLOW, job: "plan", step: "cli" },
+        profile: "execution",
         forms: [{ form: "registry-pin", matches: 1, resolver: "plan-cli" }],
       },
     ],
@@ -220,4 +230,199 @@ describe("the approved snapshot region under bash", { skip: SKIP }, () => {
     assert.notEqual(run.status, 0);
     assert.equal(run.launched, null);
   });
+});
+
+/**
+ * A copy of this tree, generated in approved snapshot mode with an admission
+ * of plan-cli alone, so that the other 24 regions are held.
+ */
+function heldTree(t) {
+  const root = scratch(t, "cli-resolver-held-");
+  const { repo, at, manifest } = snapshotRepo(root);
+  const admission = writeAdmission(root, {
+    manifest_sha256: sha256(manifest),
+    verifier_commit: at.verifier,
+  });
+  const run = runResolver(repo, snapshotArgs("generate", admission));
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, resultLines("written", ["plan-cli"]));
+  return { root, repo };
+}
+
+const stepOf = (repo, file, job, pick) =>
+  parseYamlSubset(read(repo, file)).jobs[job].steps.find(pick);
+
+/** A runner's folders, and a stand-in `npm` that records each call. */
+function runner(root) {
+  const temp = join(root, `runner-${readdirSync(root).length}`);
+  const bin = join(temp, "bin");
+  mkdirSync(bin, { recursive: true });
+  const calls = join(temp, "npm-calls");
+  writeFileSync(join(bin, "npm"), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\n`);
+  chmodSync(join(bin, "npm"), 0o755);
+  const credential = join(root, "credential");
+  const secret = dummyCredential();
+  writeFileSync(credential, secret);
+  const env = {
+    PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`,
+    HOME: join(root, "home"),
+    RUNNER_TEMP: temp,
+    GITHUB_OUTPUT: join(temp, "output"),
+    GITHUB_STEP_SUMMARY: join(temp, "summary"),
+    KIT_REPOSITORY: "false",
+    TRUSTED_SHA: "0".repeat(40),
+    CREDENTIAL: credential,
+  };
+  const read = (name) =>
+    existsSync(join(temp, name)) ? readFileSync(join(temp, name), "utf8") : null;
+  return { temp, env, secret, calls: () => read("npm-calls"), read };
+}
+
+// GitHub's own commands for `shell: bash` and for a step with no `shell`.
+const SHELLS = { bash: ["--noprofile", "--norc", "-eo", "pipefail"], none: ["-e"] };
+
+function runStep(r, script, shell, cwd) {
+  const path = join(r.temp, `step-${readdirSync(r.temp).length}.sh`);
+  writeFileSync(path, script);
+  return spawnSync("bash", [...SHELLS[shell], path], { cwd, env: r.env, encoding: "utf8" });
+}
+
+describe("a held region under bash", { skip: SKIP }, () => {
+  it("stops an execution site's step before a launch stand-in reads the credential", (t) => {
+    const { root, repo } = heldTree(t);
+    const { file, job } = SITES["implement-launch-cli"];
+    const step = stepOf(repo, file, job, (s) => s.id === "cli");
+    assert.equal(step.shell, "bash");
+    assert.match(step.run, /refused: region-held: implement-launch-cli/);
+    const r = runner(root);
+    const install = runStep(r, step.run, "bash", repo);
+    let launched = false;
+    if (install.status === 0) {
+      launched = runStep(r, 'cat "$CREDENTIAL" > "$RUNNER_TEMP/launched"\n', "bash", repo);
+    }
+    assert.equal(install.status, 1);
+    assert.equal(install.stderr, "refused: region-held: implement-launch-cli\n");
+    assert.equal(launched, false);
+    assert.equal(r.read("launched"), null);
+    assert.equal(r.calls(), null, "npm was called");
+    assert.ok(!`${install.stdout}${install.stderr}`.includes(r.secret));
+    assert.doesNotMatch(r.read("output") ?? "", /bin=/);
+  });
+
+  for (const name of ["record-build", "example-record-build"]) {
+    it(`leaves the record job of ${name} green, saying that no Run Record was kept`, (t) => {
+      const { root, repo } = heldTree(t);
+      const { file, job } = SITES[name];
+      const steps = parseYamlSubset(read(repo, file)).jobs[job].steps;
+      const install = steps.find((s) => s.name === "Install the pinned CLI");
+      const record = steps.find((s) => s.name === "Write the Run Record");
+      assert.equal(String(install["continue-on-error"]), "true");
+      assert.equal(install.shell, undefined);
+      const r = runner(root);
+      const held = runStep(r, install.run, "none", r.temp);
+      assert.equal(held.status, 1);
+      assert.equal(held.stderr, `refused: region-held: ${name}\n`);
+      // continue-on-error: the job goes on to the next step.
+      const written = runStep(r, record.run, "none", r.temp);
+      assert.equal(written.status, 0, written.stderr);
+      assert.match(r.read("summary"), /^Factory Run Record: no Run Record was kept: /m);
+      assert.doesNotMatch(`${written.stdout}${written.stderr}${r.read("summary")}`, /region-held/);
+      assert.equal(r.calls(), null, "npm was called");
+    });
+  }
+});
+
+// The sites whose step reads KIT_REPOSITORY, written by hand: the ten with a
+// git-archive form, which ends the step before its region in this repository.
+const READS_KIT_REPOSITORY = [
+  "implement-launch-cli",
+  "implement-recovery-cli",
+  "implement-verify-cli",
+  "plan-cli",
+  "resolve-conflicts-cli",
+  "review-cli",
+  "review-response-cli",
+  "factory-ci-repair-cli",
+  "factory-resolve-cli",
+  "security-audit-cli",
+];
+
+/**
+ * A runner's folders and a stand-in `npm` that writes each call's folder and
+ * arguments, one to a line, and puts a stand-in CLI at its prefix, so the
+ * step's `--version` line has something to run.
+ */
+function pinRunner(root, name) {
+  const temp = join(root, name);
+  const bin = join(root, `${name}-bin`);
+  const work = join(root, `${name}-work`);
+  for (const dir of [temp, bin, work]) mkdirSync(dir, { recursive: true });
+  const calls = join(root, `${name}-npm-calls`);
+  writeFileSync(
+    join(bin, "npm"),
+    [
+      "#!/usr/bin/env bash",
+      `{ echo "cwd $PWD"; for a in "$@"; do echo "arg $a"; done; echo end; } >> "${calls}"`,
+      'prefix=""; while [ "$#" -gt 0 ]; do [ "$1" = --prefix ] && prefix="$2"; shift; done',
+      'mkdir -p "$prefix/bin"',
+      `printf '#!/usr/bin/env bash\\necho stand-in\\n' > "$prefix/bin/agent-kit"`,
+      'chmod 755 "$prefix/bin/agent-kit"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(join(bin, "npm"), 0o755);
+  const env = {
+    PATH: `${bin}:/usr/bin:/bin`,
+    HOME: join(root, "home"),
+    RUNNER_TEMP: temp,
+    GITHUB_OUTPUT: join(temp, "output"),
+  };
+  const read = () => (existsSync(calls) ? readFileSync(calls, "utf8") : "");
+  return { temp, work, env, calls: read };
+}
+
+describe("each pin of this tree under bash, with a stand-in npm", { skip: SKIP }, () => {
+  const v = JSON.parse(read(ROOT, "cli/package.json")).version;
+  for (const name of Object.keys(SITES)) {
+    it(`${name} calls npm once, with the pin's own arguments`, (t) => {
+      const root = scratch(t, "cli-resolver-pin-run-");
+      const { file, job, profile } = SITES[name];
+      const step = parseYamlSubset(read(ROOT, file)).jobs[job].steps.find((s) =>
+        String(s.run ?? "").includes(`# generated:cli-resolver:${name}\n`),
+      );
+      const reads = Object.hasOwn(step.env ?? {}, "KIT_REPOSITORY");
+      assert.equal(reads, READS_KIT_REPOSITORY.includes(name));
+      const r = pinRunner(root, "runner");
+      if (reads) r.env.KIT_REPOSITORY = "false";
+      const script = join(root, "step.sh");
+      writeFileSync(script, step.run);
+      const shell = step.shell === "bash" ? SHELLS.bash : SHELLS.none;
+      assert.equal(step.shell, profile === "execution" ? "bash" : undefined);
+      const run = spawnSync("bash", [...shell, script], {
+        cwd: r.work,
+        env: r.env,
+        encoding: "utf8",
+      });
+      assert.equal(run.status, 0, run.stderr);
+      const prefix = profile === "execution" ? `${r.temp}/agent-kit-cli` : `${r.temp}/kit`;
+      // Execution steps install from outside the checkout; record jobs have none.
+      const cwd = profile === "execution" ? r.temp : r.work;
+      assert.equal(
+        r.calls(),
+        [
+          `cwd ${cwd}`,
+          "arg install",
+          "arg --global",
+          "arg --prefix",
+          `arg ${prefix}`,
+          "arg --ignore-scripts",
+          "arg --no-audit",
+          "arg --no-fund",
+          `arg @mnaimfaizy/agent-kit@${v}`,
+          "end",
+          "",
+        ].join("\n"),
+      );
+    });
+  }
 });

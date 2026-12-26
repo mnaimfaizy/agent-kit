@@ -17,11 +17,16 @@
 """
 
 import json
+import sys
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from resolver_markers import without_markers  # noqa: E402 - needs the sys.path entry above
+
 WORKFLOWS = ROOT / ".github" / "workflows"
 REUSABLE = WORKFLOWS / "security-audit-reusable.yml"
 BLUEPRINT = ROOT / "examples" / "factory" / "factory-security.yml"
@@ -204,7 +209,7 @@ def test_the_dogfood_caller_is_the_blueprint() -> None:
         .pop("uses")
         .endswith("/security-audit-reusable.yml@v" + json.loads(CLI_PACKAGE.read_text(encoding="utf-8"))["version"])
     )
-    assert dogfood == blueprint
+    assert without_markers(dogfood) == without_markers(blueprint)
 
 
 if __name__ == "__main__":

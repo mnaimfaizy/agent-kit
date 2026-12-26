@@ -112,7 +112,7 @@ export const DATA = {
       id: "github",
       label: "GitHub",
       role: "private",
-      refs: [WF + ":602-633"],
+      refs: [WF + ":607-638"],
     },
     {
       id: "sandbox",
@@ -696,7 +696,7 @@ export const DATA = {
           msg: "draft GHSA (CI)",
           caption: "In CI: filed as a private draft advisory; never an artifact.",
           delta: [{ zone: "github", key: "advisory", value: "private draft GHSA (CI)" }],
-          refs: [WF + ":602-633"],
+          refs: [WF + ":607-638"],
           detail: {
             note: "In CI this is the workflow's delivery step, after teardown, not the launcher. It uploads no workflow artifact: artifacts are world-readable on a public repository.",
           },
@@ -915,7 +915,7 @@ export const DATA = {
       title: "Draft security advisory",
       shape:
         "a private draft GHSA, filed from the report by the workflow's delivery step\nnever a workflow artifact; nothing in the public log",
-      refs: [WF + ":602-633", SK + ":36", "GLOSSARY.md (Private delivery)"],
+      refs: [WF + ":607-638", SK + ":36", "GLOSSARY.md (Private delivery)"],
     },
     "sandbox:status": {
       title: "Sandbox status",

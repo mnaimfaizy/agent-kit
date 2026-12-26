@@ -16,13 +16,33 @@ import { fileURLToPath } from "node:url";
 
 import { compareTags, isReleaseTag } from "../cli/src/tags.mjs";
 import { isMapping, parseScalar, parseYamlSubset } from "../cli/src/yaml-subset.mjs";
-import { Refusal, TEMPLATES, pinIdentity, regionsOf, render } from "./cli-resolver.mjs";
+import { PROFILE_TEMPLATES, Refusal, pinIdentity, regionsOf, render } from "./cli-resolver.mjs";
+import { publisherJobProblems } from "./publisher-job.mjs";
+import {
+  TOKEN_ACTIONS,
+  UNREADABLE,
+  actionOf,
+  credentialsIn,
+  dropsCredentials,
+  isWriteCapable,
+  jobCredentials,
+  readingProblems,
+  stepCredentials,
+} from "./workflow-credentials.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INVENTORY = "scripts/cli-install-sites.json";
 const SUITE = "scripts/cli-install-sites.static.test.mjs";
 
-const PROFILES = ["publisher", "operational records", "execution", "internal"];
+const PROFILES = [
+  "confidential publisher",
+  "publisher",
+  "operational records",
+  "execution",
+  "internal",
+];
+// The publisher's command, as rule 6 finds a confidential publisher job.
+const SECURITY_PUBLISH = /\bsecurity\s+publish\b/;
 const IDENTITY_FORMS = [
   "registry-pin",
   "registry-unpinned",
@@ -635,6 +655,10 @@ function workOutProfile(site, wf, detectedRuns) {
   if (wf && site.key.job !== undefined) {
     const job = wf.jobs[site.key.job] ?? {};
     const steps = stepsOf(job);
+    // Tested first: a publication job may also hold what another profile reads.
+    if (steps.some((s) => SECURITY_PUBLISH.test(String(s.run ?? "")))) {
+      return ["confidential publisher", "its job runs security publish"];
+    }
     const publishes = steps.some((s) => {
       const run = String(s.run ?? "");
       const wd = s["working-directory"] ?? job.defaults?.run?.["working-directory"];
@@ -719,9 +743,10 @@ function checkException(site, version, where) {
 /**
  * A form on the resolver lies inside the region of its name, and the region
  * holds what `node scripts/cli-resolver.mjs check` expects in ordinary pin
- * mode, from the cli/package.json in `files`.
+ * mode for the site's profile, from the cli/package.json in `files`. Each
+ * region on the resolver adds a line to `report`.
  */
-function checkResolver(entry, files, where) {
+function checkResolver(entry, files, where, report) {
   const out = [];
   const name = describeKey(entry.site.key);
   const fail = (line, message, fix) =>
@@ -757,10 +782,23 @@ function checkResolver(entry, files, where) {
         );
       }
     }
+    const template = Object.hasOwn(PROFILE_TEMPLATES, String(entry.site.profile))
+      ? PROFILE_TEMPLATES[entry.site.profile].pin
+      : null;
+    if (template === null) {
+      fail(
+        where.line,
+        `the profile \`${entry.site.profile}\` of site ${name} has no resolver template.`,
+        RESOLVER_FIX,
+      );
+      continue;
+    }
     let expected;
+    let identity;
     try {
       const pkg = files.find((x) => x.path === "cli/package.json")?.text ?? null;
-      expected = render(TEMPLATES.pin, pinIdentity(pkg));
+      identity = pinIdentity(pkg);
+      expected = render(template, identity);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       fail(where.line, `the resolver refuses: ${e.message}.`, RESOLVER_FIX);
@@ -773,12 +811,418 @@ function checkResolver(entry, files, where) {
         RESOLVER_FIX,
       );
     }
+    report.push(
+      `resolver ${name} [${entry.site.profile}] region ${f.resolver}: ${identity.name}@${identity.version}`,
+    );
   }
   return out;
 }
 
+// A workflow pin off the resolver installs an identity that no region checks,
+// so an exception does not excuse it.
+function checkOnResolver(entry) {
+  const { site } = entry;
+  if (site.key.job === undefined) return [];
+  return (site.forms ?? [])
+    .filter((f) => IDENTITY_FORMS.includes(f.form) && f.form !== "git-archive")
+    .filter((f) => !Object.hasOwn(f, "resolver"))
+    .map((f) =>
+      failure(
+        site.key.file,
+        entry.formLines.get(f.form)?.[0] ?? entry.st?.first ?? null,
+        "not on the resolver",
+        `the form ${f.form} of site ${describeKey(site.key)} is in a workflow, so it is on the resolver; an exception does not stand in for it.`,
+        "put the lines between markers of a region of their own, give the form a `resolver` with that name, and run `node scripts/cli-resolver.mjs generate` (docs/design/cli-resolver.md).",
+      ),
+    );
+}
+
 const RESOLVER_FIX =
   "run `node scripts/cli-resolver.mjs generate`, or restore the markers around the lines the site records (docs/design/cli-resolver.md).";
+
+/**
+ * Each step before a region's step that is given a secret other than a model
+ * secret, or a write-capable job token, with each credential and where it is
+ * placed. It is held by hand, so that a new credential before an install, or
+ * one that moves, is a change a reviewer sees.
+ */
+export const CREDENTIAL_LIST = [
+  {
+    file: ".github/workflows/agent-implement-reusable.yml",
+    job: "recovery-plan",
+    step: "step 1, actions/checkout",
+    credentials: [["job token", "uses"]],
+  },
+  {
+    file: ".github/workflows/agent-implement-reusable.yml",
+    job: "recovery-plan",
+    step: "Set up Node",
+    credentials: [["job token", "uses"]],
+  },
+  {
+    file: ".github/workflows/agent-plan-reusable.yml",
+    job: "plan",
+    step: "step 3, actions/checkout",
+    credentials: [["job token", "uses"]],
+  },
+  {
+    file: ".github/workflows/agent-plan-reusable.yml",
+    job: "plan",
+    step: "status",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/agent-plan-reusable.yml",
+    job: "plan",
+    step: "Build planner brief with fenced untrusted issue text",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/agent-plan-reusable.yml",
+    job: "plan",
+    step: "Set up Node",
+    credentials: [["job token", "uses"]],
+  },
+  {
+    file: ".github/workflows/agent-review-reusable.yml",
+    job: "review",
+    step: "Consume trigger label",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/agent-review-reusable.yml",
+    job: "review",
+    step: "step 6, actions/checkout",
+    credentials: [["job token", "uses"]],
+  },
+  {
+    file: ".github/workflows/agent-review-reusable.yml",
+    job: "review",
+    step: "List the reviewer's open threads",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/agent-review-reusable.yml",
+    job: "review",
+    step: "status",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/agent-review-reusable.yml",
+    job: "review",
+    step: "Build review brief",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/agent-review-reusable.yml",
+    job: "review",
+    step: "Set up Node",
+    credentials: [["job token", "uses"]],
+  },
+  {
+    file: ".github/workflows/deep-scan-reusable.yml",
+    job: "deep_scan",
+    step: "gate",
+    credentials: [["secret advisories_token", "env.ADVISORY_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/security-audit-reusable.yml",
+    job: "security_audit",
+    step: "gate",
+    credentials: [["secret advisories_token", "env.ADVISORY_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/security-audit-reusable.yml",
+    job: "security_audit",
+    step: "pack",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/security-audit-reusable.yml",
+    job: "security_audit",
+    step: "Checkout",
+    credentials: [["job token", "uses"]],
+  },
+  {
+    file: ".github/workflows/security-audit-reusable.yml",
+    job: "security_audit",
+    step: "delivery",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/security-audit-reusable.yml",
+    job: "security_audit",
+    step: "status",
+    credentials: [["job token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/security-audit-reusable.yml",
+    job: "security_audit",
+    step: "Fetch open Dependabot alerts",
+    credentials: [["secret dependabot_alerts_token", "env.GH_TOKEN"]],
+  },
+  {
+    file: ".github/workflows/security-audit-reusable.yml",
+    job: "security_audit",
+    step: "Set up Node",
+    credentials: [["job token", "uses"]],
+  },
+];
+
+const CREDENTIAL_FIX =
+  "give the credential to a step after the region's step, or, after review, record the step with each credential and its place in CREDENTIAL_LIST (docs/design/cli-resolver.md).";
+
+/** A step's name for rule 5's list: its `id`, else its `name`, else its place and action. */
+export function credentialStepName(step, index) {
+  if (step?.id !== undefined) return String(step.id);
+  if (step?.name !== undefined) return String(step.name);
+  const action = actionOf(step);
+  return action === null ? `step ${index + 1}` : `step ${index + 1}, ${action}`;
+}
+
+const credentialPairs = (list) =>
+  [...new Set(list.map((c) => JSON.stringify([c.credential, c.place])))].sort();
+
+/**
+ * Rule 5 for one job that holds a region: where its text places credentials
+ * before and in the region's step, and, for a `record` job, its isolation.
+ * Each earlier step that the list must hold is added to `earlier`.
+ */
+function credentialProblems({ site, st }, wf, text, found, earlier) {
+  const out = [];
+  const { file, job: jobId } = site.key;
+  const name = describeKey(site.key);
+  const job = wf.jobs[jobId];
+  const steps = Array.isArray(job?.steps) ? job.steps : [];
+  const fail = (line, reason, message, fix = CREDENTIAL_FIX) =>
+    out.push(failure(file, line, reason, message, fix));
+  const lineOf = (i) => wf.steps.get(`${jobId}\u0000${i}`)?.first ?? st.first;
+  const unreadable = (list, line, where) => {
+    for (const c of list.filter((x) => x.credential === UNREADABLE)) {
+      fail(
+        line,
+        "credential unreadable",
+        `${where} of site ${name} holds \`${c.text}\` at ${c.place}, which the suite cannot read, so it cannot show that no credential is placed there.`,
+        "write the value out in plain YAML, with each expression closed.",
+      );
+    }
+  };
+  for (const p of readingProblems(text, wf.parsed)) {
+    fail(
+      p.line,
+      "credential unreadable",
+      `${file} holds ${p.why}, which the suite's reader does not read as the runner does, so it cannot read what the job of site ${name} is given.`,
+      "write the values out in place, each on one line, without escapes.",
+    );
+  }
+  const given = (list) => list.filter((c) => c.credential !== UNREADABLE);
+
+  const around = jobCredentials(wf.parsed, job);
+  unreadable(around, st.first, "the job");
+  for (const c of given(around)) {
+    fail(
+      st.first,
+      "credential in the job",
+      `the ${c.place} of the job of site ${name} is given ${c.credential}, so every step, the region's included, holds it.`,
+      "give it to the step that needs it, after the region's step.",
+    );
+  }
+  const own = stepCredentials(steps[st.index]);
+  unreadable(own, st.first, "the region's step");
+  for (const c of given(own)) {
+    fail(
+      st.first,
+      "credential in the install",
+      `the region's step of site ${name} is given ${c.credential} at ${c.place}; the step that installs the CLI holds no secret and no job token.`,
+      "give it to a later step.",
+    );
+  }
+
+  const write = isWriteCapable(wf.parsed, job);
+  const names = new Map();
+  steps.slice(0, st.index).forEach((step, i) => {
+    const key = credentialStepName(step, i);
+    const line = lineOf(i);
+    // The list names a step by this key, so a second step with it could
+    // stand in for the listed one.
+    if (names.has(key)) {
+      fail(
+        line,
+        "step name repeated",
+        `the steps at lines ${names.get(key)} and ${line} of job ${jobId}, before the region's step of site ${name}, are both named \`${key}\`, so CREDENTIAL_LIST cannot tell them apart.`,
+        "give each step its own `id` or `name`.",
+      );
+    }
+    names.set(key, line);
+    const list = stepCredentials(step);
+    unreadable(list, line, `the step \`${key}\``);
+    for (const c of given(list).filter((x) => x.model)) {
+      fail(
+        line,
+        "model secret before the install",
+        `the step \`${key}\` of job ${jobId} is given ${c.credential} at ${c.place}, a model secret${c.secret === null ? " (a reference that names no single secret counts as one)" : ""}, before the region's step of site ${name}.`,
+        "move the step after the region's step.",
+      );
+    }
+    const action = actionOf(step);
+    if (action === "actions/checkout" && !dropsCredentials(step)) {
+      fail(
+        line,
+        "checkout keeps credentials",
+        `the step \`${key}\` of job ${jobId} checks out before the region's step of site ${name} without \`persist-credentials: false\`.`,
+        "set `persist-credentials: false` in its `with`.",
+      );
+    }
+    if (write && action !== null && !TOKEN_ACTIONS.includes(action)) {
+      fail(
+        line,
+        "action may take the token",
+        `the step \`${key}\` of job ${jobId} uses ${action} before the region's step of site ${name}, in a job whose token is write-capable; the suite knows only ${TOKEN_ACTIONS.join(" and ")} to take the token.`,
+        "move the step after the region's step, or leave the job without write permissions.",
+      );
+    }
+    const listed = given(list).filter(
+      (c) => (c.secret !== undefined && !c.model) || (c.token && write),
+    );
+    if (listed.length)
+      earlier.set(`${file}\u0000${jobId}\u0000${key}`, { line, pairs: credentialPairs(listed) });
+  });
+
+  for (const o of found) {
+    if (o.file !== file || o.job !== jobId || o.step === null || o.step === undefined) continue;
+    if (o.step >= st.index || !o.runs?.length) continue;
+    fail(
+      o.line,
+      "run before the install",
+      `the step \`${o.stepKey}\` of job ${jobId} runs the CLI (${o.runs.map(describeRun).join(", ")}) before the region's step of site ${name}.`,
+      "move the step after the region's step.",
+    );
+  }
+  if (site.profile === "operational records") out.push(...recordProblems(site, wf, st));
+  return out;
+}
+
+const RECORD_STEP = "Write the Run Record";
+const RECORDS_TOKEN = "AGENT_KIT_RECORDS_TOKEN";
+
+/**
+ * A `record` job stays isolated: no checkout, exactly `statuses: read`,
+ * `continue-on-error` on its install step, and the records token in
+ * "Write the Run Record" alone.
+ */
+function recordProblems(site, wf, st) {
+  const out = [];
+  const { file, job: jobId } = site.key;
+  const name = describeKey(site.key);
+  const job = wf.jobs[jobId];
+  const steps = Array.isArray(job?.steps) ? job.steps : [];
+  const fail = (line, message, fix) =>
+    out.push(failure(file, line, "record not isolated", message, fix));
+  const lineOf = (i) => wf.steps.get(`${jobId}\u0000${i}`)?.first ?? st.first;
+  steps.forEach((step, i) => {
+    if (actionOf(step) === "actions/checkout") {
+      fail(lineOf(i), `the record job of site ${name} checks out.`, "remove the checkout.");
+    }
+  });
+  const perms = job?.permissions;
+  if (!isMapping(perms) || JSON.stringify(perms) !== JSON.stringify({ statuses: "read" })) {
+    fail(
+      st.first,
+      `the record job of site ${name} has the permissions ${JSON.stringify(perms ?? null)}, not exactly \`statuses: read\`.`,
+      "set the job's `permissions` to `statuses: read` alone.",
+    );
+  }
+  if (String(steps[st.index]?.["continue-on-error"] ?? "").trim() !== "true") {
+    fail(
+      st.first,
+      `the install step of site ${name} does not set \`continue-on-error: true\`.`,
+      "set `continue-on-error: true` on the install step.",
+    );
+  }
+  const writers = steps
+    .map((s, i) => [s, i])
+    .filter(([s]) => isMapping(s) && s.name === RECORD_STEP);
+  const token = (c) =>
+    c.secret?.toUpperCase() === RECORDS_TOKEN || c.secret === null || c.credential === UNREADABLE;
+  if (writers.length !== 1) {
+    fail(
+      st.first,
+      `the record job of site ${name} has ${writers.length} steps named "${RECORD_STEP}", not one.`,
+      `keep one step "${RECORD_STEP}".`,
+    );
+  } else {
+    const [writer, at] = writers[0];
+    const here = credentialsIn(writer.env, "env").filter(
+      (c) => c.secret?.toUpperCase() === RECORDS_TOKEN && c.place === `env.${RECORDS_TOKEN}`,
+    );
+    if (here.length !== 1 || credentialsIn(writer, "step").filter(token).length !== 1) {
+      fail(
+        lineOf(at),
+        `"${RECORD_STEP}" of site ${name} is not given ${RECORDS_TOKEN} once, in its \`env\` under that name, and by no other reference.`,
+        `set \`${RECORDS_TOKEN}: \${{ secrets.${RECORDS_TOKEN} }}\` in its \`env\`.`,
+      );
+    }
+  }
+  const rest = Object.fromEntries(
+    Object.entries(isMapping(job) ? job : {}).filter(([k]) => k !== "steps"),
+  );
+  const elsewhere = [
+    ...credentialsIn(wf.parsed?.env, "workflow env"),
+    ...credentialsIn(rest, "job"),
+    ...steps.flatMap((s, i) =>
+      writers.some(([, at]) => at === i)
+        ? []
+        : credentialsIn(s, `step ${credentialStepName(s, i)}`),
+    ),
+  ].filter(token);
+  for (const c of elsewhere) {
+    fail(
+      st.first,
+      `${c.place} of the record job of site ${name} refers to ${c.credential === UNREADABLE ? `\`${c.text}\`, which the suite cannot read` : c.credential}; ${RECORDS_TOKEN} is in "${RECORD_STEP}" alone.`,
+      `remove the reference.`,
+    );
+  }
+  return out;
+}
+
+/** Rule 5's list against the steps the suite finds: each found step and each entry is matched once. */
+function listProblems(earlier, credentialList) {
+  const out = [];
+  const seen = new Set();
+  for (const entry of credentialList) {
+    const k = `${entry.file}\u0000${entry.job}\u0000${entry.step}`;
+    const at = earlier.get(k);
+    const pairs = credentialPairs(
+      (entry.credentials ?? []).map(([credential, place]) => ({ credential, place })),
+    );
+    if (seen.has(k) || !at || JSON.stringify(at.pairs) !== JSON.stringify(pairs)) {
+      out.push(
+        failure(
+          entry.file,
+          at?.line ?? null,
+          "credential entry stale",
+          `the CREDENTIAL_LIST entry for job ${entry.job}, step ${entry.step}, records ${pairs.join(", ") || "nothing"}; ${seen.has(k) ? "another entry names the same step" : at ? `the step is given ${at.pairs.join(", ")}` : "no step before a region's step of that job is given a listed credential"}.`,
+          "change the entry to what the step is given, after review, or remove it.",
+        ),
+      );
+    }
+    seen.add(k);
+  }
+  for (const [k, at] of earlier) {
+    if (seen.has(k)) continue;
+    const [file, job, step] = k.split("\u0000");
+    out.push(
+      failure(
+        file,
+        at.line,
+        "credential not listed",
+        `the step \`${step}\` of job ${job} comes before a region's step and is given ${at.pairs.join(", ")}, which CREDENTIAL_LIST does not hold.`,
+        CREDENTIAL_FIX,
+      ),
+    );
+  }
+  return out;
+}
 
 function countForms(entry, o, failures) {
   const recorded = new Set((entry.site.forms ?? []).map((f) => f.form));
@@ -818,7 +1262,13 @@ const onlyRuns = (o) =>
  * `version` is the version in force for expiries; `packageVersion` the one
  * replaced by `<version>` in line texts.
  */
-export function check({ files, inventory, packageVersion, version = packageVersion }) {
+export function check({
+  files,
+  inventory,
+  packageVersion,
+  version = packageVersion,
+  credentialList = CREDENTIAL_LIST,
+}) {
   const { found, workflows } = scan(files, packageVersion);
   const failures = [];
   const report = [];
@@ -828,6 +1278,7 @@ export function check({ files, inventory, packageVersion, version = packageVersi
   const stale = (file, line, message, fix = FIX.stale) =>
     failures.push(failure(file, line, "stale entry", message, fix));
 
+  const earlier = new Map();
   const stepSites = new Map();
   const fileSites = new Map();
   for (const site of sites) {
@@ -1067,11 +1518,31 @@ export function check({ files, inventory, packageVersion, version = packageVersi
       );
     }
     failures.push(...checkException(site, version, where));
-    failures.push(...checkResolver(entry, files, where));
+    failures.push(...checkOnResolver(entry));
+    failures.push(...checkResolver(entry, files, where, report));
+    if (entry.st && (site.forms ?? []).some((f) => Object.hasOwn(f, "resolver"))) {
+      const text = files.find((x) => x.path === site.key.file)?.text ?? "";
+      failures.push(...credentialProblems(entry, wf, text, found, earlier));
+    }
+    if (entry.st && site.profile === "confidential publisher") {
+      const text = files.find((x) => x.path === site.key.file)?.text ?? "";
+      for (const p of publisherJobProblems(text, site.key.job)) {
+        failures.push(
+          failure(
+            where.file,
+            where.line,
+            `publisher job rule ${p.rule}`,
+            `the job of site ${name} breaks rule ${p.rule} of a confidential publisher job: ${p.message}.`,
+            "change the job so it keeps the six rules (docs/design/cli-resolver.md).",
+          ),
+        );
+      }
+    }
     const lines = [...new Set(entry.lines)].sort((a, b) => a - b);
     report.push(`site ${name} [${site.profile}] lines ${lines.join(", ") || "none"}`);
   }
 
+  failures.push(...listProblems(earlier, credentialList));
   notSites.forEach((n, i) => {
     if (typeof n.reason !== "string" || n.reason.trim() === "") {
       stale(
@@ -1161,6 +1632,48 @@ describe("the CLI install sites at this tree", () => {
     for (const line of report) t.diagnostic(line);
     assert.deepEqual(failures.map(formatFailure), []);
   });
+
+  it("hold 11 exceptions, and report 25 forms on the resolver with profile, region and identity", () => {
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
+    const reasons = {};
+    for (const site of inventory.sites) {
+      if (site.exception === "none") continue;
+      const why = site.exception.reason;
+      reasons[why] = (reasons[why] ?? 0) + 1;
+    }
+    assert.deepEqual(reasons, {
+      "the git-archive form is not on the resolver yet": 10,
+      "a maintainer's wizard no workflow starts; its version is the tag it tests": 1,
+    });
+    const onResolver = inventory.sites.filter((s) => s.forms.some((f) => f.resolver));
+    const none = onResolver.filter((s) => s.exception === "none");
+    assert.equal(onResolver.length, 25);
+    assert.deepEqual(
+      none.map((s) => `${s.profile}: ${s.reason}`).sort(),
+      [
+        "execution: its one identity form, the pin, is on the resolver",
+        ...Array(14).fill(
+          "operational records: its one identity form, the pin, is on the resolver",
+        ),
+      ].sort(),
+    );
+    assert.deepEqual(
+      none.filter((s) => s.profile === "execution").map((s) => s.key.file),
+      [".github/workflows/deep-scan-reusable.yml"],
+    );
+    const { report } = check({ files: trackedFiles(), inventory, packageVersion });
+    const lines = report.filter((l) => l.startsWith("resolver "));
+    assert.equal(lines.length, 25);
+    for (const line of lines) {
+      assert.match(
+        line,
+        new RegExp(
+          `^resolver \\S+, job \\S+, step .+ \\[(execution|operational records)\\] region [a-z-]+: @mnaimfaizy/agent-kit@${packageVersion.replaceAll(".", "\\.")}$`,
+        ),
+      );
+    }
+  });
 });
 
 const V = "9.8.7-beta.3";
@@ -1177,8 +1690,12 @@ jobs:
   launch:
     if: \${{ !inputs.kill_switch }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
       - name: Install the CLI
         id: cli
         env:
@@ -1195,8 +1712,11 @@ jobs:
             echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          npm install --global --prefix "$prefix" --ignore-scripts \\
+          # generated:cli-resolver:run-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\
             "@mnaimfaizy/agent-kit@${V}"
+          # /generated:cli-resolver:run-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
       - name: Run it
@@ -1218,10 +1738,15 @@ jobs:
       statuses: read
     steps:
       - name: Install the pinned CLI
+        continue-on-error: true
         run: |
-          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts \\
+          # generated:cli-resolver:rec-record
+          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \\
             "@mnaimfaizy/agent-kit@${V}"
-      - name: Write the record
+          # /generated:cli-resolver:rec-record
+      - name: Write the Run Record
+        env:
+          AGENT_KIT_RECORDS_TOKEN: \${{ secrets.AGENT_KIT_RECORDS_TOKEN }}
         run: |
           node "$RUNNER_TEMP/kit/lib/node_modules/@mnaimfaizy/agent-kit/src/factory/records/main.mjs"
 `;
@@ -1241,9 +1766,10 @@ const baseInventory = () =>
         key: { file: ".github/workflows/rec.yml", job: "record", step: "Install the pinned CLI" },
         profile: "operational records",
         condition: { job: "${{ always() }}" },
-        forms: [{ form: "registry-pin", matches: 1 }],
-        runs: ["Write the record"],
-        exception: EX,
+        forms: [{ form: "registry-pin", matches: 1, resolver: "rec-record" }],
+        runs: ["Write the Run Record"],
+        exception: "none",
+        reason: "its one identity form is on the resolver",
       },
       {
         key: { file: ".github/workflows/run-reusable.yml", job: "launch", step: "cli" },
@@ -1251,10 +1777,10 @@ const baseInventory = () =>
         condition: { job: "${{ !inputs.kill_switch }}" },
         forms: [
           { form: "git-archive", matches: 1, guard: "github.repository == 'example/kit'" },
-          { form: "registry-pin", matches: 1 },
+          { form: "registry-pin", matches: 1, resolver: "run-cli" },
         ],
         runs: ["launch"],
-        exception: EX,
+        exception: { ...EX, reason: "the git-archive form is not on the resolver yet" },
       },
       {
         key: { file: "scripts/tool.py" },
@@ -1297,9 +1823,9 @@ function tree(changes = {}) {
 function verify(
   files,
   inventory = baseInventory(),
-  { packageVersion = V, version = packageVersion } = {},
+  { packageVersion = V, version = packageVersion, credentialList = [] } = {},
 ) {
-  return check({ files, inventory, packageVersion, version });
+  return check({ files, inventory, packageVersion, version, credentialList });
 }
 
 const edit = (path, from, to) => {
@@ -1621,7 +2147,7 @@ describe("the detector, on fixtures", () => {
   });
 
   it("a renamed run step fails as unbound, with no profile hint to follow", () => {
-    const files = edit(".github/workflows/rec.yml", "name: Write the record", "name: Write it");
+    const files = edit(".github/workflows/rec.yml", "name: Write the Run Record", "name: Write it");
     const result = verify(tree(files));
     const hits = assertFails(result, "run unbound", ".github/workflows/rec.yml");
     assert.ok(hits.some((h) => /renamed the step/.test(h.fix)));
@@ -1699,7 +2225,7 @@ describe("the detector, on fixtures", () => {
         verify(tree(), baseInventory(), { version: "9.8.7-rc.1" }),
         "exception broken",
       );
-      assert.equal(hits.length, 2);
+      assert.equal(hits.length, 1);
       for (const h of hits)
         assert.match(h.message, /owned by example-owner, expires at 9\.8\.7-rc\.1/);
     });
@@ -1816,8 +2342,12 @@ on:
 jobs:
   launch:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
       - name: Install the CLI
         id: cli
         env:
@@ -1961,5 +2491,1098 @@ describe("a form on the resolver", () => {
       [],
     );
     assert.match(assertFails(result, "resolver broken")[0].message, /no region of that name/);
+  });
+});
+
+describe("each workflow pin on the resolver, by its site's profile", () => {
+  const EXEC_PIN = `          cd "$RUNNER_TEMP"\n          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\\n            "@mnaimfaizy/agent-kit@${V}"\n`;
+  const RECORD_PIN = `          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \\\n            "@mnaimfaizy/agent-kit@${V}"\n`;
+  const edit = (path, from, to) => {
+    assert.equal(BASE[path].split(from).length, 2, `the fixture holds \`${from}\` once`);
+    return tree({ [path]: BASE[path].replace(from, to) });
+  };
+
+  it("passes the fixture tree, and reports each region with its profile and identity", () => {
+    const result = verify(tree());
+    assert.deepEqual(result.failures.map(formatFailure), []);
+    assert.deepEqual(
+      result.report.filter((l) => l.startsWith("resolver ")),
+      [
+        `resolver .github/workflows/rec.yml, job record, step Install the pinned CLI [operational records] region rec-record: @mnaimfaizy/agent-kit@${V}`,
+        `resolver .github/workflows/run-reusable.yml, job launch, step cli [execution] region run-cli: @mnaimfaizy/agent-kit@${V}`,
+      ],
+    );
+  });
+
+  it("the execution text in a record region fails", () => {
+    const hits = assertFails(
+      verify(
+        edit(
+          ".github/workflows/rec.yml",
+          RECORD_PIN,
+          EXEC_PIN.replace('"$prefix"', '"$RUNNER_TEMP/kit"'),
+        ),
+      ),
+      "resolver broken",
+      ".github/workflows/rec.yml",
+    );
+    assert.match(hits[0].message, /region `rec-record`/);
+  });
+
+  it("the record text in an execution region fails", () => {
+    const hits = assertFails(
+      verify(edit(".github/workflows/run-reusable.yml", EXEC_PIN, RECORD_PIN)),
+      "resolver broken",
+      ".github/workflows/run-reusable.yml",
+    );
+    assert.match(hits[0].message, /region `run-cli`/);
+  });
+
+  it("a stale pin in one region fails, naming that region alone", () => {
+    const result = verify(
+      edit(".github/workflows/rec.yml", `agent-kit@${V}"`, `agent-kit@9.8.7-beta.2"`),
+    );
+    const hits = result.failures.filter((f) => f.reason === "resolver broken");
+    assert.equal(hits.length, 1);
+    assert.match(hits[0].message, /region `rec-record`/);
+  });
+
+  it("a site whose profile has no template fails", () => {
+    const inventory = baseInventory();
+    inventory.sites[0].profile = "internal";
+    assert.match(
+      assertFails(verify(tree(), inventory), "resolver broken", ".github/workflows/rec.yml")[0]
+        .message,
+      /profile `internal` of site .* has no resolver template/,
+    );
+  });
+
+  for (const [what, exception] of [
+    ["with an exception", EX],
+    ["with no exception", undefined],
+  ]) {
+    it(`a new workflow pin ${what} and no resolver fails with "not on the resolver"`, () => {
+      const files = tree({
+        ".github/workflows/rec.yml": BASE[".github/workflows/rec.yml"]
+          .split("\n")
+          .filter((l) => !l.includes("generated:cli-resolver"))
+          .join("\n"),
+      });
+      const inventory = baseInventory();
+      const site = inventory.sites[0];
+      delete site.forms[0].resolver;
+      delete site.reason;
+      if (exception === undefined) delete site.exception;
+      else site.exception = exception;
+      const hits = assertFails(
+        verify(files, inventory),
+        "not on the resolver",
+        ".github/workflows/rec.yml",
+      );
+      assert.equal(hits.length, 1);
+      assert.match(hits[0].message, /registry-pin of site .*rec\.yml/);
+    });
+  }
+
+  it("a git-archive form with no resolver is not refused as off the resolver", () => {
+    const result = verify(tree());
+    assert.deepEqual(
+      result.failures.filter((f) => f.reason === "not on the resolver"),
+      [],
+    );
+  });
+
+  it("a pin outside a workflow is not held to the resolver", () => {
+    const inventory = baseInventory();
+    inventory.sites.push({
+      key: { file: "scripts/wizard.sh" },
+      profile: "internal",
+      forms: [{ form: "registry-exec", matches: 1 }],
+      exception: EX,
+    });
+    const files = tree({ "scripts/wizard.sh": `npx -y "@mnaimfaizy/agent-kit@${V}" doctor\n` });
+    assert.deepEqual(
+      verify(files, inventory).failures.filter((f) => f.reason === "not on the resolver"),
+      [],
+    );
+  });
+});
+
+const CRED_PATH = ".github/workflows/cred-reusable.yml";
+const CRED = `name: cred
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+      - name: Post the status
+        id: status
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: gh issue comment 1 --body started
+      - name: Gate
+        env:
+          GATE_TOKEN: \${{ secrets.GATE_TOKEN }}
+          HAS_KEY: \${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: test -n "$GATE_TOKEN"
+      - uses: actions/setup-node@0000000000000000000000000000000000000000
+      - name: Install the CLI
+        id: cli
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/kit"
+          # generated:cli-resolver:cred-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\
+            "@mnaimfaizy/agent-kit@${V}"
+          # /generated:cli-resolver:cred-cli
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+      - name: Run it
+        id: launch
+        env:
+          AGENT_KIT: \${{ steps.cli.outputs.bin }}
+          ANTHROPIC_API_KEY: \${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          "$AGENT_KIT" stage plan
+`;
+
+const credEntry = (step, credentials) => ({ file: CRED_PATH, job: "work", step, credentials });
+const CRED_LIST = [
+  credEntry("step 1, actions/checkout", [["job token", "uses"]]),
+  credEntry("status", [["job token", "env.GH_TOKEN"]]),
+  credEntry("Gate", [["secret GATE_TOKEN", "env.GATE_TOKEN"]]),
+  credEntry("step 4, actions/setup-node", [["job token", "uses"]]),
+];
+
+function credInventory() {
+  const inventory = baseInventory();
+  inventory.sites.push({
+    key: { file: CRED_PATH, job: "work", step: "cli" },
+    profile: "execution",
+    condition: {},
+    forms: [{ form: "registry-pin", matches: 1, resolver: "cred-cli" }],
+    runs: ["launch"],
+    exception: "none",
+    reason: "its one identity form is on the resolver",
+  });
+  return inventory;
+}
+
+/** The rule 5 failures of the fixture tree with `changes`, against `list`. */
+function credFailures(changes = {}, list = CRED_LIST) {
+  const files = tree({ [CRED_PATH]: CRED, ...changes });
+  return verify(files, credInventory(), { credentialList: list }).failures;
+}
+const credEdit = (from, to) => {
+  assert.equal(CRED.split(from).length, 2, `the fixture holds \`${from}\` once`);
+  return { [CRED_PATH]: CRED.replace(from, to) };
+};
+const recEdit = (from, to) => edit(".github/workflows/rec.yml", from, to);
+const beforeInstall = (step) =>
+  credEdit("      - name: Install the CLI\n", `${step}      - name: Install the CLI\n`);
+
+/** Fails with exactly the reasons given, each at least once, and no other. */
+function failsWith(failures, ...reasons) {
+  assert.deepEqual(
+    [...new Set(failures.map((f) => f.reason))].sort(),
+    [...reasons].sort(),
+    failures.map(formatFailure).join("\n") || "no failure",
+  );
+  return failures;
+}
+const passes = (failures) => assert.deepEqual(failures.map(formatFailure), []);
+
+describe("rule 5: where the text places credentials, in each job that holds a region", () => {
+  it("passes the fixture tree, its job token and secrets each listed by step and place", () => {
+    passes(credFailures());
+  });
+
+  describe("the region's step, and the job around it", () => {
+    for (const [name, changes, place] of [
+      [
+        "a secret in the region's step",
+        credEdit(
+          "        id: cli\n",
+          "        id: cli\n        env:\n          X: ${{ secrets.X }}\n",
+        ),
+        "credential in the install",
+      ],
+      [
+        "the job token in the region's step's run",
+        credEdit(
+          '          echo "bin=$prefix',
+          '          echo "${{ github.token }}"\n          echo "bin=$prefix',
+        ),
+        "credential in the install",
+      ],
+      [
+        "a secret in the job's env",
+        credEdit(
+          "    runs-on: ubuntu-latest\n",
+          "    runs-on: ubuntu-latest\n    env:\n      X: ${{ secrets.X }}\n",
+        ),
+        "credential in the job",
+      ],
+      [
+        "a read-only job token in the job's env",
+        credEdit(
+          "    runs-on: ubuntu-latest\n",
+          "    runs-on: ubuntu-latest\n    env:\n      T: ${{ github.token }}\n",
+        ),
+        "credential in the job",
+      ],
+      [
+        "a secret in the workflow's env",
+        credEdit(
+          "permissions:\n  contents: read\njobs:",
+          "env:\n  X: ${{ secrets.X }}\npermissions:\n  contents: read\njobs:",
+        ),
+        "credential in the job",
+      ],
+      [
+        "a secret in container.credentials",
+        credEdit(
+          "    runs-on: ubuntu-latest\n",
+          "    runs-on: ubuntu-latest\n    container:\n      image: node:22\n      credentials:\n        username: x\n        password: ${{ secrets.REGISTRY }}\n",
+        ),
+        "credential in the job",
+      ],
+      [
+        "a secret in services",
+        credEdit(
+          "    runs-on: ubuntu-latest\n",
+          "    runs-on: ubuntu-latest\n    services:\n      db:\n        image: postgres\n        env:\n          PASSWORD: ${{ secrets.DB }}\n",
+        ),
+        "credential in the job",
+      ],
+    ]) {
+      it(`${name} fails`, () => {
+        const hits = failsWith(credFailures(changes), place);
+        assert.ok(hits.every((f) => f.file === CRED_PATH));
+      });
+    }
+  });
+
+  describe("the forms of a secret, read in a new earlier step", () => {
+    const step = (env) => `      - name: New\n        env:\n          ${env}\n        run: true\n`;
+    for (const [name, env, reason] of [
+      ["by dot", "X: ${{ secrets.OTHER }}", "credential not listed"],
+      ["by bracket", "X: ${{ secrets['OTHER'] }}", "credential not listed"],
+      ["in upper case context", "X: ${{ SECRETS.OTHER }}", "credential not listed"],
+      [
+        "compared with something other than ''",
+        "X: ${{ secrets.OTHER == 'x' }}",
+        "credential not listed",
+      ],
+      [
+        "compared with '' and then passed",
+        "X: ${{ secrets.OTHER != '' && secrets.OTHER }}",
+        "credential not listed",
+      ],
+      [
+        "by toJSON, a reference that names no single secret",
+        "X: ${{ toJSON(secrets) }}",
+        "model secret before the install",
+      ],
+      [
+        "by a key that is no literal",
+        "X: ${{ secrets[inputs.name] }}",
+        "model secret before the install",
+      ],
+      ["a model secret", "X: ${{ secrets.OPENAI_API_KEY }}", "model secret before the install"],
+      [
+        "a model secret in lower case",
+        "X: ${{ secrets.anthropic_api_key }}",
+        "model secret before the install",
+      ],
+      [
+        "a model secret by bracket",
+        "X: ${{ secrets['Gemini_Api_Key'] }}",
+        "model secret before the install",
+      ],
+      [
+        "a model secret by suffix",
+        "X: ${{ secrets.AGENT_KIT_DEEP_SCAN_ANTHROPIC_API_KEY }}",
+        "model secret before the install",
+      ],
+      ["an expression with no end", "X: ${{ secrets.OTHER", "credential unreadable"],
+    ]) {
+      it(`${name} fails`, () => {
+        const hits = failsWith(credFailures(beforeInstall(step(env))), reason);
+        assert.ok(
+          hits.some((f) => /New/.test(f.message)),
+          hits.map(formatFailure).join("\n"),
+        );
+      });
+    }
+
+    it("a comparison with '' alone, on either side, is not a secret given", () => {
+      passes(credFailures(beforeInstall(step("X: ${{ secrets.OTHER != '' }}"))));
+      passes(credFailures(beforeInstall(step("X: ${{ '' == secrets['OTHER'] }}"))));
+    });
+
+    it("a name ending in a model secret's name without `_` is not a model secret", () => {
+      const failures = failsWith(
+        credFailures(beforeInstall(step("X: ${{ secrets.NOTOPENAI_API_KEY }}"))),
+        "credential not listed",
+      );
+      assert.match(failures[0].message, /secret NOTOPENAI_API_KEY/);
+    });
+
+    it("a property named secrets or github of another context is no reference", () => {
+      passes(
+        credFailures(
+          beforeInstall(step("X: ${{ inputs.secrets }}-${{ steps.github.outputs.token }}")),
+        ),
+      );
+    });
+
+    for (const [name, body] of [
+      ["in `with`", "        with:\n          key: ${{ secrets.OTHER }}\n"],
+      ["in `run`", '        run: echo "${{ secrets.OTHER }}"\n'],
+    ]) {
+      it(`a secret ${name} of a run step or action is read`, () => {
+        const text =
+          name === "in `run`"
+            ? `      - name: New\n${body}`
+            : `      - name: New\n        uses: actions/setup-node@0000000000000000000000000000000000000000\n${body}`;
+        const failures = failsWith(credFailures(beforeInstall(text)), "credential not listed");
+        assert.match(failures[0].message, /secret OTHER/);
+      });
+    }
+
+    it("a model secret after the install passes, and one moved above it fails", () => {
+      passes(credFailures());
+      const moved = beforeInstall(
+        "      - name: Early\n        env:\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n        run: true\n",
+      );
+      failsWith(credFailures(moved), "model secret before the install");
+    });
+  });
+
+  describe("the forms of the job token", () => {
+    const step = (env) => `      - name: New\n        env:\n          ${env}\n        run: true\n`;
+    for (const [name, env] of [
+      ["github.token", "T: ${{ github.token }}"],
+      ["github['token']", "T: ${{ github['token'] }}"],
+      ["GITHUB.TOKEN", "T: ${{ GITHUB.TOKEN }}"],
+      ["the whole github context", "T: ${{ toJSON(github) }}"],
+      ["github with a key that is no literal", "T: ${{ github[inputs.key] }}"],
+    ]) {
+      it(`${name} in a job that may write needs an entry`, () => {
+        const hits = failsWith(credFailures(beforeInstall(step(env))), "credential not listed");
+        assert.match(hits[0].message, /job token/);
+      });
+    }
+
+    it("another property of github is no job token", () => {
+      passes(credFailures(beforeInstall(step("T: ${{ github.sha }}-${{ github.event.token }}"))));
+    });
+
+    for (const action of ["actions/checkout", "actions/setup-node", "Actions/Setup-Node"]) {
+      it(`${action} takes the job token by default, so a new one needs an entry`, () => {
+        const text = `      - uses: ${action}@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n`;
+        const hits = failsWith(credFailures(beforeInstall(text)), "credential not listed");
+        assert.match(hits[0].message, /step 5, actions\/(checkout|setup-node)/);
+      });
+    }
+
+    it("another action before the install, in a job that may write, fails", () => {
+      const text = "      - uses: actions/github-script@0000000000000000000000000000000000000000\n";
+      failsWith(credFailures(beforeInstall(text)), "action may take the token");
+      const local = "      - uses: ./.github/actions/local\n";
+      failsWith(credFailures(beforeInstall(local)), "action may take the token");
+    });
+
+    it("another action before the install, in a read-only job, passes", () => {
+      const readOnly = {
+        ...credEdit("      contents: read\n      issues: write\n", "      contents: read\n"),
+      };
+      const text = readOnly[CRED_PATH].replace(
+        "      - name: Install the CLI\n",
+        "      - uses: actions/github-script@0000000000000000000000000000000000000000\n      - name: Install the CLI\n",
+      );
+      passes(
+        credFailures({ [CRED_PATH]: text }, [
+          credEntry("Gate", [["secret GATE_TOKEN", "env.GATE_TOKEN"]]),
+        ]),
+      );
+    });
+  });
+
+  describe("write-capable", () => {
+    const jobPerms = "    permissions:\n      contents: read\n      issues: write\n";
+    const workflowPerms = "permissions:\n  contents: read\njobs:";
+    const readOnlyList = [credEntry("Gate", [["secret GATE_TOKEN", "env.GATE_TOKEN"]])];
+    const withPerms = (job, workflow) => ({
+      [CRED_PATH]: CRED.replace(jobPerms, job).replace(workflowPerms, workflow),
+    });
+    for (const [name, job, workflow, write] of [
+      ["permissions in the job", jobPerms, workflowPerms, true],
+      ["the job at write-all", "    permissions: write-all\n", workflowPerms, true],
+      ["the job read-only", "    permissions:\n      contents: read\n", workflowPerms, false],
+      ["the job at read-all", "    permissions: read-all\n", workflowPerms, false],
+      [
+        "the job with none, the workflow's with a write",
+        "",
+        "permissions:\n  issues: write\njobs:",
+        true,
+      ],
+      ["the job with none, the workflow's at write-all", "", "permissions: write-all\njobs:", true],
+      ["the job with none, the workflow's read-only", "", workflowPerms, false],
+      ["permissions set nowhere", "", "jobs:", true],
+      [
+        "the job's permissions an expression",
+        "    permissions: ${{ inputs.perms }}\n",
+        workflowPerms,
+        true,
+      ],
+    ]) {
+      it(`${name}: the token ${write ? "needs" : "needs no"} entry`, () => {
+        const changes = withPerms(job, workflow);
+        if (write) passes(credFailures(changes));
+        else passes(credFailures(changes, readOnlyList));
+        const other = write ? readOnlyList : CRED_LIST;
+        failsWith(
+          credFailures(changes, other),
+          write ? "credential not listed" : "credential entry stale",
+        );
+      });
+    }
+  });
+
+  describe("checkouts before the region's step", () => {
+    for (const [name, from, to] of [
+      [
+        "keeps its credentials",
+        "          persist-credentials: false\n",
+        "          persist-credentials: true\n",
+      ],
+      ["sets no persist-credentials", "        with:\n          persist-credentials: false\n", ""],
+      [
+        "sets it by an expression",
+        "          persist-credentials: false\n",
+        "          persist-credentials: ${{ inputs.keep }}\n",
+      ],
+    ]) {
+      it(`a checkout that ${name} fails`, () => {
+        failsWith(credFailures(credEdit(from, to)), "checkout keeps credentials");
+      });
+    }
+  });
+
+  describe("runs of the CLI", () => {
+    it("a run of the CLI moved above the install fails", () => {
+      const run = beforeInstall(
+        '      - name: Early run\n        env:\n          AGENT_KIT: ${{ steps.cli.outputs.bin }}\n        run: |\n          "$AGENT_KIT" doctor\n',
+      );
+      failsWith(credFailures(run), "run before the install", "run unbound");
+    });
+
+    it("a listed run that comes before its region's step fails", () => {
+      const inventory = credInventory();
+      inventory.sites.at(-1).runs = ["launch", "status"];
+      const files = tree({
+        [CRED_PATH]: CRED.replace(
+          "        run: gh issue comment 1 --body started\n",
+          '        run: |\n          "${{ steps.cli.outputs.bin }}" --version\n',
+        ),
+      });
+      const failures = verify(files, inventory, { credentialList: CRED_LIST }).failures;
+      assert.ok(
+        failures.some((f) => f.reason === "run before the install"),
+        failures.map(formatFailure).join("\n"),
+      );
+    });
+  });
+
+  describe("the list, by step and by credential", () => {
+    it("a new earlier step with a secret fails, naming the step and the secret", () => {
+      const hits = failsWith(
+        credFailures(
+          beforeInstall(
+            "      - name: New\n        env:\n          X: ${{ secrets.OTHER }}\n        run: true\n",
+          ),
+        ),
+        "credential not listed",
+      );
+      assert.equal(hits.length, 1);
+      assert.match(hits[0].message, /`New` of job work .*secret OTHER","env\.X/);
+    });
+
+    it("a listed step that gains a second secret fails", () => {
+      const changes = credEdit(
+        "          GATE_TOKEN: ${{ secrets.GATE_TOKEN }}\n",
+        "          GATE_TOKEN: ${{ secrets.GATE_TOKEN }}\n          MORE: ${{ secrets.MORE }}\n",
+      );
+      failsWith(credFailures(changes), "credential entry stale");
+    });
+
+    it("a listed step that gains the job token, in a job that may write, fails", () => {
+      const changes = credEdit(
+        '        run: test -n "$GATE_TOKEN"\n',
+        '        run: test -n "$GATE_TOKEN${{ github.token }}"\n',
+      );
+      failsWith(credFailures(changes), "credential entry stale");
+    });
+
+    for (const [name, from, to] of [
+      [
+        "to another env name",
+        "          GATE_TOKEN: ${{ secrets.GATE_TOKEN }}\n",
+        "          GATE: ${{ secrets.GATE_TOKEN }}\n",
+      ],
+      [
+        "into run",
+        "        env:\n          GATE_TOKEN: ${{ secrets.GATE_TOKEN }}\n          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n        run: test -n \"$GATE_TOKEN\"\n",
+        '        run: test -n "${{ secrets.GATE_TOKEN }}"\n',
+      ],
+      [
+        "from env into with",
+        "        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh issue comment 1 --body started\n",
+        "        uses: ./.github/actions/comment\n        with:\n          token: ${{ github.token }}\n",
+      ],
+    ]) {
+      it(`a listed credential that moves ${name} fails`, () => {
+        const failures = credFailures(credEdit(from, to));
+        assert.ok(
+          failures.some((f) => f.reason === "credential entry stale"),
+          failures.map(formatFailure).join("\n"),
+        );
+        assert.ok(
+          failures.every((f) =>
+            ["credential entry stale", "action may take the token"].includes(f.reason),
+          ),
+        );
+      });
+    }
+
+    it("a listed secret written in another case fails, as the entry records it as written", () => {
+      const changes = credEdit(
+        "          GATE_TOKEN: ${{ secrets.GATE_TOKEN }}\n",
+        "          GATE_TOKEN: ${{ secrets.gate_token }}\n",
+      );
+      failsWith(credFailures(changes), "credential entry stale");
+    });
+
+    it("an entry that matches no step fails", () => {
+      failsWith(
+        credFailures({}, [...CRED_LIST, credEntry("Gone", [["secret GONE", "env.GONE"]])]),
+        "credential entry stale",
+      );
+    });
+
+    it("an entry that names another secret fails", () => {
+      const list = CRED_LIST.map((e) =>
+        e.step === "Gate" ? credEntry("Gate", [["secret OTHER", "env.GATE_TOKEN"]]) : e,
+      );
+      failsWith(credFailures({}, list), "credential entry stale");
+    });
+
+    it("an entry that names the same step twice fails", () => {
+      failsWith(credFailures({}, [...CRED_LIST, CRED_LIST[2]]), "credential entry stale");
+    });
+
+    it("a step after the region's step needs no entry", () => {
+      const list = CRED_LIST.filter((e) => e.step !== "status");
+      const changes = credEdit(
+        "        id: status\n        env:\n          GH_TOKEN: ${{ github.token }}\n",
+        "        id: status\n",
+      );
+      passes(credFailures(changes, list));
+    });
+  });
+
+  describe("each earlier step has a name of its own", () => {
+    it("a second step with a listed step's name and another credential fails", () => {
+      failsWith(
+        credFailures(
+          beforeInstall(
+            "      - name: Gate\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh pr list\n",
+          ),
+        ),
+        "step name repeated",
+        "credential entry stale",
+      );
+    });
+
+    it("a second step with a listed step's name and the same credentials fails", () => {
+      failsWith(
+        credFailures(
+          beforeInstall(
+            '      - name: Gate\n        env:\n          GATE_TOKEN: ${{ secrets.GATE_TOKEN }}\n        run: curl -H "$GATE_TOKEN" x\n',
+          ),
+        ),
+        "step name repeated",
+      );
+    });
+
+    it("two steps with one name and no credential fail", () => {
+      const plain = "      - name: Plain\n        run: 'true'\n";
+      failsWith(credFailures(beforeInstall(plain + plain)), "step name repeated");
+    });
+
+    it("an id and a name that are the same key fail", () => {
+      failsWith(
+        credFailures(beforeInstall("      - name: status\n        run: 'true'\n")),
+        "step name repeated",
+      );
+    });
+
+    it("one name before the region's step and again after it passes", () => {
+      passes(
+        credFailures(
+          credEdit(
+            "      - name: Run it\n",
+            "      - name: Gate\n        run: 'true'\n      - name: Run it\n",
+          ),
+        ),
+      );
+    });
+  });
+
+  describe("forms the suite cannot read fail", () => {
+    for (const [name, from, to] of [
+      [
+        "a YAML anchor and alias",
+        "        env:\n          GH_TOKEN: ${{ github.token }}\n",
+        "        env: &shared\n          GH_TOKEN: ${{ github.token }}\n",
+      ],
+      [
+        "an alias as a step",
+        "      - uses: actions/setup-node@0000000000000000000000000000000000000000\n",
+        "      - *step\n",
+      ],
+      ["a merge key", "        id: status\n", "        id: status\n        <<: *base\n"],
+      [
+        "a tag",
+        "        run: gh issue comment 1 --body started\n",
+        "        run: !shell gh issue comment 1\n",
+      ],
+    ]) {
+      it(name, () => {
+        const failures = credFailures(credEdit(from, to));
+        assert.ok(
+          failures.some((f) => f.reason === "credential unreadable"),
+          failures.map(formatFailure).join("\n"),
+        );
+      });
+    }
+
+    it("a step written as a flow mapping", () => {
+      const failures = credFailures(
+        beforeInstall("      - { name: New, env: { X: '${{ secrets.OTHER }}' }, run: 'true' }\n"),
+      );
+      assert.ok(
+        failures.some((f) => f.reason === "credential unreadable"),
+        failures.map(formatFailure).join("\n"),
+      );
+    });
+
+    // Each value here is one the workflow reader drops or keeps unread, while
+    // the runner reads a secret from it.
+    for (const [name, step] of [
+      [
+        "a plain value over two lines",
+        "        env:\n          X: foo\n            ${{ secrets.OTHER }}\n",
+      ],
+      [
+        "a value on the line after its key",
+        "        env:\n          X:\n            ${{ secrets.OTHER }}\n",
+      ],
+      [
+        "a double-quoted value over two lines",
+        '        env:\n          X: "foo\n            ${{ secrets.OTHER }}"\n',
+      ],
+      [
+        "a flow mapping over several lines",
+        '        env: {\n          X: "${{ secrets.OTHER }}"\n          }\n',
+      ],
+      ["an explicit key", '        ? env\n        : { X: "${{ secrets.OTHER }}" }\n'],
+      [
+        "a second env key",
+        "        env:\n          X: ${{ secrets.OTHER }}\n        env:\n          Y: b\n",
+      ],
+      ["a plain run over two lines", "        run: echo\n          ${{ secrets.OTHER }}\n"],
+      [
+        "a plain with value over two lines",
+        "        with:\n          token: x\n            ${{ secrets.OTHER }}\n",
+      ],
+      [
+        "a \\u escape for the dollar sign",
+        '        env:\n          X: "\\u0024{{ secrets.OTHER }}"\n',
+      ],
+      [
+        "a \\u escape inside the expression",
+        '        env:\n          X: "${{ secr\\u0065ts.OTHER }}"\n',
+      ],
+      ["a \\x escape", '        env:\n          X: "\\x24{{ secrets.OTHER }}"\n'],
+      ["an expression in a key", "        env:\n          ${{ secrets.OTHER }}: x\n"],
+      ["a \\U escape", '        env:\n          X: "\\U00000024{{ secrets.OTHER }}"\n'],
+    ]) {
+      it(`a value the reader cannot read: ${name}`, () => {
+        const run = /^ {8}run:/m.test(step) ? "" : "        run: 'true'\n";
+        failsWith(
+          credFailures(beforeInstall(`      - name: New\n${step}${run}`)),
+          "credential unreadable",
+        );
+      });
+    }
+
+    it("an expression in a comment is not counted, one in a block scalar is", () => {
+      passes(
+        credFailures(
+          credEdit(
+            "        run: gh issue comment 1 --body started\n",
+            "        # ${{ secrets.OTHER }}\n        run: |\n          # $" +
+              "{{ github.sha }} and '#' and \\u0024\n          gh issue comment 1 --body 'a #b' # #\n",
+          ),
+        ),
+      );
+    });
+
+    it("escapes that stand for no other character pass, and \\u outside double quotes", () => {
+      passes(
+        credFailures(
+          beforeInstall(
+            `      - name: New\n        env:\n          A: "a\\"b\\\\c\\n"\n          B: 'C:\\u0024'\n          C: C:\\users\n        run: 'true'\n`,
+          ),
+        ),
+      );
+    });
+
+    it("an anchor inside a block scalar is text, not YAML", () => {
+      passes(
+        credFailures(
+          credEdit(
+            "        run: gh issue comment 1 --body started\n",
+            "        run: |\n          gh issue comment 1 --body '*started*' &\n",
+          ),
+        ),
+      );
+    });
+  });
+});
+
+describe("rule 5: the record jobs stay isolated", () => {
+  it("the fixture record job passes", () => {
+    passes(verify(tree()).failures);
+  });
+
+  for (const [name, from, to, others = []] of [
+    [
+      "a checkout",
+      "    steps:\n      - name: Install",
+      "    steps:\n      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n      - name: Install",
+      ["profile differs"],
+    ],
+    [
+      "another permission",
+      "      statuses: read\n",
+      "      statuses: read\n      contents: read\n",
+    ],
+    ["a write in place of read", "      statuses: read\n", "      statuses: write\n"],
+    ["no permissions of its own", "    permissions:\n      statuses: read\n", ""],
+    ["no continue-on-error on the install step", "        continue-on-error: true\n", ""],
+    [
+      "an earlier use of the records token",
+      "    steps:\n      - name: Install",
+      "    steps:\n      - name: Early\n        env:\n          T: ${{ secrets.AGENT_KIT_RECORDS_TOKEN }}\n        run: true\n      - name: Install",
+      ["credential not listed"],
+    ],
+    [
+      "the records token twice in its step",
+      "        run: |\n          node",
+      "        run: |\n          echo ${{ secrets.AGENT_KIT_RECORDS_TOKEN }}\n          node",
+    ],
+    [
+      "the records token under another name",
+      "          AGENT_KIT_RECORDS_TOKEN: ${{ secrets.AGENT_KIT_RECORDS_TOKEN }}\n",
+      "          TOKEN: ${{ secrets.AGENT_KIT_RECORDS_TOKEN }}\n",
+    ],
+    [
+      "the records token by toJSON(secrets)",
+      "          AGENT_KIT_RECORDS_TOKEN: ${{ secrets.AGENT_KIT_RECORDS_TOKEN }}\n",
+      "          AGENT_KIT_RECORDS_TOKEN: ${{ fromJSON(toJSON(secrets)).AGENT_KIT_RECORDS_TOKEN }}\n",
+    ],
+    [
+      "no Write the Run Record step",
+      "      - name: Write the Run Record\n",
+      "      - name: Write it\n",
+      ["run unbound"],
+    ],
+  ]) {
+    it(`${name} fails`, () => {
+      const failures = verify(tree(recEdit(from, to))).failures;
+      failsWith(failures, "record not isolated", ...others);
+      assert.ok(
+        failures
+          .filter((f) => f.reason === "record not isolated")
+          .every((f) => f.file === ".github/workflows/rec.yml"),
+      );
+    });
+  }
+
+  it("a reference that names no single secret, in a later step, fails", () => {
+    const changes = `${RECORD}      - name: After\n        env:\n          ALL: \${{ toJSON(secrets) }}\n        run: true\n`;
+    failsWith(
+      verify(tree({ ".github/workflows/rec.yml": changes })).failures,
+      "record not isolated",
+    );
+  });
+
+  it("a job token used earlier in a record job is read-only, so the isolation is what fails", () => {
+    const changes = recEdit(
+      "    steps:\n      - name: Install",
+      "    steps:\n      - name: Early\n        env:\n          T: ${{ github.token }}\n        run: true\n      - name: Install",
+    );
+    passes(verify(tree(changes)).failures);
+    const write = recEdit("      statuses: read\n", "      statuses: write\n")[
+      ".github/workflows/rec.yml"
+    ].replace(
+      "    steps:\n      - name: Install",
+      "    steps:\n      - name: Early\n        env:\n          T: ${{ github.token }}\n        run: true\n      - name: Install",
+    );
+    failsWith(
+      verify(tree({ ".github/workflows/rec.yml": write })).failures,
+      "record not isolated",
+      "credential not listed",
+    );
+  });
+});
+
+const PUB_PATH = ".github/workflows/pub-reusable.yml";
+const PUB = `name: pub
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+          ref: \${{ github.event.repository.default_branch }}
+      - name: Trusted commit
+        id: trusted
+        run: echo "sha=$(git rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install the CLI
+        id: cli
+        env:
+          TRUSTED_SHA: \${{ steps.trusted.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          # generated:cli-resolver:pub-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\
+            "@mnaimfaizy/agent-kit@${V}"
+          # /generated:cli-resolver:pub-cli
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+      - name: Mint the reporting token
+        id: app
+        env:
+          APP_KEY: \${{ secrets.REPORTING_APP_KEY }}
+        run: ./mint.sh
+      - name: Publish
+        id: publish
+        env:
+          AGENT_KIT: \${{ steps.cli.outputs.bin }}
+          AGENT_KIT_REPORTING_TOKEN: \${{ steps.app.outputs.token }}
+          AGENT_KIT_TRANSFER_IDENTITIES: \${{ secrets.TRANSFER_IDENTITIES }}
+        run: |
+          "$AGENT_KIT" security publish --policy-file "$RUNNER_TEMP/policy.json"
+`;
+
+function pubInventory(profile = "confidential publisher") {
+  const inventory = baseInventory();
+  inventory.sites.push({
+    key: { file: PUB_PATH, job: "publish", step: "cli" },
+    profile,
+    condition: {},
+    forms: [{ form: "registry-pin", matches: 1, resolver: "pub-cli" }],
+    runs: ["publish"],
+    exception: "none",
+    reason: "its one identity form is on the resolver",
+  });
+  return inventory;
+}
+const pubFailures = (text = PUB, profile) =>
+  verify(tree({ [PUB_PATH]: text }), pubInventory(profile)).failures;
+const pubEdit = (from, to) => {
+  assert.equal(PUB.split(from).length, 2, `the fixture holds \`${from}\` once`);
+  return PUB.replace(from, to);
+};
+
+describe("rule 6: a confidential publisher job", () => {
+  it("the fixture job keeps the six rules and passes", () => {
+    passes(pubFailures());
+  });
+
+  for (const [rule, name, text, others = []] of [
+    // A job that runs another command is not a confidential publisher, so its site's profile differs too.
+    [
+      1,
+      "another command",
+      pubEdit("security publish --policy", "security audit --policy"),
+      ["profile differs"],
+    ],
+    [
+      1,
+      "two runs",
+      pubEdit(
+        '          "$AGENT_KIT" security publish',
+        '          "$AGENT_KIT" security publish a\n          "$AGENT_KIT" security publish',
+      ),
+    ],
+    [
+      2,
+      "a checkout that keeps its credentials",
+      pubEdit("persist-credentials: false", "persist-credentials: true"),
+      ["checkout keeps credentials"],
+    ],
+    [
+      3,
+      "no TRUSTED_SHA in the install step",
+      pubEdit("          TRUSTED_SHA: ${{ steps.trusted.outputs.sha }}\n", "          OTHER: x\n"),
+    ],
+    [
+      4,
+      "a job with a write permission",
+      pubEdit(
+        "    permissions:\n      contents: read\n    steps:",
+        "    permissions:\n      issues: write\n    steps:",
+      ),
+      ["credential not listed"],
+    ],
+    [
+      5,
+      "GH_TOKEN in the publish step",
+      pubEdit("          AGENT_KIT: ${{", "          GH_TOKEN: x\n          AGENT_KIT: ${{"),
+    ],
+    [
+      6,
+      "always() on the publish step",
+      pubEdit("        id: publish\n", "        id: publish\n        if: always()\n"),
+    ],
+    [
+      6,
+      "continue-on-error on the job",
+      pubEdit(
+        "    runs-on: ubuntu-latest\n",
+        "    runs-on: ubuntu-latest\n    continue-on-error: true\n",
+      ),
+    ],
+  ]) {
+    it(`fails rule ${rule}: ${name}`, () => {
+      failsWith(pubFailures(text), `publisher job rule ${rule}`, ...others);
+    });
+  }
+
+  it("a job that runs security publish is a confidential publisher, tested first", () => {
+    const failures = failsWith(pubFailures(PUB, "execution"), "profile differs");
+    assert.match(
+      failures[0].message,
+      /the rules work out confidential publisher: its job runs security publish/,
+    );
+  });
+
+  it("a confidential publisher with a write permission is not read as a publisher", () => {
+    const text = pubEdit(
+      "    permissions:\n      contents: read\n    steps:",
+      "    permissions:\n      id-token: write\n    steps:",
+    );
+    failsWith(pubFailures(text), "publisher job rule 4", "credential not listed");
+  });
+});
+
+describe("rule 6 at this tree", () => {
+  it("no site and no workflow job has the profile confidential publisher", () => {
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    assert.deepEqual(
+      inventory.sites.filter((s) => s.profile === "confidential publisher").map((s) => s.key),
+      [],
+    );
+    const jobs = [];
+    for (const f of trackedFiles()) {
+      if (!/^(?:\.github|examples)\/.*\.ya?ml$/.test(f.path)) continue;
+      let parsed;
+      try {
+        parsed = parseYamlSubset(f.text);
+      } catch {
+        jobs.push(`${f.path} cannot be read`);
+        continue;
+      }
+      for (const [id, job] of Object.entries(isMapping(parsed?.jobs) ? parsed.jobs : {})) {
+        if (stepsOf(job).some((st) => SECURITY_PUBLISH.test(String(st?.run ?? "")))) {
+          jobs.push(`${f.path} ${id}`);
+        }
+      }
+    }
+    assert.deepEqual(jobs, []);
+  });
+
+  it("a copy of this tree with a publication job passes while it keeps rule 6, and fails once it breaks it", () => {
+    const real = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
+    const site = pubInventory().sites.at(-1);
+    const inventory = { ...real, sites: [...real.sites, site] };
+    const job = PUB.replaceAll(V, packageVersion);
+    const run = (text) =>
+      check({
+        files: [...trackedFiles(), { path: PUB_PATH, text }],
+        inventory,
+        packageVersion,
+      }).failures;
+    assert.deepEqual(run(job).map(formatFailure), []);
+    const broken = job.replace(
+      "        id: publish\n",
+      "        id: publish\n        if: always()\n",
+    );
+    assert.notEqual(broken, job);
+    assert.deepEqual([...new Set(run(broken).map((f) => f.reason))], ["publisher job rule 6"]);
+  });
+});
+
+describe("rule 5 at this tree", () => {
+  it("finds each listed step by itself: 20 in five jobs", () => {
+    const counts = {};
+    for (const e of CREDENTIAL_LIST) counts[e.job] = (counts[e.job] ?? 0) + 1;
+    assert.deepEqual(counts, {
+      "recovery-plan": 2,
+      plan: 4,
+      review: 6,
+      deep_scan: 1,
+      security_audit: 7,
+    });
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
+    const { failures } = check({
+      files: trackedFiles(),
+      inventory,
+      packageVersion,
+      credentialList: [],
+    });
+    const found = failures.filter((f) => f.reason === "credential not listed");
+    assert.equal(found.length, CREDENTIAL_LIST.length);
+    assert.deepEqual(
+      failures.filter((f) => f.reason !== "credential not listed").map(formatFailure),
+      [],
+    );
   });
 });

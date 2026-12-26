@@ -146,7 +146,7 @@ A marked part of a workflow step's script whose text the CLI resolver, `scripts/
 _Avoid_: Generated block (that term is for doc pages)
 
 **Candidate admission**:
-The file that records a person's approval of one Candidate manifest for named Resolver regions, until it expires or is revoked. It is evidence of approval, never authority to publish ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 8).
+The file that records a person's approval of one Candidate manifest for named Resolver regions, until it expires or is revoked. In approved snapshot mode a region it does not name is held: its step installs nothing and exits 1. It is evidence of approval, never authority to publish ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 8).
 _Avoid_: approval record, Publication record (a published release's approval)
 
 **Qualification record**:
