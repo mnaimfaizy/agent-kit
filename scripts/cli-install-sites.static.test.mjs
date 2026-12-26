@@ -3536,6 +3536,27 @@ describe("rule 6 at this tree", () => {
     }
     assert.deepEqual(jobs, []);
   });
+
+  it("a copy of this tree with a publication job passes while it keeps rule 6, and fails once it breaks it", () => {
+    const real = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
+    const site = pubInventory().sites.at(-1);
+    const inventory = { ...real, sites: [...real.sites, site] };
+    const job = PUB.replaceAll(V, packageVersion);
+    const run = (text) =>
+      check({
+        files: [...trackedFiles(), { path: PUB_PATH, text }],
+        inventory,
+        packageVersion,
+      }).failures;
+    assert.deepEqual(run(job).map(formatFailure), []);
+    const broken = job.replace(
+      "        id: publish\n",
+      "        id: publish\n        if: always()\n",
+    );
+    assert.notEqual(broken, job);
+    assert.deepEqual([...new Set(run(broken).map((f) => f.reason))], ["publisher job rule 6"]);
+  });
 });
 
 describe("rule 5 at this tree", () => {
