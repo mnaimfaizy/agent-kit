@@ -31,8 +31,20 @@ const GIT_ID = [
   ["maintenance.auto", "false"],
   ["gc.auto", "0"],
 ].flatMap(([k, v]) => ["-c", `${k}=${v}`]);
+// Every git here, the CLI's included, has a HOME of its own and no system
+// configuration, so no hook, template or setting of the machine reaches it.
+let home;
+const isolated = (opts = {}) => ({
+  ...opts,
+  env: {
+    ...opts.env,
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    GIT_CONFIG_NOSYSTEM: "1",
+  },
+});
 const git = (cwd, ...args) => {
-  const r = systemRunner("git", ["-C", cwd, ...GIT_ID, ...args]);
+  const r = systemRunner("git", ["-C", cwd, ...GIT_ID, ...args], isolated());
   assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
   return r.stdout.trim();
 };
@@ -80,6 +92,8 @@ const openTag = (opts) => openKitTag({ ...opts, remoteUrl: kitUrl });
 const openRepo = (opts) => openKitRepo({ ...opts, remoteUrl: kitUrl });
 before(() => {
   tmp = mkdtempSync(join(tmpdir(), "agent-kit-factory-callers-resolver-"));
+  home = join(tmp, "home");
+  mkdirSync(home);
   const kit = join(tmp, "kit");
   mkdirSync(kit);
   git(kit, "init", "-q");
@@ -107,7 +121,7 @@ const makeConsumer = () => {
 // These commands write and read local files only: a gh call fails the case where it happens.
 const runner = (cmd, args, opts) => {
   assert.notEqual(cmd, "gh", `no gh call is expected: gh ${args.join(" ")}`);
-  return systemRunner(cmd, args, opts);
+  return systemRunner(cmd, args, isolated(opts));
 };
 async function run(dir, args) {
   const out = [];
@@ -160,6 +174,30 @@ const edits = {
       .replace("--no-fund \\\n", "--no-fund --loglevel error \\\n"),
   [REMOVED]: (t) => t.replace(`${OPEN("qa")}\n`, "").replace(`${CLOSE("qa")}\n`, ""),
 };
+
+describe("the suite's git", () => {
+  it("reads no configuration of the machine, in the suite's own calls and the CLI's", () => {
+    const dir = makeConsumer();
+    const outputs = [
+      git(dir, "config", "--list", "--show-scope"),
+      runner("git", ["-C", dir, "config", "--list", "--show-scope"]).stdout,
+    ];
+    for (const out of outputs) {
+      const scopes = new Set(
+        out
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => l.split(/\s/)[0]),
+      );
+      assert.ok(scopes.has("local"), out);
+      assert.deepEqual(
+        [...scopes].filter((s) => s !== "local" && s !== "command"),
+        [],
+        out,
+      );
+    }
+  });
+});
 
 describe("the CLI resolver's marker lines in the real Factory Callers", () => {
   let dir;
