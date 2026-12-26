@@ -29,12 +29,12 @@
       "start": "/** Refused along with the protected paths and workflow files. */",
       "end": "const HARNESS_NAMES = new Set("
     },
-    ".github/workflows/agent-implement-reusable.yml:1175-1177": {
+    ".github/workflows/agent-implement-reusable.yml:1177-1179": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "# The Launcher path's push (ADR 0026), in a job where no agent ran: the trusted",
       "end": "# the job token or the App's. Anything it refuses leaves nothing pushed."
     },
-    ".github/workflows/agent-implement-reusable.yml:1307-1357": {
+    ".github/workflows/agent-implement-reusable.yml:1309-1359": {
       "file": ".github/workflows/agent-implement-reusable.yml",
       "start": "- name: Validate the bundle and push the branch",
       "end": "fi"

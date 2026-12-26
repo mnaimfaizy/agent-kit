@@ -500,7 +500,7 @@ ${css}</style>
     <p class="reading-test"><strong>Reading test.</strong> If your change lets anything but the report file leave the sandbox, lets a setup step see the brief or the finding file, or puts a finding's body in a log, an artifact or the ledger, it breaks the Deep scan's contract. <span class="refs">Refs: ${[
       DEEP + ":9-11",
       LC + ":366-368",
-      WF + ":602",
+      WF + ":607",
       FL + ":5",
     ]
       .map(c)

@@ -14,11 +14,11 @@
       "start": "setup_minutes:",
       "end": "default: 5000000"
     },
-    ".github/workflows/deep-scan-reusable.yml:602": {
+    ".github/workflows/deep-scan-reusable.yml:607": {
       "file": ".github/workflows/deep-scan-reusable.yml",
       "start": "# Do not upload a workflow artifact: artifacts are world-readable on a public repository."
     },
-    ".github/workflows/deep-scan-reusable.yml:602-633": {
+    ".github/workflows/deep-scan-reusable.yml:607-638": {
       "file": ".github/workflows/deep-scan-reusable.yml",
       "start": "# Do not upload a workflow artifact: artifacts are world-readable on a public repository.",
       "end": "echo \"Filed the report as a private draft advisory.\""
