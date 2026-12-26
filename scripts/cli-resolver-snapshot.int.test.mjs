@@ -185,8 +185,16 @@ describe(
         const ctx = marked(t, regions);
         const files = [...new Set(ALL.map(([, f]) => f))];
         const before = Object.fromEntries(files.map((f) => [f, read(ctx.repo, f)]));
+        const copy = observe(ctx.repo);
         const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
         assert.equal(run.status, 0, run.stderr);
+        const changed = observe(ctx.repo);
+        sameValue(Object.keys(changed), Object.keys(copy));
+        const differ = Object.keys(copy).filter((f) => changed[f] !== copy[f]);
+        assert.ok(
+          differ.every((f) => files.includes(f)),
+          differ.join(", "),
+        );
         const isHeld = (r) => !regions.includes(r);
         assert.equal(run.stdout, resultLines("written", regions));
         for (const [region, file] of ALL) {
@@ -203,6 +211,7 @@ describe(
         assert.equal(check.stdout, run.stdout.replaceAll(": written", ": ok"));
         assert.equal(runResolver(ctx.repo, ["generate"]).status, 0);
         for (const file of files) sameValue(read(ctx.repo, file), before[file], file);
+        sameValue(observe(ctx.repo), copy);
       });
     }
 
