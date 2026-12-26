@@ -11,7 +11,7 @@ node scripts/cli-resolver.mjs generate --candidate <dir> --admission <file> --ad
 node scripts/cli-resolver.mjs check --candidate <dir> --admission <file> --admission-sha256 <hex>
 ```
 
-`generate` writes every region and prints one line per region, `written` or `unchanged`. `check` writes nothing, prints `<region>: ok`, and in approved snapshot mode a held region's line ends in ` (held)`. `check` and exits 1 with `refused: region-drift: <regions>` when a region differs from what `generate` would write. Only the command line chooses the mode:
+`generate` writes every region and prints one line per region, `written` or `unchanged`. `check` writes nothing, prints `<region>: ok`, and in approved snapshot mode a held region's line ends in ` (held)`. `check` exits 1 with `refused: region-drift: <regions>` when a region differs from what `generate` would write. Only the command line chooses the mode:
 
 | Mode              | Inputs                                                                                             | The one identity                                                                                                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -37,7 +37,7 @@ A profile with no template, missing or unknown, is refused in either mode (row 1
 
 ### Ordinary pin
 
-Each region holds the lines its step held before it was on the resolver, byte for byte. `bump_pins` in `scripts/release.py` moves `cli/package.json` and all 25 pins together and leaves `scripts/` alone, so `check` passes after a release bump. This mode verifies nothing: that needs an accepted Publication record (ADR 0076 point 6), which nothing produces yet.
+Each region holds the lines its step held before it was on the resolver, byte for byte, but for the Deep scan, which also gains `cd "$RUNNER_TEMP"`. `bump_pins` in `scripts/release.py` moves `cli/package.json` and all 25 pins together and leaves `scripts/` alone, so `check` passes after a release bump. This mode verifies nothing: that needs an accepted Publication record (ADR 0076 point 6), which nothing produces yet.
 
 ### Approved snapshot
 
@@ -162,7 +162,7 @@ In `scripts/cli-install-sites.json` each site's `registry-pin` form carries `"re
 - **The `git-archive` form** of the ten execution sites that have one, with the reason "the git-archive form is not on the resolver yet". Only this repository's own runs reach it, and its equivalence to the archive is open in ADR 0076.
 - **`registry-exec` in `scripts/factory-live-run-wizard.sh`**, with the reason "a maintainer's wizard no workflow starts; its version is the tag it tests".
 
-The Deep scan and the 14 record sites have `exception: none`, with the reason "its one identity form is on the resolver". The other nine sites (`publish-cli.yml` and eight internal ones) obtain no package identity.
+The Deep scan and the 14 record sites have `exception: none`, with the reason "its one identity form, the pin, is on the resolver". The other nine sites (`publish-cli.yml` and eight internal ones) obtain no package identity.
 
 The inventory suite asks for an exception only when an identity form has no `resolver`. A form with `resolver` must lie inside the region of that name, and the region must hold its profile's ordinary pin text for the version in `cli/package.json`. In a workflow site, an identity form other than `git-archive` with no `resolver` fails as "not on the resolver", even with an exception. The suite's report prints, for each form on the resolver, the site, profile, region and `name@version`.
 
@@ -191,7 +191,7 @@ The words, as `scripts/workflow-credentials.mjs` reads them:
 
 **A form the reader cannot read fails** (`credential unreadable`). `parseYamlSubset` resolves no YAML anchor, alias, merge key or tag, and drops some values it cannot read. So the check fails on any of these outside a block scalar: an open `${{`; an anchor, alias, merge key or tag; a `\x`, `\u` or `\U` escape in a double-quoted value; and a count of `${{` in the text outside comments that differs from the count in the parsed values. A step that is not a mapping fails too. Keys are not read for credentials, so a `${{` in a key fails by the count.
 
-The checks read text. They do not see a secret that reaches a step through an input, an output, a file or `GITHUB_ENV`, what an action does with its inputs, a secret in a step key other than `env`, `with` and `run` (such as `if` or `working-directory`), or a token that `actions/checkout` or `actions/setup-node` stop taking by default. `secrets.GITHUB_TOKEN` counts as a secret, not as the job token, so it needs an entry in any job. In a read-only job another action before the install passes. The suite does not show the order of ADR 0076 point 6 for any job; that is decided with a region's qualification.
+The checks read text. They do not see a secret that reaches a step through an input, an output, a file or `GITHUB_ENV`, what an action does with its inputs, a secret in a step key other than `env`, `with` and `run` (such as `if` or `working-directory`), or a token that `actions/checkout` or `actions/setup-node` stop taking by default. `secrets.GITHUB_TOKEN` counts as a secret, not as the job token, so it needs an entry in any job. In a read-only job another action before the install passes. A job with `id-token: write` gives every step, the region's included, the means to ask for an OIDC token, with no expression in the text; the checks do not see it. No job that holds a region has that permission today. The suite does not show the order of ADR 0076 point 6 for any job; that is decided with a region's qualification.
 
 ## The install rules for a publication job
 
@@ -199,11 +199,11 @@ A **confidential publisher** is a workflow site whose job runs `agent-kit securi
 
 `publisherJobProblems(text, jobId)` in `scripts/publisher-job.mjs` takes the workflow's text and the job's id, and returns each rule the job breaks, as `{ rule, message }`. It reads the text with the same reading check as above, so an unreadable form is a problem of its own. The inventory suite calls it for every site with the profile, and each broken rule fails as `publisher job rule <n>`.
 
-1. The job runs the installed CLI once, as `security publish`: from one `env` value of the install step's `bin` output, read nowhere else in the step. A step that runs the [verifier](package-verification.md)'s `check` and nothing else is no run of the CLI. The form accepted is `node "$RUNNER_TEMP/…/scripts/verify-cli-package.mjs" check` with `--expected`, `--expected-sha256` and `--prefix`, each once, in any order, each with one quoted value: `--expected` and `--prefix` a path under `$RUNNER_TEMP`, and `--expected-sha256` 64 lower-case hex digits or one shell variable. The verifier's path may not name the CLI. Any other form that names the CLI is a use.
+1. The job runs the installed CLI once, as `security publish`: from one `env` value of the install step's `bin` output, read nowhere else in the step. A step that runs the [verifier](package-verification.md)'s `check` and nothing else is no run of the CLI. The form accepted is `node "$RUNNER_TEMP/…/scripts/verify-cli-package.mjs" check` with `--expected`, `--expected-sha256` and `--prefix`, each once, in any order, each with one quoted value: `--expected` and `--prefix` a path under `$RUNNER_TEMP`, and `--expected-sha256` 64 lower-case hex digits or one shell variable. The verifier's path may not name the CLI. Any other form that names the CLI is a use. A step's `name` and `id` run nothing and are not searched for the CLI's name, but every other string of the step is, so a policy path that names `agent-kit` fails. In the publish step's `run`, every whole-word use of the `env` key counts as a read of the path, such as `printenv AGENT_KIT` or `${!n}` after `n=AGENT_KIT`.
 2. Its first step is `actions/checkout` with `ref: ${{ github.event.repository.default_branch }}`, no `repository`, and `persist-credentials: false`.
 3. Its install step holds a Resolver region of its own and no `git-archive` form, and the step's own `env` sets `TRUSTED_SHA`. Continued lines are joined before the search for `git … archive`.
 4. No step up to and including the install step, nor the workflow's `env`, nor the job's `env`, `container` or `services`, is given a secret, and the job token is not write-capable. A step that mints an App token is given a secret, so it comes later.
-5. `AGENT_KIT_REPORTING_TOKEN` and `AGENT_KIT_TRANSFER_IDENTITIES` are in the publish step's `env` alone, and that step is given no Factory credential name ([the publisher's step 2](confidential-publisher.md)), in any case, and not the job token.
+5. `AGENT_KIT_REPORTING_TOKEN` and `AGENT_KIT_TRANSFER_IDENTITIES` are in the publish step's `env` alone, and that step is given no Factory credential name ([the publisher's step 2](confidential-publisher.md)), in any case, and not the job token, from its own keys or through the workflow's `env` or the job's `env`, `container` or `services`. Each secret those two names read is referred to nowhere else in the workflow, in any case or form, another key of the publish step's own `env` included.
 6. Neither the job nor its install or publish step sets `continue-on-error`, to any value, and no step given a secret has an `if:` with `always()`, `failure()` or `cancelled()`, in any case.
 
 These rules read text, as rule 5's checks do. They do not see:
@@ -211,6 +211,7 @@ These rules read text, as rule 5's checks do. They do not see:
 - an `if:` on the checkout or install step;
 - a Factory credential name that the publish step's own `run`, or an earlier `GITHUB_ENV` write, sets (the publisher's step 2 refuses it at run time);
 - a path to the CLI spelled with a glob or built at run time;
+- a publisher credential that another step reads through a step output, such as the minted token, or that another job reads with no single name, such as `toJSON(secrets)`;
 - a `run` that ignores the publish command's exit status, such as `|| true`.
 
 They do not show that a platform keeps these things apart (ADR 0075, "Open mechanisms"). An ordinary pin stays unverified until a Publication record exists (ADR 0076 point 6).
