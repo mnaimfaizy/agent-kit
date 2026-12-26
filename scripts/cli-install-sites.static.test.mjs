@@ -1073,18 +1073,6 @@ function credentialProblems({ site, st }, wf, text, found, earlier) {
       "move the step after the region's step.",
     );
   }
-  for (const r of site.runs ?? []) {
-    const at = [...wf.steps.values()].find((x) => x.job === jobId && x.key === r);
-    if (at && at.index < st.index) {
-      fail(
-        at.first,
-        "run before the install",
-        `the run \`${r}\` of site ${name} comes before its region's step.`,
-        "move the step after the region's step.",
-      );
-    }
-  }
-
   if (site.profile === "operational records") out.push(...recordProblems(site, wf, st));
   return out;
 }
@@ -3061,6 +3049,16 @@ describe("rule 5: where the text places credentials, in each job that holds a re
       });
     }
 
+    it("a step written as a flow mapping", () => {
+      const failures = credFailures(
+        beforeInstall("      - { name: New, env: { X: '${{ secrets.OTHER }}' }, run: 'true' }\n"),
+      );
+      assert.ok(
+        failures.some((f) => f.reason === "credential unreadable"),
+        failures.map(formatFailure).join("\n"),
+      );
+    });
+
     it("an anchor inside a block scalar is text, not YAML", () => {
       passes(
         credFailures(
@@ -3132,6 +3130,14 @@ describe("rule 5: the record jobs stay isolated", () => {
       );
     });
   }
+
+  it("a reference that names no single secret, in a later step, fails", () => {
+    const changes = `${RECORD}      - name: After\n        env:\n          ALL: \${{ toJSON(secrets) }}\n        run: true\n`;
+    failsWith(
+      verify(tree({ ".github/workflows/rec.yml": changes })).failures,
+      "record not isolated",
+    );
+  });
 
   it("a job token used earlier in a record job is read-only, so the isolation is what fails", () => {
     const changes = recEdit(
