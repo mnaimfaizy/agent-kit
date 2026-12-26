@@ -61,7 +61,7 @@ function world(t, subject = SUBJ) {
   const ws = workspace(t, subject);
   const api = fakeApi();
   let n = 0;
-  const call = async ({ over = {}, secrets = {}, now = () => START, seams } = {}) => {
+  const call = async ({ over = {}, secrets = {}, now = () => START, seams, fullTmp } = {}) => {
     const { env } = recordingEnv({}, secrets);
     const { fetch, seen } = fetchOver(api);
     const out = capture();
@@ -73,7 +73,16 @@ function world(t, subject = SUBJ) {
       now,
       seams: seams?.(ws) ?? ws.age.seams(),
     });
-    const got = await publisher.run(parse(argvOf(ws, { receipt, ...over })), out);
+    const tmp = process.env.TMPDIR;
+    // A temporary folder that cannot be made in: TMPDIR names a regular file.
+    if (fullTmp) process.env.TMPDIR = ws.policy;
+    let got;
+    try {
+      got = await publisher.run(parse(argvOf(ws, { receipt, ...over })), out);
+    } finally {
+      if (tmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = tmp;
+    }
     let wrote = true;
     try {
       lstatSync(receipt);
@@ -142,8 +151,9 @@ const FINAL = {
   },
   "binding-mismatch on destination": { prepare: (ws) => sealAs(ws, { destination: 1 }) },
   "binding-mismatch on key": { prepare: (ws) => sealAs(ws, { key: OTHER.id }) },
-  "unopenable: the held identity checks, and two opens fail": {
-    prepare: (ws) => ws.age.failOpens(2),
+  // The other-key check opens with every held identity, so a third open fails too.
+  "unopenable: the held identity checks, and three opens fail": {
+    prepare: (ws) => ws.age.failOpens(3),
   },
   "unopenable: sealed to an identity no one holds": {
     prepare: (ws) => sealAs(ws, {}, SUBJ, fakeIdentity(9)),
@@ -224,6 +234,17 @@ const WAITING = {
     prepare: (ws) => ws.age.failOpens(1),
     // Rule 4 needs the second open to fail too; this one opened, so the
     // call is refused and the next one delivers.
+    fix: () => {},
+  },
+  "unopenable: two failed opens, the check for another held key opens it": {
+    reason: "unopenable",
+    prepare: (ws) => ws.age.failOpens(2),
+    fix: () => {},
+  },
+  "unopenable: checkTransferKey throws, as over a full temporary folder": {
+    reason: "unopenable",
+    prepare: (ws) => ws.age.failOpens(1),
+    fullTmp: true,
     fix: () => {},
   },
   "unopenable: the facts name the wrong key, another held key opens it": {

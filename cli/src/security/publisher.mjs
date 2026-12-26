@@ -464,14 +464,12 @@ async function judgeTransfer({ args, keys, identities, facts, now, seams }) {
   const waiting = (reason) => ({ waiting: reason });
   if (!handedOver(args.transfer, facts.handover)) return waiting("changed");
   const at = now();
-  // The check for another held key opens without the facts' key and its identity.
-  const others = Object.fromEntries(Object.entries(identities).filter(([id]) => id !== facts.key));
   const open = (key) =>
     openTransfer(
       {
         tool: args.tool,
         keys,
-        identities: key === undefined ? others : identities,
+        identities,
         expected: {
           execution: facts.execution,
           destination: facts.destination,
@@ -502,10 +500,11 @@ async function judgeTransfer({ args, keys, identities, facts, now, seams }) {
   }
   if (reason === "unopenable") {
     const identity = Object.hasOwn(identities, facts.key) ? identities[facts.key] : undefined;
+    // A check that throws, such as over a full temporary folder, did not accept it.
     const checked = await checkTransferKey(
       { tool: args.tool, keys, id: facts.key, identity },
       seams,
-    );
+    ).catch(() => ({ ok: false }));
     if (!checked.ok) return waiting(reason);
     const again = await open(facts.key);
     if (again.ok || again.reason !== "unopenable") return waiting(reason);
