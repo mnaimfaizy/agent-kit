@@ -179,6 +179,9 @@ describe("sealTransfer refuses in order", () => {
       },
       "a subject of another version": { subject: { ...SUBJ, version: 2 } },
       "a subject that is no payload": { subject: { version: 1, envelope: SUBJ.envelope } },
+      "a no-result subject": {
+        subject: { version: 1, refusal: { part: "execution", reason: "transfer-refused" } },
+      },
       "another kind": { record: { ...good, subject: { ...good.subject, kind: "incomplete-run" } } },
       "another digest": {
         record: { ...good, subject: { ...good.subject, sha256: "0".repeat(64) } },

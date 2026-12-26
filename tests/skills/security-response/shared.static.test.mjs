@@ -10,7 +10,16 @@ import { test } from "node:test";
 
 import * as records from "../../../skills/security-response/response-records.mjs";
 import * as destination from "../../../skills/security-response/response-destination.mjs";
-import { T0, addReport, entryBytesOf, fakeApi, reportBodyOf, settings } from "./fakes.mjs";
+import {
+  FACTS,
+  T0,
+  addReport,
+  entryBytesOf,
+  executionOf,
+  fakeApi,
+  reportBodyOf,
+  settings,
+} from "./fakes.mjs";
 
 const root = new URL("../../../", import.meta.url);
 const cliModule = new URL("cli/src/security/confidential-destination.mjs", root);
@@ -120,9 +129,10 @@ test(
     assert.ok(list.length >= 4, "fixture subjects with findings");
     for (const [n, { subject }] of list.entries()) {
       const d = `c0ffee${String(n + 1).padStart(58, "0")}`;
-      const digest = delivery.subjectDigest(subject).sha256;
+      const digest = delivery.deliveryDigest(FACTS, subject).sha256;
       const body = cli.reportBody({ delivery: d, digest, subject });
-      const bytes = cli.executionEntry({ delivery: d, digest, subject });
+      const execution = executionOf(subject);
+      const bytes = cli.executionEntry({ delivery: d, digest, execution, facts: FACTS, subject });
       assert.equal(
         body,
         reportBodyOf({ delivery: d, digest, subject }),
@@ -143,34 +153,187 @@ test(
   },
 );
 
+// One subject for each row of `result` and `completion`, as `executionEntry` reads them.
+function rowSubjects(mode) {
+  const envelopeOf = (completion) => ({
+    source: { id: 4242 },
+    mode,
+    head: "1".repeat(40),
+    ...(mode === "pr" ? { base: "2".repeat(40) } : {}),
+    completion,
+  });
+  const incomplete = [
+    { state: "no-report" },
+    { state: "stopped", limit: "turns" },
+    { state: "failed", exit_code: 2 },
+  ];
+  const completed = envelopeOf({ state: "completed" });
+  return [
+    { envelope: completed, report: { findings: [] } },
+    { envelope: completed, report: { findings: [{}] } },
+    ...incomplete.map((c) => ({
+      envelope: envelopeOf(c),
+      refusal: { part: "run", reason: "run-not-completed" },
+    })),
+    { version: 1, refusal: { part: "execution", reason: "nothing-handed-over" } },
+    { version: 1, refusal: { part: "execution", reason: "transfer-refused" } },
+  ];
+}
+
+const executionFor = (mode) => ({
+  version: 1,
+  source: 4242,
+  mode,
+  head: "1".repeat(40),
+  ...(mode === "pr" ? { base: "2".repeat(40) } : {}),
+  execution: "run-1",
+});
+
+const cliEntry = (cli, mode, subject) =>
+  cli.executionEntry({
+    delivery: "c".repeat(64),
+    digest: "d".repeat(64),
+    execution: executionFor(mode),
+    facts: FACTS,
+    subject,
+  });
+
+// The CLI's own reading of an entry's bytes: its probe over an API that holds
+// only those bytes, written by the publisher. A record of version 1 is an entry.
+async function cliReads(cli, bytes) {
+  const repo = "owner/destination";
+  const path = `executions/${"c".repeat(64)}.json`;
+  const answers = {
+    "/installation/repositories": { repositories: [{ id: 77, full_name: repo }] },
+    [`/repos/${repo}`]: {
+      id: 77,
+      full_name: repo,
+      default_branch: "main",
+      owner: { id: 5, type: "User" },
+      visibility: "private",
+      private: true,
+    },
+    [`/repos/${repo}/contents/${path}`]: {
+      type: "file",
+      path,
+      encoding: "base64",
+      content: bytes.toString("base64"),
+      url: `https://api.github.com/repos/${repo}/contents/${path}`,
+    },
+    [`/repos/${repo}/commits`]: [
+      {
+        author: { id: 9 },
+        committer: { id: 9 },
+        commit: { verification: { verified: true, reason: "valid" } },
+      },
+    ],
+  };
+  const api = {
+    request: async ({ path: asked }) => ({
+      status: 200,
+      headers: {},
+      body: structuredClone(answers[asked.split("?")[0]]),
+    }),
+  };
+  const dest = cli.confidentialDestination({
+    api,
+    boundary: { destination: 77, owner: 5, publisher: 9 },
+  });
+  const got = await dest.probe({ delivery: "c".repeat(64), part: "execution" });
+  return got.found === "one" && got.record.version === 1;
+}
+
 test(
-  "entries the CLI builds for every completion state fit the copied entry rules",
+  "entries the CLI builds for every row of result and completion fit the copied entry rules",
   { skip },
   async () => {
     const { cli } = await load();
-    const completions = [
-      { state: "completed" },
-      { state: "no-report" },
-      { state: "stopped", limit: "turns" },
-      { state: "failed", exit_code: 2 },
-    ];
     for (const mode of ["full", "pr"]) {
-      for (const completion of completions) {
-        const envelope = {
-          source: { id: 4242 },
-          mode,
-          head: "1".repeat(40),
-          base: "2".repeat(40),
-          completion,
-        };
-        const bytes = cli.executionEntry({
-          delivery: "c".repeat(64),
-          digest: "d".repeat(64),
-          subject: { envelope },
-        });
+      for (const subject of rowSubjects(mode)) {
+        const bytes = cliEntry(cli, mode, subject);
         assert.ok(destination.entryFits(JSON.parse(bytes.toString("utf8")), bytes));
+        assert.ok(await cliReads(cli, bytes), "and the CLI reads it as an entry");
       }
     }
+  },
+);
+
+test(
+  "the copy and the CLI accept and refuse the same entries: each row, and one broken case of each field",
+  { skip },
+  async () => {
+    const { cli } = await load();
+    const fileOf = (mode, n) =>
+      JSON.parse(cliEntry(cli, mode, rowSubjects(mode)[n]).toString("utf8"));
+    const bytesOf = (file) => Buffer.from(records.canonical(file), "utf8");
+    // Row 0 is clean, 1 report-expected, 2 to 4 run-not-completed, 5 and 6 the no-result ones.
+    const broken = (n, change, mode = "full") => {
+      const file = fileOf(mode, n);
+      change(file.entry, file);
+      file.marker.content = records.sha256(records.canonical(file.entry));
+      return file;
+    };
+    const cases = {
+      "version 2": broken(0, (e) => (e.version = 2)),
+      "source 0": broken(0, (e) => (e.source = 0)),
+      "mode other": broken(0, (e) => (e.mode = "deep")),
+      "a short head": broken(0, (e) => (e.head = "1".repeat(39))),
+      "base in full mode": broken(0, (e) => (e.base = "2".repeat(40))),
+      "pr mode with no base": broken(0, (e) => delete e.base, "pr"),
+      "an empty run id": broken(0, (e) => (e.run.id = "")),
+      "attempt 0": broken(0, (e) => (e.run.attempt = 0)),
+      "attempt 1.5": broken(0, (e) => (e.run.attempt = 1.5)),
+      "an extra run key": broken(0, (e) => (e.run.x = 1)),
+      "no run": broken(0, (e) => delete e.run),
+      "a harness out of pattern": broken(0, (e) => (e.harness = "Claude Code")),
+      "a kit with its v": broken(0, (e) => (e.kit = "v1.0.0-beta.25")),
+      "a kit of another stage": broken(0, (e) => (e.kit = "1.0.0-gamma.1")),
+      "usage known without tokens": broken(0, (e) => (e.usage = { state: "known" })),
+      "usage with negative tokens": broken(0, (e) => (e.usage = { state: "known", tokens: -1 })),
+      "usage unknown with tokens": broken(0, (e) => (e.usage = { state: "unknown", tokens: 1 })),
+      "another result state": broken(0, (e) => (e.result = { state: "passed" })),
+      "clean with a reason": broken(0, (e) => (e.result.reason = "run-not-completed")),
+      "no-valid-result with no reason": broken(6, (e) => delete e.result.reason),
+      "another reason": broken(6, (e) => (e.result.reason = "lost")),
+      "no result": broken(0, (e) => delete e.result),
+      "clean with no completion": broken(0, (e) => delete e.completion),
+      "clean and stopped": broken(0, (e) => (e.completion = { state: "stopped", limit: "turns" })),
+      "report-expected and failed": broken(
+        1,
+        (e) => (e.completion = { state: "failed", exit_code: 1 }),
+      ),
+      "run-not-completed and completed": broken(2, (e) => (e.completion = { state: "completed" })),
+      "run-not-completed with no completion": broken(2, (e) => delete e.completion),
+      "nothing-handed-over with a completion": broken(
+        5,
+        (e) => (e.completion = { state: "completed" }),
+      ),
+      "transfer-refused with a completion": broken(
+        6,
+        (e) => (e.completion = { state: "no-report" }),
+      ),
+      "an unknown limit": broken(3, (e) => (e.completion = { state: "stopped", limit: "minutes" })),
+      "an extra entry key": broken(0, (e) => (e.x = 1)),
+      "part report": broken(0, (e, f) => (f.marker.part = "report")),
+    };
+    for (const mode of ["full", "pr"]) {
+      for (const n of rowSubjects(mode).keys()) {
+        const file = fileOf(mode, n);
+        assert.ok(destination.entryFits(file, bytesOf(file)), `${mode} row ${n}: the copy`);
+        assert.ok(await cliReads(cli, bytesOf(file)), `${mode} row ${n}: the CLI`);
+      }
+    }
+    for (const [name, file] of Object.entries(cases)) {
+      assert.equal(destination.entryFits(file, bytesOf(file)), false, `the copy refuses ${name}`);
+      assert.equal(await cliReads(cli, bytesOf(file)), false, `the CLI refuses ${name}`);
+    }
+    const good = fileOf("full", 0);
+    const wrong = { ...good, marker: { ...good.marker, content: "0".repeat(64) } };
+    assert.equal(destination.entryFits(wrong, bytesOf(wrong)), false, "a wrong content");
+    assert.equal(await cliReads(cli, bytesOf(wrong)), false, "a wrong content");
+    const pretty = Buffer.from(JSON.stringify(good, null, 2), "utf8");
+    assert.equal(destination.entryFits(good, pretty), false, "bytes that are not canonical");
+    assert.equal(await cliReads(cli, pretty), false, "bytes that are not canonical");
   },
 );
 
@@ -233,8 +396,8 @@ const PINNED = [
     cli: ["function entryFile("],
     copy: ["response-destination.mjs", "export function entryFits("],
     digests: [
-      "2b01a60659651aa0c4479a5a25e80ac168d658e5eb1949bb4aa89f5e67ee67ab",
-      "904e35ae371237934ee117a22fd0f325145c8b5f8bea2a284a536a41038d139b",
+      "e2b1085ca78fb32804cbfe5c802164019a926571be26a28bc7a40905905cd06d",
+      "3b3a65887e72e9ea2c4ff7cd83fbf82a32700049cc1b8f8cc31c290c3312b06d",
     ],
   },
   {
@@ -281,21 +444,8 @@ test(
     const schema = (name) => JSON.parse(textOf(new URL(`cli/${name}.schema.json`, root)));
     const markerSchema = schema("delivery-report-marker");
     const entrySchema = schema("delivery-execution-entry");
-    const entryOf = (mode) => {
-      const envelope = {
-        source: { id: 4242 },
-        mode,
-        head: "1".repeat(40),
-        base: "2".repeat(40),
-        completion: { state: "completed" },
-      };
-      const bytes = cli.executionEntry({
-        delivery: "c".repeat(64),
-        digest: "d".repeat(64),
-        subject: { envelope },
-      });
-      return JSON.parse(bytes.toString("utf8"));
-    };
+    const entryOf = (mode) =>
+      JSON.parse(cliEntry(cli, mode, rowSubjects(mode)[0]).toString("utf8"));
     const bytesOf = (file) => Buffer.from(records.canonical(file), "utf8");
     // Each case breaks one rule: `content` is computed again unless the case is about it.
     const changed = (mode, change, { content = true } = {}) => {

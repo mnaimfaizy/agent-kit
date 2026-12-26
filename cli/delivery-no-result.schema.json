@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery no-result subject, version 1",
+  "description": "What is delivered for an execution with no valid result and no completion: nothing was handed over, or the publisher refused its transfer for good. It has the part `execution` only, and a Sealed transfer never holds one.",
+  "type": "object",
+  "required": ["version", "refusal"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "refusal": {
+      "type": "object",
+      "required": ["part", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "part": {
+          "enum": ["execution"]
+        },
+        "reason": {
+          "enum": ["nothing-handed-over", "transfer-refused"]
+        }
+      }
+    }
+  }
+}

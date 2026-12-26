@@ -15,6 +15,7 @@ import {
   deliveryPublisher,
 } from "../cli/src/security/audit-delivery.mjs";
 import {
+  FACTS,
   DESTINATION,
   START,
   STOPPED,
@@ -179,7 +180,13 @@ function scenario(rand) {
   }
 
   let made = 0;
-  const request = { execution: executionOf(subject), destination: DESTINATION, subject, parts };
+  const request = {
+    execution: executionOf(subject),
+    destination: DESTINATION,
+    subject,
+    facts: FACTS,
+    parts,
+  };
   const receipts = new Set();
 
   function assertAtMostOneCreate() {

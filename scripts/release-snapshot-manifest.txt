@@ -114,6 +114,8 @@ cli/audit-payload.schema.json
 cli/audit-structured.schema.json
 cli/delivery-execution.schema.json
 cli/delivery-incomplete-run.schema.json
+cli/delivery-no-result.schema.json
+cli/delivery-execution-facts.schema.json
 cli/delivery-checkpoint.schema.json
 cli/delivery-receipt.schema.json
 cli/delivery-execution-entry.schema.json

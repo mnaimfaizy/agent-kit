@@ -137,8 +137,28 @@ export function reportBodyOf({ delivery: d, digest, subject }) {
   return `${deliveryLine({ version: 1, delivery: d, part: "report", digest, content })}\n${rest}`;
 }
 
-/** An Execution entry's bytes, as `executionEntry` writes them. */
-export function entryBytesOf({ delivery: d, digest, subject, completion }) {
+/** Synthetic Execution facts, as an entry holds them. */
+export const FACTS = Object.freeze({
+  run: { id: "host-run-7", attempt: 1 },
+  harness: "claude-code",
+  kit: "1.0.0-beta.25",
+  usage: { state: "known", tokens: 1234 },
+});
+
+/** The Execution identity of a subject's run, as `executionEntry` takes it. */
+export function executionOf({ envelope }) {
+  return {
+    version: 1,
+    source: envelope.source.id,
+    mode: envelope.mode,
+    head: envelope.head,
+    ...(envelope.mode === "pr" ? { base: envelope.base } : {}),
+    execution: "run-1",
+  };
+}
+
+/** An Execution entry's bytes, as `executionEntry` writes them for a report. */
+export function entryBytesOf({ delivery: d, digest, subject, result, completion }) {
   const { envelope } = subject;
   const entry = {
     version: 1,
@@ -146,7 +166,10 @@ export function entryBytesOf({ delivery: d, digest, subject, completion }) {
     mode: envelope.mode,
     head: envelope.head,
     ...(envelope.mode === "pr" ? { base: envelope.base } : {}),
-    completion: completion ?? envelope.completion,
+    ...structuredClone(FACTS),
+    result: result ?? { state: "report-expected" },
+    // `null` leaves it out, as an entry with no result and no completion has none.
+    ...(completion === null ? {} : { completion: completion ?? envelope.completion }),
   };
   const marker = {
     version: 1,

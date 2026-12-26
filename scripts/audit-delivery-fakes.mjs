@@ -25,8 +25,16 @@ export const STOPPED = incompleteRunSubject(
   }),
 );
 
+// Synthetic Execution facts as a delivery takes them.
+export const FACTS = Object.freeze({
+  run: { id: "host-run-7", attempt: 1 },
+  harness: "claude-code",
+  kit: "1.0.0-beta.25",
+  usage: { state: "known", tokens: 1234 },
+});
+
 export function executionOf(subject, execution = "run-1") {
-  const { mode } = subject.envelope;
+  const mode = subject.envelope?.mode ?? "full";
   return {
     version: 1,
     source: SOURCE.id,

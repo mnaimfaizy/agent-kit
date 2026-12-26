@@ -5,7 +5,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { readDestination } from "../../../skills/security-response/response-destination.mjs";
+import {
+  entryFits,
+  readDestination,
+} from "../../../skills/security-response/response-destination.mjs";
 import {
   ISSUE_BASE,
   MINUTE,
@@ -161,6 +164,37 @@ test("A5: a missing, unfit, mismatched or unattributed Execution entry is unconf
     back.files.set(path, entry, { by });
     assert.equal(await resultOf(back, 1), "unconfirmed", "a file written back");
   }
+});
+
+test("A5: a report whose entry is not report-expected is unconfirmed, and holds its rows open", async () => {
+  const subject = subjectOf({ concepts: ["a-concept"] });
+  const args = { delivery: delivery(1), digest: digestOf(1), subject };
+  const rows = [
+    { result: { state: "clean" } },
+    {
+      result: { state: "no-valid-result", reason: "run-not-completed" },
+      completion: { state: "no-report" },
+    },
+  ];
+  for (const row of rows) {
+    const entryBytes = entryBytesOf({ ...args, ...row });
+    assert.ok(entryFits(JSON.parse(entryBytes.toString("utf8")), entryBytes), "the entry fits");
+    const api = oneReport({ concepts: ["a-concept"], entryBytes });
+    const [issue] = (await read(api)).issues;
+    assert.equal(issue.result, "unconfirmed", row.result.state);
+    assert.deepEqual(issue.concepts, ["a-concept"], "its rows stay open");
+  }
+  for (const reason of ["nothing-handed-over", "transfer-refused"]) {
+    const result = { state: "no-valid-result", reason };
+    const entryBytes = entryBytesOf({ ...args, result, completion: null });
+    assert.ok(entryFits(JSON.parse(entryBytes.toString("utf8")), entryBytes), "the entry fits");
+    const api = oneReport({ concepts: ["a-concept"], entryBytes });
+    const [issue] = (await read(api)).issues;
+    assert.equal(issue.result, "unconfirmed", reason);
+    assert.deepEqual(issue.concepts, ["a-concept"], "its rows stay open");
+  }
+  const api = oneReport({ concepts: ["a-concept"], entryBytes: entryBytesOf(args) });
+  assert.equal((await read(api)).issues[0].result, "report", "report-expected is a report");
 });
 
 test("A5 comes after A4, and A6 after A5", async () => {

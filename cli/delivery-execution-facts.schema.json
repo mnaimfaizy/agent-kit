@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery Execution facts, version 1",
+  "description": "What the host stores once about an audit execution, when the audit's job has ended and before the first publish: the same file for every repeat and recovery, except that a person may correct `key`. There is no key for a reason the job reports. `execution` repeats delivery-execution.schema.json, which this schema subset cannot reference. Rules it cannot state are kept by cli/src/security/audit-delivery.mjs: `destination` and `run.attempt` are positive integers, `usage.tokens` and `handover.size` are non-negative and positive integers, and `execution` keeps that schema's own rules.",
+  "type": "object",
+  "required": [
+    "version",
+    "execution",
+    "destination",
+    "key",
+    "run",
+    "harness",
+    "kit",
+    "usage",
+    "handover"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "execution": {
+      "type": "object",
+      "required": ["version", "source", "mode", "head", "execution"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "source": {
+          "type": "number",
+          "description": "The audited repository's numeric id: a positive integer."
+        },
+        "mode": {
+          "enum": ["full", "pr"]
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "execution": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "description": "An opaque key the host gives for the authorised execution. A repeated publish or a recovery keeps it; a new audit run gets a new one."
+        }
+      },
+      "description": "The Execution identity, unchanged."
+    },
+    "destination": {
+      "type": "number",
+      "description": "The Reporting destination's id the run was admitted for: a positive integer."
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "The id of the key that was active in the policy the run was admitted under."
+    },
+    "run": {
+      "type": "object",
+      "required": ["id", "attempt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "description": "The host's run id, in the pattern of the Execution identity's `execution`."
+        },
+        "attempt": {
+          "type": "number",
+          "description": "The run's attempt: a positive safe integer."
+        }
+      }
+    },
+    "harness": {
+      "type": "string",
+      "pattern": "^(?:[a-z0-9][a-z0-9-]*|custom:[A-Za-z0-9][A-Za-z0-9._-]*)$",
+      "description": "A harness id of cli/harnesses.json, or `custom:<name>` as cli/src/harness/custom.mjs reads it. The pattern alone is checked here, so an older reader still reads a newer harness."
+    },
+    "kit": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-(?:alpha|beta|rc)\\.[0-9]+)?$",
+      "description": "The exact version of the Kit that ran the audit: a Release-line tag (`TAG_PATTERN`, cli/src/tags.mjs) without its `v`."
+    },
+    "usage": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["state", "tokens"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "enum": ["known"]
+            },
+            "tokens": {
+              "type": "number",
+              "description": "A non-negative safe integer."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["state"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "enum": ["unknown"]
+            }
+          }
+        }
+      ]
+    },
+    "handover": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["state", "size", "sha256"],
+          "additionalProperties": false,
+          "description": "The ciphertext the job handed over.",
+          "properties": {
+            "state": {
+              "enum": ["transfer"]
+            },
+            "size": {
+              "type": "number",
+              "description": "A positive integer."
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["state"],
+          "additionalProperties": false,
+          "description": "The host saw the job end, and it handed over nothing.",
+          "properties": {
+            "state": {
+              "enum": ["none"]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

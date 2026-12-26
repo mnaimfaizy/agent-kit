@@ -256,6 +256,16 @@ describe("openTransfer's rows, case by case", () => {
         record,
         subject: { ...subject, version: 2 },
       }),
+      "a no-result subject": of({
+        version: 1,
+        record,
+        subject: { version: 1, refusal: { part: "execution", reason: "nothing-handed-over" } },
+      }),
+      "the other no-result subject": of({
+        version: 1,
+        record,
+        subject: { version: 1, refusal: { part: "execution", reason: "transfer-refused" } },
+      }),
       "a JSON array": of([1, 2, 3]),
     };
     for (const [why, plaintext] of Object.entries(cases)) {

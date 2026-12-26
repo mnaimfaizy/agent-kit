@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mock, test } from "node:test";
 
-import { subjectDigest } from "../cli/src/security/audit-delivery.mjs";
+import { deliveryDigest } from "../cli/src/security/audit-delivery.mjs";
 import { serialise } from "../cli/src/security/audit-payload.mjs";
 import {
   BODY_LIMIT,
@@ -19,7 +19,14 @@ import {
   installationRepositories,
   reportBody,
 } from "../cli/src/security/confidential-destination.mjs";
-import { STOPPED, SUBJECT, TEXT, assertCarriesNothing } from "./audit-delivery-fakes.mjs";
+import {
+  FACTS,
+  STOPPED,
+  SUBJECT,
+  TEXT,
+  assertCarriesNothing,
+  executionOf,
+} from "./audit-delivery-fakes.mjs";
 import { change, valid } from "./audit-payload-fixtures.mjs";
 import {
   OTHER,
@@ -38,8 +45,10 @@ const MEDIUM = SUBJECT["full-medium"];
 const argsOf = (subject, part = "execution") => ({
   delivery: DELIVERY,
   part,
-  digest: subjectDigest(subject).sha256,
+  digest: deliveryDigest(FACTS, subject).sha256,
   subject,
+  execution: executionOf(subject),
+  facts: FACTS,
 });
 const createOf = (api, args) => destinationOver(api).create(args);
 const UNREADABLE = { message: "the Reporting destination could not be read" };

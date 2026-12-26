@@ -52,10 +52,11 @@ test("nothing but cli/src/cli.mjs and the publisher's suites imports the module"
   assert.ok(naming.includes("cli/src/cli.mjs"));
 });
 
-test("it imports Node built-ins, the security modules and the credential names only, nothing under factory/", () => {
+test("it imports Node built-ins, the security modules, the credential names and the CLI's version only, nothing under factory/", () => {
   const imports = [...source.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map(([, f]) => f);
   assert.deepEqual(imports.filter((f) => !f.startsWith("node:")).sort(), [
     "../deep-scan/credential-names.mjs",
+    "../tags.mjs",
     "./audit-delivery.mjs",
     "./audit-transfer.mjs",
     "./confidential-destination.mjs",
@@ -156,6 +157,8 @@ const REASONS = {
     "digest-mismatch",
     "execution-mismatch",
     "input-invalid",
+    "look-only",
+    "no-receipt",
     "ownership-uncertain",
     "parts-mismatch",
     "record-missing",

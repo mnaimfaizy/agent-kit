@@ -12,6 +12,7 @@ import {
   deliveryParts,
 } from "../cli/src/security/confidential-destination.mjs";
 import {
+  FACTS,
   STOPPED,
   assertCarriesNothing,
   executionOf,
@@ -314,6 +315,7 @@ export function setup(
     execution: executionOf(subject),
     destination: REPO_ID,
     subject,
+    facts: FACTS,
     parts: deliveryParts(subject),
   };
   const deliver = async () => {

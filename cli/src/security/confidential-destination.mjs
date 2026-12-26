@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { problems } from "../harness/custom/schema.mjs";
-import { subjectDigest } from "./audit-delivery.mjs";
+import { deliveryDigest, isNoResult } from "./audit-delivery.mjs";
 import { serialise } from "./audit-payload.mjs";
 
 const schemaOf = (name) =>
@@ -69,6 +69,7 @@ async function guarded(fn) {
  * @returns {string[]}
  */
 export function deliveryParts(subject) {
+  if (isObject(subject) && subject.version === 1 && isNoResult(subject)) return ["execution"];
   if (!isObject(subject) || subject.version !== 1 || !isObject(subject.envelope)) {
     throw new TypeError("the subject is not one a delivery accepts");
   }
@@ -82,24 +83,42 @@ export function deliveryParts(subject) {
 /** @param {string} delivery */
 export const entryPath = (delivery) => `executions/${delivery}.json`;
 
-function runEntry(envelope) {
+// What the entry says of the result, one row each: only an opened payload with
+// no findings is ever `clean`, and only an opened envelope gives a completion.
+function resultOf(subject) {
+  if (isNoResult(subject)) {
+    return { result: { state: "no-valid-result", reason: subject.refusal.reason } };
+  }
+  const { completion } = subject.envelope;
+  if (Object.hasOwn(subject, "refusal")) {
+    return { result: { state: "no-valid-result", reason: "run-not-completed" }, completion };
+  }
+  const state = subject.report.findings.length ? "report-expected" : "clean";
+  return { result: { state }, completion };
+}
+
+function runEntry(execution, facts, subject) {
   return {
     version: 1,
-    source: envelope.source.id,
-    mode: envelope.mode,
-    head: envelope.head,
-    ...(envelope.mode === "pr" ? { base: envelope.base } : {}),
-    completion: envelope.completion,
+    source: execution.source,
+    mode: execution.mode,
+    head: execution.head,
+    ...(execution.mode === "pr" ? { base: execution.base } : {}),
+    run: facts.run,
+    harness: facts.harness,
+    kit: facts.kit,
+    usage: facts.usage,
+    ...resultOf(subject),
   };
 }
 
 /**
  * The execution entry's bytes for a delivery: `serialise({ marker, entry })`.
- * @param {{ delivery: string, digest: string, subject: object }} args
+ * @param {{ delivery: string, digest: string, execution: object, facts: object, subject: object }} args
  * @returns {Buffer}
  */
-export function executionEntry({ delivery, digest, subject }) {
-  const entry = runEntry(subject.envelope);
+export function executionEntry({ delivery, digest, execution, facts, subject }) {
+  const entry = runEntry(execution, facts, subject);
   const marker = {
     version: 1,
     delivery,
@@ -400,6 +419,20 @@ function commitWriter(commits, publisher) {
   return ids.every((id) => id === publisher) && signed ? "publisher" : "unknown";
 }
 
+// The pairs of `result` and `completion` an entry may hold: any other is not an entry.
+function resultFits({ result, completion }) {
+  const has = completion !== undefined;
+  if (result.state === "clean" || result.state === "report-expected") {
+    return has && completion.state === "completed";
+  }
+  if (result.reason === "run-not-completed") return has && completion.state !== "completed";
+  return !has;
+}
+
+const factsFit = ({ run, usage }) =>
+  positive(run.attempt) &&
+  (usage.state === "unknown" || (Number.isSafeInteger(usage.tokens) && usage.tokens >= 0));
+
 function entryFile(bytes, delivery, writer) {
   let file;
   try {
@@ -412,6 +445,8 @@ function entryFile(bytes, delivery, writer) {
     !problems(ENTRY_SCHEMA, file).length &&
     positive(file.entry.source) &&
     (file.entry.mode === "pr") === Object.hasOwn(file.entry, "base") &&
+    resultFits(file.entry) &&
+    factsFit(file.entry) &&
     file.marker.part === "execution" &&
     serialise(file).equals(bytes) &&
     file.marker.content === sha256(serialise(file.entry));
@@ -503,12 +538,14 @@ const UNKNOWN = Object.freeze({ outcome: "unknown" });
 
 function planned(args) {
   if (!isObject(args)) return null;
-  const { delivery, part, digest, subject } = args;
+  const { delivery, part, digest, subject, execution, facts } = args;
   if (typeof delivery !== "string" || !HEX64.test(delivery)) return null;
   try {
-    if (typeof digest !== "string" || subjectDigest(subject).sha256 !== digest) return null;
+    if (typeof digest !== "string" || deliveryDigest(facts, subject).sha256 !== digest) return null;
     if (!deliveryParts(subject).includes(part)) return null;
-    if (part === "execution") return { part, bytes: executionEntry({ delivery, digest, subject }) };
+    if (part === "execution") {
+      return { part, bytes: executionEntry({ delivery, digest, execution, facts, subject }) };
+    }
     const body = reportBody({ delivery, digest, subject });
     return overLimit(body) ? null : { part, body };
   } catch {

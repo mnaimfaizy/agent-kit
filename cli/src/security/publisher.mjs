@@ -32,6 +32,7 @@ import {
   installationRepositories,
 } from "./confidential-destination.mjs";
 import { BUILD_STAGE, readReportingPolicy } from "./eligibility.mjs";
+import { CLI_VERSION } from "../tags.mjs";
 
 /** The command's options, each a string given once: what `cli/src/cli.mjs` parses with. */
 export const PUBLISH_OPTIONS = Object.freeze(
@@ -469,7 +470,16 @@ async function publish(parsed, deps) {
       clock: deps.now,
       holder: randomUUID,
     });
-    request = { execution, destination, subject, parts: deliveryParts(subject), cause: "delivery" };
+    // The stage is dormant and no host stores Execution facts yet, so these are
+    // fixed, and name only the Execution identity's own run.
+    const facts = {
+      run: { id: execution.execution, attempt: 1 },
+      harness: "claude-code",
+      kit: CLI_VERSION,
+      usage: { state: "unknown" },
+    };
+    const parts = deliveryParts(subject);
+    request = { execution, destination, subject, facts, parts, cause: "delivery" };
   } catch (error) {
     return refused(error instanceof Refusal ? error.reason : "internal");
   }

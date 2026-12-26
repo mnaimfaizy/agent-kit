@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { subjectDigest } from "../cli/src/security/audit-delivery.mjs";
+import { deliveryDigest } from "../cli/src/security/audit-delivery.mjs";
 import {
   BODY_LIMIT,
   REPORT_TITLE,
@@ -13,7 +13,7 @@ import {
   executionEntry,
   reportBody,
 } from "../cli/src/security/confidential-destination.mjs";
-import { STOPPED, SUBJECT, TEXT } from "./audit-delivery-fakes.mjs";
+import { FACTS, STOPPED, SUBJECT, TEXT } from "./audit-delivery-fakes.mjs";
 import { change, valid } from "./audit-payload-fixtures.mjs";
 import {
   CHANGES,
@@ -189,8 +189,10 @@ test("row 10 (execution): not written, the answer lost: pending (write-unconfirm
 const reportArgs = (t) => ({
   delivery: t.store.only()?.delivery,
   part: "report",
-  digest: subjectDigest(t.request.subject).sha256,
+  digest: deliveryDigest(FACTS, t.request.subject).sha256,
   subject: t.request.subject,
+  execution: t.request.execution,
+  facts: FACTS,
 });
 
 // The checkpoint's delivery, before any call, from a first call that cannot write.
@@ -267,8 +269,10 @@ const createReport = [...FIND, `POST ${REPO}/issues`];
 const entryOf = (t, delivery = t.store.only().delivery) =>
   executionEntry({
     delivery,
-    digest: subjectDigest(t.request.subject).sha256,
+    digest: deliveryDigest(FACTS, t.request.subject).sha256,
     subject: t.request.subject,
+    execution: t.request.execution,
+    facts: FACTS,
   });
 
 test("row 3: written, and each answer received: created, confirmed by the probe after it", async () => {
