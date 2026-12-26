@@ -52,6 +52,7 @@ export const policyOf = (over = {}) => ({
   publisher: PUBLISHER,
   operators: [],
   profile: "workflow",
+  transfer_keys: keySet(KEY),
   ...over,
 });
 
@@ -89,7 +90,6 @@ export function workspace(t, subject) {
     root,
     policy: join(root, "policy.json"),
     execution: join(root, "execution.json"),
-    keySet: join(root, "key-set.json"),
     transfer: join(root, "transfer.age"),
     tool: join(root, "age"),
     checkpoints: join(root, "checkpoints"),
@@ -98,7 +98,6 @@ export function workspace(t, subject) {
   mkdirSync(paths.checkpoints, { mode: 0o700 });
   writeFileSync(paths.policy, JSON.stringify(policyOf()));
   writeFileSync(paths.execution, JSON.stringify(execution));
-  writeFileSync(paths.keySet, JSON.stringify(keySet(KEY)));
   writeFileSync(paths.tool, "not age\n", { mode: 0o755 });
   const age = standInAge();
   age.seal(paths.transfer, recordFor(subject, { key: KEY.id, execution }), subject);
@@ -121,12 +120,12 @@ export function inertKey(keygen, keyId) {
 
 /**
  * A workspace whose transfer the real `age` sealed to `key` with the suite's
- * `sealTransfer`, and whose key set and tool are that key and that age.
+ * `sealTransfer`, and whose policy's key set and tool are that key and that age.
  */
 export async function sealedWorkspace(t, subject, { age, key, sealTransfer, record = {} }) {
   const ws = workspace(t, subject);
   const keys = keySet({ id: key.id, recipient: key.recipient, state: "active" });
-  writeFileSync(ws.keySet, JSON.stringify(keys));
+  writeFileSync(ws.policy, JSON.stringify(policyOf({ transfer_keys: keys })));
   const sealed = await sealTransfer({
     tool: age,
     keys,
@@ -144,7 +143,6 @@ export function argvOf(ws, over = {}) {
   const given = {
     "policy-file": ws.policy,
     "execution-file": ws.execution,
-    "key-set-file": ws.keySet,
     transfer: ws.transfer,
     "not-after": String(NOT_AFTER),
     tool: ws.tool,

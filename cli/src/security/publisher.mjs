@@ -39,7 +39,6 @@ export const PUBLISH_OPTIONS = Object.freeze(
     [
       "policy-file",
       "execution-file",
-      "key-set-file",
       "transfer",
       "not-after",
       "tool",
@@ -70,7 +69,7 @@ const ORIGIN = "https://api.github.com";
 const USER_AGENT = "agent-kit-confidential-publisher";
 const API_VERSION = "2022-11-28";
 const REQUEST_MS = 30_000;
-// The policy, the Execution identity and the key set are small; a larger file is not one.
+// The policy and the Execution identity are small; a larger file is not one.
 const INPUT_LIMIT = 1_048_576;
 
 const CHECKPOINT_KEY = /^audit-delivery-[0-9a-f]{64}$/;
@@ -132,7 +131,6 @@ function usageOf(parsed) {
   return {
     policy: given["policy-file"],
     execution: given["execution-file"],
-    keySet: given["key-set-file"],
     transfer: given.transfer,
     notAfter,
     tool: given.tool,
@@ -415,12 +413,7 @@ async function prepare(parsed, deps) {
   if (policy.destination.id === policy.source || policy.publisher === policy.owner) {
     refuse("settings-conflict");
   }
-  let keys;
-  try {
-    keys = transferKeySet(readJson(args.keySet, "input-invalid"));
-  } catch {
-    refuse("input-invalid");
-  }
+  const keys = transferKeySet(policy.transfer_keys);
   const execution = readJson(args.execution, "input-invalid");
   if (executionFault(execution) !== null) refuse("input-invalid");
   if (execution.source !== policy.source) refuse("source-mismatch");

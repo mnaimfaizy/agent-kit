@@ -307,7 +307,7 @@ What a Sealed transfer binds its subject to: the Execution identity, the Reporti
 _Avoid_: transfer metadata, envelope (the Audit envelope)
 
 **Transfer key set**:
-The Consumer's public keys for Sealed transfers, each with an id, a post-quantum age recipient and a state: active (at most one), retiring until a set time, or revoked. It holds no secret identity, which only the publisher's context holds.
+The Consumer's public keys for Sealed transfers, each with an id, a post-quantum age recipient and a state: active (at most one), retiring until a set time, or revoked. It is the reporting policy's `transfer_keys`, required where the policy asks for Confidential delivery. A set with no active key is still a valid policy, and Reporting eligibility refuses every run under it. It holds no secret identity, which only the publisher's context holds.
 _Avoid_: keyring, reporting credential
 
 **Medium floor**:

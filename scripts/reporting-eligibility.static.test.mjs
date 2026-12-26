@@ -10,11 +10,13 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
-import { DESTINATION, OWNER, PUBLISHER, SOURCE } from "./reporting-eligibility-fixtures.mjs";
+import { DESTINATION, KEYS, OWNER, PUBLISHER, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULE = "cli/src/security/eligibility.mjs";
-const SCHEMA = JSON.parse(readFileSync(join(ROOT, "cli/reporting-policy.schema.json"), "utf8"));
+const KEY_SET_MODULE = "cli/src/security/transfer-key-set.mjs";
+const schemaAt = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
+const SCHEMA = schemaAt("cli/reporting-policy.schema.json");
 const CODE = /\.(m?[jt]sx?|c[jt]s|py|sh|ya?ml|json|html)$/;
 // Untracked trees: dependencies, environments, and other checkouts of this repository.
 const SKIP = new Set([".git", "node_modules", ".venv", ".claude/worktrees"]);
@@ -45,6 +47,7 @@ test("the reporting policy schema is at version 1 and refuses any other version"
     publisher: PUBLISHER,
     operators: [],
     profile: "workflow",
+    transfer_keys: KEYS,
   };
   const valid = [
     { version: 1, delivery: "private" },
@@ -69,9 +72,22 @@ test("the reporting policy schema is at version 1 and refuses any other version"
     { version: 1, delivery: "private", publisher: PUBLISHER },
     Object.fromEntries(Object.entries(confidential).filter(([k]) => k !== "owner")),
     Object.fromEntries(Object.entries(confidential).filter(([k]) => k !== "publisher")),
+    Object.fromEntries(Object.entries(confidential).filter(([k]) => k !== "transfer_keys")),
+    { version: 1, delivery: "private", transfer_keys: KEYS },
+    { ...confidential, transfer_keys: { ...KEYS, version: 2 } },
   ]) {
     assert.notDeepEqual(problems(SCHEMA, doc), [], JSON.stringify(doc));
   }
+});
+
+test("the policy's transfer_keys repeats the Transfer key set's schema", () => {
+  const { $schema, title, description, ...keySet } = schemaAt("cli/transfer-key-set.schema.json");
+  assert.ok($schema && title && description);
+  const { description: own, ...inPolicy } = SCHEMA.anyOf[1].properties.transfer_keys;
+  assert.ok(own);
+  assert.deepEqual(inPolicy, keySet);
+  assert.ok(SCHEMA.anyOf[1].required.includes("transfer_keys"));
+  assert.ok(!Object.hasOwn(SCHEMA.anyOf[0].properties, "transfer_keys"));
 });
 
 test("the CLI package ships the schema the module reads", () => {
@@ -99,8 +115,24 @@ test("nothing outside scripts/ and the module calls the test-only factory", () =
   assert.deepEqual(users, []);
 });
 
-test("the module reaches no network, process or provider", () => {
-  const source = readFileSync(join(ROOT, MODULE), "utf8");
+test("the module and the key set module reach no network, process or provider", () => {
+  const imports = (path) =>
+    [...readFileSync(join(ROOT, path), "utf8").matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map(
+      ([, f]) => f,
+    );
+  assert.deepEqual(imports(MODULE), [
+    "node:fs",
+    "node:util",
+    "../harness/custom/schema.mjs",
+    "../tags.mjs",
+    "./repeated-key.mjs",
+    "./transfer-key-set.mjs",
+  ]);
+  assert.deepEqual(imports(KEY_SET_MODULE), [
+    "node:crypto",
+    "node:fs",
+    "../harness/custom/schema.mjs",
+  ]);
   for (const banned of [
     "node:child_process",
     "node:http",
@@ -108,7 +140,11 @@ test("the module reaches no network, process or provider", () => {
     "node:net",
     "fetch(",
     "process.env",
+    "import(",
+    "require(",
   ]) {
-    assert.ok(!source.includes(banned), `${banned} found in the module`);
+    for (const path of [MODULE, KEY_SET_MODULE]) {
+      assert.ok(!readFileSync(join(ROOT, path), "utf8").includes(banned), `${banned} in ${path}`);
+    }
   }
 });

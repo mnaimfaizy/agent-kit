@@ -6,16 +6,15 @@
 
 It ships in the existing CLI package and adds no npm dependency ([ADR 0001](../adr/0001-distribute-the-cli-via-npm.md)). `cli/src/cli.mjs` only parses its options and calls `runSecurityPublish`; it builds no runner for it, and `allowedCommands("security")` throws. `USAGE` and `cli/README.md` list it in one line as internal and dormant.
 
-| Option             | What it names                                                                     |
-| ------------------ | --------------------------------------------------------------------------------- |
-| `--policy-file`    | the reporting policy, with the destination's, its owner's and the publisher's ids |
-| `--execution-file` | the Execution identity, from the host's trusted state                             |
-| `--key-set-file`   | the Transfer key set (`cli/transfer-key-set.schema.json`)                         |
-| `--transfer`       | the ciphertext of one Sealed transfer                                             |
-| `--not-after`      | the last moment, in epoch milliseconds, the transfer may be opened                |
-| `--tool`           | the age binary                                                                    |
-| `--checkpoints`    | the [Checkpoint folder](#the-checkpoint-folder)                                   |
-| `--receipt`        | where the Delivery receipt is written                                             |
+| Option             | What it names                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `--policy-file`    | the reporting policy, with the destination's, its owner's and the publisher's ids and the Transfer key set |
+| `--execution-file` | the Execution identity, from the host's trusted state                                                      |
+| `--transfer`       | the ciphertext of one Sealed transfer                                                                      |
+| `--not-after`      | the last moment, in epoch milliseconds, the transfer may be opened                                         |
+| `--tool`           | the age binary                                                                                             |
+| `--checkpoints`    | the [Checkpoint folder](#the-checkpoint-folder)                                                            |
+| `--receipt`        | where the Delivery receipt is written                                                                      |
 
 Every option is required, given once and not empty, and every option but `--not-after` is an absolute path. No option names a destination, an owner, a host, a token or a key identity: the destination comes from the policy alone.
 
@@ -32,10 +31,10 @@ Each step runs only once those before it pass. The first failure ends the call `
 | 1    | `usage`              | an option is missing, repeated, empty or unknown; a path is not absolute; `--not-after` is not a non-negative safe integer; `--receipt` exists, even as a dangling link                                                          |
 | 2    | `factory-credential` | the environment holds, even empty, a Factory credential name (below)                                                                                                                                                             |
 | 3    | `dormant`            | the build's stage is `dormant`                                                                                                                                                                                                   |
-| 4    | `policy-invalid`     | the policy file is unreadable, or `readReportingPolicy` gives any reason                                                                                                                                                         |
+| 4    | `policy-invalid`     | the policy file is unreadable, or `readReportingPolicy` gives any reason, a missing key set or one `transferKeySet` refuses included                                                                                             |
 | 5    | `not-confidential`   | the policy's `delivery` is `private`                                                                                                                                                                                             |
 | 6    | `settings-conflict`  | the policy's destination id equals its source, or its `publisher` equals its `owner`                                                                                                                                             |
-| 7    | `input-invalid`      | the key set file is unreadable, is not JSON, or fails its schema, version or `transferKeySet`; the execution file is unreadable, is not JSON, or `executionFault` gives a fault                                                  |
+| 7    | `input-invalid`      | the execution file is unreadable, is not JSON, or `executionFault` gives a fault                                                                                                                                                 |
 | 8    | `source-mismatch`    | the Execution identity's `source` is not the policy's `source`                                                                                                                                                                   |
 | 9    | `tool-unapproved`    | `qualifyTransferTool(--tool)` refuses                                                                                                                                                                                            |
 | 10   | `checkpoints-unsafe` | the Checkpoint folder fails its rules                                                                                                                                                                                            |
@@ -45,7 +44,7 @@ Each step runs only once those before it pass. The first failure ends the call `
 | 14   | `reach-unreadable`   | `installationRepositories(api)` throws                                                                                                                                                                                           |
 | 15   | `reach-mismatch`     | the listing is not exactly one repository whose `id` is the policy's destination                                                                                                                                                 |
 
-A policy, Execution identity or key set file that is a link, is not a regular file, or is larger than 1 MiB counts as unreadable.
+A policy or Execution identity file that is a link, is not a regular file, or is larger than 1 MiB counts as unreadable.
 
 A **Factory credential name** is `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `AGENT_KIT_APP_PRIVATE_KEY`, every name in `CREDENTIAL_VARS`, and every name matching `^AGENT_KIT_[A-Z0-9_]*_TOKEN$` but `AGENT_KIT_REPORTING_TOKEN`. So `AGENT_KIT_DEEP_SCAN_CLAUDE_CODE_OAUTH_TOKEN` is one, and `AGENT_KIT_FACTORY_DAILY_TOKENS`, a budget, is not. Step 2 reads the environment's names only, never a value.
 
@@ -61,7 +60,7 @@ Left to qualification and provisioning: that the dedicated App minted the token,
 
 ## Who supplies the inputs
 
-Today only `sealTransfer`, which nothing calls, and the test image's age supply an input. The policy, the Execution identity, the key set, `--not-after`, the Checkpoint folder and the secrets come from later wiring, onboarding and provisioning. The publisher trusts its caller for all of them, `--not-after` included. It reads no Git and does not decide [Reporting eligibility](reporting-eligibility.md).
+Today only `sealTransfer`, which nothing calls, and the test image's age supply an input. The policy, the Execution identity, `--not-after`, the Checkpoint folder and the secrets come from later wiring, onboarding and provisioning. The publisher trusts its caller for all of them, `--not-after` included. The Transfer key set is the policy's `transfer_keys`, and the caller gives the current policy, not the one the run was admitted under, so a key revoked since then reads as revoked. A set with no `active` key passes step 4: a `retiring` key still opens a transfer until its `until`. It reads no Git and does not decide [Reporting eligibility](reporting-eligibility.md).
 
 ## The Checkpoint folder
 

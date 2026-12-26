@@ -1,5 +1,5 @@
 // Reporting eligibility: the reporting policy, what a caller may pass, and the
-// refusals before the verifier is asked (rows 1 to 13), through the
+// refusals before the verifier is asked (rows 1 to 14), through the
 // production export and the test factory. Unit: it starts nothing.
 
 import assert from "node:assert/strict";
@@ -14,10 +14,12 @@ import {
 } from "../cli/src/security/eligibility.mjs";
 import { hasRepeatedKey } from "../cli/src/security/repeated-key.mjs";
 import {
+  ACTIVE_KEY,
   ARCHIVE,
   COMMIT,
   DESTINATION,
   DORMANT,
+  KEYS,
   NAME,
   OTHER,
   OWNER,
@@ -29,6 +31,7 @@ import {
   expect,
   fakeVerifier,
   input,
+  keyOf,
   policyText,
   refused,
 } from "./reporting-eligibility-fixtures.mjs";
@@ -295,6 +298,7 @@ test("row 4: a policy that breaks a rule of 1", () => {
     publisher: PUBLISHER,
     operators: [],
     profile: "workflow",
+    transfer_keys: KEYS,
   };
   const without = (key) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== key));
   const cases = [
@@ -334,7 +338,10 @@ test("row 4: a policy that breaks a rule of 1", () => {
     without("profile"),
     without("owner"),
     without("publisher"),
+    without("transfer_keys"),
     without("delivery"),
+    { version: 1, delivery: "private", transfer_keys: KEYS },
+    { version: 1, delivery: "private", transfer_keys: { version: 1, keys: [] } },
   ];
   for (const doc of cases) refused(production, withPolicy(JSON.stringify(doc)), "settings-invalid");
 });
@@ -370,6 +377,57 @@ test("row 4: a repeated key in any object of the policy, in either order", () =>
     refused(production, withPolicy(text), "settings-invalid");
     refused(preview(), withPolicy(text), "settings-invalid");
   }
+});
+
+test("row 4: a key set transferKeySet refuses, one condition each", () => {
+  const RETIRING = keyOf("p", "retiring", 1_000);
+  const REVOKED = keyOf("z", "revoked");
+  const x25519 = `age1${"q".repeat(58)}`;
+  const sets = {
+    "not an object": "keys",
+    "a list": [ACTIVE_KEY],
+    "an empty object": {},
+    "no version": { keys: [ACTIVE_KEY] },
+    "version 2": { version: 2, keys: [ACTIVE_KEY] },
+    "no keys": { version: 1 },
+    "keys not a list": { version: 1, keys: ACTIVE_KEY },
+    "an extra key": { ...KEYS, active: ACTIVE_KEY.id },
+    "an X25519 recipient": { version: 1, keys: [{ ...keyOf("q", "active"), recipient: x25519 }] },
+    "an id that is not the recipient's": { version: 1, keys: [{ ...ACTIVE_KEY, id: RETIRING.id }] },
+    "an id of another form": { version: 1, keys: [{ ...ACTIVE_KEY, id: "sha256:ABC" }] },
+    "a repeated id": { version: 1, keys: [ACTIVE_KEY, { ...ACTIVE_KEY, state: "revoked" }] },
+    "a repeated recipient": { version: 1, keys: [ACTIVE_KEY, { ...ACTIVE_KEY }] },
+    "two active keys": { version: 1, keys: [ACTIVE_KEY, keyOf("p", "active")] },
+    "a retiring key without until": { version: 1, keys: [keyOf("p", "retiring")] },
+    "until on an active key": { version: 1, keys: [{ ...ACTIVE_KEY, until: 1_000 }] },
+    "until on a revoked key": { version: 1, keys: [{ ...REVOKED, until: 1_000 }] },
+    "a negative until": { version: 1, keys: [keyOf("p", "retiring", -1)] },
+    "an until that is not a number": { version: 1, keys: [keyOf("p", "retiring", "1000")] },
+    "an unknown state": { version: 1, keys: [{ ...ACTIVE_KEY, state: "paused" }] },
+    "a key with an identity": { version: 1, keys: [{ ...ACTIVE_KEY, identity: "x" }] },
+    "a key without its state": {
+      version: 1,
+      keys: [{ id: ACTIVE_KEY.id, recipient: ACTIVE_KEY.recipient }],
+    },
+  };
+  for (const [name, transfer_keys] of Object.entries(sets)) {
+    const text = policyText("workflow", { transfer_keys });
+    assert.deepEqual(readReportingPolicy(text), { reason: "settings-invalid" }, name);
+    refused(production, withPolicy(text), "settings-invalid");
+    refused(preview(), withPolicy(text), "settings-invalid");
+  }
+});
+
+test("row 4: an until of 0, or one not written as digits, though the key set takes it", () => {
+  const until = (value) =>
+    policyText("workflow", {
+      transfer_keys: { version: 1, keys: [keyOf("p", "retiring", 7)] },
+    }).replace('"until":7', `"until":${value}`);
+  assert.match(until(7), /"until":7\}/);
+  for (const value of ["0", "7.0", "7e0", "0.5"]) {
+    refused(production, withPolicy(until(value)), "settings-invalid");
+  }
+  expect(production, withPolicy(until(7)), "refused", "no-active-key");
 });
 
 test("the repeated-key walk reads keys, not values or strings", () => {
@@ -467,6 +525,7 @@ test("row 6: the destination is the source", () => {
     publisher: PUBLISHER,
     operators: [],
     profile: "workflow",
+    transfer_keys: KEYS,
   });
   refused(production, withPolicy(text), "settings-conflict");
   refused(preview(), withPolicy(text), "settings-conflict");
@@ -561,14 +620,54 @@ test("the first failure is the one returned", () => {
   );
 });
 
-test("row 12: the production export is dormant for a fully valid confidential input", () => {
+test("row 12: a key set with no active key is a valid policy, refused no-active-key", () => {
+  const sets = [
+    [],
+    [keyOf("p", "retiring", 1_000)],
+    [keyOf("z", "revoked")],
+    [keyOf("p", "retiring", 1_000), keyOf("z", "revoked")],
+    [{ ...ACTIVE_KEY, state: "revoked" }],
+  ];
+  for (const keys of sets) {
+    const text = policyText("workflow", { transfer_keys: { version: 1, keys } });
+    assert.ok(readReportingPolicy(text).doc, "a valid policy");
+    for (const profile of ["workflow", "orchestrate"]) {
+      const value = input(profile, {
+        policy: present(policyText(profile, { transfer_keys: { version: 1, keys } })),
+      });
+      const verifier = fakeVerifier(admitting(profile));
+      const check = createReportingEligibility({ stage: PREVIEW, verifier, now: () => 1_500_000 });
+      refused(production, value, "no-active-key");
+      refused(check, value, "no-active-key");
+      assert.deepEqual(verifier.asked, [], "the verifier is never asked");
+    }
+  }
+});
+
+test("row 12 comes after row 11 and before row 13", () => {
+  const none = policyText("workflow", { transfer_keys: { version: 1, keys: [] } });
+  for (const [over, reason] of [
+    [{ email: true }, "fallback-configured"],
+    [{ fix_pass: true }, "unsupported-combination"],
+    [{ deep_scan: true }, "deep-scan"],
+    [{ kind: "cli" }, "unsupported-profile"],
+    [{ source: OTHER }, "source-not-permitted"],
+  ]) {
+    refused(production, withPolicy(none, { run: { ...input().run, ...over } }), reason);
+  }
+  const check = createReportingEligibility({ stage: { kind: "preview", version: "0.0.0" } });
+  refused(check, withPolicy(none), "no-active-key");
+  refused(check, input(), "interim-release");
+});
+
+test("row 13: the production export is dormant for a fully valid confidential input", () => {
   for (const profile of ["workflow", "orchestrate"]) {
     const result = refused(production, input(profile), "dormant");
     assert.deepEqual(result.facts, { inspected: {}, demonstrated: {} });
   }
 });
 
-test("row 12: a dormant stage never asks the verifier", () => {
+test("row 13: a dormant stage never asks the verifier", () => {
   const verifier = fakeVerifier(admitting());
   const check = createReportingEligibility({ stage: DORMANT, verifier, now: () => 1_500_000 });
   refused(check, input(), "dormant");
@@ -576,7 +675,7 @@ test("row 12: a dormant stage never asks the verifier", () => {
   assert.deepEqual(verifier.asked, []);
 });
 
-test("row 13: a preview stage of another version", () => {
+test("row 14: a preview stage of another version", () => {
   const verifier = fakeVerifier(admitting());
   for (const version of ["0.0.0", `${PREVIEW.version}.1`, `v${PREVIEW.version}`]) {
     const check = createReportingEligibility({

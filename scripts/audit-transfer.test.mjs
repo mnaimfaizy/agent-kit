@@ -19,6 +19,7 @@ import {
   TRANSFER_SIZE,
   transferKeySet,
 } from "../cli/src/security/audit-transfer.mjs";
+import * as keySetModule from "../cli/src/security/transfer-key-set.mjs";
 import {
   executionOf,
   fakeKey,
@@ -38,6 +39,14 @@ const REVOKED = fakeKey(3, "revoked");
 const KEYS = keySet(ACTIVE, RETIRING, REVOKED);
 const APPROVED = () => ({ ok: true });
 const SUBJ = SUBJECT["full-medium"];
+
+describe("the key set module", () => {
+  it("is where keyId and transferKeySet live, and the transfer still exports both", () => {
+    assert.deepEqual(Object.keys(keySetModule).sort(), ["keyId", "transferKeySet"]);
+    assert.equal(keyId, keySetModule.keyId);
+    assert.equal(transferKeySet, keySetModule.transferKeySet);
+  });
+});
 
 describe("keyId", () => {
   it("is sha256: and the hex SHA-256 of the recipient's UTF-8 bytes", () => {

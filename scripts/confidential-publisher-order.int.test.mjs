@@ -223,6 +223,27 @@ test("step 4: a confidential policy without its operators", async (t) => {
   readNothing(r);
 });
 
+test("step 4: a confidential policy whose key set is missing or refused", async (t) => {
+  const { transfer_keys, ...noKeys } = policyOf();
+  assert.deepEqual(transfer_keys.keys, [KEY]);
+  for (const keys of [
+    "not a key set",
+    { version: 2, keys: [KEY] },
+    { version: 1, keys: [{ ...KEY, id: `sha256:${"0".repeat(64)}` }] },
+    { version: 1, keys: [KEY, { ...KEY }] },
+    { version: 1, keys: [{ ...KEY, state: "retiring" }] },
+  ]) {
+    const r = await run(t, { prepare: writes("policy", policyOf({ transfer_keys: keys })) });
+    refusedAt(r, "policy-invalid");
+    readNothing(r);
+  }
+  for (const policy of [noKeys, { version: 1, delivery: "private", transfer_keys }]) {
+    const r = await run(t, { prepare: writes("policy", policy) });
+    refusedAt(r, "policy-invalid");
+    readNothing(r);
+  }
+});
+
 test("step 5: a private policy", async (t) => {
   const r = await run(t, { prepare: writes("policy", { version: 1, delivery: "private" }) });
   refusedAt(r, "not-confidential");
@@ -241,20 +262,13 @@ test("step 6: the destination is the source, or the publisher the owner", async 
   }
 });
 
-test("step 7: an unreadable or invalid key set or Execution identity", async (t) => {
+test("step 7: an unreadable or invalid Execution identity", async (t) => {
   for (const prepare of [
-    (ws) => rmSync(ws.keySet),
-    writes("keySet", "not json"),
-    writes("keySet", { version: 2, keys: [KEY] }),
-    writes("keySet", { version: 1, keys: [{ ...KEY, id: `sha256:${"0".repeat(64)}` }] }),
-    writes("keySet", { version: 1, keys: [KEY, { ...KEY }] }),
     (ws) => rmSync(ws.execution),
     writes("execution", "["),
     writes("execution", { version: 1 }),
     (ws) => writes("execution", { ...ws.identity, version: 2 })(ws),
     (ws) => writes("execution", { ...ws.identity, base: ws.identity.head })(ws),
-    linked("keySet"),
-    oversized("keySet"),
     linked("execution"),
     (ws) => {
       rmSync(ws.execution);
@@ -355,6 +369,27 @@ test("step 13: openTransfer refuses, against the policy's destination and --not-
     refusedAt(r, `transfer ${reason}`);
     assert.deepEqual(r.seen, [], "no request");
   }
+});
+
+test("step 13: the key set is the policy's, with or without an active key", async (t) => {
+  const retiring = await run(t, {
+    prepare: writes(
+      "policy",
+      policyOf({
+        transfer_keys: { version: 1, keys: [{ ...KEY, state: "retiring", until: NOT_AFTER }] },
+      }),
+    ),
+  });
+  assert.equal(retiring.got.status, "delivered", "a retiring key still opens the transfer");
+  const revoked = await run(t, {
+    prepare: writes(
+      "policy",
+      policyOf({ transfer_keys: { version: 1, keys: [{ ...KEY, state: "revoked" }] } }),
+    ),
+  });
+  refusedAt(revoked, "transfer wrong-key");
+  assert.deepEqual(revoked.seen, [], "no request");
+  assert.equal(revoked.ws.age.calls.length, 0, "a revoked key is never tried");
 });
 
 test("step 14: the installation's listing cannot be read", async (t) => {

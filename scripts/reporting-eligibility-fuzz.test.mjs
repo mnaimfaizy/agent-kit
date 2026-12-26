@@ -34,6 +34,7 @@ const REASONS = new Set([
   "deep-scan",
   "unsupported-combination",
   "fallback-configured",
+  "no-active-key",
   "dormant",
 ]);
 

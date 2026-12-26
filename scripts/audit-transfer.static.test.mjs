@@ -76,7 +76,7 @@ describe("the sealed transfer is dormant", () => {
     assert.deepEqual(whole, []);
   });
 
-  it("it imports Node built-ins, the transfer runner, the schema check and the payload's own modules only", () => {
+  it("it imports Node built-ins, the transfer runner, the schema check, the key set module and the payload's own modules only", () => {
     const specs = [
       ...read("cli/src/security/audit-transfer.mjs").matchAll(/\bfrom\s+"([^"]+)"/g),
     ].map((m) => m[1]);
@@ -88,6 +88,7 @@ describe("the sealed transfer is dormant", () => {
             "../harness/custom/schema.mjs",
             "./audit-payload.mjs",
             "./audit-report.mjs",
+            "./transfer-key-set.mjs",
           ].includes(spec),
         spec,
       );
