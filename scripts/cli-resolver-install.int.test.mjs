@@ -4,7 +4,8 @@
 // verifier file, manifest.json or cli.tgz each stop it first. Then held
 // regions of this tree's own steps, run under bash with a stand-in `npm`: an
 // execution site stops before its launch stand-in, and a record job says that
-// no Run Record was kept and ends with status 0.
+// no Run Record was kept and ends with status 0. Last, each of the 25 pins of
+// this tree, run as its step runs it with a stand-in `npm`, calls it once.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -327,6 +328,101 @@ describe("a held region under bash", { skip: SKIP }, () => {
       assert.match(r.read("summary"), /^Factory Run Record: no Run Record was kept: /m);
       assert.doesNotMatch(`${written.stdout}${written.stderr}${r.read("summary")}`, /region-held/);
       assert.equal(r.calls(), null, "npm was called");
+    });
+  }
+});
+
+// The sites whose step reads KIT_REPOSITORY, written by hand: the ten with a
+// git-archive form, which ends the step before its region in this repository.
+const READS_KIT_REPOSITORY = [
+  "implement-launch-cli",
+  "implement-recovery-cli",
+  "implement-verify-cli",
+  "plan-cli",
+  "resolve-conflicts-cli",
+  "review-cli",
+  "review-response-cli",
+  "factory-ci-repair-cli",
+  "factory-resolve-cli",
+  "security-audit-cli",
+];
+
+/**
+ * A runner's folders and a stand-in `npm` that writes each call's folder and
+ * arguments, one to a line, and puts a stand-in CLI at its prefix, so the
+ * step's `--version` line has something to run.
+ */
+function pinRunner(root, name) {
+  const temp = join(root, name);
+  const bin = join(root, `${name}-bin`);
+  const work = join(root, `${name}-work`);
+  for (const dir of [temp, bin, work]) mkdirSync(dir, { recursive: true });
+  const calls = join(root, `${name}-npm-calls`);
+  writeFileSync(
+    join(bin, "npm"),
+    [
+      "#!/usr/bin/env bash",
+      `{ echo "cwd $PWD"; for a in "$@"; do echo "arg $a"; done; echo end; } >> "${calls}"`,
+      'prefix=""; while [ "$#" -gt 0 ]; do [ "$1" = --prefix ] && prefix="$2"; shift; done',
+      'mkdir -p "$prefix/bin"',
+      `printf '#!/usr/bin/env bash\\necho stand-in\\n' > "$prefix/bin/agent-kit"`,
+      'chmod 755 "$prefix/bin/agent-kit"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(join(bin, "npm"), 0o755);
+  const env = {
+    PATH: `${bin}:/usr/bin:/bin`,
+    HOME: join(root, "home"),
+    RUNNER_TEMP: temp,
+    GITHUB_OUTPUT: join(temp, "output"),
+  };
+  const read = () => (existsSync(calls) ? readFileSync(calls, "utf8") : "");
+  return { temp, work, env, calls: read };
+}
+
+describe("each pin of this tree under bash, with a stand-in npm", { skip: SKIP }, () => {
+  const v = JSON.parse(read(ROOT, "cli/package.json")).version;
+  for (const name of Object.keys(SITES)) {
+    it(`${name} calls npm once, with the pin's own arguments`, (t) => {
+      const root = scratch(t, "cli-resolver-pin-run-");
+      const { file, job, profile } = SITES[name];
+      const step = parseYamlSubset(read(ROOT, file)).jobs[job].steps.find((s) =>
+        String(s.run ?? "").includes(`# generated:cli-resolver:${name}\n`),
+      );
+      const reads = Object.hasOwn(step.env ?? {}, "KIT_REPOSITORY");
+      assert.equal(reads, READS_KIT_REPOSITORY.includes(name));
+      const r = pinRunner(root, "runner");
+      if (reads) r.env.KIT_REPOSITORY = "false";
+      const script = join(root, "step.sh");
+      writeFileSync(script, step.run);
+      const shell = step.shell === "bash" ? SHELLS.bash : SHELLS.none;
+      assert.equal(step.shell, profile === "execution" ? "bash" : undefined);
+      const run = spawnSync("bash", [...shell, script], {
+        cwd: r.work,
+        env: r.env,
+        encoding: "utf8",
+      });
+      assert.equal(run.status, 0, run.stderr);
+      const prefix = profile === "execution" ? `${r.temp}/agent-kit-cli` : `${r.temp}/kit`;
+      // Execution steps install from outside the checkout; record jobs have none.
+      const cwd = profile === "execution" ? r.temp : r.work;
+      assert.equal(
+        r.calls(),
+        [
+          `cwd ${cwd}`,
+          "arg install",
+          "arg --global",
+          "arg --prefix",
+          `arg ${prefix}`,
+          "arg --ignore-scripts",
+          "arg --no-audit",
+          "arg --no-fund",
+          `arg @mnaimfaizy/agent-kit@${v}`,
+          "end",
+          "",
+        ].join("\n"),
+      );
     });
   }
 });

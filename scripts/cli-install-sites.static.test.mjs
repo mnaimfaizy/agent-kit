@@ -1632,6 +1632,48 @@ describe("the CLI install sites at this tree", () => {
     for (const line of report) t.diagnostic(line);
     assert.deepEqual(failures.map(formatFailure), []);
   });
+
+  it("hold 11 exceptions, and report 25 forms on the resolver with profile, region and identity", () => {
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
+    const reasons = {};
+    for (const site of inventory.sites) {
+      if (site.exception === "none") continue;
+      const why = site.exception.reason;
+      reasons[why] = (reasons[why] ?? 0) + 1;
+    }
+    assert.deepEqual(reasons, {
+      "the git-archive form is not on the resolver yet": 10,
+      "a maintainer's wizard no workflow starts; its version is the tag it tests": 1,
+    });
+    const onResolver = inventory.sites.filter((s) => s.forms.some((f) => f.resolver));
+    const none = onResolver.filter((s) => s.exception === "none");
+    assert.equal(onResolver.length, 25);
+    assert.deepEqual(
+      none.map((s) => `${s.profile}: ${s.reason}`).sort(),
+      [
+        "execution: its one identity form, the pin, is on the resolver",
+        ...Array(14).fill(
+          "operational records: its one identity form, the pin, is on the resolver",
+        ),
+      ].sort(),
+    );
+    assert.deepEqual(
+      none.filter((s) => s.profile === "execution").map((s) => s.key.file),
+      [".github/workflows/deep-scan-reusable.yml"],
+    );
+    const { report } = check({ files: trackedFiles(), inventory, packageVersion });
+    const lines = report.filter((l) => l.startsWith("resolver "));
+    assert.equal(lines.length, 25);
+    for (const line of lines) {
+      assert.match(
+        line,
+        new RegExp(
+          `^resolver \\S+, job \\S+, step .+ \\[(execution|operational records)\\] region [a-z-]+: @mnaimfaizy/agent-kit@${packageVersion.replaceAll(".", "\\.")}$`,
+        ),
+      );
+    }
+  });
 });
 
 const V = "9.8.7-beta.3";

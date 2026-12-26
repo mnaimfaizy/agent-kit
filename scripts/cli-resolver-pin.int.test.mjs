@@ -279,6 +279,51 @@ describe(
       );
     });
 
+    it(
+      "moves cli/package.json and all 25 pins with release.py's bump_pins, and names one left behind",
+      { skip: PY ? false : "no Python for release.py" },
+      (t) => {
+        const { repo } = marked(t);
+        const v = version(repo);
+        const next = "9.8.7-beta.4";
+        const code = [
+          "import json, sys",
+          "sys.path.insert(0, sys.argv[1])",
+          "import release",
+          "changed, kept = release.bump_pins('v' + sys.argv[2], 'v' + sys.argv[3])",
+          "print(json.dumps(changed))",
+        ].join("\n");
+        const bump = spawnSync(PY, ["-c", code, join(ROOT, "scripts"), v, next], {
+          cwd: repo,
+          encoding: "utf8",
+        });
+        assert.equal(bump.status, 0, bump.stderr);
+        assert.ok(JSON.parse(bump.stdout).includes("cli/package.json (1)"), bump.stdout);
+        assert.equal(version(repo), next);
+        for (const name of RECORDS) {
+          assert.equal(regionText(repo, SITES[name].file, name), recordLines(next), name);
+        }
+        for (const name of EXECUTION) {
+          assert.equal(regionText(repo, SITES[name].file, name), pinLines(next), name);
+        }
+        const check = runResolver(repo, ["check"]);
+        assert.equal(check.status, 0, check.stderr);
+        assert.equal(check.stdout, ALL_OK);
+        const behind = SITES["review-cli"].file;
+        const open = "# generated:cli-resolver:review-cli\n";
+        const text = read(repo, behind);
+        const at = text.indexOf(open) + open.length;
+        write(
+          repo,
+          behind,
+          text.slice(0, at) + text.slice(at).replace(pinLines(next), pinLines(v)),
+        );
+        const drift = runResolver(repo, ["check"]);
+        assert.equal(drift.status, 1);
+        assert.equal(drift.stderr, "refused: region-drift: review-cli\n");
+      },
+    );
+
     it("moves every region with cli/package.json, and names the one left behind", (t) => {
       const { repo } = marked(t);
       const v = version(repo);
