@@ -67,11 +67,15 @@ const MARKER_LIKE = /generated\s*:\s*cli[-_ ]?resolver/i;
 const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 
 /**
- * Each mode's template: the region's lines at the marker's indentation, and
- * how many times each placeholder occurs.
+ * Each template: the region's lines at the marker's indentation, the identity
+ * mode it renders, and how many times each placeholder occurs. `pin` and
+ * `candidate` are an execution site's; `records` is the pin of an operational
+ * records step; `held` is what every region an admission does not name holds
+ * in approved snapshot mode.
  */
 export const TEMPLATES = {
   pin: {
+    name: "pin",
     mode: "pin",
     indent: 10,
     counts: { name: 1, version: 1 },
@@ -81,6 +85,7 @@ export const TEMPLATES = {
 `,
   },
   candidate: {
+    name: "candidate",
     mode: "candidate",
     indent: 10,
     counts: {
@@ -114,7 +119,43 @@ export const TEMPLATES = {
             --expected-sha256 "{{manifest_sha256}}" --archive "$archive/cli.tgz" --prefix "$prefix"
 `,
   },
+  // The `record` job has no checkout and installs into its own folder.
+  records: {
+    name: "records",
+    mode: "pin",
+    indent: 10,
+    counts: { name: 1, version: 1 },
+    text: String.raw`          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \
+            "{{name}}@{{version}}"
+`,
+  },
+  held: {
+    name: "held",
+    mode: "held",
+    indent: 10,
+    counts: { region: 1 },
+    text: String.raw`          echo "refused: region-held: {{region}}" >&2
+          exit 1
+`,
+  },
 };
+
+/**
+ * Each profile's templates, read from its site's `profile` in the inventory:
+ * `pin` for ordinary pin mode, `candidate` for a region an admission names.
+ * A profile with no `candidate` can only be held in approved snapshot mode,
+ * and a profile not listed here has no region (row 15).
+ */
+export const PROFILE_TEMPLATES = {
+  execution: { pin: TEMPLATES.pin, candidate: TEMPLATES.candidate },
+  // Its snapshot text reads Git objects at TRUSTED_SHA, and the job has no checkout.
+  "operational records": { pin: TEMPLATES.records, candidate: null },
+  "confidential publisher": { pin: TEMPLATES.pin, candidate: TEMPLATES.candidate },
+};
+
+// One run: the verify job checks the branch the launch job makes, so an
+// admission names both or neither (row 16).
+const TOGETHER = [["implement-launch-cli", "implement-verify-cli"]];
 
 export class Refusal extends Error {
   constructor(reason, detail) {
@@ -135,6 +176,7 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 const indentOf = (line) => line.length - line.trimStart().length;
 
 function placeholderValues(identity) {
+  if (identity?.mode === "held") return { region: identity.region };
   if (identity?.mode === "pin") return { name: identity.name, version: identity.version };
   if (identity?.mode === "candidate") {
     const values = { candidate: identity.candidate, manifest_sha256: identity.manifest_sha256 };
@@ -183,7 +225,7 @@ function checkLines(text, indent, where) {
  * @param {object} identity
  */
 export function render(template, identity) {
-  const where = `${template?.mode ?? "unknown"} template`;
+  const where = `${template?.name ?? template?.mode ?? "unknown"} template`;
   const values = placeholderValues(identity);
   if (values === null || template?.mode !== identity.mode) refuse("template-invalid", where);
   if (typeof template.text !== "string" || !Number.isInteger(template.indent)) {
@@ -531,7 +573,7 @@ function inventoryRegions(text) {
       if (typeof name !== "string" || out.has(name) || !isObject(site.key)) {
         refuse("region-inventory", INVENTORY);
       }
-      out.set(name, site.key);
+      out.set(name, { key: site.key, profile: site.profile });
     }
   }
   return out;
@@ -623,7 +665,7 @@ function stepIndex(parsed, key) {
   return i;
 }
 
-// Rows 14 and 16: where each region sits, and what its job holds around it.
+// Rows 14 and 17: where each region sits, and what its job holds around it.
 function placeRegion(region, key, files) {
   const text = files.get(region.file);
   if (key.file !== region.file) refuse("region-misplaced", region.name);
@@ -660,14 +702,38 @@ function placeRegion(region, key, files) {
   return { parsed, index };
 }
 
+// Two sites set TRUSTED_SHA in the job's `env`, not the step's.
 function checkTrustedCheckout(region, key, { parsed, index }) {
-  const steps = parsed.jobs[key.job].steps;
-  const checkout = steps
+  const job = parsed.jobs[key.job];
+  const checkout = job.steps
     .slice(0, index)
     .some((s) => isObject(s) && /^actions\/checkout@/.test(String(s.uses ?? "")));
-  const env = steps[index].env;
-  if (!checkout || !isObject(env) || !Object.hasOwn(env, "TRUSTED_SHA")) {
+  const sets = (env) => isObject(env) && Object.hasOwn(env, "TRUSTED_SHA");
+  if (!checkout || !(sets(job.steps[index].env) || sets(job.env))) {
     refuse("no-trusted-checkout", region.name);
+  }
+}
+
+// Row 15. A key of the object's prototype is no profile.
+function profileOf(region, site) {
+  const { profile } = site;
+  if (typeof profile !== "string" || !Object.hasOwn(PROFILE_TEMPLATES, profile)) {
+    refuse("region-profile", region.name);
+  }
+  return PROFILE_TEMPLATES[profile];
+}
+
+// Row 16: an admission names only regions with snapshot text, and each group
+// of TOGETHER whole.
+function checkScope(admission, profiles) {
+  for (const name of admission.regions) {
+    if (!profiles.has(name) || profiles.get(name).candidate === null) {
+      refuse("admission-scope", name);
+    }
+  }
+  for (const group of TOGETHER) {
+    const missing = group.filter((name) => !admission.regions.includes(name));
+    if (missing.length > 0 && missing.length < group.length) refuse("admission-scope", missing[0]);
   }
 }
 
@@ -697,19 +763,25 @@ function run({ command, options }, git) {
   for (const name of named.keys()) if (!seen.has(name)) refuse("region-inventory", name);
   for (const r of regions) if (!named.has(r.name)) refuse("region-inventory", r.name);
 
-  const places = regions.map((r) => placeRegion(r, named.get(r.name), files));
+  const places = regions.map((r) => placeRegion(r, named.get(r.name).key, files));
+  const profiles = new Map(regions.map((r) => [r.name, profileOf(r, named.get(r.name))]));
+  // In approved snapshot mode a region the admission does not name is held:
+  // it installs nothing and never falls back to the pin.
+  const held = (r) => admission !== null && !admission.regions.includes(r.name);
   if (admission !== null) {
-    for (const r of regions) {
-      if (!admission.regions.includes(r.name)) refuse("admission-scope", r.name);
-    }
-    for (const name of admission.regions) {
-      if (!seen.has(name)) refuse("admission-scope", name);
-    }
-    regions.forEach((r, i) => checkTrustedCheckout(r, named.get(r.name), places[i]));
+    checkScope(admission, profiles);
+    regions.forEach((r, i) => {
+      if (!held(r)) checkTrustedCheckout(r, named.get(r.name).key, places[i]);
+    });
   }
 
-  const template = TEMPLATES[identity.mode];
-  const rendered = Object.fromEntries(regions.map((r) => [r.name, render(template, identity)]));
+  const rendered = Object.fromEntries(
+    regions.map((r) => {
+      if (held(r)) return [r.name, render(TEMPLATES.held, { mode: "held", region: r.name })];
+      const templates = profiles.get(r.name);
+      return [r.name, render(admission === null ? templates.pin : templates.candidate, identity)];
+    }),
+  );
   const changes = [];
   for (const path of new Set(regions.map((r) => r.file))) {
     const before = files.get(path);
@@ -717,15 +789,16 @@ function run({ command, options }, git) {
     changes.push({ path, before, after });
   }
   const drifted = regions.filter((r) => r.body !== rendered[r.name]).map((r) => r.name);
+  const line = (r, result) => `${r.name}: ${result}${held(r) ? " (held)" : ""}`;
 
   if (command === "check") {
     if (drifted.length > 0) refuse("region-drift", drifted.join(", "));
-    return regions.map((r) => `${r.name}: ok`);
+    return regions.map((r) => line(r, "ok"));
   }
   for (const { path, before, after } of changes) {
     if (after !== before) writeFileSync(join(ROOT, path), after);
   }
-  return regions.map((r) => `${r.name}: ${drifted.includes(r.name) ? "written" : "unchanged"}`);
+  return regions.map((r) => line(r, drifted.includes(r.name) ? "written" : "unchanged"));
 }
 
 /**

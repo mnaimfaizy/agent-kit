@@ -1,7 +1,10 @@
 // The approved snapshot region, run under bash in a fixture repository with a
 // candidate the builder made: it installs with the real verifier, a stand-in
 // for `launch` reads a dummy credential only after it exits 0, and a changed
-// verifier file, manifest.json or cli.tgz each stop it first.
+// verifier file, manifest.json or cli.tgz each stop it first. Then held
+// regions of this tree's own steps, run under bash with a stand-in `npm`: an
+// execution site stops before its launch stand-in, and a record job says that
+// no Run Record was kept and ends with status 0.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -16,20 +19,25 @@ import {
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 
+import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+
 import { baseFiles, expectBuild, makeRepo } from "./candidate-manifest-fixtures.mjs";
 import {
   CANDIDATE,
   INVENTORY,
   RESOLVER_FILES,
   ROOT,
+  SITES,
   VERIFIER_FILES,
   commit,
   git,
+  markSites,
   read,
   runResolver,
   scratch,
   sha256,
   snapshotArgs,
+  snapshotRepo,
   write,
   writeAdmission,
 } from "./cli-resolver-fixtures.mjs";
@@ -72,6 +80,7 @@ function fixture(t) {
     sites: [
       {
         key: { file: WORKFLOW, job: "plan", step: "cli" },
+        profile: "execution",
         forms: [{ form: "registry-pin", matches: 1, resolver: "plan-cli" }],
       },
     ],
@@ -220,4 +229,107 @@ describe("the approved snapshot region under bash", { skip: SKIP }, () => {
     assert.notEqual(run.status, 0);
     assert.equal(run.launched, null);
   });
+});
+
+/**
+ * A copy of this tree with the implement launch site and the build record
+ * sites on the resolver, generated in approved snapshot mode with an
+ * admission of plan-cli alone, so that those regions are held.
+ */
+function heldTree(t) {
+  const root = scratch(t, "cli-resolver-held-");
+  const { repo, at, manifest } = snapshotRepo(root);
+  markSites(root, repo, ["implement-launch-cli", "record-build", "example-record-build"]);
+  const admission = writeAdmission(root, {
+    manifest_sha256: sha256(manifest),
+    verifier_commit: at.verifier,
+  });
+  const run = runResolver(repo, snapshotArgs("generate", admission));
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /^implement-launch-cli: written \(held\)$/m);
+  assert.match(run.stdout, /^record-build: written \(held\)$/m);
+  return { root, repo };
+}
+
+const stepOf = (repo, file, job, pick) =>
+  parseYamlSubset(read(repo, file)).jobs[job].steps.find(pick);
+
+/** A runner's folders, and a stand-in `npm` that records each call. */
+function runner(root) {
+  const temp = join(root, `runner-${readdirSync(root).length}`);
+  const bin = join(temp, "bin");
+  mkdirSync(bin, { recursive: true });
+  const calls = join(temp, "npm-calls");
+  writeFileSync(join(bin, "npm"), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\n`);
+  chmodSync(join(bin, "npm"), 0o755);
+  const credential = join(root, "credential");
+  const secret = dummyCredential();
+  writeFileSync(credential, secret);
+  const env = {
+    PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`,
+    HOME: join(root, "home"),
+    RUNNER_TEMP: temp,
+    GITHUB_OUTPUT: join(temp, "output"),
+    GITHUB_STEP_SUMMARY: join(temp, "summary"),
+    KIT_REPOSITORY: "false",
+    TRUSTED_SHA: "0".repeat(40),
+    CREDENTIAL: credential,
+  };
+  const read = (name) =>
+    existsSync(join(temp, name)) ? readFileSync(join(temp, name), "utf8") : null;
+  return { temp, env, secret, calls: () => read("npm-calls"), read };
+}
+
+// GitHub's own commands for `shell: bash` and for a step with no `shell`.
+const SHELLS = { bash: ["--noprofile", "--norc", "-eo", "pipefail"], none: ["-e"] };
+
+function runStep(r, script, shell, cwd) {
+  const path = join(r.temp, `step-${readdirSync(r.temp).length}.sh`);
+  writeFileSync(path, script);
+  return spawnSync("bash", [...SHELLS[shell], path], { cwd, env: r.env, encoding: "utf8" });
+}
+
+describe("a held region under bash", { skip: SKIP }, () => {
+  it("stops an execution site's step before a launch stand-in reads the credential", (t) => {
+    const { root, repo } = heldTree(t);
+    const { file, job } = SITES["implement-launch-cli"];
+    const step = stepOf(repo, file, job, (s) => s.id === "cli");
+    assert.equal(step.shell, "bash");
+    assert.match(step.run, /refused: region-held: implement-launch-cli/);
+    const r = runner(root);
+    const install = runStep(r, step.run, "bash", repo);
+    let launched = false;
+    if (install.status === 0) {
+      launched = runStep(r, 'cat "$CREDENTIAL" > "$RUNNER_TEMP/launched"\n', "bash", repo);
+    }
+    assert.equal(install.status, 1);
+    assert.equal(install.stderr, "refused: region-held: implement-launch-cli\n");
+    assert.equal(launched, false);
+    assert.equal(r.read("launched"), null);
+    assert.equal(r.calls(), null, "npm was called");
+    assert.ok(!`${install.stdout}${install.stderr}`.includes(r.secret));
+    assert.doesNotMatch(r.read("output") ?? "", /bin=/);
+  });
+
+  for (const name of ["record-build", "example-record-build"]) {
+    it(`leaves the record job of ${name} green, saying that no Run Record was kept`, (t) => {
+      const { root, repo } = heldTree(t);
+      const { file, job } = SITES[name];
+      const steps = parseYamlSubset(read(repo, file)).jobs[job].steps;
+      const install = steps.find((s) => s.name === "Install the pinned CLI");
+      const record = steps.find((s) => s.name === "Write the Run Record");
+      assert.equal(String(install["continue-on-error"]), "true");
+      assert.equal(install.shell, undefined);
+      const r = runner(root);
+      const held = runStep(r, install.run, "none", r.temp);
+      assert.equal(held.status, 1);
+      assert.equal(held.stderr, `refused: region-held: ${name}\n`);
+      // continue-on-error: the job goes on to the next step.
+      const written = runStep(r, record.run, "none", r.temp);
+      assert.equal(written.status, 0, written.stderr);
+      assert.match(r.read("summary"), /^Factory Run Record: no Run Record was kept: /m);
+      assert.doesNotMatch(`${written.stdout}${written.stderr}${r.read("summary")}`, /region-held/);
+      assert.equal(r.calls(), null, "npm was called");
+    });
+  }
 });

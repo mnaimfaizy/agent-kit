@@ -96,6 +96,73 @@ export function edit(repo, path, from, to) {
   write(repo, path, text.replace(from, to));
 }
 
+/**
+ * Sites of this tree that the copies put on the resolver, with the region
+ * each gets: `pin` is which `npm install --global` line of the file is the
+ * site's, counted from 0.
+ */
+export const SITES = {
+  "implement-launch-cli": {
+    file: ".github/workflows/agent-implement-reusable.yml",
+    job: "launch",
+    pin: 0,
+  },
+  "implement-verify-cli": {
+    file: ".github/workflows/agent-implement-reusable.yml",
+    job: "verify",
+    pin: 1,
+  },
+  "implement-recovery-cli": {
+    file: ".github/workflows/agent-implement-reusable.yml",
+    job: "recovery-plan",
+    pin: 2,
+  },
+  // TRUSTED_SHA is in the job's env, not the step's.
+  "resolve-conflicts-cli": {
+    file: ".github/workflows/agent-resolve-conflicts-reusable.yml",
+    job: "launch",
+    pin: 0,
+  },
+  "record-build": { file: ".github/workflows/factory-build.yml", job: "record", pin: 0 },
+  "example-record-build": { file: "examples/factory/factory-build.yml", job: "record", pin: 0 },
+};
+
+/**
+ * Puts the named SITES of a copy on the resolver: markers around the pin's
+ * lines (with the `cd` line before it, where there is one) and `resolver` on
+ * the site's `registry-pin` form; then commits.
+ */
+export function markSites(root, repo, names) {
+  const inventory = JSON.parse(read(repo, INVENTORY));
+  for (const name of names) {
+    const { file, job, pin } = SITES[name];
+    const lines = read(repo, file).split("\n");
+    const at = lines.flatMap((l, i) => (/^ *npm install --global /.test(l) ? [i] : []))[pin];
+    assert.ok(at !== undefined, `${file} has pin ${pin}`);
+    const first = lines[at - 1].trim() === 'cd "$RUNNER_TEMP"' ? at - 1 : at;
+    const indent = lines[at].slice(0, lines[at].length - lines[at].trimStart().length);
+    lines.splice(at + 2, 0, `${indent}# /generated:cli-resolver:${name}`);
+    lines.splice(first, 0, `${indent}# generated:cli-resolver:${name}`);
+    write(repo, file, lines.join("\n"));
+    const sites = inventory.sites.filter((s) => s.key.file === file && s.key.job === job);
+    assert.equal(sites.length, 1, `${file} ${job} is one site`);
+    sites[0].forms.find((f) => f.form === "registry-pin").resolver = name;
+  }
+  write(repo, INVENTORY, `${JSON.stringify(inventory, null, 2)}\n`);
+  return commit(root, repo, `on the resolver: ${names.join(", ")}`);
+}
+
+/** The text between a region's markers, or null when the file has no such region. */
+export function regionText(repo, file, name) {
+  const open = `# generated:cli-resolver:${name}\n`;
+  const text = read(repo, file);
+  const start = text.indexOf(open);
+  if (start < 0) return null;
+  const body = text.indexOf("\n", start) + 1;
+  const end = text.indexOf(`# /generated:cli-resolver:${name}\n`, body);
+  return text.slice(body, text.lastIndexOf("\n", end) + 1);
+}
+
 /** Runs the copy's own resolver as a maintainer would, with an empty HOME. */
 export function runResolver(repo, args, { cwd = repo } = {}) {
   const home = join(repo, "..", "home");

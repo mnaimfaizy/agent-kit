@@ -1,11 +1,19 @@
 // The resolver's pure parts: `render` with each template rule and its hostile
-// template, `rewrite`, and the marker rules of `regionsOf`. The expected
-// region texts are written by hand here, never taken from the templates.
+// template, the templates of each profile, `rewrite`, and the marker rules of
+// `regionsOf`. The expected region texts are written by hand here, never
+// taken from the templates.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { Refusal, TEMPLATES, regionsOf, render, rewrite } from "./cli-resolver.mjs";
+import {
+  PROFILE_TEMPLATES,
+  Refusal,
+  TEMPLATES,
+  regionsOf,
+  render,
+  rewrite,
+} from "./cli-resolver.mjs";
 
 const PIN = { mode: "pin", name: "@mnaimfaizy/agent-kit", version: "9.8.7-beta.3" };
 const BLOBS = {
@@ -22,6 +30,7 @@ const CANDIDATE = {
   verifier_blobs: BLOBS,
   candidate: "candidates/plan-cli",
 };
+const HELD = { mode: "held", region: "record-build" };
 
 const refusedWith = (reason, fn) =>
   assert.throws(fn, (e) => e instanceof Refusal && e.reason === reason, reason);
@@ -68,9 +77,35 @@ describe("render", () => {
     );
   });
 
+  it("writes the two lines of an operational records step in ordinary pin mode", () => {
+    assert.equal(
+      render(TEMPLATES.records, PIN),
+      [
+        '          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \\',
+        '            "@mnaimfaizy/agent-kit@9.8.7-beta.3"',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("writes a held region's two lines, which name the region and install nothing", () => {
+    const held = render(TEMPLATES.held, HELD);
+    assert.equal(
+      held,
+      ['          echo "refused: region-held: record-build" >&2', "          exit 1", ""].join(
+        "\n",
+      ),
+    );
+    assert.doesNotMatch(held, /npm|node|latest|@|\d+\.\d+/);
+  });
+
   it("refuses a template of the other mode, or an identity it cannot read", () => {
     refusedWith("template-invalid", () => render(TEMPLATES.pin, CANDIDATE));
     refusedWith("template-invalid", () => render(TEMPLATES.candidate, PIN));
+    refusedWith("template-invalid", () => render(TEMPLATES.records, CANDIDATE));
+    refusedWith("template-invalid", () => render(TEMPLATES.held, PIN));
+    refusedWith("template-invalid", () => render(TEMPLATES.pin, HELD));
+    refusedWith("template-invalid", () => render(TEMPLATES.held, { mode: "held" }));
     refusedWith("template-invalid", () => render(TEMPLATES.pin, { mode: "latest" }));
     refusedWith("template-invalid", () => render(TEMPLATES.pin, { mode: "pin", name: "x" }));
   });
@@ -101,6 +136,8 @@ describe("render", () => {
   for (const [mode, identity] of [
     ["pin", PIN],
     ["candidate", CANDIDATE],
+    ["records", PIN],
+    ["held", HELD],
   ]) {
     for (const [name, line] of Object.entries(HOSTILE)) {
       it(`refuses ${name} in the ${mode} template`, () => {
@@ -125,8 +162,12 @@ describe("render", () => {
     });
     it(`refuses ${mode} output that still holds a placeholder`, () => {
       const t = TEMPLATES[mode];
-      const values =
-        mode === "pin" ? { ...PIN, version: "{{version}}" } : { ...CANDIDATE, candidate: "{{x}}" };
+      const values = {
+        pin: { ...PIN, version: "{{version}}" },
+        records: { ...PIN, version: "{{version}}" },
+        candidate: { ...CANDIDATE, candidate: "{{x}}" },
+        held: { ...HELD, region: "{{x}}" },
+      }[mode];
       refusedWith("template-invalid", () => render(t, values));
     });
     it(`refuses ${mode} output without a final line feed`, () => {
@@ -134,6 +175,25 @@ describe("render", () => {
       refusedWith("template-invalid", () => render({ ...t, text: t.text.slice(0, -1) }, identity));
     });
   }
+});
+
+describe("PROFILE_TEMPLATES", () => {
+  it("gives each profile on the resolver its templates, and no other profile one", () => {
+    const names = Object.fromEntries(
+      Object.entries(PROFILE_TEMPLATES).map(([p, t]) => [
+        p,
+        [t.pin.name, t.candidate?.name ?? null],
+      ]),
+    );
+    assert.deepEqual(names, {
+      execution: ["pin", "candidate"],
+      "operational records": ["records", null],
+      "confidential publisher": ["pin", "candidate"],
+    });
+    for (const profile of ["publisher", "internal"]) {
+      assert.ok(!Object.hasOwn(PROFILE_TEMPLATES, profile), profile);
+    }
+  });
 });
 
 const FILE = `name: x

@@ -1,7 +1,8 @@
 // The resolver in approved snapshot mode on a copy of this tree with a made-up
-// history: what it writes at the plan workflow's site, each refusal of the
-// admission, the snapshot and the candidate's ancestry, and that a refusal
-// writes nothing and never falls back to a pin, another version or `latest`.
+// history: what it writes at the plan workflow's site, the held text of every
+// region an admission does not name, each refusal of the admission, its scope,
+// the snapshot and the candidate's ancestry, and that a refusal writes nothing
+// and never falls back to a pin, another version or `latest`.
 
 import assert from "node:assert/strict";
 import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
@@ -15,15 +16,18 @@ import {
   CANDIDATE,
   INVENTORY,
   PLAN,
+  SITES,
   VERIFIER_FILES,
   commit,
   edit,
   expectRefusal,
   git,
   manifestBytes,
+  markSites,
   observe,
   python,
   read,
+  regionText,
   runPlanContract,
   runResolver,
   sameValue,
@@ -53,6 +57,38 @@ function setup(t, fields = {}) {
 const blobAt = (root, repo, commitId, path) =>
   git(repo, ["rev-parse", `${commitId}:${path}`], { home: join(root, "home") }).trim();
 
+/** The snapshot region's text for the setup's candidate, written by hand. */
+function snapshotLines({ root, repo, at, manifest }) {
+  const ids = VERIFIER_FILES.map((p) => blobAt(root, repo, at.verifier, p));
+  const d = CANDIDATE;
+  const pair = (path, id) => [
+    `          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:${d}/verifier/${path}")" = "${id}" || exit 1`,
+    `          git cat-file blob "${id}" > "$verifier/${path}"`,
+  ];
+  return [
+    '          manifest="$RUNNER_TEMP/agent-kit-manifest"',
+    '          archive="$RUNNER_TEMP/agent-kit-archive"',
+    '          verifier="$RUNNER_TEMP/agent-kit-verifier"',
+    '          mkdir -m 755 "$prefix" "$manifest" "$archive" "$verifier"',
+    '          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"',
+    ...pair("scripts/verify-cli-package.mjs", ids[0]),
+    ...pair("scripts/cli-package-expected.schema.json", ids[1]),
+    ...pair("scripts/candidate-manifest.mjs", ids[2]),
+    ...pair("scripts/candidate-manifest.schema.json", ids[3]),
+    ...pair("cli/src/harness/custom/schema.mjs", ids[4]),
+    `          git cat-file blob "$TRUSTED_SHA:${d}/manifest.json" > "$manifest/manifest.json"`,
+    `          git cat-file blob "$TRUSTED_SHA:${d}/cli.tgz" > "$archive/cli.tgz"`,
+    '          cd "$RUNNER_TEMP"',
+    '          node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json" \\',
+    `            --expected-sha256 "${sha256(manifest)}" --archive "$archive/cli.tgz" --prefix "$prefix"`,
+    "",
+  ].join("\n");
+}
+
+/** A held region's text, written by hand. */
+const heldLines = (name) =>
+  [`          echo "refused: region-held: ${name}" >&2`, "          exit 1", ""].join("\n");
+
 function wrappers(text) {
   const parsed = parseYamlSubset(text);
   delete parsed.jobs.plan.steps.find((s) => s.id === "cli").run;
@@ -61,35 +97,15 @@ function wrappers(text) {
 
 describe("approved snapshot mode on a copy of the tree", { skip: SKIP }, () => {
   it("writes the snapshot region at the plan workflow's site, and nothing else", (t) => {
-    const { root, repo, at, manifest, admission } = setup(t);
+    const ctx = setup(t);
+    const { repo, admission } = ctx;
     const before = read(repo, PLAN);
     const run = runResolver(repo, snapshotArgs("generate", admission));
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, "plan-cli: written\n");
-    const ids = VERIFIER_FILES.map((p) => blobAt(root, repo, at.verifier, p));
-    const d = CANDIDATE;
-    const pair = (path, id) => [
-      `          test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:${d}/verifier/${path}")" = "${id}" || exit 1`,
-      `          git cat-file blob "${id}" > "$verifier/${path}"`,
-    ];
     const expected = [
       "          # generated:cli-resolver:plan-cli",
-      '          manifest="$RUNNER_TEMP/agent-kit-manifest"',
-      '          archive="$RUNNER_TEMP/agent-kit-archive"',
-      '          verifier="$RUNNER_TEMP/agent-kit-verifier"',
-      '          mkdir -m 755 "$prefix" "$manifest" "$archive" "$verifier"',
-      '          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"',
-      ...pair("scripts/verify-cli-package.mjs", ids[0]),
-      ...pair("scripts/cli-package-expected.schema.json", ids[1]),
-      ...pair("scripts/candidate-manifest.mjs", ids[2]),
-      ...pair("scripts/candidate-manifest.schema.json", ids[3]),
-      ...pair("cli/src/harness/custom/schema.mjs", ids[4]),
-      `          git cat-file blob "$TRUSTED_SHA:${d}/manifest.json" > "$manifest/manifest.json"`,
-      `          git cat-file blob "$TRUSTED_SHA:${d}/cli.tgz" > "$archive/cli.tgz"`,
-      '          cd "$RUNNER_TEMP"',
-      '          node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json" \\',
-      `            --expected-sha256 "${sha256(manifest)}" --archive "$archive/cli.tgz" --prefix "$prefix"`,
-      "          # /generated:cli-resolver:plan-cli",
+      `${snapshotLines(ctx)}          # /generated:cli-resolver:plan-cli`,
       '          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"',
       '          "$prefix/bin/agent-kit" --version',
       "",
@@ -128,6 +144,87 @@ describe("approved snapshot mode on a copy of the tree", { skip: SKIP }, () => {
     sameValue(read(repo, PLAN), before);
   });
 });
+
+describe(
+  "approved snapshot mode holds every region an admission does not name",
+  { skip: SKIP },
+  () => {
+    const ALL = [
+      ["implement-launch-cli", SITES["implement-launch-cli"].file],
+      ["implement-verify-cli", SITES["implement-verify-cli"].file],
+      ["implement-recovery-cli", SITES["implement-recovery-cli"].file],
+      ["plan-cli", PLAN],
+      ["resolve-conflicts-cli", SITES["resolve-conflicts-cli"].file],
+      ["record-build", SITES["record-build"].file],
+      ["example-record-build", SITES["example-record-build"].file],
+    ];
+    const marked = (t, regions) => {
+      const ctx = setup(t);
+      markSites(ctx.root, ctx.repo, Object.keys(SITES));
+      ctx.admission = writeAdmission(ctx.root, { ...ctx.admission.value, regions });
+      return ctx;
+    };
+    // Every byte outside the markers, with each region's lines left out.
+    const outside = (text) =>
+      text.replace(/(# generated:cli-resolver:[a-z-]+\n)[\s\S]*?( *# \/generated)/g, "$1$2");
+
+    for (const [name, regions] of [
+      ["an admission of plan-cli alone", ["plan-cli"]],
+      [
+        "an admission of the two implement regions",
+        ["implement-launch-cli", "implement-verify-cli"],
+      ],
+      [
+        "an admission of every execution region",
+        [
+          "implement-launch-cli",
+          "implement-recovery-cli",
+          "implement-verify-cli",
+          "plan-cli",
+          "resolve-conflicts-cli",
+        ],
+      ],
+    ]) {
+      it(`${name}: those regions take the candidate and every other one is held`, (t) => {
+        const ctx = marked(t, regions);
+        const files = [...new Set(ALL.map(([, f]) => f))];
+        const before = Object.fromEntries(files.map((f) => [f, read(ctx.repo, f)]));
+        const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
+        assert.equal(run.status, 0, run.stderr);
+        const isHeld = (r) => !regions.includes(r);
+        const order = ALL.map(([r]) => r);
+        assert.equal(
+          run.stdout,
+          order.map((r) => `${r}: written${isHeld(r) ? " (held)" : ""}\n`).join(""),
+        );
+        for (const [region, file] of ALL) {
+          const text = regionText(ctx.repo, file, region);
+          assert.equal(text, isHeld(region) ? heldLines(region) : snapshotLines(ctx), region);
+          assert.doesNotMatch(text, /latest|npm install|@mnaimfaizy|\d+\.\d+\.\d+/, region);
+        }
+        for (const file of files)
+          sameValue(outside(read(ctx.repo, file)), outside(before[file]), file);
+        const again = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
+        assert.equal(again.stdout, run.stdout.replaceAll(": written", ": unchanged"));
+        const check = runResolver(ctx.repo, snapshotArgs("check", ctx.admission));
+        assert.equal(check.status, 0, check.stderr);
+        assert.equal(check.stdout, run.stdout.replaceAll(": written", ": ok"));
+        assert.equal(runResolver(ctx.repo, ["generate"]).status, 0);
+        for (const file of files) sameValue(read(ctx.repo, file), before[file], file);
+      });
+    }
+
+    it("fails check for a held region that installs, naming it alone", (t) => {
+      const ctx = marked(t, ["plan-cli"]);
+      assert.equal(runResolver(ctx.repo, snapshotArgs("generate", ctx.admission)).status, 0);
+      const file = SITES["record-build"].file;
+      edit(ctx.repo, file, heldLines("record-build"), "          exit 0\n");
+      const check = runResolver(ctx.repo, snapshotArgs("check", ctx.admission));
+      assert.equal(check.status, 1);
+      assert.equal(check.stderr, "refused: region-drift: record-build\n");
+    });
+  },
+);
 
 describe("approved snapshot mode refuses", { skip: SKIP }, () => {
   const refuse = (t, { fields, change, args, reason, watch }) => {
@@ -480,22 +577,41 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
   });
 
   describe("admission-scope", () => {
-    it("a region the admission does not name", (t) =>
-      refuse(t, {
-        change: (ctx) => {
-          ctx.admission = writeAdmission(ctx.root, {
-            ...ctx.admission.value,
-            regions: ["other-cli"],
-          });
-        },
+    const named = (regions) => ({
+      change: (ctx) => {
+        markSites(ctx.root, ctx.repo, Object.keys(SITES));
+        ctx.admission = writeAdmission(ctx.root, { ...ctx.admission.value, regions });
+      },
+      reason: "admission-scope",
+    });
+    it("an admitted region that does not exist", (t) => {
+      const run = refuse(t, {
+        fields: { regions: ["other-cli", "plan-cli"] },
         reason: "admission-scope",
-      }));
-    it("an admitted region that does not exist", (t) =>
-      refuse(t, { fields: { regions: ["other-cli", "plan-cli"] }, reason: "admission-scope" }));
+      });
+      assert.equal(run.stderr, "refused: admission-scope: other-cli\n");
+    });
+    it("only regions that do not exist", (t) =>
+      refuse(t, { fields: { regions: ["other-cli"] }, reason: "admission-scope" }));
+    for (const region of ["record-build", "example-record-build"]) {
+      it(`a record region, ${region}, which has no snapshot text`, (t) => {
+        const run = refuse(t, named(["plan-cli", region].sort()));
+        assert.equal(run.stderr, `refused: admission-scope: ${region}\n`);
+      });
+    }
+    for (const [alone, other] of [
+      ["implement-launch-cli", "implement-verify-cli"],
+      ["implement-verify-cli", "implement-launch-cli"],
+    ]) {
+      it(`${alone} without ${other}`, (t) => {
+        const run = refuse(t, named([alone, "plan-cli"]));
+        assert.equal(run.stderr, `refused: admission-scope: ${other}\n`);
+      });
+    }
   });
 
   describe("no-trusted-checkout", () => {
-    const freeSite = (ctx, { checkout, trusted }) => {
+    const freeSite = (ctx, { checkout, trusted, admitted = true }) => {
       const path = ".github/workflows/fixture-free-reusable.yml";
       write(
         ctx.repo,
@@ -506,13 +622,14 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
           "jobs:",
           "  free:",
           "    runs-on: ubuntu-latest",
+          ...(trusted === "job" ? ["    env:", "      TRUSTED_SHA: x"] : []),
           "    steps:",
           ...(checkout
             ? ["      - uses: actions/checkout@0000000000000000000000000000000000000000"]
             : []),
           "      - name: Install",
           "        id: cli",
-          ...(trusted ? ["        env:", "          TRUSTED_SHA: x"] : []),
+          ...(trusted === "step" ? ["        env:", "          TRUSTED_SHA: x"] : []),
           "        run: |",
           "          # generated:cli-resolver:free-cli",
           "          # /generated:cli-resolver:free-cli",
@@ -522,31 +639,56 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
       const inventory = JSON.parse(read(ctx.repo, INVENTORY));
       inventory.sites.push({
         key: { file: path, job: "free", step: "cli" },
+        profile: "execution",
         forms: [{ form: "registry-pin", matches: 1, resolver: "free-cli" }],
       });
       write(ctx.repo, INVENTORY, JSON.stringify(inventory));
       commit(ctx.root, ctx.repo, "a second site");
       ctx.admission = writeAdmission(ctx.root, {
         ...ctx.admission.value,
-        regions: ["free-cli", "plan-cli"],
+        regions: admitted ? ["free-cli", "plan-cli"] : ["plan-cli"],
       });
     };
     it("a job with no checkout", (t) =>
       refuse(t, {
-        change: (ctx) => freeSite(ctx, { checkout: false, trusted: true }),
+        change: (ctx) => freeSite(ctx, { checkout: false, trusted: "step" }),
         reason: "no-trusted-checkout",
       }));
-    it("a step with no TRUSTED_SHA", (t) =>
+    it("a job with no checkout and TRUSTED_SHA in the job's env", (t) =>
       refuse(t, {
-        change: (ctx) => freeSite(ctx, { checkout: true, trusted: false }),
+        change: (ctx) => freeSite(ctx, { checkout: false, trusted: "job" }),
         reason: "no-trusted-checkout",
       }));
-    it("passes with both", (t) => {
+    it("a step with no TRUSTED_SHA, in neither the step's env nor the job's", (t) => {
+      const run = refuse(t, {
+        change: (ctx) => freeSite(ctx, { checkout: true, trusted: null }),
+        reason: "no-trusted-checkout",
+      });
+      assert.equal(run.stderr, "refused: no-trusted-checkout: free-cli\n");
+    });
+    for (const trusted of ["step", "job"]) {
+      it(`passes with a checkout and TRUSTED_SHA in the ${trusted}'s env`, (t) => {
+        const ctx = setup(t);
+        freeSite(ctx, { checkout: true, trusted });
+        const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
+        assert.equal(run.status, 0, run.stderr);
+        assert.equal(run.stdout, "plan-cli: written\nfree-cli: written\n");
+        assert.equal(
+          regionText(ctx.repo, ".github/workflows/fixture-free-reusable.yml", "free-cli"),
+          snapshotLines(ctx),
+        );
+      });
+    }
+    it("holds, and does not refuse, a region it does not admit in a job with no checkout", (t) => {
       const ctx = setup(t);
-      freeSite(ctx, { checkout: true, trusted: true });
+      freeSite(ctx, { checkout: false, trusted: null, admitted: false });
       const run = runResolver(ctx.repo, snapshotArgs("generate", ctx.admission));
       assert.equal(run.status, 0, run.stderr);
-      assert.equal(run.stdout, "plan-cli: written\nfree-cli: written\n");
+      assert.equal(run.stdout, "plan-cli: written\nfree-cli: written (held)\n");
+      assert.equal(
+        regionText(ctx.repo, ".github/workflows/fixture-free-reusable.yml", "free-cli"),
+        heldLines("free-cli"),
+      );
     });
   });
 
@@ -626,6 +768,64 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
           edit(ctx.repo, PLAN, "          # /generated:cli-resolver:plan-cli\n", "");
         },
         reason: "self-verification",
+      }));
+    // The plan step's TRUSTED_SHA, and the step without it.
+    const UNTRUSTED = [
+      "          # The default branch's commit the checkout holds.\n          TRUSTED_SHA: ${{ steps.path.outputs.trusted_sha }}\n",
+      "",
+    ];
+    const profileless = (ctx) => {
+      markSites(ctx.root, ctx.repo, ["record-build"]);
+      const inventory = JSON.parse(read(ctx.repo, INVENTORY));
+      delete inventory.sites.find((s) => s.forms.some((f) => f.resolver === "record-build"))
+        .profile;
+      write(ctx.repo, INVENTORY, JSON.stringify(inventory));
+    };
+    it("region-profile before admission-scope, for a region the admission does not name", (t) => {
+      const run = refuse(t, {
+        fields: { regions: ["other-cli"] },
+        change: profileless,
+        reason: "region-profile",
+      });
+      assert.equal(run.stderr, "refused: region-profile: record-build\n");
+    });
+    it("region-misplaced before region-profile", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          profileless(ctx);
+          edit(
+            ctx.repo,
+            PLAN,
+            "          # /generated:cli-resolver:plan-cli\n",
+            "            # /generated:cli-resolver:plan-cli\n",
+          );
+        },
+        reason: "region-misplaced",
+      }));
+    it("admission-scope before no-trusted-checkout", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          markSites(ctx.root, ctx.repo, ["implement-launch-cli", "implement-verify-cli"]);
+          edit(ctx.repo, PLAN, UNTRUSTED[0], UNTRUSTED[1]);
+          ctx.admission = writeAdmission(ctx.root, {
+            ...ctx.admission.value,
+            regions: ["implement-launch-cli", "plan-cli"],
+          });
+        },
+        reason: "admission-scope",
+      }));
+    it("no-trusted-checkout before template-invalid", (t) =>
+      refuse(t, {
+        change: (ctx) => {
+          edit(ctx.repo, PLAN, UNTRUSTED[0], UNTRUSTED[1]);
+          edit(
+            ctx.repo,
+            "scripts/cli-resolver.mjs",
+            "text: String.raw`          manifest=",
+            "text: String.raw`\tmanifest=",
+          );
+        },
+        reason: "no-trusted-checkout",
       }));
     it("admission-scope before no-trusted-checkout and template-invalid", (t) =>
       refuse(t, {

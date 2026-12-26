@@ -1,6 +1,7 @@
 // The resolver in ordinary pin mode, run as a maintainer runs it, on this
-// tree and on copies of it: what it writes, what it checks, and each refusal
-// that ordinary pin mode can reach, with every file left as it was.
+// tree and on copies of it: what it writes, the template each site's profile
+// picks, what it checks, and each refusal that ordinary pin mode can reach,
+// with every file left as it was.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,13 +14,16 @@ import {
   INVENTORY,
   PLAN,
   ROOT,
+  SITES,
   commit,
   copyTree,
   edit,
   expectRefusal,
+  markSites,
   observe,
   python,
   read,
+  regionText,
   runPlanContract,
   runResolver,
   sameValue,
@@ -32,6 +36,13 @@ const PY = python();
 
 const fresh = (t) => copyTree(scratch(t, "cli-resolver-pin-"));
 const version = (repo) => JSON.parse(read(repo, "cli/package.json")).version;
+// The two lines of an operational records step, written by hand.
+const recordLines = (v) =>
+  [
+    '          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \\',
+    `            "@mnaimfaizy/agent-kit@${v}"`,
+    "",
+  ].join("\n");
 // Today's three lines, written by hand.
 const pinLines = (v) =>
   [
@@ -179,6 +190,7 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
     const inventory = JSON.parse(read(repo, INVENTORY));
     inventory.sites.push({
       key: { file: path, job: "free", step: "cli" },
+      profile: "execution",
       forms: [{ form: "registry-pin", matches: 1, resolver: "free-cli" }],
     });
     write(repo, INVENTORY, `${JSON.stringify(inventory, null, 2)}\n`);
@@ -194,6 +206,96 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
     assert.ok(read(repo, path).includes(pinLines(version(repo))));
   });
 });
+
+describe(
+  "ordinary pin mode picks each region's template by its site's profile",
+  { skip: SKIP },
+  () => {
+    const MARKED = ["example-record-build", "implement-launch-cli", "record-build"];
+    const marked = (t) => {
+      const root = scratch(t, "cli-resolver-pin-");
+      const repo = copyTree(root);
+      markSites(root, repo, MARKED);
+      return { root, repo };
+    };
+    const ALL_OK = [
+      "implement-launch-cli: ok",
+      "plan-cli: ok",
+      "record-build: ok",
+      "example-record-build: ok",
+      "",
+    ].join("\n");
+
+    it("finds each site's own lines already in place: two for a record, three for execution", (t) => {
+      const { repo } = marked(t);
+      const v = version(repo);
+      const before = observe(repo);
+      const run = runResolver(repo, ["generate"]);
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.stdout, ALL_OK.replaceAll(": ok", ": unchanged"));
+      sameValue(observe(repo), before);
+      assert.equal(runResolver(repo, ["check"]).stdout, ALL_OK);
+      for (const name of ["record-build", "example-record-build"]) {
+        assert.equal(regionText(repo, SITES[name].file, name), recordLines(v), name);
+      }
+      assert.equal(
+        regionText(repo, SITES["implement-launch-cli"].file, "implement-launch-cli"),
+        pinLines(v),
+      );
+    });
+
+    it("refuses the execution text in a record region, and the reverse, naming that region alone", (t) => {
+      const { repo } = marked(t);
+      const v = version(repo);
+      const record = SITES["record-build"].file;
+      edit(repo, record, recordLines(v), pinLines(v).replace('"$prefix"', '"$RUNNER_TEMP/kit"'));
+      assert.equal(runResolver(repo, ["check"]).stderr, "refused: region-drift: record-build\n");
+      const run = runResolver(repo, ["generate"]);
+      assert.equal(
+        run.stdout,
+        ALL_OK.replaceAll(": ok", ": unchanged").replace(
+          "record-build: unchanged",
+          "record-build: written",
+        ),
+      );
+      assert.equal(regionText(repo, record, "record-build"), recordLines(v));
+
+      const implement = SITES["implement-launch-cli"].file;
+      const text = read(repo, implement);
+      const open = "# generated:cli-resolver:implement-launch-cli\n";
+      const at = text.indexOf(open) + open.length;
+      write(
+        repo,
+        implement,
+        text.slice(0, at) + text.slice(at).replace(pinLines(v), recordLines(v)),
+      );
+      assert.equal(
+        runResolver(repo, ["check"]).stderr,
+        "refused: region-drift: implement-launch-cli\n",
+      );
+    });
+
+    it("moves every region with cli/package.json, and names the one left behind", (t) => {
+      const { repo } = marked(t);
+      const v = version(repo);
+      const next = "9.8.7-beta.4";
+      edit(repo, "cli/package.json", `"version": "${v}"`, `"version": "${next}"`);
+      assert.equal(
+        runResolver(repo, ["check"]).stderr,
+        "refused: region-drift: implement-launch-cli, plan-cli, record-build, example-record-build\n",
+      );
+      assert.equal(runResolver(repo, ["generate"]).status, 0);
+      assert.equal(runResolver(repo, ["check"]).stdout, ALL_OK);
+      assert.equal(regionText(repo, SITES["record-build"].file, "record-build"), recordLines(next));
+      const record = SITES["example-record-build"].file;
+      edit(repo, record, recordLines(next), recordLines(v));
+      assert.equal(
+        runResolver(repo, ["check"]).stderr,
+        "refused: region-drift: example-record-build\n",
+      );
+    });
+  },
+);
 
 describe("ordinary pin mode refuses", { skip: SKIP }, () => {
   const refused = (t, change, args, reason) => {
@@ -409,6 +511,31 @@ describe("ordinary pin mode refuses", { skip: SKIP }, () => {
       ));
   });
 
+  describe("region-profile", () => {
+    const profile = (value) => (repo) => {
+      const inventory = JSON.parse(read(repo, INVENTORY));
+      const site = inventory.sites.find((s) => s.key.file === PLAN && s.key.step === "cli");
+      if (value === undefined) delete site.profile;
+      else site.profile = value;
+      write(repo, INVENTORY, JSON.stringify(inventory));
+    };
+    for (const [name, value] of [
+      ["a site with no profile", undefined],
+      ["an unknown profile", "executions"],
+      ["a profile in another case", "Execution"],
+      ["a profile that is not text", 1],
+      ["the publisher profile, which has no template", "publisher"],
+      ["the internal profile, which has no template", "internal"],
+      ["a name of the object's prototype", "toString"],
+    ]) {
+      it(name, (t) => {
+        const run = refused(t, profile(value), ["generate"], "region-profile");
+        assert.equal(run.stderr, "refused: region-profile: plan-cli\n");
+      });
+      it(`${name}, in check`, (t) => refused(t, profile(value), ["check"], "region-profile"));
+    }
+  });
+
   describe("template-invalid, with a hostile template in the copy's resolver", () => {
     const FIRST = 'text: String.raw`          cd "$RUNNER_TEMP"\n';
     const HOSTILE = {
@@ -445,8 +572,8 @@ describe("ordinary pin mode refuses", { skip: SKIP }, () => {
           edit(
             repo,
             "scripts/cli-resolver.mjs",
-            '"{{name}}@{{version}}"',
-            '"@mnaimfaizy/agent-kit@{{version}}"',
+            '--prefix "$prefix" --ignore-scripts --no-audit --no-fund \\\n            "{{name}}@{{version}}"',
+            '--prefix "$prefix" --ignore-scripts --no-audit --no-fund \\\n            "@mnaimfaizy/agent-kit@{{version}}"',
           ),
         ["generate"],
         "template-invalid",
@@ -465,6 +592,35 @@ describe("ordinary pin mode refuses", { skip: SKIP }, () => {
         },
         ["generate"],
         "pin-source",
+      ));
+    it("region-misplaced before region-profile", (t) =>
+      refused(
+        t,
+        (repo) => {
+          edit(repo, PLAN, CLOSE, `  ${CLOSE}`);
+          const inventory = JSON.parse(read(repo, INVENTORY));
+          delete inventory.sites.find((s) => s.key.file === PLAN && s.key.step === "cli").profile;
+          write(repo, INVENTORY, JSON.stringify(inventory));
+        },
+        ["generate"],
+        "region-misplaced",
+      ));
+    it("region-profile before template-invalid", (t) =>
+      refused(
+        t,
+        (repo) => {
+          const inventory = JSON.parse(read(repo, INVENTORY));
+          inventory.sites.find((s) => s.key.file === PLAN && s.key.step === "cli").profile = "x";
+          write(repo, INVENTORY, JSON.stringify(inventory));
+          edit(
+            repo,
+            "scripts/cli-resolver.mjs",
+            'text: String.raw`          cd "$RUNNER_TEMP"',
+            'text: String.raw`\tcd "$RUNNER_TEMP"',
+          );
+        },
+        ["generate"],
+        "region-profile",
       ));
     it("region-inventory before region-misplaced", (t) =>
       refused(
