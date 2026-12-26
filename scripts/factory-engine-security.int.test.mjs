@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { securityStageCheck } from "../cli/src/factory/checks/security.mjs";
 import { placeFindings } from "../.github/agent-runtime/security-fix.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,9 +21,26 @@ import {
   threatPackPathsFromCaller,
 } from "../cli/src/factory/security/threat-pack.mjs";
 import { PAT_PERMISSIONS } from "../cli/src/factory/setup/command.mjs";
+import { signalsOf } from "../cli/src/factory/run/launch.mjs";
 import { createPipelines, TRUSTED_READS } from "../cli/src/factory/run/pipelines.mjs";
 import { STAGE_WIRED_HARNESSES } from "../cli/src/factory/run/secrets.mjs";
 import { SUPPORT_TABLE } from "../cli/src/harness/support-levels.mjs";
+import { runnerFor } from "../cli/src/exec.mjs";
+import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
+import { runStage } from "../cli/src/stage.mjs";
+import {
+  AGENT_PLAYS,
+  fakeModelApi,
+  fakeTimers,
+  git,
+  isAgentStep,
+  REAL_KEY,
+  spawnAsyncFor,
+  spawnFor,
+  tmp,
+} from "./cli-deep-scan-fixtures.mjs";
+import { auditRepo, stageHost } from "./cli-stage-fixtures.mjs";
+import { PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
 import {
   advisoryPayload,
   buildAuditBrief,
@@ -40,7 +57,10 @@ const CLEAN =
 const FOUND =
   "## Security audit report\n\n- **Finding count:** 1\n\n### F1 — a hole\n\n- **Severity:** High\n";
 
-/** One security Stage run over fakes; `opts` shapes what the Launcher and the advisories API do. */
+/**
+ * One security Stage run over fakes; `opts` shapes what the Launcher and the advisories API do,
+ * and `more` replaces parts of the context.
+ */
 function run({
   report = CLEAN,
   code = 0,
@@ -63,8 +83,11 @@ function run({
   errorLog = null,
   usage = "{}",
   repositoryId = REPOSITORY_ID,
+  more = {},
 } = {}) {
   const calls = [];
+  // Every API call and its input in order, so two runs can be compared whole.
+  const asked = [];
   const written = new Map();
   const disk = new Map();
   const controller = new AbortController();
@@ -84,6 +107,7 @@ function run({
     signal: controller.signal,
     env,
     gh: (args, input) => {
+      asked.push([args, input ?? null]);
       if (args.some((a) => a.includes("/security-advisories?state=draft"))) {
         const drafts = advisories.map((a) => ({ ...a, ghsa_id: "GHSA-aaaa-bbbb-cccc" }));
         return { status: 0, stdout: JSON.stringify([drafts]), stderr: "" };
@@ -143,6 +167,7 @@ function run({
       if (usage !== null) disk.set(opts.usagePath, usage);
       return code;
     },
+    ...more,
   };
   const commands = {
     securityTarget: ({ appendOutput }) => (
@@ -174,7 +199,7 @@ function run({
     release: ({ args }) => (calls.push(["release", args.join(" ")]), 0),
   };
   const go = () => createPipelines(commands).security(ctx);
-  return { go, calls, written, advisories, logs, controller, checks, pushes, writes };
+  return { go, calls, written, advisories, logs, controller, checks, pushes, writes, asked };
 }
 
 /** A fake worktree maker: at `head` (the pull request's head unless told), recording its make and removal. */
@@ -1146,4 +1171,113 @@ test("a run cancelled while the Launcher refused files nothing and releases noth
   const { go, calls } = run({ code: 20, report: null, session: null, cancelAt: "launch" });
   assert.equal((await go()).outcome, "cancelled");
   assert.ok(!calls.some((c) => c[0] === "check" || c[0] === "release"));
+});
+
+/**
+ * One security Stage through the real Launcher on the fixtures' fake runtime, over a real fixture
+ * repository: its head is the pull request's head and the trusted commit. What the engine did, with
+ * this run's folders, commit, model API port and sandbox name masked.
+ */
+async function realLaunch(files) {
+  const dir = auditRepo(files);
+  const sha = git(dir, "rev-parse", "HEAD");
+  const runDir = mkdtempSync(join(tmp, "engine-run-"));
+  const host = stageHost({ report: CLEAN, extra: AGENT_PLAYS });
+  const [spawned, envs, handed] = [[], [], []];
+  const api = await fakeModelApi();
+  // As createLauncher wraps runStage, with the fake model API and timers it has no seam for.
+  const launch = ({ signal, cwd, ...opts }) => (
+    handed.push({ cwd, ...opts }),
+    runStage({
+      ...opts,
+      cwd: cwd ?? dir,
+      runner: runnerFor("deep-scan", {
+        spawn: spawnFor(host, spawned, envs),
+        spawnAsync: spawnAsyncFor(host, spawned, undefined, envs),
+      }),
+      env: { PATH: "/usr/bin", ANTHROPIC_API_KEY: REAL_KEY },
+      platform: host.platform,
+      signals: signalsOf(signal),
+      modelApi: api.url,
+      timers: fakeTimers(),
+      out: (line) => ran.logs.push(`launcher: ${line}`),
+      err: (line) => ran.logs.push(`launcher: ${line}`),
+    })
+  );
+  const read = (path) => (existsSync(path) ? readFileSync(path) : null);
+  const ran = run({
+    head: sha,
+    target: sha,
+    checkout: (at, calls) => ({ ...worktree({ head: sha })(at, calls), path: dir }),
+    more: {
+      trustedCommit: () => sha,
+      runDir: () => runDir,
+      writeFile: (path, text) => writeFileSync(path, text),
+      readFile: read,
+      launch,
+    },
+  });
+  const outcome = await ran.go();
+  await api.close();
+  // The Launcher test of the engine's call compares the Launcher's own work with these options: a
+  // new one fails here, to be added there.
+  assert.equal(handed.length, 1);
+  assert.deepEqual(Object.keys(handed[0]).sort(), [
+    "briefPath",
+    "cwd",
+    "effort",
+    "errorLogPath",
+    "harness",
+    "limitFlags",
+    "model",
+    "reportingKind",
+    "repositoryId",
+    "resultPath",
+    "stage",
+    "transcriptPath",
+    "trustedRef",
+    "usagePath",
+  ]);
+  assert.ok(
+    spawned.some((c) => c[0] === "docker" && isAgentStep(c.slice(1))),
+    "the harness started",
+  );
+  const listed = spawned.some(
+    (c) => c[0] === "git" && c.includes("ls-tree") && c.at(-1) === POLICY_PATH,
+  );
+  assert.equal(listed, POLICY_PATH in files, "the gate lists a policy only where there is one");
+  const seen = {
+    outcome,
+    calls: ran.calls,
+    checks: ran.checks,
+    advisories: ran.advisories,
+    asked: ran.asked,
+    writes: ran.writes,
+    logs: ran.logs,
+    handed,
+    model: api.seen.length,
+  };
+  return JSON.parse(
+    JSON.stringify(seen)
+      .replaceAll(dir, "REPO")
+      .replaceAll(runDir, "RUN")
+      .replaceAll(sha, "COMMIT")
+      .replaceAll(sha.slice(0, 12), "COMMIT12")
+      .replaceAll(new URL(api.url).host, "MODEL-API")
+      .replace(/\bagent-kit-deep-[0-9a-f]{12}\b/g, "agent-kit-deep-NAME"),
+  );
+}
+
+test("with no policy and a valid private one, the engine's audit through the real Launcher is the same", async () => {
+  const none = await realLaunch({ ".gh/kit/other.json": PRIVATE_TEXT });
+  const priv = await realLaunch({ [POLICY_PATH]: PRIVATE_TEXT });
+  assert.equal(none.outcome.outcome, "done");
+  assert.equal(none.model, 1);
+  assert.equal(none.advisories.length, 1);
+  const release = none.calls.filter((c) => c[0] === "release");
+  assert.equal(release.length, 1);
+  assert.ok(none.asked.some(([args]) => args.some((a) => a.endsWith("/security-advisories"))));
+  for (const key of Object.keys(none)) {
+    assert.ok(JSON.stringify(none[key]) === JSON.stringify(priv[key]), `the runs differ in ${key}`);
+  }
 });
