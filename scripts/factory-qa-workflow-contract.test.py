@@ -14,12 +14,16 @@
 """
 
 import json
-import re
+import sys
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from resolver_markers import without_markers  # noqa: E402 - needs the sys.path entry above
+
 BLUEPRINT = ROOT / "examples" / "factory" / "factory-qa.yml"
 DOGFOOD = ROOT / ".github" / "workflows" / "factory-qa.yml"
 REUSABLE = ROOT / ".github" / "workflows" / "factory-qa-reusable.yml"
@@ -129,21 +133,6 @@ def test_only_the_two_status_jobs_hold_statuses_write_and_no_agent_runs() -> Non
         for name in [n for n in doc["jobs"] if n not in ("record", "qa")]:
             checkout = doc["jobs"][name]["steps"][0]
             assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-
-
-# Region names differ between sites, so a Resolver region's marker lines are
-# left out of the comparison and every other line is compared.
-RESOLVER_MARKER = re.compile(r"^ *# /?generated:cli-resolver:[a-z]+(?:-[a-z]+)*\n", re.M)
-
-
-def without_markers(value):
-    if isinstance(value, str):
-        return RESOLVER_MARKER.sub("", value)
-    if isinstance(value, dict):
-        return {k: without_markers(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [without_markers(v) for v in value]
-    return value
 
 
 def test_the_dogfood_caller_is_the_blueprint() -> None:

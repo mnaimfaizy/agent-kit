@@ -8,12 +8,17 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from resolver_markers import without_markers  # noqa: E402 - needs the sys.path entry above
+
 WORKFLOW = ROOT / ".github" / "workflows" / "agent-implement-reusable.yml"
 CALLERS = (
     ROOT / "examples" / "plan-implement-review-caller.yml",
@@ -312,21 +317,6 @@ def test_setup_reaches_the_launcher_as_files_and_hosts() -> None:
         assert s["env"]["SANDBOX_IMAGE"] == "${{ needs.prepare.outputs.sandbox_image }}"
         for flag in ("--setup-commands", "--setup-registries", "--setup-paths", "--sandbox-image"):
             assert flag in s["run"], (job, flag)
-
-
-# Region names differ between sites, so a Resolver region's marker lines are
-# left out of the comparison and every other line is compared.
-RESOLVER_MARKER = re.compile(r"^ *# /?generated:cli-resolver:[a-z]+(?:-[a-z]+)*\n", re.M)
-
-
-def without_markers(value):
-    if isinstance(value, str):
-        return RESOLVER_MARKER.sub("", value)
-    if isinstance(value, dict):
-        return {k: without_markers(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [without_markers(v) for v in value]
-    return value
 
 
 def test_verify_runs_in_the_sandbox_with_no_agent() -> None:

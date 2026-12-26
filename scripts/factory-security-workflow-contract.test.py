@@ -17,12 +17,16 @@
 """
 
 import json
-import re
+import sys
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from resolver_markers import without_markers  # noqa: E402 - needs the sys.path entry above
+
 WORKFLOWS = ROOT / ".github" / "workflows"
 REUSABLE = WORKFLOWS / "security-audit-reusable.yml"
 BLUEPRINT = ROOT / "examples" / "factory" / "factory-security.yml"
@@ -189,21 +193,6 @@ def test_the_check_job_learns_only_the_job_result_the_bare_verdict_and_the_push(
         assert env["FIX_PUSHED"] == "${{ needs.publish.outputs.pushed }}"
         assert set(env) == {"GH_TOKEN", "HEAD_SHA", "AUDIT_JOB_RESULT", "AUDIT_RESULT", "FIX_PUSHED", "REFUSED"}
         assert load(path)["jobs"]["check"]["needs"] == ["target", "security", "publish"]
-
-
-# Region names differ between sites, so a Resolver region's marker lines are
-# left out of the comparison and every other line is compared.
-RESOLVER_MARKER = re.compile(r"^ *# /?generated:cli-resolver:[a-z]+(?:-[a-z]+)*\n", re.M)
-
-
-def without_markers(value):
-    if isinstance(value, str):
-        return RESOLVER_MARKER.sub("", value)
-    if isinstance(value, dict):
-        return {k: without_markers(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [without_markers(v) for v in value]
-    return value
 
 
 def test_the_dogfood_caller_is_the_blueprint() -> None:
