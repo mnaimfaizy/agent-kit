@@ -130,7 +130,11 @@ const BIN = (id) =>
 function useOf(step, installId) {
   const all = strings(step, "step");
   const refs = installId === null ? [] : all.flatMap(([, s]) => stepRefs(s, installId));
-  const names = all.filter(([at, s]) => !at.startsWith("step.uses") && MENTIONS_CLI.test(s));
+  // A step's `name` and `id` run nothing.
+  const names = all.filter(
+    ([at, s]) =>
+      !at.startsWith("step.uses") && at !== "step.name" && at !== "step.id" && MENTIONS_CLI.test(s),
+  );
   if (refs.length === 0 && names.length === 0) return null;
   if (refs.length === 0 && names.every(([at]) => at === "step.run")) {
     const cli = joinContinued(step.run)
@@ -149,13 +153,14 @@ function useOf(step, installId) {
   }
   const key = keys[0];
   const run = typeof step.run === "string" ? step.run : "";
-  const uses = [...run.matchAll(new RegExp(String.raw`\$\{?${key}\b`, "g"))];
   const word = new RegExp(String.raw`(?<![\w])${key}(?![\w])`);
+  // Every whole-word use counts, as `printenv KEY` or `${!n}` with `n=KEY` read the path too.
+  const uses = [...run.matchAll(new RegExp(word.source, "g"))];
   const elsewhere = all.filter(
     ([at, s]) => at !== "step.run" && at !== `step.env.${key}` && word.test(s),
   );
   if (uses.length === 0 || elsewhere.length) return `reads ${key} other than in its run`;
-  const lines = run.split("\n").filter((l) => new RegExp(String.raw`\$\{?${key}\b`).test(l));
+  const lines = run.split("\n").filter((l) => word.test(l));
   const command = new RegExp(
     String.raw`^\s*"?\$(?:\{${key}\}|${key})"?\s+security\s+publish(?:\s|$)`,
   );
@@ -303,6 +308,19 @@ export function publisherJobProblems(text, jobId) {
     );
     for (const [at] of found)
       add(5, `${at.slice(1)} names a publisher credential outside the publish step's \`env\``);
+    // The two names hold credentials: each secret they read reaches no other place.
+    const own = PUBLISHER_NAMES.map((n) => `.${prefix}.${n}`);
+    const held = new Set(
+      PUBLISHER_NAMES.flatMap((n) => credentialsIn(env[n], n))
+        .filter((c) => typeof c.secret === "string")
+        .map((c) => c.secret.toUpperCase()),
+    );
+    for (const c of credentialsIn(wf, "")) {
+      if (own.includes(c.place) || typeof c.secret !== "string") continue;
+      if (held.has(c.secret.toUpperCase())) {
+        add(5, `${c.place.slice(1)} is given the secret ${c.secret}, which a publisher name reads`);
+      }
+    }
     const unnamed = [
       ...credentialsIn(wf.env, "workflow env"),
       ...credentialsIn(job, `job ${jobId}`),
@@ -317,6 +335,9 @@ export function publisherJobProblems(text, jobId) {
     for (const [where, k] of reach) {
       if (isFactoryCredentialName(k))
         add(5, `the publish step is given the Factory credential name ${k}, through the ${where}`);
+    }
+    for (const c of jobCredentials(wf, job)) {
+      if (c.token) add(5, `the publish step is given the job token, through the ${c.place}`);
     }
     for (const c of stepCredentials(steps[publish])) {
       if (c.token) add(5, `the publish step is given the job token, GITHUB_TOKEN, at ${c.place}`);

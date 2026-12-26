@@ -154,6 +154,12 @@ describe("a job that keeps the six rules", () => {
       after(checkStep(CHECK_OPTIONS.replace(SUM, "${SUM}"))),
     ],
     [
+      "a later step whose name and id name the CLI",
+      after(
+        "      - name: Tell about the agent-kit result\n        id: agent-kit-note\n        run: ./tell.sh\n",
+      ),
+    ],
+    [
       "a model secret compared with ''",
       before(
         "      - name: Gate\n        if: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n        run: 'true'\n",
@@ -177,6 +183,26 @@ const BREAKS = [
     ),
   ],
   [1, "another command", edit(PUBLISH_RUN, '          "$AGENT_KIT" security audit --policy-file')],
+  [
+    1,
+    "a second run read through printenv",
+    `${PUBLISHER_JOB}          "$(printenv AGENT_KIT)" doctor\n`,
+  ],
+  [
+    1,
+    "a second run read by indirection",
+    `${PUBLISHER_JOB}          n=AGENT_KIT; "\${!n}" doctor\n`,
+  ],
+  [
+    1,
+    "a policy path that names the CLI",
+    edit('"$RUNNER_TEMP/policy.json"', '"$RUNNER_TEMP/agent-kit/policy.json"'),
+  ],
+  [
+    1,
+    "the install step's output read as steps.CLI in a later step",
+    after("      - name: Again\n        run: '\"${{ steps.CLI.outputs.bin }}\" doctor'\n"),
+  ],
   [
     1,
     "the CLI's binary in the verifier's step",
@@ -360,6 +386,13 @@ const BREAKS = [
     edit(
       END,
       `${END}${BEGIN.replace("pub-cli", "pub-two")}          true\n${END.replace("pub-cli", "pub-two")}`,
+    ),
+  ],
+  [
+    3,
+    "a marker in another step's with",
+    after(
+      '      - uses: actions/github-script@0000000000000000000000000000000000000000\n        with:\n          script: "# generated:cli-resolver:pub-two"\n',
     ),
   ],
   [
@@ -574,6 +607,53 @@ const BREAKS = [
   [5, "toJSON(secrets) in the publish step", publishEnv("          ALL: ${{ toJSON(secrets) }}\n")],
   [
     5,
+    "the identities' secret under another name in a later step",
+    after(
+      "      - name: Debug\n        env:\n          T: ${{ secrets.TRANSFER_IDENTITIES }}\n        run: ./post.sh\n",
+    ),
+  ],
+  [
+    5,
+    "the identities' secret in another case and form",
+    after(
+      "      - name: Debug\n        env:\n          T: ${{ secrets['transfer_identities'] }}\n        run: ./post.sh\n",
+    ),
+  ],
+  [
+    5,
+    "the identities' secret in another job",
+    edit(
+      "jobs:\n",
+      "jobs:\n  other:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ secrets.TRANSFER_IDENTITIES }}\n",
+    ),
+  ],
+  [
+    5,
+    "the identities' secret under a second key of the publish step",
+    publishEnv("          T: ${{ secrets.TRANSFER_IDENTITIES }}\n"),
+  ],
+  [5, "the job token in the job's env", job("    env:\n      T: ${{ github.token }}\n")],
+  [
+    5,
+    "the job token in the workflow's env",
+    edit("jobs:\n", "env:\n  T: ${{ github['token'] }}\njobs:\n"),
+  ],
+  [
+    5,
+    "the job token in the job's container",
+    job(
+      "    container:\n      image: node:22\n      credentials:\n        username: u\n        password: ${{ github.token }}\n",
+    ),
+  ],
+  [
+    5,
+    "the job token in the job's services",
+    job(
+      "    services:\n      cache:\n        image: redis:7\n        env:\n          T: ${{ github.token }}\n",
+    ),
+  ],
+  [
+    5,
     "toJSON(secrets) in a later step",
     after(
       "      - name: Tell\n        env:\n          ALL: ${{ toJSON(secrets) }}\n        run: ./tell.sh\n",
@@ -628,6 +708,14 @@ const BREAKS = [
     6,
     "cancelled() on a later step given a secret in its run",
     after("      - name: Tell\n        if: cancelled()\n        run: echo ${{ secrets.NOTE }}\n"),
+  ],
+
+  [
+    6,
+    "always() on a later step whose secret cannot be read",
+    after(
+      '      - name: Tell\n        if: always()\n        env:\n          X: "${{ secrets.X"\n        run: ./tell.sh\n',
+    ),
   ],
 
   // A form the rules cannot read.
