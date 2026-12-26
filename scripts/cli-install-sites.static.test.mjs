@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { compareTags, isReleaseTag } from "../cli/src/tags.mjs";
 import { isMapping, parseScalar, parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 import { PROFILE_TEMPLATES, Refusal, pinIdentity, regionsOf, render } from "./cli-resolver.mjs";
+import { publisherJobProblems } from "./publisher-job.mjs";
 import {
   TOKEN_ACTIONS,
   UNREADABLE,
@@ -33,7 +34,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INVENTORY = "scripts/cli-install-sites.json";
 const SUITE = "scripts/cli-install-sites.static.test.mjs";
 
-const PROFILES = ["publisher", "operational records", "execution", "internal"];
+const PROFILES = [
+  "confidential publisher",
+  "publisher",
+  "operational records",
+  "execution",
+  "internal",
+];
+// The publisher's command, as rule 6 finds a confidential publisher job.
+const SECURITY_PUBLISH = /\bsecurity\s+publish\b/;
 const IDENTITY_FORMS = [
   "registry-pin",
   "registry-unpinned",
@@ -646,6 +655,10 @@ function workOutProfile(site, wf, detectedRuns) {
   if (wf && site.key.job !== undefined) {
     const job = wf.jobs[site.key.job] ?? {};
     const steps = stepsOf(job);
+    // Tested first: a publication job may also hold what another profile reads.
+    if (steps.some((s) => SECURITY_PUBLISH.test(String(s.run ?? "")))) {
+      return ["confidential publisher", "its job runs security publish"];
+    }
     const publishes = steps.some((s) => {
       const run = String(s.run ?? "");
       const wd = s["working-directory"] ?? job.defaults?.run?.["working-directory"];
@@ -1510,6 +1523,20 @@ export function check({
     if (entry.st && (site.forms ?? []).some((f) => Object.hasOwn(f, "resolver"))) {
       const text = files.find((x) => x.path === site.key.file)?.text ?? "";
       failures.push(...credentialProblems(entry, wf, text, found, earlier));
+    }
+    if (entry.st && site.profile === "confidential publisher") {
+      const text = files.find((x) => x.path === site.key.file)?.text ?? "";
+      for (const p of publisherJobProblems(text, site.key.job)) {
+        failures.push(
+          failure(
+            where.file,
+            where.line,
+            `publisher job rule ${p.rule}`,
+            `the job of site ${name} breaks rule ${p.rule} of a confidential publisher job: ${p.message}.`,
+            "change the job so it keeps the six rules (docs/design/cli-resolver.md).",
+          ),
+        );
+      }
     }
     const lines = [...new Set(entry.lines)].sort((a, b) => a - b);
     report.push(`site ${name} [${site.profile}] lines ${lines.join(", ") || "none"}`);
@@ -3288,6 +3315,184 @@ describe("rule 5: the record jobs stay isolated", () => {
       "record not isolated",
       "credential not listed",
     );
+  });
+});
+
+const PUB_PATH = ".github/workflows/pub-reusable.yml";
+const PUB = `name: pub
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+          ref: \${{ github.event.repository.default_branch }}
+      - name: Trusted commit
+        id: trusted
+        run: echo "sha=$(git rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install the CLI
+        id: cli
+        env:
+          TRUSTED_SHA: \${{ steps.trusted.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          # generated:cli-resolver:pub-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \\
+            "@mnaimfaizy/agent-kit@${V}"
+          # /generated:cli-resolver:pub-cli
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version
+      - name: Mint the reporting token
+        id: app
+        env:
+          APP_KEY: \${{ secrets.REPORTING_APP_KEY }}
+        run: ./mint.sh
+      - name: Publish
+        id: publish
+        env:
+          AGENT_KIT: \${{ steps.cli.outputs.bin }}
+          AGENT_KIT_REPORTING_TOKEN: \${{ steps.app.outputs.token }}
+          AGENT_KIT_TRANSFER_IDENTITIES: \${{ secrets.TRANSFER_IDENTITIES }}
+        run: |
+          "$AGENT_KIT" security publish --policy-file "$RUNNER_TEMP/policy.json"
+`;
+
+function pubInventory(profile = "confidential publisher") {
+  const inventory = baseInventory();
+  inventory.sites.push({
+    key: { file: PUB_PATH, job: "publish", step: "cli" },
+    profile,
+    condition: {},
+    forms: [{ form: "registry-pin", matches: 1, resolver: "pub-cli" }],
+    runs: ["publish"],
+    exception: "none",
+    reason: "its one identity form is on the resolver",
+  });
+  return inventory;
+}
+const pubFailures = (text = PUB, profile) =>
+  verify(tree({ [PUB_PATH]: text }), pubInventory(profile)).failures;
+const pubEdit = (from, to) => {
+  assert.equal(PUB.split(from).length, 2, `the fixture holds \`${from}\` once`);
+  return PUB.replace(from, to);
+};
+
+describe("rule 6: a confidential publisher job", () => {
+  it("the fixture job keeps the six rules and passes", () => {
+    passes(pubFailures());
+  });
+
+  for (const [rule, name, text, others = []] of [
+    // The job no longer runs the publisher, so the profile's own test no longer holds.
+    [
+      1,
+      "another command",
+      pubEdit("security publish --policy", "security audit --policy"),
+      ["profile differs"],
+    ],
+    [
+      1,
+      "two runs",
+      pubEdit(
+        '          "$AGENT_KIT" security publish',
+        '          "$AGENT_KIT" security publish a\n          "$AGENT_KIT" security publish',
+      ),
+    ],
+    [
+      2,
+      "a checkout that keeps its credentials",
+      pubEdit("persist-credentials: false", "persist-credentials: true"),
+      ["checkout keeps credentials"],
+    ],
+    [
+      3,
+      "no TRUSTED_SHA in the install step",
+      pubEdit("          TRUSTED_SHA: ${{ steps.trusted.outputs.sha }}\n", "          OTHER: x\n"),
+    ],
+    [
+      4,
+      "a job with a write permission",
+      pubEdit(
+        "    permissions:\n      contents: read\n    steps:",
+        "    permissions:\n      issues: write\n    steps:",
+      ),
+      ["credential not listed"],
+    ],
+    [
+      5,
+      "GH_TOKEN in the publish step",
+      pubEdit("          AGENT_KIT: ${{", "          GH_TOKEN: x\n          AGENT_KIT: ${{"),
+    ],
+    [
+      6,
+      "always() on the publish step",
+      pubEdit("        id: publish\n", "        id: publish\n        if: always()\n"),
+    ],
+    [
+      6,
+      "continue-on-error on the job",
+      pubEdit(
+        "    runs-on: ubuntu-latest\n",
+        "    runs-on: ubuntu-latest\n    continue-on-error: true\n",
+      ),
+    ],
+  ]) {
+    it(`fails rule ${rule}: ${name}`, () => {
+      failsWith(pubFailures(text), `publisher job rule ${rule}`, ...others);
+    });
+  }
+
+  it("a job that runs security publish is a confidential publisher, tested first", () => {
+    const failures = failsWith(pubFailures(PUB, "execution"), "profile differs");
+    assert.match(
+      failures[0].message,
+      /the rules work out confidential publisher: its job runs security publish/,
+    );
+  });
+
+  it("a confidential publisher with a write permission is not read as a publisher", () => {
+    const text = pubEdit(
+      "    permissions:\n      contents: read\n    steps:",
+      "    permissions:\n      id-token: write\n    steps:",
+    );
+    failsWith(pubFailures(text), "publisher job rule 4", "credential not listed");
+  });
+});
+
+describe("rule 6 at this tree", () => {
+  it("no site and no workflow job has the profile confidential publisher", () => {
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    assert.deepEqual(
+      inventory.sites.filter((s) => s.profile === "confidential publisher").map((s) => s.key),
+      [],
+    );
+    const jobs = [];
+    for (const f of trackedFiles()) {
+      if (!/^(?:\.github|examples)\/.*\.ya?ml$/.test(f.path)) continue;
+      let parsed;
+      try {
+        parsed = parseYamlSubset(f.text);
+      } catch {
+        jobs.push(`${f.path} cannot be read`);
+        continue;
+      }
+      for (const [id, job] of Object.entries(isMapping(parsed?.jobs) ? parsed.jobs : {})) {
+        if (stepsOf(job).some((st) => SECURITY_PUBLISH.test(String(st?.run ?? "")))) {
+          jobs.push(`${f.path} ${id}`);
+        }
+      }
+    }
+    assert.deepEqual(jobs, []);
   });
 });
 
