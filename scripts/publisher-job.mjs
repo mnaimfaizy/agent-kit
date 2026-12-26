@@ -49,9 +49,30 @@ const STATUS_FUNCTION = /\b(always|failure|cancelled)\s*\(/gi;
 const MENTIONS_CLI = /agent-kit|node_modules\/@mnaimfaizy/i;
 // The verifier's `check` of the installed folder, which the design page's
 // caller runs before the secrets are reachable and after use: it reads the
-// folder and runs nothing of the CLI.
+// folder and runs nothing of the CLI. The options are the ones the verifier's
+// `check` requires, each once, in any order.
 const VERIFIER_CHECK =
-  /^node "\$RUNNER_TEMP\/(?:[\w-]+\/)*scripts\/verify-cli-package\.mjs" check --prefix "\$RUNNER_TEMP\/[\w-]+"$/;
+  /^node "(\$RUNNER_TEMP\/(?:[\w-]+\/)*scripts\/verify-cli-package\.mjs)" check((?: --[a-z0-9-]+ "[^"\s]*")+)$/;
+const UNDER_TEMP = /^\$RUNNER_TEMP(?:\/(?!\.{1,2}(?:\/|$))[\w.-]+)+$/;
+const VERIFIER_OPTIONS = {
+  expected: UNDER_TEMP,
+  "expected-sha256": /^(?:[0-9a-f]{64}|\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})$/,
+  prefix: UNDER_TEMP,
+};
+
+/** Whether `line` is the verifier's `check` and nothing else. */
+function isVerifierCheck(line) {
+  const m = VERIFIER_CHECK.exec(line);
+  // A verifier inside the installed folder would be the CLI's own code.
+  if (!m || MENTIONS_CLI.test(m[1])) return false;
+  const seen = new Set();
+  for (const [, name, value] of m[2].matchAll(/ --([a-z0-9-]+) "([^"]*)"/g)) {
+    if (!Object.hasOwn(VERIFIER_OPTIONS, name) || seen.has(name)) return false;
+    if (!VERIFIER_OPTIONS[name].test(value)) return false;
+    seen.add(name);
+  }
+  return seen.size === Object.keys(VERIFIER_OPTIONS).length;
+}
 
 /** `text` with each line that ends in `\` joined to the next. */
 function joinContinued(text) {
@@ -116,9 +137,7 @@ function useOf(step, installId) {
       .split("\n")
       .map((l) => l.trim())
       .filter((l) => !l.startsWith("#") && MENTIONS_CLI.test(l));
-    // A verifier inside the installed folder would be the CLI's own code.
-    const verifier = (l) => !MENTIONS_CLI.test(l.split(" check --prefix ")[0]);
-    if (cli.every((l) => VERIFIER_CHECK.test(l) && verifier(l))) return null;
+    if (cli.every(isVerifierCheck)) return null;
   }
   if (names.length) return `names the CLI at ${names[0][0]}`;
   const env = isMapping(step.env) ? step.env : {};

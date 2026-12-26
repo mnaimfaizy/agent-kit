@@ -2,6 +2,7 @@
 // fixture is run, and no publisher is started or given an input.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { isFactoryCredentialName, publisherJobProblems } from "./publisher-job.mjs";
@@ -82,8 +83,24 @@ const job = (lines) => edit("    runs-on: ubuntu-latest\n", `    runs-on: ubuntu
 const publishEnv = (line) => edit(PUBLISH_ENV, `${PUBLISH_ENV}${line}`);
 const remove = (text) => edit(text, "");
 const after = (step) => `${PUBLISHER_JOB}${step}`;
-const VERIFY =
-  '      - name: Check the installed folder\n        run: node "$RUNNER_TEMP/verifier/scripts/verify-cli-package.mjs" check --prefix "$RUNNER_TEMP/agent-kit-cli"\n';
+const VERIFIER = 'node "$RUNNER_TEMP/verifier/scripts/verify-cli-package.mjs" check';
+const SUM = "a".repeat(64);
+const CHECK_VALUES = {
+  expected: "$RUNNER_TEMP/agent-kit-manifest/manifest.json",
+  "expected-sha256": SUM,
+  prefix: "$RUNNER_TEMP/agent-kit-cli",
+};
+const checkStep = (options) =>
+  `      - name: Check the installed folder\n        run: ${VERIFIER}${options}\n`;
+const CHECK_OPTIONS = ` --expected "${CHECK_VALUES.expected}" --expected-sha256 "${SUM}" --prefix "${CHECK_VALUES.prefix}"`;
+const VERIFY = checkStep(CHECK_OPTIONS);
+// The options the verifier's own `check` requires, read from its text.
+const verifierCheckOptions = () => {
+  const text = readFileSync(new URL("./verify-cli-package.mjs", import.meta.url), "utf8");
+  const list = /^\s*check:\s*\[([^\]]*)\]/m.exec(text);
+  assert.ok(list, "the verifier's COMMANDS.check");
+  return [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+};
 
 describe("a job that keeps the six rules", () => {
   it("has no problem", () => {
@@ -114,11 +131,27 @@ describe("a job that keeps the six rules", () => {
     [
       "the verifier's check over two lines",
       after(
-        VERIFY.replace(" check --prefix", " \\\n          check --prefix").replace(
+        VERIFY.replace(" check --expected", " \\\n          check --expected").replace(
           "run: node",
           "run: |\n          node",
         ),
       ),
+    ],
+    [
+      "the verifier's check with its options in another order",
+      after(
+        checkStep(
+          ` --prefix "${CHECK_VALUES.prefix}" --expected-sha256 "${SUM}" --expected "${CHECK_VALUES.expected}"`,
+        ),
+      ),
+    ],
+    [
+      "the verifier's check with the digest in a shell variable",
+      after(checkStep(CHECK_OPTIONS.replace(SUM, "$SUM"))),
+    ],
+    [
+      "the verifier's check with the digest as ${SUM}",
+      after(checkStep(CHECK_OPTIONS.replace(SUM, "${SUM}"))),
     ],
     [
       "a model secret compared with ''",
@@ -173,6 +206,75 @@ const BREAKS = [
         '        env:\n          BIN: "$RUNNER_TEMP/agent-kit-cli/bin/agent-kit"\n        run:',
       ),
     ),
+  ],
+  [
+    1,
+    "the verifier's check with --prefix alone",
+    after(checkStep(` --prefix "${CHECK_VALUES.prefix}"`)),
+  ],
+  ...Object.keys(CHECK_VALUES).map((name) => [
+    1,
+    `the verifier's check without --${name}`,
+    after(
+      checkStep(
+        Object.entries(CHECK_VALUES)
+          .filter(([n]) => n !== name)
+          .map(([n, v]) => ` --${n} "${v}"`)
+          .join(""),
+      ),
+    ),
+  ]),
+  [
+    1,
+    "the verifier's check with --prefix twice",
+    after(checkStep(`${CHECK_OPTIONS} --prefix "${CHECK_VALUES.prefix}"`)),
+  ],
+  [
+    1,
+    "the verifier's check with another option",
+    after(checkStep(`${CHECK_OPTIONS} --archive "$RUNNER_TEMP/a.tgz"`)),
+  ],
+  [
+    1,
+    "the verifier's check with --prefix outside $RUNNER_TEMP",
+    after(
+      checkStep(CHECK_OPTIONS.replace('"$RUNNER_TEMP/agent-kit-cli"', '"$HOME/agent-kit-cli"')),
+    ),
+  ],
+  [
+    1,
+    "the verifier's check with --expected above $RUNNER_TEMP",
+    after(checkStep(CHECK_OPTIONS.replace("$RUNNER_TEMP/agent-kit-manifest/", "$RUNNER_TEMP/../"))),
+  ],
+  [
+    1,
+    "the verifier's check with --prefix at $RUNNER_TEMP itself",
+    after(checkStep(CHECK_OPTIONS.replace('"$RUNNER_TEMP/agent-kit-cli"', '"$RUNNER_TEMP"'))),
+  ],
+  [
+    1,
+    "the verifier's check with a digest in upper case",
+    after(checkStep(CHECK_OPTIONS.replace(SUM, "A".repeat(64)))),
+  ],
+  [
+    1,
+    "the verifier's check with a digest of 63 digits",
+    after(checkStep(CHECK_OPTIONS.replace(SUM, "a".repeat(63)))),
+  ],
+  [
+    1,
+    "the verifier's check with a digest of two variables",
+    after(checkStep(CHECK_OPTIONS.replace(SUM, "$A$B"))),
+  ],
+  [
+    1,
+    "the verifier's check with a value not quoted",
+    after(checkStep(CHECK_OPTIONS.replace(`"${SUM}"`, SUM))),
+  ],
+  [
+    1,
+    "the verifier's check with an option written with =",
+    after(checkStep(CHECK_OPTIONS.replace('--prefix "', '--prefix="'))),
   ],
   [
     1,
@@ -564,6 +666,29 @@ describe("each clause of the six rules, broken alone", () => {
       publisherJobProblems(PUBLISHER_JOB, "other").map((p) => p.rule),
       ["unreadable"],
     );
+  });
+});
+
+describe("the verifier's check, with the options its own text requires", () => {
+  it("passes the command built from the verifier's own list", () => {
+    const names = verifierCheckOptions();
+    assert.ok(names.length > 0);
+    const options = names.map((name) => {
+      assert.ok(Object.hasOwn(CHECK_VALUES, name), `a value for --${name}`);
+      return ` --${name} "${CHECK_VALUES[name]}"`;
+    });
+    assert.deepEqual(rulesOf(after(checkStep(options.join("")))), []);
+  });
+
+  it("fails the same command with any one of those options left out", () => {
+    const names = verifierCheckOptions();
+    for (const left of names) {
+      const options = names
+        .filter((n) => n !== left)
+        .map((n) => ` --${n} "${CHECK_VALUES[n]}"`)
+        .join("");
+      assert.deepEqual(rulesOf(after(checkStep(options))), [1], left);
+    }
   });
 });
 
