@@ -3435,7 +3435,7 @@ describe("rule 6: a confidential publisher job", () => {
   });
 
   for (const [rule, name, text, others = []] of [
-    // The job no longer runs the publisher, so the profile's own test no longer holds.
+    // A job that runs another command is not a confidential publisher, so its site's profile differs too.
     [
       1,
       "another command",
