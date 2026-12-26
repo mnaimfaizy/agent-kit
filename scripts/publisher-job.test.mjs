@@ -82,6 +82,8 @@ const job = (lines) => edit("    runs-on: ubuntu-latest\n", `    runs-on: ubuntu
 const publishEnv = (line) => edit(PUBLISH_ENV, `${PUBLISH_ENV}${line}`);
 const remove = (text) => edit(text, "");
 const after = (step) => `${PUBLISHER_JOB}${step}`;
+const VERIFY =
+  '      - name: Check the installed folder\n        run: node "$RUNNER_TEMP/verifier/scripts/verify-cli-package.mjs" check --prefix "$RUNNER_TEMP/agent-kit-cli"\n';
 
 describe("a job that keeps the six rules", () => {
   it("has no problem", () => {
@@ -107,6 +109,17 @@ describe("a job that keeps the six rules", () => {
       "a step with always() and no secret",
       after("      - name: Clean\n        if: always()\n        run: rm -rf x\n"),
     ],
+    ["the verifier's check before the mint", edit(MINT, `${VERIFY}${MINT}`)],
+    ["the verifier's check after the publish step", after(VERIFY)],
+    [
+      "the verifier's check over two lines",
+      after(
+        VERIFY.replace(" check --prefix", " \\\n          check --prefix").replace(
+          "run: node",
+          "run: |\n          node",
+        ),
+      ),
+    ],
     [
       "a model secret compared with ''",
       before(
@@ -131,6 +144,41 @@ const BREAKS = [
     ),
   ],
   [1, "another command", edit(PUBLISH_RUN, '          "$AGENT_KIT" security audit --policy-file')],
+  [
+    1,
+    "the CLI's binary in the verifier's step",
+    after(
+      VERIFY.replace(
+        'agent-kit-cli"\n',
+        'agent-kit-cli"; "$RUNNER_TEMP/agent-kit-cli/bin/agent-kit" doctor\n',
+      ),
+    ),
+  ],
+  [
+    1,
+    "the CLI's binary on its own line of the verifier's step",
+    after(
+      VERIFY.replace("run: node", "run: |\n          node").replace(
+        'agent-kit-cli"\n',
+        'agent-kit-cli"\n          "$RUNNER_TEMP/agent-kit-cli/bin/agent-kit" --version\n',
+      ),
+    ),
+  ],
+  [
+    1,
+    "the CLI's binary in the verifier's step's env",
+    after(
+      VERIFY.replace(
+        "        run:",
+        '        env:\n          BIN: "$RUNNER_TEMP/agent-kit-cli/bin/agent-kit"\n        run:',
+      ),
+    ),
+  ],
+  [
+    1,
+    "a verifier inside the installed folder",
+    after(VERIFY.replace("verifier/scripts", "agent-kit-cli/lib/scripts")),
+  ],
   [
     1,
     "another command in a later step",
@@ -223,6 +271,14 @@ const BREAKS = [
     3,
     "a git-archive form",
     edit(BEGIN, `          git archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix"\n${BEGIN}`),
+  ],
+  [
+    3,
+    "a git-archive form over two lines",
+    edit(
+      BEGIN,
+      `          git \\\n            archive "$TRUSTED_SHA" -- cli | tar -x -C "$prefix"\n${BEGIN}`,
+    ),
   ],
   [
     3,

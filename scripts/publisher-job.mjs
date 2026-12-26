@@ -47,6 +47,17 @@ const MARKER_LIKE = /generated\s*:\s*cli[-_ ]?resolver/i;
 const GIT_ARCHIVE = /\bgit\b[^\n]*\barchive\b/;
 const STATUS_FUNCTION = /\b(always|failure|cancelled)\s*\(/gi;
 const MENTIONS_CLI = /agent-kit|node_modules\/@mnaimfaizy/i;
+// The verifier's `check` of the installed folder, which the design page's
+// caller runs before the secrets are reachable and after use: it reads the
+// folder and runs nothing of the CLI.
+const VERIFIER_CHECK =
+  /^node "\$RUNNER_TEMP\/(?:[\w-]+\/)*scripts\/verify-cli-package\.mjs" check --prefix "\$RUNNER_TEMP\/[\w-]+"$/;
+
+/** `text` with each line that ends in `\` joined to the next. */
+function joinContinued(text) {
+  return String(text).replace(/[ \t]*\\\n[ \t]*/g, " ");
+}
+
 // The lines of the execution template around its region, which name the CLI
 // without running it but for `--version`.
 const INSTALL_LINES = [
@@ -92,13 +103,23 @@ const BIN = (id) =>
  * How a step other than the install step uses the installed CLI: `null` when
  * it names neither the install step nor the CLI, `"publish"` when its `env`
  * holds the CLI's path under one name, read nowhere else in the step, and its
- * `run` runs that path once, as `security publish`, else a reason.
+ * `run` runs that path once, as `security publish`, else a reason. A step
+ * whose only lines that name the CLI are the verifier's `check` uses none.
  */
 function useOf(step, installId) {
   const all = strings(step, "step");
   const refs = installId === null ? [] : all.flatMap(([, s]) => stepRefs(s, installId));
   const names = all.filter(([at, s]) => !at.startsWith("step.uses") && MENTIONS_CLI.test(s));
   if (refs.length === 0 && names.length === 0) return null;
+  if (refs.length === 0 && names.every(([at]) => at === "step.run")) {
+    const cli = joinContinued(step.run)
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => !l.startsWith("#") && MENTIONS_CLI.test(l));
+    // A verifier inside the installed folder would be the CLI's own code.
+    const verifier = (l) => !MENTIONS_CLI.test(l.split(" check --prefix ")[0]);
+    if (cli.every((l) => VERIFIER_CHECK.test(l) && verifier(l))) return null;
+  }
   if (names.length) return `names the CLI at ${names[0][0]}`;
   const env = isMapping(step.env) ? step.env : {};
   const keys = Object.keys(env).filter(
@@ -174,7 +195,7 @@ export function publisherJobProblems(text, jobId) {
   } else {
     install = holding[0];
     const step = steps[install];
-    if (GIT_ARCHIVE.test(String(step.run))) {
+    if (GIT_ARCHIVE.test(joinContinued(step.run))) {
       add(3, `the install step \`${named(install)}\` holds a git-archive form`);
     }
     if (!isMapping(step.env) || !Object.hasOwn(step.env, "TRUSTED_SHA")) {
