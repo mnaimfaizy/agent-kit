@@ -19,7 +19,6 @@ import {
 } from "../cli/src/security/publisher.mjs";
 import { SUBJECT } from "./audit-delivery-fakes.mjs";
 import { ROOT, SOURCE } from "./audit-payload-fixtures.mjs";
-import { recordFor } from "./audit-transfer-fakes.mjs";
 import { fakeApi } from "./confidential-destination-fakes.mjs";
 import {
   IDENTITIES_VAR,
@@ -120,8 +119,9 @@ test("step 1: usage, before every other row", async (t) => {
     { argv: (ws) => ({ ...parse(argvOf(ws)), values: { ...parse(argvOf(ws)).values, x: ["1"] } }) },
     { argv: () => ({ values: {}, positionals: ["publish"] }) },
     { argv: () => "publish" },
+    // `--transfer` alone may be left out: with handover `none` there is none.
     ...Object.keys(PUBLISH_OPTIONS).flatMap((name) => [
-      { over: { [name]: undefined } },
+      ...(name === "transfer" ? [] : [{ over: { [name]: undefined } }]),
       { over: { [name]: "" } },
     ]),
     ...Object.keys(PUBLISH_OPTIONS)
@@ -262,13 +262,14 @@ test("step 6: the destination is the source, or the publisher the owner", async 
   }
 });
 
-test("step 7: an unreadable or invalid Execution identity", async (t) => {
+test("step 7: an unreadable or invalid Execution facts file", async (t) => {
   for (const prepare of [
     (ws) => rmSync(ws.execution),
     writes("execution", "["),
     writes("execution", { version: 1 }),
-    (ws) => writes("execution", { ...ws.identity, version: 2 })(ws),
-    (ws) => writes("execution", { ...ws.identity, base: ws.identity.head })(ws),
+    (ws) => writes("execution", ws.identity)(ws),
+    (ws) => ws.facts({ execution: { ...ws.identity, version: 2 } }),
+    (ws) => ws.facts({ execution: { ...ws.identity, base: ws.identity.head } }),
     linked("execution"),
     (ws) => {
       rmSync(ws.execution);
@@ -284,10 +285,26 @@ test("step 7: an unreadable or invalid Execution identity", async (t) => {
 
 test("step 8: the Execution identity's source is not the policy's", async (t) => {
   const r = await run(t, {
-    prepare: (ws) => writes("execution", { ...ws.identity, source: SOURCE.id + 1 })(ws),
+    prepare: (ws) => ws.facts({ execution: { ...ws.identity, source: SOURCE.id + 1 } }),
   });
   refusedAt(r, "source-mismatch");
   readNothing(r);
+});
+
+test("step 8: then, the facts' destination is not the policy's", async (t) => {
+  for (const prepare of [
+    (ws) => ws.facts({ destination: 9002 }),
+    writes("policy", policyOf({ destination: { id: 9002 } })),
+  ]) {
+    const r = await run(t, { prepare });
+    refusedAt(r, "destination-mismatch");
+    readNothing(r);
+  }
+  const both = await run(t, {
+    prepare: (ws) =>
+      ws.facts({ destination: 9002, execution: { ...ws.identity, source: SOURCE.id + 1 } }),
+  });
+  refusedAt(both, "source-mismatch");
 });
 
 test("step 9: a tool that is not the pinned age", async (t) => {
@@ -346,23 +363,14 @@ test("step 12: a token that is not an App installation token", async (t) => {
   }
 });
 
-test("step 13: openTransfer refuses, against the policy's destination and --not-after", async (t) => {
+// A refusal that is not final, with no checkpoint: refused with its reason.
+// The final ones, which go on to an entry, are the table suite's.
+test("step 13: openTransfer refuses, against the facts and --not-after", async (t) => {
   const cases = [
-    ["unopenable", { prepare: (ws) => ws.age.seal(ws.transfer, {}, {}, "AGE-SECRET-KEY-PQ-1Q") }],
     ["expired", { over: { "not-after": String(START) } }],
-    [
-      "binding-mismatch",
-      {
-        prepare: (ws) =>
-          ws.age.seal(
-            ws.transfer,
-            { ...recordFor(SUBJ, { key: KEY.id, execution: ws.identity }), destination: 1 },
-            SUBJ,
-          ),
-      },
-    ],
-    ["binding-mismatch", { prepare: writes("policy", policyOf({ destination: { id: 9002 } })) }],
     ["binding-mismatch", { over: { "not-after": String(NOT_AFTER - 1) } }],
+    ["wrong-key", { prepare: (ws) => ws.facts({ key: `sha256:${"0".repeat(64)}` }) }],
+    ["changed", { prepare: (ws) => appendFileSync(ws.transfer, "x") }],
   ];
   for (const [reason, c] of cases) {
     const r = await run(t, c);
@@ -387,9 +395,10 @@ test("step 13: the key set is the policy's, with or without an active key", asyn
       policyOf({ transfer_keys: { version: 1, keys: [{ ...KEY, state: "revoked" }] } }),
     ),
   });
-  refusedAt(revoked, "transfer wrong-key");
-  assert.deepEqual(revoked.seen, [], "no request");
-  assert.equal(revoked.ws.age.calls.length, 0, "a revoked key is never tried");
+  // The facts name the key, so a revoked one is `key-revoked`; no other key
+  // opens it, so the refusal is final, and only the other-key check runs.
+  assert.equal(revoked.got.status, "pending", "a final refusal goes on to its entry");
+  assert.equal(revoked.ws.age.opens(), 0, "a revoked key is never tried");
 });
 
 test("step 14: the installation's listing cannot be read", async (t) => {
@@ -439,7 +448,8 @@ test("a throw from deliver is pending internal, exit 3; its message is never pri
   });
   assert.equal(r.got.status, "pending");
   assert.equal(r.got.exit, 3);
-  assertOneLine(r.out, "security publish: pending internal");
+  assert.equal(r.got.reason, "internal");
+  assertOneLine(r.out, "security publish: pending");
 });
 
 test("the publisher's own checks pass for a valid input: it delivers", async (t) => {

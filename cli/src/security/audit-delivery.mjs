@@ -125,7 +125,13 @@ function partsFit(parts) {
   );
 }
 
-const sameRun = (execution, envelope) =>
+/**
+ * Whether an envelope is of the execution's own run: its source, mode, head and base.
+ * @param {object} execution the Execution identity
+ * @param {object} envelope
+ * @returns {boolean}
+ */
+export const sameRun = (execution, envelope) =>
   envelope.source.id === execution.source &&
   envelope.mode === execution.mode &&
   envelope.head === execution.head &&
@@ -177,6 +183,22 @@ export function factsFault(facts) {
   const counted =
     usage.state === "unknown" || (Number.isSafeInteger(usage.tokens) && usage.tokens >= 0);
   return positive(run.attempt) && counted ? null : "input-invalid";
+}
+
+/**
+ * What is wrong with an Execution facts file, as the publisher reads it: `null`,
+ * or `input-invalid`. It keeps the rules its schema cannot state.
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+export function executionFactsFault(value) {
+  if (!isObject(value) || value.version !== 1 || problems(FACTS_SCHEMA, value).length) {
+    return "input-invalid";
+  }
+  const { execution, destination, handover, run, harness, kit, usage } = value;
+  if (executionFault(execution) !== null || !positive(destination)) return "input-invalid";
+  if (handover.state === "transfer" && !positive(handover.size)) return "input-invalid";
+  return factsFault({ run, harness, kit, usage });
 }
 
 /**

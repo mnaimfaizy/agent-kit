@@ -96,18 +96,25 @@ describe("the publisher with the real pinned age", { skip }, () => {
   it("step 13: a key the set lacks, an identity age cannot open with, and the record's destination", async (t) => {
     const wrong = await run(t, { secrets: { [IDENTITIES_VAR]: identities(other) } });
     refusedAt(wrong, "transfer wrong-key");
+    // checkTransferKey refuses the held identity, so the refusal is not final.
     const swapped = JSON.stringify({ [key.id]: other.identity });
     const unopenable = await run(t, { secrets: { [IDENTITIES_VAR]: swapped } });
     refusedAt(unopenable, "transfer unopenable");
+    assert.deepEqual([...wrong.seen, ...unopenable.seen], []);
+    // Another destination in the record is final: one transfer-refused entry, no receipt.
     const elsewhere = await sealedWorkspace(t, SUBJ, {
       age: AGE,
       key,
       sealTransfer,
       record: { destination: 1 },
     });
-    const mismatch = await run(t, { ws: elsewhere });
-    refusedAt(mismatch, "transfer binding-mismatch");
-    assert.deepEqual([...wrong.seen, ...unopenable.seen, ...mismatch.seen], []);
+    const api = fakeApi();
+    const mismatch = await run(t, { ws: elsewhere, api });
+    assert.equal(mismatch.got.exit, 3);
+    assertOneLine(mismatch.out, "security publish: pending");
+    const recorded = [...api.files().values()].map((f) => JSON.parse(f.bytes).entry.result);
+    assert.deepEqual(recorded, [{ state: "no-valid-result", reason: "transfer-refused" }]);
+    assert.throws(() => readFileSync(elsewhere.receipt), { code: "ENOENT" });
   });
 
   it("steps 14 and 15: an unreadable listing and a second repository write nothing", async (t) => {

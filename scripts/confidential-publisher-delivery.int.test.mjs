@@ -91,7 +91,8 @@ test("an unwritable receipt is pending receipt-unwritten, and the next call writ
   const p = publisherOver(ws, api);
   const got = await p.run({ receipt: join(ws.root, "missing-folder", "receipt.json") });
   assert.equal(got.exit, 3);
-  assertOneLine(p.out, "security publish: pending receipt-unwritten");
+  assertOneLine(p.out, "security publish: pending");
+  assert.equal(got.reason, "receipt-unwritten", "the reason stays in the result, not the line");
   const made = creates(api);
   assert.equal(made, 2);
   const next = publisherOver(ws, api);
@@ -160,6 +161,6 @@ test("a destination that cannot be read after the listing is pending, exit 3", a
   const p = publisherOver(ws, api);
   const got = await p.run();
   assert.equal(got.exit, 3);
-  assertOneLine(p.out, "security publish: pending destination-unreadable");
+  assertOneLine(p.out, "security publish: pending");
   assert.equal(creates(api), 0);
 });

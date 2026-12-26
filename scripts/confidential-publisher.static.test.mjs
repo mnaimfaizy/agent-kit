@@ -119,9 +119,11 @@ test("no workflow, Caller, example or other command invokes it", () => {
 // word, so a later one holding an id cannot pass unseen.
 const REASONS = {
   "cli/src/security/publisher.mjs": [
+    "changed",
     "checkpoints-unsafe",
     "credential-kind",
     "credential-missing",
+    "destination-mismatch",
     "dormant",
     "factory-credential",
     "input-invalid",
@@ -175,6 +177,7 @@ const REASONS = {
 // `deliver`'s own tables and faults.
 const PASSED_ON = {
   "cli/src/security/publisher.mjs": [
+    "`transfer ${judged.waiting}`",
     'error instanceof Refusal ? error.reason : "internal"',
     "reason",
   ],
@@ -198,7 +201,7 @@ function reasonsIn(text) {
     else passed.add(arg.trim());
   };
   const calls = [
-    /\b(?:refuse|refused|pending|suspendedAs)\(([^()]*)\)/g,
+    /\b(?:refuse|refused|pending|suspendedAs|waiting)\(([^()]*)\)/g,
     /\bresult\("[a-z-]+",\s*([^()]*)\)/g,
     /\bsuspend\(call,\s*([^()]*)\)/g,
     /\b(?:reason|refusal):\s*("[^"]*"|[\w.]+)/g,
@@ -223,8 +226,11 @@ for (const [file, expected] of Object.entries(REASONS)) {
 }
 
 test("the transfer reason is printed after a fixed word, and its field never", () => {
-  assert.match(source, /new Refusal\(`transfer \$\{opened\.reason\}`\)/);
-  assert.ok(!/opened\.field/.test(source));
+  assert.match(source, /refuse\(`transfer \$\{judged\.waiting\}`\)/);
+  // `waiting` takes a word or `openTransfer`'s own reason; the field only decides.
+  const waits = [...source.matchAll(/\bwaiting\(([^()]*)\)/g)].map(([, a]) => a).sort();
+  assert.deepEqual([...new Set(waits)], ['"changed"', "reason"]);
+  assert.ok(!/(?:refuse|waiting)\([^()]*\.field/.test(source));
 });
 
 test("the shipped command takes no stage, seams, fetch or clock from its caller", () => {
