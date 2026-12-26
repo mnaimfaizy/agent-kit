@@ -31,8 +31,11 @@ const GIT_ID = [
   ["maintenance.auto", "false"],
   ["gc.auto", "0"],
 ].flatMap(([k, v]) => ["-c", `${k}=${v}`]);
-// Every git here, the CLI's included, has a HOME of its own and no system
-// configuration, so no hook, template or setting of the machine reaches it.
+// Every git here, the suite's and the CLI's, the Kit repository's through
+// openKitTag and openKitRepo included, has a HOME of its own, no system
+// configuration and none of the machine's GIT_CONFIG_* or template variables,
+// so no hook, template or setting of the machine reaches it. The runner puts
+// `env` over the process's, and an undefined value leaves the variable out.
 let home;
 const isolated = (opts = {}) => ({
   ...opts,
@@ -41,6 +44,10 @@ const isolated = (opts = {}) => ({
     HOME: home,
     XDG_CONFIG_HOME: join(home, ".config"),
     GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: undefined,
+    GIT_CONFIG_COUNT: undefined,
+    GIT_CONFIG_PARAMETERS: undefined,
+    GIT_TEMPLATE_DIR: undefined,
   },
 });
 const git = (cwd, ...args) => {
@@ -88,8 +95,8 @@ const KIT_FILES = {
 
 let tmp;
 let kitUrl;
-const openTag = (opts) => openKitTag({ ...opts, remoteUrl: kitUrl });
-const openRepo = (opts) => openKitRepo({ ...opts, remoteUrl: kitUrl });
+const openTag = (opts) => openKitTag({ ...opts, runner, remoteUrl: kitUrl });
+const openRepo = (opts) => openKitRepo({ ...opts, runner, remoteUrl: kitUrl });
 before(() => {
   tmp = mkdtempSync(join(tmpdir(), "agent-kit-factory-callers-resolver-"));
   home = join(tmp, "home");
@@ -178,11 +185,27 @@ const edits = {
 describe("the suite's git", () => {
   it("reads no configuration of the machine, in the suite's own calls and the CLI's", () => {
     const dir = makeConsumer();
-    const outputs = [
-      git(dir, "config", "--list", "--show-scope"),
-      runner("git", ["-C", dir, "config", "--list", "--show-scope"]).stdout,
-    ];
+    const probe = ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"];
+    const saved = probe.map((k) => process.env[k]);
+    let outputs;
+    try {
+      Object.assign(process.env, {
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: "agentkit.machineprobe",
+        GIT_CONFIG_VALUE_0: "set",
+      });
+      outputs = [
+        git(dir, "config", "--list", "--show-scope"),
+        runner("git", ["-C", dir, "config", "--list", "--show-scope"]).stdout,
+      ];
+    } finally {
+      probe.forEach((k, i) => {
+        if (saved[i] === undefined) delete process.env[k];
+        else process.env[k] = saved[i];
+      });
+    }
     for (const out of outputs) {
+      assert.ok(!out.includes("agentkit.machineprobe"), out);
       const scopes = new Set(
         out
           .split("\n")
