@@ -25,8 +25,8 @@ import {
   dropsCredentials,
   isWriteCapable,
   jobCredentials,
+  readingProblems,
   stepCredentials,
-  yamlReferenceLines,
 } from "./workflow-credentials.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -994,12 +994,12 @@ function credentialProblems({ site, st }, wf, text, found, earlier) {
       );
     }
   };
-  for (const line of yamlReferenceLines(text)) {
+  for (const p of readingProblems(text, wf.parsed)) {
     fail(
-      line,
+      p.line,
       "credential unreadable",
-      `${file} holds a YAML anchor, alias, merge key or tag, which the suite does not resolve, so it cannot read what the job of site ${name} is given.`,
-      "write the values out in place.",
+      `${file} holds ${p.why}, which the suite's reader does not read as the runner does, so it cannot read what the job of site ${name} is given.`,
+      "write the values out in place, each on one line, without escapes.",
     );
   }
   const given = (list) => list.filter((c) => c.credential !== UNREADABLE);
@@ -1026,9 +1026,21 @@ function credentialProblems({ site, st }, wf, text, found, earlier) {
   }
 
   const write = isWriteCapable(wf.parsed, job);
+  const names = new Map();
   steps.slice(0, st.index).forEach((step, i) => {
     const key = credentialStepName(step, i);
     const line = lineOf(i);
+    // The list names a step by this key, so a second step with it could
+    // stand in for the listed one.
+    if (names.has(key)) {
+      fail(
+        line,
+        "step name repeated",
+        `the steps at lines ${names.get(key)} and ${line} of job ${jobId}, before the region's step of site ${name}, are both named \`${key}\`, so CREDENTIAL_LIST cannot tell them apart.`,
+        "give each step its own `id` or `name`.",
+      );
+    }
+    names.set(key, line);
     const list = stepCredentials(step);
     unreadable(list, line, `the step \`${key}\``);
     for (const c of given(list).filter((x) => x.model)) {
@@ -3021,6 +3033,54 @@ describe("rule 5: where the text places credentials, in each job that holds a re
     });
   });
 
+  describe("each earlier step has a name of its own", () => {
+    it("a second step with a listed step's name and another credential fails", () => {
+      failsWith(
+        credFailures(
+          beforeInstall(
+            "      - name: Gate\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh pr list\n",
+          ),
+        ),
+        "step name repeated",
+        "credential entry stale",
+      );
+    });
+
+    it("a second step with a listed step's name and the same credentials fails", () => {
+      failsWith(
+        credFailures(
+          beforeInstall(
+            '      - name: Gate\n        env:\n          GATE_TOKEN: ${{ secrets.GATE_TOKEN }}\n        run: curl -H "$GATE_TOKEN" x\n',
+          ),
+        ),
+        "step name repeated",
+      );
+    });
+
+    it("two steps with one name and no credential fail", () => {
+      const plain = "      - name: Plain\n        run: 'true'\n";
+      failsWith(credFailures(beforeInstall(plain + plain)), "step name repeated");
+    });
+
+    it("an id and a name that are the same key fail", () => {
+      failsWith(
+        credFailures(beforeInstall("      - name: status\n        run: 'true'\n")),
+        "step name repeated",
+      );
+    });
+
+    it("one name before the region's step and again after it passes", () => {
+      passes(
+        credFailures(
+          credEdit(
+            "      - name: Run it\n",
+            "      - name: Gate\n        run: 'true'\n      - name: Run it\n",
+          ),
+        ),
+      );
+    });
+  });
+
   describe("forms the suite cannot read fail", () => {
     for (const [name, from, to] of [
       [
@@ -3056,6 +3116,78 @@ describe("rule 5: where the text places credentials, in each job that holds a re
       assert.ok(
         failures.some((f) => f.reason === "credential unreadable"),
         failures.map(formatFailure).join("\n"),
+      );
+    });
+
+    // Each value here is one the workflow reader drops or keeps unread, while
+    // the runner reads a secret from it.
+    for (const [name, step] of [
+      [
+        "a plain value over two lines",
+        "        env:\n          X: foo\n            ${{ secrets.OTHER }}\n",
+      ],
+      [
+        "a value on the line after its key",
+        "        env:\n          X:\n            ${{ secrets.OTHER }}\n",
+      ],
+      [
+        "a double-quoted value over two lines",
+        '        env:\n          X: "foo\n            ${{ secrets.OTHER }}"\n',
+      ],
+      [
+        "a flow mapping over several lines",
+        '        env: {\n          X: "${{ secrets.OTHER }}"\n          }\n',
+      ],
+      ["an explicit key", '        ? env\n        : { X: "${{ secrets.OTHER }}" }\n'],
+      [
+        "a second env key",
+        "        env:\n          X: ${{ secrets.OTHER }}\n        env:\n          Y: b\n",
+      ],
+      ["a plain run over two lines", "        run: echo\n          ${{ secrets.OTHER }}\n"],
+      [
+        "a plain with value over two lines",
+        "        with:\n          token: x\n            ${{ secrets.OTHER }}\n",
+      ],
+      [
+        "a \\u escape for the dollar sign",
+        '        env:\n          X: "\\u0024{{ secrets.OTHER }}"\n',
+      ],
+      [
+        "a \\u escape inside the expression",
+        '        env:\n          X: "${{ secr\\u0065ts.OTHER }}"\n',
+      ],
+      ["a \\x escape", '        env:\n          X: "\\x24{{ secrets.OTHER }}"\n'],
+      ["an expression in a key", "        env:\n          ${{ secrets.OTHER }}: x\n"],
+      ["a \\U escape", '        env:\n          X: "\\U00000024{{ secrets.OTHER }}"\n'],
+    ]) {
+      it(`a value the reader cannot read: ${name}`, () => {
+        const run = /^ {8}run:/m.test(step) ? "" : "        run: 'true'\n";
+        failsWith(
+          credFailures(beforeInstall(`      - name: New\n${step}${run}`)),
+          "credential unreadable",
+        );
+      });
+    }
+
+    it("an expression in a comment is not counted, one in a block scalar is", () => {
+      passes(
+        credFailures(
+          credEdit(
+            "        run: gh issue comment 1 --body started\n",
+            "        # ${{ secrets.OTHER }}\n        run: |\n          # $" +
+              "{{ github.sha }} and '#' and \\u0024\n          gh issue comment 1 --body 'a #b' # #\n",
+          ),
+        ),
+      );
+    });
+
+    it("escapes that stand for no other character pass, and \\u outside double quotes", () => {
+      passes(
+        credFailures(
+          beforeInstall(
+            `      - name: New\n        env:\n          A: "a\\"b\\\\c\\n"\n          B: 'C:\\u0024'\n          C: C:\\users\n        run: 'true'\n`,
+          ),
+        ),
       );
     });
 

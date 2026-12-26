@@ -184,6 +184,82 @@ export function yamlReferenceLines(text) {
   return out;
 }
 
+const BLOCK_START = /(?:^|:\s|-\s)\s*[|>][-+0-9]*\s*$/;
+const VALUE_START = /(?:^|[:\-[{,?])\s*$/;
+
+// Keys are not counted: nothing reads a credential from a key, so a `${{`
+// in one is left unread and the counts differ.
+/** The number of `${{` in every string value under `value`. */
+function parsedOpenings(value) {
+  if (typeof value === "string") return value.split("${{").length - 1;
+  if (Array.isArray(value)) return value.reduce((n, x) => n + parsedOpenings(x), 0);
+  if (isMapping(value)) return Object.values(value).reduce((n, x) => n + parsedOpenings(x), 0);
+  return 0;
+}
+
+/**
+ * Where the workflow reader cannot be shown to have read `text` as the runner
+ * does, each as `{ line, why }`: a line with an anchor, alias, merge key or tag
+ * (yamlReferenceLines); a `\x`, `\u` or `\U` escape in a double-quoted value
+ * outside a block scalar, which the runner turns into any character and the
+ * reader keeps as written; and, with `line` null, a count of `${{` in the
+ * text outside comments that differs from the count in the values of
+ * `parsed`, as when the reader drops a value it cannot read.
+ */
+export function readingProblems(text, parsed) {
+  const out = yamlReferenceLines(text).map((line) => ({
+    line,
+    why: "a YAML anchor, alias, merge key or tag",
+  }));
+  let openings = 0;
+  let block = null;
+  let quote = null;
+  text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .forEach((line, n) => {
+      const indent = line.length - line.trimStart().length;
+      if (block !== null && quote === null && (line.trim() === "" || indent > block)) {
+        openings += line.split("${{").length - 1;
+        return;
+      }
+      block = null;
+      let escape = false;
+      let end = line.length;
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (quote === '"') {
+          if (c === "\\") {
+            if ("xuU".includes(line[i + 1] ?? "")) escape = true;
+            i++;
+          } else if (c === '"') quote = null;
+        } else if (quote === "'") {
+          if (c === "'" && line[i + 1] === "'") i++;
+          else if (c === "'") quote = null;
+        } else if ((c === '"' || c === "'") && VALUE_START.test(line.slice(0, i))) {
+          quote = c;
+        } else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+          end = i;
+          break;
+        }
+      }
+      if (escape) {
+        out.push({ line: n + 1, why: "a \\x, \\u or \\U escape in a double-quoted value" });
+      }
+      const code = line.slice(0, end);
+      openings += code.split("${{").length - 1;
+      if (quote === null && BLOCK_START.test(code)) block = indent;
+    });
+  const read = parsedOpenings(parsed);
+  if (read !== openings) {
+    out.push({
+      line: null,
+      why: `${openings} \`\${{\` outside comments, of which the reader holds ${read}`,
+    });
+  }
+  return out;
+}
+
 /** The actions that take the job token by default, through their `token` input. */
 export const TOKEN_ACTIONS = Object.freeze(["actions/checkout", "actions/setup-node"]);
 
