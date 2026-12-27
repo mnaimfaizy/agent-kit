@@ -4,7 +4,8 @@
 // standard output, standard error and exit on each call. The only difference
 // allowed is the first case the issue lists under "What it cannot show": once
 // the Checkpoint folder is lost, a refusal that is not final prints its reason
-// and stores nothing, so that call and every later one may differ.
+// and stores nothing, so that call and every later one may differ. Which
+// refusals are not final is taken from the changes made, not from the line.
 
 import assert from "node:assert/strict";
 import { lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -89,13 +90,21 @@ const unreadable = (req, real) =>
 
 /** Each lasting change, made over one ending's world. */
 export const CHANGES = {
-  "the key revoked": (w) => policyWith(w.ws, revoked),
-  "the key restored": (w) => policyWith(w.ws, KEY),
+  "the key revoked": (w) => {
+    policyWith(w.ws, revoked);
+    w.state.retiring = false;
+  },
+  "the key restored": (w) => {
+    policyWith(w.ws, KEY);
+    w.state.retiring = false;
+  },
   "--not-after passed": (w) => {
     w.state.notAfterPassed = true;
   },
-  "a retiring key's until passed": (w) =>
-    policyWith(w.ws, { ...KEY, state: "retiring", until: START }),
+  "a retiring key's until passed": (w) => {
+    policyWith(w.ws, { ...KEY, state: "retiring", until: START });
+    w.state.retiring = true;
+  },
   // The transfer's own `expires_at` is `NOT_AFTER`; a later `--not-after` keeps that one apart.
   "the transfer's own expires_at passed": (w) => {
     w.state.expiresPassed = true;
@@ -103,7 +112,10 @@ export const CHANGES = {
   "an identity removed": (w) => {
     w.state.secrets = { [IDENTITIES_VAR]: "{}" };
   },
-  "the file changed": (w) => writeFileSync(w.ws.transfer, "a changed transfer file\n"),
+  "the file changed": (w) => {
+    writeFileSync(w.ws.transfer, "a changed transfer file\n");
+    w.state.fileChanged = true;
+  },
   "the destination unreadable": (w) => {
     w.api.behave.request = unreadable;
   },
@@ -117,6 +129,22 @@ export const CHANGES = {
     w.state.folderLost = true;
   },
 };
+
+/**
+ * The refusals that are not final which the changes made so far can give. An
+ * ending's own refusal is final, but a time it sets has passed and gives
+ * `expired` once a change lets the open get that far.
+ */
+function notFinal(ending, state) {
+  const reasons = new Set();
+  const timePassed = ending.now !== undefined || ending.over?.["not-after"] !== undefined;
+  if (state.fileChanged) reasons.add("changed");
+  if (timePassed || state.notAfterPassed || state.expiresPassed || state.retiring) {
+    reasons.add("expired");
+  }
+  if (state.secrets !== undefined) reasons.add("wrong-key");
+  return reasons;
+}
 
 /** Every single change, and every ordered pair with a call after each or only after the last. */
 export function sequences() {
@@ -192,7 +220,7 @@ export function world(t, ending) {
         return false;
       }
     });
-  return { ws, api, state, call, wroteReceipt };
+  return { ws, api, state, ending, call, wroteReceipt };
 }
 
 const snapshot = (api) =>
@@ -227,8 +255,11 @@ async function playOut(w, group, steps) {
       continue;
     }
     const got = await w.call();
-    if (w.state.folderLost && /^security publish: refused transfer /.test(got.lines[0] ?? "")) {
-      exempt = true;
+    const refused = /^security publish: refused transfer (\S+)$/.exec(got.lines[0] ?? "");
+    if (refused !== null) {
+      // A final refusal never prints its reason, whatever the folder holds.
+      assert.ok(notFinal(w.ending, w.state).has(refused[1]), `${refused[1]} is not final here`);
+      if (w.state.folderLost) exempt = true;
     }
     assertNothingPlanted(got);
     outcomes.push({ got: { lines: got.lines, err: got.err, exit: got.exit }, exempt });
