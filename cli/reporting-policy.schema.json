@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Reporting policy, version 1",
-  "description": "The reporting settings, read at the trusted commit. With `private`, only `version` and `delivery` are present; with `confidential`, every key is required, `owner`, `publisher`, `operators` and `transfer_keys` included. `transfer_keys` repeats cli/transfer-key-set.schema.json, and a test keeps the two equal. The code also checks what this schema subset cannot state: every number is written as digits only, every id and every `from` is a positive safe integer, no account is listed twice, no object names a key twice, and `transfer_keys` is a set cli/src/security/transfer-key-set.mjs accepts.",
+  "description": "The reporting settings, read at the trusted commit. With `private`, only `version` and `delivery` are present; with `confidential`, every key is required, `owner`, `publisher`, `operators` and `transfer_keys` included. `transfer_keys` repeats cli/transfer-key-set.schema.json, and a test keeps the two equal. The code also checks what this schema subset cannot state: every number, `until` included, is a positive integer written as digits, every id and every `from` is a positive safe integer, no account is listed twice, no object names a key twice, and `transfer_keys` is a set cli/src/security/transfer-key-set.mjs accepts.",
   "anyOf": [
     {
       "type": "object",

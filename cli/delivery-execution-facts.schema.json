@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Delivery Execution facts, version 1",
-  "description": "What the host stores once about an audit execution, when the audit's job has ended and before the first publish: the same file for every repeat and recovery, except that a person may correct `key`. There is no key for a reason the job reports. `execution` repeats delivery-execution.schema.json, which this schema subset cannot reference. Rules it cannot state are kept by cli/src/security/audit-delivery.mjs: `destination` and `run.attempt` are positive integers, `usage.tokens` and `handover.size` are non-negative and positive integers, and `execution` keeps that schema's own rules.",
+  "description": "What the host stores once about an audit execution, when the audit's job has ended and before the first publish: the same file for every repeat and recovery, except that a person may correct `key`. There is no key for a reason the job reports. `execution` repeats delivery-execution.schema.json, which this schema subset cannot reference. Rules it cannot state are kept by cli/src/security/audit-delivery.mjs: `destination` and `run.attempt` are positive integers, `usage.tokens` is a non-negative integer and `handover.size` a positive one, and `execution` keeps that schema's own rules. The publisher (cli/src/security/publisher.mjs) also requires a `harness` that cli/harnesses.json lists or that has the form `custom:<name>`.",
   "type": "object",
   "required": [
     "version",
@@ -78,7 +78,7 @@
     "harness": {
       "type": "string",
       "pattern": "^(?:[a-z0-9][a-z0-9-]*|custom:[A-Za-z0-9][A-Za-z0-9._-]*)$",
-      "description": "A harness id of cli/harnesses.json, or `custom:<name>` as cli/src/harness/custom.mjs reads it. The pattern alone is checked here, so an older reader still reads a newer harness."
+      "description": "A harness id of cli/harnesses.json, or `custom:<name>` as cli/src/harness/custom.mjs reads it. The publisher refuses an id that is neither, which the pattern alone would accept."
     },
     "kit": {
       "type": "string",
