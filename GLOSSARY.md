@@ -271,7 +271,7 @@ What the host records once, when an audit's job has ended and before the first p
 _Avoid_: run metadata, job result
 
 **Delivery identity**:
-The digest of one Execution identity and one Reporting destination's numeric id. It leaves out the report's digest, so other content for the same delivery is refused as a conflict rather than delivered a second time. The one exception is a judgement that changed before anything was written: a transfer refused for good may replace a delivery that recorded nothing handed over, and an opened transfer one that recorded it refused, while no write has been sent ([design](docs/design/audit-delivery.md#one-kind-of-replacement-and-the-call-that-only-looks)).
+The digest of one Execution identity and one Reporting destination's numeric id. It leaves out the report's digest, so other content for the same delivery is refused as a conflict rather than delivered a second time. The one exception is a judgement that changed before anything was written: a transfer refused for good may replace any stored digest but the one for nothing handed over with the same facts, in practice that of a transfer that opened, and an opened transfer the one for its refusal with the same facts, both only before a write may have been sent ([design](docs/design/audit-delivery.md#one-kind-of-replacement-and-the-call-that-only-looks)).
 _Avoid_: delivery id, advisory id
 
 **Delivery checkpoint**:
