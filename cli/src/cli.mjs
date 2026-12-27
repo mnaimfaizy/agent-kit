@@ -4,8 +4,8 @@
 // terminal included), 3 a deep-scan or stage limit stopped the run (after any
 // report is copied out and the sandbox torn down), 20 Reporting eligibility
 // refused a `stage audit` or `deep-scan` before anything ran, 130 or 143
-// interrupted by SIGINT or SIGTERM (likewise). For `security publish` only, 3
-// means a later call may complete the delivery and 4 that it waits for a person.
+// interrupted by SIGINT or SIGTERM (likewise). For `security publish` only: 3
+// a later call may complete the delivery or it may wait for a person, 4 it waits.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
