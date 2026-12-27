@@ -5,7 +5,8 @@
 // A stand-in age opens the transfer. Integration: it writes a temporary workspace.
 
 import assert from "node:assert/strict";
-import { lstatSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
 
@@ -113,6 +114,15 @@ for (const [name, row] of Object.entries(FINAL)) {
     assertOneLine(again.out, "security publish: pending");
     assert.equal(again.wrote, false);
     assert.equal(w.api.writes().length, writes, "a repeat writes nothing");
+    // With the Checkpoint folder lost, the entry is found and the delivery suspended.
+    for (const name of readdirSync(w.ws.checkpoints)) {
+      rmSync(join(w.ws.checkpoints, name), { recursive: true });
+    }
+    const lost = await w.call(row);
+    assert.equal(lost.got.status, "suspended");
+    assertOneLine(lost.out, "security publish: suspended");
+    assert.equal(lost.wrote, false, "no receipt");
+    assert.equal(w.api.writes().length, writes, "nothing written once the folder is lost");
   });
 }
 
@@ -200,6 +210,38 @@ const WAITING = {
     secrets: { [IDENTITIES_VAR]: BOTH },
     fix: (ws) => ws.facts({ key: OTHER.id }),
   },
+  "key-revoked: the open without the key opens it, and its record names the revoked key": {
+    reason: "key-revoked",
+    prepare: (ws) => {
+      policyWith(ws, revoked, OTHER);
+      sealedToOtherNamingKey(ws);
+    },
+    secrets: { [IDENTITIES_VAR]: BOTH },
+  },
+  "unopenable: the open without the key opens it, and its record names the facts' key": {
+    reason: "unopenable",
+    prepare: (ws) => {
+      policyWith(ws, KEY, RETIRING);
+      sealedToOtherNamingKey(ws);
+    },
+    secrets: { [IDENTITIES_VAR]: BOTH },
+  },
+  "binding-mismatch on key: another key's secret held under the facts' key": {
+    reason: "binding-mismatch",
+    prepare: (ws) => {
+      policyWith(ws, KEY, RETIRING);
+      sealedToOther(ws);
+    },
+    secrets: {
+      [IDENTITIES_VAR]: JSON.stringify({ [KEY.id]: OTHER_IDENTITY, [OTHER.id]: OTHER_IDENTITY }),
+    },
+    fix: (ws) => ws.facts({ key: OTHER.id }),
+  },
+  "binding-mismatch on key: checkTransferKey throws, as over a full temporary folder": {
+    reason: "binding-mismatch",
+    prepare: (ws) => sealAs(ws, { key: OTHER.id }),
+    fullTmp: true,
+  },
   "unopenable: the file changed between the two opens": {
     reason: "changed",
     prepare: (ws) => ws.age.failOpens(1),
@@ -240,6 +282,12 @@ const WAITING = {
     ].map(([reason, prepare]) => [`${reason}, kit is another version`, { reason, prepare }]),
   ),
 };
+
+// Sealed to the other key, with a record that names the suite's key.
+function sealedToOtherNamingKey(ws) {
+  ws.age.pair(OTHER, OTHER_IDENTITY);
+  sealAs(ws, {}, SUBJ, OTHER_IDENTITY);
+}
 
 // Runs `change` when checkTransferKey seals its probe, between the two opens.
 function changesAtProbe(ws, change) {
@@ -299,9 +347,8 @@ for (const [name, row] of Object.entries(WAITING)) {
     row.prepare?.(u.ws);
     await u.call(row);
     row.fix?.(u.ws);
-    const later = await u.call({
-      secrets: row.secrets?.[IDENTITIES_VAR] === BOTH ? row.secrets : {},
-    });
+    // A row whose cause is removed by its fix keeps the identities it held.
+    const later = await u.call({ secrets: row.fix && row.secrets ? row.secrets : {} });
     assert.equal(later.got.status, "delivered", "the cause removed, it delivers");
     assert.equal(later.wrote, true);
     const [entry, ...more] = entries(u.api);

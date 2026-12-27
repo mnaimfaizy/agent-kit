@@ -487,6 +487,15 @@ async function judgeTransfer({ args, keys, identities, facts, now, seams }) {
   // A final refusal must still be over the file the facts recorded.
   const final = () =>
     handedOver(args.transfer, facts.handover) ? { final: true } : waiting("changed");
+  // A check that throws, such as over a full temporary folder, did not accept it.
+  const keyChecks = async () => {
+    const identity = Object.hasOwn(identities, facts.key) ? identities[facts.key] : undefined;
+    const checked = await checkTransferKey(
+      { tool: args.tool, keys, id: facts.key, identity },
+      seams,
+    ).catch(() => ({ ok: false }));
+    return checked.ok;
+  };
   if (first.ok) {
     return sameRun(facts.execution, first.subject.envelope) ? { subject: first.subject } : final();
   }
@@ -495,17 +504,15 @@ async function judgeTransfer({ args, keys, identities, facts, now, seams }) {
   if (["oversized", "malformed", "digest-mismatch"].includes(reason)) {
     return facts.kit === CLI_VERSION ? final() : waiting(reason);
   }
-  if (reason === "binding-mismatch" && ["execution", "destination", "key"].includes(first.field)) {
+  if (reason === "binding-mismatch" && ["execution", "destination"].includes(first.field)) {
     return final();
   }
+  // Another key's secret held under the facts' key opens the transfer and names that key.
+  if (reason === "binding-mismatch" && first.field === "key") {
+    return (await keyChecks()) ? final() : waiting(reason);
+  }
   if (reason === "unopenable") {
-    const identity = Object.hasOwn(identities, facts.key) ? identities[facts.key] : undefined;
-    // A check that throws, such as over a full temporary folder, did not accept it.
-    const checked = await checkTransferKey(
-      { tool: args.tool, keys, id: facts.key, identity },
-      seams,
-    ).catch(() => ({ ok: false }));
-    if (!checked.ok) return waiting(reason);
+    if (!(await keyChecks())) return waiting(reason);
     const again = await open(facts.key);
     if (again.ok || again.reason !== "unopenable") return waiting(reason);
     return (await noOtherKey()) ? final() : waiting(reason);
