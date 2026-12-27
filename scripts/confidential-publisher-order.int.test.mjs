@@ -77,7 +77,8 @@ const MODES = {
 // Where a fault cannot occur in a mode. With `none` there is no transfer to
 // refuse and nothing reads the clock before `deliver`. A final refusal is a
 // key revoked in a valid policy, so a policy that is unreadable, invalid or
-// private cannot hold one, and the refusals of step 13 are its own.
+// private cannot hold one. Of step 13's refusals only `changed` and `expired`
+// could still occur with a revoked key, and the refusal suite holds them.
 const LEFT_OUT = {
   none: ["step 13", "a throw before deliver"],
   final: ["step 4", "step 5", "step 13"],
