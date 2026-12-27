@@ -466,12 +466,13 @@ test("a transfer that opens again replaces its own refusal, and gets the entry a
       deliveryParts(opened),
     );
     assert.equal(w.records().length, 1);
+    assert.equal(w.records()[0].digest, deliveryDigest(FACTS, opened).sha256);
     const first = world();
-    assert.deepEqual(
-      (await first.deliver(opened)).receipt.delivery,
-      got.receipt.delivery,
-      "the same delivery",
-    );
+    const { confirmed, ...atFirst } = (await first.deliver(opened)).receipt;
+    const { confirmed: later, ...replaced } = got.receipt;
+    assert.ok(Number.isInteger(confirmed) && Number.isInteger(later));
+    assert.deepEqual(replaced, atFirst, "the receipt it would have had, but for its time");
+    assert.deepEqual(w.records(), first.records(), "the entry it would have had");
   }
 });
 
@@ -553,9 +554,9 @@ test("no pair of digests that rule 3 does not name is replaced", async () => {
   ];
   for (const [first, then, facts] of cases) {
     const w = world();
-    await storedUnwritten(w, first, first === REFUSED ? OTHER_FACTS : FACTS);
+    await storedUnwritten(w, first, facts);
     const before = serialise(w.cp());
-    assert.deepEqual(await w.deliver(then, facts === OTHER_FACTS ? FACTS : facts), {
+    assert.deepEqual(await w.deliver(then), {
       status: "refused",
       reason: "digest-mismatch",
     });
@@ -630,6 +631,31 @@ test("from verified and suspended nothing is replaced, also when the earlier wri
   }
   assert.equal(lost.records().length, 1);
   assert.ok(!Object.hasOwn(lost.cp(), "receipt"));
+  // The original `writing` checkpoint, once the late write landed.
+  assert.equal(s.cp().state, "writing");
+  const digest = s.cp().digest;
+  assert.deepEqual(await s.deliver(REFUSED), { status: "pending", reason: "look-only" });
+  for (const subject of [NONE, CLEAN]) {
+    assert.deepEqual(await s.deliver(subject), { status: "refused", reason: "digest-mismatch" });
+  }
+  // The look's probe finds the late entry and confirms it; nothing is replaced.
+  assert.equal(s.cp().state, "writing");
+  assert.deepEqual(s.cp().digest, digest, "nothing is replaced in writing");
+  assert.deepEqual(s.cp().parts, [
+    { part: "execution", status: "confirmed" },
+    { part: "report", status: "planned" },
+  ]);
+  assert.ok(!Object.hasOwn(s.cp(), "receipt"));
+  assert.deepEqual(s.creates(), ["create:execution"], "no entry is created again");
+  // Its own subject completes it; then, in `verified`, nothing is replaced either.
+  assert.equal((await s.deliver(MEDIUM)).status, "delivered");
+  const verified = serialise(s.cp());
+  for (const subject of [REFUSED, NONE, CLEAN]) {
+    assert.deepEqual(await s.deliver(subject), { status: "refused", reason: "digest-mismatch" });
+  }
+  assert.ok(serialise(s.cp()).equals(verified), "nothing is replaced in verified");
+  assert.equal(s.records().length, 1);
+  assert.equal(s.records()[0].digest, deliveryDigest(FACTS, MEDIUM).sha256);
 });
 
 test("the facts schema: each row accepts a value and refuses one, and no other key is allowed", () => {

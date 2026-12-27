@@ -231,6 +231,24 @@ test("the transfer reason is printed after a fixed word, and its field never", (
   const waits = [...source.matchAll(/\bwaiting\(([^()]*)\)/g)].map(([, a]) => a).sort();
   assert.deepEqual([...new Set(waits)], ['"changed"', "reason"]);
   assert.ok(!/(?:refuse|waiting)\([^()]*\.field/.test(source));
+  // `.field` appears only in judgeTransfer's two comparisons, so no value from it is kept.
+  const start = source.indexOf("async function judgeTransfer(");
+  const end = source.indexOf("\n}\n", start);
+  assert.ok(start > 0 && end > start);
+  const uses = [...source.matchAll(/\.field\b/g)].map((m) => m.index);
+  assert.equal(uses.length, 2);
+  assert.ok(
+    uses.every((at) => at > start && at < end),
+    "only inside judgeTransfer",
+  );
+  const lines = source.split("\n").filter((line) => /\.field\b/.test(line));
+  assert.deepEqual(
+    lines.map((line) => line.trim()),
+    [
+      'if (reason === "binding-mismatch" && ["execution", "destination"].includes(first.field)) {',
+      'if (reason === "binding-mismatch" && first.field === "key") {',
+    ],
+  );
 });
 
 test("the shipped command takes no stage, seams, fetch or clock from its caller", () => {

@@ -323,6 +323,54 @@ test(
         assert.ok(await cliReads(cli, bytesOf(file)), `${mode} row ${n}: the CLI`);
       }
     }
+    // Every pair of the five results and the five completion forms, none
+    // included: exactly the rows of rule 2 are accepted, by both readers.
+    const RULE_2 = new Set([
+      "clean/completed",
+      "report-expected/completed",
+      "no-valid-result:run-not-completed/stopped",
+      "no-valid-result:run-not-completed/no-report",
+      "no-valid-result:run-not-completed/failed",
+      "no-valid-result:nothing-handed-over/none",
+      "no-valid-result:transfer-refused/none",
+    ]);
+    for (const mode of ["full", "pr"]) {
+      const rows = rowSubjects(mode).map((_, n) => fileOf(mode, n).entry);
+      const results = [0, 1, 2, 5, 6].map((n) => rows[n].result);
+      const completions = [undefined, ...[0, 2, 3, 4].map((n) => rows[n].completion)];
+      assert.deepEqual(
+        completions.map((c) => c?.state),
+        [undefined, "completed", "no-report", "stopped", "failed"],
+      );
+      let accepted = 0;
+      for (const result of results) {
+        for (const completion of completions) {
+          const pair = `${result.state}${result.reason ? `:${result.reason}` : ""}/${completion?.state ?? "none"}`;
+          const file = broken(
+            0,
+            (e) => {
+              e.result = structuredClone(result);
+              if (completion === undefined) delete e.completion;
+              else e.completion = structuredClone(completion);
+            },
+            mode,
+          );
+          const fits = RULE_2.has(pair);
+          if (fits) accepted += 1;
+          assert.equal(
+            destination.entryFits(file, bytesOf(file)),
+            fits,
+            `${mode} ${pair}: the copy`,
+          );
+          assert.equal(await cliReads(cli, bytesOf(file)), fits, `${mode} ${pair}: the CLI`);
+        }
+      }
+      assert.equal(accepted, RULE_2.size, `${mode}: every row of rule 2 is among the pairs`);
+    }
+    // A harness that fits the pattern is read although no list names it yet.
+    const newer = broken(0, (e) => (e.harness = "a-harness-not-yet-listed"));
+    assert.ok(destination.entryFits(newer, bytesOf(newer)), "the copy takes a newer harness");
+    assert.ok(await cliReads(cli, bytesOf(newer)), "the CLI takes a newer harness");
     for (const [name, file] of Object.entries(cases)) {
       assert.equal(destination.entryFits(file, bytesOf(file)), false, `the copy refuses ${name}`);
       assert.equal(await cliReads(cli, bytesOf(file)), false, `the CLI refuses ${name}`);

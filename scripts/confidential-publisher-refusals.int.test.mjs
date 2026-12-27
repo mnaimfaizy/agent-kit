@@ -5,12 +5,22 @@
 // A stand-in age opens the transfer. Integration: it writes a temporary workspace.
 
 import assert from "node:assert/strict";
-import { lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "node:util";
 
-import { createPublisher, PUBLISH_OPTIONS } from "../cli/src/security/publisher.mjs";
+import {
+  checkpointKey,
+  deliveryDigest,
+  deliveryIdentity,
+  noResultSubject,
+} from "../cli/src/security/audit-delivery.mjs";
+import {
+  checkpointStore,
+  createPublisher,
+  PUBLISH_OPTIONS,
+} from "../cli/src/security/publisher.mjs";
 import { SUBJECT } from "./audit-delivery-fakes.mjs";
 import { fakeIdentity, recordFor } from "./audit-transfer-fakes.mjs";
 import { fakeApi } from "./confidential-destination-fakes.mjs";
@@ -46,8 +56,7 @@ const parse = (argv) =>
   parseArgs({ args: argv, options: PUBLISH_OPTIONS, allowPositionals: true, strict: true });
 
 /** One workspace and fake API; each call runs the publisher once over them. */
-function world(t, subject = SUBJ) {
-  const ws = workspace(t, subject);
+function world(t, subject = SUBJ, ws = workspace(t, subject)) {
   const api = fakeApi();
   let n = 0;
   const call = async ({ over = {}, secrets = {}, now = () => START, seams, fullTmp } = {}) => {
@@ -78,7 +87,7 @@ function world(t, subject = SUBJ) {
     } catch {
       wrote = false;
     }
-    return { got, out, seen, wrote };
+    return { got, out, seen, wrote, receipt };
   };
   return { ws, api, call };
 }
@@ -386,4 +395,45 @@ test("a key revoked after the run opened, with the destination unreadable: one t
   w.api.behave.request = undefined;
   policyWith(w.ws, revoked);
   oneRefusedEntry(w, await w.call());
+});
+
+test("three failed opens with the destination unreadable, then the transfer opens: the entry and receipt it would have given at first", async (t) => {
+  const w = world(t);
+  w.api.behave.request = (req, real) =>
+    req.path.includes("/collaborators") ? { status: 500, headers: {}, body: {} } : real();
+  w.ws.age.failOpens(3);
+  const first = await w.call();
+  assertOneLine(first.out, "security publish: pending");
+  assert.equal(first.wrote, false);
+  assert.deepEqual(entries(w.api), [], "the destination could not be read");
+  const { destination, run, harness, kit, usage } = JSON.parse(
+    readFileSync(w.ws.execution, "utf8"),
+  );
+  const key = checkpointKey(deliveryIdentity(w.ws.identity, destination));
+  const stored = await checkpointStore(w.ws.checkpoints).get(key);
+  const refused = deliveryDigest({ run, harness, kit, usage }, noResultSubject("transfer-refused"));
+  assert.equal(stored.digest.sha256, refused.sha256, "the first call judged it refused for good");
+  w.api.behave.request = undefined;
+  const later = await w.call();
+  assert.equal(later.got.status, "delivered");
+  assert.equal(later.wrote, true);
+
+  // The same inputs delivered at first, to a fresh destination and Checkpoint folder.
+  const fresh = world(t, SUBJ, w.ws);
+  const checkpoints = join(w.ws.root, "fresh-checkpoints");
+  mkdirSync(checkpoints, { mode: 0o700 });
+  const receipt = join(w.ws.root, "fresh-receipt.json");
+  const atFirst = await fresh.call({ over: { checkpoints, receipt } });
+  assert.equal(atFirst.got.status, "delivered");
+  const { confirmed, ...replaced } = JSON.parse(readFileSync(later.receipt, "utf8"));
+  const { confirmed: then, ...given } = JSON.parse(readFileSync(receipt, "utf8"));
+  assert.ok(Number.isInteger(confirmed) && Number.isInteger(then));
+  assert.deepEqual(replaced, given, "the receipt it would have given, but for its time");
+  const bytes = (api) => [...api.files().values()].map((f) => f.bytes.toString("base64"));
+  assert.deepEqual(bytes(w.api), bytes(fresh.api), "the entry it would have given");
+  assert.deepEqual(entries(w.api), entries(fresh.api));
+  assert.deepEqual(
+    entries(w.api).map((e) => e.result),
+    [{ state: "report-expected" }],
+  );
 });

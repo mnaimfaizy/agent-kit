@@ -10,6 +10,7 @@ import {
   deliveryDigest,
   incompleteRunSubject,
   noResultSubject,
+  sameRun,
 } from "../cli/src/security/audit-delivery.mjs";
 import { auditEnvelope } from "../cli/src/security/audit-payload.mjs";
 import {
@@ -277,4 +278,57 @@ test("the entry's run comes from the Execution identity, not the envelope", () =
   const { entry } = JSON.parse(bytes.toString("utf8"));
   assert.equal(entry.source, SOURCE.id + 1);
   assert.equal(entry.head, "e".repeat(40));
+});
+
+// Only `result` and `completion` come from the subject. An envelope whose run is
+// not the Execution identity's is refused before an entry is written; the
+// publisher then records `transfer-refused` (its refusal suite's final rows).
+test("a changed envelope or payload moves no entry field but result and completion", () => {
+  const execution = executionOf(SUBJECT["full-medium"]);
+  const entryOf = (subject) =>
+    JSON.parse(
+      executionEntry({
+        delivery: "d".repeat(64),
+        digest: "f".repeat(64),
+        execution,
+        facts: FACTS,
+        subject,
+      }).toString("utf8"),
+    ).entry;
+  const others = ({ result, completion, ...rest }) => rest;
+  const changes = [
+    ["the source id", false, (s) => (s.envelope.source.id += 1)],
+    ["the source's name", true, (s) => (s.envelope.source.repository = "owner/other")],
+    [
+      "mode pr with a base",
+      false,
+      (s) => Object.assign(s.envelope, { mode: "pr", base: "2".repeat(40) }),
+    ],
+    ["the head", false, (s) => (s.envelope.head = "e".repeat(40))],
+    ["a base in full mode", false, (s) => (s.envelope.base = "2".repeat(40))],
+    ["the completion", true, (s) => (s.envelope.completion = { state: "failed", exit_code: 1 })],
+  ];
+  // An incomplete run's envelope holds no input.
+  const payloadChanges = [
+    ["the input digest", (s) => (s.envelope.input.sha256 = "0".repeat(64))],
+    ["a finding's title", (s) => (s.report.findings[0].title = "Another synthetic title")],
+    ["no findings", (s) => (s.report.findings = [])],
+  ];
+  for (const [kind, subject] of [
+    ["a payload", SUBJECT["full-medium"]],
+    ["an incomplete run", STOPPED],
+  ]) {
+    const before = entryOf(subject);
+    const cases = [
+      ...changes,
+      ...(kind === "a payload" ? payloadChanges.map(([n, f]) => [n, true, f]) : []),
+    ];
+    for (const [name, matches, change] of cases) {
+      const changed = structuredClone(subject);
+      change(changed);
+      const after = entryOf(changed);
+      assert.deepEqual(others(after), others(before), `${kind}, ${name}`);
+      assert.equal(sameRun(execution, changed.envelope), matches, `${kind}, ${name}`);
+    }
+  }
 });
