@@ -76,7 +76,7 @@
         "harness": {
           "type": "string",
           "pattern": "^(?:[a-z0-9][a-z0-9-]*|custom:[A-Za-z0-9][A-Za-z0-9._-]*)$",
-          "description": "A harness id of cli/harnesses.json, or `custom:<name>` as cli/src/harness/custom.mjs reads it. The pattern alone is checked here, so an older reader still reads a newer harness."
+          "description": "A harness id of cli/harnesses.json, or `custom:<name>` as cli/src/harness/custom.mjs reads it. The pattern alone is checked here: a reader of an entry takes a newer harness, and the publisher refuses facts whose id is neither."
         },
         "kit": {
           "type": "string",
