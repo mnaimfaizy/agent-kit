@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Transfer key set, version 1",
-  "description": "The Consumer's public keys a sealed transfer may be sealed to and opened with. It holds no secret identity. Rules this schema subset cannot state are kept by cli/src/security/audit-transfer.mjs: each `id` is `sha256:` and the hex SHA-256 of its recipient's UTF-8 bytes, ids and recipients are unique, at most one key is `active`, and `until` is a whole number, there for a `retiring` key only, and always.",
+  "description": "The Consumer's public keys a sealed transfer may be sealed to and opened with. It holds no secret identity. Rules this schema subset cannot state are kept by cli/src/security/transfer-key-set.mjs: each `id` is `sha256:` and the hex SHA-256 of its recipient's UTF-8 bytes, ids and recipients are unique, at most one key is `active`, and `until` is a whole number, there for a `retiring` key only, and always.",
   "type": "object",
   "required": ["version", "keys"],
   "additionalProperties": false,

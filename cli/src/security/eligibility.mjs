@@ -12,6 +12,7 @@ import { types } from "node:util";
 import { problems } from "../harness/custom/schema.mjs";
 import { CLI_VERSION, TAG_PATTERN } from "../tags.mjs";
 import { hasRepeatedKey } from "./repeated-key.mjs";
+import { transferKeySet } from "./transfer-key-set.mjs";
 
 const SCHEMA = JSON.parse(
   readFileSync(new URL("../../reporting-policy.schema.json", import.meta.url), "utf8"),
@@ -147,9 +148,9 @@ function proposed(input) {
   return base.state !== head.state || base.text !== head.text;
 }
 
-// Every number a valid policy holds is a positive id or the version, so any
-// other spelling (`1.0`, `1e0`) is refused: a reader that keeps the fraction
-// would read another id than JSON.parse rounds it to.
+// Every number a valid policy holds is a positive id, the version or a key's
+// `until`, so any other spelling (`1.0`, `1e0`) is refused: a reader that
+// keeps the fraction would read another number than JSON.parse rounds it to.
 function digitsOnly(text) {
   const bare = text.replace(/"(?:[^"\\]|\\.)*"/g, "");
   return (bare.match(/[^\s{}[\]:,]+/g) ?? []).every((t) => /^[1-9][0-9]*$/.test(t));
@@ -172,7 +173,8 @@ function readPolicy(text) {
   if (
     doc.delivery === "confidential" &&
     (![doc.source, doc.destination.id, doc.owner, doc.publisher].every(positiveId) ||
-      !validOperators(doc.operators))
+      !validOperators(doc.operators) ||
+      !validKeySet(doc.transfer_keys))
   ) {
     return { reason: "settings-invalid" };
   }
@@ -187,6 +189,15 @@ function validOperators(operators) {
     operators.every((op) => positiveId(op.account) && positiveId(op.from)) &&
     new Set(accounts).size === accounts.length
   );
+}
+
+function validKeySet(keys) {
+  try {
+    transferKeySet(keys);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // The Reporting destination is never its source, the publisher never its
@@ -315,6 +326,7 @@ function decide(raw, stage, verifier, now) {
   if (run.deep_scan) return refuse("deep-scan");
   if (run.fix_pass) return refuse("unsupported-combination");
   if (run.email) return refuse("fallback-configured");
+  if (!doc.transfer_keys.keys.some((k) => k.state === "active")) return refuse("no-active-key");
   if (stage.kind === "dormant") return refuse("dormant");
   if (stage.version !== CLI_VERSION) return refuse("interim-release");
 

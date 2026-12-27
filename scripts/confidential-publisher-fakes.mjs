@@ -7,15 +7,18 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { CLI_VERSION } from "../cli/src/tags.mjs";
 import { SOURCE } from "./audit-payload-fixtures.mjs";
 import {
   DESTINATION as REPO_ID,
   assertCarriesNothing,
   executionOf,
+  FACTS,
   START,
 } from "./audit-delivery-fakes.mjs";
 import {
@@ -52,8 +55,33 @@ export const policyOf = (over = {}) => ({
   publisher: PUBLISHER,
   operators: [],
   profile: "workflow",
+  transfer_keys: keySet(KEY),
   ...over,
 });
+
+/**
+ * The Execution facts for `execution` and the file at `transfer`, or for
+ * handover `none` when `transfer` is null. `kit` is the publisher's own
+ * version unless `over` names another.
+ */
+export function factsOf(execution, transfer, over = {}) {
+  let handover = { state: "none" };
+  if (transfer !== null) {
+    const bytes = readFileSync(transfer);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    handover = { state: "transfer", size: bytes.length, sha256 };
+  }
+  return {
+    version: 1,
+    execution,
+    destination: REPO_ID,
+    key: KEY.id,
+    ...FACTS,
+    kit: CLI_VERSION,
+    handover,
+    ...over,
+  };
+}
 
 /**
  * An environment whose secrets are getters that record each read. `secrets`
@@ -78,7 +106,9 @@ export function recordingEnv(other = {}, secrets = {}) {
 
 /**
  * A temporary workspace with valid inputs for `subject`, removed after `t`.
- * The transfer file holds a random tag that the stand-in age opens.
+ * The transfer file holds a random tag that the stand-in age opens. A seal
+ * over the workspace's transfer records the new file in the facts, which
+ * `ws.facts(over)` rewrites; `ws.facts({ handover: { state: "none" } })` gives none.
  */
 export function workspace(t, subject) {
   const root = mkdtempSync(join(tmpdir(), "confidential-publisher-"));
@@ -89,7 +119,6 @@ export function workspace(t, subject) {
     root,
     policy: join(root, "policy.json"),
     execution: join(root, "execution.json"),
-    keySet: join(root, "key-set.json"),
     transfer: join(root, "transfer.age"),
     tool: join(root, "age"),
     checkpoints: join(root, "checkpoints"),
@@ -97,12 +126,23 @@ export function workspace(t, subject) {
   };
   mkdirSync(paths.checkpoints, { mode: 0o700 });
   writeFileSync(paths.policy, JSON.stringify(policyOf()));
-  writeFileSync(paths.execution, JSON.stringify(execution));
-  writeFileSync(paths.keySet, JSON.stringify(keySet(KEY)));
   writeFileSync(paths.tool, "not age\n", { mode: 0o755 });
+  let given = {};
+  const facts = (over = given) => {
+    given = over;
+    const none = over.handover?.state === "none";
+    const value = factsOf(execution, none ? null : paths.transfer, over);
+    writeFileSync(paths.execution, JSON.stringify(value));
+    return value;
+  };
   const age = standInAge();
+  const seal = age.seal.bind(age);
+  age.seal = (path, ...rest) => {
+    seal(path, ...rest);
+    if (path === paths.transfer) facts();
+  };
   age.seal(paths.transfer, recordFor(subject, { key: KEY.id, execution }), subject);
-  return { ...paths, identity: execution, age };
+  return { ...paths, identity: execution, age, facts };
 }
 
 /**
@@ -121,12 +161,12 @@ export function inertKey(keygen, keyId) {
 
 /**
  * A workspace whose transfer the real `age` sealed to `key` with the suite's
- * `sealTransfer`, and whose key set and tool are that key and that age.
+ * `sealTransfer`, and whose policy's key set and tool are that key and that age.
  */
 export async function sealedWorkspace(t, subject, { age, key, sealTransfer, record = {} }) {
   const ws = workspace(t, subject);
   const keys = keySet({ id: key.id, recipient: key.recipient, state: "active" });
-  writeFileSync(ws.keySet, JSON.stringify(keys));
+  writeFileSync(ws.policy, JSON.stringify(policyOf({ transfer_keys: keys })));
   const sealed = await sealTransfer({
     tool: age,
     keys,
@@ -136,6 +176,7 @@ export async function sealedWorkspace(t, subject, { age, key, sealTransfer, reco
   });
   assert.ok(sealed.ok, "the real age sealed the transfer");
   writeFileSync(ws.transfer, sealed.ciphertext);
+  ws.facts({ key: key.id });
   return { ...ws, tool: age };
 }
 
@@ -144,7 +185,6 @@ export function argvOf(ws, over = {}) {
   const given = {
     "policy-file": ws.policy,
     "execution-file": ws.execution,
-    "key-set-file": ws.keySet,
     transfer: ws.transfer,
     "not-after": String(NOT_AFTER),
     tool: ws.tool,
@@ -161,16 +201,34 @@ export function argvOf(ws, over = {}) {
 /**
  * A stand-in age for `openTransfer`'s seams: it opens a transfer file it
  * sealed, and only with the identity it was sealed to; it logs every call.
+ * For `checkTransferKey` it seals a probe to a recipient it holds a pair for,
+ * and opens it only with that pair's identity. `failOpens(n)` fails the next
+ * `n` opens of a transfer, as an age run that fails.
  */
 export function standInAge() {
   const sealed = new Map();
+  const pairs = new Map([[KEY.recipient, IDENTITY]]);
+  let failing = 0;
   let n = 0;
   const { spawnAsync, calls } = fakeSpawn((args, stdin) => {
+    if (args[0] === "-e") {
+      return { status: 0, stdout: Buffer.from(`probe:${args[2]}:${stdin.toString("hex")}`) };
+    }
     if (args[0] !== "-d") return { status: 1 };
     let tag;
     try {
       tag = readFileSync(args[3], "utf8");
     } catch {
+      return { status: 1 };
+    }
+    const probe = /^probe:(\S+?):([0-9a-f]*)$/.exec(tag);
+    if (probe) {
+      const fits =
+        pairs.get(probe[1]) !== undefined && stdin.toString("utf8") === `${pairs.get(probe[1])}\n`;
+      return fits ? { status: 0, stdout: Buffer.from(probe[2], "hex") } : { status: 1 };
+    }
+    if (failing > 0) {
+      failing -= 1;
       return { status: 1 };
     }
     const entry = sealed.get(tag);
@@ -186,6 +244,15 @@ export function standInAge() {
       const tag = `sealed-${++n}-${Math.random()}`;
       sealed.set(tag, { identity, plaintext: padded(record, subject) });
       writeFileSync(path, tag);
+    },
+    pair(key, identity) {
+      pairs.set(key.recipient, identity);
+    },
+    failOpens(count) {
+      failing = count;
+    },
+    opens() {
+      return calls.filter((c) => c.args[0] === "-d").length;
     },
     seams() {
       return {

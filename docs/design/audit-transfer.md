@@ -2,7 +2,7 @@
 
 **Built, not wired.** `cli/src/security/audit-transfer.mjs` encrypts one audit subject with one pinned external tool, so the subject can cross from the job that ran the audit to the job that publishes it ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 3). Only the publisher's context holds a key that opens it. It is **imported only by the dormant publisher, which nothing calls** ([design](confidential-publisher.md)), and no workflow, Caller or artifact step changes. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
-It exports `qualifyTransferTool`, `sealTransfer`, `openTransfer`, `checkTransferKey`, `transferKeySet`, `keyId` and `TRANSFER_SIZE`. It uses Node built-ins, the `transfer` runner (`transferRunner` in `cli/src/exec.mjs`), the schema check in `cli/src/harness/custom/schema.mjs`, and `serialise`, `auditEnvelope` and `contradicts` from the audit payload's own modules. Its schemas are `cli/delivery-transfer.schema.json` (the **Transfer record**) and `cli/transfer-key-set.schema.json` (the **Transfer key set**), both at `version: 1`.
+It exports `qualifyTransferTool`, `sealTransfer`, `openTransfer`, `checkTransferKey`, `transferKeySet`, `keyId` and `TRANSFER_SIZE`. It uses Node built-ins, the `transfer` runner (`transferRunner` in `cli/src/exec.mjs`), the schema check in `cli/src/harness/custom/schema.mjs`, the key set module `transfer-key-set.mjs`, and `serialise`, `auditEnvelope` and `contradicts` from the audit payload's own modules. Its schemas are `cli/delivery-transfer.schema.json` (the **Transfer record**) and `cli/transfer-key-set.schema.json` (the **Transfer key set**), both at `version: 1`. `transferKeySet` and `keyId` live in `cli/src/security/transfer-key-set.mjs`, which starts no process and which this module re-exports, so that [Reporting eligibility](reporting-eligibility.md) checks a policy's key set without importing the module that runs age.
 
 ## The tool
 
@@ -79,7 +79,8 @@ serialise({ version: 1, record, subject }), padded with ASCII spaces to TRANSFER
 ### Limits
 
 - `TRANSFER_SIZE` is 1,048,576 bytes, sixteen times the Report issue's `BODY_LIMIT`. Every plaintext is exactly that size. Between the two limits, the destination delivers the execution entry and refuses the report issue, as it does today.
-- A larger plaintext refuses `oversized` at seal, without an age call, and nothing is cut. The delivery is held and a person decides. Such an execution leaves no record, which ADR 0075 point 2 requires once the path is in force, so later work must close this gap first.
+- A larger plaintext refuses `oversized` at seal, without an age call, and nothing is cut. As after any refused seal, the job hands over nothing, and the publisher records the execution `nothing-handed-over` from the [Execution facts](confidential-publisher.md#the-execution-facts).
+- **An execution with no record.** Under Confidential delivery every execution leaves one Execution entry (ADR 0075 point 2), with one exception: an execution whose transfer passed its own `expires_at`, was lost, or never matched its recorded size and SHA-256 before an entry was written. The publisher refuses such a transfer with a reason that is not final and writes nothing. A person decides, and how that decision is recorded is later work. A transfer the publisher refuses for good is recorded `transfer-refused` ([step 13](confidential-publisher.md#step-13-the-transfer)).
 - `openTransfer` takes the ciphertext as a file path, and a file over `TRANSFER_SIZE` + 4,096 bytes refuses `oversized` before it is read. One post-quantum stanza, the header MAC and the chunk tags fit that margin.
 - An observer learns that a transfer exists, when, and its fixed size. The ciphertext names neither the recipient nor the key id.
 
@@ -103,7 +104,7 @@ With `expected.key`, only that key is tried. Without it, every key that may open
 | 6     | `expired`          | `expected.key` is retiring and `now` is at or past its `until`                                                                                                                        |
 | 7     | `wrong-key`        | no key may be tried: `expected.key`'s identity is not held, or, without it, no key that may open now has a held identity                                                              |
 | 8     | `unopenable`       | no key tried decrypts: another recipient, a revoked or expired key, a changed or cut ciphertext, not age, or a ciphertext path that is missing or not a regular file (age is not run) |
-| 9     | `malformed`        | the plaintext is not `TRANSFER_SIZE` bytes, the rest after the padding is not canonical, or the record or subject fails its schema or version                                         |
+| 9     | `malformed`        | the plaintext is not `TRANSFER_SIZE` bytes, the rest after the padding is not canonical, or the record or subject fails its schema or version, a no-result subject included           |
 | 10    | `binding-mismatch` | `record.execution` or `record.destination` differs from `expected`, `record.key` is not the opening key, or `record.expires_at` is later than `expected.not_after`; names the field   |
 | 11    | `expired`          | `now` is at or past `record.expires_at`                                                                                                                                               |
 | 12    | `digest-mismatch`  | the subject's kind, SHA-256 or size differ from `record.subject`                                                                                                                      |
@@ -119,19 +120,20 @@ Opening and the binding show that the transfer was sealed to a Consumer key and 
 ## Keys
 
 - **The Transfer key set** is `{ version: 1, keys: [{ id, recipient, state, until }] }`. `state` is `active` (at most one), `retiring` (with `until`, and only then) or `revoked`. `id` is `keyId(recipient)`: `sha256:` and the hex SHA-256 of the recipient's UTF-8 bytes. Ids and recipients are unique and post-quantum; an X25519 recipient refuses. `transferKeySet(value)` throws a `TypeError` that names no value on any other input.
+- **Its place.** The key set is the reporting policy's `transfer_keys`, required with `delivery: confidential` ([the reporting policy](reporting-eligibility.md#the-reporting-policy)). A policy whose key set `transferKeySet` refuses is `settings-invalid`. A set with no `active` key is still a valid policy: Reporting eligibility refuses a new run `no-active-key`, and the publisher still reads the set. The publisher takes it from the current policy its caller gives, so a key revoked since the run was admitted reads as revoked.
 - **Who holds which half.** The public recipient sits in trusted configuration for the sealing step. The secret identity is held only in the publisher's context, never by the audit's job or agent (ADR 0075 point 3).
 - **Rotation.** A new key is added as `active`; the old one becomes `retiring` with an `until`, the Consumer's choice, and opens old transfers until then. A new seal goes to the active key.
-- **Revocation.** A revoked key opens nothing, even when its identity is held. A transfer in flight when its key is revoked is lost, and a new audit needs fresh approval (ADR 0075 point 4). Revoking the only active key makes every seal refuse `no-active-key`, the no-record gap above.
+- **Revocation.** A revoked key opens nothing, even when its identity is held. A transfer in flight when its key is revoked is never opened. Before `--not-after`, the publisher records it `transfer-refused` unless another held key opens it; after it, the refusal is `expired` and waits for a person. A new audit needs fresh approval (ADR 0075 point 4). Revoking the only active key makes every seal refuse `no-active-key`, so a run that seals after it hands over nothing and is recorded `nothing-handed-over`, and Reporting eligibility refuses every run after it `no-active-key` before it starts.
 - **Checking a key without revealing it.** `checkTransferKey({ tool, keys, id, identity })` answers only `{ id, ok }`: `false` with no age call when `id` is not in the set or is revoked, otherwise whether a fresh random probe sealed to its recipient opens with the identity. Its probe's ciphertext is the one file it writes, in a private temporary folder it removes. An identity that is not one line of an age post-quantum secret key answers `false`, as does a tool that does not qualify.
 - **Generation.** The kit never generates, stores or prints a real key. Tests make inert keys with `age-keygen` at test time and hold them in memory only; none is committed.
 
 ## Dormant
 
-Later work wires it in: the artifact step and its ADR 0061 exception, the sources of `expected`, the key set's place in the reporting policy, the fact `encrypted-transfer`, and the Orchestrate engine's choice between a sealed transfer and local plaintext.
+Later work wires it in: the artifact step and its ADR 0061 exception, the sources of `expected`, the fact `encrypted-transfer`, and the Orchestrate engine's choice between a sealed transfer and local plaintext.
 
 ## Tests
 
-- `scripts/audit-transfer.test.mjs`: the key set, the seal refusals in order, and the `transfer` runner with a fake process.
+- `scripts/audit-transfer.test.mjs`: the key set and the module it lives in, the seal refusals in order, and the `transfer` runner with a fake process.
 - `scripts/audit-transfer-open.int.test.mjs`: the twelve open rows in order, with a fake age and every later row's fault present.
 - `scripts/audit-transfer-age.int.test.mjs`: round trips, rotation, revocation, tampering, sizes, the tool check and the key check, with the real pinned age.
 - `scripts/audit-transfer.static.test.mjs`: nothing but its suites imports the module, nothing but it and its suites names `transferRunner`, and ADR 0019's amendment.

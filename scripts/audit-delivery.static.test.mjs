@@ -16,10 +16,12 @@ import {
   deliveryPublisher,
   executionFault,
   incompleteRunSubject,
+  noResultSubject,
   subjectDigest,
 } from "../cli/src/security/audit-delivery.mjs";
 import { auditEnvelope, serialise } from "../cli/src/security/audit-payload.mjs";
 import {
+  FACTS,
   DESTINATION,
   START,
   STOPPED,
@@ -34,6 +36,8 @@ import { ROOT, envelopeFields } from "./audit-payload-fixtures.mjs";
 const NAMES = [
   "delivery-execution",
   "delivery-incomplete-run",
+  "delivery-no-result",
+  "delivery-execution-facts",
   "delivery-checkpoint",
   "delivery-receipt",
 ];
@@ -47,17 +51,27 @@ async function verified(subject = SUBJECT["full-medium"], parts = ["execution", 
     execution: executionOf(subject),
     destination: DESTINATION,
     subject,
+    facts: FACTS,
     parts,
   });
   assert.equal(answer.status, "delivered");
   return { answer, checkpoint: store.only() };
 }
 
-test("each of the four schemas is at version 1 and refuses any other version", async () => {
+test("each of the six schemas is at version 1 and refuses any other version", async () => {
   const { answer, checkpoint } = await verified();
   const docs = {
     "delivery-execution": executionOf(SUBJECT["pr-introduced"]),
     "delivery-incomplete-run": structuredClone(STOPPED),
+    "delivery-no-result": structuredClone(noResultSubject("transfer-refused")),
+    "delivery-execution-facts": {
+      version: 1,
+      execution: executionOf(SUBJECT["pr-introduced"]),
+      destination: DESTINATION,
+      key: `sha256:${"a".repeat(64)}`,
+      ...structuredClone(FACTS),
+      handover: { state: "none" },
+    },
     "delivery-checkpoint": checkpoint,
     "delivery-receipt": answer.receipt,
   };
@@ -189,6 +203,7 @@ test("executionFault gives the reason deliver refuses an execution identity with
       execution,
       destination: DESTINATION,
       subject: SUBJECT["full-clean"],
+      facts: FACTS,
       parts: ["execution"],
     });
     if (fault === null) assert.equal(got.status, "delivered", JSON.stringify(execution));

@@ -5,7 +5,7 @@
 // order are in docs/design/confidential-publisher.md.
 // See ADR 0075
 
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   closeSync,
   constants as fs,
@@ -17,6 +17,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   realpathSync,
   unlinkSync,
   writeFileSync,
@@ -24,14 +25,27 @@ import {
 import { dirname, isAbsolute, join } from "node:path";
 
 import { CREDENTIAL_VARS } from "../deep-scan/credential-names.mjs";
-import { deliveryPublisher, executionFault } from "./audit-delivery.mjs";
-import { openTransfer, qualifyTransferTool, transferKeySet } from "./audit-transfer.mjs";
+import {
+  checkpointKey,
+  deliveryIdentity,
+  deliveryPublisher,
+  executionFactsFault,
+  noResultSubject,
+  sameRun,
+} from "./audit-delivery.mjs";
+import {
+  checkTransferKey,
+  openTransfer,
+  qualifyTransferTool,
+  transferKeySet,
+} from "./audit-transfer.mjs";
 import {
   confidentialDestination,
   deliveryParts,
   installationRepositories,
 } from "./confidential-destination.mjs";
 import { BUILD_STAGE, readReportingPolicy } from "./eligibility.mjs";
+import { CLI_VERSION } from "../tags.mjs";
 
 /** The command's options, each a string given once: what `cli/src/cli.mjs` parses with. */
 export const PUBLISH_OPTIONS = Object.freeze(
@@ -39,7 +53,6 @@ export const PUBLISH_OPTIONS = Object.freeze(
     [
       "policy-file",
       "execution-file",
-      "key-set-file",
       "transfer",
       "not-after",
       "tool",
@@ -49,6 +62,8 @@ export const PUBLISH_OPTIONS = Object.freeze(
   ),
 );
 const PATH_OPTIONS = Object.keys(PUBLISH_OPTIONS).filter((name) => name !== "not-after");
+// With handover `none` there is no transfer to name.
+const OPTIONAL = new Set(["transfer"]);
 
 export const TOKEN_VAR = "AGENT_KIT_REPORTING_TOKEN";
 export const IDENTITIES_VAR = "AGENT_KIT_TRANSFER_IDENTITIES";
@@ -70,7 +85,7 @@ const ORIGIN = "https://api.github.com";
 const USER_AGENT = "agent-kit-confidential-publisher";
 const API_VERSION = "2022-11-28";
 const REQUEST_MS = 30_000;
-// The policy, the Execution identity and the key set are small; a larger file is not one.
+// The policy and the Execution identity are small; a larger file is not one.
 const INPUT_LIMIT = 1_048_576;
 
 const CHECKPOINT_KEY = /^audit-delivery-[0-9a-f]{64}$/;
@@ -78,6 +93,17 @@ const REVISION_FILE = /^([1-9][0-9]*)\.json$/;
 const TEMPORARY = ".tmp-";
 
 const EXITS = { delivered: 0, refused: 1, pending: 3, "in-progress": 3, suspended: 4 };
+// These can point to one ending, so the line leaves them out (rule 6 of the
+// design page); every `pending` reason is left out for the same reason.
+const UNSAID_SUSPENDED = new Set(["ownership-uncertain", "content-incompatible"]);
+
+// The harness ids the shipped Kit lists, and a Custom harness as
+// cli/src/harness/custom.mjs reads its name.
+const LISTED_HARNESSES = Object.keys(
+  JSON.parse(readFileSync(new URL("../../harnesses.json", import.meta.url), "utf8")).harnesses,
+);
+const CUSTOM_HARNESS = /^custom:[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const HASH_CHUNK = 65_536;
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const result = (status, reason) =>
@@ -112,12 +138,15 @@ function usageOf(parsed) {
   }
   for (const name of Object.keys(PUBLISH_OPTIONS)) {
     const list = Object.hasOwn(values, name) ? values[name] : undefined;
+    if (list === undefined && OPTIONAL.has(name)) continue;
     if (!Array.isArray(list) || list.length !== 1) refuse("usage");
     const [value] = list;
     if (typeof value !== "string" || value === "") refuse("usage");
     given[name] = value;
   }
-  for (const name of PATH_OPTIONS) if (!isAbsolute(given[name])) refuse("usage");
+  for (const name of PATH_OPTIONS) {
+    if (Object.hasOwn(given, name) && !isAbsolute(given[name])) refuse("usage");
+  }
   if (!/^(?:0|[1-9][0-9]*)$/.test(given["not-after"])) refuse("usage");
   const notAfter = Number(given["not-after"]);
   if (!Number.isSafeInteger(notAfter)) refuse("usage");
@@ -132,7 +161,6 @@ function usageOf(parsed) {
   return {
     policy: given["policy-file"],
     execution: given["execution-file"],
-    keySet: given["key-set-file"],
     transfer: given.transfer,
     notAfter,
     tool: given.tool,
@@ -402,6 +430,118 @@ function identitiesOf(text) {
   return value;
 }
 
+// Whether the transfer file is still a regular file of the size and SHA-256
+// the facts recorded. Read in chunks, so a large file is never held whole.
+function handedOver(path, handover) {
+  let fd;
+  try {
+    // A FIFO would block the open, so only a regular file is opened.
+    if (!lstatSync(path).isFile()) return false;
+    fd = openSync(path, fs.O_RDONLY | fs.O_NOFOLLOW | fs.O_NONBLOCK);
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.size !== handover.size) return false;
+    const hash = createHash("sha256");
+    const chunk = Buffer.alloc(HASH_CHUNK);
+    let read = 0;
+    for (let n; (n = readSync(fd, chunk, 0, HASH_CHUNK, null)) > 0; read += n) {
+      hash.update(chunk.subarray(0, n));
+    }
+    return read === handover.size && hash.digest("hex") === handover.sha256;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+const harnessListed = (harness) =>
+  LISTED_HARNESSES.includes(harness) || CUSTOM_HARNESS.test(harness);
+
+// Step 13 with handover `transfer`: the opened subject, `{ final: true }` when
+// correcting the host's inputs could not open the transfer, or `{ waiting }`
+// with the reason a person may still remove. The table is in the design page.
+async function judgeTransfer({ args, keys, identities, facts, now, seams }) {
+  const waiting = (reason) => ({ waiting: reason });
+  if (!handedOver(args.transfer, facts.handover)) return waiting("changed");
+  const at = now();
+  const open = (key) =>
+    openTransfer(
+      {
+        tool: args.tool,
+        keys,
+        identities,
+        expected: {
+          execution: facts.execution,
+          destination: facts.destination,
+          not_after: args.notAfter,
+          ...(key === undefined ? {} : { key }),
+        },
+        ciphertext: args.transfer,
+        now: at,
+      },
+      seams,
+    );
+  const first = await open(facts.key);
+  // Only these two answers say that no other held key opens it.
+  const noOtherKey = async () => ["unopenable", "wrong-key"].includes((await open()).reason);
+  // A final refusal must still be over the file the facts recorded.
+  const final = () =>
+    handedOver(args.transfer, facts.handover) ? { final: true } : waiting("changed");
+  // A check that throws, such as over a full temporary folder, did not accept it.
+  const keyChecks = async () => {
+    const identity = Object.hasOwn(identities, facts.key) ? identities[facts.key] : undefined;
+    const checked = await checkTransferKey(
+      { tool: args.tool, keys, id: facts.key, identity },
+      seams,
+    ).catch(() => ({ ok: false }));
+    return checked.ok;
+  };
+  if (first.ok) {
+    return sameRun(facts.execution, first.subject.envelope) ? { subject: first.subject } : final();
+  }
+  const { reason } = first;
+  if (reason === "key-revoked") return (await noOtherKey()) ? final() : waiting(reason);
+  if (["oversized", "malformed", "digest-mismatch"].includes(reason)) {
+    return facts.kit === CLI_VERSION ? final() : waiting(reason);
+  }
+  if (reason === "binding-mismatch" && ["execution", "destination"].includes(first.field)) {
+    return final();
+  }
+  // Another key's secret held under the facts' key opens the transfer and names that key.
+  if (reason === "binding-mismatch" && first.field === "key") {
+    return (await keyChecks()) ? final() : waiting(reason);
+  }
+  if (reason === "unopenable") {
+    if (!(await keyChecks())) return waiting(reason);
+    const again = await open(facts.key);
+    if (again.ok || again.reason !== "unopenable") return waiting(reason);
+    return (await noOtherKey()) ? final() : waiting(reason);
+  }
+  return waiting(reason);
+}
+
+// The checkpoint's state at step 13, or null when there is none; a store that
+// cannot be read gives `unreadable`.
+async function storedState(args, facts) {
+  const key = checkpointKey(deliveryIdentity(facts.execution, facts.destination));
+  try {
+    return (await checkpointStore(args.checkpoints).get(key))?.state ?? null;
+  } catch {
+    return "unreadable";
+  }
+}
+
+function readFacts(args) {
+  const facts = readJson(args.execution, "input-invalid");
+  if (executionFactsFault(facts) !== null || !harnessListed(facts.harness)) {
+    refuse("input-invalid");
+  }
+  if ((facts.handover.state === "transfer") !== (args.transfer !== undefined)) {
+    refuse("input-invalid");
+  }
+  return facts;
+}
+
 // Steps 1 to 15: the inputs `deliver` takes, or a Refusal.
 async function prepare(parsed, deps) {
   const { stage, env, now, seams } = deps;
@@ -415,15 +555,12 @@ async function prepare(parsed, deps) {
   if (policy.destination.id === policy.source || policy.publisher === policy.owner) {
     refuse("settings-conflict");
   }
-  let keys;
-  try {
-    keys = transferKeySet(readJson(args.keySet, "input-invalid"));
-  } catch {
-    refuse("input-invalid");
-  }
-  const execution = readJson(args.execution, "input-invalid");
-  if (executionFault(execution) !== null) refuse("input-invalid");
+  const keys = transferKeySet(policy.transfer_keys);
+  const facts = readFacts(args);
+  const { execution } = facts;
   if (execution.source !== policy.source) refuse("source-mismatch");
+  const destination = policy.destination.id;
+  if (facts.destination !== destination) refuse("destination-mismatch");
   const qualify = seams?.qualify ?? qualifyTransferTool;
   if (!qualify(args.tool).ok) refuse("tool-unapproved");
   if (!checkpointFolderSafe(args.checkpoints)) refuse("checkpoints-unsafe");
@@ -434,19 +571,16 @@ async function prepare(parsed, deps) {
   if (typeof identityText !== "string" || identityText === "") refuse("credential-missing");
   const identities = identitiesOf(identityText);
   if (!token.startsWith(INSTALLATION_PREFIX)) refuse("credential-kind");
-  const destination = policy.destination.id;
-  const opened = await openTransfer(
-    {
-      tool: args.tool,
-      keys,
-      identities,
-      expected: { execution, destination, not_after: args.notAfter },
-      ciphertext: args.transfer,
-      now: now(),
-    },
-    seams,
-  );
-  if (!opened.ok) throw new Refusal(`transfer ${opened.reason}`);
+  let subject = null;
+  if (facts.handover.state === "none") subject = noResultSubject("nothing-handed-over");
+  else {
+    const judged = await judgeTransfer({ args, keys, identities, facts, now, seams });
+    if (judged.subject) subject = judged.subject;
+    else if (judged.final) subject = noResultSubject("transfer-refused");
+    else if (!["writing", "suspended", "unreadable"].includes(await storedState(args, facts))) {
+      refuse(`transfer ${judged.waiting}`);
+    }
+  }
   const api = githubApi({ token, fetch: deps.fetch });
   let listed;
   try {
@@ -455,7 +589,7 @@ async function prepare(parsed, deps) {
     refuse("reach-unreadable");
   }
   if (listed.length !== 1 || listed[0]?.id !== destination) refuse("reach-mismatch");
-  return { args, policy, execution, destination, subject: opened.subject, api };
+  return { args, policy, facts, destination, subject, api };
 }
 
 // Every throw before `deliver` is called is `refused`; one from it, or after
@@ -466,7 +600,8 @@ async function publish(parsed, deps) {
   let request;
   try {
     ready = await prepare(parsed, deps);
-    const { args, policy, execution, destination, subject, api } = ready;
+    const { args, policy, facts, destination, subject, api } = ready;
+    const { execution } = facts;
     publisher = deliveryPublisher({
       store: checkpointStore(args.checkpoints),
       destination: confidentialDestination({
@@ -476,7 +611,17 @@ async function publish(parsed, deps) {
       clock: deps.now,
       holder: randomUUID,
     });
-    request = { execution, destination, subject, parts: deliveryParts(subject), cause: "delivery" };
+    // A transfer that does not open, once a write may have been sent, only looks.
+    const called = { execution, destination, cause: "delivery" };
+    request =
+      subject === null
+        ? { ...called, look: true }
+        : {
+            ...called,
+            subject,
+            facts: { run: facts.run, harness: facts.harness, kit: facts.kit, usage: facts.usage },
+            parts: deliveryParts(subject),
+          };
   } catch (error) {
     return refused(error instanceof Refusal ? error.reason : "internal");
   }
@@ -503,8 +648,13 @@ async function publish(parsed, deps) {
 const exitOf = ({ status, reason }) =>
   status === "refused" && reason === "usage" ? 2 : (EXITS[status] ?? 3);
 
-const lineOf = ({ status, reason }) =>
-  `security publish: ${status}${status !== "delivered" && reason ? ` ${reason}` : ""}`;
+function lineOf({ status, reason }) {
+  const said =
+    status === "delivered" ||
+    status === "pending" ||
+    (status === "suspended" && UNSAID_SUSPENDED.has(reason));
+  return `security publish: ${status}${!said && reason ? ` ${reason}` : ""}`;
+}
 
 function checkStage(stage) {
   const kind = isRecord(stage) ? stage.kind : undefined;

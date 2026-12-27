@@ -13,12 +13,14 @@ import { after, before, describe, it } from "node:test";
 import { runnerFor } from "../cli/src/exec.mjs";
 import { checkAuditPath, POLICY_PATH, readPolicyAt } from "../cli/src/security/audit-gate.mjs";
 import {
+  ACTIVE_KEY,
   DESTINATION,
   OTHER,
   OWNER,
   PRIVATE_TEXT,
   PUBLISHER,
   SOURCE,
+  keyOf,
   policyText,
 } from "./reporting-eligibility-fixtures.mjs";
 
@@ -273,6 +275,22 @@ describe("checkAuditPath", () => {
     }
   });
 
+  it("refuses an engine run whose key set has no active key, and a cli run as before", () => {
+    for (const transfer_keys of [
+      { version: 1, keys: [] },
+      { version: 1, keys: [{ ...ACTIVE_KEY, state: "revoked" }] },
+      { version: 1, keys: [keyOf("p", "retiring", 1_000), keyOf("z", "revoked")] },
+    ]) {
+      const where = confidential("orchestrate", { transfer_keys });
+      const engine = { kind: "orchestrate", repositoryId: SOURCE };
+      assert.deepEqual(check(where, engine), { refused: "no-active-key" });
+      assert.deepEqual(check(where, { ...engine, fixPass: true }), {
+        refused: "unsupported-combination",
+      });
+      assert.deepEqual(check(where), { refused: "unsupported-profile" });
+    }
+  });
+
   it("refuses an unreadable, invalid or conflicting policy on every kind", () => {
     const cases = [
       [repo({ [POLICY_PATH]: { link: "x" } }), "trusted-settings-unknown"],
@@ -286,6 +304,13 @@ describe("checkAuditPath", () => {
         "settings-conflict",
       ],
       [confidential("orchestrate", { publisher: OWNER }), "settings-conflict"],
+      [confidential("orchestrate", { transfer_keys: undefined }), "settings-invalid"],
+      [
+        confidential("orchestrate", {
+          transfer_keys: { version: 1, keys: [ACTIVE_KEY, ACTIVE_KEY] },
+        }),
+        "settings-invalid",
+      ],
     ];
     for (const [where, reason] of cases) {
       assert.deepEqual(check(where), { refused: reason });

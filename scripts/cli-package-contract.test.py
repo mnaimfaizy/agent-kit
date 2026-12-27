@@ -82,6 +82,8 @@ def test_files_whitelist_is_strict() -> None:
         "audit-structured.schema.json",
         "delivery-execution.schema.json",
         "delivery-incomplete-run.schema.json",
+        "delivery-no-result.schema.json",
+        "delivery-execution-facts.schema.json",
         "delivery-checkpoint.schema.json",
         "delivery-receipt.schema.json",
         "delivery-execution-entry.schema.json",

@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 
+import { keyId } from "../cli/src/security/transfer-key-set.mjs";
 import { CLI_VERSION } from "../cli/src/tags.mjs";
 
 export const SOURCE = 7340001;
@@ -14,6 +15,13 @@ export const PUBLISHER = 7340005;
 export const COMMIT = "c0ffee".padEnd(40, "1");
 export const ARCHIVE = `sha256:${"d1".repeat(32)}`;
 export const NAME = "synthetic-owner/synthetic-name";
+/** A key entry of the Transfer key set, for a made-up recipient of `letter`. */
+export function keyOf(letter, state, until) {
+  const recipient = `age1pq1${letter.repeat(60)}`;
+  return { id: keyId(recipient), recipient, state, ...(until === undefined ? {} : { until }) };
+}
+export const ACTIVE_KEY = keyOf("q", "active");
+export const KEYS = { version: 1, keys: [ACTIVE_KEY] };
 export const PLANTED = [
   String(SOURCE),
   String(DESTINATION),
@@ -23,6 +31,8 @@ export const PLANTED = [
   COMMIT,
   ARCHIVE,
   NAME,
+  ACTIVE_KEY.id,
+  ACTIVE_KEY.recipient,
 ];
 
 export const INSPECTED = [
@@ -60,6 +70,7 @@ export const policyText = (profile = "workflow", extra = {}) =>
     publisher: PUBLISHER,
     operators: [],
     profile,
+    transfer_keys: KEYS,
     ...extra,
   });
 

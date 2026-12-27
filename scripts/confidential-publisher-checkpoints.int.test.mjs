@@ -28,7 +28,7 @@ import {
   checkpointStore,
   createPublisher,
 } from "../cli/src/security/publisher.mjs";
-import { SUBJECT, executionOf, fakeDestination, fakeTime } from "./audit-delivery-fakes.mjs";
+import { FACTS, SUBJECT, executionOf, fakeDestination, fakeTime } from "./audit-delivery-fakes.mjs";
 import { fakeApi } from "./confidential-destination-fakes.mjs";
 import {
   PREVIEW,
@@ -177,6 +177,7 @@ test("deliveryPublisher delivers over the store, and a second call returns the s
     execution: executionOf(subject),
     destination: dest.id,
     subject,
+    facts: FACTS,
     parts: ["execution", "report"],
   };
   const first = await deliveryPublisher({

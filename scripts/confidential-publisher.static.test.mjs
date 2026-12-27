@@ -52,10 +52,11 @@ test("nothing but cli/src/cli.mjs and the publisher's suites imports the module"
   assert.ok(naming.includes("cli/src/cli.mjs"));
 });
 
-test("it imports Node built-ins, the security modules and the credential names only, nothing under factory/", () => {
+test("it imports Node built-ins, the security modules, the credential names and the CLI's version only, nothing under factory/", () => {
   const imports = [...source.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map(([, f]) => f);
   assert.deepEqual(imports.filter((f) => !f.startsWith("node:")).sort(), [
     "../deep-scan/credential-names.mjs",
+    "../tags.mjs",
     "./audit-delivery.mjs",
     "./audit-transfer.mjs",
     "./confidential-destination.mjs",
@@ -118,9 +119,11 @@ test("no workflow, Caller, example or other command invokes it", () => {
 // word, so a later one holding an id cannot pass unseen.
 const REASONS = {
   "cli/src/security/publisher.mjs": [
+    "changed",
     "checkpoints-unsafe",
     "credential-kind",
     "credential-missing",
+    "destination-mismatch",
     "dormant",
     "factory-credential",
     "input-invalid",
@@ -156,6 +159,8 @@ const REASONS = {
     "digest-mismatch",
     "execution-mismatch",
     "input-invalid",
+    "look-only",
+    "no-receipt",
     "ownership-uncertain",
     "parts-mismatch",
     "record-missing",
@@ -172,6 +177,7 @@ const REASONS = {
 // `deliver`'s own tables and faults.
 const PASSED_ON = {
   "cli/src/security/publisher.mjs": [
+    "`transfer ${judged.waiting}`",
     'error instanceof Refusal ? error.reason : "internal"',
     "reason",
   ],
@@ -195,7 +201,7 @@ function reasonsIn(text) {
     else passed.add(arg.trim());
   };
   const calls = [
-    /\b(?:refuse|refused|pending|suspendedAs)\(([^()]*)\)/g,
+    /\b(?:refuse|refused|pending|suspendedAs|waiting)\(([^()]*)\)/g,
     /\bresult\("[a-z-]+",\s*([^()]*)\)/g,
     /\bsuspend\(call,\s*([^()]*)\)/g,
     /\b(?:reason|refusal):\s*("[^"]*"|[\w.]+)/g,
@@ -220,8 +226,29 @@ for (const [file, expected] of Object.entries(REASONS)) {
 }
 
 test("the transfer reason is printed after a fixed word, and its field never", () => {
-  assert.match(source, /new Refusal\(`transfer \$\{opened\.reason\}`\)/);
-  assert.ok(!/opened\.field/.test(source));
+  assert.match(source, /refuse\(`transfer \$\{judged\.waiting\}`\)/);
+  // `waiting` takes a word or `openTransfer`'s own reason; the field only decides.
+  const waits = [...source.matchAll(/\bwaiting\(([^()]*)\)/g)].map(([, a]) => a).sort();
+  assert.deepEqual([...new Set(waits)], ['"changed"', "reason"]);
+  assert.ok(!/(?:refuse|waiting)\([^()]*\.field/.test(source));
+  // `.field` appears only in judgeTransfer's two comparisons, so no value from it is kept.
+  const start = source.indexOf("async function judgeTransfer(");
+  const end = source.indexOf("\n}\n", start);
+  assert.ok(start > 0 && end > start);
+  const uses = [...source.matchAll(/\.field\b/g)].map((m) => m.index);
+  assert.equal(uses.length, 2);
+  assert.ok(
+    uses.every((at) => at > start && at < end),
+    "only inside judgeTransfer",
+  );
+  const lines = source.split("\n").filter((line) => /\.field\b/.test(line));
+  assert.deepEqual(
+    lines.map((line) => line.trim()),
+    [
+      'if (reason === "binding-mismatch" && ["execution", "destination"].includes(first.field)) {',
+      'if (reason === "binding-mismatch" && first.field === "key") {',
+    ],
+  );
 });
 
 test("the shipped command takes no stage, seams, fetch or clock from its caller", () => {
@@ -237,7 +264,7 @@ test("the shipped command takes no stage, seams, fetch or clock from its caller"
   assert.match(source, /checkpointFolderSafe\(args\.checkpoints\)\)/, "step 10 passes no stat");
 });
 
-test("ADR 0019 stays proposed and carries the publisher's amendment word for word", () => {
+test("ADR 0019 stays proposed and carries the publisher's amendment word for word, then its note", () => {
   const adr = read("docs/adr/0019-the-npm-cli-runs-deep-scans.md");
   assert.match(adr, /^---\nstatus: proposed\n---\n/);
   assert.ok(
@@ -245,6 +272,10 @@ test("ADR 0019 stays proposed and carries the publisher's amendment word for wor
       "- **Amended for the Confidential delivery publisher (#1169):** one further subcommand, `security publish`, with no entry in `ALLOWLISTS`: it builds no runner of its own and starts no process except age, through `openTransfer`'s `transfer` runner, whose rules do not change. It reads a reporting App's installation token and transfer identities from its environment, only after the order in its design page, and sends requests only to `https://api.github.com`. No npm runtime dependency is added.",
     ),
   );
+  const noted = adr.indexOf(
+    "- **Noted 2026-12-27 ([#1175](https://github.com/mnaimfaizy/agent-kit/issues/1175)):** the publisher also starts age through `checkTransferKey`, which seals a random probe to the facts' key and opens it with the held identity, on the same `transfer` runner and under the same rules. Nothing else in the amendment above changes.",
+  );
+  assert.ok(noted > adr.indexOf("(#1169):**"), "the note follows the publisher's amendment");
   const sealed = adr.indexOf("- **Amended for sealed transfers (#1161):**");
   assert.ok(
     sealed > 0 && adr.indexOf("(#1169):**") > sealed,

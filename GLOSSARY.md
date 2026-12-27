@@ -266,8 +266,12 @@ _Avoid_: Execution record, run metadata, report header
 The authorised audit execution a Confidential delivery is bound to, built by the host from its own state and never from the report: the audited repository's numeric id, the mode, the head and base, and an opaque key for the execution. A repeated publish or a recovery keeps it; running the audit again gets a new one ([design](docs/design/audit-delivery.md)).
 _Avoid_: Execution record, Run attempt identity, run id
 
+**Execution facts**:
+What the host records once, when an audit's job has ended and before the first publish: the Execution identity, the Reporting destination and key the run was admitted under, the run's id and attempt, the harness, the Kit version, the usage, and whether the job handed over a Sealed transfer, with its size and SHA-256, or nothing. It holds no reason the job reports. Every repeat and recovery is given the same facts; only the key may be corrected ([design](docs/design/confidential-publisher.md#the-execution-facts)).
+_Avoid_: run metadata, job result
+
 **Delivery identity**:
-The digest of one Execution identity and one Reporting destination's numeric id. It leaves out the report's digest, so other content for the same delivery is refused as a conflict rather than delivered a second time.
+The digest of one Execution identity and one Reporting destination's numeric id. It leaves out the report's digest, so other content for the same delivery is refused as a conflict rather than delivered a second time. The one exception is a judgement that changed before anything was written: a transfer refused for good may replace any stored digest but the one for nothing handed over with the same facts, in practice that of a transfer that opened, and an opened transfer the one for its refusal with the same facts, both only before a write may have been sent ([design](docs/design/audit-delivery.md#one-kind-of-replacement-and-the-call-that-only-looks)).
 _Avoid_: delivery id, advisory id
 
 **Delivery checkpoint**:
@@ -279,11 +283,11 @@ The local folder that holds the Delivery checkpoints of the Confidential deliver
 _Avoid_: checkpoint store, state folder
 
 **Delivery receipt**:
-The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
+The minimal result of a Confidential delivery, issued only after every record was read back from the Reporting destination and a destination check after that read-back passed, and only for a valid result or an opened incomplete run. An execution with no valid result has its Execution entry and no receipt. It holds the Delivery identity, the Execution identity, the destination id and the time, and nothing from the report.
 _Avoid_: receipt of an API call, acknowledgement
 
 **Execution entry**:
-The minimal record of one audit execution that a Confidential delivery writes to a GitHub Reporting destination, clean, incomplete or with findings alike: a file named by the Delivery identity, holding the run's source id, mode, revisions and completion, and no finding text, count or severity.
+The minimal record of one audit execution that a Confidential delivery writes to a GitHub Reporting destination, clean, incomplete, with findings or with no valid result alike: a file named by the Delivery identity, holding the run's source id, mode and revisions, the run, harness, Kit version and usage from the Execution facts, and its result: clean, a Report issue expected, or no valid result with its reason; and the completion, except where nothing was handed over or the transfer was refused. It holds no finding text, count or severity.
 _Avoid_: execution record (a QA Plan's last section), audit log
 
 **Report issue**:
@@ -307,7 +311,7 @@ What a Sealed transfer binds its subject to: the Execution identity, the Reporti
 _Avoid_: transfer metadata, envelope (the Audit envelope)
 
 **Transfer key set**:
-The Consumer's public keys for Sealed transfers, each with an id, a post-quantum age recipient and a state: active (at most one), retiring until a set time, or revoked. It holds no secret identity, which only the publisher's context holds.
+The Consumer's public keys for Sealed transfers, each with an id, a post-quantum age recipient and a state: active (at most one), retiring until a set time, or revoked. It is the reporting policy's `transfer_keys`, required where the policy asks for Confidential delivery. A set with no active key is still a valid policy, and Reporting eligibility refuses every run under it. It holds no secret identity, which only the publisher's context holds.
 _Avoid_: keyring, reporting credential
 
 **Medium floor**:

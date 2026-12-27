@@ -26,11 +26,13 @@ import { transferRunner } from "../exec.mjs";
 import { problems } from "../harness/custom/schema.mjs";
 import { auditEnvelope, serialise } from "./audit-payload.mjs";
 import { contradicts } from "./audit-report.mjs";
+import { keyId, transferKeySet } from "./transfer-key-set.mjs";
+
+export { keyId, transferKeySet };
 
 const schemaOf = (name) =>
   JSON.parse(readFileSync(new URL(`../../${name}.schema.json`, import.meta.url), "utf8"));
 const RECORD_SCHEMA = schemaOf("delivery-transfer");
-const KEY_SET_SCHEMA = schemaOf("transfer-key-set");
 const EXECUTION_SCHEMA = schemaOf("delivery-execution");
 const PAYLOAD_SCHEMA = schemaOf("audit-payload");
 const INCOMPLETE_SCHEMA = schemaOf("delivery-incomplete-run");
@@ -84,47 +86,6 @@ function copied(value) {
 
 const refuse = (reason) => frozen({ ok: false, reason });
 const UNAPPROVED = refuse("tool-unapproved");
-
-/**
- * A key's id: `sha256:` and the hex SHA-256 of its recipient's UTF-8 bytes.
- * @param {string} recipient
- * @returns {string}
- */
-export function keyId(recipient) {
-  if (typeof recipient !== "string") throw new TypeError("a recipient is a string");
-  return `sha256:${sha256(Buffer.from(recipient, "utf8"))}`;
-}
-
-function keySetFits(set) {
-  if (problems(KEY_SET_SCHEMA, set).length) return false;
-  const ids = new Set(set.keys.map((k) => k.id));
-  const recipients = new Set(set.keys.map((k) => k.recipient));
-  return (
-    ids.size === set.keys.length &&
-    recipients.size === set.keys.length &&
-    set.keys.filter((k) => k.state === "active").length <= 1 &&
-    set.keys.every(
-      (k) =>
-        k.id === keyId(k.recipient) &&
-        (k.state === "retiring") === Object.hasOwn(k, "until") &&
-        (k.until === undefined || whole(k.until)),
-    )
-  );
-}
-
-/**
- * The Transfer key set, checked and frozen. It throws a `TypeError` that names
- * no value on anything else.
- * @param {object} value
- * @returns {Readonly<{ version: 1, keys: ReadonlyArray<{ id: string, recipient: string, state: string, until?: number }> }>}
- */
-export function transferKeySet(value) {
-  const copy = copied(value);
-  if (copy === null || !keySetFits(copy.value)) {
-    throw new TypeError("the transfer key set is not valid");
-  }
-  return frozen(copy.value);
-}
 
 /**
  * Whether `path` is this platform's pinned age binary, read once. The check

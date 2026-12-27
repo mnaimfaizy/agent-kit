@@ -1,6 +1,6 @@
 // Reporting eligibility in a preview stage, through the test factory and a
-// fake verifier: what the three answers must say (rows 14 to 17), the facts
-// (rows 18 and 19), and what alone is admitted. Unit: it starts nothing.
+// fake verifier: what the three answers must say (rows 15 to 18), the facts
+// (rows 19 and 20), and what alone is admitted. Unit: it starts nothing.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -24,6 +24,8 @@ import {
   expect,
   fakeVerifier,
   input,
+  keyOf,
+  policyText,
   records,
   refused,
   verified,
@@ -74,7 +76,7 @@ test("the verifier is asked about this release only", () => {
   }
 });
 
-test("row 14: the verifier answers none, for each question, and later ones go unasked", () => {
+test("row 15: the verifier answers none, for each question, and later ones go unasked", () => {
   QUESTIONS.forEach((question, i) => {
     const c = check(admitting("workflow", { [question]: { status: "none" } }));
     refused(c, input(), "preview-unqualified");
@@ -82,7 +84,7 @@ test("row 14: the verifier answers none, for each question, and later ones go un
   });
 });
 
-test("row 14: the default verifier answers none", () => {
+test("row 15: the default verifier answers none", () => {
   refused(createReportingEligibility({ stage: PREVIEW }), input(), "preview-unqualified");
   refused(
     createReportingEligibility({ stage: PREVIEW }),
@@ -91,7 +93,7 @@ test("row 14: the default verifier answers none", () => {
   );
 });
 
-test("row 15: an unverified, thrown or malformed answer, for each question", () => {
+test("row 16: an unverified, thrown or malformed answer, for each question", () => {
   const odd = [
     { status: "unverified" },
     { status: "verified" },
@@ -116,7 +118,7 @@ test("row 15: an unverified, thrown or malformed answer, for each question", () 
   }
 });
 
-test("row 15: a verified record with a field missing or malformed", () => {
+test("row 16: a verified record with a field missing or malformed", () => {
   const r = records();
   const drop = (record, key) =>
     Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
@@ -170,7 +172,7 @@ test("row 15: a verified record with a field missing or malformed", () => {
   }
 });
 
-test("row 15: an answer that is not plain data", () => {
+test("row 16: an answer that is not plain data", () => {
   const getter = { status: "verified" };
   Object.defineProperty(getter, "record", { get: () => records().qualification, enumerable: true });
   const proxy = new Proxy(verified(records().qualification), {});
@@ -183,7 +185,7 @@ test("row 15: an answer that is not plain data", () => {
   }
 });
 
-test("row 16: the Qualification record does not match the running Kit", () => {
+test("row 17: the Qualification record does not match the running Kit", () => {
   const cases = [
     [withRecord("workflow", "qualification", { tag: "v0.0.1" }), input()],
     [withRecord("workflow", "qualification", { tag: "v9.9.9-rc.1" }), input()],
@@ -202,7 +204,7 @@ test("row 16: the Qualification record does not match the running Kit", () => {
   }
 });
 
-test("row 16: only the commit given, a differing Qualification commit refuses", () => {
+test("row 17: only the commit given, a differing Qualification commit refuses", () => {
   const c = check(admitting());
   admit(c, input("workflow", { kit: { archive: ARCHIVE } }));
   refused(
@@ -212,7 +214,7 @@ test("row 16: only the commit given, a differing Qualification commit refuses", 
   );
 });
 
-test("row 16: the Publication record does not match", () => {
+test("row 17: the Publication record does not match", () => {
   const otherDigest = `sha256:${"e".repeat(64)}`;
   const cases = [
     [withRecord("workflow", "publication", { digest: otherDigest }), input()],
@@ -238,7 +240,7 @@ test("row 16: the Publication record does not match", () => {
   );
 });
 
-test("row 16: the session is for another source, destination or profile", () => {
+test("row 17: the session is for another source, destination or profile", () => {
   for (const over of [
     { source: OTHER },
     { destination: OTHER },
@@ -274,7 +276,7 @@ test("a cli run is unsupported-profile whatever the verifier answers", () => {
   }
 });
 
-test("row 17: the time is outside start <= time < end", () => {
+test("row 18: the time is outside start <= time < end", () => {
   for (const now of [START - 1, END, END + 1, 0, Number.NaN, "1500000", undefined]) {
     refused(
       check(admitting(), () => now),
@@ -304,7 +306,7 @@ test("row 17: the time is outside start <= time < end", () => {
   );
 });
 
-test("row 18: protection not true, at its level", () => {
+test("row 19: protection not true, at its level", () => {
   const facts = (value) =>
     INSPECTED.filter((id) => id !== "protection")
       .map((id) => ({ id, value: true }))
@@ -331,7 +333,7 @@ test("row 18: protection not true, at its level", () => {
   );
 });
 
-test("row 19: removing any one other required fact, or making it false or unknown", () => {
+test("row 20: removing any one other required fact, or making it false or unknown", () => {
   for (const profile of ["workflow", "orchestrate"]) {
     for (const id of INSPECTED.filter((f) => f !== "protection")) {
       for (const value of [undefined, false, "unknown"]) {
@@ -396,7 +398,14 @@ test("a demonstrated fact the profile does not need is ignored, and another fact
 
 test("changing any one field of what admits gives the row that covers it", () => {
   const r = records();
+  const revoked = policyText("workflow", {
+    transfer_keys: { version: 1, keys: [keyOf("q", "revoked")] },
+  });
   const changes = [
+    [
+      "no-active-key",
+      { value: input("workflow", { policy: { state: "present", text: revoked } }) },
+    ],
     ["interim-release", { stage: { kind: "preview", version: "0.0.0" } }],
     [
       "qualification-mismatch",
@@ -462,7 +471,7 @@ test("changing any one field of what admits gives the row that covers it", () =>
   }
 });
 
-test("silent fallback: removing any one input rows 5 to 19 read leaves the result refused", () => {
+test("silent fallback: removing any one input rows 5 to 20 read leaves the result refused", () => {
   const base = input();
   admit(check(), base);
   const removals = [];
@@ -477,7 +486,7 @@ test("silent fallback: removing any one input rows 5 to 19 read leaves the resul
   removals.push({ ...base, kit: {} });
   for (const id of INSPECTED)
     removals.push({ ...base, facts: base.facts.filter((f) => f.id !== id) });
-  for (const key of ["destination", "source", "profile"]) {
+  for (const key of ["destination", "source", "profile", "transfer_keys"]) {
     const doc = JSON.parse(base.policy.text);
     delete doc[key];
     removals.push({ ...base, policy: { state: "present", text: JSON.stringify(doc) } });
@@ -510,6 +519,12 @@ test("a valid confidential policy never gives not-in-force, in any stage", () =>
     input("workflow", { run: { ...input().run, kind: "cli" } }),
     input("workflow", { run: { ...input().run, source: OTHER } }),
     input("workflow", { run: null }),
+    input("workflow", {
+      policy: {
+        state: "present",
+        text: policyText("workflow", { transfer_keys: { version: 1, keys: [] } }),
+      },
+    }),
   ];
   for (const stage of stages) {
     for (const answers of answerSets) {

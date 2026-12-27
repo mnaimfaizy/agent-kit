@@ -50,21 +50,29 @@ import {
 } from "./cli-deep-scan-fixtures.mjs";
 import { auditRepo, BRIEF, runStage, stageHost } from "./cli-stage-fixtures.mjs";
 import {
+  ACTIVE_KEY,
   DESTINATION,
   OTHER,
   OWNER,
   PRIVATE_TEXT,
   PUBLISHER,
   SOURCE,
+  keyOf,
   policyText,
 } from "./reporting-eligibility-fixtures.mjs";
 
 const ACCOUNT = 7340021;
-const PLANTED = [SOURCE, DESTINATION, OTHER, OWNER, PUBLISHER, ACCOUNT].map(String);
+const PLANTED = [SOURCE, DESTINATION, OTHER, OWNER, PUBLISHER, ACCOUNT]
+  .map(String)
+  .concat([ACTIVE_KEY.id, ACTIVE_KEY.recipient]);
 const OPERATORS = [{ account: ACCOUNT, from: 1_767_225_600_000 }];
 const confidential = (profile = "workflow", extra = {}) =>
   policyText(profile, { operators: OPERATORS, ...extra });
 const line = (reason) => `REFUSED  reporting eligibility: ${reason}`;
+const NO_ACTIVE_KEY = [
+  { version: 1, keys: [] },
+  { version: 1, keys: [{ ...ACTIVE_KEY, state: "revoked" }] },
+];
 
 // Messages name no stream, so a failing assertion prints no planted id either.
 function assertRefused(res, reason) {
@@ -370,6 +378,23 @@ describe("stage audit: Reporting eligibility at the trusted commit", () => {
       "settings-invalid",
     ],
     [
+      "a policy without its key set",
+      confidential("workflow", { transfer_keys: undefined }),
+      "settings-invalid",
+    ],
+    [
+      "a key set with two active keys",
+      confidential("workflow", {
+        transfer_keys: { version: 1, keys: [ACTIVE_KEY, keyOf("p", "active")] },
+      }),
+      "settings-invalid",
+    ],
+    ...NO_ACTIVE_KEY.map((transfer_keys) => [
+      `a key set with ${transfer_keys.keys.length} keys and none active, as cli`,
+      confidential("orchestrate", { transfer_keys }),
+      "unsupported-profile",
+    ]),
+    [
       "a conflicting operator",
       confidential("workflow", { operators: [{ account: PUBLISHER, from: 1 }] }),
       "settings-conflict",
@@ -524,6 +549,29 @@ describe("the Launcher as the engine calls it", () => {
       assert.deepEqual(res.written, []);
     });
   }
+
+  for (const transfer_keys of NO_ACTIVE_KEY) {
+    it(`refuses a key set with ${transfer_keys.keys.length} keys and none active: no-active-key`, async () => {
+      const dir = auditRepo({ [POLICY_PATH]: confidential("orchestrate", { transfer_keys }) });
+      const res = await engine(dir, { reportingKind: "orchestrate", repositoryId: SOURCE });
+      assertRefused(res, "no-active-key");
+      assert.deepEqual(res.written, []);
+    });
+  }
+
+  it("with a Fix pass and no active key, row 10 comes first: unsupported-combination", async () => {
+    const dir = auditRepo({
+      [POLICY_PATH]: confidential("orchestrate", { transfer_keys: NO_ACTIVE_KEY[0] }),
+    });
+    const folder = mkdtempSync(join(tmp, "bundle-"));
+    const res = await engine(dir, {
+      reportingKind: "orchestrate",
+      repositoryId: SOURCE,
+      bundlePath: join(folder, "fix.bundle"),
+    });
+    assertRefused(res, "unsupported-combination");
+    assert.equal(existsSync(join(folder, "fix.bundle")), false);
+  });
 
   it("asks a Fix pass and refuses unsupported-combination", async () => {
     const dir = orchestrate();

@@ -11,10 +11,11 @@ import {
   checkpointKey,
   deliveryIdentity,
   deliveryPublisher,
-  subjectDigest,
+  deliveryDigest,
 } from "../cli/src/security/audit-delivery.mjs";
 import { serialise } from "../cli/src/security/audit-payload.mjs";
 import {
+  FACTS,
   DESTINATION,
   START,
   STOPPED,
@@ -48,11 +49,12 @@ function world({ subject = MEDIUM, parts = BOTH, execution = "run-1" } = {}) {
     time,
     pub,
     delivery: deliveryIdentity(exec, DESTINATION),
-    digest: subjectDigest(subject).sha256,
+    digest: deliveryDigest(FACTS, subject).sha256,
     request: (over = {}) => ({
       execution: exec,
       destination: DESTINATION,
       subject,
+      facts: FACTS,
       parts,
       ...over,
     }),

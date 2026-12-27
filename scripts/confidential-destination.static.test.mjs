@@ -9,8 +9,8 @@ import { test } from "node:test";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
 import { executionEntry, reportBody } from "../cli/src/security/confidential-destination.mjs";
-import { subjectDigest } from "../cli/src/security/audit-delivery.mjs";
-import { STOPPED, SUBJECT } from "./audit-delivery-fakes.mjs";
+import { deliveryDigest } from "../cli/src/security/audit-delivery.mjs";
+import { FACTS, STOPPED, SUBJECT, executionOf } from "./audit-delivery-fakes.mjs";
 import { ROOT } from "./audit-payload-fixtures.mjs";
 
 const MODULE = "cli/src/security/confidential-destination.mjs";
@@ -19,8 +19,10 @@ const body = ({ $schema, title, description, ...rest }) => rest;
 const DELIVERY = "d".repeat(64);
 const argsOf = (subject) => ({
   delivery: DELIVERY,
-  digest: subjectDigest(subject).sha256,
+  digest: deliveryDigest(FACTS, subject).sha256,
   subject,
+  execution: executionOf(subject),
+  facts: FACTS,
 });
 
 function markerOf(text) {
@@ -61,6 +63,10 @@ test("each repeated part of the entry schema is the schema it repeats", () => {
   for (const key of ["mode", "head", "base", "completion"]) {
     assert.deepEqual(entry.properties.entry.properties[key], envelope[key], key);
   }
+  const facts = schema("delivery-execution-facts").properties;
+  for (const key of ["run", "harness", "kit", "usage"]) {
+    assert.deepEqual(entry.properties.entry.properties[key], facts[key], key);
+  }
 });
 
 test("the entry schema holds no field for finding text, a count, a severity or a repository name", () => {
@@ -68,9 +74,14 @@ test("the entry schema holds no field for finding text, a count, a severity or a
   assert.deepEqual(Object.keys(properties).sort(), [
     "base",
     "completion",
+    "harness",
     "head",
+    "kit",
     "mode",
+    "result",
+    "run",
     "source",
+    "usage",
     "version",
   ]);
 });

@@ -214,7 +214,61 @@ export const COMPLETIONS = [
   },
   { state: "failed", keys: ["exit_code"], ok: (c) => typeof c.exit_code === "number" },
 ];
-export const ENTRY_KEYS = ["version", "source", "mode", "head", "completion"];
+export const ENTRY_KEYS = [
+  "version",
+  "source",
+  "mode",
+  "head",
+  "run",
+  "harness",
+  "kit",
+  "usage",
+  "result",
+];
+
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+// Only the pattern of a harness id, so an older copy still reads a newer harness.
+const HARNESS = /^(?:[a-z0-9][a-z0-9-]*|custom:[A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const KIT = /^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?$/;
+const NO_RESULT_REASONS = ["run-not-completed", "nothing-handed-over", "transfer-refused"];
+
+const exactly = (value, keys) =>
+  isObject(value) && Object.keys(value).length === keys.length && keys.every((k) => own(value, k));
+
+function factsFit({ run, harness, kit, usage }) {
+  const usageFits =
+    (exactly(usage, ["state"]) && usage.state === "unknown") ||
+    (exactly(usage, ["state", "tokens"]) &&
+      usage.state === "known" &&
+      Number.isSafeInteger(usage.tokens) &&
+      usage.tokens >= 0);
+  return (
+    exactly(run, ["id", "attempt"]) &&
+    typeof run.id === "string" &&
+    RUN_ID.test(run.id) &&
+    positive(run.attempt) &&
+    typeof harness === "string" &&
+    HARNESS.test(harness) &&
+    typeof kit === "string" &&
+    KIT.test(kit) &&
+    usageFits
+  );
+}
+
+// The rows of `result` and `completion`: only these pairs are an entry.
+function resultFits(entry) {
+  const { result } = entry;
+  const has = own(entry, "completion");
+  if (exactly(result, ["state"]) && ["clean", "report-expected"].includes(result.state)) {
+    return has && completionFits(entry.completion) && entry.completion.state === "completed";
+  }
+  if (!exactly(result, ["state", "reason"]) || result.state !== "no-valid-result") return false;
+  if (!NO_RESULT_REASONS.includes(result.reason)) return false;
+  if (result.reason === "run-not-completed") {
+    return has && completionFits(entry.completion) && entry.completion.state !== "completed";
+  }
+  return !has;
+}
 
 function completionFits(c) {
   if (!isObject(c)) return false;
@@ -232,7 +286,11 @@ export function entryFits(file, bytes) {
   const { marker, entry } = file;
   if (!deliveryMarkerFits(marker) || marker.part !== "execution" || !isObject(entry)) return false;
   const pr = entry.mode === "pr";
-  const keys = pr ? [...ENTRY_KEYS, "base"] : ENTRY_KEYS;
+  const keys = [
+    ...ENTRY_KEYS,
+    ...(pr ? ["base"] : []),
+    ...(own(entry, "completion") ? ["completion"] : []),
+  ];
   if (Object.keys(entry).length !== keys.length || !keys.every((k) => own(entry, k))) return false;
   const fitsEntry =
     entry.version === 1 &&
@@ -241,7 +299,8 @@ export function entryFits(file, bytes) {
     typeof entry.head === "string" &&
     HEX40.test(entry.head) &&
     (!pr || (typeof entry.base === "string" && HEX40.test(entry.base))) &&
-    completionFits(entry.completion);
+    factsFit(entry) &&
+    resultFits(entry);
   if (!fitsEntry) return false;
   return (
     Buffer.from(canonical(file), "utf8").equals(bytes) &&
@@ -353,7 +412,8 @@ export async function tableA(issues, settings, entry) {
     if (
       file === null ||
       file.marker.delivery !== marker.delivery ||
-      file.marker.digest !== marker.digest
+      file.marker.digest !== marker.digest ||
+      file.entry.result.state !== "report-expected"
     ) {
       out.push({ ...held, result: "unconfirmed" });
       continue;
