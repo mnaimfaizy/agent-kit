@@ -2,7 +2,7 @@
 // that reaches Git, the person's own `gh` login or the network: `settings` from
 // the reporting policy at the remote's default branch, `api` over that login,
 // and `sources` from Git and the API, with the files of a run under its
-// `confidential/` folder. No mode runs it yet. The rules are in
+// `confidential/` folder. No mode runs it yet. What it feeds is in
 // docs/design/response-records.md.
 // See ADR 0077
 

@@ -177,6 +177,8 @@ test("lost board: the same rows, occurrences and facts with and without the boar
   const { api, ids } = longScenario();
   const withoutBoard = await run(api);
   const alpha = rowOf(withoutBoard, "alpha");
+  const alphaRows = (result) => result.rows.filter((r) => r.concept === "alpha").length;
+  assert.equal(alphaRows(withoutBoard), 1, "a shared concept is one row");
   assert.equal(alpha.occurrences.length, 4);
   assert.deepEqual(
     alpha.occurrences.map((o) => `${o.rule}:${o.covered}`),
@@ -219,6 +221,8 @@ test("lost board: the same rows, occurrences and facts with and without the boar
       again.api.order = order;
       const lost = await run(again.api);
       const given = await run(again.api, { board: withoutBoard });
+      assert.equal(alphaRows(lost), 1, "one row, any order");
+      assert.equal(alphaRows(given), 1, "one row, with the board");
       assert.ok(same(lost.rows, withoutBoard.rows), "any order");
       assert.ok(same(given.rows, withoutBoard.rows));
       assert.ok(same(waitingOf(lost), waitingOf(withoutBoard)), "the same items waiting");
@@ -511,7 +515,8 @@ test("an Execution entry with no Report issue, whatever its result, changes no r
   for (const [name, result, completion] of ENTRY_RESULTS) {
     const { s, close } = released({ fresh: false });
     const path = `executions/${delivery(50)}.json`;
-    const subject = subjectOf({ concepts: ["alpha", "other"] });
+    // An entry holds no concepts: the subject gives only its envelope.
+    const subject = subjectOf({ concepts: [] });
     const bytes = entryBytesOf({
       delivery: delivery(50),
       digest: digestOf(50),
