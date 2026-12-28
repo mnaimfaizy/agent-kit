@@ -1,8 +1,9 @@
 // A sealed transfer: one audit subject encrypted with the pinned age binary,
 // so it can cross from the job that ran the audit to the one that publishes it
 // without the first holding a key that opens it. It is imported only by the
-// dormant publisher, which nothing calls. Its rules, refusal order and the
-// choice of age are in docs/design/audit-transfer.md.
+// dormant publisher and by the Launcher, which this build's stage never lets
+// seal. Its rules, refusal order and the choice of age are in
+// docs/design/audit-transfer.md.
 // See ADR 0075
 
 import { createHash, randomBytes } from "node:crypto";
