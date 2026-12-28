@@ -51,6 +51,7 @@ import {
   addComment,
   delivery,
   digestOf,
+  entryBytesOf,
   fakeSpawn,
   fetchOver,
   reportBodyOf,
@@ -174,6 +175,7 @@ const CONFIDENTIAL = { [POLICY_PATH]: policyText() };
 // Every output any case printed, searched for planted values at the end.
 const printed = [];
 const spawned = [];
+const commands = new Set();
 
 /**
  * `main` in `repo`, with the fake spawn and a fetch over `api`. It returns
@@ -195,6 +197,7 @@ async function call(
   });
   // Only preview prints confidential text, so only its stdout is not searched.
   printed.push(argv[0] === "preview" ? "" : answer.stdout, answer.stderr);
+  commands.add(`${argv[0]}:${answer.code}`);
   spawned.push(...calls);
   assert.equal(reached.length, 0, "the real fetch was reached");
   return { ...answer, calls, fetches, api };
@@ -1331,22 +1334,223 @@ test("the finding text: only a body whose marker is the delivery's and whose con
   }
 });
 
-test("no planted token, finding text or id reached any output, argument or environment", () => {
-  assert.ok(printed.length > 0 && spawned.length > 0);
-  const planted = [TOKEN, PLANTED_TEXT, String(DESTINATION), String(PUBLISHER)];
-  for (const text of printed) {
-    for (const p of planted) assert.ok(!text.includes(p), "an output holds a planted value");
+// Rule 7: each source alone, at every command. Nothing moves: the run folder
+// is as it was, `rebuild.json` included, but for the one result line and the
+// lock of the approval `submit` spends.
+const FAILING = {
+  fetch: (a) => (a.includes("fetch") ? { status: 1, stdout: "" } : undefined),
+  "cat-file": (a) => (a.includes("cat-file") ? { status: 1, stdout: "" } : undefined),
+  shallow: (a) =>
+    a.includes("--is-shallow-repository") ? { status: 0, stdout: "true\n" } : undefined,
+};
+const SOURCE_CASES = [
+  ["reporting policy unavailable", { gitAnswer: FAILING["cat-file"] }, "not checked"],
+  ["git unavailable", { gitAnswer: FAILING.fetch }, "not checked"],
+  ["git history shallow", { gitAnswer: FAILING.shallow }, "confidential"],
+  ["login unavailable", { gh: { status: 1, stdout: "" } }, "confidential"],
+  ["login unavailable", { user: { status: 401, headers: {}, body: {} } }, "confidential"],
+  [
+    "Reporting destination unavailable",
+    { listing: { status: 500, headers: {}, body: {} } },
+    "confidential",
+  ],
+];
+// Only rebuild and submit ask `GET /user`.
+const ASKS_USER = new Set(["rebuild", "submit"]);
+
+test("rule 7: each source it cannot read alone, at every command, moves nothing", async () => {
+  for (const [reason, { user, listing, ...opts }, policy] of SOURCE_CASES) {
+    const w = await world();
+    w.approve();
+    const before = snapshot(w.run);
+    const kept = readFileSync(join(w.run, "confidential/rebuild.json"));
+    w.api.behave.request = (req, real) =>
+      req.path === "/user" && user
+        ? user
+        : req.path.includes("/issues?") && listing
+          ? listing
+          : real();
+    const at = async (argv) => (user && !ASKS_USER.has(argv[0]) ? null : w.main(argv, opts));
+    const name = `${reason}${user ? " (GET /user)" : ""}`;
+    const pol = await at(POLICY);
+    if (pol !== null && policy === "not checked") says(pol, 3, `not checked: ${reason}`);
+    else if (pol !== null) says(pol, 0, "policy: confidential");
+    const probe = await at(PROBE);
+    if (probe !== null) says(probe, 3, `not checked: ${reason}`);
+    says(await w.rebuild(opts), 3, `not checked: ${reason}`);
+    const preview = await at(["preview", "--run", w.run, "--draft", "d.json"]);
+    if (preview !== null) says(preview, 4, `refused: ${reason}`);
+    assert.ok(snapshot(w.run) === before, `${name}: nothing written`);
+    assert.ok(readFileSync(join(w.run, "confidential/rebuild.json")).equals(kept), name);
+    says(await w.submit(opts), 3, `not sent: ${reason}`);
+    assert.deepEqual(w.results(1), [`not sent: ${reason}`], name);
+    assert.deepEqual(w.locks(), [1], `${name}: the approval is spent`);
+    const folder = join(w.run, "confidential/pending");
+    const lock = join(folder, `${w.digest}.1.sending`);
+    const others = (text) =>
+      text
+        .split("\n")
+        .filter(
+          (l) => ![join(w.run, "activity.md"), folder, lock].some((f) => l.startsWith(`${f}:`)),
+        )
+        .join("\n");
+    assert.ok(others(snapshot(w.run)) === others(before), `${name}: only the result line`);
+    w.api.assertWrites(0);
   }
-  // Outside confidential/, the run folder holds only activity.md's fixed lines.
-  assert.ok(RUN_FILES.size > 0);
-  for (const run of RUN_FILES) {
-    const text = activityOf(run);
-    for (const p of [...planted, String(ISSUE_BASE + 1)]) {
-      assert.ok(!text.includes(p), "activity.md holds a planted value");
+});
+
+test("rule 7: a row the policy no longer reaches moves nothing", async () => {
+  const r = remote(CONFIDENTIAL);
+  const w = await world({ clone: r.clone });
+  w.approve();
+  const at = STOPS["holding only the lock"](w.api);
+  w.submit();
+  await at;
+  const push = (text) => {
+    write(r.work, { [POLICY_PATH]: text });
+    git(r.work, "push", "-q", r.origin, "main");
+  };
+  const conf = join(w.run, "confidential");
+  const before = snapshot(w.run);
+  push(PRIVATE);
+  says(await w.rebuild(), 0, "policy: private");
+  const { answer } = await w.preview();
+  says(answer, 4, "refused: outside the reporting policy");
+  push(policyText({ destination: { id: DESTINATION + 1 } }));
+  says(await w.rebuild(), 3, "not checked: Reporting destination unavailable");
+  const keep = (text) =>
+    text
+      .split("\n")
+      .filter((l) => !l.includes("drafts"))
+      .join("\n");
+  assert.ok(keep(snapshot(w.run)) === keep(before), "no confidential file moved");
+  push(policyText({ source: SOURCE + 1 }));
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: yes");
+  const result = JSON.parse(readFileSync(join(conf, "rebuild.json"), "utf8"));
+  assert.equal(result.rows.length, 0, "no row of another source");
+  assert.deepEqual(result.differences, [{ concept: "alpha", change: "missing" }]);
+  assert.ok(lstatSync(join(conf, "findings/alpha.md")).isFile(), "its finding is kept");
+  assert.deepEqual(w.results(1), [], "its approval stays pending");
+  w.approve();
+  says(await w.submit(), 3, "not sent: approve again");
+  w.api.assertWrites(0);
+});
+
+test("rule 8: an Execution entry with no Report issue changes nothing through rebuild", async () => {
+  const results = [
+    [{ state: "clean" }, undefined],
+    [{ state: "report-expected" }, undefined],
+    [
+      { state: "no-valid-result", reason: "run-not-completed" },
+      { state: "stopped", limit: "turns" },
+    ],
+    [{ state: "no-valid-result", reason: "nothing-handed-over" }, null],
+    [{ state: "no-valid-result", reason: "transfer-refused" }, null],
+  ];
+  const close = (s) => {
+    s.record(1, "evidence", "alpha", [[1, 1]], EV("confirmed"), { minute: 2 });
+    s.record(1, "release", "alpha", [[1, 1]], { tag: "v1", rationale: "" }, { minute: 3 });
+    s.record(1, "close", "alpha", [[1, 1]], CLOSE("released"), { minute: 4 });
+  };
+  const resultOf = (w) =>
+    JSON.parse(readFileSync(join(w.run, "confidential/rebuild.json"), "utf8"));
+  const base = resultOf(await world({ extra: close }));
+  const closed = (out) => out.rows[0].records.find((r) => r.kind === "close").result;
+  assert.ok(!base.rows[0].final && closed(base) !== "applied");
+  for (const [result, completion] of results) {
+    const path = `executions/${delivery(50)}.json`;
+    const w = await world({
+      extra: (s) => {
+        close(s);
+        const subject = subjectOf({ concepts: ["alpha"] });
+        s.api.files.set(
+          path,
+          entryBytesOf({
+            delivery: delivery(50),
+            digest: digestOf(50),
+            subject,
+            result,
+            completion,
+          }),
+          { by: PUBLISHER },
+        );
+      },
+    });
+    const out = resultOf(w);
+    const name = `${result.state} ${result.reason ?? ""}`;
+    assert.ok(same(out.rows, base.rows), `${name}: the same rows`);
+    assert.ok(same(out.findings, base.findings), `${name}: the same findings`);
+    assert.ok(same(out.waiting, base.waiting), `${name}: the same waiting`);
+    assert.equal(closed(out), closed(base), name);
+    assert.ok(!w.api.log.some((l) => l.includes(delivery(50))), `${name}: no request names it`);
+  }
+});
+
+// Every file under `dir`, with its text, but Git's own folder.
+function filesOf(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const name of readdirSync(d)) {
+      const p = join(d, name);
+      const st = lstatSync(p);
+      if (st.isDirectory()) walk(p);
+      else if (st.isFile()) out.push({ path: p, text: readFileSync(p, "utf8") });
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+test("no planted token, finding text or id reached any output, argument, environment or file", () => {
+  // Every command ran, with each exit it can give, so each output was searched.
+  for (const c of [
+    "policy:0",
+    "policy:3",
+    "probe:0",
+    "probe:3",
+    "rebuild:0",
+    "rebuild:3",
+    "rebuild:1",
+    "preview:0",
+    "preview:4",
+    "submit:0",
+    "submit:3",
+    "policy:2",
+  ]) {
+    assert.ok(commands.has(c), `a command ran with ${c}`);
+  }
+  assert.ok(printed.length > 0 && spawned.length > 0);
+  const ids = [String(DESTINATION), String(PUBLISHER), delivery(1), delivery(2), digestOf(1)];
+  const issues = [String(ISSUE_BASE + 1), String(ISSUE_BASE + 2)];
+  const planted = [TOKEN, PLANTED_TEXT, ...ids];
+  for (const text of printed) {
+    for (const p of [...planted, ...issues, String(COMMENT_BASE).slice(0, 5)]) {
+      assert.ok(!text.includes(p), "an output holds a planted value");
     }
   }
+  // Outside confidential/, the run folder holds only activity.md's fixed lines,
+  // and no file anywhere in it holds the token.
+  assert.ok(RUN_FILES.size > 0);
+  let outside = 0;
+  for (const run of RUN_FILES) {
+    for (const { path, text } of filesOf(run)) {
+      assert.ok(!text.includes(TOKEN), "a file holds the token");
+      if (path.startsWith(join(run, "confidential/"))) continue;
+      outside += 1;
+      assert.ok(path === join(run, "activity.md"), "only activity.md outside confidential/");
+      for (const p of [...planted, ...issues]) {
+        assert.ok(!text.includes(p), "activity.md holds a planted value");
+      }
+    }
+  }
+  assert.ok(outside > 0);
   for (const c of spawned) {
-    const seen = JSON.stringify([c.args, c.opts.env ?? {}]);
-    assert.ok(!seen.includes(TOKEN), "a spawned command's arguments or environment hold the token");
+    const seen = JSON.stringify([c.command, c.args, c.opts.env ?? {}]);
+    for (const p of [...planted, ...issues]) {
+      assert.ok(
+        !seen.includes(p),
+        "a spawned command's arguments or environment hold a planted value",
+      );
+    }
   }
 });

@@ -4,7 +4,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { readDestination } from "../../../skills/security-response/response-destination.mjs";
+import {
+  entryFits,
+  readDestination,
+} from "../../../skills/security-response/response-destination.mjs";
 import { rebuild } from "../../../skills/security-response/response-rebuild.mjs";
 import { MARKER_PREFIX } from "../../../skills/security-response/response-records.mjs";
 import {
@@ -477,6 +480,54 @@ test("D: a released close needs the fix on the default branch, in the tag, and f
     assert.equal(recordResult(out, close), result);
     assert.equal(rowOf(out, "alpha").final, false);
     assert.equal(waitingFor(out, result).length, 1);
+  }
+});
+
+// Each result an Execution entry may hold, with the completion it needs.
+const ENTRY_RESULTS = [
+  ["clean", { state: "clean" }, undefined],
+  ["report-expected", { state: "report-expected" }, undefined],
+  [
+    "no-valid-result, run-not-completed",
+    { state: "no-valid-result", reason: "run-not-completed" },
+    { state: "stopped", limit: "turns" },
+  ],
+  [
+    "no-valid-result, nothing-handed-over",
+    { state: "no-valid-result", reason: "nothing-handed-over" },
+    null,
+  ],
+  [
+    "no-valid-result, transfer-refused",
+    { state: "no-valid-result", reason: "transfer-refused" },
+    null,
+  ],
+];
+
+test("an Execution entry with no Report issue, whatever its result, changes no row and proves no close", async () => {
+  const without = released({ fresh: false });
+  const base = await run(without.s.api, { sources: STRICT });
+  assert.equal(recordResult(base, without.close), "incomplete");
+  for (const [name, result, completion] of ENTRY_RESULTS) {
+    const { s, close } = released({ fresh: false });
+    const path = `executions/${delivery(50)}.json`;
+    const subject = subjectOf({ concepts: ["alpha", "other"] });
+    const bytes = entryBytesOf({
+      delivery: delivery(50),
+      digest: digestOf(50),
+      subject,
+      result,
+      completion,
+    });
+    assert.ok(entryFits(JSON.parse(bytes.toString("utf8")), bytes), `${name}: an entry that fits`);
+    s.api.files.set(path, bytes, { by: PUBLISHER });
+    const out = await run(s.api, { sources: STRICT });
+    assert.ok(same(out.rows, base.rows), `${name}: the same rows`);
+    assert.ok(same(out.findings, base.findings), `${name}: the same findings`);
+    assert.ok(same(out.waiting, base.waiting), `${name}: the same waiting`);
+    assert.equal(recordResult(out, close), "incomplete", name);
+    assert.equal(rowOf(out, "alpha").final, false, name);
+    assert.ok(!s.api.log.some((l) => l.includes(delivery(50))), `${name}: no request names it`);
   }
 });
 
