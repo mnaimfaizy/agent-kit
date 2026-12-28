@@ -100,7 +100,7 @@ test("the CLI package ships the schema the module reads", () => {
   assert.match(readFileSync(join(ROOT, MODULE), "utf8"), /reporting-policy\.schema\.json/);
 });
 
-test("nothing outside scripts/ but the audit gate and the dormant publisher imports the module", () => {
+test("nothing outside scripts/ but the audit gate, the dormant publisher and the copy check imports the module", () => {
   const users = outside().filter((f) => {
     if (IMPORTERS.has(f) || f === COPY_CHECK) return false;
     const text = readFileSync(join(ROOT, f), "utf8");

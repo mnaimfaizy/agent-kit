@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import crypto, { createHash } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
@@ -82,6 +82,13 @@ const GIT_ENV = {
   GIT_AUTHOR_EMAIL: "test@example.invalid",
   GIT_COMMITTER_NAME: "Test",
   GIT_COMMITTER_EMAIL: "test@example.invalid",
+  // A fetch, clone or push starts Git's maintenance in the background, which
+  // could still write in a scratch repository while the suite goes on.
+  GIT_CONFIG_COUNT: "2",
+  GIT_CONFIG_KEY_0: "maintenance.auto",
+  GIT_CONFIG_VALUE_0: "false",
+  GIT_CONFIG_KEY_1: "gc.auto",
+  GIT_CONFIG_VALUE_1: "0",
 };
 // What the person's shell might hold: the script must hand none of it to `gh`.
 const PERSON_ENV = {
@@ -849,7 +856,7 @@ const STEPS = {
     const [a, b] = await Promise.all([submitStep(w), submitStep(w)]);
     assert.ok(
       [a.stdout, b.stdout].includes("not sent: already sending\n"),
-      "two processes on one approval: one finds the lock",
+      "two calls on one approval: one finds the lock",
     );
   },
 };
@@ -900,7 +907,7 @@ test("submit: at most one write for each approval, at every stop and whatever fo
     ["one submit", ["submit"], 1],
     ["a second submit", ["submit", "submit"], 1],
     ["a second approval of a written record", ["submit", "approve", "submit"], 1],
-    ["two processes on one approval", ["twice"], 1],
+    ["two calls on one approval", ["twice"], 1],
     ["a rebuild before any submit", ["rebuild"], 0],
     ["a drop with no lock", ["drop", "rebuild"], 0],
     [
@@ -1190,25 +1197,36 @@ test("the run folder: a mode is refused only where the platform keeps modes", ()
 });
 
 test("submit: a drop or a result that comes in while it reads its sources stops the send", async () => {
-  for (const withRebuild of [false, true]) {
+  const rounds = {
+    "a drop": [(w) => w.drop(1), ["not sent: approve again"]],
+    "a drop and a rebuild": [
+      async (w) => {
+        w.drop(1);
+        says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+      },
+      ["dropped", "not sent: approve again"],
+    ],
+    // No drop: a later approval's result settles this one as approved again.
+    "a later result and a rebuild": [
+      async (w) => {
+        w.approve();
+        logLine(w.run, `agent: result ${w.digest} 2: not sent: login unavailable`);
+        says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+      },
+      ["approved again", "not sent: approve again"],
+    ],
+  };
+  for (const [name, [comeIn, results]] of Object.entries(rounds)) {
     const w = await world();
     w.approve();
     w.api.behave.request = async (req, real) => {
       if (!req.path.includes("/issues?")) return real();
       delete w.api.behave.request;
-      w.drop(1);
-      if (withRebuild) {
-        says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
-      }
+      await comeIn(w);
       return real();
     };
     says(await w.submit(), 3, "not sent: approve again");
-    const name = withRebuild ? "a drop and a rebuild" : "a drop";
-    assert.deepEqual(
-      w.results(1),
-      withRebuild ? ["dropped", "not sent: approve again"] : ["not sent: approve again"],
-      name,
-    );
+    assert.deepEqual(w.results(1), results, name);
     assert.ok(!activityOf(w.run).includes(" agent: sending "), `${name}: no sending line`);
     w.api.assertWrites(0);
   }
@@ -1548,6 +1566,96 @@ test("the finding text: only a body whose marker is the delivery's and whose con
   }
 });
 
+test("submit: refused when the stored issue is not the record's first Report issue, with no write", async () => {
+  const w = await world({ extra: (s) => s.report(2, ["beta"], 2) });
+  const path = join(w.run, `confidential/pending/${w.digest}.json`);
+  writeFileSync(path, `${JSON.stringify({ ...w.stored(), issue: ISSUE_BASE + 2 })}\n`);
+  w.approve();
+  says(await w.submit(), 5, "refused");
+  assert.deepEqual(w.results(1), ["refused"]);
+  w.api.assertWrites(0);
+});
+
+test("submit: unconfirmed when the create or its read-back fails, and only the comment makes it recorded", async () => {
+  const cases = {
+    "the create answers 500": [(req) => req.method === "POST", 0],
+    "the read-back answers 500": [
+      (req) => /^\/repos\/[^?]+\/issues\/comments\/\d+$/.test(req.path),
+      1,
+    ],
+  };
+  for (const [name, [fails, writes]] of Object.entries(cases)) {
+    const w = await world();
+    w.approve();
+    w.api.behave.request = (req, real) =>
+      fails(req) ? { status: 500, headers: {}, body: {} } : real();
+    says(await w.submit(), 6, "unconfirmed");
+    delete w.api.behave.request;
+    assert.deepEqual(w.results(1), ["unconfirmed"], name);
+    assert.equal(landed(w.api), writes, name);
+    says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+    assert.deepEqual(w.results(1), ["unconfirmed"], `${name}: rebuild settles nothing`);
+    w.approve();
+    const again = await w.submit();
+    assert.equal(landed(w.api), 1, `${name}: one write in all`);
+    assert.deepEqual(w.results(2), ["recorded"], name);
+    assert.ok(again.code === 0, name);
+  }
+});
+
+test("submit: a throw after the sending line is unconfirmed, never not sent", async () => {
+  const w = await world();
+  w.approve();
+  const body = recordBody(w.stored().record);
+  const activity = join(w.run, "activity.md");
+  // Armed once the sending line is synced; then hashing the body throws, as a
+  // fault inside the one call would, outside any of submitRecord's own catches.
+  let armed = false;
+  const [realSync, realHash] = [fs.fsyncSync, crypto.createHash];
+  fs.fsyncSync = (fd) => {
+    realSync(fd);
+    if (fs.fstatSync(fd).ino === statSync(activity).ino) {
+      armed ||= readFileSync(activity, "utf8").includes(` agent: sending ${w.digest} 1\n`);
+    }
+  };
+  crypto.createHash = (...args) => {
+    const hash = realHash(...args);
+    const update = hash.update.bind(hash);
+    hash.update = (data, ...rest) => {
+      if (armed && data === body) {
+        armed = false;
+        throw new Error("a fault after the sending line");
+      }
+      return update(data, ...rest);
+    };
+    return hash;
+  };
+  syncBuiltinESMExports();
+  let answer;
+  try {
+    answer = await w.submit();
+  } finally {
+    [fs.fsyncSync, crypto.createHash] = [realSync, realHash];
+    syncBuiltinESMExports();
+  }
+  says(answer, 6, "unconfirmed");
+  assert.deepEqual(w.results(1), ["unconfirmed"]);
+  w.api.assertWrites(0);
+});
+
+test("rebuild: a result of an earlier approval never settles a later one still pending", async () => {
+  const w = await world();
+  w.approve();
+  says(await w.submit({ gh: { status: 1, stdout: "" } }), 3, "not sent: login unavailable");
+  w.approve();
+  const at = STOPS["after the sending line"](w.api);
+  w.submit();
+  await at;
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: yes");
+  assert.deepEqual(w.results(2), []);
+  assert.deepEqual(w.results(1), ["not sent: login unavailable"]);
+});
+
 // Rule 7: each source alone, at every command. Nothing moves: the run folder
 // is as it was, `rebuild.json` included, but for the one result line and the
 // lock of the approval `submit` spends.
@@ -1729,6 +1837,8 @@ test("no planted token, finding text or id reached any output, argument, environ
     "preview:4",
     "submit:0",
     "submit:3",
+    "submit:5",
+    "submit:6",
     "policy:2",
   ]) {
     assert.ok(commands.has(c), `a command ran with ${c}`);

@@ -35,7 +35,11 @@ test("each script imports only the others and node: built-ins", () => {
       ),
     ].map((m) => m[1] ?? m[2] ?? m[3] ?? "require(");
     assert.ok(specifiers.length > 0 || f === "response-records.mjs", f);
-    const own = f === SOURCE ? new Set([...allowed, "node:child_process"]) : allowed;
+    // The four never load response-source.mjs, which holds a process and fetch.
+    const own =
+      f === SOURCE
+        ? new Set([...allowed, "node:child_process"])
+        : new Set([...allowed].filter((s) => s !== `./${SOURCE}`));
     for (const s of specifiers) assert.ok(own.has(s), `${f} imports ${s}`);
   }
 });
@@ -190,7 +194,10 @@ test("the only files response-source.mjs reads are its two copied schemas and th
     [...inside.matchAll(/readFileSync\(([^)]*)\)/g)].map((m) => m[1]),
     ["fd"],
   );
-  for (const m of inside.matchAll(/openSync\(\w+, ([^)]*)\)/g)) {
+  const opens = [...inside.matchAll(/openSync\(\w+, ([^)]*)\)/g)];
+  // Each call is checked: one written another way would match nothing above.
+  assert.equal(opens.length, inside.split("openSync(").length - 1, "every openSync( is checked");
+  for (const m of opens) {
     assert.match(m[1], /O_NOFOLLOW/, "every open refuses a link at the file's place");
   }
 });
