@@ -69,39 +69,68 @@ export function readPolicyAt({ runner, root, commit }) {
   }
 }
 
+// The check behind `checkAuditPath` and the test-only gate, over the
+// eligibility function and the facts each is bound to.
+function check(
+  { runner, root, commit, kind = "cli", repositoryId, deepScan, fixPass, proof },
+  eligibility,
+  facts,
+) {
+  if (!KINDS.includes(kind)) throw new TypeError("the audit path's kind is cli or orchestrate");
+  if (proof !== undefined && kind !== "cli") {
+    throw new TypeError("a run with a Start proof takes no other kind");
+  }
+  const policy = readPolicyAt({ runner, root, commit });
+  const { doc } = policy.state === "present" ? readReportingPolicy(policy.text) : {};
+  const { source, commit: kitCommit } = proof ?? {
+    // A cli run has no source a person could not set, so it takes the policy's own.
+    source: (kind === "cli" ? doc?.source : repositoryId) ?? null,
+  };
+  const result = eligibility({
+    policy,
+    run: {
+      kind: proof === undefined ? kind : "workflow",
+      source,
+      deep_scan: deepScan,
+      fix_pass: fixPass,
+      email: false,
+    },
+    kit: proof === undefined ? {} : { commit: kitCommit },
+    facts,
+  });
+  if (result.outcome === "not-in-force") return { refused: null };
+  if (result.outcome === "refused") return { refused: result.reason };
+  if (proof === undefined) return { refused: "admitted" };
+  return {
+    refused: null,
+    admitted: Object.freeze({ destination: doc.destination.id, keys: doc.transfer_keys }),
+  };
+}
+
 /**
  * Whether an audit or Deep scan may start: `{ refused: null }` when the
  * policy is not in force, else `{ refused: reason }`, the result's fixed reason
- * id. An admitted result is refused too: no path can deliver confidentially yet,
- * and none may fall back to Private delivery.
- * @param {{ runner: import("../exec.mjs").Runner, root: string, commit: string, kind?: "cli" | "orchestrate", repositoryId?: number, deepScan: boolean, fixPass: boolean }} opts
- * @returns {{ refused: string | null }}
+ * id. `proof` is a Start proof that passed, and only it makes the run's kind
+ * `workflow`. With one, an admitted run also gives `admitted`, the destination
+ * and the key set of the policy it was admitted under. Without one it is
+ * refused, since it can neither deliver confidentially nor fall back to Private
+ * delivery.
+ * @param {{ runner: import("../exec.mjs").Runner, root: string, commit: string, kind?: "cli" | "orchestrate", repositoryId?: number, deepScan: boolean, fixPass: boolean, proof?: { source: number, commit: string } }} opts
+ * @returns {{ refused: string | null, admitted?: { destination: number, keys: object } }}
  */
-export function checkAuditPath({
-  runner,
-  root,
-  commit,
-  kind = "cli",
-  repositoryId,
-  deepScan,
-  fixPass,
-}) {
-  if (!KINDS.includes(kind)) throw new TypeError("the audit path's kind is cli or orchestrate");
-  const policy = readPolicyAt({ runner, root, commit });
-  // A cli run has no source a person could not set, so it takes the policy's own.
-  let source = repositoryId ?? null;
-  if (kind === "cli") {
-    source =
-      policy.state === "present" ? (readReportingPolicy(policy.text).doc?.source ?? null) : null;
-  }
-  const result = reportingEligibility({
-    policy,
-    run: { kind, source, deep_scan: deepScan, fix_pass: fixPass, email: false },
-    kit: {},
-    facts: [],
-  });
-  if (result.outcome === "not-in-force") return { refused: null };
-  return { refused: result.outcome === "refused" ? result.reason : "admitted" };
+export function checkAuditPath(opts) {
+  return check(opts, reportingEligibility, []);
+}
+
+/**
+ * Test only: `checkAuditPath` over another eligibility function and facts.
+ * Only suites under scripts/ may call it; a static test fails on any other
+ * caller.
+ * @param {{ eligibility: typeof reportingEligibility, facts: { id: string, value: boolean | "unknown" }[] }} options
+ * @returns {typeof checkAuditPath}
+ */
+export function createAuditGate({ eligibility, facts }) {
+  return (opts) => check(opts, eligibility, facts);
 }
 
 /**

@@ -2,10 +2,10 @@
 // warning under --strict, a refused tag, change or deep-scan, a failed sandbox
 // step, a Stage that did not complete), 2 usage error (a missing answer with no
 // terminal included), 3 a deep-scan or stage limit stopped the run (after any
-// report is copied out and the sandbox torn down), 20 Reporting eligibility
-// refused a `stage audit` or `deep-scan` before anything ran, 130 or 143
-// interrupted by SIGINT or SIGTERM (likewise). For `security publish` only: 3
-// a later call may complete the delivery or it may wait for a person, 4 it waits.
+// report is copied out and the sandbox torn down), 20 Reporting eligibility or
+// the Start proof refused before anything ran, 130 or 143 interrupted by SIGINT
+// or SIGTERM (likewise). For `security publish` only: 3 a later call may
+// complete the delivery or it may wait for a person, 4 it waits.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -30,6 +30,7 @@ import { runPrOpen } from "./pull-request/local.mjs";
 import { runCommit } from "./commit/command.mjs";
 import { runRecoveryPlan } from "./recovery/command.mjs";
 import { PUBLISH_OPTIONS, runSecurityPublish } from "./security/publisher.mjs";
+import { runStartCheck, START_CHECK_OPTIONS } from "./security/start-proof.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
@@ -135,6 +136,8 @@ Commands:
              sandbox under gVisor. The first half of a Proving run. It needs
              no model credential.
   security   security publish: internal and dormant; refuses every call.
+             security start-check: internal, and no workflow runs it: checks
+             the identity token that shows which workflow started an audit.
 
 Options for recovery plan:
   --issue <n>        The issue the implement run is for.
@@ -349,6 +352,14 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           runs only on a harness with a recorded Fix pass,
                           or as a Proving run, and only when a finding is
                           Introduced and every finding is placed.
+  --start-token-file <file> --issue <n> --claim <nonce> --base <sha>
+  --age <file> --sealed <file> --handover <file>
+                          Internal, and refused in every build so far: an
+                          audit a workflow started, whose report leaves only
+                          sealed. All seven go together, with --trusted-ref
+                          and without --result, --transcript, --error-log,
+                          --bundle, --usage and --untracked. The token's file
+                          is deleted first, if the command line can be parsed.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
 refused or failed, 2 usage error, 3 a limit stopped the run, 20 Reporting
 eligibility refused the audit before it started, by the reporting policy at
@@ -577,6 +588,13 @@ const COMMAND_OPTIONS = {
     "setup-commands",
     "setup-paths",
     "verify-commands",
+    "start-token-file",
+    "issue",
+    "claim",
+    "base",
+    "age",
+    "sealed",
+    "handover",
   ],
 };
 
@@ -617,15 +635,20 @@ export async function main(argv, io) {
   const stderr = (text) => io.stderr(clean(text));
   // It builds no runner and prints only its own result line, so it is parsed apart.
   if (argv[0] === "security") {
+    const starts = argv[1] === "start-check";
     let options = null;
     try {
       options = parseArgs({
         args: argv.slice(1),
-        options: PUBLISH_OPTIONS,
+        options: starts ? START_CHECK_OPTIONS : PUBLISH_OPTIONS,
         allowPositionals: true,
         strict: true,
       });
     } catch {}
+    if (starts) {
+      const fetch = io.fetch ?? globalThis.fetch;
+      return runStartCheck(options, { env: io.env ?? process.env, stdout, fetch });
+    }
     return runSecurityPublish(options, { env: io.env ?? process.env, stdout });
   }
   let parsed;
@@ -696,6 +719,11 @@ export async function main(argv, io) {
         "setup-commands": { type: "string" },
         "setup-paths": { type: "string" },
         "verify-commands": { type: "string" },
+        "start-token-file": { type: "string" },
+        claim: { type: "string" },
+        age: { type: "string" },
+        sealed: { type: "string" },
+        handover: { type: "string" },
         yes: { type: "boolean", short: "y" },
         force: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -957,6 +985,13 @@ export async function main(argv, io) {
       setupPath: values["setup-commands"],
       setupPaths: values["setup-paths"],
       verifyPath: values["verify-commands"],
+      startTokenPath: values["start-token-file"],
+      issue: values.issue,
+      claim: values.claim,
+      base: values.base,
+      agePath: values.age,
+      sealedPath: values.sealed,
+      handoverPath: values.handover,
       provingRun: Boolean(values["proving-run"]),
       limitFlags: limitFlagsOf(values),
       ...hostOf(io),
