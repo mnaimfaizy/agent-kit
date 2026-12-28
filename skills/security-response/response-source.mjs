@@ -216,7 +216,7 @@ function transferKeySet(value) {
   return frozen(copy.value);
 }
 
-// Copied from cli/src/security/eligibility.mjs.
+// Copied from eligibility.mjs in cli/src/security/.
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const positiveId = (v) => Number.isSafeInteger(v) && v > 0;
