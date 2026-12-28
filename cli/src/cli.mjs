@@ -2,10 +2,10 @@
 // warning under --strict, a refused tag, change or deep-scan, a failed sandbox
 // step, a Stage that did not complete), 2 usage error (a missing answer with no
 // terminal included), 3 a deep-scan or stage limit stopped the run (after any
-// report is copied out and the sandbox torn down), 20 Reporting eligibility
-// refused a `stage audit` or `deep-scan` before anything ran, 130 or 143
-// interrupted by SIGINT or SIGTERM (likewise). For `security publish` only: 3
-// a later call may complete the delivery or it may wait for a person, 4 it waits.
+// report is copied out and the sandbox torn down), 20 Reporting eligibility or
+// the Start proof refused before anything ran, 130 or 143 interrupted by SIGINT
+// or SIGTERM (likewise). For `security publish` only: 3 a later call may
+// complete the delivery or it may wait for a person, 4 it waits.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -30,6 +30,7 @@ import { runPrOpen } from "./pull-request/local.mjs";
 import { runCommit } from "./commit/command.mjs";
 import { runRecoveryPlan } from "./recovery/command.mjs";
 import { PUBLISH_OPTIONS, runSecurityPublish } from "./security/publisher.mjs";
+import { runStartCheck, START_CHECK_OPTIONS } from "./security/start-proof.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
 import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
@@ -135,6 +136,8 @@ Commands:
              sandbox under gVisor. The first half of a Proving run. It needs
              no model credential.
   security   security publish: internal and dormant; refuses every call.
+             security start-check: internal, and no workflow runs it: checks
+             the identity token that shows which workflow started an audit.
 
 Options for recovery plan:
   --issue <n>        The issue the implement run is for.
@@ -617,15 +620,20 @@ export async function main(argv, io) {
   const stderr = (text) => io.stderr(clean(text));
   // It builds no runner and prints only its own result line, so it is parsed apart.
   if (argv[0] === "security") {
+    const starts = argv[1] === "start-check";
     let options = null;
     try {
       options = parseArgs({
         args: argv.slice(1),
-        options: PUBLISH_OPTIONS,
+        options: starts ? START_CHECK_OPTIONS : PUBLISH_OPTIONS,
         allowPositionals: true,
         strict: true,
       });
     } catch {}
+    if (starts) {
+      const fetch = io.fetch ?? globalThis.fetch;
+      return runStartCheck(options, { env: io.env ?? process.env, stdout, fetch });
+    }
     return runSecurityPublish(options, { env: io.env ?? process.env, stdout });
   }
   let parsed;
