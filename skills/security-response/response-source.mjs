@@ -16,6 +16,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -653,7 +654,10 @@ export function respondTo(result, ids) {
 // where it is built, so nothing read from a report or the destination chooses
 // a path. No call here follows a link at a file's place.
 
-const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_APPEND, O_NOFOLLOW, O_NONBLOCK } = constants;
+const { O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_EXCL, O_APPEND, O_NOFOLLOW, O_NONBLOCK } = constants;
+// Where Node has no O_NOFOLLOW, as on Windows, a file's mode has group and
+// other bits set whatever `mkdir` asked for, so no mode there can be refused.
+const MODES_KEPT = O_NOFOLLOW !== undefined;
 const DRAFT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const LOCK_NAME = /^([0-9a-f]{64})\.([1-9][0-9]{0,8})\.sending$/;
 const CONFIDENTIAL_FOLDERS = ["findings", "drafts", "pending"];
@@ -701,11 +705,12 @@ export function placesOf(run) {
 // The run folder must be a folder, never a link to one, and so must
 // `confidential/` and its folders where they are, none of which others may
 // open. Checked before any file under them is read.
-function checkFolders(places) {
+export function checkFolders(places, modesKept = MODES_KEPT) {
   if (!lstatSync(places.run, { throwIfNoEntry: false })?.isDirectory()) throw folderError();
   for (const path of [places.confidential, ...places.folders]) {
     const st = lstatSync(path, { throwIfNoEntry: false });
-    if (st !== undefined && (!st.isDirectory() || (st.mode & 0o077) !== 0)) throw folderError();
+    if (st === undefined) continue;
+    if (!st.isDirectory() || (modesKept && (st.mode & 0o077) !== 0)) throw folderError();
   }
 }
 
@@ -774,16 +779,21 @@ function removeFile(path) {
   }
 }
 
+// A last line with no line feed, written by hand or cut short by a crash,
+// gets one first, so the appended line stands alone and both still count.
 function appendLine(path, line) {
   let fd;
   try {
-    fd = openSync(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o600);
+    fd = openSync(path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o600);
   } catch {
     throw folderError();
   }
   try {
-    if (!fstatSync(fd).isFile()) throw folderError();
-    writeAll(fd, `${line}\n`);
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw folderError();
+    const last = Buffer.alloc(1);
+    const open = st.size > 0 && readSync(fd, last, 0, 1, st.size - 1) === 1 && last[0] !== 0x0a;
+    writeAll(fd, `${open ? "\n" : ""}${line}\n`);
   } catch {
     throw folderError();
   } finally {
@@ -917,11 +927,39 @@ export function writtenAs(result, stored, account) {
 }
 
 /**
+ * Whether the fresh rebuild holds the record of `digest` as written, when no
+ * stored preview says which issue it was asked onto: found by the digest of a
+ * comment's body. The issue is then not known, so it is not asked, and no
+ * answer says that a write that landed did not.
+ * @param {{ rows: object[] }} result
+ * @param {{ comments: object[] }} destination
+ * @param {string} digest
+ * @param {number} account
+ */
+export function writtenByDigest(result, destination, digest, account) {
+  const comments = new Set(
+    destination.comments.filter((c) => sha256(c.body) === digest).map((c) => c.id),
+  );
+  const copies = result.rows
+    .flatMap((r) => r.records)
+    .filter((r) => comments.has(r.comment) && !NOT_WRITTEN.includes(r.result));
+  if (copies.some((r) => r.author === account)) return "recorded";
+  if (copies.length > 0) return "written by another account";
+  return null;
+}
+
+/**
  * Rule 5's pending check, on the fresh rebuild: the result lines to append,
  * and whether an approval is still pending.
- * @param {{ result: object, account: number, places: object, log: object, now: Function }} options
+ * @param {{ result: object, destination: object, account: number, places: object, log: object, now: Function }} options
  */
-export function settle({ result, account, places, log, now }) {
+export function settle({ result, destination, account, places, log, now }) {
+  const written = (digest) => {
+    const stored = storedOf(places, digest);
+    return stored === null
+      ? writtenByDigest(result, destination, digest, account)
+      : writtenAs(result, stored, account);
+  };
   const lines = [];
   let pending = false;
   const laterResult = (digest, n) =>
@@ -934,20 +972,16 @@ export function settle({ result, account, places, log, now }) {
     if (m === null) continue;
     const [digest, n] = [m[1], Number(m[2])];
     if (log.results.has(slotOf(digest, n))) continue;
-    const stored = storedOf(places, digest);
-    let outcome = stored === null ? null : writtenAs(result, stored, account);
-    if (stored !== null && outcome === null && laterResult(digest, n)) outcome = "approved again";
-    if (stored !== null && outcome === null && log.drops.has(slotOf(digest, n))) {
-      outcome = "dropped";
-    }
+    let outcome = written(digest);
+    if (outcome === null && laterResult(digest, n)) outcome = "approved again";
+    if (outcome === null && log.drops.has(slotOf(digest, n))) outcome = "dropped";
     if (outcome === null) pending = true;
     else lines.push(resultLine(now, digest, n, outcome));
   }
   for (const [k, outcomes] of [...log.results.entries()].sort()) {
     if (!SETTLE_AGAIN.includes(outcomes.at(-1))) continue;
     const [digest, n] = k.split(" ");
-    const stored = storedOf(places, digest);
-    if (stored !== null && writtenAs(result, stored, account) === "recorded") {
+    if (written(digest) === "recorded") {
       lines.push(resultLine(now, digest, Number(n), "recorded"));
     }
   }
@@ -1233,6 +1267,7 @@ async function rebuildCommand(ctx) {
   writeBeside(places.rebuild, `${JSON.stringify(read.result)}\n`);
   const { lines, pending } = settle({
     result: read.result,
+    destination: read.destination,
     account: read.account,
     places,
     log,
@@ -1329,7 +1364,9 @@ async function submitCommand(ctx) {
   const log = activityOf(readText(places.activity));
   const n = log.approvals.get(digest) ?? 0;
   const k = slotOf(digest, n);
-  if (n === 0 || log.sending.has(k) || log.results.has(k)) return notSent("no approval");
+  // A dropped approval is never spent, even before anything was sent for it.
+  const spent = log.sending.has(k) || log.results.has(k) || log.drops.has(k);
+  if (n === 0 || spent) return notSent("no approval");
   const stored = storedOf(places, digest);
   if (stored === null) return notSent("no approval");
   if (!takeLock(places.lock(digest, n))) return notSent("already sending");

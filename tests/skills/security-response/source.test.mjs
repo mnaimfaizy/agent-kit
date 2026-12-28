@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -26,6 +27,7 @@ import { after, test } from "node:test";
 
 import { recordBody } from "../../../skills/security-response/response-records.mjs";
 import {
+  checkFolders,
   findingOf,
   findingTexts,
   gitRunner,
@@ -784,6 +786,12 @@ const STEPS = {
   rebuild: async (w) => assert.equal((await w.rebuild()).code, 0),
   approve: (w) => w.approve(),
   drop: (w) => w.drop(),
+  // The last line loses its line feed, as one written by hand or cut short by a crash.
+  "no line feed": (w) => {
+    const text = activityOf(w.run);
+    assert.ok(text.endsWith("\n"));
+    writeFileSync(join(w.run, "activity.md"), text.slice(0, -1));
+  },
   twice: async (w) => {
     const [a, b] = await Promise.all([submitStep(w), submitStep(w)]);
     assert.ok(
@@ -842,6 +850,12 @@ test("submit: at most one write for each approval, at every stop and whatever fo
     ["two processes on one approval", ["twice"], 1],
     ["a rebuild before any submit", ["rebuild"], 0],
     ["a drop with no lock", ["drop", "rebuild"], 0],
+    [
+      "an approval with no line feed",
+      ["no line feed", "submit", "rebuild", "approve", "submit"],
+      1,
+      "recorded\n",
+    ],
   ];
   for (const [stop, landed] of Object.entries({
     "holding only the lock": false,
@@ -856,19 +870,21 @@ test("submit: at most one write for each approval, at every stop and whatever fo
       ]);
     }
   }
-  for (const [name, steps, writes] of table) {
+  for (const [name, steps, writes, last] of table) {
     const w = await world();
     w.approve();
+    let said;
     for (const step of steps) {
       if (Object.hasOwn(STOPS, step)) {
         const at = STOPS[step](w.api);
         w.submit();
         await at;
       } else {
-        await STEPS[step](w);
+        said = await STEPS[step](w);
       }
       assert.ok(landed(w.api) <= 1, `${name}: at most one write`);
     }
+    if (last !== undefined) assert.ok(said?.stdout === last, `${name}: the last step's answer`);
     try {
       await settled(w, writes);
     } catch (e) {
@@ -1053,6 +1069,71 @@ test("rebuild: approved again, then recorded once a later approval writes the re
   assert.deepEqual(w.results(1), ["approved again", "recorded"]);
   assert.deepEqual(w.results(2), ["not sent: login unavailable"]);
   w.api.assertWrites(1);
+});
+
+test("rebuild: settles a pending approval whose stored preview is gone by the comment's digest", async () => {
+  const cases = [
+    ["a write landed", "after the write landed", null, ["recorded"]],
+    ["no write, then a drop", "holding only the lock", "drop", ["dropped"]],
+    ["no write, then a later result", "holding only the lock", "again", ["approved again"]],
+    ["no write and nothing after", "holding only the lock", null, []],
+  ];
+  for (const [name, stop, then, results] of cases) {
+    for (const gone of ["missing", "not one preview wrote"]) {
+      const w = await world();
+      w.approve();
+      const at = STOPS[stop](w.api);
+      w.submit();
+      await at;
+      const stored = join(w.run, `confidential/pending/${w.digest}.json`);
+      if (gone === "missing") rmSync(stored);
+      else writeFileSync(stored, "{}\n");
+      if (then === "drop") w.drop(1);
+      if (then === "again") {
+        w.approve();
+        logLine(w.run, `agent: result ${w.digest} 2: not sent: login unavailable`);
+      }
+      const answer = await w.rebuild();
+      const pending = results.length === 0 ? "yes" : "no";
+      assert.ok(answer.stdout.endsWith(`pending approval: ${pending}\n`), `${name}, ${gone}`);
+      assert.deepEqual(w.results(1), results, `${name}, ${gone}`);
+    }
+  }
+});
+
+test("rebuild: with no stored preview, another approved account's copy is written by another account", async () => {
+  const w = await world();
+  w.approve();
+  const at = STOPS["holding only the lock"](w.api);
+  w.submit();
+  await at;
+  place(w, { author: SECOND });
+  rmSync(join(w.run, `confidential/pending/${w.digest}.json`));
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  assert.deepEqual(w.results(1), ["written by another account"]);
+});
+
+test("submit: an approval dropped before anything was sent is never spent", async () => {
+  const w = await world();
+  w.approve();
+  w.drop(1);
+  const before = activityOf(w.run);
+  says(await w.submit(), 3, "not sent: no approval");
+  assert.ok(activityOf(w.run) === before, "nothing logged");
+  assert.deepEqual(w.locks(), []);
+  w.api.assertWrites(0);
+});
+
+test("the run folder: a mode is refused only where the platform keeps modes", () => {
+  const run = runFolder();
+  mkdirSync(join(run, "confidential"), { mode: 0o700 });
+  chmodSync(join(run, "confidential"), 0o755);
+  assert.throws(() => checkFolders(placesOf(run)), undefined, "refused here");
+  assert.throws(() => checkFolders(placesOf(run), true));
+  assert.doesNotThrow(() => checkFolders(placesOf(run), false), "no mode is refused without them");
+  rmSync(join(run, "confidential"), { recursive: true });
+  symlinkSync(base, join(run, "confidential"));
+  assert.throws(() => checkFolders(placesOf(run), false), undefined, "a link is still refused");
 });
 
 test("rebuild: writes rule 3's files, 0700 folders and 0600 files, from the bodies already read", async () => {

@@ -114,6 +114,7 @@ const FILE_CALLS = [
   "lstatSync",
   "mkdirSync",
   "openSync",
+  "readSync",
   "readdirSync",
   "renameSync",
   "unlinkSync",
