@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reporting policy, version 1",
+  "description": "The reporting settings, read at the trusted commit. With `private`, only `version` and `delivery` are present; with `confidential`, every key is required, `owner`, `publisher`, `operators` and `transfer_keys` included. `transfer_keys` repeats cli/transfer-key-set.schema.json, and a test keeps the two equal. The code also checks what this schema subset cannot state: every number, `until` included, is a positive integer written as digits, every id and every `from` is a positive safe integer, no account is listed twice, no object names a key twice, and `transfer_keys` is a set cli/src/security/transfer-key-set.mjs accepts.",
+  "anyOf": [
+    {
+      "type": "object",
+      "required": ["version", "delivery"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "delivery": {
+          "enum": ["private"]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "version",
+        "delivery",
+        "destination",
+        "source",
+        "owner",
+        "publisher",
+        "operators",
+        "profile",
+        "transfer_keys"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "delivery": {
+          "enum": ["confidential"]
+        },
+        "destination": {
+          "type": "object",
+          "required": ["id"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "number",
+              "description": "The Reporting destination's numeric repository id."
+            }
+          }
+        },
+        "source": {
+          "type": "number",
+          "description": "The numeric repository id of the one repository whose audits deliver there."
+        },
+        "owner": {
+          "type": "number",
+          "description": "The Reporting destination owner's numeric account id."
+        },
+        "publisher": {
+          "type": "number",
+          "description": "The numeric account id of the dedicated App that publishes there."
+        },
+        "operators": {
+          "type": "array",
+          "description": "The Approved operator accounts: each once, with when it was approved. It may be empty.",
+          "items": {
+            "type": "object",
+            "required": ["account", "from"],
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "type": "number",
+                "description": "The Approved operator account's numeric id."
+              },
+              "from": {
+                "type": "number",
+                "description": "When the account was approved, in milliseconds since the epoch."
+              }
+            }
+          }
+        },
+        "profile": {
+          "enum": ["workflow", "orchestrate"]
+        },
+        "transfer_keys": {
+          "description": "The Transfer key set: the Consumer's public keys a sealed transfer may be sealed to and opened with. It may have no `active` key.",
+          "type": "object",
+          "required": ["version", "keys"],
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "enum": [1]
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "recipient", "state"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "recipient": {
+                    "type": "string",
+                    "pattern": "^age1pq1[02-9ac-hj-np-z]+$",
+                    "description": "An age hybrid post-quantum recipient. An X25519 recipient (`age1` without `pq1`) is refused."
+                  },
+                  "state": {
+                    "enum": ["active", "retiring", "revoked"]
+                  },
+                  "until": {
+                    "type": "number",
+                    "description": "For a retiring key, the moment, in milliseconds since the epoch, from which it opens nothing."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
