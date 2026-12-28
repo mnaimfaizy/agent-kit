@@ -5,6 +5,7 @@
 // suites run with the skill alone; and recognisable fake values to search for.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 import {
@@ -463,5 +464,59 @@ export function scenario(options) {
       });
       return idOf(text);
     },
+  };
+}
+
+const EMPTY_STATUSES = [101, 103, 204, 205, 304];
+
+/**
+ * A `fetch` over the fake API, for response-source.mjs: each call is logged
+ * in `calls`, and anything but a GitHub API URL throws, so no suite can reach
+ * a network through it.
+ */
+export function fetchOver(api, calls = []) {
+  return async (url, init = {}) => {
+    calls.push({ url, init });
+    if (typeof url !== "string" || !url.startsWith("https://api.github.com/")) {
+      throw new Error("the fake fetch reaches only the fake GitHub API");
+    }
+    const { pathname, search } = new URL(url);
+    const got = await api.request({
+      method: init.method,
+      path: `${pathname}${search}`,
+      ...(init.body === undefined ? {} : { body: JSON.parse(init.body) }),
+    });
+    const text =
+      got.body === null || EMPTY_STATUSES.includes(got.status) ? null : JSON.stringify(got.body);
+    return new Response(text, { status: got.status, headers: got.headers });
+  };
+}
+
+/** The fake `gh auth token`'s answer: the token and a line feed. */
+export const TOKEN = "gho_ZQXPLANTEDTOKEN0123456789";
+
+/**
+ * A `spawn` for response-source.mjs: `gh` answers `gh` (a `spawnSync` result,
+ * or a function of the call), and `git` runs the real Git in `repo` with
+ * nothing of the person's configuration, unless `git(args)` answers first.
+ * Any other command throws. Every call is logged in `calls`.
+ */
+export function fakeSpawn({
+  repo,
+  gh = { status: 0, stdout: `${TOKEN}\n` },
+  git,
+  calls = [],
+  env,
+}) {
+  return (command, args, opts = {}) => {
+    calls.push({ command, args: [...args], opts });
+    if (command === "gh") {
+      assert.deepEqual(args, ["auth", "token", "--hostname", "github.com"]);
+      return typeof gh === "function" ? gh(args, opts) : gh;
+    }
+    if (command !== "git") throw new Error("the fake spawn runs only git and the fake gh");
+    const stood = git?.(args, opts);
+    if (stood !== undefined) return stood;
+    return spawnSync("git", args, { ...opts, cwd: repo, env });
   };
 }

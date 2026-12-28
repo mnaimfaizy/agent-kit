@@ -1,6 +1,7 @@
 // Reporting eligibility's committed schema, and that the module stays dormant:
-// nothing but the audit gate and the dormant publisher imports it, and only the suites under
-// scripts/ call its test-only factory. Static: it reads tracked files and
+// nothing but the audit gate, the dormant publisher and the security-response
+// skill's copy check imports it, and only the suites under scripts/ and that
+// copy check call its test-only factory. Static: it reads tracked files and
 // starts nothing.
 
 import assert from "node:assert/strict";
@@ -36,6 +37,9 @@ function codeFiles(dir = ROOT) {
 const outside = () => codeFiles().filter((f) => !f.startsWith("scripts/") && f !== MODULE);
 // The audit gate and the dormant publisher import the module; any other importer still fails.
 const IMPORTERS = new Set(["cli/src/security/audit-gate.mjs", "cli/src/security/publisher.mjs"]);
+// It compares the security-response skill's copy with the module, so it
+// imports it and wraps its factory; the skill's own scripts may not.
+const COPY_CHECK = "tests/skills/security-response/shared.static.test.mjs";
 
 test("the reporting policy schema is at version 1 and refuses any other version", () => {
   const confidential = {
@@ -96,9 +100,9 @@ test("the CLI package ships the schema the module reads", () => {
   assert.match(readFileSync(join(ROOT, MODULE), "utf8"), /reporting-policy\.schema\.json/);
 });
 
-test("nothing outside scripts/ but the audit gate and the dormant publisher imports the module", () => {
+test("nothing outside scripts/ but the audit gate, the dormant publisher and the copy check imports the module", () => {
   const users = outside().filter((f) => {
-    if (IMPORTERS.has(f)) return false;
+    if (IMPORTERS.has(f) || f === COPY_CHECK) return false;
     const text = readFileSync(join(ROOT, f), "utf8");
     return (
       text.includes("security/eligibility.mjs") ||
@@ -109,8 +113,10 @@ test("nothing outside scripts/ but the audit gate and the dormant publisher impo
 });
 
 test("nothing outside scripts/ and the module calls the test-only factory", () => {
-  const users = outside().filter((f) =>
-    readFileSync(join(ROOT, f), "utf8").includes("createReportingEligibility"),
+  const users = outside().filter(
+    (f) =>
+      f !== COPY_CHECK &&
+      readFileSync(join(ROOT, f), "utf8").includes("createReportingEligibility"),
   );
   assert.deepEqual(users, []);
 });

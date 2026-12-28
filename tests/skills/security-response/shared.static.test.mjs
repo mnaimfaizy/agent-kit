@@ -1,12 +1,16 @@
-// Static: the rules the skill copies from cli/src/security/confidential-destination.mjs
-// stay equal to their originals, and bodies and entries the CLI builds, from
-// subjects made from copies of scripts/fixtures/security-advisory/, read as
-// table A row A7. The CLI is not installed with the skill, so a copy of the
+// Static: the rules the skill copies from cli/src/security/confidential-destination.mjs,
+// and what response-source.mjs copies from the CLI, stay equal to their
+// originals, and bodies and entries the CLI builds, from subjects made from
+// copies of scripts/fixtures/security-advisory/, read as table A row A7. The CLI is not installed with the skill, so a copy of the
 // skill alone skips this suite.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as records from "../../../skills/security-response/response-records.mjs";
 import * as destination from "../../../skills/security-response/response-destination.mjs";
@@ -549,5 +553,290 @@ test(
       assert.equal(destination.deliveryMarkerFits(m), false, `marker case ${n}`);
       assert.ok(problems(markerSchema, m).length > 0, `the CLI's schema refuses marker case ${n}`);
     }
+  },
+);
+
+// response-source.mjs's copies, rule 1 of issue 1184: the reader of the
+// policy's path and the transport by text, the schemas by bytes, and the
+// reader of the policy's path and the policy check by result.
+
+const SOURCE_SCRIPT = new URL("response-source.mjs", SKILL);
+const gateModule = new URL("cli/src/security/audit-gate.mjs", root);
+const eligibilityModule = new URL("cli/src/security/eligibility.mjs", root);
+const publisherModule = new URL("cli/src/security/publisher.mjs", root);
+const lineOf = (text, start) => {
+  const lines = text.split("\n").filter((l) => l.replace(/^export /, "").startsWith(start));
+  assert.equal(lines.length, 1, `one line starts ${start}`);
+  return lines[0].replace(/^export /, "");
+};
+
+test("response-source.mjs's two schemas are the CLI's, byte for byte", { skip }, () => {
+  for (const name of ["reporting-policy.schema.json", "transfer-key-set.schema.json"]) {
+    const ours = readFileSync(new URL(name, SKILL));
+    const theirs = readFileSync(new URL(`cli/${name}`, root));
+    assert.ok(ours.equals(theirs), `${name} is the CLI's`);
+  }
+});
+
+test("response-source.mjs's reader of the policy's path is readPolicyAt's text", { skip }, () => {
+  const cli = textOf(gateModule);
+  const copy = textOf(SOURCE_SCRIPT);
+  for (const start of ["function run(", "function entryAt(", "export function readPolicyAt("]) {
+    assert.equal(declaration(copy, start), declaration(cli, start), `${start} is the CLI's`);
+  }
+  for (const start of [
+    "const POLICY_PATH = ",
+    "const PARTS = ",
+    "const FOLDER = ",
+    "const FILES = ",
+    "const UNREADABLE = ",
+    "const ABSENT = ",
+  ]) {
+    assert.equal(lineOf(copy, start), lineOf(cli, start), `${start} is the CLI's`);
+  }
+});
+
+test(
+  "response-source.mjs's transport is githubApi's text, but for its User-Agent",
+  { skip },
+  () => {
+    const cli = textOf(publisherModule);
+    const copy = textOf(SOURCE_SCRIPT);
+    const start = "export function githubApi(";
+    assert.equal(declaration(copy, start), declaration(cli, start), "githubApi is the CLI's");
+    for (const line of [
+      "const ORIGIN = ",
+      "const API_VERSION = ",
+      "const REQUEST_MS = ",
+      "const apiError = ",
+    ]) {
+      assert.equal(lineOf(copy, line), lineOf(cli, line), `${line} is the CLI's`);
+    }
+    // The one pinned difference: a change to either side fails here.
+    assert.equal(
+      lineOf(cli, "const USER_AGENT = "),
+      'const USER_AGENT = "agent-kit-confidential-publisher";',
+    );
+    assert.equal(
+      lineOf(copy, "const USER_AGENT = "),
+      'const USER_AGENT = "agent-kit-security-response";',
+    );
+  },
+);
+
+// Hooks that run a CLI suite as it is, but with the module it imports from
+// cli/ wrapped: the wrapper keeps every call's own answer, and also hands
+// each to the copy and records whether they agree. Only imports from scripts/
+// are wrapped, so the CLI's own modules call each other unchanged.
+function hooks(dir) {
+  const shims = {
+    [gateModule.href]: new URL("gate.mjs", dir).href,
+    [eligibilityModule.href]: new URL("eligibility.mjs", dir).href,
+  };
+  writeFileSync(
+    new URL("hooks.mjs", dir),
+    `const SHIMS = ${JSON.stringify(shims)};
+const FROM = ${JSON.stringify(new URL("scripts/", root).href)};
+export async function resolve(specifier, context, next) {
+  const found = await next(specifier, context);
+  if (Object.hasOwn(SHIMS, found.url) && (context.parentURL ?? "").startsWith(FROM)) {
+    return { ...found, url: SHIMS[found.url], shortCircuit: true };
+  }
+  return found;
+}
+`,
+  );
+  writeFileSync(
+    new URL("register.mjs", dir),
+    `import { register } from "node:module";\nregister(${JSON.stringify(new URL("hooks.mjs", dir).href)});\n`,
+  );
+  writeFileSync(
+    new URL("gate.mjs", dir),
+    `import { writeFileSync } from "node:fs";
+import * as real from ${JSON.stringify(gateModule.href)};
+import { readPolicyAt as copy } from ${JSON.stringify(SOURCE_SCRIPT.href)};
+export * from ${JSON.stringify(gateModule.href)};
+let compared = 0;
+let differed = 0;
+process.on("exit", () => writeFileSync(process.env.SHIM_OUT, JSON.stringify({ compared, differed })));
+export function readPolicyAt(opts) {
+  const calls = [];
+  const runner = (command, args, o) => {
+    try {
+      const r = opts.runner(command, args, o);
+      calls.push({ command, args: JSON.stringify(args), r });
+      return r;
+    } catch (e) {
+      calls.push({ command, args: JSON.stringify(args), e });
+      throw e;
+    }
+  };
+  const result = real.readPolicyAt({ ...opts, runner });
+  let i = 0;
+  const replay = (command, args) => {
+    const c = calls[i++];
+    if (!c || c.command !== command || c.args !== JSON.stringify(args)) throw new Error("another call");
+    if (Object.hasOwn(c, "e")) throw c.e;
+    return c.r;
+  };
+  const mine = copy({ ...opts, runner: replay });
+  if (JSON.stringify(mine) !== JSON.stringify(result) || i !== calls.length) {
+    differed += 1;
+    throw new Error("the copy of readPolicyAt differs");
+  }
+  compared += 1;
+  return result;
+}
+`,
+  );
+  writeFileSync(
+    new URL("eligibility.mjs", dir),
+    `import { writeFileSync } from "node:fs";
+import { types } from "node:util";
+import * as real from ${JSON.stringify(eligibilityModule.href)};
+export * from ${JSON.stringify(eligibilityModule.href)};
+const texts = new Set();
+process.on("exit", () => writeFileSync(process.env.SHIM_OUT, JSON.stringify([...texts])));
+// Data properties only: no getter or proxy trap of a suite's input runs here.
+const data = (o, k) => {
+  if (o === null || typeof o !== "object" || types.isProxy(o)) return undefined;
+  const d = Object.getOwnPropertyDescriptor(o, k);
+  return d && Object.hasOwn(d, "value") ? d.value : undefined;
+};
+const note = (input) => {
+  try {
+    for (const k of ["policy", "head_policy"]) {
+      const text = data(data(input, k), "text");
+      if (typeof text === "string") texts.add(text);
+    }
+  } catch {}
+};
+export const reportingEligibility = (input) => (note(input), real.reportingEligibility(input));
+export const guarded = (input, start) => (note(input), real.guarded(input, start));
+export const readReportingPolicy = (text) => {
+  if (typeof text === "string") texts.add(text);
+  return real.readReportingPolicy(text);
+};
+export function createReportingEligibility(options) {
+  const bound = real.createReportingEligibility(options);
+  return Object.freeze({
+    reportingEligibility: (input) => (note(input), bound.reportingEligibility(input)),
+    guarded: (input, start) => (note(input), bound.guarded(input, start)),
+  });
+}
+`,
+  );
+  return new URL("register.mjs", dir);
+}
+
+// One CLI suite under the hooks, run as its own process without a test runner
+// of its own: what the wrappers wrote, or a failure that names the suite.
+// Without the parent runner's context, the suite reports as a run of its own.
+function suiteEnv(out) {
+  const env = { ...process.env, SHIM_OUT: fileURLToPath(out) };
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+}
+
+function underHooks(dir, suite) {
+  const out = new URL(`${suite.replace(/\W/g, "-")}.json`, dir);
+  const ran = spawnSync(
+    process.execPath,
+    ["--import", hooks(dir).href, fileURLToPath(new URL(`scripts/${suite}`, root))],
+    {
+      cwd: fileURLToPath(root),
+      env: suiteEnv(out),
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 300_000,
+    },
+  );
+  assert.equal(ran.status, 0, `scripts/${suite} passes under the hooks`);
+  return JSON.parse(readFileSync(out, "utf8"));
+}
+
+test(
+  "response-source.mjs's readPolicyAt gives the CLI's result on each case of its suite",
+  { skip },
+  () => {
+    const dir = pathToFileURL(`${mkdtempSync(join(tmpdir(), "agent-kit-copies-"))}/`);
+    try {
+      const { compared, differed } = underHooks(dir, "audit-gate.int.test.mjs");
+      assert.equal(differed, 0, "no case differs");
+      assert.ok(compared >= 20, `every case is compared, ${compared} were`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+const SUITES = [
+  "reporting-eligibility.test.mjs",
+  "reporting-eligibility-operators.test.mjs",
+  "reporting-eligibility-preview.test.mjs",
+  "reporting-eligibility-fuzz.test.mjs",
+];
+
+// The CLI's answer to rule 2 for a policy text: a refusal for the policy
+// itself is `unreadable`; any other refusal comes after the policy was read
+// as confidential with no settings conflict. The run is one the policy check
+// reads past, so no refusal comes from it before the conflict is checked.
+async function cliAnswer(text) {
+  const { reportingEligibility, readReportingPolicy } = await import(eligibilityModule);
+  const result = reportingEligibility({
+    policy: { state: "present", text },
+    run: { kind: "cli", source: 1, deep_scan: false, fix_pass: false, email: false },
+    kit: {},
+    facts: [],
+  });
+  if (result.outcome === "not-in-force") return { answer: "private" };
+  if (["settings-invalid", "unknown-version", "settings-conflict"].includes(result.reason)) {
+    return { answer: "unreadable" };
+  }
+  const { doc } = readReportingPolicy(text);
+  return {
+    answer: "confidential",
+    settings: {
+      destination: doc.destination.id,
+      owner: doc.owner,
+      source: doc.source,
+      publisher: doc.publisher,
+      operators: doc.operators.map((op) => ({ account: op.account, from: op.from })),
+    },
+  };
+}
+
+test(
+  "response-source.mjs's policy check gives the CLI's answer on every policy text of the eligibility suites",
+  { skip },
+  async () => {
+    const { policyAnswer } = await import(SOURCE_SCRIPT);
+    const fixtures = await import(new URL("scripts/reporting-eligibility-fixtures.mjs", root));
+    const dir = pathToFileURL(`${mkdtempSync(join(tmpdir(), "agent-kit-copies-"))}/`);
+    const texts = new Set([
+      fixtures.PRIVATE_TEXT,
+      fixtures.policyText("workflow"),
+      fixtures.policyText("orchestrate"),
+    ]);
+    try {
+      for (const suite of SUITES) for (const t of underHooks(dir, suite)) texts.add(t);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const seen = { private: 0, unreadable: 0, confidential: 0 };
+    for (const text of texts) {
+      const expected = await cliAnswer(text);
+      seen[expected.answer] += 1;
+      const ours = policyAnswer({ state: "present", text });
+      // Compared by digest, so a failure prints no policy text.
+      assert.ok(
+        records.sha256(JSON.stringify(ours)) === records.sha256(JSON.stringify(expected)),
+        `the copy gives another answer on text ${records.sha256(text).slice(0, 12)}`,
+      );
+    }
+    assert.deepEqual(policyAnswer({ state: "absent" }), { answer: "absent" });
+    assert.deepEqual(policyAnswer({ state: "unreadable" }), { answer: "unreadable" });
+    for (const [answer, n] of Object.entries(seen)) assert.ok(n > 0, `some text answers ${answer}`);
+    assert.ok(texts.size >= 50, `the suites gave ${texts.size} texts`);
   },
 );
