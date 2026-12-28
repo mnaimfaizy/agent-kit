@@ -412,14 +412,21 @@ const OUTPUT_LIMIT = 64 * 1024 * 1024;
  */
 export function gitRunner(spawn, env) {
   const gitEnv = { ...env, GIT_TERMINAL_PROMPT: "0" };
-  return (command, args, opts = {}) =>
-    spawn(command, args, {
+  return (command, args, opts = {}) => {
+    const result = spawn(command, args, {
       encoding: "utf8",
       maxBuffer: OUTPUT_LIMIT,
       ...opts,
       env: gitEnv,
       stdio: ["ignore", "pipe", "ignore"],
     });
+    // Past the limit Node sets `error` and may keep `status` 0 with the output
+    // cut short, so any error is a failed command, as the CLI's runner has it.
+    if (result?.error) {
+      return { status: null, stdout: opts.encoding === "buffer" ? Buffer.alloc(0) : "" };
+    }
+    return result;
+  };
 }
 
 const git = (runner, args, opts) => run(runner, args, opts);
@@ -529,7 +536,7 @@ export function loginToken(spawn, env) {
   } catch {
     return null;
   }
-  if (answer?.status !== 0 || typeof answer.stdout !== "string") return null;
+  if (answer?.error || answer?.status !== 0 || typeof answer.stdout !== "string") return null;
   const token = answer.stdout.endsWith("\n") ? answer.stdout.slice(0, -1) : answer.stdout;
   return token === "" ? null : token;
 }
@@ -1318,7 +1325,9 @@ async function rebuildCommand(ctx) {
   checkFolders(places);
   const before = readText(places.rebuild);
   const board = before === null ? null : JSON.parse(before);
-  // A file that is no board stops here, before any source names itself the cause.
+  // A file that is no board stops here, before any source names itself the
+  // cause; `null` is how boardKeys reads a missing file, never a file's text.
+  if (before !== null && board === null) throw folderError();
   boardKeys(board);
   const read = await readSources(ctx, { board, account: true });
   if (read.stop !== undefined) return notChecked(read.stop);
@@ -1422,6 +1431,8 @@ async function sendOnce(ctx, { places, digest, n, stored, state }) {
   // The sources took time: a drop or a result may have come in meanwhile.
   const now = activityOf(readText(places.activity));
   const k = slotOf(digest, n);
+  // A rebuild meanwhile may have found the record written: that stands.
+  if (now.results.get(k)?.includes("recorded")) return "recorded";
   if (now.drops.has(k) || now.results.has(k)) return "not sent: approve again";
   appendLine(places.activity, `${timeOf(ctx.now)} agent: sending ${digest} ${n}`);
   state.sent = true;

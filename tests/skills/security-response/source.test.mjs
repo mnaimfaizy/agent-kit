@@ -348,6 +348,28 @@ test("policy: git unavailable with no origin, or when fetch, ls-remote or rev-pa
   }
 });
 
+// As Node answers past `maxBuffer`: an error, though the command exited 0.
+const ENOBUFS = Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" });
+const withError = (repo, name) => (args, opts) =>
+  args.includes(name)
+    ? { ...spawnSync("git", args, { ...opts, cwd: repo, env: GIT_ENV }), error: ENOBUFS }
+    : undefined;
+
+test("policy: a command that exits 0 with an error is a failed command", async () => {
+  const { clone } = remote({ [POLICY_PATH]: PRIVATE });
+  says(await call(clone, POLICY), 0, "policy: private");
+  for (const [name, line] of [
+    ["fetch", "not checked: git unavailable"],
+    ["ls-remote", "not checked: git unavailable"],
+    ["rev-parse", "not checked: git unavailable"],
+    ["ls-tree", "not checked: reporting policy unavailable"],
+    ["cat-file", "not checked: reporting policy unavailable"],
+  ]) {
+    const answer = await call(clone, POLICY, { gitAnswer: withError(clone, name) });
+    assert.ok(answer.stdout === `${line}\n` && answer.code === 3, name);
+  }
+});
+
 test("policy: fetches and compares once more, then gives up on two different commits", async () => {
   const { clone } = remote(CONFIDENTIAL);
   const other = `${"a".repeat(40)}`;
@@ -430,6 +452,7 @@ test("probe: no gh, a non-zero exit or an empty answer is login unavailable", as
     "gh exits 1": { status: 1, stdout: `${TOKEN}\n` },
     "gh prints nothing": { status: 0, stdout: "" },
     "gh prints a line feed": { status: 0, stdout: "\n" },
+    "gh exits 0 with an error": { status: 0, error: gone, stdout: `${TOKEN}\n` },
   };
   for (const [name, gh] of Object.entries(cases)) {
     const answer = await call(clone, PROBE, { gh });
@@ -695,6 +718,12 @@ test("sources: each question, after the fetch, against the default branch and Gi
   );
   const noTags = gitSources({ runner: failing, api: pulls, commit: main_ });
   assert.equal(noTags.tagContains("v1", main_), "unavailable", "a failed tag fetch");
+  const cut = gitRunner(
+    fakeSpawn({ repo: clone, env: GIT_ENV, git: withError(clone, "--contains") }),
+    PERSON_ENV,
+  );
+  const cutTags = gitSources({ runner: cut, api: pulls, commit: main_ });
+  assert.equal(cutTags.tagContains("v1", main_), "unavailable", "a tag list with an error");
   const thrown = gitSources({
     runner: failing,
     api: {
@@ -1185,6 +1214,31 @@ test("submit: a drop or a result that comes in while it reads its sources stops 
   }
 });
 
+test("submit: a rebuild that finds the record written while it reads its sources leaves it recorded", async () => {
+  const w = await world();
+  place(w, {});
+  const body = recordBody(w.stored().record);
+  w.approve();
+  // The copy is hidden from submit's own reads, and seen by the rebuild between them.
+  let hide = true;
+  let once = false;
+  w.api.behave.request = async (req, real) => {
+    if (!once && req.path.includes("/issues?")) {
+      once = true;
+      hide = false;
+      says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+      hide = true;
+    }
+    const got = await real();
+    if (hide && Array.isArray(got.body)) got.body = got.body.filter((c) => c?.body !== body);
+    return got;
+  };
+  says(await w.submit(), 0, "recorded");
+  assert.deepEqual(w.results(1), ["recorded", "recorded"]);
+  assert.ok(!activityOf(w.run).includes(" agent: sending "), "no sending line");
+  w.api.assertWrites(0);
+});
+
 test("rebuild: a landed write of a dropped approval is recorded whatever came after the drop", async () => {
   const w = await world();
   w.approve();
@@ -1258,7 +1312,7 @@ test("rebuild and submit: the login's own copy counts as written though another 
 
 test("rebuild: a rebuild.json that parses but is no board stops it before any source is read", async () => {
   const w = await world();
-  for (const text of ['{"x":1}\n', "[]\n", '{"version":2,"rows":[]}\n']) {
+  for (const text of ['{"x":1}\n', "[]\n", '{"version":2,"rows":[]}\n', "null\n"]) {
     rmSync(join(w.run, "confidential/rebuild.json"));
     writeFileSync(join(w.run, "confidential/rebuild.json"), text, { mode: 0o600 });
     const answer = await w.rebuild();
