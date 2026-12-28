@@ -1,7 +1,7 @@
 // Rebuilding the board from a Reporting destination alone: table B for each
-// finding, table C for each record and table D for a close. It is dormant: no
-// mode runs it, and it has met only a fake API. The rules are in
-// docs/design/response-records.md.
+// finding, table C for each record and table D for a close. The skill runs it
+// only through response-source.mjs, and it has met only a fake API. The rules
+// are in docs/design/response-records.md.
 
 import {
   KEBAB,

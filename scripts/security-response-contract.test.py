@@ -495,7 +495,7 @@ def test_close_rechecks_and_refuses_with_the_list_of_anything_not_final() -> Non
     assert "Nothing closes on its own" in closable
     assert "`close` checks again" in closable
     assert "refuses, and lists each row and advisory that is not final" in closable
-    assert "A run that holds a confidential row differs: it is closable on the conditions of" in closable
+    assert "this differs: the run is closable only on the conditions of" in closable
     assert "[Closing with confidential rows](#closing-with-confidential-rows)" in closable
 
 
@@ -1016,8 +1016,15 @@ def test_opening_with_a_confidential_policy() -> None:
     assert "the folder is made only after the ignore gate" in opening
     assert (
         '"Nothing to respond to" needs the advisory list read and empty, and `probe` answering `policy: absent`,'
-        " `policy: private` or `respond: no`. Neither is said on a source not checked"
+        " `policy: private` or `respond: no`."
     ) in opening
+    assert "With draft advisories read and present, the run opens for them whatever `probe` answers" in opening
+    assert "exit `1` included" in opening
+    assert (
+        'With no draft advisories, a source not checked opens no run, and is never "nothing to respond to"' in opening
+    )
+    assert "When the advisory list cannot be read, the mode writes nothing" in opening
+    assert "whatever `probe` answers, `respond: yes` included" in opening
     assert "A new run's rows come from the destination alone" in opening
     runs = flat(section(read(RUN), "Open, resume, or nothing to respond to"))
     assert "[Opening with a confidential policy](#opening-with-a-confidential-policy)" in runs, "the rule that differs"
@@ -1210,7 +1217,8 @@ def test_a_confidential_source_that_cannot_be_read_fails_closed() -> None:
         assert rows[source][3] == "refused", f"close is refused when {source} cannot be read"
     text = flat(unreadable)
     assert "The same holds for exit `1`" in text and "`rebuild.json` is kept" in text
-    assert 'A source not checked never opens a run, and never says "nothing to respond to".' in text
+    assert 'With no draft advisories, a source not checked opens no run, and is never "nothing to respond to"' in text
+    assert "draft advisories read and present open the run for them" in text
 
 
 def test_confidential_text_stays_local() -> None:
@@ -1227,6 +1235,91 @@ def test_no_text_says_confidential_delivery_works() -> None:
         assert "no mode runs" not in text.lower(), f"{path.name} still says no mode runs the scripts"
         assert "No audit path delivers a Report issue yet" in text, f"{path.name} must say no audit path delivers one"
         assert "met only a fake API" in text, f"{path.name} must say the script has met only a fake API"
+
+
+CLOSE_CONDITION = "the policy is confidential or could not be checked, or the board holds a confidential row"
+
+
+def test_who_may_close_with_a_confidential_or_unchecked_policy() -> None:
+    closable = flat(subsection(close_doc(), "Closable"))
+    assert f"Where {CLOSE_CONDITION}, this differs" in closable
+    assert "`next` does not recommend `close` until those conditions hold" in closable
+    closing = flat(subsection(confidential(), "Closing with confidential rows")).split("**Carry over.**", 1)[0]
+    assert f"**Closable.** Where {CLOSE_CONDITION}, a run is closable only when" in closing
+    assert "or exit `1`) closes no run" in closing
+    assert "`next` recommends `close` only when these conditions hold" in closing
+    assert (
+        "The way out is to make the policy reach the row again, or for the person to delete the run folder" in closing
+    )
+    final = flat(subsection(section(read(RUN), "States"), "Final"))
+    assert f"Where {CLOSE_CONDITION}, this differs" in item(final, "**The run**")
+    nxt = mode_line("next")
+    assert "it recommends `close` only on the conditions of [RUN.md](RUN.md#closing-with-confidential-rows)" in nxt
+    close = mode_line("close")
+    assert "only on the conditions of [RUN.md](RUN.md#closing-with-confidential-rows)" in close
+
+
+def script_kinds() -> dict[str, list[str]]:
+    """Each record kind's keys as `KINDS` in response-records.mjs lists them, in body order."""
+    source = read(SKILL_DIR / "response-records.mjs")
+    block = source.split("export const KINDS = Object.freeze({", 1)[1].split("\n});", 1)[0]
+    kinds: dict[str, list[str]] = {}
+    for m in re.finditer(r'^  "?([a-z-]+)"?: \[(.*?)\],?$(?=\n  "?[a-z-]+"?: |\Z)', block, re.MULTILINE | re.DOTALL):
+        body = m.group(2)
+        keys = re.findall(r'\["[^"]+", "([a-z]+)"|(RATIONALE)', body)
+        kinds[m.group(1)] = ["rationale" if r else k for k, r in keys]
+    return kinds
+
+
+def test_draft_values_take_the_scripts_keys() -> None:
+    kinds = script_kinds()
+    assert len(kinds) == 9 and kinds["fork-pr"] == ["ref", "rationale"], kinds
+    approval = table_rows(subsection(confidential(), "Approval"))
+    rows = {row[0]: row for row in table_cells(approval)}
+    for kind, keys in kinds.items():
+        assert f"`{kind}`" in rows, f"Approval's keys table must have a row for {kind}"
+        listed = code_values(rows[f"`{kind}`"][1])
+        assert listed == keys, f"{kind}'s keys must read {keys}, as the script has them, got {listed}"
+    text = flat(subsection(confidential(), "Approval"))
+    assert "`values` holds exactly the keys of its kind in the table below, no other" in text
+
+
+def test_a_submit_with_no_answer_counts_as_unconfirmed() -> None:
+    script = flat(subsection(confidential(), "The response script"))
+    assert "For `submit`, exit `1`, or no answer seen at all, counts as `unconfirmed`" in script
+    assert "Never run `submit` again for that approval; run `rebuild`, and the approval stays pending" in script
+    approval = flat(subsection(confidential(), "Approval"))
+    assert "- `unconfirmed`: a write may have landed. Never run `submit` again for that approval." in approval
+    refused = item(approval, "`refused`:")
+    assert "a check before the write failed or could not be read" in refused
+    assert "Nothing was written, and the approval is spent" in refused
+    assert "A person may also drop an approval before any `submit` ran for it" in approval
+    assert "that approval is then never spent" in approval
+
+
+DIFFERS = [
+    (
+        lambda: subsection(close_doc(), "While closing"),
+        "an open confidential row keeps moving while the run is closing",
+    ),
+    (lambda: subsection(close_doc(), "While closing"), "(a confidential row may still be open:"),
+    (lambda: subsection(reconcile_doc(), "Final rows and advisories"), "A confidential row differs: it is final only"),
+    (lambda: subsection(reconcile_doc(), "Who wins"), "For a confidential row neither wins: its records do"),
+    (lambda: subsection(reconcile_doc(), "Rows are never deleted"), "a confidential row comes from `rebuild`"),
+    (lambda: subsection(reconcile_doc(), "Moves"), "A confidential row differs: it moves only on its Response records"),
+    (
+        lambda: subsection(close_doc(), "The ledger PR"),
+        "A close with confidential rows also runs `git fetch` just before",
+    ),
+    (lambda: subsection(close_doc(), "Closed"), "or as [Opening with a confidential policy]"),
+    (lambda: section(read(RUN), "Open, resume, or nothing to respond to"), "it opens one as [Opening with a"),
+    (lambda: mode_line("triage <target>"), "for a confidential row it lands nothing, and previews Response records"),
+]
+
+
+def test_each_rule_that_differs_for_a_confidential_row_says_so() -> None:
+    for where, pointer in DIFFERS:
+        assert pointer in flat(where()), f"the rule that differs must say so: {pointer!r}"
 
 
 if __name__ == "__main__":
@@ -1307,4 +1400,8 @@ if __name__ == "__main__":
     test_a_confidential_source_that_cannot_be_read_fails_closed()
     test_confidential_text_stays_local()
     test_no_text_says_confidential_delivery_works()
+    test_who_may_close_with_a_confidential_or_unchecked_policy()
+    test_draft_values_take_the_scripts_keys()
+    test_a_submit_with_no_answer_counts_as_unconfirmed()
+    test_each_rule_that_differs_for_a_confidential_row_says_so()
     print("security-response contract: ok")

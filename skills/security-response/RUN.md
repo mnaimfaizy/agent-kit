@@ -28,7 +28,7 @@ Before step 1, every mode checks for Node and the reporting policy ([At the star
 
 When no run is open and the advisory list cannot be read (no access, no network), say so and write nothing. A run is never opened, or "nothing to respond to" reported, on a list the run could not read. An open run is still resumed, and reconcile shows its board with the advisory API not checked ([An unavailable source](#an-unavailable-source)).
 
-A closed run is read-only, and stays on disk until the human deletes it. The next invocation after a close opens a new run.
+A closed run is read-only, and stays on disk until the human deletes it. The next invocation after a close opens a new run. Where the policy is confidential or cannot be read, it opens one as [Opening with a confidential policy](#opening-with-a-confidential-policy) says.
 
 ## Reconcile
 
@@ -56,6 +56,8 @@ When the board and a source disagree:
 - **The source wins** for the facts it owns: advisory state, CVE id, fix PR state (on the fork, or on the repository for a `below-floor` row), the fix SHA on `main`, and the tag.
 - **The board wins** for the facts only it holds: Evidence, fork PR numbers and fix SHAs after the fork is gone, a CVE request, and accepted-risk. A source that no longer shows them (publish deletes the fork, `cve_id` stays empty until a CVE is assigned) changes nothing.
 
+For a confidential row neither wins: its records do, and the board only shows them ([On the board](#on-the-board)).
+
 ### Moves
 
 Verified moves happen on their own, with no human report:
@@ -75,11 +77,11 @@ When a source cannot be reached (no advisory access, a draft advisory's private 
 
 ### Final rows and advisories
 
-Final rows and advisories are not checked again. A source the run reads for something else can still contradict one: a `published` advisory back in the draft list, or a `released` fix SHA no longer on `origin/main`. A contradicted final row stays final, and so does a contradicted final advisory: it goes to the top of Waiting on you, naming what the source now shows, and is logged in `activity.md`. Final values stay final for the run; the entry stays at the top of Waiting on you until the human acknowledges it with `record ack <concept-id|GHSA>` ([Ack](#ack)).
+Final rows and advisories are not checked again. A source the run reads for something else can still contradict one: a `published` advisory back in the draft list, or a `released` fix SHA no longer on `origin/main`. A contradicted final row stays final, and so does a contradicted final advisory: it goes to the top of Waiting on you, naming what the source now shows, and is logged in `activity.md`. Final values stay final for the run; the entry stays at the top of Waiting on you until the human acknowledges it with `record ack <concept-id|GHSA>` ([Ack](#ack)). A confidential row differs: it is final only by its records, and a recurrence makes it not final again ([On the board](#on-the-board)).
 
 ### Rows are never deleted
 
-Reconcile never deletes a row. It only adds rows, and moves them as above:
+Reconcile never deletes a row. It only adds rows, and moves them as above (a confidential row comes from `rebuild`, and the board keeps it even when `rebuild.json` does not: [On the board](#on-the-board)):
 
 - A new draft advisory joins the open run, unless the run is closing ([While closing](#while-closing)), and each of its findings gets a provisional concept id and an `untriaged` row, as on open ([Concept ids](#concept-ids)); a new draft with no `F<n>` gets its no-findings line ([No-findings advisories](#no-findings-advisories)). Its original is saved to `originals/<GHSA-id>.json`.
 - A draft the human made for a row with advisory `none yet` is matched to that row by the concept id in its title or body. A draft with no concept id to match is raised in Waiting on you, for the human to confirm the match with `record match <GHSA> <concept-id>` ([Match](#match)).
@@ -309,7 +311,7 @@ A run is closable only when every row and every advisory is final ([Final](#fina
 
 `close` reconciles first, like every mode, and then `close` checks again. When any row or advisory is not final, it refuses, and lists each row and advisory that is not final, with its Evidence and Delivery or its state. A refused close writes nothing.
 
-A run that holds a confidential row differs: it is closable on the conditions of [Closing with confidential rows](#closing-with-confidential-rows), where a confidential row may stay open and carry over to the next run, and `close` refuses while a confidential source is not checked.
+Where the policy is confidential or could not be checked, or the board holds a confidential row, this differs: the run is closable only on the conditions of [Closing with confidential rows](#closing-with-confidential-rows), where a confidential row may stay open and carry over to the next run, and `close` refuses while a confidential source is not checked. `next` does not recommend `close` until those conditions hold.
 
 ### Preview
 
@@ -355,7 +357,7 @@ A run with no ledger lines, because it held only no-findings drafts, or only dup
 
 ### The ledger PR
 
-One ledger PR per run. On a yes, the run runs `git fetch`, cuts the branch `chore/security-ledger-<run>` from `origin/main` in a temporary `git worktree` outside the run folder, so the human's checkout is left as it was, appends the previewed lines to the ledger in one commit, pushes the branch, and opens one public pull request with `gh pr create`. Never a direct push to the default branch, and never one pull request per advisory. The commit message and the pull request's title and body name the run and the concept ids, and carry nothing the ledger lines do not: no advisory body, fork PR number or clone path. Once the pull request is open, the run removes its temporary worktree. A step that fails moves nothing on the board: the reply says which step failed, and `close` may be run again.
+One ledger PR per run. On a yes, the run runs `git fetch`, cuts the branch `chore/security-ledger-<run>` from `origin/main` in a temporary `git worktree` outside the run folder, so the human's checkout is left as it was, appends the previewed lines to the ledger in one commit, pushes the branch, and opens one public pull request with `gh pr create`. Never a direct push to the default branch, and never one pull request per advisory. The commit message and the pull request's title and body name the run and the concept ids, and carry nothing the ledger lines do not: no advisory body, fork PR number or clone path. Once the pull request is open, the run removes its temporary worktree. A close with confidential rows also runs `git fetch` just before its commit, and drops any line whose concept id is now in the ledger ([Closing with confidential rows](#closing-with-confidential-rows)). A step that fails moves nothing on the board: the reply says which step failed, and `close` may be run again.
 
 Before it cuts the branch, the run looks for the branch's pull request with `gh pr list --head chore/security-ledger-<run> --state all`. When there is an open or merged one, it is the run's ledger PR, and no second one is opened. When the branch is already pushed with no pull request (a step failed after the push), the run reuses it: it opens the pull request from the branch once its one commit holds the previewed lines, and otherwise names the branch and stops for the human.
 
@@ -363,17 +365,17 @@ The human merges it, with the admin bypass where the branch rules ask for it, af
 
 ### While closing
 
-Once the ledger PR is open, the run is `closing`: the header gains `Closing: ledger PR #n`, Waiting on you holds only `Merge ledger PR #n` (below any contradicted-final entry not yet acknowledged, and above the new drafts waiting for the next run, below), and Next (agent) reads `nothing until ledger PR #n is merged`. `activity.md` logs the pull request. Nothing else on the board changes: every row and advisory is final.
+Once the ledger PR is open, the run is `closing`: the header gains `Closing: ledger PR #n`, Waiting on you holds only `Merge ledger PR #n` (below any contradicted-final entry not yet acknowledged, and above the new drafts waiting for the next run, below), and Next (agent) reads `nothing until ledger PR #n is merged`. `activity.md` logs the pull request. Nothing else on the board changes: every row and advisory is final. Where Confidential delivery is in force, this differs: an open confidential row keeps moving while the run is closing, and Waiting on you also holds its items ([Closing with confidential rows](#closing-with-confidential-rows)).
 
 Reconcile checks the ledger PR with `gh pr view <n>`. Once it shows merged, the run runs `git fetch` and checks that the lines are on `origin/main`: each appended line is in the ledger as `git show origin/main:<ledger path>` reads it. Only then is the run `closed` ([Closed](#closed)). A ledger PR closed without merging leaves the run `closing`, and its merge item asks the human to reopen it, or to run `close` again: that previews the lines again and opens a replacement ledger PR from the same branch, which the header then names. A run never has more than one open ledger PR, and only one is ever merged. A ledger PR or a ledger the run cannot read moves nothing ([An unavailable source](#an-unavailable-source)).
 
-A draft advisory that appears while the run is closing does not join the run, because every row is final: it gets no row and no saved original, and Waiting on you lists it below the merge, as `new draft waiting for the next run: <GHSA-id>`. It opens the next run once this one is closed.
+A draft advisory that appears while the run is closing does not join the run, because every row is final (a confidential row may still be open: [Closing with confidential rows](#closing-with-confidential-rows)): it gets no row and no saved original, and Waiting on you lists it below the merge, as `new draft waiting for the next run: <GHSA-id>`. It opens the next run once this one is closed.
 
 ### Closed
 
 When the run closes, the header gets `Closed <date>, ledger PR #n` in place of its `Closing:` line (`Closed <date>, no ledger PR` for a run with no ledger lines), and `activity.md` logs the close with what was verified. The folder stays: nothing is deleted automatically, and `originals/` still holds the bodies of advisories that were closed and never published. The close message names the folder, and says the folder is private and the human's to delete: it holds advisory bodies and triage detail, and is never committed or shared.
 
-A closed run is read-only: no mode writes to it again. The invocation whose reconcile closes the run stops after the close message, and the next invocation starts a new run when draft advisories exist, a draft that waited while the run was closing among them ([Open, resume, or nothing to respond to](#open-resume-or-nothing-to-respond-to)).
+A closed run is read-only: no mode writes to it again. The invocation whose reconcile closes the run stops after the close message, and the next invocation starts a new run when draft advisories exist, a draft that waited while the run was closing among them ([Open, resume, or nothing to respond to](#open-resume-or-nothing-to-respond-to)), or as [Opening with a confidential policy](#opening-with-a-confidential-policy) says.
 
 ## Board
 
@@ -475,7 +477,7 @@ A CVE request is recorded beside the state, in the CVE column. GitHub's `cve_id`
 
 - **A row** is final when its Evidence is `rejected` or `duplicate`, or its Delivery is `released`, `fixed` or `accepted-risk`.
 - **An advisory** is final when its state is `published` or `closed`.
-- **The run** can close only when every row and every advisory is final.
+- **The run** can close only when every row and every advisory is final. Where the policy is confidential or could not be checked, or the board holds a confidential row, this differs ([Closing with confidential rows](#closing-with-confidential-rows)).
 - **A confidential row** differs: it is final only when `rebuild.json` says so, whatever its Evidence and Delivery: an applied `close` covers every occurrence, and no Report issue holds it. A recurrence makes it not final again, and a run may close with one open ([Closing with confidential rows](#closing-with-confidential-rows)).
 
 A no-findings advisory is final only once `closed` ([No-findings advisories](#no-findings-advisories)).
@@ -504,7 +506,7 @@ With no policy, or a Private one, and no confidential row on the board, nothing 
 
 Any command may answer instead that a source could not be read: `not checked: <source> unavailable`, where `<source>` is `git`, `reporting policy`, `login` or `Reporting destination` (and `findings ledger`, for `probe` only), or `not checked: git history shallow`, exit `3`. `preview` gives the same reasons as `refused: <reason>`, and `submit` as `not sent: <reason>`. Such an answer moves what [When a source cannot be read](#when-a-source-cannot-be-read) says, and nothing else.
 
-Exit `1`, with `response-source: failed`, is a failure, never an answer: nothing moves on it, every confidential source counts as not checked, and it is never read as "nothing to respond to". Exit `2` prints the usage: the command was mistyped, and nothing moves until it is run as above. Any other output counts as exit `1`.
+Exit `1`, with `response-source: failed`, is a failure, never an answer: nothing moves on it, every confidential source counts as not checked, and it is never read as "nothing to respond to". Exit `2` prints the usage: the command was mistyped, and nothing moves until it is run as above. Any other output counts as exit `1`. For `submit`, exit `1`, or no answer seen at all, counts as `unconfirmed`: the write may have landed after the result line failed. Never run `submit` again for that approval; run `rebuild`, and the approval stays pending until a `rebuild` settles it. Nothing on the board moves on it.
 
 ### At the start of each mode
 
@@ -521,7 +523,7 @@ With `policy: absent` or `policy: private` and no confidential row on the board,
 
 ### Opening with a confidential policy
 
-`probe` answers `respond: yes` when the destination gives a confidential row that is not final, or a final row whose ledger line ([Closing with confidential rows](#closing-with-confidential-rows)) is not in the ledger. With no run open, a run opens when draft advisories exist or `probe` says `respond: yes`, and the folder is made only after the ignore gate. "Nothing to respond to" needs the advisory list read and empty, and `probe` answering `policy: absent`, `policy: private` or `respond: no`. Neither is said on a source not checked: then the mode says which source could not be read, and writes nothing. A new run's rows come from the destination alone: its first `rebuild` has no `rebuild.json` to start from.
+`probe` answers `respond: yes` when the destination gives a confidential row that is not final, or a final row whose ledger line ([Closing with confidential rows](#closing-with-confidential-rows)) is not in the ledger. With no run open, a run opens when draft advisories exist or `probe` says `respond: yes`, and the folder is made only after the ignore gate. "Nothing to respond to" needs the advisory list read and empty, and `probe` answering `policy: absent`, `policy: private` or `respond: no`. With draft advisories read and present, the run opens for them whatever `probe` answers, exit `1` included: the header says what was not checked, and no confidential row is read from it until a `rebuild` answers. With no draft advisories, a source not checked opens no run, and is never "nothing to respond to": the mode says which source could not be read, and writes nothing. When the advisory list cannot be read, the mode writes nothing, as [Open, resume, or nothing to respond to](#open-resume-or-nothing-to-respond-to) says, whatever `probe` answers, `respond: yes` included. A new run's rows come from the destination alone: its first `rebuild` has no `rebuild.json` to start from.
 
 ### On the board
 
@@ -551,11 +553,25 @@ A row the policy no longer reaches (another `destination` or `source`, or no con
 
 Each Response record is written in this order, and no other:
 
-1. **Draft.** Write `{ "concept": <concept id>, "kind": <kind>, "values": { … } }` as a file in `confidential/drafts/`, its name made of letters, digits, `.`, `_` and `-`, starting with a letter or digit. `--draft` takes that file name, not a path. The values are the record kind's fields ([design](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/design/response-records.md)), as [Each mode and record form](#each-mode-and-record-form) fills them.
+1. **Draft.** Write `{ "concept": <concept id>, "kind": <kind>, "values": { … } }` as a file in `confidential/drafts/`, its name made of letters, digits, `.`, `_` and `-`, starting with a letter or digit. `--draft` takes that file name, not a path. `values` holds exactly the keys of its kind in the table below, no other, as [Each mode and record form](#each-mode-and-record-form) fills them.
 2. **Shown.** Run `preview --run <run> --draft <file>`, and show its whole output, unchanged, to the person. `preview` builds the record from the fresh rebuild: what it covers, what it replaces, and its digest, the SHA-256 of the body. `refused: draft not valid` means the draft's file or values are wrong; `refused: concept not on the board` that `rebuild` gives no such row; `refused: outside the reporting policy` that the policy is not confidential now. A refusal shows nothing to approve: correct the draft, or say why nothing can be written.
 3. **Approved.** Wait for the person's yes to that preview. Only then append `<time> human: approve record <digest>` to `activity.md`, with the digest `preview` printed. One yes approves one digest, once: there is no yes for several records at once, and a yes for one digest is never used for another. An approval is never assumed from an earlier yes, a mode's start, a triage outcome or a `record` form.
 4. **Sent once.** Run `submit --run <run> --approved <digest>` once, and no other command for that approval. It spends the digest's last approval line, reads the sources again, and writes the record at most once.
 5. **Read back.** Run `rebuild`, and move the board only on what it shows: the board moves on the record once it counts, never on `submit`'s answer alone.
+
+The keys of `values`, for each kind:
+
+| Kind            | Keys                         | Each takes                                                                                                                                              |
+| --------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `evidence`      | `outcome`, `of`, `rationale` | `outcome`: `confirmed`, `rejected`, `duplicate` or `below-floor`; `of`: the canonical concept id, only when `outcome` is `duplicate`; `rationale`: text |
+| `severity`      | `severity`, `rationale`      | `severity`: `critical`, `high`, `medium` or `low`; `rationale`: text                                                                                    |
+| `accepted-risk` | `reason`, `review`           | `reason`: text, not empty; `review`: when the risk is reviewed or expires, not empty                                                                    |
+| `fixed`         | `checked`, `rationale`       | `checked`: what the run verified, or `nothing to check`; `rationale`: text                                                                              |
+| `close`         | `disposition`, `rationale`   | `disposition`: `rejected`, `duplicate`, `accepted-risk`, `fixed` or `released`; `rationale`: `""`                                                       |
+| `fork-pr`       | `ref`, `rationale`           | `ref`: `<owner>/<repo>#<n>`; `rationale`: text                                                                                                          |
+| `fix-commit`    | `commit`, `rationale`        | `commit`: the full 40-character fix SHA; `rationale`: text                                                                                              |
+| `release`       | `tag`, `rationale`           | `tag`: the release tag; `rationale`: text                                                                                                               |
+| `cve-request`   | `date`, `rationale`          | `date`: `YYYY-MM-DD`; `rationale`: text                                                                                                                 |
 
 The lines `response-source.mjs` reads in `activity.md` start with the time in UTC as `YYYY-MM-DDTHH:MM:SSZ`, and each reads exactly as below:
 
@@ -571,11 +587,11 @@ The lines `response-source.mjs` reads in `activity.md` start with the time in UT
 `submit`'s answers:
 
 - `recorded`: the record is written, or was already. `rebuild` then shows it.
-- `refused`: the destination refused the record. Nothing was written; say so, and draft again only on the person's word.
-- `unconfirmed`: a write may have landed. Run `rebuild`: it settles the approval once it finds the record.
+- `refused`: a check before the write failed or could not be read (the account, the destination's readers or the destination itself), or the destination refused the record. Nothing was written, and the approval is spent: say so, and draft again only on the person's word.
+- `unconfirmed`: a write may have landed. Never run `submit` again for that approval. Run `rebuild`: the approval stays pending until a `rebuild` settles it.
 - `not sent: no approval`: no approval line is left to spend for that digest. `not sent: already sending`: a `submit` for that approval holds its lock. `not sent: approve again`: the record it would replace, the concept's occurrences or the policy's settings changed since the preview, or the approval was dropped: preview again for a new yes. `not sent: <source> unavailable`: a source could not be read, and the approval is spent: preview again once it can be read.
 
-An approval is **pending** while its lock `confidential/pending/<digest>.<n>.sending` exists and no `result <digest> <n>:` line names it; `rebuild` then answers `pending approval: yes`. Name each pending approval in Waiting on you, from `activity.md` and `pending/`. Once no `submit` started for it is still running, the person approves again (a new preview and yes) or drops it: on a drop, append `<time> human: drop record <digest> <n>`. The next `rebuild` settles it.
+An approval is **pending** while its lock `confidential/pending/<digest>.<n>.sending` exists and no `result <digest> <n>:` line names it; `rebuild` then answers `pending approval: yes`. Name each pending approval in Waiting on you, from `activity.md` and `pending/`. Once no `submit` started for it is still running, the person approves again (a new preview and yes) or drops it: on a drop, append `<time> human: drop record <digest> <n>`. The next `rebuild` settles it. A person may also drop an approval before any `submit` ran for it, with the same line: that approval is then never spent, and `submit` answers `not sent: no approval` for it.
 
 The approval line is the agent's log of a yes it was given. `submit` checks only its order; nothing here shows that a person said it (ADR 0077).
 
@@ -599,7 +615,7 @@ Rationale is triage's Decision for `evidence` and `severity`, the run's check an
 
 ### Closing with confidential rows
 
-**Closable.** A run that holds a confidential row is closable when: every advisory, and every row that is not confidential, is final as today; every confidential row joined to a draft still open is final by its records; `rebuild` checked the destination in this invocation; no approval is pending; and `gh pr list --state open` shows no other open pull request from a `chore/security-ledger-` branch. Any other confidential row may be open. A run that holds a row outside the reporting policy does not close: `close` refuses, naming it.
+**Closable.** Where the policy is confidential or could not be checked, or the board holds a confidential row, a run is closable only when: every advisory, and every row that is not confidential, is final as today; every confidential row joined to a draft still open is final by its records; `rebuild` checked the destination in this invocation; no approval is pending; and `gh pr list --state open` shows no other open pull request from a `chore/security-ledger-` branch. Any other confidential row may be open. A policy that could not be checked (`not checked: reporting policy unavailable`, `not checked: git unavailable`, `not checked: git history shallow`, or exit `1`) closes no run. `next` recommends `close` only when these conditions hold. A run that holds a row outside the reporting policy does not close: `close` refuses, naming it. The way out is to make the policy reach the row again, or for the person to delete the run folder, as they may today.
 
 **Carry over.** The close preview names each open confidential row and its whole days open, since the earliest occurrence the current close does not cover. The person says yes to the preview. Such a row gets no ledger line, and the next run starts with it.
 
@@ -631,7 +647,7 @@ Nothing else leaves the run folder or the destination.
 | the login (`login unavailable`)                       | none moves                                            | go on as far as `gh api` answers                                 | refused |
 | the destination (`Reporting destination unavailable`) | none moves                                            | go on                                                            | refused |
 
-The same holds for exit `1` and any answer the script does not give. `rebuild.json` is kept: a `rebuild` that could not read a source writes nothing. A source not checked never opens a run, and never says "nothing to respond to".
+The same holds for exit `1` and any answer the script does not give. `rebuild.json` is kept: a `rebuild` that could not read a source writes nothing. With no draft advisories, a source not checked opens no run, and is never "nothing to respond to"; draft advisories read and present open the run for them ([Opening with a confidential policy](#opening-with-a-confidential-policy)).
 
 ### What stays local
 
