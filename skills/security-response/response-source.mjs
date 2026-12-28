@@ -1,16 +1,49 @@
 // What the four response scripts are given, and the one script of the skill
 // that reaches Git, the person's own `gh` login or the network: `settings` from
 // the reporting policy at the remote's default branch, `api` over that login,
-// and `sources` from Git and the API. No mode runs it yet. The rules are in
+// and `sources` from Git and the API, with the files of a run under its
+// `confidential/` folder. No mode runs it yet. The rules are in
 // docs/design/response-records.md.
 // See ADR 0077
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
 
-import { readDestination } from "./response-destination.mjs";
+import { FINDING_LABELS, deliveryMarkerFits, readDestination } from "./response-destination.mjs";
 import { rebuild } from "./response-rebuild.mjs";
+import {
+  HEX64,
+  KEBAB,
+  MARKER_PREFIX,
+  MARKER_SUFFIX,
+  blocksOf,
+  canonical,
+  field,
+  firstLine,
+  isObject,
+  normalised,
+  positive,
+  readRecord,
+  readSettings,
+  recordBody,
+  restOf,
+  sha256,
+} from "./response-records.mjs";
+import { submitRecord } from "./response-submit.mjs";
 
 // The skill is installed without the CLI, so what it needs of the CLI is
 // copied below; shared.static.test.mjs holds each copy to its original.
@@ -615,25 +648,502 @@ export function respondTo(result, ids) {
   });
 }
 
+// The run folder: every file the script writes, and every file it reads but
+// its two schemas, is under it. Each name below is built from a value checked
+// where it is built, so nothing read from a report or the destination chooses
+// a path. No call here follows a link at a file's place.
+
+const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_APPEND, O_NOFOLLOW, O_NONBLOCK } = constants;
+const DRAFT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const LOCK_NAME = /^([0-9a-f]{64})\.([1-9][0-9]{0,8})\.sending$/;
+const CONFIDENTIAL_FOLDERS = ["findings", "drafts", "pending"];
+
+const folderError = () => new Error("the run folder cannot be used");
+const isConcept = (v) => typeof v === "string" && v.length <= 200 && KEBAB.test(v);
+const isDigest = (v) => typeof v === "string" && HEX64.test(v);
+const isOrdinal = (v) => Number.isSafeInteger(v) && v >= 1 && v < 1e9;
+const missing = (e) => e?.code === "ENOENT";
+
+// Absolute or relative, with no empty, `.` or `..` part.
+const runPath = (path) =>
+  typeof path === "string" &&
+  path !== "" &&
+  !path.includes("\0") &&
+  (path.startsWith("/") ? path.slice(1) : path)
+    .split("/")
+    .every((p) => p !== "" && p !== "." && p !== "..");
+
+/**
+ * The files of the run folder `run`, each name checked where it is built.
+ * @param {string} run
+ */
+export function placesOf(run) {
+  const confidential = `${run}/confidential`;
+  const named = (ok, path) => {
+    if (!ok) throw folderError();
+    return path;
+  };
+  return Object.freeze({
+    run,
+    activity: `${run}/activity.md`,
+    confidential,
+    folders: CONFIDENTIAL_FOLDERS.map((f) => `${confidential}/${f}`),
+    pendingFolder: `${confidential}/pending`,
+    rebuild: `${confidential}/rebuild.json`,
+    finding: (concept) => named(isConcept(concept), `${confidential}/findings/${concept}.md`),
+    draft: (name) => named(DRAFT_NAME.test(name), `${confidential}/drafts/${name}`),
+    pending: (digest) => named(isDigest(digest), `${confidential}/pending/${digest}.json`),
+    lock: (digest, n) =>
+      named(isDigest(digest) && isOrdinal(n), `${confidential}/pending/${digest}.${n}.sending`),
+  });
+}
+
+// The run folder must be a folder, never a link to one, and so must
+// `confidential/` and its folders where they are, none of which others may
+// open. Checked before any file under them is read.
+function checkFolders(places) {
+  if (!lstatSync(places.run, { throwIfNoEntry: false })?.isDirectory()) throw folderError();
+  for (const path of [places.confidential, ...places.folders]) {
+    const st = lstatSync(path, { throwIfNoEntry: false });
+    if (st !== undefined && (!st.isDirectory() || (st.mode & 0o077) !== 0)) throw folderError();
+  }
+}
+
+// `confidential/` and its folders, made `0700` where they are missing.
+function confidentialFolders(places) {
+  checkFolders(places);
+  for (const path of [places.confidential, ...places.folders]) {
+    try {
+      mkdirSync(path, { mode: 0o700 });
+    } catch (e) {
+      if (e?.code !== "EEXIST") throw folderError();
+    }
+  }
+  checkFolders(places);
+}
+
+// A regular file's UTF-8 text, or null when nothing is there; anything else throws.
+function readText(path) {
+  let fd;
+  try {
+    fd = openSync(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  } catch (e) {
+    if (missing(e)) return null;
+    throw folderError();
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw folderError();
+    return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(fd));
+  } catch {
+    throw folderError();
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function writeAll(fd, text) {
+  const bytes = Buffer.from(text, "utf8");
+  for (let at = 0; at < bytes.length;) at += writeSync(fd, bytes, at);
+}
+
+// Written beside the old file and renamed over it, so a reader sees the old
+// file or the new one; a rename replaces a link at the place, never its target.
+function writeBeside(path, text) {
+  const temporary = `${path}.${randomBytes(8).toString("hex")}.tmp`;
+  try {
+    const fd = openSync(temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
+    try {
+      writeAll(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(temporary, path);
+  } catch {
+    try {
+      unlinkSync(temporary);
+    } catch {}
+    throw folderError();
+  }
+}
+
+function removeFile(path) {
+  try {
+    unlinkSync(path);
+  } catch (e) {
+    if (!missing(e)) throw folderError();
+  }
+}
+
+function appendLine(path, line) {
+  let fd;
+  try {
+    fd = openSync(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0o600);
+  } catch {
+    throw folderError();
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw folderError();
+    writeAll(fd, `${line}\n`);
+  } catch {
+    throw folderError();
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// True when this call made the lock, false when something is already there.
+function takeLock(path) {
+  try {
+    closeSync(openSync(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600));
+    return true;
+  } catch (e) {
+    if (e?.code === "EEXIST") return false;
+    throw folderError();
+  }
+}
+
+function lockNames(places) {
+  try {
+    return readdirSync(places.pendingFolder);
+  } catch (e) {
+    if (missing(e)) return [];
+    throw folderError();
+  }
+}
+
+// End of the run folder.
+
+// `activity.md`, read strictly: only whole lines of these forms count, so a
+// line the agent or the person wrote for something else that holds a digest
+// counts for nothing.
+const TIME = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z";
+const DIGEST = "([0-9a-f]{64})";
+const ORDINAL = "([1-9][0-9]{0,8})";
+const FORMS = {
+  approve: new RegExp(`^${TIME} human: approve record ${DIGEST}$`),
+  sending: new RegExp(`^${TIME} agent: sending ${DIGEST} ${ORDINAL}$`),
+  result: new RegExp(`^${TIME} agent: result ${DIGEST} ${ORDINAL}: (.+)$`),
+  drop: new RegExp(`^${TIME} human: drop record ${DIGEST} ${ORDINAL}$`),
+};
+const SOURCE_STOPS = [
+  "git unavailable",
+  "git history shallow",
+  "reporting policy unavailable",
+  "login unavailable",
+  "Reporting destination unavailable",
+];
+const NOT_SENT = [...SOURCE_STOPS, "approve again"];
+const OUTCOMES = [
+  "recorded",
+  "refused",
+  "unconfirmed",
+  "written by another account",
+  "approved again",
+  "dropped",
+  ...NOT_SENT.map((r) => `not sent: ${r}`),
+];
+const SETTLE_AGAIN = ["dropped", "approved again"];
+
+const timeOf = (now) => new Date(now()).toISOString().replace(/\.\d{3}Z$/, "Z");
+const slotOf = (digest, n) => `${digest} ${n}`;
+
+/**
+ * The approvals, sending lines, results and drops `activity.md` holds.
+ * @param {string | null} text
+ */
+export function activityOf(text) {
+  const log = { approvals: new Map(), sending: new Set(), results: new Map(), drops: new Set() };
+  for (const line of (text ?? "").split("\n")) {
+    let m;
+    if ((m = FORMS.approve.exec(line)) !== null) {
+      log.approvals.set(m[1], (log.approvals.get(m[1]) ?? 0) + 1);
+    } else if ((m = FORMS.sending.exec(line)) !== null) {
+      log.sending.add(slotOf(m[1], Number(m[2])));
+    } else if ((m = FORMS.result.exec(line)) !== null && OUTCOMES.includes(m[3])) {
+      const k = slotOf(m[1], Number(m[2]));
+      log.results.set(k, [...(log.results.get(k) ?? []), m[3]]);
+    } else if ((m = FORMS.drop.exec(line)) !== null) {
+      log.drops.add(slotOf(m[1], Number(m[2])));
+    }
+  }
+  return log;
+}
+
+const resultLine = (now, digest, n, outcome) =>
+  `${timeOf(now)} agent: result ${digest} ${n}: ${outcome}`;
+
+// What `preview` stored for a digest: the record, its issue and the settings
+// it was previewed under, or null when the file is not one preview wrote for
+// this digest.
+function storedOf(places, digest) {
+  let stored;
+  try {
+    const text = readText(places.pending(digest));
+    stored = text === null ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(stored) || stored.version !== 1 || !positive(stored.issue)) return null;
+  let body;
+  try {
+    readSettings(stored.settings);
+    body = recordBody(stored.record);
+  } catch {
+    return null;
+  }
+  if (sha256(body) !== digest) return null;
+  return { ...stored, id: readRecord(body).marker.id };
+}
+
+// Results C1 to C4 give a comment that does not count as a record written.
+const NOT_WRITTEN = ["malformed", "not-approved-account", "not-yet-approved", "edited"];
+
+/**
+ * Whether the fresh rebuild holds the stored record as written: `recorded`
+ * when the login's account wrote it on the record's issue, `written by another
+ * account` when another approved account did, or null.
+ * @param {{ rows: object[] }} result
+ * @param {{ id: string, issue: number, record: object }} stored
+ * @param {number} account the id `GET /user` answered
+ */
+export function writtenAs(result, stored, account) {
+  const row = result.rows.find((r) => r.concept === stored.record.scope.concept);
+  const copies = (row?.records ?? []).filter(
+    (r) => r.record === stored.id && !NOT_WRITTEN.includes(r.result),
+  );
+  if (copies.some((r) => r.author === account && r.issue === stored.issue)) return "recorded";
+  if (copies.some((r) => r.author !== account)) return "written by another account";
+  return null;
+}
+
+/**
+ * Rule 5's pending check, on the fresh rebuild: the result lines to append,
+ * and whether an approval is still pending.
+ * @param {{ result: object, account: number, places: object, log: object, now: Function }} options
+ */
+export function settle({ result, account, places, log, now }) {
+  const lines = [];
+  let pending = false;
+  const laterResult = (digest, n) =>
+    [...log.results.keys()].some((k) => {
+      const [d, m] = k.split(" ");
+      return d === digest && Number(m) > n;
+    });
+  for (const name of lockNames(places).sort()) {
+    const m = LOCK_NAME.exec(name);
+    if (m === null) continue;
+    const [digest, n] = [m[1], Number(m[2])];
+    if (log.results.has(slotOf(digest, n))) continue;
+    const stored = storedOf(places, digest);
+    let outcome = stored === null ? null : writtenAs(result, stored, account);
+    if (stored !== null && outcome === null && laterResult(digest, n)) outcome = "approved again";
+    if (stored !== null && outcome === null && log.drops.has(slotOf(digest, n))) {
+      outcome = "dropped";
+    }
+    if (outcome === null) pending = true;
+    else lines.push(resultLine(now, digest, n, outcome));
+  }
+  for (const [k, outcomes] of [...log.results.entries()].sort()) {
+    if (!SETTLE_AGAIN.includes(outcomes.at(-1))) continue;
+    const [digest, n] = k.split(" ");
+    const stored = storedOf(places, digest);
+    if (stored !== null && writtenAs(result, stored, account) === "recorded") {
+      lines.push(resultLine(now, digest, Number(n), "recorded"));
+    }
+  }
+  return { lines, pending };
+}
+
+// The finding text: the body `readDestination` was given for each issue,
+// kept by the `api` it was handed, so no second request is made for it.
+const LISTING =
+  /^\/repos\/[^/?]+\/[^/?]+\/issues\?state=all&sort=created&direction=asc&per_page=[0-9]+&page=[0-9]+$/;
+
+/**
+ * `api` that keeps the body of each issue an issue listing answers: `bodies`
+ * maps its number to the body, or to false when two answers differ.
+ * @param {{ request: Function }} api
+ */
+export function keeping(api) {
+  const bodies = new Map();
+  const request = async (req) => {
+    const answer = await api.request(req);
+    const listing =
+      isObject(req) &&
+      req.method === "GET" &&
+      typeof req.path === "string" &&
+      LISTING.test(req.path);
+    if (listing && isObject(answer) && answer.status === 200 && Array.isArray(answer.body)) {
+      for (const issue of answer.body) {
+        if (!isObject(issue) || !positive(issue.number)) continue;
+        const body = typeof issue.body === "string" ? issue.body : null;
+        const before = bodies.get(issue.number);
+        bodies.set(issue.number, before === undefined || before === body ? body : false);
+      }
+    }
+    return answer;
+  };
+  return { api: Object.freeze({ request }), bodies };
+}
+
+const CONCEPT_LABEL = "Concept id (provisional)";
+
+/**
+ * Finding `n`'s fields, as `{ label, value }` under FINDING_LABELS, from a
+ * Report issue's body whose first line is the delivery marker of `delivery`
+ * and whose `content` fits the text after it; null for any other body.
+ * @param {unknown} body
+ * @param {string} delivery
+ * @param {number} n
+ */
+export function findingOf(body, delivery, n) {
+  if (typeof body !== "string") return null;
+  const line = firstLine(body);
+  if (!line.startsWith(MARKER_PREFIX) || !line.endsWith(MARKER_SUFFIX)) return null;
+  let marker;
+  try {
+    marker = JSON.parse(line.slice(MARKER_PREFIX.length, -MARKER_SUFFIX.length));
+  } catch {
+    return null;
+  }
+  if (!deliveryMarkerFits(marker) || marker.part !== "report" || marker.delivery !== delivery) {
+    return null;
+  }
+  if (`${MARKER_PREFIX}${canonical(marker)}${MARKER_SUFFIX}` !== line) return null;
+  const rest = restOf(body);
+  if (rest === null || sha256(normalised(rest)) !== marker.content) return null;
+  const blocks = blocksOf(normalised(rest));
+  if (blocks === null) return null;
+  const at = blocks.findIndex((b) => Object.hasOwn(b, "heading") && b.heading === `Finding ${n}`);
+  if (at === -1) return null;
+  const fields = [];
+  let next = 0;
+  for (const b of blocks.slice(at + 1)) {
+    if (!Object.hasOwn(b, "label")) return null;
+    if (b.label === CONCEPT_LABEL) return fields;
+    const k = FINDING_LABELS.indexOf(b.label, next);
+    if (k === -1) return null;
+    next = k + 1;
+    fields.push({ label: b.label, value: b.value });
+  }
+  return null;
+}
+
+const dateOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * Each row's `findings/<concept-id>.md` text, or null for a row one of whose
+ * reports cannot be read: its Next reads `held: report unreadable`.
+ * @param {{ rows: object[] }} result
+ * @param {{ issues: object[] }} destination
+ * @param {Map<number, string | null | false>} bodies
+ */
+export function findingTexts(result, destination, bodies) {
+  return result.rows.map((row) => {
+    const parts = row.occurrences.map((o) => {
+      const issue = destination.issues.find((i) => i.number === o.issue && i.result === "report");
+      const fields =
+        issue === undefined ? null : findingOf(bodies.get(o.issue), issue.delivery, o.finding);
+      return fields === null
+        ? null
+        : [
+            `## report ${dateOf(o.time)} F${o.finding}`,
+            ...fields.map((f) => field(f.label, f.value)),
+          ];
+    });
+    const text = parts.includes(null)
+      ? null
+      : `${[`# ${row.concept}`, ...parts.flat()].join("\n\n")}\n`;
+    return { concept: row.concept, text };
+  });
+}
+
+/**
+ * The approval the record being previewed would need: `{ record, issue,
+ * replaced }` for a draft `{ concept, kind, values }` on the fresh rebuild, or
+ * null when the concept has no row there.
+ * @param {{ concept: string, kind: string, values: object }} draft
+ * @param {{ rows: object[] }} result
+ * @param {{ source: number }} settings
+ */
+export function recordFor(draft, result, settings) {
+  const row = result.rows.find((r) => r.concept === draft.concept);
+  if (row === undefined) return null;
+  const occurrences = row.occurrences
+    .map((o) => ({ delivery: o.delivery, finding: o.finding }))
+    .sort((a, b) =>
+      a.delivery < b.delivery ? -1 : a.delivery > b.delivery ? 1 : a.finding - b.finding,
+    );
+  const first = [...row.occurrences].sort((a, b) => a.time - b.time || a.issue - b.issue)[0];
+  const replaced = replacedOf(row, draft.kind);
+  return {
+    record: {
+      kind: draft.kind,
+      scope: { source: settings.source, concept: draft.concept, occurrences },
+      replaces: replaced?.record ?? null,
+      values: draft.values,
+    },
+    issue: first.issue,
+    replaced,
+  };
+}
+
+// Rebuild orders a row's records as it judges them, so the last applied one
+// of a kind is the current one; for a close, the latest is the last that was
+// applied, unverifiable or incomplete.
+const LATEST_CLOSE = ["applied", "unverifiable", "incomplete"];
+function replacedOf(row, kind) {
+  const counted = kind === "close" ? LATEST_CLOSE : ["applied"];
+  return row.records.filter((r) => r.kind === kind && counted.includes(r.result)).at(-1) ?? null;
+}
+
+const DRAFT_KEYS = ["concept", "kind", "values"];
+function draftOf(text) {
+  let draft;
+  try {
+    draft = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const fitsDraft =
+    isObject(draft) &&
+    Object.keys(draft).length === DRAFT_KEYS.length &&
+    DRAFT_KEYS.every((k) => Object.hasOwn(draft, k)) &&
+    isConcept(draft.concept) &&
+    typeof draft.kind === "string" &&
+    isObject(draft.values);
+  return fitsDraft ? draft : null;
+}
+
 const USAGE = [
   "usage: response-source.mjs policy --run <run folder>",
   "       response-source.mjs probe --ledger <path>",
+  "       response-source.mjs rebuild --run <run folder>",
+  "       response-source.mjs preview --run <run folder> --draft <file>",
+  "       response-source.mjs submit --run <run folder> --approved <digest>",
 ].join("\n");
 
-const OPTIONS = { policy: ["--run"], probe: ["--ledger"] };
+const OPTIONS = {
+  policy: { "--run": runPath },
+  probe: { "--ledger": ledgerPath },
+  rebuild: { "--run": runPath },
+  preview: { "--run": runPath, "--draft": (v) => DRAFT_NAME.test(v) },
+  submit: { "--run": runPath, "--approved": isDigest },
+};
 
 function parse(argv) {
   if (!Array.isArray(argv) || argv.length === 0 || !Object.hasOwn(OPTIONS, argv[0])) return null;
   const [command, ...rest] = argv;
+  const wanted = OPTIONS[command];
   const given = {};
   for (let i = 0; i < rest.length; i += 2) {
     const [name, value] = [rest[i], rest[i + 1]];
-    if (!OPTIONS[command].includes(name) || Object.hasOwn(given, name)) return null;
+    if (!Object.hasOwn(wanted, name) || Object.hasOwn(given, name)) return null;
     if (typeof value !== "string" || value === "" || value.startsWith("--")) return null;
+    if (!wanted[name](value)) return null;
     given[name] = value;
   }
-  if (!OPTIONS[command].every((name) => Object.hasOwn(given, name))) return null;
-  if (command === "probe" && !ledgerPath(given["--ledger"])) return null;
+  if (!Object.keys(wanted).every((name) => Object.hasOwn(given, name))) return null;
   return { command, given };
 }
 
@@ -649,45 +1159,218 @@ const POLICY_STOPS = {
   unreadable: "reporting policy unavailable",
 };
 
-async function commandOf({ argv, env, spawn, fetch }) {
-  const parsed = parse(argv);
-  if (parsed === null) return { code: 2, stdout: "", stderr: `${USAGE}\n` };
-  const runner = gitRunner(spawn, env);
-  const policy = trustedPolicy(runner);
-  if (Object.hasOwn(POLICY_STOPS, policy.answer)) return notChecked(POLICY_STOPS[policy.answer]);
-  if (parsed.command === "policy" || policy.answer !== "confidential") {
-    return said(0, `policy: ${policy.answer}`);
+async function accountOf(api) {
+  try {
+    const answer = await api.request({ method: "GET", path: "/user" });
+    return answer.status === 200 && positive(answer.body?.id) ? answer.body.id : null;
+  } catch {
+    return null;
   }
+}
 
+/**
+ * Rule 2, then, with a confidential policy, the clone's depth, the login,
+ * `readDestination` and `rebuild`: `{ stop }` with the source that could not
+ * be read, `{ answer }` for a policy that is not confidential, or everything
+ * read. `account` adds the id `GET /user` answers.
+ */
+async function readSources({ runner, spawn, env, fetch }, { board = null, account = false } = {}) {
+  const policy = trustedPolicy(runner);
+  if (Object.hasOwn(POLICY_STOPS, policy.answer)) return { stop: POLICY_STOPS[policy.answer] };
+  if (policy.answer !== "confidential") return { answer: policy.answer };
   const isShallow = shallow(runner);
-  if (isShallow === null) return notChecked("git unavailable");
-  if (isShallow) return said(3, "not checked: git history shallow");
+  if (isShallow === null) return { stop: "git unavailable" };
+  if (isShallow) return { stop: "git history shallow" };
   const token = loginToken(spawn, env);
-  if (token === null) return notChecked("login unavailable");
-  const api = githubApi({ token, fetch });
+  if (token === null) return { stop: "login unavailable" };
+  const kept = keeping(githubApi({ token, fetch }));
+  const { api } = kept;
+  let id = null;
+  if (account) {
+    id = await accountOf(api);
+    if (id === null) return { stop: "login unavailable" };
+  }
   const { settings } = policy;
-  let result;
   try {
     const destination = await readDestination({ api, settings });
     const sources = gitSources({ runner, api, commit: policy.commit });
-    result = await rebuild({ settings, destination, sources, board: null });
+    const result = await rebuild({ settings, destination, sources, board });
+    return { policy, settings, api, bodies: kept.bodies, account: id, destination, result };
   } catch {
-    return notChecked("Reporting destination unavailable");
+    return { stop: "Reporting destination unavailable" };
   }
-  const ledger = readLedgerAt(runner, policy.commit, parsed.given["--ledger"]);
+}
+
+async function probeCommand(ctx) {
+  const read = await readSources(ctx);
+  if (read.stop !== undefined) return notChecked(read.stop);
+  if (read.answer !== undefined) return said(0, `policy: ${read.answer}`);
+  const ledger = readLedgerAt(ctx.runner, read.policy.commit, ctx.parsed.given["--ledger"]);
   if (ledger === null) return notChecked("findings ledger unavailable");
-  return said(0, `respond: ${respondTo(result, ledgerIds(ledger)) ? "yes" : "no"}`);
+  return said(0, `respond: ${respondTo(read.result, ledgerIds(ledger)) ? "yes" : "no"}`);
+}
+
+async function policyCommand(ctx) {
+  const policy = trustedPolicy(ctx.runner);
+  if (Object.hasOwn(POLICY_STOPS, policy.answer)) return notChecked(POLICY_STOPS[policy.answer]);
+  return said(0, `policy: ${policy.answer}`);
+}
+
+async function rebuildCommand(ctx) {
+  const places = placesOf(ctx.parsed.given["--run"]);
+  checkFolders(places);
+  const before = readText(places.rebuild);
+  const board = before === null ? null : JSON.parse(before);
+  const read = await readSources(ctx, { board, account: true });
+  if (read.stop !== undefined) return notChecked(read.stop);
+  if (read.answer !== undefined) return said(0, `policy: ${read.answer}`);
+  const log = activityOf(readText(places.activity));
+  confidentialFolders(places);
+  for (const { concept, text } of findingTexts(read.result, read.destination, read.bodies)) {
+    if (text === null) removeFile(places.finding(concept));
+    else writeBeside(places.finding(concept), text);
+  }
+  writeBeside(places.rebuild, `${JSON.stringify(read.result)}\n`);
+  const { lines, pending } = settle({
+    result: read.result,
+    account: read.account,
+    places,
+    log,
+    now: ctx.now,
+  });
+  for (const line of lines) appendLine(places.activity, line);
+  return said(0, "Reporting destination: checked", `pending approval: ${pending ? "yes" : "no"}`);
+}
+
+async function previewCommand(ctx) {
+  const refused = (reason) => said(4, `refused: ${reason}`);
+  const places = placesOf(ctx.parsed.given["--run"]);
+  confidentialFolders(places);
+  const text = readText(places.draft(ctx.parsed.given["--draft"]));
+  const draft = text === null ? null : draftOf(text);
+  if (draft === null) return refused("draft not valid");
+  const read = await readSources(ctx);
+  if (read.stop !== undefined) return refused(read.stop);
+  if (read.answer !== undefined) return refused("outside the reporting policy");
+  const built = recordFor(draft, read.result, read.settings);
+  if (built === null) return refused("concept not on the board");
+  let body;
+  try {
+    body = recordBody(built.record);
+  } catch {
+    return refused("draft not valid");
+  }
+  const replacedBody =
+    built.replaced === null
+      ? null
+      : read.destination.comments.find((c) => c.id === built.replaced.comment)?.body;
+  if (replacedBody === undefined) return refused("Reporting destination unavailable");
+  const digest = sha256(body);
+  const stored = { version: 1, issue: built.issue, record: built.record, settings: read.settings };
+  writeBeside(places.pending(digest), `${JSON.stringify(stored)}\n`);
+  const covers = read.result.rows
+    .find((r) => r.concept === draft.concept)
+    .occurrences.map((o) => `covers: report ${dateOf(o.time)} F${o.finding}, issue ${o.issue}`);
+  return {
+    code: 0,
+    stdout: [
+      body,
+      ...covers,
+      `replaces: ${replacedBody === null ? "nothing" : replacedBody}`,
+      `digest: ${digest}`,
+    ]
+      .map((l) => `${l}\n`)
+      .join(""),
+    stderr: "",
+  };
+}
+
+const SUBMITTED = { recorded: 0, refused: 5, unconfirmed: 6 };
+
+// The checks `submit` makes holding the lock, and the one call: the outcome to
+// log, `not sent: <reason>` included.
+async function sendOnce(ctx, { places, digest, n, stored, state }) {
+  const read = await readSources(ctx, { account: true });
+  if (read.stop !== undefined) return `not sent: ${read.stop}`;
+  if (read.answer !== undefined) return "not sent: approve again";
+  if (writtenAs(read.result, stored, read.account) === "recorded") return "recorded";
+  const fresh = recordFor(
+    {
+      concept: stored.record.scope.concept,
+      kind: stored.record.kind,
+      values: stored.record.values,
+    },
+    read.result,
+    read.settings,
+  );
+  const outOfDate =
+    fresh === null ||
+    canonical(read.settings) !== canonical(stored.settings) ||
+    canonical(fresh.record.scope) !== canonical(stored.record.scope) ||
+    fresh.record.replaces !== stored.record.replaces;
+  if (outOfDate) return "not sent: approve again";
+  appendLine(places.activity, `${timeOf(ctx.now)} agent: sending ${digest} ${n}`);
+  state.sent = true;
+  const answer = await submitRecord({
+    api: read.api,
+    settings: read.settings,
+    issue: stored.issue,
+    record: stored.record,
+    approved: digest,
+  });
+  return answer.outcome;
+}
+
+async function submitCommand(ctx) {
+  const notSent = (reason) => said(3, `not sent: ${reason}`);
+  const places = placesOf(ctx.parsed.given["--run"]);
+  const digest = ctx.parsed.given["--approved"];
+  checkFolders(places);
+  const log = activityOf(readText(places.activity));
+  const n = log.approvals.get(digest) ?? 0;
+  const k = slotOf(digest, n);
+  if (n === 0 || log.sending.has(k) || log.results.has(k)) return notSent("no approval");
+  const stored = storedOf(places, digest);
+  if (stored === null) return notSent("no approval");
+  if (!takeLock(places.lock(digest, n))) return notSent("already sending");
+  const state = { sent: false };
+  let outcome;
+  try {
+    outcome = await sendOnce(ctx, { places, digest, n, stored, state });
+  } catch {
+    // Before the sending line is on disk nothing is sent, so the approval
+    // is spent and another is needed; after it, whether a write landed is not known.
+    outcome = state.sent ? "unconfirmed" : "not sent: approve again";
+  }
+  appendLine(places.activity, resultLine(ctx.now, digest, n, outcome));
+  if (Object.hasOwn(SUBMITTED, outcome)) return said(SUBMITTED[outcome], outcome);
+  return said(3, outcome);
+}
+
+const COMMANDS = {
+  policy: policyCommand,
+  probe: probeCommand,
+  rebuild: rebuildCommand,
+  preview: previewCommand,
+  submit: submitCommand,
+};
+
+async function commandOf({ argv, env, spawn, fetch, now }) {
+  const parsed = parse(argv);
+  if (parsed === null) return { code: 2, stdout: "", stderr: `${USAGE}\n` };
+  const runner = gitRunner(spawn, env);
+  return COMMANDS[parsed.command]({ parsed, runner, spawn, env, fetch, now });
 }
 
 /**
  * The script: each command's lines and exit code, from what it is given. It
  * catches every throw and answers one fixed line for it.
- * @param {{ argv: string[], env: object, spawn: Function, fetch: Function, now?: () => number }} options
+ * @param {{ argv: string[], env: object, spawn: Function, fetch: Function, now: () => number }} options
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
-export async function main({ argv, env, spawn, fetch } = {}) {
+export async function main({ argv, env, spawn, fetch, now } = {}) {
   try {
-    return await commandOf({ argv, env, spawn, fetch });
+    return await commandOf({ argv, env, spawn, fetch, now });
   } catch {
     return { code: 1, stdout: "", stderr: "response-source: failed\n" };
   }

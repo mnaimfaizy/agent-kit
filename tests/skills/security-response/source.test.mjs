@@ -9,8 +9,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -21,18 +24,38 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
-import { gitRunner, gitSources, main } from "../../../skills/security-response/response-source.mjs";
+import { recordBody } from "../../../skills/security-response/response-records.mjs";
 import {
+  findingOf,
+  findingTexts,
+  gitRunner,
+  gitSources,
+  main,
+  placesOf,
+} from "../../../skills/security-response/response-source.mjs";
+import {
+  COMMENT_BASE,
   DESTINATION,
+  ISSUE_BASE,
+  MINUTE,
+  OTHER,
   OWNER,
   PLANTED_TEXT,
   PUBLISHER,
   SECOND,
   SOURCE,
+  T0,
   TOKEN,
+  addComment,
+  delivery,
+  digestOf,
   fakeSpawn,
   fetchOver,
+  reportBodyOf,
+  same,
   scenario,
+  stamp,
+  subjectOf,
 } from "./fakes.mjs";
 
 const reached = [];
@@ -154,7 +177,11 @@ const spawned = [];
  * `main` in `repo`, with the fake spawn and a fetch over `api`. It returns
  * the answer and the calls made, and checks the real fetch was not reached.
  */
-async function call(repo, argv, { api = scenario().api, gh, gitAnswer, env = PERSON_ENV } = {}) {
+async function call(
+  repo,
+  argv,
+  { api = scenario().api, gh, gitAnswer, env = PERSON_ENV, now = () => 0 } = {},
+) {
   const calls = [];
   const fetches = [];
   const answer = await main({
@@ -162,9 +189,10 @@ async function call(repo, argv, { api = scenario().api, gh, gitAnswer, env = PER
     env,
     spawn: fakeSpawn({ repo, gh, git: gitAnswer, calls, env: GIT_ENV }),
     fetch: fetchOver(api, fetches),
-    now: () => 0,
+    now,
   });
-  printed.push(answer.stdout, answer.stderr);
+  // Only preview prints confidential text, so only its stdout is not searched.
+  printed.push(argv[0] === "preview" ? "" : answer.stdout, answer.stderr);
   spawned.push(...calls);
   assert.equal(reached.length, 0, "the real fetch was reached");
   return { ...answer, calls, fetches, api };
@@ -552,7 +580,17 @@ test("usage errors exit 2, and print the usage only", async () => {
     ["probe", "--ledger", "a//b"],
     ["probe", "--ledger", "./a"],
     ["probe", "--ledger", "--run"],
-    ["rebuild", "--run", "r"],
+    ["rebuild"],
+    ["rebuild", "--run", "a/../b"],
+    ["rebuild", "--run", "a/"],
+    ["preview", "--run", "r"],
+    ["preview", "--run", "r", "--draft", "../x"],
+    ["preview", "--run", "r", "--draft", ".x"],
+    ["preview", "--run", "r", "--draft", "a/b"],
+    ["submit", "--run", "r"],
+    ["submit", "--run", "r", "--approved", "A".repeat(64)],
+    ["submit", "--run", "r", "--approved", "a".repeat(63)],
+    ["submit", "--approved", "a".repeat(64)],
   ]) {
     const answer = await call(clone, argv);
     assert.equal(answer.code, 2, JSON.stringify(argv));
@@ -643,11 +681,588 @@ test("sources: each question, after the fetch, against the default branch and Gi
   assert.equal(await thrown.pullRequest("o/r#5"), "unavailable");
 });
 
+// Rule 3's files and rule 5: `rebuild`, `preview` and `submit` over one run
+// folder, against the fake API, where every write is counted as it lands.
+
+let clock = T0 + 100 * MINUTE;
+const tick = () => (clock += MINUTE);
+const sharedClone = remote(CONFIDENTIAL).clone;
+const RUN_FILES = new Set();
+
+function runFolder() {
+  made += 1;
+  const run = join(base, `run${made}`);
+  mkdirSync(run);
+  RUN_FILES.add(run);
+  return run;
+}
+const activityOf = (run) => {
+  try {
+    return readFileSync(join(run, "activity.md"), "utf8");
+  } catch {
+    return "";
+  }
+};
+const logLine = (run, line) =>
+  appendFileSync(join(run, "activity.md"), `${stamp(tick())} ${line}\n`);
+const DRAFT = { concept: "alpha", kind: "evidence", values: EV("confirmed") };
+
+/**
+ * One run folder over a destination with Report issue 1 holding `alpha`,
+ * rebuilt once and with DRAFT previewed: `digest` is what preview printed.
+ */
+async function world({ clone = sharedClone, extra, draft = DRAFT } = {}) {
+  const s = scenario();
+  s.report(1, ["alpha"], 1);
+  extra?.(s);
+  const run = runFolder();
+  const w = { s, api: s.api, run, outputs: [] };
+  w.main = (argv, opts = {}) => call(clone, argv, { api: w.api, now: tick, ...opts });
+  w.rebuild = (opts) => w.main(["rebuild", "--run", run], opts);
+  w.preview = async (d = draft, opts) => {
+    writeFileSync(join(run, "confidential/drafts/d.json"), JSON.stringify(d), { mode: 0o600 });
+    const answer = await w.main(["preview", "--run", run, "--draft", "d.json"], opts);
+    return { answer, digest: /^digest: ([0-9a-f]{64})$/m.exec(answer.stdout)?.[1] };
+  };
+  w.submit = (opts) => w.main(["submit", "--run", run, "--approved", w.digest], opts);
+  w.approve = () => logLine(run, `human: approve record ${w.digest}`);
+  w.approvals = () =>
+    activityOf(run)
+      .split("\n")
+      .filter((l) => / human: approve record /.test(l)).length;
+  w.drop = (n = w.approvals()) => logLine(run, `human: drop record ${w.digest} ${n}`);
+  w.results = (n) =>
+    activityOf(run)
+      .split("\n")
+      .filter((l) => l.includes(` agent: result ${w.digest} ${n}: `))
+      .map((l) => l.slice(l.indexOf(": ", l.indexOf(" result ")) + 2));
+  w.locks = () =>
+    readdirSync(join(run, "confidential/pending"))
+      .filter((f) => f.endsWith(".sending"))
+      .map((f) => Number(f.split(".")[1]));
+  w.stored = () =>
+    JSON.parse(readFileSync(join(run, `confidential/pending/${w.digest}.json`), "utf8"));
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  w.digest = (await w.preview()).digest;
+  assert.ok(w.digest !== undefined, "preview printed a digest");
+  return w;
+}
+
+// The next request `match` picks never answers, as a process that stops
+// there; with `land`, the request reaches the fake API first.
+function stopAt(api, match, land = false) {
+  let reached;
+  const at = new Promise((resolve) => {
+    reached = resolve;
+  });
+  api.behave.request = (req, real) => {
+    if (!match(req)) return real();
+    delete api.behave.request;
+    if (land) real();
+    reached();
+    return new Promise(() => {});
+  };
+  return at;
+}
+const STOPS = {
+  "holding only the lock": (api) => stopAt(api, (r) => r.path === "/user"),
+  "after the sending line": (api) => stopAt(api, (r) => r.method === "POST"),
+  "after the write landed": (api) => stopAt(api, (r) => r.method === "POST", true),
+};
+
+// A submit that finds the lock or no approval it may spend logs nothing.
+async function submitStep(w) {
+  const before = activityOf(w.run);
+  const answer = await w.submit();
+  if (["not sent: already sending\n", "not sent: no approval\n"].includes(answer.stdout)) {
+    assert.ok(activityOf(w.run) === before, "a submit that may spend nothing logs nothing");
+  }
+  return answer;
+}
+const STEPS = {
+  submit: submitStep,
+  rebuild: async (w) => assert.equal((await w.rebuild()).code, 0),
+  approve: (w) => w.approve(),
+  drop: (w) => w.drop(),
+  twice: async (w) => {
+    const [a, b] = await Promise.all([submitStep(w), submitStep(w)]);
+    assert.ok(
+      [a.stdout, b.stdout].includes("not sent: already sending\n"),
+      "two processes on one approval: one finds the lock",
+    );
+  },
+};
+
+// The comments the fake API made: a request that never reached it is not one.
+const landed = (api) => api.nextComment - (COMMENT_BASE + 900);
+
+// Every request but a GET is a comment create, and each followed its own
+// sending line: nothing is sent unless the lock and that line are on disk.
+function sentAfterLines(w) {
+  assert.equal(w.api.forbidden.length, 0, "only a comment create is ever sent");
+  const sending = activityOf(w.run)
+    .split("\n")
+    .filter((l) => / agent: sending /.test(l)).length;
+  assert.ok(w.api.writes().length <= sending, "a write with no sending line before it");
+}
+
+// Drops every approval still pending and rebuilds: none stays pending for
+// ever, and no line says that a write that landed did not.
+async function settled(w, writes) {
+  for (const n of w.locks()) if (w.results(n).length === 0) w.drop(n);
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  sentAfterLines(w);
+  assert.equal(landed(w.api), writes, "the writes that landed");
+  for (const n of w.locks()) {
+    const last = w.results(n).at(-1);
+    if (writes === 1) assert.equal(last, "recorded", `approval ${n} after the write landed`);
+    else assert.notEqual(last, "recorded", `approval ${n} with no write`);
+  }
+}
+
+const FOLLOW = [
+  [[], 0],
+  [["submit"], 0],
+  [["rebuild"], 0],
+  [["approve", "submit"], 1],
+  [["drop", "rebuild"], 0],
+  [["drop", "approve", "submit", "rebuild"], 1],
+  [["approve", "submit", "rebuild"], 1],
+  [["rebuild", "approve", "submit", "rebuild"], 1],
+  [["approve", "drop", "rebuild"], 0],
+  [["approve", "twice", "rebuild"], 1],
+  [["rebuild", "drop", "rebuild", "approve", "submit"], 1],
+];
+
+test("submit: at most one write for each approval, at every stop and whatever follows", async () => {
+  const table = [
+    ["one submit", ["submit"], 1],
+    ["a second submit", ["submit", "submit"], 1],
+    ["a second approval of a written record", ["submit", "approve", "submit"], 1],
+    ["two processes on one approval", ["twice"], 1],
+    ["a rebuild before any submit", ["rebuild"], 0],
+    ["a drop with no lock", ["drop", "rebuild"], 0],
+  ];
+  for (const [stop, landed] of Object.entries({
+    "holding only the lock": false,
+    "after the sending line": false,
+    "after the write landed": true,
+  })) {
+    for (const [steps, writes] of FOLLOW) {
+      table.push([
+        `a stop ${stop}, then ${steps.join(", ") || "nothing"}`,
+        [stop, ...steps],
+        landed ? 1 : writes,
+      ]);
+    }
+  }
+  for (const [name, steps, writes] of table) {
+    const w = await world();
+    w.approve();
+    for (const step of steps) {
+      if (Object.hasOwn(STOPS, step)) {
+        const at = STOPS[step](w.api);
+        w.submit();
+        await at;
+      } else {
+        await STEPS[step](w);
+      }
+      assert.ok(landed(w.api) <= 1, `${name}: at most one write`);
+    }
+    try {
+      await settled(w, writes);
+    } catch (e) {
+      e.message = `${name}: ${e.message}`;
+      throw e;
+    }
+  }
+});
+
+test("submit: one write and recorded, then each line in the order rule 5 gives", async () => {
+  const w = await world();
+  w.approve();
+  says(await w.submit(), 0, "recorded");
+  w.api.assertWrites(1);
+  const lines = activityOf(w.run).trim().split("\n").slice(-2);
+  assert.match(lines[0], new RegExp(`^\\S+Z agent: sending ${w.digest} 1$`));
+  assert.match(lines[1], new RegExp(`^\\S+Z agent: result ${w.digest} 1: recorded$`));
+  assert.equal(w.locks().length, 1);
+});
+
+test("submit: sends nothing and logs nothing with no approval it may spend, or a lock there", async () => {
+  const w = await world();
+  const quiet = async (name) => {
+    const before = activityOf(w.run);
+    const answer = await w.submit();
+    assert.ok(answer.stdout.startsWith("not sent: ") && answer.code === 3, name);
+    assert.ok(activityOf(w.run) === before, `${name}: nothing logged`);
+    return answer;
+  };
+  says(await quiet("no approval line"), 3, "not sent: no approval");
+  logLine(w.run, `human: approve record ${w.digest} please`);
+  logLine(w.run, `human: approve record ${w.digest.toUpperCase()}`);
+  logLine(w.run, `agent: note approve record ${w.digest}`);
+  appendFileSync(join(w.run, "activity.md"), `yesterday human: approve record ${w.digest}\n`);
+  says(await quiet("lines of another form"), 3, "not sent: no approval");
+  w.approve();
+  writeFileSync(join(w.run, `confidential/pending/${w.digest}.1.sending`), "");
+  says(await quiet("the lock is there"), 3, "not sent: already sending");
+  w.approve();
+  symlinkSync(join(base, "elsewhere"), join(w.run, `confidential/pending/${w.digest}.2.sending`));
+  says(await quiet("a link at the lock"), 3, "not sent: already sending");
+  w.approve();
+  logLine(w.run, `agent: result ${w.digest} 3: refused`);
+  says(await quiet("after a result line"), 3, "not sent: no approval");
+  w.approve();
+  logLine(w.run, `agent: sending ${w.digest} 4`);
+  says(await quiet("after a sending line"), 3, "not sent: no approval");
+  w.approve();
+  rmSync(join(w.run, `confidential/pending/${w.digest}.json`));
+  says(await quiet("nothing previewed"), 3, "not sent: no approval");
+  w.api.assertWrites(0);
+});
+
+test("submit: an approval out of date sends nothing and is spent", async () => {
+  const cases = [
+    [
+      "the record it replaces is no longer current",
+      (w) =>
+        w.s.record(1, "evidence", "alpha", [[1, 1]], EV("rejected"), { minute: 5, author: SECOND }),
+    ],
+    ["table B gives the concept another occurrence", (w) => w.s.report(2, ["alpha"], 6)],
+    ["the settings differ", null],
+  ];
+  for (const [name, change] of cases) {
+    const r = remote(CONFIDENTIAL);
+    const w = await world({ clone: r.clone });
+    w.approve();
+    if (change === null) {
+      write(r.work, { [POLICY_PATH]: policyText({ operators: [{ account: OWNER, from: 2 }] }) });
+      git(r.work, "push", "-q", r.origin, "main");
+    } else {
+      change(w);
+    }
+    const answer = await w.submit();
+    assert.ok(answer.stdout === "not sent: approve again\n" && answer.code === 3, name);
+    assert.deepEqual(w.results(1), ["not sent: approve again"], name);
+    w.api.assertWrites(0);
+  }
+});
+
+test("submit: each source it cannot read now spends the approval, with no write", async () => {
+  const failing =
+    (name, said = { status: 1, stdout: "" }) =>
+    (args) =>
+      args.includes(name) ? said : undefined;
+  const cases = [
+    ["git unavailable", { gitAnswer: failing("fetch") }],
+    ["reporting policy unavailable", { gitAnswer: failing("cat-file") }],
+    [
+      "git history shallow",
+      { gitAnswer: failing("--is-shallow-repository", { status: 0, stdout: "true\n" }) },
+    ],
+    ["login unavailable", { gh: { status: 1, stdout: "" } }],
+    ["login unavailable", { user: { status: 500, headers: {}, body: {} } }],
+    ["Reporting destination unavailable", { repos: { status: 301, headers: {}, body: {} } }],
+  ];
+  for (const [reason, { user, repos, ...opts }] of cases) {
+    const w = await world();
+    w.approve();
+    if (user || repos) {
+      w.api.behave.request = (req, real) =>
+        req.path === "/user" && user
+          ? user
+          : req.path.startsWith("/user/repos") && repos
+            ? repos
+            : real();
+    }
+    says(await w.submit(opts), 3, `not sent: ${reason}`);
+    assert.deepEqual(w.results(1), [`not sent: ${reason}`], reason);
+    assert.ok(!activityOf(w.run).includes(" agent: sending "), `${reason}: no sending line`);
+    w.api.assertWrites(0);
+  }
+});
+
+test("submit: a record that counts as written answers recorded with no call; nothing else does", async () => {
+  const cases = [
+    ["as the login wrote it", {}, "recorded", 0],
+    ["edited", { edited: true }, "recorded", 1],
+    ["by an account that is not approved", { author: OTHER }, "recorded", 1],
+    // Its copy is now the current record, so the approval is out of date.
+    ["by another approved account", { author: SECOND }, "not sent: approve again", 0],
+    ["on another Report issue", { issue: 2 }, "recorded", 1],
+  ];
+  for (const [name, placed, outcome, writes] of cases) {
+    const w = await world({ extra: (s) => s.report(2, ["beta"], 2) });
+    place(w, placed);
+    w.approve();
+    says(await w.submit(), SUBMIT_CODES[outcome], outcome);
+    assert.equal(landed(w.api), writes, name);
+  }
+});
+const SUBMIT_CODES = { recorded: 0, "not sent: approve again": 3 };
+
+// Puts the previewed record on the destination as a comment, as one of the
+// cases of "counts as written" has it.
+function place(w, { author = OWNER, issue = 1, edited = false }) {
+  const time = T0 + 50 * MINUTE;
+  addComment(w.api, ISSUE_BASE + issue, {
+    id: 271828000 + issue,
+    body: recordBody(w.stored().record),
+    author,
+    time,
+    updated: edited ? time + MINUTE : time,
+  });
+}
+
+test("rebuild: settles a pending approval only as rule 5 says", async () => {
+  const cases = [
+    ["written by the login on its issue", {}, ["recorded"]],
+    ["edited", { edited: true }, []],
+    ["by an account that is not approved", { author: OTHER }, []],
+    ["by another approved account", { author: SECOND }, ["written by another account"]],
+    ["on another Report issue", { issue: 2 }, []],
+  ];
+  for (const [name, placed, results] of cases) {
+    const w = await world({ extra: (s) => s.report(2, ["beta"], 2) });
+    w.approve();
+    const at = STOPS["after the sending line"](w.api);
+    w.submit();
+    await at;
+    place(w, placed);
+    const answer = await w.rebuild();
+    const pending = results.length === 0 ? "yes" : "no";
+    assert.ok(answer.stdout.endsWith(`pending approval: ${pending}\n`), name);
+    assert.deepEqual(w.results(1), results, name);
+  }
+});
+
+test("rebuild: approved again, then recorded once a later approval writes the record", async () => {
+  const w = await world();
+  w.approve();
+  const at = STOPS["holding only the lock"](w.api);
+  w.submit();
+  await at;
+  w.approve();
+  says(await w.submit({ gh: { status: 1, stdout: "" } }), 3, "not sent: login unavailable");
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  assert.deepEqual(w.results(1), ["approved again"]);
+  w.approve();
+  says(await w.submit(), 0, "recorded");
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  assert.deepEqual(w.results(1), ["approved again", "recorded"]);
+  assert.deepEqual(w.results(2), ["not sent: login unavailable"]);
+  w.api.assertWrites(1);
+});
+
+test("rebuild: writes rule 3's files, 0700 folders and 0600 files, from the bodies already read", async () => {
+  const w = await world({ extra: (s) => s.report(2, ["alpha", "beta"], 2) });
+  const answer = await w.rebuild();
+  const conf = join(w.run, "confidential");
+  for (const d of ["", "findings", "drafts", "pending"]) {
+    assert.equal(statSync(join(conf, d)).mode & 0o777, 0o700, `confidential/${d}`);
+  }
+  for (const f of [
+    "rebuild.json",
+    "findings/alpha.md",
+    "findings/beta.md",
+    `pending/${w.digest}.json`,
+  ]) {
+    assert.equal(statSync(join(conf, f)).mode & 0o777, 0o600, f);
+  }
+  const alpha = readFileSync(join(conf, "findings/alpha.md"), "utf8");
+  assert.ok(alpha.startsWith("# alpha\n\n## report 2026-01-01 F1\n\n**Title**\n"));
+  assert.ok(alpha.includes("## report 2026-01-01 F1") && alpha.split("## report ").length === 3);
+  assert.ok(alpha.includes(`${PLANTED_TEXT} evidence`), "the finding's fields");
+  assert.ok(!alpha.includes("Concept id"), "only the finding's fields");
+  const listings = answer.fetches.filter((f) => /\/issues\?state=all/.test(f.url));
+  assert.ok(listings.length > 0);
+  assert.ok(
+    !answer.fetches.some((f) => /\/issues\/\d+(?:\?|$)/.test(new URL(f.url).pathname)),
+    "no second request for an issue's body",
+  );
+  const rows = JSON.parse(readFileSync(join(conf, "rebuild.json"), "utf8")).rows;
+  rmSync(w.run, { recursive: true });
+  mkdirSync(w.run);
+  await w.rebuild();
+  const again = JSON.parse(readFileSync(join(conf, "rebuild.json"), "utf8")).rows;
+  assert.ok(same(rows, again), "a deleted run folder gives the same rows");
+});
+
+test("rebuild: a link at a file's place is replaced, never followed; one at a folder stops it", async () => {
+  const w = await world();
+  const conf = join(w.run, "confidential");
+  const outside = join(base, `outside${made}`);
+  writeFileSync(outside, "kept");
+  rmSync(join(conf, "rebuild.json"));
+  rmSync(join(conf, "findings/alpha.md"));
+  symlinkSync(outside, join(conf, "rebuild.json"));
+  symlinkSync(outside, join(conf, "findings/alpha.md"));
+  assert.equal((await w.rebuild()).code, 1, "a link at rebuild.json is not read");
+  rmSync(join(conf, "rebuild.json"));
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  assert.ok(readFileSync(outside, "utf8") === "kept", "the link's target is untouched");
+  assert.ok(lstatSync(join(conf, "findings/alpha.md")).isFile(), "the link itself is replaced");
+  const run2 = runFolder();
+  symlinkSync(base, join(run2, "confidential"));
+  const linked = await call(sharedClone, ["rebuild", "--run", run2], { api: w.api, now: tick });
+  assert.ok(linked.code === 1 && linked.stderr === "response-source: failed\n");
+  const run3 = runFolder();
+  mkdirSync(join(run3, "confidential"), { mode: 0o755 });
+  assert.equal(
+    (await call(sharedClone, ["rebuild", "--run", run3], { api: w.api, now: tick })).code,
+    1,
+  );
+  const run4 = runFolder();
+  symlinkSync(outside, join(run4, "activity.md"));
+  assert.equal(
+    (await call(sharedClone, ["rebuild", "--run", run4], { api: w.api, now: tick })).code,
+    1,
+  );
+  assert.ok(readFileSync(outside, "utf8") === "kept");
+});
+
+test("rebuild: a source it cannot read is not checked, and writes nothing", async () => {
+  const w = await world();
+  const before = snapshot(w.run);
+  const cases = [
+    ["login unavailable", { gh: { status: 1, stdout: "" } }],
+    ["git unavailable", { gitAnswer: (a) => (a.includes("fetch") ? { status: 1 } : undefined) }],
+  ];
+  for (const [reason, opts] of cases) {
+    says(await w.rebuild(opts), 3, `not checked: ${reason}`);
+    assert.ok(snapshot(w.run) === before, `${reason}: nothing written`);
+  }
+  w.api.behave.request = (req, real) =>
+    req.path === "/user" ? { status: 302, headers: {}, body: {} } : real();
+  says(await w.rebuild(), 3, "not checked: login unavailable");
+  w.api.behave.request = (req, real) =>
+    req.path.includes("/issues?") ? { status: 500, headers: {}, body: {} } : real();
+  says(await w.rebuild(), 3, "not checked: Reporting destination unavailable");
+  assert.ok(snapshot(w.run) === before, "nothing written");
+});
+
+test("preview: prints the body, what it covers and replaces, and the digest, and stores it", async () => {
+  const w = await world({
+    extra: (s) => s.record(1, "evidence", "alpha", [[1, 1]], EV("rejected"), { minute: 3 }),
+  });
+  const { answer, digest } = await w.preview();
+  assert.equal(answer.code, 0);
+  const lines = answer.stdout.split("\n");
+  const at = lines.findIndex((l) => l.startsWith("covers: "));
+  const shownBody = lines.slice(0, at).join("\n");
+  assert.equal(
+    createHash("sha256").update(shownBody).digest("hex"),
+    digest,
+    "the digest of the body shown",
+  );
+  assert.equal(lines[at], `covers: report 2026-01-01 F1, issue ${ISSUE_BASE + 1}`);
+  assert.ok(lines[at + 1].startsWith("replaces: <!-- agent-kit-response "), "the replaced body");
+  const stored = JSON.parse(
+    readFileSync(join(w.run, `confidential/pending/${digest}.json`), "utf8"),
+  );
+  assert.equal(stored.issue, ISSUE_BASE + 1);
+  assert.ok(stored.record.replaces !== null && stored.settings.source === SOURCE);
+  const fresh = await world({ extra: (s) => s.report(2, ["alpha"], 2) });
+  const first = await fresh.preview();
+  assert.match(first.answer.stdout, /\nreplaces: nothing\ndigest: [0-9a-f]{64}\n$/);
+  assert.equal(fresh.stored().issue, ISSUE_BASE + 1, "the first occurrence's Report issue");
+});
+
+test("preview: a close replaces the latest close, applied or not", async () => {
+  let failed;
+  const w = await world({
+    extra: (s) => {
+      s.record(1, "evidence", "alpha", [[1, 1]], EV("confirmed"), { minute: 2 });
+      failed = s.record(1, "close", "alpha", [[1, 1]], CLOSE("released"), { minute: 3 });
+    },
+    draft: { concept: "alpha", kind: "close", values: CLOSE("fixed") },
+  });
+  assert.equal(w.stored().record.replaces, failed, "the incomplete close is the latest");
+});
+
+test("the run's places: a concept id, draft name or digest of another form names no file", () => {
+  const places = placesOf("run");
+  assert.equal(places.finding("alpha"), "run/confidential/findings/alpha.md");
+  for (const bad of ["../x", "a/b", "A", "", "-a", "a".repeat(201)]) {
+    assert.throws(() => places.finding(bad), undefined, "a concept id");
+  }
+  for (const bad of ["../x", "a/b", ".x", ""]) assert.throws(() => places.draft(bad));
+  for (const bad of ["../x", "A".repeat(64), "a".repeat(63)]) {
+    assert.throws(() => places.pending(bad));
+    assert.throws(() => places.lock(bad, 1));
+  }
+  assert.throws(() => places.lock("a".repeat(64), 0));
+  assert.throws(() => places.lock("a".repeat(64), 1.5));
+});
+
+test("preview: refuses a draft it cannot build, a concept not on the board, and on each source", async () => {
+  const w = await world();
+  const refused = async (draft, reason, opts) => {
+    const { answer } = await w.preview(draft, opts);
+    says(answer, 4, `refused: ${reason}`);
+  };
+  await refused({ concept: "alpha", kind: "evidence" }, "draft not valid");
+  await refused({ ...DRAFT, kind: "nothing" }, "draft not valid");
+  await refused({ ...DRAFT, values: { outcome: "maybe", rationale: "" } }, "draft not valid");
+  await refused({ ...DRAFT, concept: "Not-Kebab" }, "draft not valid");
+  await refused({ ...DRAFT, concept: "gamma" }, "concept not on the board");
+  await refused(DRAFT, "login unavailable", { gh: { status: 1, stdout: "" } });
+  await refused(DRAFT, "git unavailable", {
+    gitAnswer: (a) => (a.includes("fetch") ? { status: 1 } : undefined),
+  });
+  const priv = await call(remote({ [POLICY_PATH]: PRIVATE }).clone, [
+    "preview",
+    "--run",
+    w.run,
+    "--draft",
+    "d.json",
+  ]);
+  says(priv, 4, "refused: outside the reporting policy");
+  w.api.assertWrites(0);
+});
+
+test("the finding text: only a body whose marker is the delivery's and whose content fits", () => {
+  const subject = subjectOf({ concepts: ["alpha", "beta"] });
+  const good = reportBodyOf({ delivery: delivery(1), digest: digestOf(1), subject });
+  assert.equal(findingOf(good, delivery(1), 2)?.[0]?.label, "Title");
+  const broken = {
+    "another delivery": [good, delivery(2), 1],
+    "no such finding": [good, delivery(1), 3],
+    "content changed": [good.replace("finding 1", "finding 9"), delivery(1), 1],
+    "no marker": [good.split("\n").slice(1).join("\n"), delivery(1), 1],
+    "not a string": [null, delivery(1), 1],
+  };
+  for (const [name, [body, d, n]] of Object.entries(broken)) {
+    assert.equal(findingOf(body, d, n), null, name);
+  }
+  const result = {
+    rows: [{ concept: "alpha", occurrences: [{ issue: 7, finding: 1, time: T0 }] }],
+  };
+  const destination = { issues: [{ number: 7, result: "report", delivery: delivery(1) }] };
+  assert.ok(findingTexts(result, destination, new Map([[7, good]]))[0].text.startsWith("# alpha"));
+  for (const bodies of [new Map(), new Map([[7, false]]), new Map([[7, good.replace("F", "f")]])]) {
+    assert.equal(
+      findingTexts(result, destination, bodies)[0].text,
+      null,
+      "held: report unreadable",
+    );
+  }
+});
+
 test("no planted token, finding text or id reached any output, argument or environment", () => {
   assert.ok(printed.length > 0 && spawned.length > 0);
   const planted = [TOKEN, PLANTED_TEXT, String(DESTINATION), String(PUBLISHER)];
   for (const text of printed) {
     for (const p of planted) assert.ok(!text.includes(p), "an output holds a planted value");
+  }
+  // Outside confidential/, the run folder holds only activity.md's fixed lines.
+  assert.ok(RUN_FILES.size > 0);
+  for (const run of RUN_FILES) {
+    const text = activityOf(run);
+    for (const p of [...planted, String(ISSUE_BASE + 1)]) {
+      assert.ok(!text.includes(p), "activity.md holds a planted value");
+    }
   }
   for (const c of spawned) {
     const seen = JSON.stringify([c.args, c.opts.env ?? {}]);

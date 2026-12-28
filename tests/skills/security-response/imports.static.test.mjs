@@ -80,10 +80,12 @@ test("response-source.mjs takes the real process, spawnSync and fetch only when 
       [
         "export function githubApi({ token, fetch }) {",
         "const answer = await fetch(url.href, {",
-        "async function commandOf({ argv, env, spawn, fetch }) {",
-        "const api = githubApi({ token, fetch });",
-        "export async function main({ argv, env, spawn, fetch } = {}) {",
-        "return await commandOf({ argv, env, spawn, fetch });",
+        "async function readSources({ runner, spawn, env, fetch }, { board = null, account = false } = {}) {",
+        "const kept = keeping(githubApi({ token, fetch }));",
+        "async function commandOf({ argv, env, spawn, fetch, now }) {",
+        "return COMMANDS[parsed.command]({ parsed, runner, spawn, env, fetch, now });",
+        "export async function main({ argv, env, spawn, fetch, now } = {}) {",
+        "return await commandOf({ argv, env, spawn, fetch, now });",
       ].includes(l) ||
         l.startsWith("* ") ||
         l.startsWith("// "),
@@ -102,6 +104,28 @@ test("the only thing one of the four takes from node:fs is readFileSync", () => 
   }
 });
 
+// Every file call of response-source.mjs stands between these two lines, and
+// takes a path only from a parameter of its own or from the run's places.
+const FOLDER_START = "// The run folder:";
+const FOLDER_END = "// End of the run folder.";
+const FILE_CALLS = [
+  "closeSync",
+  "fstatSync",
+  "lstatSync",
+  "mkdirSync",
+  "openSync",
+  "readdirSync",
+  "renameSync",
+  "unlinkSync",
+  "writeSync",
+];
+const sections = () => {
+  const text = source(SOURCE);
+  const [start, end] = [text.indexOf(`\n${FOLDER_START}`), text.indexOf(`\n${FOLDER_END}`)];
+  assert.ok(start > 0 && end > start, "the run folder's lines are marked");
+  return { inside: text.slice(start, end), outside: text.slice(0, start) + text.slice(end) };
+};
+
 test("response-source.mjs takes from node:fs only what reads and writes under the run folder", () => {
   const text = source(SOURCE);
   const named = [...text.matchAll(/\bimport\b([^;"']*)\bfrom\s*["']node:fs["']/g)];
@@ -109,12 +133,39 @@ test("response-source.mjs takes from node:fs only what reads and writes under th
   assert.equal((text.match(/["']node:fs["']/g) ?? []).length, 1, "only so");
   const taken = named[0][1]
     .trim()
-    .replace(/^\{\s*|\s*\}$/g, "")
+    .replace(/^\{\s*|,?\s*\}$/g, "")
     .split(/\s*,\s*/);
-  const allowed = ["readFileSync", "realpathSync"];
+  const allowed = [...FILE_CALLS, "constants", "readFileSync", "realpathSync"];
   for (const name of taken) assert.ok(allowed.includes(name), `node:fs gives ${name}`);
   assert.equal((text.match(/\brealpathSync\(/g) ?? []).length, 2, "realpathSync only to compare");
   assert.ok(text.indexOf("realpathSync(") > text.indexOf(`\n${DIRECT}`));
+  const { inside, outside } = sections();
+  for (const call of FILE_CALLS) {
+    assert.doesNotMatch(
+      outside,
+      new RegExp(`\\b${call}\\(`),
+      `${call} outside the run folder's lines`,
+    );
+  }
+  const paths = [
+    ...inside.matchAll(/\b(?:openSync|mkdirSync|lstatSync|readdirSync|unlinkSync)\(([^,)]+)/g),
+  ].map((m) => m[1].trim());
+  assert.ok(paths.length > 0);
+  for (const p of paths) {
+    assert.ok(
+      ["path", "temporary", "places.run", "places.pendingFolder"].includes(p),
+      `a file call takes ${p}`,
+    );
+  }
+  assert.deepEqual(
+    [...inside.matchAll(/\brenameSync\(([^)]*)\)/g)].map((m) => m[1]),
+    ["temporary, path"],
+  );
+  // Every place is under the run folder given, and a name taken from a value is checked first.
+  const built = [...inside.matchAll(/`\$\{(\w+)\}\/[^`]*`/g)].map((m) => m[1]);
+  for (const b of built)
+    assert.ok(["run", "confidential", "path"].includes(b), `a path built from ${b}`);
+  assert.match(inside, /const confidential = `\$\{run\}\/confidential`;/);
 });
 
 test("the only files one of the four reads is its own schema", () => {
@@ -125,10 +176,19 @@ test("the only files one of the four reads is its own schema", () => {
   }
 });
 
-test("the only files response-source.mjs reads are its two copied schemas", () => {
-  const reads = [...source(SOURCE).matchAll(/readFileSync\(([^)]*\))/g)].map((m) => m[1]);
+test("the only files response-source.mjs reads are its two copied schemas and the run folder's", () => {
+  const { inside, outside } = sections();
+  const reads = [...outside.matchAll(/readFileSync\(([^)]*\))/g)].map((m) => m[1]);
   assert.deepEqual(reads, [
     'new URL("./reporting-policy.schema.json", import.meta.url)',
     'new URL("./transfer-key-set.schema.json", import.meta.url)',
   ]);
+  // Inside, a file is read only through a descriptor opened without following a link.
+  assert.deepEqual(
+    [...inside.matchAll(/readFileSync\(([^)]*)\)/g)].map((m) => m[1]),
+    ["fd"],
+  );
+  for (const m of inside.matchAll(/openSync\(\w+, ([^)]*)\)/g)) {
+    assert.match(m[1], /O_NOFOLLOW/, "every open refuses a link at the file's place");
+  }
 });
