@@ -40,11 +40,11 @@ test("finds the code it searches", () => {
   assert.ok(FILES.length > 200);
 });
 
-test("nothing but cli/src/cli.mjs and its own suites names the module", () => {
+test("nothing but the command, the Launcher and its own suites names the module", () => {
   const naming = FILES.filter((f) => f !== MODULE && /start-proof\.mjs/.test(read(f)));
   assert.deepEqual(
     naming.filter((f) => !SUITES.test(f)),
-    ["cli/src/cli.mjs"],
+    ["cli/src/cli.mjs", "cli/src/stage.mjs"],
   );
 });
 
@@ -93,6 +93,8 @@ test("the shipped command takes no clock and no late start from its caller", () 
   assert.doesNotMatch(command, /lateStart/, "start-check takes no expired token");
   const bin = read("cli/bin/agent-kit.mjs");
   assert.doesNotMatch(bin, /\bfetch\b/, "the bin passes no fetch");
+  const late = FILES.filter((f) => !f.startsWith("scripts/") && /lateStart: /.test(read(f)));
+  assert.deepEqual(late, ["cli/src/stage.mjs"], "only the Launcher takes a late start");
 });
 
 test("no workflow, Caller, example or other command invokes it", () => {

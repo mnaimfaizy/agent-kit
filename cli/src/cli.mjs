@@ -352,6 +352,14 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           runs only on a harness with a recorded Fix pass,
                           or as a Proving run, and only when a finding is
                           Introduced and every finding is placed.
+  --start-token-file <file> --issue <n> --claim <nonce> --base <sha>
+  --age <file> --sealed <file> --handover <file>
+                          Internal, and refused in every build so far: an
+                          audit a workflow started, whose report leaves only
+                          sealed. All seven go together, with --trusted-ref
+                          and without --result, --transcript, --error-log,
+                          --bundle and --usage. The token's file is deleted
+                          before anything else runs.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
 refused or failed, 2 usage error, 3 a limit stopped the run, 20 Reporting
 eligibility refused the audit before it started, by the reporting policy at
@@ -580,6 +588,13 @@ const COMMAND_OPTIONS = {
     "setup-commands",
     "setup-paths",
     "verify-commands",
+    "start-token-file",
+    "issue",
+    "claim",
+    "base",
+    "age",
+    "sealed",
+    "handover",
   ],
 };
 
@@ -704,6 +719,11 @@ export async function main(argv, io) {
         "setup-commands": { type: "string" },
         "setup-paths": { type: "string" },
         "verify-commands": { type: "string" },
+        "start-token-file": { type: "string" },
+        claim: { type: "string" },
+        age: { type: "string" },
+        sealed: { type: "string" },
+        handover: { type: "string" },
         yes: { type: "boolean", short: "y" },
         force: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -965,6 +985,13 @@ export async function main(argv, io) {
       setupPath: values["setup-commands"],
       setupPaths: values["setup-paths"],
       verifyPath: values["verify-commands"],
+      startTokenPath: values["start-token-file"],
+      issue: values.issue,
+      claim: values.claim,
+      base: values.base,
+      agePath: values.age,
+      sealedPath: values.sealed,
+      handoverPath: values.handover,
       provingRun: Boolean(values["proving-run"]),
       limitFlags: limitFlagsOf(values),
       ...hostOf(io),

@@ -12,6 +12,7 @@ import {
   readFileSync,
   realpathSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,6 +76,13 @@ import * as resolveConflicts from "./stage/resolve-conflicts.mjs";
 import * as review from "./stage/review.mjs";
 import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
 import { checkAuditPath, REFUSED_EXIT, refusalLine } from "./security/audit-gate.mjs";
+import { qualifyTransferTool } from "./security/audit-transfer.mjs";
+import {
+  checkStartToken,
+  readStartToken,
+  startJob,
+  startSubjectFits,
+} from "./security/start-proof.mjs";
 import { CLI_VERSION } from "./tags.mjs";
 
 /** Each Stage the command runs, by the name it takes. */
@@ -166,6 +174,17 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   verifyPath?: string,
  *   reportingKind?: "cli" | "orchestrate",
  *   repositoryId?: number,
+ *   startTokenPath?: string,
+ *   issue?: string,
+ *   claim?: string,
+ *   base?: string,
+ *   agePath?: string,
+ *   sealedPath?: string,
+ *   handoverPath?: string,
+ *   gate?: typeof checkAuditPath,
+ *   sealSeams?: { qualify?: typeof qualifyTransferTool, spawnAsync?: Function },
+ *   fetch?: typeof globalThis.fetch,
+ *   now?: () => number,
  *   platform?: string,
  *   env?: Record<string, string | undefined>,
  *   signals?: { on: Function, off: Function },
@@ -185,8 +204,12 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   setup's container to the agent's, and `verifyPath` (a file of commands) makes the run the verify run,
  *   with no agent. `reportingKind` (default `cli`) and `repositoryId` are how
  *   an audit's Reporting eligibility is checked: only the engine passes them, and
- *   no flag or environment value can. `platform`, `env`, `signals`, `timers` are
- *   the host's and `modelApi` the real model API; only tests pass others.
+ *   no flag or environment value can. `startTokenPath`, `issue`, `claim`,
+ *   `base`, `agePath`, `sealedPath` and `handoverPath` go together, on a sealed
+ *   audit: the token's file is deleted first, and only a Start proof that holds
+ *   lets the audit be checked as a workflow's. `platform`, `env`, `signals`,
+ *   `timers`, `fetch` and `now` are the host's and `modelApi` the real model API;
+ *   only tests pass others, or a `gate` or `sealSeams`.
  * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
  *   result, 1 refused or failed, 2 usage error, 3 a limit stopped the run,
  *   20 an audit refused by Reporting eligibility before anything ran, 130 or
@@ -222,6 +245,17 @@ export async function runStage({
   verifyPath,
   reportingKind = "cli",
   repositoryId,
+  startTokenPath,
+  issue,
+  claim,
+  base,
+  agePath,
+  sealedPath,
+  handoverPath,
+  gate = checkAuditPath,
+  sealSeams,
+  fetch = globalThis.fetch,
+  now = Date.now,
   platform = process.platform,
   env = process.env,
   signals = process,
@@ -230,6 +264,7 @@ export async function runStage({
   out,
   err,
 }) {
+  const startToken = startTokenPath === undefined ? null : takeStartToken(cwd, startTokenPath);
   let stageDocs = HARNESS_DOCS_URL;
   const refuse = (lines, docs = stageDocs) => {
     err([`REFUSED  ${lines[0]}`, ...lines.slice(1), `See ${docs}`].join("\n"));
@@ -247,6 +282,33 @@ export async function runStage({
   }
   const definition = STAGE_COMMANDS[stage];
   stageDocs = `${DOCS}/${definition.DOCS_PAGE}`;
+  const together = Object.entries({
+    "--start-token-file": startTokenPath,
+    "--issue": issue,
+    "--claim": claim,
+    "--base": base,
+    "--age": agePath,
+    "--sealed": sealedPath,
+    "--handover": handoverPath,
+  });
+  const seals = together.some(([, value]) => value !== undefined);
+  if (seals) {
+    const unfit = sealedUsage({
+      stage,
+      together,
+      trustedRef,
+      foreign: {
+        "--result": resultPath,
+        "--transcript": transcriptPath,
+        "--error-log": errorLogPath,
+        "--bundle": bundlePath,
+        "--usage": usagePath,
+      },
+      // The head is the checked-out commit, which Git gives in its form.
+      subject: { issue, claim, head: base, base },
+    });
+    if (unfit !== null) return usage(unfit);
+  }
   const sandboxGiven = [
     ["--sandbox-image", sandboxImage],
     ["--setup-registries", setupRegistries],
@@ -298,6 +360,8 @@ export async function runStage({
       if (!found?.isDirectory()) return usage(`${flag} ${dir} is not a folder that exists.`);
     }
     if (factory !== true) return usage(`stage ${stage} runs in factory mode only.`);
+  } else if (seals) {
+    if (briefPath === undefined) return usage(`stage ${stage} needs --brief <file>.`);
   } else if (briefPath === undefined || resultPath === undefined) {
     return usage(`stage ${stage} needs --brief <file> and --result <file>.`);
   }
@@ -396,7 +460,11 @@ export async function runStage({
   /** The flag that named each file, by the file's identity. */
   const named = new Map();
   let privateDir = null;
-  for (const [flag, given, name] of [
+  const sealedFiles = [
+    ["--sealed", sealedPath],
+    ["--handover", handoverPath],
+  ];
+  const stageFiles = [
     ...(definition.FACTORY ? [] : [["--result", resultPath, definition.RESULT_NAME]]),
     ...(definition.WRITES_BUNDLE || bundlePath !== undefined
       ? [["--bundle", bundlePath, "branch.bundle"]]
@@ -405,7 +473,8 @@ export async function runStage({
     ["--error-log", errorLogPath, "errors.log"],
     // Only when asked for: the Factory's trusted step reads it (#515).
     ...(usagePath === undefined ? [] : [["--usage", usagePath, "usage.json"]]),
-  ]) {
+  ];
+  for (const [flag, given, name] of seals ? sealedFiles : stageFiles) {
     if (given === undefined) {
       privateDir ??= mkdtempSync(join(tmpdir(), "agent-kit-stage-"));
       files[flag] = join(privateDir, name);
@@ -447,6 +516,9 @@ export async function runStage({
   }
   const source = credentialSource(credentialFrom, chosen.kind, harness);
   if ("error" in source) return usage(source.error);
+  if (seals && !(sealSeams?.qualify ?? qualifyTransferTool)(resolve(cwd, agePath)).ok) {
+    return refuse(["--age does not name the pinned age binary."]);
+  }
 
   // The Support Level (ADR 0028), before anything is read or run.
   const support = stageSupport({ harness, stage: definition.STAGE, provingRun });
@@ -505,7 +577,23 @@ export async function runStage({
     ]);
   }
   if (stage === "audit") {
-    const gate = checkAuditPath({
+    let proof;
+    if (seals) {
+      const checked = await checkStartToken({
+        token: startToken,
+        job: startJob(env),
+        subject: { issue, claim, head: commit, base },
+        fetch,
+        now,
+        lateStart: true,
+      });
+      if (!checked.ok) {
+        err(refusalLine("start-unproven"));
+        return REFUSED_EXIT;
+      }
+      proof = checked.proof;
+    }
+    const checked = gate({
       runner,
       root,
       commit: trusted,
@@ -513,9 +601,15 @@ export async function runStage({
       repositoryId,
       deepScan: false,
       fixPass: bundlePath !== undefined,
+      proof,
     });
-    if (gate.refused !== null) {
-      err(refusalLine(gate.refused));
+    if (checked.refused !== null) {
+      err(refusalLine(checked.refused));
+      return REFUSED_EXIT;
+    }
+    // Nothing seals a report yet, so an admitted run stops here as well.
+    if (seals) {
+      err(refusalLine(checked.admitted === undefined ? "not-in-force" : "admitted"));
       return REFUSED_EXIT;
     }
   }
@@ -625,6 +719,33 @@ export async function runStage({
         err,
       }),
   );
+}
+
+/** The token in the file, which is then gone; null when it was not read or not deleted. */
+function takeStartToken(cwd, given) {
+  const path = resolve(cwd, given);
+  const token = readStartToken(path);
+  try {
+    unlinkSync(path);
+  } catch {
+    return null;
+  }
+  return token;
+}
+
+/** Why the options of a sealed audit do not fit together, or null. No message holds a value. */
+function sealedUsage({ stage, together, foreign, trustedRef, subject }) {
+  const given = together.filter(([, value]) => value !== undefined).map(([flag]) => flag);
+  if (stage !== "audit") return `stage ${stage} takes no ${given[0]}.`;
+  const missing = together.find(([, value]) => value === undefined);
+  if (missing)
+    return `${given[0]} needs ${missing[0]} too: the sealed audit's options go together.`;
+  const other = Object.keys(foreign).find((flag) => foreign[flag] !== undefined);
+  if (other) return `A sealed audit takes no ${other}: it writes only --sealed and --handover.`;
+  if (trustedRef === undefined) return "A sealed audit needs --trusted-ref <ref>.";
+  return startSubjectFits(subject)
+    ? null
+    : "--issue must be a number, --claim a plain nonce and --base a full commit id.";
 }
 
 /** Why a run with a GitHub token in `env` is refused, or null. */

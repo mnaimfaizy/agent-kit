@@ -2,9 +2,9 @@
 // Launchers, `runStage` and `runDeepScan`, and the Reporting eligibility gate
 // stands inside both, right after the trusted commit is resolved and before
 // any sandbox, proxy or harness. Only the Orchestrate engine's `auditOn`
-// passes a kind. Static: it reads the source and the YAML as text, so it proves
-// the sites it finds and the order of the calls it names, not that no other
-// route exists.
+// passes a kind, and only a checked Start proof gives `runStage` another. Static:
+// it reads the source and the YAML as text, so it proves the sites it finds and
+// the order of the calls it names, not that no other route exists.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -283,8 +283,8 @@ function openBraces(body, at) {
 }
 
 /** Each line of the gate call's argument, which must name each key once and spread nothing. */
-function gateArgument(body, label) {
-  const argument = callArgument(body, "checkAuditPath");
+function gateArgument(body, label, call = "checkAuditPath") {
+  const argument = callArgument(body, call);
   assert.doesNotMatch(argument, /\.\.\./, `${label}: the gate's argument spreads nothing`);
   return argument
     .slice(1, -1)
@@ -294,10 +294,14 @@ function gateArgument(body, label) {
 }
 
 /** Where the gate stands in `body`, after `resolved` and before every start it holds. */
-function assertGateOrder(body, resolved, label) {
-  const gate = body.indexOf("checkAuditPath(");
-  assert.ok(gate >= 0, `${label} calls checkAuditPath`);
-  assert.equal(body.indexOf("checkAuditPath(", gate + 1), -1, `${label} calls it once`);
+function assertGateOrder(body, resolved, label, call = "checkAuditPath", held = "gate") {
+  const calls = [...body.matchAll(/\b(?:checkAuditPath|createAuditGate|gate)\s*(?:\(|\?\.\()/g)];
+  assert.deepEqual(
+    calls.map(([text]) => text),
+    [`${call}(`],
+    `${label} calls ${call} once, and no other gate`,
+  );
+  const gate = calls[0].index;
   const after = body.indexOf(resolved);
   assert.ok(after >= 0 && after < gate, `${label} resolves the trusted commit first`);
   const starts = STARTS.map((s) => [s, body.indexOf(s)]).filter(([, at]) => at >= 0);
@@ -306,7 +310,9 @@ function assertGateOrder(body, resolved, label) {
   // The refusal returns before anything else runs: the call's result is read at once.
   assert.match(
     body.slice(gate),
-    /^checkAuditPath\(\{[^}]*\}\);\s*if \(gate\.refused !== null\) \{\s*err\(refusalLine\(gate\.refused\)\);\s*return REFUSED_EXIT;/,
+    new RegExp(
+      `^${call}\\(\\{[^}]*\\}\\);\\s*if \\(${held}\\.refused !== null\\) \\{\\s*err\\(refusalLine\\(${held}\\.refused\\)\\);\\s*return REFUSED_EXIT;`,
+    ),
     `${label} returns the refusal at once`,
   );
   return body.slice(gate, body.indexOf("});", gate));
@@ -314,9 +320,9 @@ function assertGateOrder(body, resolved, label) {
 
 test("runStage calls the gate for the audit, after the trusted commit and before any start", () => {
   const body = bodyOf(read("cli/src/stage.mjs"), "export async function runStage(");
-  const call = assertGateOrder(body, "commitOf(trustedRef)", "runStage");
+  const call = assertGateOrder(body, "commitOf(trustedRef)", "runStage", "gate", "checked");
   assert.match(call, /kind: reportingKind,/);
-  assert.deepEqual(gateArgument(body, "runStage"), [
+  assert.deepEqual(gateArgument(body, "runStage", "gate"), [
     "runner,",
     "root,",
     "commit: trusted,",
@@ -324,18 +330,93 @@ test("runStage calls the gate for the audit, after the trusted commit and before
     "repositoryId,",
     "deepScan: false,",
     "fixPass: bundlePath !== undefined,",
+    "proof,",
   ]);
   // Only the audit's own condition stands round the call.
-  const gate = body.indexOf("const gate = checkAuditPath({");
+  const gate = body.indexOf("const checked = gate({");
   assert.ok(gate >= 0, "runStage: the call is its own statement");
   assert.deepEqual(openBraces(body, gate).slice(1), ['if (stage === "audit") {']);
   // The one start before it: a sandbox for `--verify-commands`, which the audit never takes.
-  const before = body.slice(0, body.indexOf("checkAuditPath("));
+  const before = body.slice(0, gate);
   assert.deepEqual(
     [...before.matchAll(/\b(runVerify|buildSandbox|selectRuntime)\(/g)].map((m) => m[1]),
     ["runVerify"],
   );
   assert.match(before, /if \(verifyPath !== undefined\) \{[\s\S]*?return runVerify\(/);
+});
+
+test("runStage's gate is checkAuditPath unless its caller passes one, and no shipped caller does", () => {
+  const stage = read("cli/src/stage.mjs");
+  // The import, the default and the type: nothing else names the check or the parameter.
+  const uses = (name) =>
+    stage
+      .split("\n")
+      .filter((l) => !/^\s*(?:\/\/|\/\*)/.test(l) && new RegExp(`\\b${name}\\b`).test(l))
+      .map((l) => l.trim());
+  assert.deepEqual(uses("checkAuditPath"), [
+    'import { checkAuditPath, REFUSED_EXIT, refusalLine } from "./security/audit-gate.mjs";',
+    "*   gate?: typeof checkAuditPath,",
+    "gate = checkAuditPath,",
+  ]);
+  assert.deepEqual(
+    uses("gate").filter((l) => !/^(?:\*|import )/.test(l)),
+    ["gate = checkAuditPath,", "const checked = gate({"],
+  );
+  const naming = SOURCE.filter((p) => /\bcreateAuditGate\b/.test(read(p)));
+  assert.deepEqual(naming, ["cli/src/security/audit-gate.mjs"], "only suites call the factory");
+  const seams = SOURCE.filter((p) => /\bsealSeams\b/.test(read(p)));
+  assert.deepEqual(seams, ["cli/src/stage.mjs"], "only suites pass the seams");
+  for (const [path, call] of [
+    ["cli/src/cli.mjs", "return runStage"],
+    ["cli/src/factory/run/launch.mjs", "runStage"],
+  ]) {
+    assert.doesNotMatch(callArgument(read(path), call), /\b(?:gate|sealSeams|fetch|now)\b/, path);
+  }
+  // The engine's Launcher passes its options on, so no call of it may name one either.
+  const launches = SOURCE.filter((p) => /\blaunch\(\{/.test(read(p)));
+  assert.ok(launches.includes("cli/src/factory/run/pipelines.mjs"));
+  for (const path of launches) {
+    for (const [at] of read(path).matchAll(/\blaunch\(\{[\s\S]*?\n\s*\}\);/g)) {
+      if (path === "cli/src/stage.mjs") continue;
+      assert.doesNotMatch(at, /\b(?:gate|proof|startTokenPath|sealedPath)\b/, path);
+    }
+  }
+});
+
+test("the shipped gate judges by the production eligibility, with no fact", () => {
+  const gate = read("cli/src/security/audit-gate.mjs");
+  const lines = gate.split("\n").filter((l) => /\bcheck\(/.test(l));
+  assert.deepEqual(lines, [
+    "function check(",
+    "  return check(opts, reportingEligibility, []);",
+    "  return (opts) => check(opts, eligibility, facts);",
+  ]);
+  assert.match(bodyOf(gate, "export function checkAuditPath("), /reportingEligibility, \[\]\);$/);
+});
+
+test("only a Start proof that passed reaches the gate, and a run with one never goes on as another", () => {
+  const body = bodyOf(read("cli/src/stage.mjs"), "export async function runStage(");
+  const gate = body.indexOf("const checked = gate({");
+  assert.deepEqual(
+    [...body.matchAll(/\bproof\b[^\n]*/g)].map(([l]) => l),
+    ["proof;", "proof = checked.proof;", "proof,"],
+  );
+  const proving = body.slice(body.indexOf("let proof;"), gate);
+  assert.match(
+    proving,
+    /^let proof;\s*if \(seals\) \{\s*const checked = await checkStartToken\(\{[^}]*\{[^}]*\}[^}]*\}\);\s*if \(!checked\.ok\) \{\s*err\(refusalLine\("start-unproven"\)\);\s*return REFUSED_EXIT;\s*\}\s*proof = checked\.proof;\s*\}\s*$/,
+  );
+  // The token's file goes first, before any command or check.
+  assert.match(
+    body.slice(body.indexOf("\n}) {\n")),
+    /^\n\}\) \{\n {2}const startToken = startTokenPath === undefined \? null : takeStartToken\(cwd, startTokenPath\);\n/,
+  );
+  // Until a run can seal, one with a token stops right after the gate, whatever it answered.
+  assert.match(
+    body.slice(gate),
+    /return REFUSED_EXIT;\s*\}\s*(?:\/\/[^\n]*\s*)?if \(seals\) \{\s*err\(refusalLine\([^;]*\)\);\s*return REFUSED_EXIT;\s*\}\s*\}/,
+  );
+  assert.doesNotMatch(read("cli/src/deep-scan.mjs"), /\bproof\b|start-proof|startToken/);
 });
 
 test("the audit takes no --verify-commands, so no audit route reaches the sandbox before the gate", async () => {
@@ -392,8 +473,8 @@ test("only auditOn passes a kind: cli.mjs, the engine's Launcher and every other
     }
     assert.equal(uses.filter((line) => /kind: reportingKind,/.test(line)).length, 1, name);
   }
-  // checkAuditPath is called only by the two Launchers.
-  const callers = SOURCE.filter((p) => /\bcheckAuditPath\(/.test(read(p)));
+  // checkAuditPath is named only by the two Launchers.
+  const callers = SOURCE.filter((p) => /\bcheckAuditPath\b/.test(read(p)));
   assert.deepEqual(callers, [
     "cli/src/deep-scan.mjs",
     "cli/src/security/audit-gate.mjs",

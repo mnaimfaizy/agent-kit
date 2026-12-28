@@ -31,6 +31,8 @@ const OWN_SUITES =
 // The dormant publisher and its suites, by name: any other importer still fails.
 const PUBLISHER =
   /^cli\/src\/security\/publisher\.mjs$|^scripts\/confidential-publisher[^/]*\.test\.mjs$/;
+// The Launcher, which this build's stage never lets seal.
+const LAUNCHER = "cli/src/stage.mjs";
 
 describe("the sealed transfer is dormant", () => {
   it("finds the code it searches", () => {
@@ -46,7 +48,7 @@ describe("the sealed transfer is dormant", () => {
       ),
     );
     assert.deepEqual(
-      naming.filter((f) => !OWN_SUITES.test(f) && !PUBLISHER.test(f)),
+      naming.filter((f) => !OWN_SUITES.test(f) && !PUBLISHER.test(f) && f !== LAUNCHER),
       [],
     );
     assert.ok(naming.includes("scripts/audit-transfer-fakes.mjs"));
