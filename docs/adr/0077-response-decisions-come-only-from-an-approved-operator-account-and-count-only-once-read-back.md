@@ -96,7 +96,7 @@ These stay open. None is claimed as proven or decided, and nothing here claims a
 
 ## What stays as it is
 
-- Every mode of `security-response`, and every `record` form, behaves as today. The run still reads draft advisories only. **Note 2026-12-28 ([#1184](https://github.com/mnaimfaizy/agent-kit/issues/1184)):** where the reporting policy is confidential, each mode also reads the Reporting destination through `response-source.mjs`, and writes each Response record only after a person approves it, under this record's rules ([RUN.md](../../skills/security-response/RUN.md#confidential-rows)). With no policy, or a Private one, every mode and form behaves as before, but that the skill needs Node 22 or later and `git`, and checks the policy at each mode's start. No rule of this record changes.
+- Every mode of `security-response`, and every `record` form, behaves as today. The run still reads draft advisories only. **Note 2026-12-28 ([#1184](https://github.com/mnaimfaizy/agent-kit/issues/1184)):** where the reporting policy is confidential, each mode also reads the Reporting destination through `response-source.mjs`, and writes each Response record only after a person approves it, under this record's rules ([RUN.md](../../skills/security-response/RUN.md#confidential-rows)). With no policy, or a Private one, every mode and form behaves as before, except that the skill needs Node 22 or later and `git` and checks the policy at each mode's start, and that, when it cannot check the policy, no run closes and it never says "nothing to respond to". No rule of this record changes.
 - Private delivery, and every draft advisory for Consumers who do not opt in.
 - `SECURITY.md` and `docs/security-audit.md`.
 - The findings ledger, its format and its close.

@@ -235,7 +235,7 @@ A security audit delivery path, not yet built, that a Consumer would turn on. Wh
 _Avoid_: private reporting, private delivery
 
 **Reporting destination**:
-The private place, owned by one Consumer and used only for Confidential delivery, that holds its records, readable only within the Consumer's approved boundary. It is not a Sink: it holds confidential report detail, never Run Records. It also holds the Response decisions about the findings it holds ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)); that is decided and not built.
+The private place, owned by one Consumer and used only for Confidential delivery, that holds its records, readable only within the Consumer's approved boundary. It is not a Sink: it holds confidential report detail, never Run Records. It also holds the Response decisions about the findings it holds ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)): the `security-response` skill writes each as a Response record only after a person approves it ([RUN.md](skills/security-response/RUN.md#confidential-rows)). No audit path delivers a Report issue yet, and the skill has met only a fake API.
 _Avoid_: Sink, report sink, advisory
 
 **Deep scan**:
@@ -338,7 +338,7 @@ The security Stage's second pass on a pull request, which turns its own Introduc
 _Avoid_: auto-fix, remediation, security fix Stage
 
 **Security Response Run**:
-One pass of a maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final. Where Confidential delivery is in force, its decisions are Response decisions ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)): the run reads them from the Reporting destination, and records each only after a person approves it ([RUN.md](skills/security-response/RUN.md#confidential-rows)).
+One pass of a maintainer's response to every open draft security advisory, tracked in a private local board with one row per concept id, and closed by writing the findings ledger once every row and every advisory is final. Where Confidential delivery is in force, its decisions are Response decisions ([ADR 0077](docs/adr/0077-response-decisions-come-only-from-an-approved-operator-account-and-count-only-once-read-back.md)): the run reads them from the Reporting destination, and records each only after a person approves it ([RUN.md](skills/security-response/RUN.md#confidential-rows)); it has met only a fake API.
 _Avoid_: security board, advisory run, triage session
 
 **Response decision**:
