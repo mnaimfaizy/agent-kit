@@ -467,7 +467,6 @@ test("an admitted run goes on inside sealedRun alone, which decides what it prin
 });
 
 test("no module an admitted audit runs in writes past `out` and `err`", () => {
-  // The Launcher's own two functions are held above; the rest of stage.mjs serves other Stages.
   const found = new Set();
   const follow = (path) => {
     if (found.has(path)) return;
@@ -497,10 +496,21 @@ test("no module an admitted audit runs in writes past `out` and `err`", () => {
   const reads = /\bprocess\.(?:arch|env|execPath|getuid|platform)\b|\/\/console\.anthropic\.com\b/g;
   const writes =
     /\b(?:process|console)\s*(?:\?\.|\.|\[)|=\s*(?:process|console)\b|["'](?:node:)?(?:process|console)["']|\bglobalThis\b|\bwrite(?:File)?Sync\(\s*[12]\b/;
-  for (const path of found) {
-    const code = read(path)
-      .replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "")
-      .replace(reads, "");
+  // The Launcher itself is held whole, without what it imports for other Stages
+  // alone. These defaults of `runStage` are all it may take from the process.
+  const launcher = "cli/src/stage.mjs";
+  assert.ok(!found.has(launcher));
+  let own = read(launcher);
+  for (const line of [
+    "  fetch = globalThis.fetch,\n",
+    "  signals = process,\n",
+    "  timers = globalThis,\n",
+  ]) {
+    assert.equal(own.split(line).length, 2, `one ${line.trim()}`);
+    own = own.replace(line, "");
+  }
+  for (const [path, text] of [[launcher, own], ...[...found].map((path) => [path, read(path)])]) {
+    const code = text.replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "").replace(reads, "");
     assert.doesNotMatch(code, writes, path);
   }
 });

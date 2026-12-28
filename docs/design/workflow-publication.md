@@ -43,7 +43,7 @@ With them `--trusted-ref` is required, and `--result`, `--transcript`, `--error-
 
 The order before anything starts:
 
-1. The token's file is read and deleted, before any other command and before the other options are checked, so a usage error that the Launcher finds, exit 2, leaves no file behind. The command line is parsed before the Launcher starts: an unknown option, an option without its value or a wrong Stage name is exit 2 too, and there **the token's file stays**. Whatever wrote it must remove it.
+1. The token's file is read and deleted, before any other command and before the other options are checked, so a usage error that the Launcher finds, exit 2, leaves no file behind. The command line is parsed before the Launcher starts: an unknown option, an option that `stage` does not take, an option without its value, and no Stage name or more than one are exit 2 too, and there **the token's file stays**. So does a file that cannot be deleted, which fails the proof in step 3. Whatever wrote it must remove it.
 2. The options, both output paths and the age binary are checked. A failure ends as it does on any audit, exit 1 or 2.
 3. The Start proof is checked for the checked-out commit. Here alone the token may have expired, if its `iat` is at most 15 minutes old, since the steps between prepare the sandbox. A failure, or a file that was missing or could not be read or deleted, is `REFUSED  reporting eligibility: start-unproven`, exit 20.
 4. Reporting eligibility is asked once, with the proof. Only a proof that passed makes the kind `workflow`; no option, argument or environment value names it. `run.source` is then the token's `repository_id` and `kit.commit` its `job_workflow_sha`. Every answer but `admitted` stops the run with exit 20, also `not-in-force`: with a token file a run never goes on as a person's, nor as a Private audit.
@@ -102,7 +102,7 @@ The word is not for a log. It says how an audit ended, so whatever reads the fil
 
 - **That nothing was sealed.** A run with no ciphertext can be told from one with a ciphertext, by whoever sees the files, and that means `incomplete`.
 - **How long the audit took, and how many tokens it used.**
-- **A tear-down that failed.** It can leave containers or networks on the host, which carry the label of the Launcher's sandboxes and an expiry, and whoever can list them sees that. The next run in Docker on that host removes the expired ones.
+- **A tear-down that failed.** Whoever can list what it left on the host sees that. In Docker that is containers, networks or images: they carry the label of the Launcher's sandboxes and an expiry, and the next run in Docker on that host removes the expired ones. With Docker Sandboxes (`sbx`) it is the sandbox, its network rules, its template or the Docker image the template was made from. These have no expiry, and no later run removes them.
 
 ## Tests
 
