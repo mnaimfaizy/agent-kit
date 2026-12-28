@@ -184,14 +184,14 @@ const commands = new Set();
 async function call(
   repo,
   argv,
-  { api = scenario().api, gh, gitAnswer, env = PERSON_ENV, now = () => 0 } = {},
+  { api = scenario().api, gh, gitAnswer, env = PERSON_ENV, now = () => 0, gitEnv = GIT_ENV } = {},
 ) {
   const calls = [];
   const fetches = [];
   const answer = await main({
     argv,
     env,
-    spawn: fakeSpawn({ repo, gh, git: gitAnswer, calls, env: GIT_ENV }),
+    spawn: fakeSpawn({ repo, gh, git: gitAnswer, calls, env: gitEnv }),
     fetch: fetchOver(api, fetches),
     now,
   });
@@ -562,11 +562,29 @@ test("probe writes no file, not even a temporary folder", async () => {
   const { clone } = remote({ ...CONFIDENTIAL, [LEDGER]: ledgerOf() });
   const s = scenario();
   s.report(1, ["alpha"], 1);
-  const before = [snapshot(clone), readdirSync(tmpdir()).sort().join("\n")];
-  says(await call(clone, PROBE, { api: s.api }), 0, "respond: yes");
-  const after = [snapshot(clone), readdirSync(tmpdir()).sort().join("\n")];
-  assert.ok(before[0] === after[0], "the clone is unchanged");
-  assert.ok(before[1] === after[1], "no temporary folder");
+  // A temporary folder of its own, for the script and for Git, since other
+  // suites make folders in the shared one while this runs.
+  const own = mkdtempSync(join(base, "tmp-"));
+  const shared = process.env.TMPDIR;
+  process.env.TMPDIR = own;
+  assert.equal(tmpdir(), own);
+  const before = snapshot(clone);
+  try {
+    says(
+      await call(clone, PROBE, {
+        api: s.api,
+        env: { ...PERSON_ENV, TMPDIR: own },
+        gitEnv: { ...GIT_ENV, TMPDIR: own },
+      }),
+      0,
+      "respond: yes",
+    );
+  } finally {
+    if (shared === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = shared;
+  }
+  assert.ok(snapshot(clone) === before, "the clone is unchanged");
+  assert.equal(readdirSync(own).length, 0, "no temporary folder");
 });
 
 test("usage errors exit 2, and print the usage only", async () => {
