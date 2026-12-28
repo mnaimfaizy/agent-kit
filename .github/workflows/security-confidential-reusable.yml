@@ -148,6 +148,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # With debug logging the runner prints every output of a step, and
+          # one of `audit` says how the audit ended.
+          if [ "${RUNNER_DEBUG:-}" = 1 ]; then
+            echo "::error title=Debug logging is on::Turn off debug logging (ACTIONS_STEP_DEBUG): this workflow does not run with it."
+            exit 1
+          fi
           # In another locale a range such as a-z can hold other letters.
           export LC_ALL=C
           refuse() {
@@ -303,7 +309,14 @@ jobs:
       - name: Mark the audit as preparing
         id: preparing
         shell: bash
-        run: echo "phase=preparing" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          echo "phase=preparing" >> "$GITHUB_OUTPUT"
+          # Again, because the setting can change between two jobs.
+          if [ "${RUNNER_DEBUG:-}" = 1 ]; then
+            echo "::error title=Debug logging is on::Turn off debug logging (ACTIONS_STEP_DEBUG): this workflow does not run with it."
+            exit 1
+          fi
 
       - name: Check out the trusted commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

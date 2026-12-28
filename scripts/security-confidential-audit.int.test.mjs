@@ -549,4 +549,13 @@ describe("the phase", () => {
       assert.deepEqual(run.outputs, { phase });
     }
   });
+
+  it("is `preparing` when debug logging stops the job", () => {
+    const at = runner();
+    const run = runStep(at, step("Mark the audit as preparing"), { RUNNER_DEBUG: "1" });
+    assert.equal(run.code, 1);
+    assert.deepEqual(run.outputs, { phase: "preparing" });
+    assert.match(run.log, /^::error title=Debug logging is on::[^\n]*\n$/);
+    assert.equal(runStep(at, step("Mark the audit as preparing"), { RUNNER_DEBUG: "0" }).code, 0);
+  });
 });

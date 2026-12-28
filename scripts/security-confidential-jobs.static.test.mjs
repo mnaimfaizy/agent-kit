@@ -45,7 +45,7 @@ const STEPS = {
     ["Ask for the identity token and lock it", { run: "openssl enc -aes-256-cbc" }],
   ],
   audit: [
-    ["Mark the audit as preparing", { whole: 'echo "phase=preparing" >> "$GITHUB_OUTPUT"' }],
+    ["Mark the audit as preparing", { run: "# Again, because the setting can change" }],
     ["Check out the trusted commit", { uses: "actions/checkout", ref: "${{ github.sha }}" }],
     ["Set up Node", { uses: "actions/setup-node" }],
     ["Install the agent-kit CLI (pinned)", { run: "npm install --global" }],
@@ -349,6 +349,41 @@ describe("the confidential audit workflow", () => {
       assert.doesNotMatch(description, /policy/i);
     }
     assert.doesNotMatch(TEXT, /AGENT_KIT_APP_PRIVATE_KEY/);
+  });
+});
+
+describe("debug logging", () => {
+  // The runner's own lines before the check, then the check, as whole lines.
+  const CHECK = [
+    'if [ "${RUNNER_DEBUG:-}" = 1 ]; then',
+    /^echo "::error title=Debug logging is on::[^"$`]*"$/,
+    "exit 1",
+    "fi",
+  ];
+  const BEFORE = {
+    start: ["set -euo pipefail"],
+    audit: ["set -euo pipefail", 'echo "phase=preparing" >> "$GITHUB_OUTPUT"'],
+  };
+  const isFirst = (run, before) => {
+    const lines = run
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== "" && !l.startsWith("#"));
+    return [...before, ...CHECK].every((want, i) =>
+      typeof want === "string" ? lines[i] === want : want.test(lines[i]),
+    );
+  };
+
+  it("stops `start` and `audit` before anything else that their first step does", () => {
+    for (const [id, before] of Object.entries(BEFORE)) {
+      const [first] = WF.jobs[id].steps;
+      assert.equal(first.if, undefined);
+      assert.ok(isFirst(first.run, before), id);
+      // One line more before it, or the check later, is seen.
+      const [strict, ...rest] = first.run.split("\n").filter((l) => l.trim() !== "");
+      assert.ok(!isFirst([strict, "x=1", ...rest].join("\n"), before), id);
+      assert.ok(!isFirst(first.run.replace("= 1 ]", "= 2 ]"), before), id);
+    }
   });
 });
 

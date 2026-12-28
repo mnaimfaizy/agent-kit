@@ -75,6 +75,15 @@ describe("the inputs that have their form", () => {
     });
   });
 
+  it("are not read under debug logging", () => {
+    for (const env of [{}, { ISSUE: "no number" }]) {
+      const run = check({ ...env, RUNNER_DEBUG: "1" });
+      assert.ok(run.code === 1 && run.written === "", "it hands nothing on");
+      assert.ok(/^::error title=Debug logging is on::[^\n]*\n$/.test(run.log), "its one line");
+    }
+    assert.equal(check({ RUNNER_DEBUG: "" }).code, 0);
+  });
+
   it("an empty harness is claude-code", () => {
     assert.equal(check({ HARNESS: "" }).outputs.harness, "claude-code");
   });
