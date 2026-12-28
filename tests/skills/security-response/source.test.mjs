@@ -244,6 +244,23 @@ test("policy: no answer moves with the working tree, a local branch or origin/HE
   says(await call(clone, POLICY), 0, "policy: absent");
 });
 
+test("policy: a ref ending in /HEAD on the remote is not its default branch", async () => {
+  const { clone, origin } = remote(
+    { [POLICY_PATH]: PRIVATE },
+    { branches: { other: CONFIDENTIAL } },
+  );
+  git(origin, "update-ref", "refs/remotes/origin/other", git(origin, "rev-parse", "other"));
+  git(origin, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/other");
+  const listed = git(clone, "ls-remote", "--symref", "origin", "HEAD").split("\n");
+  assert.equal(listed.length, 4, "ls-remote lists the other HEAD too");
+  says(await call(clone, POLICY), 0, "policy: private");
+  const doubled = (args) =>
+    args.includes("ls-remote")
+      ? { status: 0, stdout: `ref: refs/heads/main\tHEAD\nref: refs/heads/other\tHEAD\n` }
+      : undefined;
+  says(await call(clone, POLICY, { gitAnswer: doubled }), 3, "not checked: git unavailable");
+});
+
 test("policy: reads the default branch the remote names now, after a fetch", async () => {
   const { clone, work, origin } = remote({});
   write(work, CONFIDENTIAL);

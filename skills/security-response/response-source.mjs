@@ -391,12 +391,14 @@ const git = (runner, args, opts) => run(runner, args, opts);
 function remoteHead(runner) {
   const listed = git(runner, ["ls-remote", "--symref", "origin", "HEAD"]);
   if (listed.status !== 0 || typeof listed.stdout !== "string") return null;
-  const lines = listed.stdout.split("\n").filter((l) => l !== "");
+  // The pattern `HEAD` also matches every ref whose name ends in `/HEAD`, such
+  // as a mirror's `refs/remotes/origin/HEAD`, so only lines naming `HEAD` count.
+  const lines = listed.stdout.split("\n").filter((l) => l.endsWith("\tHEAD"));
   if (lines.length !== 2) return null;
-  const symref = SYMREF.exec(lines[0]);
-  const head = HEAD_LINE.exec(lines[1]);
-  if (symref === null || head === null) return null;
-  return { branch: symref[1], commit: head[1] };
+  const symrefs = lines.map((l) => SYMREF.exec(l)).filter((m) => m !== null);
+  const heads = lines.map((l) => HEAD_LINE.exec(l)).filter((m) => m !== null);
+  if (symrefs.length !== 1 || heads.length !== 1) return null;
+  return { branch: symrefs[0][1], commit: heads[0][1] };
 }
 
 function trackedCommit(runner, branch) {
