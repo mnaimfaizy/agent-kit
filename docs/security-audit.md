@@ -38,7 +38,7 @@ Only these two failure emails carry detail that may include findings; the routin
 
 ## The audit through the Launcher
 
-The workflow runs the audit on Agent-kit's **Launcher** on every harness, `claude-code` included ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md), [ADR 0028](adr/0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md)): it installs gVisor and this release's CLI, and calls `agent-kit stage audit`. A `pr` and a `full` audit take the same steps.
+The workflow runs the audit on Agent-kit's **Launcher** on every harness, `claude-code` included ([ADR 0024](adr/0024-every-stage-runs-through-agent-kits-launcher.md), [ADR 0028](adr/0028-a-security-stage-runs-only-on-a-harness-with-a-recorded-run.md)): it installs gVisor and this release's CLI, and calls `agent-kit stage audit`. A `pr` and a `full` audit take the same steps. The command also has seven internal options for a [sealed audit](design/workflow-publication.md#the-sealed-audit): this workflow passes none, and this build refuses every run that has them.
 
 Before this, `claude-code` ran on `anthropics/claude-code-action`. A Caller needs no new input: `claude-code` is still the default harness, and it takes the same secrets.
 

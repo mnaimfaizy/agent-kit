@@ -298,12 +298,16 @@ _Avoid_: advisory, finding issue
 Whether one security audit run may use Confidential delivery, decided before any model or provider is called, from the reporting policy at the trusted commit, the run, the running Kit and a verified qualification. The outcomes are not in force (Private delivery, unchanged), admitted and refused, with the first failing reason. Not **Implementation eligibility** or **Merge eligibility**. Both Launchers check it on every audit and Deep scan path, from `.github/agent-kit/reporting-policy.json`, before any sandbox or model; with the build's stage dormant, every run that asks for Confidential delivery is refused ([design](docs/design/reporting-eligibility.md)).
 _Avoid_: delivery eligibility, reporting readiness
 
+**Start proof**:
+What shows that the Kit's own confidential workflow, started by the default branch's `factory-security.yml`, runs one security audit: an identity token GitHub signed for that run, whose audience binds the repository, the issue, the Claim, the head and the base. The Launcher and `agent-kit security start-check` check it, and only one that passes makes an audit a workflow's for **Reporting eligibility**. It does not show who dispatched the workflow. It is built, and no workflow asks for one yet ([design](docs/design/workflow-publication.md#the-start-proof)).
+_Avoid_: start token (the token it is read from), run attribution
+
 **Execution authority**:
 The decision on whether the evidence a reader holds attributes one security result to an authorised, completed run of the security Stage for its Claim and head: not in force, progress, hold or refuse, with the first failing reason, and two facts kept apart, whether the result is attributed and whether its Delivery receipt counts for that run. Not the **Execution identity** it joins on, the **Delivery receipt** it judges, or the **Reporting eligibility** that says whether Confidential delivery is in force. It is built, and nothing calls it yet ([design](docs/design/execution-authority.md)).
 _Avoid_: Execution record (a QA Plan's last section), run attribution, writer proof
 
 **Sealed transfer**:
-One audit subject and its Transfer record, padded to a fixed size and encrypted with the pinned age to the active key of the Transfer key set, so it can cross from the job that ran the audit to the one that publishes it. Only the publisher's context holds a key that opens it, and opening it checks the binding to the expected execution, destination and key. It does not show who sealed it. It is built, and imported only by the dormant publisher, which nothing calls ([design](docs/design/audit-transfer.md)).
+One audit subject and its Transfer record, padded to a fixed size and encrypted with the pinned age to the active key of the Transfer key set, so it can cross from the job that ran the audit to the one that publishes it. Only the publisher's context holds a key that opens it, and opening it checks the binding to the expected execution, destination and key. It does not show who sealed it. It is built, and used only by the dormant publisher, which nothing calls, and by the Launcher's sealed audit, which this build never admits ([design](docs/design/audit-transfer.md)).
 _Avoid_: encrypted artifact, sealed report
 
 **Transfer record**:
