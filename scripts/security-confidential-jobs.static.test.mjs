@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { isMapping } from "../cli/src/yaml-subset.mjs";
 import {
@@ -15,6 +16,7 @@ import {
   readFile,
   stepNamed,
 } from "./security-confidential-fixtures.mjs";
+import { publisherJobProblems } from "./publisher-job.mjs";
 import { expressionsIn, readingProblems } from "./workflow-credentials.mjs";
 
 const FIRST_ATTEMPT = "${{ github.run_attempt == '1' }}";
@@ -35,6 +37,27 @@ const JOBS = {
     "runs-on": "ubuntu-latest",
     "timeout-minutes": "70",
     permissions: { contents: "read" },
+  },
+  publish: {
+    needs: "[start, audit]",
+    if: `\${{ always() && ${[
+      "github.run_attempt == '1'",
+      "needs.start.result == 'success'",
+      "needs.audit.result != 'skipped'",
+      "needs.audit.outputs.refused == ''",
+      "needs.audit.outputs.phase != 'preparing'",
+    ].join(" && ")} }}`,
+    "runs-on": "ubuntu-latest",
+    environment: "agent-kit-reporting",
+    "timeout-minutes": "20",
+    permissions: { contents: "read" },
+  },
+  result: {
+    needs: "[start, audit, publish]",
+    if: "${{ always() }}",
+    "runs-on": "ubuntu-latest",
+    "timeout-minutes": "5",
+    permissions: "{}",
   },
 };
 
@@ -63,19 +86,45 @@ const STEPS = {
     ["Remove the identity token", { run: 'rm -f -- "$RUNNER_TEMP/start-token"' }],
     ["Upload the ciphertext", { uses: "actions/upload-artifact" }],
   ],
+  publish: [
+    [
+      "Check out the default branch",
+      { uses: "actions/checkout", ref: "${{ github.event.repository.default_branch }}" },
+    ],
+    ["Set up Node", { uses: "actions/setup-node" }],
+    ["Install the CLI (pinned)", { run: "npm install --global" }],
+    ["Install age (pinned, checksum-verified)", { run: "AGE_ARCHIVE_SHA256=" }],
+    ["Write the Execution facts", { run: "git show " }],
+    ["Upload the Execution facts", { uses: "actions/upload-artifact" }],
+    ["Download the ciphertext", { uses: "actions/download-artifact" }],
+    ["Mint the reporting token", { uses: "actions/create-github-app-token" }],
+    ["Deliver the report", { run: '"$AGENT_KIT" security publish ' }],
+  ],
+  result: [
+    ["Judge the delivery", { run: "result=undelivered" }],
+    ["Read the word of a delivered audit", { run: 'case "$WORD" in' }],
+  ],
 };
 
 // The only steps with a condition.
 const CONDITIONS = {
   "Remove the identity token": "${{ always() }}",
   "Upload the ciphertext": "${{ steps.launch.outputs.ciphertext_sha256 != '' }}",
+  "Download the ciphertext": "${{ steps.facts.outputs.handover == 'transfer' }}",
+  "Read the word of a delivered audit": "${{ needs.publish.outputs.delivered == 'true' }}",
 };
+// The only step that may fail and let its job go on.
+const MAY_FAIL = "Download the ciphertext";
 
 const LOCK = "start: Ask for the identity token and lock it";
 const UNLOCK = "audit: Unlock the identity token";
 const CHECK = "audit: Check the Start proof";
 const LAUNCH = "audit: Run the sealed security audit (agent-kit stage audit)";
 const REMOVE = "audit: Remove the identity token";
+const FACTS = "publish: Write the Execution facts";
+const MINT = "publish: Mint the reporting token";
+const DELIVER = "publish: Deliver the report";
+const READ = "result: Read the word of a delivered audit";
 
 // Every place that may read each secret, token or word.
 const HOLDERS = {
@@ -90,6 +139,12 @@ const HOLDERS = {
   "steps.lock.outputs.locked_token": ["start: outputs.locked_token"],
   "needs.start.outputs.locked_token": [`${UNLOCK}: env.LOCKED_TOKEN`],
   "steps.launch.outputs.word": ["audit: outputs.word"],
+  "needs.audit.outputs.word": [`${READ}: env.WORD`],
+  // It says what the word says.
+  "steps.word.outputs.result": ["result: outputs.result"],
+  "secrets.agent_kit_reporting_app_private_key": [`${MINT}: with.private-key`],
+  "secrets.agent_kit_transfer_identities": [`${DELIVER}: env.AGENT_KIT_TRANSFER_IDENTITIES`],
+  "steps.app.outputs.token": [`${DELIVER}: env.AGENT_KIT_REPORTING_TOKEN`],
 };
 
 // Every step whose script may hold each word: the request's key and address,
@@ -103,6 +158,11 @@ const WORDS = {
   CLAUDE_CODE_OAUTH_TOKEN: [LAUNCH],
   OPENAI_API_KEY: [LAUNCH],
   GEMINI_API_KEY: [LAUNCH],
+  AGENT_KIT_REPORTING: [],
+  AGENT_KIT_TRANSFER_IDENTITIES: [],
+  "admitted-policy": [FACTS],
+  "delivery-receipt": [DELIVER],
+  $WORD: [READ],
   // Each of these would hand a value on to every later step, or to a page.
   GITHUB_ENV: [],
   GITHUB_PATH: [],
@@ -113,13 +173,14 @@ const WORDS = {
 // A reference is one name after another down to one value. A whole context, an
 // index or a `*` could hold a secret, so none has a form here.
 const REFERENCE = {
-  github: /^github\.(?:run_attempt|sha|repository)$/,
+  github: /^github\.(?:run_attempt|sha|repository|event\.repository\.default_branch)$/,
   runner: /^runner\.temp$/,
   inputs: /^inputs\.[a-z_]+$/,
   vars: /^vars\.AGENT_KIT_(?:SECURITY_AUDIT_)?(?:MODEL|EFFORT)$/,
   secrets: /^secrets\.[A-Za-z_]+$/,
   steps: /^steps\.[a-z]+\.outputs\.[a-z0-9_]+$/,
-  needs: /^needs\.[a-z]+\.outputs\.[a-z0-9_]+$/,
+  needs: /^needs\.[a-z]+\.(?:result|outputs\.[a-z0-9_]+)$/,
+  jobs: /^jobs\.result\.outputs\.[a-z_]+$/,
 };
 const FUNCTIONS = new Set(["always"]);
 
@@ -150,14 +211,7 @@ function textsOf(value, at) {
 
 const without = (value, ...names) =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !names.includes(key)));
-const same = (a, b) => {
-  try {
-    assert.deepEqual(a, b);
-    return true;
-  } catch {
-    return false;
-  }
-};
+const same = isDeepStrictEqual;
 const actionOf = (step) => String(step.uses ?? "").replace(/@[0-9a-f]{40}$/, "");
 const sorted = (list) => [...list].sort();
 
@@ -166,6 +220,20 @@ function doesIt(step, { whole, run, uses, ref }) {
   if (run !== undefined) return step.uses === undefined && String(step.run).includes(run);
   return step.run === undefined && actionOf(step) === uses && (!ref || step.with?.ref === ref);
 }
+
+/** `f` over texts, each worked out once: most texts of a changed copy are the same. */
+const once = (f) => {
+  const known = new Map();
+  return (text) => {
+    if (!known.has(text)) known.set(text, f(text));
+    return known.get(text);
+  };
+};
+const upper = once((text) => text.toUpperCase());
+const readExpressions = once((text) => {
+  const { expressions, unreadable } = expressionsIn(text);
+  return { references: expressions.flatMap(referencesOf), count: expressions.length, unreadable };
+});
 
 /** What `workflow` breaks of the rules above, each as one fixed line that names a place. */
 function problemsOf(workflow) {
@@ -194,7 +262,9 @@ function problemsOf(workflow) {
     });
     for (const step of steps) {
       if (step.if !== CONDITIONS[step.name]) add(`${id}: condition of ${step.name}`);
-      const keys = Object.keys(step);
+      const keys = Object.keys(step).filter(
+        (k) => !(k === "continue-on-error" && step.name === MAY_FAIL),
+      );
       const known = step.uses
         ? ["name", "id", "if", "uses", "with"]
         : ["name", "id", "if", "env", "shell", "run"];
@@ -207,13 +277,11 @@ function problemsOf(workflow) {
 
   const held = {};
   for (const [place, text] of places) {
-    const { expressions, unreadable } = expressionsIn(text);
+    const { count, unreadable, ...read } = readExpressions(text);
     // GitHub reads an `if:` as an expression with or without its braces.
-    if (/(?:^|[ .])if$/.test(place) && expressions.length === 0 && text !== "if") {
-      expressions.push(text);
-    }
+    const bare = /(?:^|[ .])if$/.test(place) && count === 0 && text !== "if";
     if (unreadable.length) add(`${place}: an expression that cannot be read`);
-    for (const reference of expressions.flatMap(referencesOf)) {
+    for (const reference of bare ? referencesOf(text) : read.references) {
       if (reference === null) add(`${place}: a reference that is not one value`);
       else (held[reference.toLowerCase()] ??= new Set()).add(place);
     }
@@ -226,7 +294,7 @@ function problemsOf(workflow) {
   for (const [word, holders] of Object.entries(WORDS)) {
     const now = Object.entries(workflow.jobs).flatMap(([id, job]) =>
       (job.steps ?? [])
-        .filter((s) => `${s.run ?? ""}`.toUpperCase().includes(word.toUpperCase()))
+        .filter((s) => upper(`${s.run ?? ""}`).includes(word.toUpperCase()))
         .map((s) => `${id}: ${s.name}`),
     );
     if (!same(now, holders)) add(`scripts that name ${word}`);
@@ -269,6 +337,66 @@ describe("the confidential audit workflow", () => {
     });
   });
 
+  it("delivers from the default branch, with its history and no credential", () => {
+    assert.deepEqual(stepNamed(WF, "publish", "Check out the default branch").with, {
+      ref: "${{ github.event.repository.default_branch }}",
+      "fetch-depth": "0",
+      "persist-credentials": "false",
+    });
+    assert.deepEqual(publisherJobProblems(TEXT, "publish"), []);
+    // The checker of that job reads the CLI's name as a use of it.
+    const { steps } = WF.jobs.publish;
+    for (const { name, id, with: given } of steps) {
+      assert.doesNotMatch(`${name} ${id} ${given?.name}`, /agent-kit/);
+    }
+  });
+
+  it("uploads the facts alone, for four days, and fetches the ciphertext by its name", () => {
+    assert.deepEqual(stepNamed(WF, "publish", "Upload the Execution facts").with, {
+      name: "execution-facts",
+      path: "${{ runner.temp }}/execution-facts.json",
+      "if-no-files-found": "error",
+      "retention-days": "4",
+    });
+    const download = stepNamed(WF, "publish", "Download the ciphertext");
+    assert.equal(download["continue-on-error"], "true");
+    assert.deepEqual(download.with, {
+      name: stepNamed(WF, "audit", "Upload the ciphertext").with.name,
+      path: "${{ runner.temp }}/sealed-transfer",
+    });
+  });
+
+  it("mints a token for the one repository, with three rights", () => {
+    assert.deepEqual(stepNamed(WF, "publish", "Mint the reporting token").with, {
+      "client-id": "${{ needs.start.outputs.reporting_app_client_id }}",
+      "private-key": "${{ secrets.AGENT_KIT_REPORTING_APP_PRIVATE_KEY }}",
+      owner: "${{ needs.start.outputs.destination_owner }}",
+      repositories: "${{ needs.start.outputs.destination_name }}",
+      "permission-contents": "write",
+      "permission-issues": "write",
+      "permission-administration": "read",
+    });
+  });
+
+  it("gives four outputs, each the one of `result`", () => {
+    const { outputs } = WF.on.workflow_call;
+    assert.deepEqual(Object.keys(outputs), ["result", "refused", "stage_code", "stage_usage"]);
+    for (const [name, { value, description }] of Object.entries(outputs)) {
+      assert.equal(value, `\${{ jobs.result.outputs.${name} }}`);
+      assert.doesNotMatch(description, /policy/i);
+    }
+    assert.deepEqual(WF.jobs.result.outputs, {
+      result: "${{ steps.word.outputs.result || steps.judge.outputs.result }}",
+      refused: "${{ steps.judge.outputs.refused }}",
+      stage_code: "${{ needs.audit.outputs.stage_code }}",
+      stage_usage: "${{ needs.audit.outputs.stage_usage }}",
+    });
+    assert.deepEqual(WF.jobs.publish.outputs, {
+      delivered: "${{ steps.publish.outputs.delivered }}",
+      no_execution: "${{ steps.facts.outputs.no_execution }}",
+    });
+  });
+
   it("uploads the ciphertext alone, for four days", () => {
     assert.deepEqual(stepNamed(WF, "audit", "Upload the ciphertext").with, {
       name: "sealed-transfer",
@@ -285,7 +413,7 @@ describe("the confidential audit workflow", () => {
     assert.equal(refused, "${{ steps.check.outputs.refused || steps.launch.outputs.refused }}");
   });
 
-  it("hands every checked input on, and gives `audit` no input itself", () => {
+  it("hands every checked input on, and gives no later job an input itself", () => {
     const checked = Object.keys(WF.jobs.start.outputs).filter((n) => n !== "locked_token");
     for (const name of checked) {
       assert.equal(WF.jobs.start.outputs[name], `\${{ steps.inputs.outputs.${name} }}`);
@@ -297,7 +425,9 @@ describe("the confidential audit workflow", () => {
         .map((n) => n.replace(/^factory_flags$/, "limit_flags"))
         .sort(),
     );
-    assert.ok(!JSON.stringify(WF.jobs.audit).includes("inputs."), "audit reads start's outputs");
+    for (const id of ["audit", "publish", "result"]) {
+      assert.ok(!JSON.stringify(WF.jobs[id]).includes("inputs."), `${id} reads start's outputs`);
+    }
   });
 
   it("declares the inputs and secrets of its contract, with today's defaults", () => {
@@ -343,7 +473,12 @@ describe("the confidential audit workflow", () => {
       );
     }
     const models = Object.keys(today.secrets).filter((n) => /oauth_token|api_key/.test(n));
-    assert.deepEqual(Object.keys(secrets), ["AGENT_KIT_START_KEY", ...models]);
+    assert.deepEqual(Object.keys(secrets), [
+      "AGENT_KIT_START_KEY",
+      ...models,
+      "AGENT_KIT_REPORTING_APP_PRIVATE_KEY",
+      "AGENT_KIT_TRANSFER_IDENTITIES",
+    ]);
     for (const secret of Object.values(secrets)) assert.equal(String(secret.required), "false");
     for (const { description } of [...Object.values(inputs), ...Object.values(secrets)]) {
       assert.doesNotMatch(description, /policy/i);
@@ -388,21 +523,22 @@ describe("debug logging", () => {
 });
 
 describe("what breaks a rule", () => {
-  it("two steps of `audit` that change places", () => {
-    const count = WF.jobs.audit.steps.length;
-    for (let i = 0; i < count; i += 1) {
-      for (let j = i + 1; j < count; j += 1) {
-        // Their names stay, so that the rule reads what a step does too.
-        for (const names of [true, false]) {
-          breaks(
-            `${i + 1} and ${j + 1}`,
-            (wf) => {
-              const { steps } = wf.jobs.audit;
-              [steps[i], steps[j]] = [steps[j], steps[i]];
-              if (!names) [steps[i].name, steps[j].name] = [steps[j].name, steps[i].name];
-            },
-            "audit: step",
-          );
+  it("two steps of a job that change places", () => {
+    for (const [id, { steps: all }] of Object.entries(WF.jobs)) {
+      for (let i = 0; i < all.length; i += 1) {
+        for (let j = i + 1; j < all.length; j += 1) {
+          // Their names stay, so that the rule reads what a step does too.
+          for (const names of [true, false]) {
+            breaks(
+              `${id}: ${i + 1} and ${j + 1}`,
+              (wf) => {
+                const { steps } = wf.jobs[id];
+                [steps[i], steps[j]] = [steps[j], steps[i]];
+                if (!names) [steps[i].name, steps[j].name] = [steps[j].name, steps[i].name];
+              },
+              `${id}: step`,
+            );
+          }
         }
       }
     }
@@ -437,14 +573,15 @@ describe("what breaks a rule", () => {
         (job) => delete job.if,
         (job) => (job.if = "${{ github.run_attempt <= '2' }}"),
         (job) => (job.if = "${{ always() && github.run_attempt == '1' }}"),
+        (job) => (job.if = job.if.replace("github.run_attempt == '1' && ", "") + " "),
         (job) => delete job.permissions,
         (job) => (job.permissions = "write-all"),
-        (job) => (job.permissions.contents = "write"),
-        (job) => (job.permissions.issues = "read"),
+        (job) => (job.permissions = { contents: "write" }),
+        (job) => (job.permissions = { ...JOBS[id].permissions, issues: "read" }),
         (job) => (job["runs-on"] = "self-hosted"),
         (job) => (job["timeout-minutes"] = "360"),
         (job) => (job["continue-on-error"] = "true"),
-        (job) => (job.environment = "agent-kit-reporting"),
+        (job) => (job.environment = "another"),
       ]) {
         breaks(`${id}: ${change}`, (wf) => change(wf.jobs[id]), `${id}: its own keys`);
       }
@@ -473,7 +610,9 @@ describe("what breaks a rule", () => {
         );
         breaks(
           `${step.name}: may fail`,
-          (wf) => (wf.jobs[id].steps[i]["continue-on-error"] = "true"),
+          (wf) =>
+            (wf.jobs[id].steps[i]["continue-on-error"] = "true") &&
+            (wf.jobs[id].steps[i].name = `${step.name} `),
           `keys of ${step.name}`,
         );
       });
@@ -505,6 +644,12 @@ describe("what breaks a rule", () => {
     "steps.lock.outputs.locked_token",
     "steps.launch.outputs.word",
     "steps.launch.outputs",
+    "needs.audit.outputs.word",
+    "needs.audit.outputs",
+    "needs.audit",
+    "steps.word.outputs.result",
+    "steps.app.outputs.token",
+    "jobs.audit.outputs.word",
     "toJSON(steps)",
     "github.token",
     "github['token']",
@@ -579,6 +724,11 @@ describe("the copied steps and the pins", () => {
     ]) {
       assert.ok(ours(name) === theirs(name), `${name} differs from the audit reusable's`);
     }
+  });
+
+  it("both jobs install age by the same script", () => {
+    const name = "Install age (pinned, checksum-verified)";
+    assert.ok(ours(name) === stepNamed(WF, "publish", name).run);
   });
 
   it("the restore step is today's from its comment on .gitattributes on", () => {

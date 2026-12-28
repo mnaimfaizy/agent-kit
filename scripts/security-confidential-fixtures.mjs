@@ -4,7 +4,7 @@
 // behind them. Nothing here reaches a network.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -46,6 +46,34 @@ export function runner() {
   const at = Object.fromEntries(["temp", "work", "bin", "home"].map((n) => [n, join(root, n)]));
   for (const folder of Object.values(at)) mkdirSync(folder);
   return { root, ...at };
+}
+
+/** A repository in the runner's checkout, with `commit(files)` that gives each commit's id. */
+export function repository(at) {
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      ["-C", at.work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+      {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, HOME: at.home, GIT_CONFIG_NOSYSTEM: "1" },
+      },
+    ).trim();
+  git("init", "-q", "-b", "trunk");
+  const commit = (files) => {
+    for (const [path, text] of Object.entries(files)) {
+      const file = join(at.work, path);
+      if (text === null) rmSync(file, { recursive: true });
+      else {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, text);
+      }
+    }
+    git("add", "-A");
+    git("commit", "-q", "--allow-empty", "-m", "x");
+    return git("rev-parse", "HEAD");
+  };
+  return { git, commit };
 }
 
 // The reader keeps a block's indentation, which GitHub takes off.

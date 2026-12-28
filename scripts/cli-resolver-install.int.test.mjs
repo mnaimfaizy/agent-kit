@@ -4,7 +4,7 @@
 // verifier file, manifest.json or cli.tgz each stop it first. Then held
 // regions of this tree's own steps, run under bash with a stand-in `npm`: an
 // execution site stops before its launch stand-in, and a record job says that
-// no Run Record was kept and ends with status 0. Last, each of the 26 pins of
+// no Run Record was kept and ends with status 0. Last, each of the 27 pins of
 // this tree, run as its step runs it with a stand-in `npm`, calls it once.
 
 import assert from "node:assert/strict";
@@ -387,6 +387,7 @@ describe("each pin of this tree under bash, with a stand-in npm", { skip: SKIP }
     it(`${name} calls npm once, with the pin's own arguments`, (t) => {
       const root = scratch(t, "cli-resolver-pin-run-");
       const { file, job, profile } = SITES[name];
+      const isRecord = profile === "operational records";
       const step = parseYamlSubset(read(ROOT, file)).jobs[job].steps.find((s) =>
         String(s.run ?? "").includes(`# generated:cli-resolver:${name}\n`),
       );
@@ -397,16 +398,16 @@ describe("each pin of this tree under bash, with a stand-in npm", { skip: SKIP }
       const script = join(root, "step.sh");
       writeFileSync(script, step.run);
       const shell = step.shell === "bash" ? SHELLS.bash : SHELLS.none;
-      assert.equal(step.shell, profile === "execution" ? "bash" : undefined);
+      assert.equal(step.shell, isRecord ? undefined : "bash");
       const run = spawnSync("bash", [...shell, script], {
         cwd: r.work,
         env: r.env,
         encoding: "utf8",
       });
       assert.equal(run.status, 0, run.stderr);
-      const prefix = profile === "execution" ? `${r.temp}/agent-kit-cli` : `${r.temp}/kit`;
+      const prefix = isRecord ? `${r.temp}/kit` : `${r.temp}/agent-kit-cli`;
       // Execution steps install from outside the checkout; record jobs have none.
-      const cwd = profile === "execution" ? r.temp : r.work;
+      const cwd = isRecord ? r.work : r.temp;
       assert.equal(
         r.calls(),
         [

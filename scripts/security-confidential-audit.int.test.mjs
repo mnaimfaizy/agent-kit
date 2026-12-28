@@ -26,6 +26,7 @@ import {
   holdsAny,
   kept,
   parseWorkflow,
+  repository,
   runStep,
   runner,
   standIn,
@@ -45,34 +46,6 @@ const PACK = {
   AUDIT_PROMPT_PATH: ".github/security-audit/prompt.md",
   SKILL_DIR: ".agents/skills/security-audit",
 };
-
-/** A repository in the runner's checkout, with `commit(files)` that gives each commit's id. */
-function repository(at) {
-  const git = (...args) =>
-    execFileSync(
-      "git",
-      ["-C", at.work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
-      {
-        encoding: "utf8",
-        env: { PATH: process.env.PATH, HOME: at.home, GIT_CONFIG_NOSYSTEM: "1" },
-      },
-    ).trim();
-  git("init", "-q", "-b", "trunk");
-  const commit = (files) => {
-    for (const [path, text] of Object.entries(files)) {
-      const file = join(at.work, path);
-      if (text === null) rmSync(file, { recursive: true });
-      else {
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, text);
-      }
-    }
-    git("add", "-A");
-    git("commit", "-q", "--allow-empty", "-m", "x");
-    return git("rev-parse", "HEAD");
-  };
-  return { git, commit };
-}
 
 const TRUSTED_FILES = {
   "CLAUDE.md": "trusted instructions\n",

@@ -93,6 +93,25 @@ on:
       cursor_api_key:
         description: "Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage."
         required: false
+      AGENT_KIT_REPORTING_APP_PRIVATE_KEY:
+        description: "The private key of the GitHub App that delivers the report. It belongs to the environment `agent-kit-reporting`; without it nothing is delivered."
+        required: false
+      AGENT_KIT_TRANSFER_IDENTITIES:
+        description: "The identities that open a sealed report: a JSON object from key id to age identity. It belongs to the environment `agent-kit-reporting`; without it nothing is delivered."
+        required: false
+    outputs:
+      result:
+        description: "Empty when no audit was executed; `undelivered` when one was and its report is not confirmed as delivered; else `clean`, `held` or `incomplete`. Read it also when the call failed: only `clean` succeeds."
+        value: ${{ jobs.result.outputs.result }}
+      refused:
+        description: "`reporting-eligibility` when the run was refused before any audit was executed; else empty."
+        value: ${{ jobs.result.outputs.refused }}
+      stage_code:
+        description: "The Launcher's exit code, the same for each audit that ended. Empty when none did."
+        value: ${{ jobs.result.outputs.stage_code }}
+      stage_usage:
+        description: "The audit's usage as one line of JSON: its token counts, model and kind of credential. Empty when no audit handed one over."
+        value: ${{ jobs.result.outputs.stage_usage }}
 
 permissions: {}
 
@@ -708,7 +727,7 @@ jobs:
           AGE_VERSION="v1.4.0"
           AGE_ARCHIVE_SHA256="63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
           AGE_BINARY_SHA256="6626cb0c408c915ed7a0142e07a372407b7026acc851ae9850bdfed17f5707af"
-          # The Launcher refuses an age that somebody else could replace, so it
+          # The CLI refuses an age that somebody else could replace, so it
           # lies in a folder of its own that only this user can write to.
           folder="$RUNNER_TEMP/age"
           work="$RUNNER_TEMP/age-download"
@@ -843,3 +862,321 @@ jobs:
           path: ${{ runner.temp }}/sealed-audit/transfer.age
           if-no-files-found: error
           retention-days: 4
+
+  publish:
+    needs: [start, audit]
+    # Also after a cancel or a lost audit: whatever may have been executed gets
+    # its record. A lost audit that left no phase counts as executed.
+    if: ${{ always() && github.run_attempt == '1' && needs.start.result == 'success' && needs.audit.result != 'skipped' && needs.audit.outputs.refused == '' && needs.audit.outputs.phase != 'preparing' }}
+    runs-on: ubuntu-latest
+    environment: agent-kit-reporting
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      delivered: ${{ steps.publish.outputs.delivered }}
+      no_execution: ${{ steps.facts.outputs.no_execution }}
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          # The whole history, so that the trusted commit is in it.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          # No cache: setup-node turns one on by itself when package.json
+          # names a packageManager, and a cache outlives the job.
+          package-manager-cache: false
+
+      - name: Install the CLI (pinned)
+        id: cli
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This tag's CLI, installed without any secret in reach and with
+          # install scripts off.
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          # generated:cli-resolver:security-confidential-publish-cli
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          # /generated:cli-resolver:security-confidential-publish-cli
+          echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
+          "$prefix/bin/agent-kit" --version > "$RUNNER_TEMP/kit-version"
+
+      - name: Install age (pinned, checksum-verified)
+        id: age
+        shell: bash
+        run: |
+          set -euo pipefail
+          AGE_VERSION="v1.4.0"
+          AGE_ARCHIVE_SHA256="63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
+          AGE_BINARY_SHA256="6626cb0c408c915ed7a0142e07a372407b7026acc851ae9850bdfed17f5707af"
+          # The CLI refuses an age that somebody else could replace, so it
+          # lies in a folder of its own that only this user can write to.
+          folder="$RUNNER_TEMP/age"
+          work="$RUNNER_TEMP/age-download"
+          rm -rf -- "$folder" "$work"
+          mkdir -m 700 "$folder" "$work"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 300 --output "$work/age.tar.gz" \
+            "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
+          echo "$AGE_ARCHIVE_SHA256  $work/age.tar.gz" | sha256sum --check --strict -
+          tar -xzf "$work/age.tar.gz" -C "$work" --no-same-owner age/age
+          echo "$AGE_BINARY_SHA256  $work/age/age" | sha256sum --check --strict -
+          install -m 755 "$work/age/age" "$folder/age"
+          rm -rf -- "$work"
+          echo "file=$folder/age" >> "$GITHUB_OUTPUT"
+
+      - name: Write the Execution facts
+        id: facts
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ needs.start.outputs.head }}
+          BASE_SHA: ${{ needs.start.outputs.base }}
+          HARNESS: ${{ needs.start.outputs.harness }}
+          STAGE_USAGE: ${{ needs.audit.outputs.stage_usage }}
+          CIPHERTEXT_SIZE: ${{ needs.audit.outputs.ciphertext_size }}
+          CIPHERTEXT_SHA256: ${{ needs.audit.outputs.ciphertext_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          stop() {
+            echo "::error title=$1::$2"
+            exit 1
+          }
+          # Only a policy that was read and does not hold means that nothing
+          # was executed. Whatever keeps this step from reading it does not.
+          no_execution() {
+            echo "no_execution=true" >> "$GITHUB_OUTPUT"
+            stop "No audit" "The trusted commit has no valid confidential reporting policy."
+          }
+          git cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null ||
+            stop "Trusted commit missing" "The checkout does not have the trusted commit."
+          set +e
+          git show "$TRUSTED_SHA:.github/agent-kit/reporting-policy.json" > "$RUNNER_TEMP/admitted-policy.json"
+          shown=$?
+          set -e
+          if [ "$shown" != 0 ]; then
+            # git fails with the same code for a file that is not there and for
+            # one that it cannot read or write.
+            files="$(git ls-tree -r --name-only "$TRUSTED_SHA" 2>/dev/null)" ||
+              stop "Policy not read" "The trusted commit could not be read."
+            there=$'\n''.github/[^/]+/reporting-policy[.]json'$'\n'
+            if [[ $'\n'"$files"$'\n' =~ $there ]]; then
+              stop "Policy not read" "The reporting policy could not be read."
+            fi
+            no_execution
+          fi
+          # Never stricter than the CLI's own reading, which would hide an audit
+          # that ran, but for one rule: no run is admitted without an active key.
+          set +e
+          admitted="$(jq -ers '
+            def id: type == "number" and . > 0 and . == floor and . <= 9007199254740991;
+            def holds($names): type == "object" and keys == $names;
+            def once: length == (unique | length);
+            def transfer_key:
+              type == "object"
+              and (keys - ["until"]) == ["id", "recipient", "state"]
+              and (.id | type == "string" and test("\\Asha256:[0-9a-f]{64}\\z"))
+              and (.recipient | type == "string" and test("\\Aage1pq1[02-9ac-hj-np-z]+\\z"))
+              and (.state | IN("active", "retiring", "revoked"))
+              and (.state == "retiring") == has("until")
+              and ((has("until") | not) or (.until | id));
+            select(length == 1) | .[0]
+            | select(holds(["delivery", "destination", "operators", "owner", "profile",
+                "publisher", "source", "transfer_keys", "version"]))
+            | select(.version == 1 and .delivery == "confidential")
+            | select(.profile | IN("workflow", "orchestrate"))
+            | select(.destination | holds(["id"]))
+            | select(all(.destination.id, .source, .owner, .publisher; id))
+            | select(.operators | type == "array"
+                and all(.[]; holds(["account", "from"]) and (.account | id) and (.from | id))
+                and (map(.account) | once))
+            | select(.transfer_keys | holds(["keys", "version"]) and .version == 1
+                and (.keys | type == "array" and all(.[]; transfer_key)
+                  and (map(.id) | once) and (map(.recipient) | once)))
+            | [.transfer_keys.keys[] | select(.state == "active") | .id] as $active
+            | select($active | length == 1)
+            | "\(.destination.id) \($active[0])"
+          ' "$RUNNER_TEMP/admitted-policy.json" 2>/dev/null)"
+          judged=$?
+          set -e
+          case "$judged" in
+            0) ;;
+            # Not JSON, no answer, or a value of another type.
+            2 | 4 | 5) no_execution ;;
+            *) stop "Policy not read" "The reporting policy could not be judged." ;;
+          esac
+          kit="$(cat "$RUNNER_TEMP/kit-version")"
+          [[ "$kit" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]] ||
+            stop "No version" "The installed CLI did not give its version."
+          handover=none
+          if [ -n "$CIPHERTEXT_SIZE" ] && [ -n "$CIPHERTEXT_SHA256" ]; then handover=transfer; fi
+          facts="$RUNNER_TEMP/execution-facts.json"
+          jq -n --argjson source "$GITHUB_REPOSITORY_ID" --arg head "$HEAD_SHA" --arg base "$BASE_SHA" \
+            --argjson destination "${admitted%% *}" --arg key "${admitted#* }" \
+            --arg run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg harness "$HARNESS" --arg kit "$kit" --arg usage "$STAGE_USAGE" \
+            --arg handover "$handover" --arg size "$CIPHERTEXT_SIZE" --arg sha256 "$CIPHERTEXT_SHA256" '
+            ([$usage | fromjson? | .tokens?] | first) as $tokens
+            | {
+                version: 1,
+                execution: {
+                  version: 1, source: $source, mode: "pr", head: $head, base: $base,
+                  execution: "workflow:\($source):\($run)"
+                },
+                destination: $destination,
+                key: $key,
+                run: {id: $run, attempt: $attempt},
+                harness: $harness,
+                kit: $kit,
+                usage: (
+                  if ($tokens | type == "number" and . >= 0 and . == floor and . <= 9007199254740991)
+                  then {state: "known", tokens: $tokens} else {state: "unknown"} end),
+                handover: (
+                  if $handover == "transfer"
+                  then {state: "transfer", size: ($size | tonumber), sha256: $sha256}
+                  else {state: "none"} end)
+              }' > "$facts.part"
+          # A link is made whole or not at all, and never over another file.
+          ln -- "$facts.part" "$facts"
+          rm -f -- "$facts.part"
+          echo "handover=$handover" >> "$GITHUB_OUTPUT"
+
+      # Before the call, so that a later delivery finds the same facts.
+      - name: Upload the Execution facts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: execution-facts
+          path: ${{ runner.temp }}/execution-facts.json
+          if-no-files-found: error
+          retention-days: 4
+
+      # A file that does not arrive is for the publisher to refuse: the facts
+      # say that there is one.
+      - name: Download the ciphertext
+        if: ${{ steps.facts.outputs.handover == 'transfer' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sealed-transfer
+          path: ${{ runner.temp }}/sealed-transfer
+
+      - name: Mint the reporting token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ needs.start.outputs.reporting_app_client_id }}
+          private-key: ${{ secrets.AGENT_KIT_REPORTING_APP_PRIVATE_KEY }}
+          owner: ${{ needs.start.outputs.destination_owner }}
+          repositories: ${{ needs.start.outputs.destination_name }}
+          permission-contents: write
+          permission-issues: write
+          permission-administration: read
+
+      - name: Deliver the report
+        id: publish
+        env:
+          AGENT_KIT: ${{ steps.cli.outputs.bin }}
+          AGENT_KIT_REPORTING_TOKEN: ${{ steps.app.outputs.token }}
+          AGENT_KIT_TRANSFER_IDENTITIES: ${{ secrets.AGENT_KIT_TRANSFER_IDENTITIES }}
+          AGE: ${{ steps.age.outputs.file }}
+          HANDOVER: ${{ steps.facts.outputs.handover }}
+          EXPIRES_AT: ${{ needs.audit.outputs.expires_at }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          not_after="$EXPIRES_AT"
+          if [ -z "$not_after" ]; then not_after="$((($(date +%s) + 72 * 3600) * 1000))"; fi
+          transfer=()
+          if [ "$HANDOVER" = transfer ]; then
+            transfer=(--transfer "$RUNNER_TEMP/sealed-transfer/transfer.age")
+          fi
+          receipt="$RUNNER_TEMP/delivery-receipt.json"
+          mkdir -m 700 "$RUNNER_TEMP/checkpoints"
+          set +e
+          "$AGENT_KIT" security publish --policy-file "$GITHUB_WORKSPACE/.github/agent-kit/reporting-policy.json" \
+            --execution-file "$RUNNER_TEMP/execution-facts.json" "${transfer[@]}" \
+            --not-after "$not_after" --tool "$AGE" \
+            --checkpoints "$RUNNER_TEMP/checkpoints" --receipt "$receipt"
+          code=$?
+          set -e
+          if [ "$code" != 0 ]; then exit "$code"; fi
+          if [ ! -s "$receipt" ]; then
+            echo "::error title=No receipt::The publisher left no receipt."
+            exit 1
+          fi
+          echo "delivered=true" >> "$GITHUB_OUTPUT"
+
+  result:
+    needs: [start, audit, publish]
+    # On any other attempt too, to fail it.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      result: ${{ steps.word.outputs.result || steps.judge.outputs.result }}
+      refused: ${{ steps.judge.outputs.refused }}
+      stage_code: ${{ needs.audit.outputs.stage_code }}
+      stage_usage: ${{ needs.audit.outputs.stage_usage }}
+    steps:
+      # Without the hand-over's word: the log shows a step's environment, and
+      # an audit that is not delivered must not show how it ended.
+      - name: Judge the delivery
+        id: judge
+        env:
+          START: ${{ needs.start.result }}
+          AUDIT: ${{ needs.audit.result }}
+          REFUSED: ${{ needs.audit.outputs.refused }}
+          PHASE: ${{ needs.audit.outputs.phase }}
+          NO_EXECUTION: ${{ needs.publish.outputs.no_execution }}
+          DELIVERED: ${{ needs.publish.outputs.delivered }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$START" = failure ] || [ -n "$REFUSED" ]; then
+            echo "refused=reporting-eligibility" >> "$GITHUB_OUTPUT"
+          fi
+          # The first four are the condition of `publish`, turned round.
+          if [ "$START" != success ] || [ "$AUDIT" = skipped ] || [ -n "$REFUSED" ] ||
+            [ "$PHASE" = preparing ] || [ "$NO_EXECUTION" = true ]; then
+            echo "::error title=No audit::No audit was executed."
+            exit 1
+          fi
+          if [ "$DELIVERED" != true ]; then
+            echo "result=undelivered" >> "$GITHUB_OUTPUT"
+            echo "::error title=Undelivered::The report of this audit is not confirmed as delivered."
+            exit 1
+          fi
+
+      - name: Read the word of a delivered audit
+        id: word
+        if: ${{ needs.publish.outputs.delivered == 'true' }}
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+          AUDIT: ${{ needs.audit.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          WORD: ${{ needs.audit.outputs.word }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=incomplete
+          if [ "$AUDIT" = success ]; then
+            case "$WORD" in clean | held) result="$WORD" ;; esac
+          fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          if [ "$result" != clean ] || [ "$PUBLISH" != success ] || [ "$ATTEMPT" != 1 ]; then
+            echo "::error title=Not clean::The audit's report is delivered, and this run does not pass."
+            exit 1
+          fi

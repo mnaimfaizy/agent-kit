@@ -206,6 +206,8 @@ const START_PROOF =
   "GitHub gives a job the identity token that is the Start proof only with this right; the job has no checkout, no install and no other right.";
 const SEALED =
   "The ciphertext of a sealed audit crosses to the job that delivers it; only the transfer's key holder can open it.";
+const FACTS =
+  "A later delivery needs the same Execution facts; the file holds ids, counts and digests, and no finding, word or secret.";
 const NO_GROUP = "Has no concurrency group yet; listed to be closed.";
 
 /** @type {{ rule: number, file: string, step: string, why: string }[]} */
@@ -255,6 +257,12 @@ const EXCEPTIONS = [
     file: `${WF}security-confidential-reusable.yml`,
     step: "Upload the ciphertext",
     why: SEALED,
+  },
+  {
+    rule: 6,
+    file: `${WF}security-confidential-reusable.yml`,
+    step: "Upload the Execution facts",
+    why: FACTS,
   },
 
   ...["Set up uv (cached)", "Set up Node (npm cache)"].map((step) => ({

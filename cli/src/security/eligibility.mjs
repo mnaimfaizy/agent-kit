@@ -2,8 +2,8 @@
 // decided before any model or provider is called. The stage, the verifier,
 // the clock and the Kit version are the module's own, so nothing a caller
 // passes can stand in for a qualification. It is imported only by the audit
-// gate, which both Launchers call, and by the dormant publisher, which nothing
-// calls.
+// gate, which both Launchers call, and by the dormant publisher, which one
+// workflow that no Caller uses calls.
 // See ADR 0075
 
 import { readFileSync } from "node:fs";

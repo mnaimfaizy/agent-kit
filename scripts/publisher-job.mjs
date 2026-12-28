@@ -85,7 +85,37 @@ const INSTALL_LINES = [
   /^prefix="\$RUNNER_TEMP\/[\w-]+"$/,
   /^echo "bin=\$prefix\/bin\/agent-kit" >> "\$GITHUB_OUTPUT"$/,
   /^"\$prefix\/bin\/agent-kit" --version$/,
+  /^"\$prefix\/bin\/agent-kit" --version > "\$RUNNER_TEMP\/kit-version"$/,
 ];
+
+// The reporting policy's path holds the CLI's name. Two places may name it,
+// each only as written here: the option of the publisher's own command, and
+// one line of the step with the id `facts`, which reads the policy the run was
+// admitted under from Git.
+const POLICY_OPTION =
+  ' security publish --policy-file "$GITHUB_WORKSPACE/.github/agent-kit/reporting-policy.json"';
+const FACTS_STEP = "facts";
+const FACTS_LINE =
+  'git show "$TRUSTED_SHA:.github/agent-kit/reporting-policy.json" > "$RUNNER_TEMP/admitted-policy.json"';
+
+/** The step's `run` without the path of the policy the publisher's command is given. */
+function withoutPolicyOption(run) {
+  const [before, after, ...more] = run.split(POLICY_OPTION);
+  if (after === undefined || more.length || !/^(?:\s|$)/.test(after)) return run;
+  // The option belongs to a command that is a variable alone on its line.
+  if (!/(?:^|\n)[ \t]*"\$\w+"$/.test(before)) return run;
+  return `${before} security publish${after}`;
+}
+
+/** Whether all that names the CLI in `step` is the one line of the facts step. */
+function isFactsRead(step) {
+  if (step.id !== FACTS_STEP) return false;
+  const named = (lines) => lines.map((l) => l.trim()).filter((l) => MENTIONS_CLI.test(l));
+  // Joined too, so that it is no argument of the line before it.
+  return [String(step.run).split("\n"), joinContinued(step.run).split("\n")].every(
+    (lines) => named(lines).length === 1 && named(lines)[0] === FACTS_LINE,
+  );
+}
 
 /** The names of a step's own output references in `text`: `steps.<id>` with any key. */
 function stepRefs(text, id) {
@@ -99,6 +129,23 @@ function stepRefs(text, id) {
     }
   }
   return out;
+}
+
+/**
+ * Whether `text` declares the secret `name` once, as a block that says
+ * `required: false`. Read from the text, since a reader keeps the last of two
+ * equal keys and drops a value's quotes.
+ */
+function declaresOptional(text, name) {
+  const lines = String(text).split("\n");
+  const indent = (l) => l.length - l.trimStart().length;
+  const heads = lines.flatMap((l, i) => (l.trim() === `${name}:` ? [i] : []));
+  if (heads.length !== 1) return false;
+  const [head] = heads;
+  const body = lines.slice(head + 1);
+  const end = body.findIndex((l) => l.trim() !== "" && indent(l) <= indent(lines[head]));
+  const required = (end < 0 ? body : body.slice(0, end)).filter((l) => /^\s*required\b/.test(l));
+  return required.length === 1 && required[0].trim() === "required: false";
 }
 
 /** Every string under `value`, with its path. */
@@ -125,18 +172,25 @@ const BIN = (id) =>
  * it names neither the install step nor the CLI, `"publish"` when its `env`
  * holds the CLI's path under one name, read nowhere else in the step, and its
  * `run` runs that path once, as `security publish`, else a reason. A step
- * whose only lines that name the CLI are the verifier's `check` uses none.
+ * whose only lines that name the CLI are the verifier's `check`, or the facts
+ * step's one line, uses none.
  */
 function useOf(step, installId) {
   const all = strings(step, "step");
   const refs = installId === null ? [] : all.flatMap(([, s]) => stepRefs(s, installId));
+  // Only a step that holds the CLI's path can be the publish step.
+  const read = ([at, s]) => (at === "step.run" && refs.length ? withoutPolicyOption(s) : s);
   // A step's `name` and `id` run nothing.
   const names = all.filter(
     ([at, s]) =>
-      !at.startsWith("step.uses") && at !== "step.name" && at !== "step.id" && MENTIONS_CLI.test(s),
+      !at.startsWith("step.uses") &&
+      at !== "step.name" &&
+      at !== "step.id" &&
+      MENTIONS_CLI.test(read([at, s])),
   );
   if (refs.length === 0 && names.length === 0) return null;
   if (refs.length === 0 && names.every(([at]) => at === "step.run")) {
+    if (isFactsRead(step)) return null;
     const cli = joinContinued(step.run)
       .split("\n")
       .map((l) => l.trim())
@@ -301,9 +355,13 @@ export function publisherJobProblems(text, jobId) {
       if (!Object.hasOwn(env, n)) add(5, `the publish step's \`env\` does not hold ${n}`);
     }
     const prefix = `jobs.${jobId}.steps[${publish}].env`;
+    // A called workflow must declare each secret it reads.
+    const declared = `.on.workflow_call.secrets.${TRANSFER_IDENTITIES}`;
+    const optional = declaresOptional(text, TRANSFER_IDENTITIES);
     const found = strings(wf, "").filter(
       ([at, s]) =>
         !(at === `.${prefix}` || at.startsWith(`.${prefix}.`)) &&
+        !(optional && at === declared && s === TRANSFER_IDENTITIES) &&
         PUBLISHER_NAMES.some((n) => s.toUpperCase().includes(n)),
     );
     for (const [at] of found)
