@@ -399,7 +399,7 @@ test("only a Start proof that passed reaches the gate, and a run with one never 
   const gate = body.indexOf("const checked = gate({");
   assert.deepEqual(
     [...body.matchAll(/\bproof\b[^\n]*/g)].map(([l]) => l),
-    ["proof;", "proof = checked.proof;", "proof,"],
+    ["proof;", "proof = checked.proof;", "proof,", "proof,"],
   );
   const proving = body.slice(body.indexOf("let proof;"), gate);
   assert.match(
@@ -411,12 +411,59 @@ test("only a Start proof that passed reaches the gate, and a run with one never 
     body.slice(body.indexOf("\n}) {\n")),
     /^\n\}\) \{\n {2}const startToken = startTokenPath === undefined \? null : takeStartToken\(cwd, startTokenPath\);\n/,
   );
-  // Until a run can seal, one with a token stops right after the gate, whatever it answered.
+  // A run with a token whose answer admits nothing stops right after the gate.
   assert.match(
     body.slice(gate),
-    /return REFUSED_EXIT;\s*\}\s*(?:\/\/[^\n]*\s*)?if \(seals\) \{\s*err\(refusalLine\([^;]*\)\);\s*return REFUSED_EXIT;\s*\}\s*\}/,
+    /return REFUSED_EXIT;\s*\}\s*if \(seals\) \{\s*if \(checked\.admitted === undefined\) \{\s*err\(refusalLine\("not-in-force"\)\);\s*return REFUSED_EXIT;\s*\}\s*sealing = \{[^}]*\};\s*\}\s*\}/,
   );
   assert.doesNotMatch(read("cli/src/deep-scan.mjs"), /\bproof\b|start-proof|startToken/);
+});
+
+test("an admitted run goes on inside sealedRun alone, which decides what it prints", () => {
+  const stage = read("cli/src/stage.mjs");
+  const body = bodyOf(stage, "export async function runStage(");
+  assert.deepEqual(
+    [...body.matchAll(/^.*\bsealing\b.*$/gm)].map(([l]) => l.trim()),
+    [
+      "let sealing = null;",
+      "sealing = {",
+      "return sealing === null ? runAudit() : sealedRun(sealing, runAudit);",
+    ],
+  );
+  // Everything after the gate is in the one function `sealedRun` gets, and its first
+  // statement puts the sealed run's lines and signals in place of the caller's.
+  const rest = body.slice(body.indexOf("return REFUSED_EXIT;\n      }\n      sealing = {"));
+  const [between, inside] = rest.split("const runAudit = async (sealed = null) => {");
+  assert.doesNotMatch(between, /\b(?:out|err|writeRunSummary|refuse)\(|\bawait\b/);
+  assert.match(
+    inside,
+    /^\s*let seen = null;\s*let inSandbox = \(body\) => body;\s*if \(sealed !== null\) \{\s*(?:\/\/[^\n]*\s*)?\(\{ out, err, signals, seen, sandboxed: inSandbox \} = sealed\);/,
+  );
+  assert.doesNotMatch(inside, /\bwriteRunSummary\(|\bprocess\.|\bconsole\./);
+  assert.doesNotMatch(bodyOf(stage, "async function launch("), /\bprocess\.|\bconsole\./);
+  // No harness that holds its key in the sandbox may audit, so no run reaches this.
+  assert.match(
+    bodyOf(stage, "async function launch("),
+    /if \(hosts !== null && seen\.report\.data\?\.length\) \{\s*const result = seen\.report\.data;\s*try \{\s*await refuseHeldKey\(\{[^}]*\}\);\s*\} catch \{\s*seen\.held = true;\s*\}/,
+  );
+  const callers = SOURCE.filter((p) => /\bsealedRun\b/.test(read(p)));
+  assert.deepEqual(callers, ["cli/src/security/sealed-run.mjs", "cli/src/stage.mjs"]);
+  // The sealed run prints its own fixed lines, each through one function.
+  const run = read("cli/src/security/sealed-run.mjs").replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "");
+  assert.deepEqual(
+    [...run.matchAll(/\bsay\(([^)]*)\)/g)].map(([, args]) => args),
+    [
+      "run.out, SEALED_LINES.started",
+      "run.err, SEALED_LINES.interrupted",
+      "run.out, SEALED_LINES.ended",
+    ],
+  );
+  assert.match(
+    run,
+    /await work\(\{ folder, out: nowhere, err: nowhere, signals, seen, sandboxed \}\)/,
+  );
+  assert.equal(run.match(/\brun\.(?:out|err)\b/g).length, 3);
+  assert.doesNotMatch(run, /\bprocess\.|\bconsole\./);
 });
 
 test("the audit takes no --verify-commands, so no audit route reaches the sandbox before the gate", async () => {

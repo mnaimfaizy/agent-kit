@@ -35,10 +35,15 @@ export const REASONS = [
   "internal",
 ];
 
-/** Replaces the real `fetch` for the whole suite, and fails it if anything called it. */
-export function trapRealFetch() {
+/**
+ * Replaces the real `fetch` for the whole suite, and fails it if anything called
+ * it. With `loopback`, a call to 127.0.0.1 goes through and is not counted.
+ */
+export function trapRealFetch({ loopback = false } = {}) {
   let calls = 0;
-  globalThis.fetch = async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (loopback && new URL(url).hostname === "127.0.0.1") return real(url, init);
     calls += 1;
     throw new Error("a suite reached for the real fetch");
   };

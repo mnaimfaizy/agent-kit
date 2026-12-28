@@ -1,171 +1,41 @@
 // `stage audit` with a start token: its seven options, the token's file read
 // and deleted first, the Start proof for the checked-out head, and one of two
-// outcomes, admitted or stopped with nothing started. An admitted run stops too,
-// since no run can seal yet. Integration: it makes fixture repositories and
-// tokens for the run, and answers every runtime CLI with a fake.
+// outcomes, admitted or stopped with nothing started. How an admitted run ends
+// is in audit-sealed-endings.int.test.mjs. Integration: it makes fixture
+// repositories and tokens for the run, and answers every runtime CLI with a fake.
 
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { main } from "../cli/src/cli.mjs";
-import { runnerFor } from "../cli/src/exec.mjs";
-import { createAuditGate, POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
-import { createReportingEligibility } from "../cli/src/security/eligibility.mjs";
-import { runStage } from "../cli/src/stage.mjs";
+import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
 import {
-  fakeTimers,
-  git,
-  REAL_KEY,
-  shimCalls,
-  spawnAsyncFor,
-  spawnFor,
-  tmp,
-  writeTree,
-} from "./cli-deep-scan-fixtures.mjs";
-import { auditRepo, BRIEF, stageHost } from "./cli-stage-fixtures.mjs";
+  admittingGate,
+  CONFIDENTIAL,
+  goodToken,
+  headOf,
+  prepared,
+  REPO,
+  sealed,
+  SEVEN,
+  spyGate,
+} from "./audit-sealed-fixtures.mjs";
+import { git, tmp, writeTree } from "./cli-deep-scan-fixtures.mjs";
+import { auditRepo } from "./cli-stage-fixtures.mjs";
 import {
   COMMIT,
-  INSPECTED,
-  NOW,
   OTHER,
   PLANTED,
-  PREVIEW,
   PRIVATE_TEXT,
   SOURCE,
-  admitting,
-  fakeVerifier,
   policyText,
 } from "./reporting-eligibility-fixtures.mjs";
-import {
-  JOB,
-  SUBJECT,
-  fieldsAt,
-  makeKey,
-  serving,
-  showsToken,
-  tokenOf,
-  trapRealFetch,
-} from "./start-proof-fixtures.mjs";
+import { makeKey, serving, SUBJECT, trapRealFetch } from "./start-proof-fixtures.mjs";
 
 trapRealFetch();
-// The Launcher's own private folders land here, so a refusal that leaves one is seen.
-const PRIVATE_DIRS = mkdtempSync(join(tmp, "private-"));
-process.env.TMPDIR = PRIVATE_DIRS;
-
-const KEY = makeKey();
-const TOKEN_JOB = { ...JOB, repositoryId: String(SOURCE) };
 const line = (reason) => `REFUSED  reporting eligibility: ${reason}`;
-const CONFIDENTIAL = { [POLICY_PATH]: policyText("workflow") };
-const REPO = auditRepo(CONFIDENTIAL);
-const headOf = (dir) => git(dir, "rev-parse", "HEAD");
-const goodToken = (dir, change = {}, subject = {}) => {
-  const fields = fieldsAt(Date.now(), {
-    job: TOKEN_JOB,
-    subject: { ...SUBJECT, head: headOf(dir), ...subject },
-  });
-  return tokenOf(KEY, { ...fields, job_workflow_sha: COMMIT, ...change });
-};
-
-/** What the seven options and the rest of a sealed audit are, in a folder of the run's own. */
-function prepared(dir, token) {
-  const folder = mkdtempSync(join(tmp, "sealed-"));
-  const at = (name) => join(folder, name);
-  writeFileSync(at("brief.md"), BRIEF);
-  writeFileSync(at("age"), "not age\n", { mode: 0o755 });
-  writeFileSync(
-    at("event.json"),
-    JSON.stringify({ repository: { default_branch: JOB.defaultBranch } }),
-  );
-  if (token !== null) writeFileSync(at("token"), token, { mode: 0o600 });
-  return {
-    folder,
-    opts: {
-      startTokenPath: at("token"),
-      issue: SUBJECT.issue,
-      claim: SUBJECT.claim,
-      base: SUBJECT.base,
-      agePath: at("age"),
-      sealedPath: at("sealed"),
-      handoverPath: at("handover.json"),
-      briefPath: at("brief.md"),
-      trustedRef: headOf(dir),
-    },
-    env: {
-      PATH: "/usr/bin",
-      ANTHROPIC_API_KEY: REAL_KEY,
-      GITHUB_REPOSITORY_ID: TOKEN_JOB.repositoryId,
-      GITHUB_RUN_ID: JOB.runId,
-      GITHUB_RUN_ATTEMPT: JOB.runAttempt,
-      GITHUB_EVENT_PATH: at("event.json"),
-      GITHUB_STEP_SUMMARY: at("summary.md"),
-    },
-  };
-}
-const GIVEN = ["age", "brief.md", "event.json"];
-
-/** Runs the Launcher on `dir`; `opts` and `env` change what `prepared` gives. */
-async function sealed({ dir = REPO, token = goodToken(dir), opts = {}, env = {}, before } = {}) {
-  const run = prepared(dir, token);
-  before?.(run);
-  const given = { ...run.opts, ...(typeof opts === "function" ? opts(run.folder) : opts) };
-  const host = stageHost();
-  const calls = [];
-  const envs = [];
-  const out = [];
-  const err = [];
-  // Whether the token's file was still there when each command started.
-  const held = [];
-  const spawn = spawnFor(host, calls, envs);
-  const code = await runStage({
-    cwd: dir,
-    runner: runnerFor("deep-scan", {
-      spawn: (...args) => {
-        held.push(existsSync(run.opts.startTokenPath));
-        return spawn(...args);
-      },
-      spawnAsync: spawnAsyncFor(host, calls, undefined, envs),
-    }),
-    stage: "audit",
-    provingRun: true,
-    platform: host.platform,
-    env: { ...run.env, ...env },
-    signals: new EventEmitter(),
-    modelApi: "http://127.0.0.1:9",
-    timers: fakeTimers(),
-    fetch: serving([KEY.jwk]),
-    sealSeams: { qualify: () => ({ ok: true }) },
-    out: (s) => out.push(s),
-    err: (s) => err.push(s),
-    ...given,
-  });
-  const written = readdirSync(run.folder).filter((f) => !GIVEN.includes(f));
-  const texts = [...out, ...err, JSON.stringify([calls, envs, shimCalls(host)])];
-  for (const name of written.filter((f) => f === "summary.md")) {
-    texts.push(readFileSync(join(run.folder, name), "utf8"));
-  }
-  assert.ok(token === null || !showsToken(texts, token), "no token value");
-  assert.ok(!held.includes(true), "the token's file is gone before the first command");
-  assert.deepEqual(readdirSync(PRIVATE_DIRS), [], "no private folder is left");
-  return {
-    code,
-    err: err.join("\n"),
-    text: [...out, ...err].join("\n"),
-    calls,
-    shims: shimCalls(host),
-    written: written.filter((f) => f !== "summary.md"),
-    folder: run.folder,
-  };
-}
 
 function assertNothingStarted(res) {
   assert.ok(
@@ -189,31 +59,6 @@ function assertUsage(res, pattern) {
   assert.equal(res.calls.length, 0, "no command ran");
   assertNothingStarted(res);
 }
-
-/** A gate that answers `answer` and keeps what it was asked. */
-function spyGate(answer) {
-  const asked = [];
-  return { asked, gate: (opts) => (asked.push(opts), answer) };
-}
-const admittingGate = () =>
-  createAuditGate({
-    eligibility: createReportingEligibility({
-      stage: PREVIEW,
-      verifier: fakeVerifier(admitting("workflow")),
-      now: () => NOW,
-    }).reportingEligibility,
-    facts: INSPECTED.map((id) => ({ id, value: true })),
-  });
-
-const SEVEN = {
-  startTokenPath: "--start-token-file",
-  issue: "--issue",
-  claim: "--claim",
-  base: "--base",
-  agePath: "--age",
-  sealedPath: "--sealed",
-  handoverPath: "--handover",
-};
 
 describe("the seven options go together", () => {
   for (const [name, flag] of Object.entries(SEVEN)) {
@@ -272,6 +117,10 @@ describe("the seven options go together", () => {
       assertUsage(res, new RegExp(`takes no ${flag}:`));
     });
   }
+
+  it("takes no --untracked: only the proven head is audited", async () => {
+    assertUsage(await sealed({ opts: { untracked: true } }), /takes no --untracked:/);
+  });
 
   it("refuses a malformed issue, Claim or base, and repeats none", async () => {
     for (const opts of [
@@ -440,8 +289,17 @@ describe("with a start token there are two outcomes only", () => {
     });
   }
 
-  it("an admitted run stops as well, before anything starts, and never goes on as an audit", async () => {
-    assertStopped(await sealed({ opts: { gate: admittingGate() } }), "admitted");
+  it("an answer that refuses nothing and admits nothing stops the run too", async () => {
+    const spy = spyGate({ refused: null });
+    assertStopped(await sealed({ opts: { gate: spy.gate } }), "not-in-force");
+    assert.equal(spy.asked.length, 1);
+  });
+
+  it("an admitted run goes on, and the shipped gate admits none", async () => {
+    const res = await sealed({ opts: { gate: admittingGate() } });
+    assert.equal(res.code, 0);
+    assert.deepEqual(res.written, ["handover.json", "sealed"]);
+    assertStopped(await sealed(), "dormant");
   });
 
   it("the admitting gate stops a run with no policy or a private one too", async () => {
@@ -587,6 +445,9 @@ describe("the command line", () => {
       assert.equal(res.code, 2);
       assert.ok(res.err.includes(`takes no ${flag}:`), flag);
     }
+    const res = await command(() => ({}), ["--untracked"]);
+    assert.equal(res.code, 2);
+    assert.ok(res.err.includes("takes no --untracked:"));
   });
 
   it("deep-scan takes none of the seven", async () => {
