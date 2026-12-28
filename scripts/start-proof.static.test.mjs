@@ -1,7 +1,7 @@
 // The Start proof stays dormant and narrow: who imports it, what it imports,
-// the one address it asks, the fixed words it refuses with, and that nothing
-// invokes the command. Static: it reads tracked files and starts nothing, so it
-// fails on a route written in the tree's own files and proves no more.
+// the one address it asks, the fixed words it refuses with, and that one
+// workflow alone invokes the command. Static: it reads tracked files and starts
+// nothing, so it fails on a route written in the tree's own files and proves no more.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -97,14 +97,18 @@ test("the shipped command takes no clock and no late start from its caller", () 
   assert.deepEqual(late, ["cli/src/stage.mjs"], "only the Launcher takes a late start");
 });
 
-test("no workflow, Caller, example or other command invokes it", () => {
+test("one workflow invokes it, and no other workflow, Caller, example or command", () => {
   const naming = FILES.filter(
     (f) => !f.startsWith("scripts/") && /start-check|runStartCheck/.test(read(f)),
   );
-  assert.deepEqual(naming.sort(), ["cli/src/cli.mjs", MODULE]);
+  assert.deepEqual(naming.sort(), [
+    ".github/workflows/security-confidential-reusable.yml",
+    "cli/src/cli.mjs",
+    MODULE,
+  ]);
 });
 
 test("the help names it as internal", () => {
   const cli = read("cli/src/cli.mjs");
-  assert.match(cli, /\n {13}security start-check: internal, and no workflow runs it/);
+  assert.match(cli, /\n {13}security start-check: internal, run by a workflow no Caller uses/);
 });

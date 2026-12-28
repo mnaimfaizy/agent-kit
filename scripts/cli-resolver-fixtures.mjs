@@ -105,7 +105,7 @@ const record = (folder, stage) => ({
 });
 
 /**
- * The 25 Resolver regions of this tree, with each site's file, job and
+ * The 26 Resolver regions of this tree, with each site's file, job and
  * profile, in the order `generate` and `check` print them (by file, then by
  * place in the file). Written by hand, so that a region that moves, goes or
  * changes profile fails a case.
@@ -130,6 +130,7 @@ export const SITES = {
   "record-review": record(".github/workflows", "review"),
   "record-security": record(".github/workflows", "security"),
   "security-audit-cli": execution("security-audit-reusable.yml", "security_audit"),
+  "security-confidential-audit-cli": execution("security-confidential-reusable.yml", "audit"),
   "example-record-build": record("examples/factory", "build"),
   "example-record-ci-repair": record("examples/factory", "ci-repair"),
   "example-record-plan": record("examples/factory", "plan"),

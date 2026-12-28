@@ -1633,7 +1633,7 @@ describe("the CLI install sites at this tree", () => {
     assert.deepEqual(failures.map(formatFailure), []);
   });
 
-  it("hold 11 exceptions, and report 25 forms on the resolver with profile, region and identity", () => {
+  it("hold 11 exceptions, and report 26 forms on the resolver with profile, region and identity", () => {
     const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
     const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
     const reasons = {};
@@ -1648,11 +1648,11 @@ describe("the CLI install sites at this tree", () => {
     });
     const onResolver = inventory.sites.filter((s) => s.forms.some((f) => f.resolver));
     const none = onResolver.filter((s) => s.exception === "none");
-    assert.equal(onResolver.length, 25);
+    assert.equal(onResolver.length, 26);
     assert.deepEqual(
       none.map((s) => `${s.profile}: ${s.reason}`).sort(),
       [
-        "execution: its one identity form, the pin, is on the resolver",
+        ...Array(2).fill("execution: its one identity form, the pin, is on the resolver"),
         ...Array(14).fill(
           "operational records: its one identity form, the pin, is on the resolver",
         ),
@@ -1660,11 +1660,14 @@ describe("the CLI install sites at this tree", () => {
     );
     assert.deepEqual(
       none.filter((s) => s.profile === "execution").map((s) => s.key.file),
-      [".github/workflows/deep-scan-reusable.yml"],
+      [
+        ".github/workflows/deep-scan-reusable.yml",
+        ".github/workflows/security-confidential-reusable.yml",
+      ],
     );
     const { report } = check({ files: trackedFiles(), inventory, packageVersion });
     const lines = report.filter((l) => l.startsWith("resolver "));
-    assert.equal(lines.length, 25);
+    assert.equal(lines.length, 26);
     for (const line of lines) {
       assert.match(
         line,

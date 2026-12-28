@@ -80,6 +80,7 @@ const MAIN_CALLERS = [
 const WORKFLOW_SITES = [
   ".github/workflows/deep-scan-reusable.yml: deep-scan",
   ".github/workflows/security-audit-reusable.yml: stage audit",
+  ".github/workflows/security-confidential-reusable.yml: stage audit",
 ];
 
 test("every module that names a Launcher is a site of rule 1, and no other is", () => {

@@ -4,7 +4,7 @@
 // verifier file, manifest.json or cli.tgz each stop it first. Then held
 // regions of this tree's own steps, run under bash with a stand-in `npm`: an
 // execution site stops before its launch stand-in, and a record job says that
-// no Run Record was kept and ends with status 0. Last, each of the 25 pins of
+// no Run Record was kept and ends with status 0. Last, each of the 26 pins of
 // this tree, run as its step runs it with a stand-in `npm`, calls it once.
 
 import assert from "node:assert/strict";
