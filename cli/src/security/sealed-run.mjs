@@ -184,7 +184,7 @@ function remove(path) {
   } catch {}
 }
 
-/** Lets a signal that came during synchronous work reach its handler. */
+/** Lets a signal or an error that fell due during synchronous work reach its handler. */
 async function settle() {
   // The first turn can still run in the poll phase that the signal missed.
   await turn();
@@ -193,7 +193,8 @@ async function settle() {
 
 /**
  * Runs an admitted audit and hands its result over. It never throws: every end
- * but an interruption prints the same lines and gives 0.
+ * but an interruption prints the same lines and gives 0. It leaves its handler
+ * for uncaught errors on `run.signals`, for the rest of the process.
  *
  * `work` gets the run's private `folder`, the `out`, `err` and `signals` that
  * the audit must use, `seen`, where it leaves what it saw (`status` the agent's
@@ -228,9 +229,15 @@ export async function sealedRun(run, work) {
   const inner = new EventEmitter();
   let interrupted = null;
   let crashed = false;
+  const stop = (signal) => {
+    // A throw inside a handler for uncaught errors would end the process with its text.
+    try {
+      inner.emit(signal);
+    } catch {}
+  };
   const interrupt = (signal) => () => {
     interrupted ??= signal;
-    inner.emit(signal);
+    stop(signal);
   };
   const handlers = {
     SIGINT: interrupt("SIGINT"),
@@ -238,7 +245,7 @@ export async function sealedRun(run, work) {
     // Node would print the error. It ends the audit as a failed run instead.
     uncaughtException: () => {
       crashed = true;
-      inner.emit("SIGTERM");
+      stop("SIGTERM");
     },
   };
   for (const [name, handler] of Object.entries(handlers)) run.signals.on(name, handler);
@@ -275,22 +282,32 @@ export async function sealedRun(run, work) {
   // A Ctrl+C in a terminal can end the runtime's command before it reaches the handler above.
   if (!crashed && code === 130) interrupted ??= "SIGINT";
   if (!crashed && code === 143) interrupted ??= "SIGTERM";
-  if (interrupted === null) {
-    const files = await handedOver(run, { code, crashed, seen });
+  await settle();
+  // An error can come at any `await`, and what was built before it then says too
+  // much. So each round builds both files anew, and the hand-over is written only
+  // in the same turn as the last look at `crashed`.
+  for (let done = false; !done && interrupted === null;) {
+    const known = crashed;
+    const files = await handedOver(run, { code, crashed: known, seen });
     try {
-      if (interrupted === null && files.ciphertext !== null) {
-        create(run.sealedPath, files.ciphertext, made);
-        await settle();
+      if (files.ciphertext !== null) create(run.sealedPath, files.ciphertext, made);
+      await settle();
+      if (interrupted !== null || crashed !== known) {
+        made.splice(0).forEach(remove);
+        continue;
       }
-      if (interrupted === null) create(run.handoverPath, files.handover, made);
+      create(run.handoverPath, files.handover, made);
     } catch {
       made.splice(0).forEach(remove);
     }
+    done = true;
   }
   if (folder !== null) remove(folder);
   await settle();
   if (interrupted !== null) made.forEach(remove);
-  for (const [name, handler] of Object.entries(handlers)) run.signals.off(name, handler);
+  // The handler for uncaught errors stays: a closed stream reports the last line's
+  // failure only after this returns, and Node would print it and exit 1.
+  for (const name of Object.keys(INTERRUPTED_EXIT)) run.signals.off(name, handlers[name]);
   if (interrupted !== null) {
     say(run.err, SEALED_LINES.interrupted);
     return INTERRUPTED_EXIT[interrupted];

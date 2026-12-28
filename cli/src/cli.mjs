@@ -359,7 +359,7 @@ min, scan 30 min, 100 turns, 5000000 tokens):
                           sealed. All seven go together, with --trusted-ref
                           and without --result, --transcript, --error-log,
                           --bundle, --usage and --untracked. The token's file
-                          is deleted before anything else runs.
+                          is deleted first, if the command line can be parsed.
 Exit codes: 0 the harness exited cleanly and left a valid result, 1
 refused or failed, 2 usage error, 3 a limit stopped the run, 20 Reporting
 eligibility refused the audit before it started, by the reporting policy at

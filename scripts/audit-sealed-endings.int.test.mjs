@@ -299,9 +299,10 @@ function assertShowsNothing(res) {
   for (const file of Object.values(res.left)) {
     assert.ok(!file.bytes.includes(MARK), "the mark is in no file left behind");
   }
-  for (const name of ["SIGINT", "SIGTERM", "uncaughtException"]) {
+  for (const name of ["SIGINT", "SIGTERM"]) {
     assert.equal(res.signals.listenerCount(name), 0, `no ${name} handler is left`);
   }
+  assert.equal(res.signals.listenerCount("uncaughtException"), 1, "the last line may still fail");
 }
 
 /** What was sealed, opened as the publisher opens it. */

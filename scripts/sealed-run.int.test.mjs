@@ -3,8 +3,9 @@
 // real signals and uncaught errors of a process. Integration: it starts Node.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -151,6 +152,100 @@ describe("what the audit saw", () => {
   });
 });
 
+describe("an error nobody catches, by when it falls due", () => {
+  // A real process, real timers, and age as a child that answers after 100 ms.
+  const late = (when) => {
+    const folder = mkdtempSync(join(root, "late-"));
+    const file = (path) => JSON.stringify(join(ROOT, path));
+    const code = `
+      import { EventEmitter } from "node:events";
+      import { existsSync } from "node:fs";
+      import { PassThrough } from "node:stream";
+      import { sealedRun } from ${file("cli/src/security/sealed-run.mjs")};
+      import { fixture } from ${file("scripts/audit-payload-fixtures.mjs")};
+      import { DESTINATION, KEYS, NAME, SOURCE } from ${file("scripts/reporting-eligibility-fixtures.mjs")};
+      const when = ${JSON.stringify(when)};
+      const at = (name) => ${JSON.stringify(folder)} + "/" + name;
+      let raised = 0;
+      let seals = 0;
+      const boom = () => { raised += 1; throw new Error("${MARK}"); };
+      const busy = (ms) => { const end = Date.now() + ms; while (Date.now() < end); };
+      const spawnAsync = () => {
+        const child = new EventEmitter();
+        child.stdout = new PassThrough();
+        child.stdin = new PassThrough();
+        const chunks = [];
+        child.stdin.on("data", (c) => chunks.push(c));
+        child.kill = () => {};
+        child.stdout.on("end", () => child.emit("close", 0, null));
+        seals += 1;
+        const first = seals === 1;
+        if (first && when === "during the seal") setTimeout(boom, 10);
+        setTimeout(() => {
+          // What was sealed, in place of a ciphertext, so that the files can be compared.
+          child.stdout.end(Buffer.concat(chunks).toString("utf8").trimEnd());
+          if (first && when === "as the seal ends") { setTimeout(boom, 1); busy(20); }
+        }, 100);
+        return child;
+      };
+      if (when === "between the two files") {
+        const look = () => {
+          if (raised === 0 && existsSync(at("sealed"))) boom();
+          if (!existsSync(at("handover.json"))) setImmediate(look);
+        };
+        setImmediate(look);
+      }
+      process.exitCode = await sealedRun({
+        admitted: { destination: DESTINATION, keys: KEYS },
+        proof: { source: SOURCE, repository: NAME, run: "81" },
+        head: "1".repeat(40), base: "2".repeat(40), credential: "api-key",
+        agePath: at("age"), sealedPath: at("sealed"), handoverPath: at("handover.json"),
+        signals: process, now: Date.now,
+        out: (line) => process.stdout.write(line + "\\n"),
+        err: (line) => process.stderr.write(line + "\\n"),
+        seams: { qualify: () => ({ ok: true }), spawnAsync },
+      }, async ({ seen, sandboxed }) => {
+        await sandboxed(async () => {
+          seen.status = 0;
+          seen.report = { data: Buffer.from(fixture("pr-clean")) };
+        })({ clocks: { stopped: () => null } });
+        if (when === "during the tear-down") { setTimeout(boom, 1); busy(20); }
+        return 0;
+      });
+      if (raised !== (when === "never" ? 0 : 1)) process.exitCode = 99;
+      // Age sees a second round only when the first one was already on its way.
+      if (seals !== (["never", "during the tear-down"].includes(when) ? 1 : 2)) process.exitCode = 98;`;
+    const env = { PATH: process.env.PATH, TMPDIR: folder };
+    const args = ["--input-type=module", "-e", code];
+    const res = spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: 20_000 });
+    const text = (name) => readFileSync(join(folder, name), "utf8");
+    assert.deepEqual([res.status, res.stderr], [0, ""]);
+    assert.equal(res.stdout, `${PRINTED.join("\n")}\n`);
+    assert.deepEqual(readdirSync(folder).sort(), ["handover.json", "sealed"]);
+    return { handover: JSON.parse(text("handover.json")), bytes: text("sealed") };
+  };
+
+  for (const [when, word] of [
+    ["never", "clean"],
+    ["during the tear-down", "incomplete"],
+    ["during the seal", "incomplete"],
+    ["as the seal ends", "incomplete"],
+    ["between the two files", "incomplete"],
+  ]) {
+    it(`${when}: the word is ${word}, and the ciphertext says the same`, () => {
+      const { handover, bytes } = late(when);
+      assert.equal(handover.word, word);
+      assert.equal(handover.ciphertext.sha256, createHash("sha256").update(bytes).digest("hex"));
+      const { record, subject } = JSON.parse(bytes);
+      assert.equal(record.expires_at, handover.expires_at);
+      assert.deepEqual(
+        subject.envelope.completion,
+        word === "clean" ? { state: "completed" } : { state: "failed", exit_code: 1 },
+      );
+    });
+  }
+});
+
 describe("the usage form", () => {
   const nulls = { input: null, cache_write: null, cache_read: null, output: null };
   it("keeps every key, and gives null for what nobody counted", () => {
@@ -175,8 +270,8 @@ describe("the usage form", () => {
 });
 
 describe("in a process of its own", () => {
-  /** Runs a module that calls `sealedRun` with the process as `signals`. */
-  function started(work) {
+  /** A folder, and Node's arguments for a module that calls `sealedRun` with the process as `signals`. */
+  function given(work) {
     const folder = mkdtempSync(join(root, "process-"));
     const module = join(ROOT, "cli/src/security/sealed-run.mjs");
     const code = `
@@ -189,9 +284,27 @@ describe("in a process of its own", () => {
         err: (line) => process.stderr.write(line + "\\n"),
       }, ${work});`;
     const env = { PATH: process.env.PATH, TMPDIR: folder };
-    const args = ["--input-type=module", "-e", code];
+    return { folder, args: ["--input-type=module", "-e", code], env };
+  }
+  function started(work) {
+    const { folder, args, env } = given(work);
     const res = spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: 20_000 });
     return { ...res, files: readdirSync(folder) };
+  }
+
+  /** The same, with the reading end of `closed` gone once the first line came. */
+  async function unread(work, closed) {
+    const { folder, args, env } = given(work);
+    const child = spawn(process.execPath, args, { env, timeout: 20_000 });
+    const text = { stdout: "", stderr: "" };
+    for (const name of ["stdout", "stderr"]) {
+      child[name].on("data", (chunk) => (text[name] += chunk));
+    }
+    child.stdout.once("data", () => {
+      for (const name of closed) child[name].destroy();
+    });
+    const [status] = await once(child, "close");
+    return { status, ...text, files: readdirSync(folder) };
   }
 
   it("a signal that comes while nothing yields is still an interruption", () => {
@@ -219,6 +332,32 @@ describe("in a process of its own", () => {
       assert.deepEqual([res.status, res.stderr], [0, ""]);
       assert.equal(res.stdout, `${PRINTED.join("\n")}\n`);
       assert.deepEqual(res.files, ["handover.json"]);
+    }
+  });
+
+  it("an error in the audit's own handler for the stop is not printed either", () => {
+    const res = started(`async ({ signals }) => {
+      signals.on("SIGTERM", () => { throw new Error("${MARK}"); });
+      setTimeout(() => { throw new Error("${MARK}"); }, 1);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return 0;
+    }`);
+    assert.deepEqual([res.status, res.stderr], [0, ""]);
+    assert.equal(res.stdout, `${PRINTED.join("\n")}\n`);
+  });
+
+  it("a stream nobody reads any more changes neither the exit code nor what is printed", async () => {
+    const wait = "await new Promise((resolve) => setTimeout(resolve, 500));";
+    for (const closed of [["stdout"], ["stderr"], ["stdout", "stderr"]]) {
+      const ended = await unread(`async () => { ${wait} return 1; }`, closed);
+      assert.deepEqual([ended.status, ended.stderr], [0, ""]);
+      assert.deepEqual(ended.files, ["handover.json"]);
+      for (const code of [130, 143]) {
+        const stop = await unread(`async () => { ${wait} return ${code}; }`, closed);
+        assert.equal(stop.status, code);
+        assert.equal(stop.stderr, closed.includes("stderr") ? "" : `${SEALED_LINES.interrupted}\n`);
+        assert.deepEqual(stop.files, []);
+      }
     }
   });
 });

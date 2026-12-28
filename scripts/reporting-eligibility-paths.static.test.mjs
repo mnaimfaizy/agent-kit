@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -464,6 +464,45 @@ test("an admitted run goes on inside sealedRun alone, which decides what it prin
   );
   assert.equal(run.match(/\brun\.(?:out|err)\b/g).length, 3);
   assert.doesNotMatch(run, /\bprocess\.|\bconsole\./);
+});
+
+test("no module an admitted audit runs in writes past `out` and `err`", () => {
+  // The Launcher's own two functions are held above; the rest of stage.mjs serves other Stages.
+  const found = new Set();
+  const follow = (path) => {
+    if (found.has(path)) return;
+    found.add(path);
+    for (const [, spec] of read(path).matchAll(/(?:\bfrom|\bimport\(?)\s*"(\.[^"]+)"/g)) {
+      follow(join(dirname(path), spec));
+    }
+  };
+  for (const path of [
+    "deep-scan/sandbox-run.mjs",
+    "security/sealed-run.mjs",
+    "stage/audit.mjs",
+    "stage/egress-route.mjs",
+    "stage/workspace.mjs",
+  ]) {
+    follow(join("cli/src", path));
+  }
+  for (const path of [
+    "cli/src/deep-scan/docker-driver.mjs",
+    "cli/src/deep-scan/model-proxy.mjs",
+    "cli/src/deep-scan/sbx-driver.mjs",
+    "cli/src/model-proxy/core.mjs",
+  ]) {
+    assert.ok(found.has(path), `${path} is one of them`);
+  }
+  // What each may read of the process; a Harness adapter names a web address.
+  const reads = /\bprocess\.(?:arch|env|execPath|getuid|platform)\b|\/\/console\.anthropic\.com\b/g;
+  const writes =
+    /\b(?:process|console)\s*(?:\?\.|\.|\[)|=\s*(?:process|console)\b|["'](?:node:)?(?:process|console)["']|\bglobalThis\b|\bwrite(?:File)?Sync\(\s*[12]\b/;
+  for (const path of found) {
+    const code = read(path)
+      .replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "")
+      .replace(reads, "");
+    assert.doesNotMatch(code, writes, path);
+  }
 });
 
 test("the audit takes no --verify-commands, so no audit route reaches the sandbox before the gate", async () => {
