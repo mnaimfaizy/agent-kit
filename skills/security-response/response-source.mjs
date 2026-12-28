@@ -11,6 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
   constants,
+  fsyncSync,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -25,7 +26,7 @@ import {
 } from "node:fs";
 
 import { FINDING_LABELS, deliveryMarkerFits, readDestination } from "./response-destination.mjs";
-import { rebuild } from "./response-rebuild.mjs";
+import { boardKeys, rebuild } from "./response-rebuild.mjs";
 import {
   HEX64,
   KEBAB,
@@ -33,6 +34,7 @@ import {
   MARKER_SUFFIX,
   blocksOf,
   canonical,
+  checkThroughC4,
   field,
   firstLine,
   isObject,
@@ -616,20 +618,25 @@ export function readLedgerAt(runner, commit, path) {
 const SEPARATOR = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
 
 /**
- * The concept ids of a ledger: the first cell of each row of its table, with
- * any backticks removed. A table's header row is not one.
+ * The concept ids of a ledger: the first cell of each row of its first table,
+ * with any backticks removed. That table is its header, its separator line,
+ * then rows until the first line that is no row, so a later table, such as a
+ * legend, names no id. No table names none.
  * @param {string} text
  * @returns {Set<string>}
  */
 export function ledgerIds(text) {
   const lines = text.split(/\r?\n/).map((l) => l.trim());
   const ids = new Set();
-  lines.forEach((l, i) => {
-    if (!l.startsWith("|") || SEPARATOR.test(l)) return;
-    if (SEPARATOR.test(lines[i + 1] ?? "")) return;
+  const header = lines.findIndex(
+    (l, i) => l.startsWith("|") && !SEPARATOR.test(l) && SEPARATOR.test(lines[i + 1] ?? ""),
+  );
+  if (header === -1) return ids;
+  for (const l of lines.slice(header + 2)) {
+    if (!l.startsWith("|")) break;
     const cell = l.slice(1).split("|", 1)[0].replaceAll("`", "").trim();
     if (cell !== "") ids.add(cell);
-  });
+  }
   return ids;
 }
 
@@ -794,6 +801,7 @@ function appendLine(path, line) {
     const last = Buffer.alloc(1);
     const open = st.size > 0 && readSync(fd, last, 0, 1, st.size - 1) === 1 && last[0] !== 0x0a;
     writeAll(fd, `${open ? "\n" : ""}${line}\n`);
+    fsyncSync(fd);
   } catch {
     throw folderError();
   } finally {
@@ -801,15 +809,43 @@ function appendLine(path, line) {
   }
 }
 
-// True when this call made the lock, false when something is already there.
-function takeLock(path) {
+// A folder's new entries, on disk, where the platform lets a folder be opened;
+// where it does not, as on Windows, nothing more can be done.
+function syncFolder(path) {
+  let fd;
   try {
-    closeSync(openSync(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600));
-    return true;
+    fd = openSync(path, O_RDONLY | O_NOFOLLOW | (constants.O_DIRECTORY ?? 0));
+  } catch {
+    return;
+  }
+  try {
+    fsyncSync(fd);
+  } catch {
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// True when this call made the lock, false when something is already there.
+// The lock and its folder are on disk before it answers, so a crash after a
+// write cannot lose the lock that stops a second one.
+function takeLock(path, folder) {
+  let fd;
+  try {
+    fd = openSync(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
   } catch (e) {
     if (e?.code === "EEXIST") return false;
     throw folderError();
   }
+  try {
+    fsyncSync(fd);
+  } catch {
+    throw folderError();
+  } finally {
+    closeSync(fd);
+  }
+  syncFolder(folder);
+  return true;
 }
 
 function lockNames(places) {
@@ -917,6 +953,7 @@ const NOT_WRITTEN = ["malformed", "not-approved-account", "not-yet-approved", "e
  * @param {number} account the id `GET /user` answered
  */
 export function writtenAs(result, stored, account) {
+  if (stored === null) return null;
   const row = result.rows.find((r) => r.concept === stored.record.scope.concept);
   const copies = (row?.records ?? []).filter(
     (r) => r.record === stored.id && !NOT_WRITTEN.includes(r.result),
@@ -949,17 +986,42 @@ export function writtenByDigest(result, destination, digest, account) {
 }
 
 /**
+ * Whether the fresh destination and rebuild hold the record of `digest` as
+ * written. A comment with the exact body, by the login's account, on the
+ * stored issue when it is known, that passes C1 to C4 is looked for first:
+ * a repeat is left out of the rows, and it may be the login's own copy.
+ * @param {{ result: object, destination: object, settings: object, digest: string, account: number, stored: object | null }} options
+ */
+export function writtenOf({ result, destination, settings, digest, account, stored }) {
+  const checked = readSettings(settings);
+  const own = destination.comments.some(
+    (c) =>
+      sha256(c.body) === digest &&
+      c.author === account &&
+      (stored === null || c.issue === stored.issue) &&
+      checkThroughC4(c, checked).result === null,
+  );
+  if (own) return "recorded";
+  return stored === null
+    ? writtenByDigest(result, destination, digest, account)
+    : writtenAs(result, stored, account);
+}
+
+/**
  * Rule 5's pending check, on the fresh rebuild: the result lines to append,
  * and whether an approval is still pending.
  * @param {{ result: object, destination: object, account: number, places: object, log: object, now: Function }} options
  */
-export function settle({ result, destination, account, places, log, now }) {
-  const written = (digest) => {
-    const stored = storedOf(places, digest);
-    return stored === null
-      ? writtenByDigest(result, destination, digest, account)
-      : writtenAs(result, stored, account);
-  };
+export function settle({ result, destination, settings, account, places, log, now }) {
+  const written = (digest) =>
+    writtenOf({
+      result,
+      destination,
+      settings,
+      digest,
+      account,
+      stored: storedOf(places, digest),
+    });
   const lines = [];
   let pending = false;
   const laterResult = (digest, n) =>
@@ -978,8 +1040,9 @@ export function settle({ result, destination, account, places, log, now }) {
     if (outcome === null) pending = true;
     else lines.push(resultLine(now, digest, n, outcome));
   }
+  // Any drop or later approval, whatever came after it, unless one says recorded.
   for (const [k, outcomes] of [...log.results.entries()].sort()) {
-    if (!SETTLE_AGAIN.includes(outcomes.at(-1))) continue;
+    if (!outcomes.some((o) => SETTLE_AGAIN.includes(o)) || outcomes.includes("recorded")) continue;
     const [digest, n] = k.split(" ");
     if (written(digest) === "recorded") {
       lines.push(resultLine(now, digest, Number(n), "recorded"));
@@ -1255,6 +1318,8 @@ async function rebuildCommand(ctx) {
   checkFolders(places);
   const before = readText(places.rebuild);
   const board = before === null ? null : JSON.parse(before);
+  // A file that is no board stops here, before any source names itself the cause.
+  boardKeys(board);
   const read = await readSources(ctx, { board, account: true });
   if (read.stop !== undefined) return notChecked(read.stop);
   if (read.answer !== undefined) return said(0, `policy: ${read.answer}`);
@@ -1268,6 +1333,7 @@ async function rebuildCommand(ctx) {
   const { lines, pending } = settle({
     result: read.result,
     destination: read.destination,
+    settings: read.settings,
     account: read.account,
     places,
     log,
@@ -1280,7 +1346,7 @@ async function rebuildCommand(ctx) {
 async function previewCommand(ctx) {
   const refused = (reason) => said(4, `refused: ${reason}`);
   const places = placesOf(ctx.parsed.given["--run"]);
-  confidentialFolders(places);
+  checkFolders(places);
   const text = readText(places.draft(ctx.parsed.given["--draft"]));
   const draft = text === null ? null : draftOf(text);
   if (draft === null) return refused("draft not valid");
@@ -1302,6 +1368,7 @@ async function previewCommand(ctx) {
   if (replacedBody === undefined) return refused("Reporting destination unavailable");
   const digest = sha256(body);
   const stored = { version: 1, issue: built.issue, record: built.record, settings: read.settings };
+  confidentialFolders(places);
   writeBeside(places.pending(digest), `${JSON.stringify(stored)}\n`);
   const covers = read.result.rows
     .find((r) => r.concept === draft.concept)
@@ -1328,7 +1395,15 @@ async function sendOnce(ctx, { places, digest, n, stored, state }) {
   const read = await readSources(ctx, { account: true });
   if (read.stop !== undefined) return `not sent: ${read.stop}`;
   if (read.answer !== undefined) return "not sent: approve again";
-  if (writtenAs(read.result, stored, read.account) === "recorded") return "recorded";
+  const written = writtenOf({
+    result: read.result,
+    destination: read.destination,
+    settings: read.settings,
+    digest,
+    account: read.account,
+    stored,
+  });
+  if (written === "recorded") return "recorded";
   const fresh = recordFor(
     {
       concept: stored.record.scope.concept,
@@ -1344,6 +1419,10 @@ async function sendOnce(ctx, { places, digest, n, stored, state }) {
     canonical(fresh.record.scope) !== canonical(stored.record.scope) ||
     fresh.record.replaces !== stored.record.replaces;
   if (outOfDate) return "not sent: approve again";
+  // The sources took time: a drop or a result may have come in meanwhile.
+  const now = activityOf(readText(places.activity));
+  const k = slotOf(digest, n);
+  if (now.drops.has(k) || now.results.has(k)) return "not sent: approve again";
   appendLine(places.activity, `${timeOf(ctx.now)} agent: sending ${digest} ${n}`);
   state.sent = true;
   const answer = await submitRecord({
@@ -1369,7 +1448,7 @@ async function submitCommand(ctx) {
   if (n === 0 || spent) return notSent("no approval");
   const stored = storedOf(places, digest);
   if (stored === null) return notSent("no approval");
-  if (!takeLock(places.lock(digest, n))) return notSent("already sending");
+  if (!takeLock(places.lock(digest, n), places.pendingFolder)) return notSent("already sending");
   const state = { sent: false };
   let outcome;
   try {

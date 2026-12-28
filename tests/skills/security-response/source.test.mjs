@@ -6,6 +6,7 @@
 // was not. It needs only the skill and Git, so it passes copied alone.
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -21,6 +22,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -29,6 +31,7 @@ import { recordBody } from "../../../skills/security-response/response-records.m
 import {
   checkFolders,
   findingOf,
+  ledgerIds,
   findingTexts,
   gitRunner,
   gitSources,
@@ -1041,10 +1044,10 @@ const SUBMIT_CODES = { recorded: 0, "not sent: approve again": 3 };
 
 // Puts the previewed record on the destination as a comment, as one of the
 // cases of "counts as written" has it.
-function place(w, { author = OWNER, issue = 1, edited = false }) {
-  const time = T0 + 50 * MINUTE;
+function place(w, { author = OWNER, issue = 1, edited = false, id, minute = 50 }) {
+  const time = T0 + minute * MINUTE;
   addComment(w.api, ISSUE_BASE + issue, {
-    id: 271828000 + issue,
+    id: id ?? 271828000 + issue,
     body: recordBody(w.stored().record),
     author,
     time,
@@ -1155,6 +1158,145 @@ test("the run folder: a mode is refused only where the platform keeps modes", ()
   rmSync(join(run, "confidential"), { recursive: true });
   symlinkSync(base, join(run, "confidential"));
   assert.throws(() => checkFolders(placesOf(run), false), undefined, "a link is still refused");
+});
+
+test("submit: a drop or a result that comes in while it reads its sources stops the send", async () => {
+  for (const withRebuild of [false, true]) {
+    const w = await world();
+    w.approve();
+    w.api.behave.request = async (req, real) => {
+      if (!req.path.includes("/issues?")) return real();
+      delete w.api.behave.request;
+      w.drop(1);
+      if (withRebuild) {
+        says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+      }
+      return real();
+    };
+    says(await w.submit(), 3, "not sent: approve again");
+    const name = withRebuild ? "a drop and a rebuild" : "a drop";
+    assert.deepEqual(
+      w.results(1),
+      withRebuild ? ["dropped", "not sent: approve again"] : ["not sent: approve again"],
+      name,
+    );
+    assert.ok(!activityOf(w.run).includes(" agent: sending "), `${name}: no sending line`);
+    w.api.assertWrites(0);
+  }
+});
+
+test("rebuild: a landed write of a dropped approval is recorded whatever came after the drop", async () => {
+  const w = await world();
+  w.approve();
+  const at = STOPS["after the write landed"](w.api);
+  w.submit();
+  await at;
+  logLine(w.run, `agent: result ${w.digest} 1: dropped`);
+  logLine(w.run, `agent: result ${w.digest} 1: unconfirmed`);
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  assert.deepEqual(w.results(1), ["dropped", "unconfirmed", "recorded"]);
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  assert.deepEqual(w.results(1), ["dropped", "unconfirmed", "recorded"], "recorded once");
+});
+
+test("submit: the lock, its folder and the sending line are synced to disk before the write", async () => {
+  const w = await world();
+  w.approve();
+  const order = [];
+  const real = fs.fsyncSync;
+  fs.fsyncSync = (fd) => {
+    order.push(fs.fstatSync(fd).ino);
+    return real(fd);
+  };
+  syncBuiltinESMExports();
+  w.api.behave.request = (req, answer) => {
+    if (req.method === "POST") order.push("POST");
+    return answer();
+  };
+  try {
+    says(await w.submit(), 0, "recorded");
+  } finally {
+    fs.fsyncSync = real;
+    syncBuiltinESMExports();
+  }
+  const ino = (path) => statSync(join(w.run, path)).ino;
+  const post = order.indexOf("POST");
+  assert.ok(post > 0, "one write");
+  for (const path of [
+    `confidential/pending/${w.digest}.1.sending`,
+    "confidential/pending",
+    "activity.md",
+  ]) {
+    const at = order.indexOf(ino(path));
+    assert.ok(at !== -1 && at < post, `${path} synced before the write`);
+  }
+});
+
+test("rebuild and submit: the login's own copy counts as written though another account wrote the record first", async () => {
+  const w = await world();
+  w.approve();
+  const at = STOPS["holding only the lock"](w.api);
+  w.submit();
+  await at;
+  place(w, { author: SECOND, id: 271828011, minute: 50 });
+  place(w, { author: OWNER, id: 271828012, minute: 51 });
+  says(await w.rebuild(), 0, "Reporting destination: checked", "pending approval: no");
+  assert.deepEqual(w.results(1), ["recorded"]);
+  w.approve();
+  says(await w.submit(), 0, "recorded");
+  assert.equal(landed(w.api), 0, "no call");
+  const other = await world({ extra: (s) => s.report(2, ["beta"], 2) });
+  other.approve();
+  const stop = STOPS["holding only the lock"](other.api);
+  other.submit();
+  await stop;
+  place(other, { author: SECOND, id: 271828011, minute: 50 });
+  place(other, { author: OWNER, id: 271828012, minute: 51, issue: 2 });
+  await other.rebuild();
+  assert.deepEqual(other.results(1), ["written by another account"], "not on the stored issue");
+});
+
+test("rebuild: a rebuild.json that parses but is no board stops it before any source is read", async () => {
+  const w = await world();
+  for (const text of ['{"x":1}\n', "[]\n", '{"version":2,"rows":[]}\n']) {
+    rmSync(join(w.run, "confidential/rebuild.json"));
+    writeFileSync(join(w.run, "confidential/rebuild.json"), text, { mode: 0o600 });
+    const answer = await w.rebuild();
+    assert.ok(answer.code === 1 && answer.stderr === "response-source: failed\n");
+    assert.equal(answer.calls.length + answer.fetches.length, 0, "no source read");
+  }
+});
+
+test("the ledger's ids: only the rows of its first table", () => {
+  const table = "| Concept id | Status |\n| --- | --- |\n| `alpha` | fixed |\n";
+  assert.deepEqual([...ledgerIds(`# Ledger\n\n${table}`)], ["alpha"]);
+  const legend = "\n| Status | Means |\n| --- | --- |\n| beta | a legend row |\n";
+  assert.deepEqual([...ledgerIds(`${table}${legend}`)], ["alpha"], "a later table names no id");
+  assert.deepEqual([...ledgerIds(`${table}\n| beta | after the table |\n`)], ["alpha"]);
+  assert.deepEqual([...ledgerIds("| beta | prose |\n\n" + table)], ["alpha"], "before the table");
+  assert.deepEqual([...ledgerIds("| beta | no separator |\n| gamma | x |\n")], [], "no table");
+  assert.deepEqual([...ledgerIds("")], []);
+});
+
+test("preview: makes no folder before it has a record to store", async () => {
+  const run = runFolder();
+  const empty = await call(sharedClone, ["preview", "--run", run, "--draft", "d.json"], {
+    now: tick,
+  });
+  says(empty, 4, "refused: draft not valid");
+  assert.deepEqual(readdirSync(run), [], "no confidential/");
+  mkdirSync(join(run, "confidential/drafts"), { recursive: true, mode: 0o700 });
+  chmodSync(join(run, "confidential"), 0o700);
+  writeFileSync(join(run, "confidential/drafts/d.json"), JSON.stringify(DRAFT), { mode: 0o600 });
+  const priv = await call(remote({ [POLICY_PATH]: PRIVATE }).clone, [
+    "preview",
+    "--run",
+    run,
+    "--draft",
+    "d.json",
+  ]);
+  says(priv, 4, "refused: outside the reporting policy");
+  assert.deepEqual(readdirSync(join(run, "confidential")), ["drafts"], "no other folder");
 });
 
 test("rebuild: writes rule 3's files, 0700 folders and 0600 files, from the bodies already read", async () => {

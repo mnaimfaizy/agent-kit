@@ -110,6 +110,7 @@ const FOLDER_START = "// The run folder:";
 const FOLDER_END = "// End of the run folder.";
 const FILE_CALLS = [
   "closeSync",
+  "fsyncSync",
   "fstatSync",
   "lstatSync",
   "mkdirSync",
