@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Maintainer tooling: compares a release-prepared commit with the candidate it
-// was prepared from, and refuses any difference that nothing accounts for. It
-// reads both as data, reaches no network, and never tags or publishes. The
-// commands, the classes and the refusals are in
-// docs/design/release-reconciliation.md.
+// was prepared from, and a published release with the prepared one, and refuses
+// any difference that nothing accounts for. It reads all of them as data,
+// reaches no network, and never tags or publishes. The commands and the
+// refusals are in docs/design/release-reconciliation.md.
 // See ADR 0076
 
 import { spawnSync } from "node:child_process";
@@ -39,16 +39,34 @@ import {
 } from "./candidate-manifest.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
-const readSchema = (url) => JSON.parse(readFileSync(url, "utf8"));
-const EXPLANATION = readSchema(new URL("./release-explanation.schema.json", import.meta.url));
-const PREPARATION = readSchema(new URL("./release-preparation.schema.json", import.meta.url));
+const TOOL_SCRIPT = "scripts/reconcile-release.mjs";
+// Every file of the repository that a run loads, but not the Python files,
+// which are taken from Git's own objects.
+const LOADED = [
+  TOOL_SCRIPT,
+  "scripts/release-explanation.schema.json",
+  "scripts/release-preparation.schema.json",
+  "scripts/candidate-manifest.mjs",
+  "scripts/candidate-manifest.schema.json",
+  "cli/src/harness/custom/schema.mjs",
+  "cli/src/security/repeated-key.mjs",
+];
+// Their bytes as the run starts: the checkout can move before it ends. A copy
+// under another name is refused later, so it must still be read here.
+const STARTED = new Map(
+  LOADED.map((path) => [
+    path,
+    readFileSync(path === TOOL_SCRIPT ? SCRIPT : join(dirname(dirname(SCRIPT)), path)),
+  ]),
+);
+const schemaOf = (path) => JSON.parse(STARTED.get(path).toString("utf8"));
+const EXPLANATION = schemaOf("scripts/release-explanation.schema.json");
+const PREPARATION = schemaOf("scripts/release-preparation.schema.json");
 
-const MAX_MANIFEST = 32 * 1024 * 1024;
+const MAX_JSON = 32 * 1024 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
-const MAX_EXPLAINED = 32 * 1024 * 1024;
 const PYTHON_TIMEOUT = 5 * 60 * 1000;
 
-const TOOL_SCRIPT = "scripts/reconcile-release.mjs";
 const RELEASE_SCRIPTS = ["scripts/release.py", "scripts/verify_release_snapshot.py"];
 const ANSWER_SCRIPT = "scripts/prepare_result.py";
 const MAIN = "refs/remotes/origin/main";
@@ -59,21 +77,52 @@ const CLASSES = ["transformation", "release-text", "explained"];
 // How much of a file `git grep -I` looks at to call it binary.
 const BINARY_PROBE = 8000;
 
+// The files each command reads, with the most each may hold.
 const FILES = {
-  "candidate-manifest": MAX_MANIFEST,
-  "prepared-manifest": MAX_MANIFEST,
-  archive: MAX_ARCHIVE,
-  explained: MAX_EXPLAINED,
+  prepared: {
+    "candidate-manifest": MAX_JSON,
+    "prepared-manifest": MAX_JSON,
+    archive: MAX_ARCHIVE,
+    explained: MAX_JSON,
+  },
+  published: {
+    preparation: MAX_JSON,
+    "prepared-manifest": MAX_JSON,
+    "prepared-archive": MAX_ARCHIVE,
+    "published-archive": MAX_ARCHIVE,
+    registry: MAX_JSON,
+    attestations: MAX_JSON,
+    "trusted-root": MAX_JSON,
+  },
+  record: {
+    publication: MAX_JSON,
+    expected: MAX_JSON,
+    "install-line": MAX_JSON,
+    "check-line": MAX_JSON,
+  },
 };
-const OPTIONAL = ["explained", "explained-sha256"];
+// Nobody has a digest of these from elsewhere, so none is asked for.
+const WITHOUT_DIGEST = [
+  "published-archive",
+  "registry",
+  "attestations",
+  "trusted-root",
+  "install-line",
+  "check-line",
+];
+const fileOptions = (command) =>
+  Object.keys(FILES[command]).flatMap((name) =>
+    WITHOUT_DIGEST.includes(name) ? [name] : [name, `${name}-sha256`],
+  );
 const COMMANDS = {
-  prepared: [
-    "repo",
-    "tag",
-    "from",
-    ...Object.keys(FILES).flatMap((f) => [f, `${f}-sha256`]),
-    "out",
-  ],
+  prepared: ["repo", "tag", "from", ...fileOptions("prepared"), "out"],
+  published: ["repo", "gh", ...fileOptions("published"), "digest-reason", "out"],
+  record: [...fileOptions("record"), "qualification-sha256", "out"],
+};
+const OPTIONAL = {
+  prepared: ["explained", "explained-sha256"],
+  published: ["digest-reason"],
+  record: [],
 };
 
 const PYTHON_OPTIONS = ["-I", "-S", "-B", "-X", "utf8"];
@@ -173,14 +222,13 @@ function parseArgs(argv) {
     options[name] = value;
   }
   for (const name of COMMANDS[command]) {
-    if (!OPTIONAL.includes(name) && !Object.hasOwn(options, name)) refuse("usage", `--${name}`);
-  }
-  for (const [i, name] of OPTIONAL.entries()) {
-    if (!Object.hasOwn(options, name) && Object.hasOwn(options, OPTIONAL[1 - i])) {
+    if (Object.hasOwn(options, name)) continue;
+    const pair = name.endsWith("-sha256") ? name.slice(0, -"-sha256".length) : `${name}-sha256`;
+    if (!OPTIONAL[command].includes(name) || Object.hasOwn(options, pair)) {
       refuse("usage", `--${name}`);
     }
   }
-  return options;
+  return { command, options };
 }
 
 const realFolder = (path) => {
@@ -244,17 +292,43 @@ function checkRepository(path) {
   return repo;
 }
 
-function checkUsage(options) {
-  if (process.platform !== "linux") refuse("usage", "platform");
+function checkTags(options) {
   // Both are printed as part of one line.
   for (const name of ["tag", "from"]) {
     if (!/^[\x21-\x7e]+$/.test(options[name])) refuse("usage", `--${name}`);
   }
   if (options.from === options.tag) refuse("usage", "--from");
+}
+
+function checkPublishedOptions(options) {
+  const { gh, "digest-reason": reason } = options;
+  let program = false;
+  try {
+    const info = statSync(gh);
+    program = isAbsolute(gh) && info.isFile() && (info.mode & 0o111) !== 0;
+  } catch {
+    // Reported as the option below.
+  }
+  if (!program) refuse("usage", "--gh");
+  if (reason !== undefined && !/^[^\p{C}\p{Zl}\p{Zp}]{1,1000}$/u.test(reason)) {
+    refuse("usage", "--digest-reason");
+  }
+}
+
+function checkRecordOptions(options) {
+  if (!/^[0-9a-f]{64}$/.test(options["qualification-sha256"])) {
+    refuse("usage", "--qualification-sha256");
+  }
+}
+
+function checkGit() {
   const version = /^git version (\d+)\.(\d+)/.exec(gitText("/", ["--version"]) ?? "");
   if (!version || +version[1] < 2 || (+version[1] === 2 && +version[2] < 41)) {
     refuse("usage", "git");
   }
+}
+
+function checkPython() {
   if (PYTHON === null) refuse("usage", "python3");
   const python = spawnSync(PYTHON, [...PYTHON_OPTIONS, "-c", PYTHON_FLOOR], {
     cwd: "/",
@@ -263,14 +337,26 @@ function checkUsage(options) {
     stdio: "ignore",
   });
   if (python.status !== 0) refuse("usage", "python3");
-  const repo = checkRepository(options.repo);
+}
+
+const CHECK_OPTIONS = {
+  prepared: checkTags,
+  published: checkPublishedOptions,
+  record: checkRecordOptions,
+};
+
+function checkUsage(command, options) {
+  if (process.platform !== "linux") refuse("usage", "platform");
+  CHECK_OPTIONS[command](options);
+  checkGit();
+  if (command === "prepared") checkPython();
+  const repo = options.repo === undefined ? null : checkRepository(options.repo);
   const out = realFolder(options.out);
   const own = topOf(dirname(SCRIPT));
   if (
     out === null ||
     readdirSync(out).length !== 0 ||
-    inside(out, repo) ||
-    (own !== null && inside(out, own))
+    [repo, own].some((top) => top !== null && inside(out, top))
   ) {
     refuse("usage", "--out");
   }
@@ -318,6 +404,12 @@ function toolRevision(top) {
   if (hidden !== undefined) refuse("tool-unclean", hidden.slice(2));
   const commit = gitText(top, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   if (commit === null) refuse("tool-unclean", "HEAD");
+  // An ignored file, an attribute or a restored time can hide a difference from
+  // status, so the loaded files are compared byte for byte.
+  for (const [path, bytes] of STARTED) {
+    const held = git(top, ["cat-file", "blob", `${commit}:${path}`]);
+    if (held.status !== 0 || !held.stdout.equals(bytes)) refuse("tool-unclean", path);
+  }
   const blobs = new Map();
   for (const path of [ANSWER_SCRIPT, ...RELEASE_SCRIPTS]) {
     blobs.set(path, blobAt(top, commit, path) ?? refuse("tool-unclean", path));
@@ -369,40 +461,47 @@ function readBounded(path, limit) {
 }
 
 // A problem is kept, not refused: each file's row comes later, in its order.
-function readGiven(options, name) {
-  let bytes = null;
-  try {
-    bytes = readBounded(options[name], FILES[name]);
-  } catch {
-    // Reported as the option below.
+function readGiven(command, options) {
+  const given = {};
+  for (const [name, limit] of Object.entries(FILES[command])) {
+    if (options[name] === undefined) continue;
+    let bytes = null;
+    try {
+      bytes = readBounded(options[name], limit);
+    } catch {
+      // Reported as the option below.
+    }
+    const digest = options[`${name}-sha256`];
+    let problem = null;
+    if (bytes === null) problem = `--${name}`;
+    else if (digest !== undefined && sha256(bytes) !== digest) problem = `--${name}-sha256`;
+    given[name] = { bytes, problem };
   }
-  if (bytes === null) return { bytes, problem: `--${name}` };
-  const matches = sha256(bytes) === options[`${name}-sha256`];
-  return { bytes, problem: matches ? null : `--${name}-sha256` };
+  return given;
 }
 
-function parseManifest(name, given) {
-  if (given.problem !== null) refuse("manifest-invalid", given.problem);
-  const option = `--${name}`;
-  let manifest;
+/** The JSON object of one given file in canonical bytes, by its own check. */
+function parseOwn(reason, name, given, problemOf) {
+  if (given.problem !== null) refuse(reason, given.problem);
+  const invalid = (what) => refuse(reason, `--${name}: ${what}`);
+  let value;
   try {
-    manifest = JSON.parse(utf8.decode(given.bytes));
+    value = JSON.parse(utf8.decode(given.bytes));
   } catch {
-    refuse("manifest-invalid", `${option}: JSON`);
+    invalid("JSON");
   }
-  if (!isObject(manifest)) refuse("manifest-invalid", `${option}: JSON`);
-  const problem = manifestProblem(manifest);
-  if (problem !== null) refuse("manifest-invalid", `${option}: ${problem}`);
-  if (!serialise(manifest).equals(given.bytes)) {
-    refuse("manifest-invalid", `${option}: canonical bytes`);
-  }
-  return manifest;
+  if (!isObject(value)) invalid("JSON");
+  const problem = problemOf(value);
+  if (problem !== null) invalid(problem);
+  if (!serialise(value).equals(given.bytes)) invalid("canonical bytes");
+  return value;
 }
 
-function checkInGit(repo, name, manifest) {
+const schemaProblem = (schema) => (value) => problems(schema, value)[0] ?? null;
+
+function checkInGit(reason, repo, name, manifest) {
   const { object_format: format, commit, tree } = manifest.subject.repository;
-  const differs = (key) =>
-    refuse("manifest-invalid", `--${name}: manifest.subject.repository.${key}`);
+  const differs = (key) => refuse(reason, `--${name}: manifest.subject.repository.${key}`);
   if (gitText(repo, ["rev-parse", "--show-object-format"]) !== format) differs("object_format");
   const resolved = (kind) =>
     gitText(repo, ["rev-parse", "--verify", "--quiet", `${commit}^{${kind}}`]);
@@ -429,12 +528,16 @@ function readRef(repo, name) {
 
 function checkStart(repo, tool, options, facts, given) {
   const names = ["candidate-manifest", "prepared-manifest"];
-  const manifests = names.map((name) => parseManifest(name, given[name]));
+  const manifests = names.map((name) =>
+    parseOwn("manifest-invalid", name, given[name], manifestProblem),
+  );
   const commits = manifests.map((m) => m.subject.repository.commit);
   for (const [i, commit] of commits.entries()) {
     if (commit === tool.commit) refuse("self-verification", `--${names[i]}`);
   }
-  for (const [i, manifest] of manifests.entries()) checkInGit(repo, names[i], manifest);
+  for (const [i, manifest] of manifests.entries()) {
+    checkInGit("manifest-invalid", repo, names[i], manifest);
+  }
 
   const [candidate, prepared] = manifests;
   const builder = candidate.build.builder.commit;
@@ -783,16 +886,10 @@ function writeOut(out, bytes) {
   }
 }
 
-function execute(argv) {
-  const options = parseArgs(argv);
-  const { repo, own, out } = checkUsage(options);
-  const tool = toolRevision(own);
+function runPrepared(options, { repo, out }, tool) {
   const facts = askPython(tool, { from: options.from, tag: options.tag, files: [] });
   if (!facts.release_line.from) refuse("usage", "--from");
-  const given = {};
-  for (const name of Object.keys(FILES)) {
-    if (options[name] !== undefined) given[name] = readGiven(options, name);
-  }
+  const given = readGiven("prepared", options);
   const manifests = checkStart(repo, tool, options, facts, given);
   const { paths, archive } = compare(repo, tool, options, facts, given, manifests);
 
@@ -824,6 +921,117 @@ function execute(argv) {
     lines.push(`--from not checked: the candidate's version is already ${options.tag}`);
   }
   return lines;
+}
+
+function checkPreparation(tool, given) {
+  const check = schemaProblem(PREPARATION);
+  const preparation = parseOwn("preparation-invalid", "preparation", given, check);
+  for (const which of ["candidate", "prepared"]) {
+    if (preparation[which].commit === tool.commit) {
+      refuse("self-verification", `--preparation: ${which}.commit`);
+    }
+  }
+  return preparation;
+}
+
+function checkPrepared(repo, preparation, given) {
+  const invalid = (detail) => refuse("preparation-invalid", detail);
+  const { prepared, archive, tag } = preparation;
+  const file = given["prepared-manifest"];
+  if (file.problem !== null) invalid(file.problem);
+  if (sha256(file.bytes) !== prepared.manifest_sha256) {
+    invalid("--preparation: prepared.manifest_sha256");
+  }
+  const manifest = parseOwn("preparation-invalid", "prepared-manifest", file, manifestProblem);
+  const { subject } = manifest;
+  for (const key of ["commit", "tree"]) {
+    if (subject.repository[key] !== prepared[key]) invalid(`--preparation: prepared.${key}`);
+  }
+  checkInGit("preparation-invalid", repo, "prepared-manifest", manifest);
+  if (`v${subject.product.version}` !== tag) {
+    invalid("--prepared-manifest: manifest.subject.product.version");
+  }
+
+  const { bytes, problem } = given["prepared-archive"];
+  if (problem !== null) invalid(problem);
+  if (sha256(bytes) !== archive.sha256) invalid("--preparation: archive.sha256");
+  if (sha512(bytes) !== archive.sha512) invalid("--preparation: archive.sha512");
+  try {
+    compareArchive(bytes, subject.archive_expected, subject.archive_transformations);
+  } catch (e) {
+    if (!(e instanceof BuilderRefusal)) throw e;
+    invalid(`--prepared-archive: ${e.detail}`);
+  }
+  return manifest;
+}
+
+/** The object id of the annotated tag, which must name `commit` and itself. */
+function checkTag(repo, tag, commit) {
+  const ref = `refs/tags/${tag}`;
+  const differs = (detail) => refuse("tag-mismatch", detail);
+  const id = readRef(repo, ref);
+  if (id === null || id === "unreadable") differs(ref);
+  // Asked for a tag, git never follows one to what it points at.
+  const read = git(repo, ["cat-file", "tag", id]);
+  const held = /^object ([0-9a-f]+)\ntype (\w+)\ntag ([^\n]+)\n/.exec(read.stdout.toString("utf8"));
+  if (read.status !== 0 || held === null) differs(`${ref}: no annotated tag`);
+  const [, object, type, name] = held;
+  if (type !== "commit") differs(`${ref}: type`);
+  if (object !== commit) differs(`${ref}: object`);
+  if (name !== tag) differs(`${ref}: tag`);
+  return id;
+}
+
+/** A file fetched from the registry: only the keys a check names are read. */
+function parseFetched(reason, name, given) {
+  if (given.problem !== null) refuse(reason, given.problem);
+  let value;
+  let repeated;
+  try {
+    const text = utf8.decode(given.bytes);
+    value = JSON.parse(text);
+    repeated = hasRepeatedKey(text);
+  } catch {
+    refuse(reason, `--${name}: JSON`);
+  }
+  if (!isObject(value)) refuse(reason, `--${name}: JSON`);
+  if (repeated) refuse(reason, `--${name}: a repeated key`);
+  return value;
+}
+
+function checkRegistry({ product }, given) {
+  const differs = (detail) => refuse("registry-mismatch", detail);
+  const answer = parseFetched("registry-mismatch", "registry", given.registry);
+  for (const key of ["name", "version"]) {
+    if (answer[key] !== product[key]) differs(`--registry: ${key}`);
+  }
+  const { bytes, problem } = given["published-archive"];
+  if (problem !== null) differs(problem);
+  if (!isObject(answer.dist) || answer.dist.integrity !== sha512(bytes)) {
+    differs("--registry: dist.integrity");
+  }
+}
+
+function runPublished(options, { repo }, tool) {
+  const given = readGiven("published", options);
+  const preparation = checkPreparation(tool, given.preparation);
+  const manifest = checkPrepared(repo, preparation, given);
+  checkTag(repo, preparation.tag, preparation.prepared.commit);
+  checkRegistry(manifest.subject, given);
+  // Until the later checks exist, no release may pass.
+  return refuse("provenance-unverified", "not built");
+}
+
+const RUN = {
+  prepared: runPrepared,
+  published: runPublished,
+  record: () => refuse("publication-invalid", "not built"),
+};
+
+function execute(argv) {
+  const { command, options } = parseArgs(argv);
+  const start = checkUsage(command, options);
+  return RUN[command](options, start, toolRevision(start.own));
 }
 
 try {

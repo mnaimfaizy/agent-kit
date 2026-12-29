@@ -42,6 +42,23 @@ test("the listed files are every file the tool imports, reads or runs", () => {
   assert.deepEqual([...found].sort(), [...TOOL_FILES].sort());
 });
 
+test("the tool compares every one of them with its commit, but those it takes from Git", () => {
+  const list = /^const LOADED = \[([^\]]*)\];/m.exec(TOOL)[1];
+  const loaded = [
+    ...(list.includes("TOOL_SCRIPT,") ? [TOOL_FILE] : []),
+    ...[...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]),
+  ];
+  const python = TOOL_FILES.filter((path) => path.endsWith(".py"));
+  assert.deepEqual(python, [PYTHON_FILE, ...RELEASE_FILES]);
+  assert.deepEqual([...loaded, ...python].sort(), [...TOOL_FILES].sort());
+  const text = flat(TOOL);
+  // The first of these is the import; every other file is opened with a limit.
+  assert.equal(text.match(/\breadFileSync\b/g).length, 2);
+  assert.ok(text.includes("const STARTED = new Map( LOADED.map((path) => [ path, readFileSync("));
+  assert.ok(text.includes("for (const [path, bytes] of STARTED) {"));
+  assert.equal(text.match(/\bopenSync\(/g).length, 2);
+});
+
 test("the tool starts only git and python3, with these arguments and environments", () => {
   assert.match(TOOL, /^import \{ spawnSync \} from "node:child_process";$/m);
   const calls = flat(TOOL)

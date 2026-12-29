@@ -27,20 +27,14 @@ import {
   git,
   makeRelease,
   optionsOf,
+  program,
+  realTool,
   runTool,
   toolCheckout,
 } from "./reconcile-release-fixtures.mjs";
 
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
 const clean = SKIP ? null : makeRelease();
-
-const realTool = (name) =>
-  spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
-
-function program(path, text) {
-  writeFileSync(path, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
-  return path;
-}
 
 test("usage: each option is known, given once and not empty, and --explained comes with its digest", () => {
   const usage = (args, detail) => {
@@ -52,7 +46,7 @@ test("usage: each option is known, given once and not empty, and --explained com
   const options = optionsOf(clean);
   const args = argsOf(options);
   usage([], "command");
-  usage(["published", ...args.slice(1)], "command");
+  usage(["publish", ...args.slice(1)], "command");
   usage(["constructor"], "command");
   for (const extra of ["--force", "--no-check=1", "-x", "file", "--Repo=x"]) {
     usage([...args, extra], "option");

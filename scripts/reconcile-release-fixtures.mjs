@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -18,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 import { serialise } from "./candidate-manifest.mjs";
 import {
@@ -59,6 +61,8 @@ export const TAG = "v7.1.0-beta.1";
 const DATE = "2001-02-03";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+export const integrityOf = (bytes) =>
+  `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 const source = (path) => readFileSync(join(REPO, path), "utf8");
 
 /** A release tree at `from`, one file for each case `prepare` tells apart. */
@@ -97,6 +101,15 @@ export function releaseFiles(from) {
 
 /** Files that `prepare` rewrites pins in, for any `from`. */
 export const PINNED = ["README.md", "cli/package.json", "docs/guide.md", "docs/windows.md"];
+
+/** Where the caller's PATH finds a program. */
+export const realTool = (name) =>
+  spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
+
+export function program(path, text) {
+  writeFileSync(path, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  return path;
+}
 
 process.setMaxListeners(0);
 
@@ -228,7 +241,11 @@ export function copyOf(release) {
   const root = scratchFolder();
   const repo = join(root, "repo");
   cpSync(release.repo, repo, { recursive: true, verbatimSymlinks: true });
-  return { ...release, root, repo, manifests: structuredClone(release.manifests) };
+  const own = ["manifests", "preparation", "registry", "attestations"].map((key) => [
+    key,
+    structuredClone(release[key]),
+  ]);
+  return { ...release, root, repo, ...Object.fromEntries(own) };
 }
 
 /**
@@ -362,8 +379,8 @@ export function optionsOf(release, change = {}) {
   return options;
 }
 
-export const argsOf = (options) => [
-  "prepared",
+export const argsOf = (options, command = "prepared") => [
+  command,
   ...Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),
 ];
 
@@ -389,11 +406,16 @@ export function runTool(release, args, { path, cwd, tool = release.tool, env = {
 /** Runs `prepared` and checks the whole refusal, and that it leaves nothing. */
 export function expectRefusal(release, line, { options, ...change } = {}, run = {}) {
   const given = optionsOf(release, { ...change, options });
-  const done = runTool(release, argsOf(given), run);
+  const done = checkRefusal(runTool(release, argsOf(given), run), line);
+  if (options?.out === undefined) assert.deepEqual(readdirSync(given.out), []);
+  return done;
+}
+
+/** Checks that `done` is this refusal and nothing else. */
+export function checkRefusal(done, line) {
   assert.equal(done.stderr, `refused: ${line}\n`);
   assert.equal(done.stdout, "");
   assert.equal(done.status, line.startsWith("usage: ") ? 2 : 1);
-  if (options?.out === undefined) assert.deepEqual(readdirSync(given.out), []);
   return done;
 }
 
@@ -411,4 +433,119 @@ export function expectPass(release, { options, ...change } = {}, run = {}) {
   assert.ok(lines.includes(`preparation.json sha256: ${sha256(bytes)}`));
   const classes = Object.fromEntries(preparation.paths.map((item) => [item.path, item.class]));
   return { preparation, lines, classes, options: given };
+}
+
+/**
+ * `release` prepared, cut and published: the real `prepared` writes
+ * preparation.json, the tag is fetched from origin, and every answer is made up.
+ */
+export function publish(release) {
+  const { root, repo, tag, commits } = release;
+  const { preparation } = expectPass(release);
+  git(root, repo, "tag", "-a", "-m", tag, tag, commits.prepared);
+  git(root, repo, "push", "-q", "origin", `refs/tags/${tag}`);
+  git(root, repo, "tag", "-d", tag);
+  git(root, repo, "fetch", "-q", "origin", `refs/tags/${tag}:refs/tags/${tag}`);
+
+  const archive = readFileSync(release.archive);
+  const publishedArchive = join(root, "published.tgz");
+  writeFileSync(publishedArchive, archive);
+  const { name, version } = release.manifests.prepared.subject.product;
+  // Nothing calls it yet; if something did, it would leave a mark.
+  const gh = join(root, "gh");
+  const ghMark = join(root, "gh-ran");
+  writeFileSync(gh, `#!/bin/sh\n: > '${ghMark}'\nexit 1\n`, { mode: 0o755 });
+  return {
+    ...release,
+    preparation,
+    publishedArchive,
+    gh,
+    ghMark,
+    registry: {
+      name,
+      version,
+      description: "Made up.",
+      dist: {
+        integrity: integrityOf(archive),
+        shasum: createHash("sha1").update(archive).digest("hex"),
+        tarball: "https://registry.example.invalid/fixture.tgz",
+        fileCount: release.manifests.prepared.subject.archive_expected.length,
+        unpackedSize: 1,
+      },
+    },
+    attestations: {
+      attestations: [
+        { predicateType: "https://example.invalid/publish/v0.1", bundle: { mediaType: "made up" } },
+        { predicateType: "https://slsa.dev/provenance/v1", bundle: { mediaType: "made up" } },
+      ],
+    },
+  };
+}
+
+/** Makes preparation.json name the manifest and the archive as they are now. */
+export function followed(release) {
+  const archive = readFileSync(release.archive);
+  release.preparation.prepared.manifest_sha256 = sha256(serialise(release.manifests.prepared));
+  release.preparation.archive = { sha256: sha256(archive), sha512: integrityOf(archive) };
+  return release;
+}
+
+/** The same tar in another compression: other bytes, equal contents. */
+export const recompressed = (archive) => gzipSync(gunzipSync(archive), { level: 1 });
+
+/** The options of `published`; `bytes` replaces a file, and its digest follows. */
+export function publishedOptions(release, { bytes = {}, options: change } = {}) {
+  const files = mkdtempSync(join(release.root, "given-"));
+  const held = {
+    preparation: serialise(release.preparation),
+    "prepared-manifest": serialise(release.manifests.prepared),
+    "prepared-archive": readFileSync(release.archive),
+    "published-archive": readFileSync(release.publishedArchive),
+    registry: Buffer.from(JSON.stringify(release.registry)),
+    attestations: Buffer.from(JSON.stringify(release.attestations)),
+    "trusted-root": Buffer.from('{"mediaType":"made up"}\n'),
+    ...bytes,
+  };
+  const options = { repo: release.repo, gh: release.gh };
+  for (const [name, value] of Object.entries(held)) {
+    options[name] = join(files, name);
+    writeFileSync(options[name], value);
+    if (OWN_FILES.includes(name)) options[`${name}-sha256`] = sha256(value);
+  }
+  options.out = join(files, "out");
+  mkdirSync(options.out);
+  Object.assign(options, change);
+  for (const name of Object.keys(options)) if (options[name] === null) delete options[name];
+  return options;
+}
+
+// What `published` asks a digest for; the rest was fetched.
+const OWN_FILES = ["preparation", "prepared-manifest", "prepared-archive"];
+
+/** Runs `published` and checks the whole refusal, and that it leaves nothing. */
+export function expectUnpublished(release, line, change = {}, run = {}) {
+  const options = publishedOptions(release, change);
+  const done = checkRefusal(runTool(release, argsOf(options, "published"), run), line);
+  if (change.options?.out === undefined) assert.deepEqual(readdirSync(options.out), []);
+  assert.ok(!existsSync(release.ghMark), "gh ran");
+  return done;
+}
+
+/** The options of `record`, whose files need not exist until they are read. */
+export function recordOptions(release, change = {}) {
+  const out = mkdtempSync(join(release.root, "record-"));
+  const digest = "0".repeat(64);
+  const options = {
+    publication: join(release.root, "publication.json"),
+    "publication-sha256": digest,
+    expected: join(release.root, "expected.json"),
+    "expected-sha256": digest,
+    "install-line": join(release.root, "install.txt"),
+    "check-line": join(release.root, "check.txt"),
+    "qualification-sha256": digest,
+    out,
+    ...change,
+  };
+  for (const name of Object.keys(options)) if (options[name] === null) delete options[name];
+  return options;
 }
