@@ -17,7 +17,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { serialise } from "./candidate-manifest.mjs";
@@ -42,6 +41,10 @@ export const TOOL_FILES = [
   "scripts/verify_release_snapshot.py",
   "scripts/candidate-manifest.mjs",
   "scripts/candidate-manifest.schema.json",
+  "scripts/release-explanation.schema.json",
+  "scripts/release-preparation.schema.json",
+  "cli/src/harness/custom/schema.mjs",
+  "cli/src/security/repeated-key.mjs",
 ];
 
 // What `prepare` itself reads beside the files above.
@@ -95,9 +98,12 @@ export function releaseFiles(from) {
 /** Files that `prepare` rewrites pins in, for any `from`. */
 export const PINNED = ["README.md", "cli/package.json", "docs/guide.md", "docs/windows.md"];
 
+process.setMaxListeners(0);
+
 function scratchFolder() {
   const root = mkdtempSync(join(tmpdir(), "rr-"));
-  after(() => rmSync(root, { recursive: true, force: true }));
+  // Not a test hook: a failing test would leave its folder behind.
+  process.on("exit", () => rmSync(root, { recursive: true, force: true }));
   return root;
 }
 
@@ -144,8 +150,7 @@ function buildManifest(root, tool, repo, commit) {
   const checkout = join(root, `at-${commit}`);
   git(root, root, "clone", "-q", "--no-checkout", repo, checkout);
   git(root, checkout, "checkout", "-q", "--detach", commit);
-  const out = join(root, `built-${commit}`);
-  mkdirSync(out);
+  const out = mkdtempSync(join(root, "built-"));
   const script = join(tool, "scripts/candidate-manifest.mjs");
   ok(
     spawnSync(
@@ -260,6 +265,41 @@ export function renamed(release, which, { commit, tree }) {
   }
 }
 
+/**
+ * Puts `files` on top of the prepared commit. Only the commit and tree of the
+ * manifest follow, so a file that its subject covers needs `rebuilt`.
+ */
+export function changePrepared(release, files) {
+  const from = release.manifests.prepared.subject.repository.commit;
+  renamed(release, "prepared", commitOn(release, from, files));
+}
+
+/** Builds the second manifest and archive again, at the commit it names now. */
+export function rebuilt(release) {
+  const { commit } = release.manifests.prepared.subject.repository;
+  const { manifest, archive } = buildManifest(release.root, release.tool, release.repo, commit);
+  release.manifests.prepared = manifest;
+  release.archive = archive;
+}
+
+/** The mode and blob of a path in a commit, or null. */
+export function sideOf({ root, repo }, commit, path) {
+  const text = git(root, repo, "ls-tree", commit, "--", path);
+  if (!/^\d+ (?:blob|commit) /.test(text)) return null;
+  const [mode, , blob] = text.split(/\s/);
+  return { mode, blob };
+}
+
+/** An entry of --explained that is right for `path` as `release` is now. */
+export function entryFor(release, path, change = {}) {
+  const [old, next] = ["candidate", "prepared"].map((which) =>
+    sideOf(release, release.manifests[which].subject.repository.commit, path),
+  );
+  return { path, old, new: next, reason: "Made up.", evidence: ["A made-up run."], ...change };
+}
+
+export const explain = (...entries) => ({ version: 1, entries });
+
 /** The options of a run, each file written new and given with its own digest. */
 export function optionsOf(release, change = {}) {
   const files = mkdtempSync(join(release.root, "given-"));
@@ -270,6 +310,14 @@ export function optionsOf(release, change = {}) {
     writeFileSync(path, bytes);
     given[`${which}-manifest`] = path;
     given[`${which}-manifest-sha256`] = sha256(bytes);
+  }
+  if (change.explained !== undefined) {
+    const { explained } = change;
+    const isText = typeof explained === "string" || Buffer.isBuffer(explained);
+    const bytes = isText ? explained : JSON.stringify(explained, null, 2);
+    given.explained = join(files, "explained.json");
+    writeFileSync(given.explained, bytes);
+    given["explained-sha256"] = sha256(bytes);
   }
   const out = join(files, "out");
   mkdirSync(out);
@@ -320,4 +368,20 @@ export function expectRefusal(release, line, { options, ...change } = {}, run = 
   assert.equal(done.status, line.startsWith("usage: ") ? 2 : 1);
   if (options?.out === undefined) assert.deepEqual(readdirSync(given.out), []);
   return done;
+}
+
+/** Runs `prepared`, which must pass; returns what it wrote and printed. */
+export function expectPass(release, { options, ...change } = {}, run = {}) {
+  const given = optionsOf(release, { ...change, options });
+  const done = runTool(release, argsOf(given), run);
+  assert.equal(done.stderr, "");
+  assert.equal(done.status, 0);
+  assert.deepEqual(readdirSync(given.out), ["preparation.json"]);
+  const bytes = readFileSync(join(given.out, "preparation.json"));
+  const preparation = JSON.parse(bytes.toString("utf8"));
+  assert.ok(serialise(preparation).equals(bytes), "canonical bytes");
+  const lines = done.stdout.split("\n").slice(0, -1);
+  assert.ok(lines.includes(`preparation.json sha256: ${sha256(bytes)}`));
+  const classes = Object.fromEntries(preparation.paths.map((item) => [item.path, item.class]));
+  return { preparation, lines, classes, options: given };
 }

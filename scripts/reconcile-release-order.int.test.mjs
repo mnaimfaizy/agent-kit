@@ -8,8 +8,11 @@ import { test as nodeTest } from "node:test";
 import {
   SKIP,
   TAG,
+  changePrepared,
   commitOn,
   copyOf,
+  entryFor,
+  explain,
   expectRefusal,
   git,
   makeRelease,
@@ -70,12 +73,37 @@ const FAULTS = [
       git(root, tool, "commit", "-q", "-a", "-m", "another");
     },
   ],
+  [
+    "explanation-invalid: version: must be one of 1",
+    ({ change }) => (change.explained.version = 2),
+  ],
+  [
+    "package-delta: cli/src/a.mjs",
+    () => {},
+    { "cli/src/a.mjs": { text: "changed\n", mode: 0o755 } },
+  ],
+  ["release-text: CHANGELOG.md: before the new section", () => {}, { "CHANGELOG.md": "# None\n" }],
+  ["unexplained: docs/added.md", () => {}, { "docs/added.md": "Added.\n" }],
+  [
+    "explanation-unused: docs/absent.md",
+    (release) => release.change.explained.entries.push(entryFor(release, "docs/absent.md")),
+  ],
+  [
+    "subject-delta: --prepared-manifest: manifest.subject.cli.files[0].size",
+    ({ manifests }) => (manifests.prepared.subject.cli.files[0].size += 1),
+  ],
+  [
+    "archive-mismatch: --archive-sha256",
+    ({ change }) => (change.options["archive-sha256"] = "0".repeat(64)),
+  ],
 ];
 
 function run(faults) {
   const release = copyOf(clean);
   release.tool = toolCheckout(release.root);
-  release.change = { options: {} };
+  release.change = { options: {}, explained: explain() };
+  const files = Object.assign({}, ...faults.map(([, , changed]) => changed));
+  if (Object.keys(files).length > 0) changePrepared(release, files);
   for (const [, apply] of faults.toReversed()) apply(release);
   const { change } = release;
   // The files of a refusal are written after every fault, so each manifest is

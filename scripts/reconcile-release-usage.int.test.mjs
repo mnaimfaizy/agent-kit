@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -20,6 +21,7 @@ import {
   TOOL_FILES,
   argsOf,
   copyOf,
+  expectPass,
   expectRefusal,
   git,
   makeRelease,
@@ -30,7 +32,6 @@ import {
 
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
 const clean = SKIP ? null : makeRelease();
-const PASSED = "not-built: comparison";
 
 const realTool = (name) =>
   spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
@@ -114,7 +115,7 @@ test("--repo may be a linked worktree, and its working tree need not be clean", 
   const linked = join(release.root, "linked");
   git(release.root, release.repo, "worktree", "add", "-q", "--detach", linked);
   writeFileSync(join(linked, "README.md"), "changed\n");
-  expectRefusal(release, PASSED, { options: { repo: linked } });
+  expectPass(release, { options: { repo: linked } });
   writeFileSync(join(release.repo, ".git/info/grafts"), "");
   expectRefusal(release, "usage: --repo: info/grafts", { options: { repo: linked } });
 });
@@ -136,7 +137,7 @@ test("usage: --out is an existing, empty folder outside both checkouts", () => {
   assert.deepEqual(readdirSync(full), ["kept"]);
   const beside = `${release.repo}-out`;
   mkdirSync(beside);
-  expectRefusal(release, PASSED, { options: { out: beside } });
+  expectPass(release, { options: { out: beside } });
 });
 
 test("usage: no git, no python3, or one that is too old, before any manifest is read", () => {
@@ -191,6 +192,18 @@ test("tool-unclean: a changed, added or removed file, no commit, or a driver it 
     run("rm", "-q", "--cached", "scripts/prepare_result.py"),
   );
   variant("filter", (tool, run) => run("config", "filter.a=b.clean", "cat"));
+  for (const [key, value] of [
+    ["extensions.partialClone", "origin"],
+    ["remote.origin.promisor", "true"],
+    ["remote.origin.partialCloneFilter", "blob:none"],
+  ]) {
+    variant("partial clone", (tool, run) => {
+      run("config", key, value);
+      // Refused before an object is read, so this missing one is never asked for.
+      rmSync(join(tool, ".git/objects"), { recursive: true });
+      mkdirSync(join(tool, ".git/objects"));
+    });
+  }
   for (const missing of TOOL_FILES.slice(1, 4)) {
     variant(
       missing,
@@ -279,7 +292,7 @@ test("planted code never runs", () => {
   }
   const env = { PYTHONPATH: here, PYTHONSTARTUP: join(here, "json.py"), GIT_DIR: here };
   for (const first of [".", "", "bin"]) {
-    expectRefusal(release, PASSED, {}, { cwd: here, path: `${first}:${process.env.PATH}`, env });
+    expectPass(release, {}, { cwd: here, path: `${first}:${process.env.PATH}`, env });
   }
   assert.deepEqual(readdirSync(marks), []);
 });

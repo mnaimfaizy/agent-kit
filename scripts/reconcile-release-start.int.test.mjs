@@ -15,6 +15,7 @@ import {
   argsOf,
   commitOn,
   copyOf,
+  expectPass,
   expectRefusal,
   git,
   makeRelease,
@@ -185,7 +186,7 @@ test("a branch, a remote's branch or a longer tag of that name is not the tag", 
   for (const ref of [`refs/heads/${TAG}`, `refs/remotes/origin/${TAG}`, `refs/tags/${TAG}/more`]) {
     git(release.root, release.repo, "update-ref", ref, prepared);
   }
-  expectRefusal(release, "not-built: comparison");
+  expectPass(release);
 });
 
 test("version-mismatch: a tag off the Release line, or a version that is not the tag's", () => {
@@ -204,7 +205,8 @@ test("version-mismatch: a --from that is not the candidate's version, unless tha
   expectRefusal(clean, "version-mismatch: --from", { options: { from } });
   const release = copyOf(clean);
   release.manifests.candidate.subject.product.version = TAG.slice(1);
-  expectRefusal(release, "not-built: comparison", { options: { from } });
+  // Past that check: with another --from, no pin of the clean release is accounted for.
+  expectRefusal(release, "unexplained: README.md", { options: { from } });
 });
 
 test("rules-changed: a release script that is not the same in all three revisions", () => {
@@ -225,13 +227,13 @@ test("rules-changed: a release script that is not the same in all three revision
 });
 
 test("a relative path and both option forms are accepted", () => {
-  const options = optionsOf(clean, { options: { repo: "repo" } });
-  const args = argsOf(options);
-  const joined = args.slice(1).reduce((all, value, i, list) => {
-    if (i % 2 === 0) all.push(`${value}=${list[i + 1]}`);
-    return all;
-  }, []);
-  for (const form of [args, ["prepared", ...joined]]) {
-    assert.equal(runTool(clean, form).stderr, "refused: not-built: comparison\n");
+  const joined = ([command, ...rest]) => [
+    command,
+    ...rest.flatMap((name, i) => (i % 2 === 0 ? [`${name}=${rest[i + 1]}`] : [])),
+  ];
+  for (const form of [(args) => args, joined]) {
+    const run = runTool(clean, form(argsOf(optionsOf(clean, { options: { repo: "repo" } }))));
+    assert.equal(run.stderr, "");
+    assert.equal(run.status, 0);
   }
 });

@@ -13,7 +13,6 @@ import {
   PINNED,
   SKIP,
   TAG,
-  expectRefusal,
   git,
   makeRelease,
   releaseFiles,
@@ -59,7 +58,6 @@ test("a pre-release: prepare rewrites the pins, the Status line and the release 
   });
   const commit = git(release.root, release.tool, "rev-parse", "HEAD");
   assert.deepEqual(builders, Array(2).fill({ commit, from_candidate: false }));
-  expectRefusal(release, "not-built: comparison");
 });
 
 test("a stable --from: prepare moves only what is shaped like a pin", () => {
@@ -68,5 +66,4 @@ test("a stable --from: prepare moves only what is shaped like a pin", () => {
   const guide = textOf(release, "docs/guide.md");
   assert.ok(guide.includes("Use `fixture@v7.1.0-alpha.1`, e.g. `v7.1.0-alpha.1`."));
   assert.ok(guide.includes("The `7.0.0` line is prose."));
-  expectRefusal(release, "not-built: comparison");
 });

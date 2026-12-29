@@ -51,7 +51,7 @@ test("the tool starts only git and python3, with these arguments and environment
   assert.equal(calls.length, 3);
   const text = flat(TOOL);
   for (const call of [
-    'GIT, ["-c", "core.fsmonitor=false", "--no-optional-locks", ...args], { cwd, env: GIT_ENV, maxBuffer: 1024 * 1024 * 1024 }',
+    'GIT, ["-c", "core.fsmonitor=false", "--no-optional-locks", ...args], { cwd, env: GIT_ENV, input, maxBuffer: 1024 * 1024 * 1024 }',
     'PYTHON, [...PYTHON_OPTIONS, "-c", PYTHON_FLOOR], { cwd: "/", env: PYTHON_ENV, timeout: PYTHON_TIMEOUT, stdio: "ignore" }',
     "PYTHON, [...PYTHON_OPTIONS, join(temp, basename(ANSWER_SCRIPT))], { cwd: temp, env: PYTHON_ENV, input: JSON.stringify(question), timeout: PYTHON_TIMEOUT, maxBuffer: 1024 * 1024 * 1024 }",
   ]) {
@@ -113,14 +113,38 @@ test("neither source opens a connection or loads other code", () => {
     TOOL,
     /\bfetch\s*\(|globalThis|WebSocket|EventSource|\beval\b|new Function|getBuiltinModule/,
   );
-  const imports = PYTHON.split("\n").filter((line) => /^\s*(?:import|from)\b/.test(line));
-  assert.deepEqual(
-    imports.map((line) => line.split(/\s+#/)[0]),
-    ["import json", "import sys", "from pathlib import Path", "from release import parse_tag"],
-  );
+  const code = flat(PYTHON.replace(/#.*$/gm, ""));
+  assert.deepEqual(code.match(/(?:from [\w.]+ )?import (?:\([^)]*\)|\w+)/g), [
+    "import base64",
+    "import io",
+    "import json",
+    "import sys",
+    "from pathlib import Path",
+    "from release import ( NOTES_MARKER, bump_status_line, bump_text, is_history, " +
+      "notes_required_for_tag, parse_tag )",
+  ]);
   assert.doesNotMatch(
-    PYTHON,
+    code,
     /\bopen\b|read_|write_|subprocess|socket|urllib|__import__|\beval\b|\bexec\b/,
   );
   assert.equal(RELEASE_FILES.length, 2);
+});
+
+test("each schema allows no other key, and none names an approval, a reviewer or a CI result", () => {
+  for (const name of ["release-explanation", "release-preparation"]) {
+    const visit = (schema) => {
+      if (schema.type === "object") {
+        assert.equal(schema.additionalProperties, false, name);
+        assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort(), name);
+        for (const key of Object.keys(schema.properties)) {
+          assert.doesNotMatch(key, /approv|review|accept|(?:^|_)ci(?:_|$)|check/i);
+        }
+      }
+      const inner = [...Object.values(schema.properties ?? {}), ...(schema.anyOf ?? [])];
+      for (const next of [...inner, ...(schema.items ? [schema.items] : [])]) visit(next);
+    };
+    const schema = JSON.parse(read(`scripts/${name}.schema.json`));
+    assert.deepEqual(schema.properties.version, { enum: [1] });
+    visit(schema);
+  }
 });

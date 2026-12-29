@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit release preparation",
+  "description": "What scripts/reconcile-release.mjs found between a candidate and its release-prepared commit, one entry for each path. Never approval.",
+  "type": "object",
+  "required": [
+    "version",
+    "tool",
+    "from",
+    "tag",
+    "candidate",
+    "prepared",
+    "explained_sha256",
+    "archive",
+    "paths"
+  ],
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "tool": {
+      "type": "object",
+      "required": ["commit"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "from": {
+      "type": "string"
+    },
+    "tag": {
+      "type": "string"
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["commit", "tree", "manifest_sha256"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "prepared": {
+      "type": "object",
+      "required": ["commit", "tree", "manifest_sha256"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "explained_sha256": {
+      "type": "string",
+      "pattern": "^(?:none|[0-9a-f]{64})$"
+    },
+    "archive": {
+      "type": "object",
+      "required": ["sha256", "sha512"],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sha512": {
+          "type": "string",
+          "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": ["path", "old", "new", "class"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^[^\\0]+$"
+              },
+              "old": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["mode", "blob"],
+                    "properties": {
+                      "mode": {
+                        "enum": ["100644", "100755", "120000", "160000"]
+                      },
+                      "blob": {
+                        "type": "string",
+                        "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "new": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["mode", "blob"],
+                    "properties": {
+                      "mode": {
+                        "enum": ["100644", "100755", "120000", "160000"]
+                      },
+                      "blob": {
+                        "type": "string",
+                        "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "class": {
+                "enum": ["transformation", "explained"]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": ["path", "old", "new", "class", "read"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^[^\\0]+$"
+              },
+              "old": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["mode", "blob"],
+                    "properties": {
+                      "mode": {
+                        "enum": ["100644", "100755", "120000", "160000"]
+                      },
+                      "blob": {
+                        "type": "string",
+                        "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "new": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": ["mode", "blob"],
+                    "properties": {
+                      "mode": {
+                        "enum": ["100644", "100755", "120000", "160000"]
+                      },
+                      "blob": {
+                        "type": "string",
+                        "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "class": {
+                "enum": ["release-text"]
+              },
+              "read": {
+                "enum": ["by a person"]
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

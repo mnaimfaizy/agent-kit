@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   realpathSync,
   rmSync,
@@ -24,9 +25,21 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { filterDrivers, manifestProblem, serialise } from "./candidate-manifest.mjs";
+import { problems } from "../cli/src/harness/custom/schema.mjs";
+import { hasRepeatedKey } from "../cli/src/security/repeated-key.mjs";
+import {
+  Refusal as BuilderRefusal,
+  compareArchive,
+  filterDrivers,
+  inventory,
+  manifestProblem,
+  serialise,
+} from "./candidate-manifest.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
+const readSchema = (url) => JSON.parse(readFileSync(url, "utf8"));
+const EXPLANATION = readSchema(new URL("./release-explanation.schema.json", import.meta.url));
+const PREPARATION = readSchema(new URL("./release-preparation.schema.json", import.meta.url));
 
 const MAX_MANIFEST = 32 * 1024 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
@@ -36,6 +49,12 @@ const PYTHON_TIMEOUT = 5 * 60 * 1000;
 const RELEASE_SCRIPTS = ["scripts/release.py", "scripts/verify_release_snapshot.py"];
 const ANSWER_SCRIPT = "scripts/prepare_result.py";
 const MAIN = "refs/remotes/origin/main";
+const CHANGELOG = "CHANGELOG.md";
+const README = "README.md";
+const PREPARATION_FILE = "preparation.json";
+const CLASSES = ["transformation", "release-text", "explained"];
+// How much of a file `git grep -I` looks at to call it binary.
+const BINARY_PROBE = 8000;
 
 const FILES = {
   "candidate-manifest": MAX_MANIFEST,
@@ -75,7 +94,9 @@ const oneLine = (text) =>
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+const sha512 = (bytes) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+const same = (a, b) => serialise(a).equals(serialise(b));
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 // Absolute entries alone: a relative or empty one would find a `git` or a
 // `python3` in whatever folder the caller stands in.
@@ -111,11 +132,12 @@ const GIT_ENV = {
   NODE_V8_COVERAGE: undefined,
 };
 
-function git(cwd, args) {
+function git(cwd, args, input) {
   if (GIT === null) return { status: null, stdout: Buffer.alloc(0), quiet: false };
   const run = spawnSync(GIT, ["-c", "core.fsmonitor=false", "--no-optional-locks", ...args], {
     cwd,
     env: GIT_ENV,
+    input,
     maxBuffer: 1024 * 1024 * 1024,
   });
   return {
@@ -249,7 +271,7 @@ function checkUsage(options) {
   ) {
     refuse("usage", "--out");
   }
-  return { repo, own };
+  return { repo, own, out };
 }
 
 /** A regular file's blob in one commit, or null. */
@@ -261,7 +283,9 @@ function blobAt(repo, commit, path) {
 
 function toolRevision(top) {
   if (top === null) refuse("tool-unclean", "checkout");
-  const drivers = filterDrivers(configEntries(top) ?? refuse("tool-unclean", "configuration"));
+  const config = configEntries(top) ?? refuse("tool-unclean", "configuration");
+  if (config.some(isPartial)) refuse("tool-unclean", "partial clone");
+  const drivers = filterDrivers(config);
   // A name `-c` cannot carry would leave its driver unemptied.
   if (drivers.some((d) => d.includes("="))) refuse("tool-unclean", "filter");
   const off = drivers.flatMap((d) =>
@@ -390,7 +414,7 @@ function readRef(repo, name) {
   return own === undefined ? null : own.slice(own.lastIndexOf(" ") + 1);
 }
 
-function checkStart(repo, tool, options, releaseLine, given) {
+function checkStart(repo, tool, options, facts, given) {
   const names = ["candidate-manifest", "prepared-manifest"];
   const manifests = names.map((name) => parseManifest(name, given[name]));
   const commits = manifests.map((m) => m.subject.repository.commit);
@@ -411,7 +435,7 @@ function checkStart(repo, tool, options, releaseLine, given) {
   const tagRef = `refs/tags/${options.tag}`;
   if (readRef(repo, tagRef) !== null) refuse("tag-exists", tagRef);
 
-  if (!releaseLine.tag) refuse("version-mismatch", "--tag");
+  if (!facts.release_line.tag) refuse("version-mismatch", "--tag");
   if (`v${prepared.subject.product.version}` !== options.tag) {
     refuse("version-mismatch", "--prepared-manifest: manifest.subject.product.version");
   }
@@ -427,19 +451,333 @@ function checkStart(repo, tool, options, releaseLine, given) {
   return { candidate, prepared };
 }
 
+const optionOf = (which) => `--${which}-manifest`;
+
+function readExplained(given) {
+  if (given === undefined) return [];
+  const invalid = (detail) => refuse("explanation-invalid", detail);
+  if (given.problem !== null) invalid(given.problem);
+  let explained;
+  let problem;
+  try {
+    const text = utf8.decode(given.bytes);
+    explained = JSON.parse(text);
+    problem = hasRepeatedKey(text) ? "a repeated key" : problems(EXPLANATION, explained)[0];
+  } catch {
+    invalid("JSON");
+  }
+  if (problem !== undefined) invalid(problem);
+  const seen = new Set();
+  for (const { path } of explained.entries) {
+    if (seen.has(path)) invalid(path);
+    seen.add(path);
+  }
+  return explained.entries;
+}
+
+// Keys hold a path's bytes one by one, so that two paths which are not UTF-8
+// never become one, and so that keys sort in byte order.
+const keyOf = (path) => Buffer.from(path, "utf8").toString("latin1");
+const bytesOf = (key) => Buffer.from(key, "latin1");
+const pathOf = (key) => {
+  try {
+    return utf8.decode(bytesOf(key));
+  } catch {
+    return null;
+  }
+};
+
+function readTree(repo, which, commit) {
+  const run = git(repo, ["ls-tree", "-r", "-t", "-z", "--full-tree", commit]);
+  if (run.status !== 0) refuse("subject-delta", `${optionOf(which)}: missing-object: tree`);
+  const files = new Map();
+  const folders = new Set();
+  for (const record of run.stdout.toString("latin1").split("\0").slice(0, -1)) {
+    const [, mode, type, blob, key] = /^(\d{6}) (\w+) ([0-9a-f]+)\t([^]*)$/.exec(record);
+    // Two entries of one name would hide one of them from the comparison.
+    if (files.has(key) || folders.has(key)) throw new Error("a repeated path");
+    if (type === "tree") folders.add(key);
+    else files.set(key, { mode, blob });
+  }
+  return { files, folders };
+}
+
+const isRegular = (side) => side !== null && /^100(?:644|755)$/.test(side.mode);
+
+/** Each blob's bytes by object id; one that is missing is left out. */
+function readBlobs(repo, ids) {
+  const blobs = new Map();
+  const run = git(repo, ["cat-file", "--batch"], [...new Set(ids)].map((id) => `${id}\n`).join(""));
+  if (run.status !== 0) throw new Error("git cat-file");
+  for (let at = 0; at < run.stdout.length;) {
+    const end = run.stdout.indexOf(0x0a, at);
+    const header = run.stdout.subarray(at, end).toString("latin1").split(" ");
+    at = end + 1;
+    if (header[1] === "missing") continue;
+    const size = Number(header[2]);
+    if (header[1] !== "blob" || !Number.isSafeInteger(size)) throw new Error("git cat-file");
+    blobs.set(header[0], run.stdout.subarray(at, at + size));
+    at += size + 1;
+  }
+  return blobs;
+}
+
+function takeInventory(repo, repository) {
+  try {
+    return { subject: inventory(repo, repository).subject, refusal: null };
+  } catch (e) {
+    if (!(e instanceof BuilderRefusal)) throw e;
+    return { subject: null, refusal: e };
+  }
+}
+
+function checkPackage(sides) {
+  const { candidate, prepared } = sides;
+  for (const { path } of candidate.manifest.subject.archive_expected) {
+    const file = `cli/${path.slice("package/".length)}`;
+    const key = keyOf(file);
+    const was = candidate.tree.files.get(key);
+    const now = prepared.tree.files.get(key);
+    const moved = now === undefined ? prepared.tree.folders.has(key) : now.mode !== was?.mode;
+    if (was !== undefined && moved) refuse("package-delta", file);
+  }
+  const { refusal } = prepared.built;
+  if (refusal?.reason === "package-rule") refuse("package-delta", refusal.detail);
+  const subjects = [candidate, prepared].map((side) => side.built.subject ?? side.manifest.subject);
+  const owned = subjects
+    .flatMap((subject) => subject.kit_owned_paths.entries)
+    .flatMap((entry) => [entry.source, entry.destination ?? entry.source]);
+  for (const { path } of subjects[1].archive_expected) {
+    const inside = `${path.slice("package/".length)}/`;
+    if (owned.some((folder) => inside.startsWith(folder))) refuse("package-delta", path);
+  }
+}
+
+// Cut where `move_unreleased` of scripts/release.py cuts: at each line that
+// starts with `## [`.
+function cutChangelog(bytes) {
+  const text = bytes.toString("latin1");
+  const starts = [...text.matchAll(/(?<![^\n])## \[/g)].map((match) => match.index);
+  const heading = starts.find((at) => text.startsWith("## [Unreleased]", at));
+  const end = heading === undefined ? -1 : text.indexOf("\n", heading);
+  if (end < 0) return null;
+  const next = starts.filter((at) => at > heading);
+  return {
+    head: text.slice(0, end + 1),
+    unreleased: text.slice(end + 1, next[0]),
+    section: next.length === 0 ? "" : text.slice(next[0], next[1]),
+    after: next.length < 2 ? "" : text.slice(next[1]),
+    older: next.length === 0 ? "" : text.slice(next[0]),
+    has: (title) => starts.some((at) => text.startsWith(title, at)),
+  };
+}
+
+function checkReleaseTexts(sides, tag, facts, readBlob) {
+  const bad = (path, what) => refuse("release-text", `${path}: ${what}`);
+  const [was, now] = [sides.candidate, sides.prepared].map(
+    (side) => (path) => side.tree.files.get(keyOf(path)) ?? null,
+  );
+  const textOf = (path) => {
+    const side = now(path);
+    const old = was(path);
+    if (!isRegular(side)) bad(path, "no regular file");
+    if (side.mode !== (old?.mode ?? "100644")) bad(path, "mode");
+    return readBlob(side) ?? bad(path, "missing object");
+  };
+
+  const next = cutChangelog(textOf(CHANGELOG));
+  const old = isRegular(was(CHANGELOG)) ? readBlob(was(CHANGELOG)) : undefined;
+  const before = old === undefined ? null : cutChangelog(old);
+  const title = `## [${tag.slice(1)}]`;
+  if (before === null || before.has(title)) bad(CHANGELOG, "the candidate's own");
+  if (next === null || next.head !== before.head) bad(CHANGELOG, "before the new section");
+  if (!/^\n*$/.test(next.unreleased)) bad(CHANGELOG, "[Unreleased]");
+  if (!next.section.startsWith(title)) bad(CHANGELOG, "the new section");
+  if (next.after !== before.older) bad(CHANGELOG, "after the new section");
+
+  const notes = `release-notes/${tag}.md`;
+  const present = [was, now].some((at) => at(notes) !== null);
+  if (present || facts.notes_required) {
+    if (textOf(notes).includes(facts.notes_marker)) bad(notes, facts.notes_marker);
+  }
+  return new Set([CHANGELOG, ...(present ? [notes] : [])].map(keyOf));
+}
+
+/** What Prepare makes of the candidate's files, by key, where it changes one. */
+function prepareResult(tool, tree, options, readBlob) {
+  const version = options.from.slice(1);
+  const files = [];
+  for (const [key, side] of tree.files) {
+    const path = pathOf(key);
+    const bytes = isRegular(side) && path !== null ? readBlob(side) : undefined;
+    if (bytes === undefined) continue;
+    const pins = bytes.includes(version) && !bytes.subarray(0, BINARY_PROBE).includes(0);
+    const statusLine = path === README;
+    if (pins || statusLine) {
+      files.push({ path, bytes: bytes.toString("base64"), pins, status_line: statusLine });
+    }
+  }
+  const { changed } = askPython(tool, { from: options.from, tag: options.tag, files });
+  return new Map(
+    Object.entries(changed).map(([path, bytes]) => [keyOf(path), Buffer.from(bytes, "base64")]),
+  );
+}
+
+function classify(sides, made, texts, explained, readBlob) {
+  const [was, now] = [sides.candidate.tree.files, sides.prepared.tree.files];
+  const entries = new Map(explained.map((entry) => [keyOf(entry.path), entry]));
+  const used = new Set();
+  const paths = [];
+  for (const key of [...new Set([...was.keys(), ...now.keys()])].sort()) {
+    const old = was.get(key) ?? null;
+    const next = now.get(key) ?? null;
+    if (same(old, next) && !made.has(key) && !texts.has(key)) continue;
+    const path = pathOf(key);
+    const entry = entries.get(key);
+    const item = { path, old, new: next };
+    if (made.has(key) && next?.mode === old.mode && readBlob(next)?.equals(made.get(key))) {
+      paths.push({ ...item, class: "transformation" });
+    } else if (texts.has(key)) {
+      paths.push({ ...item, class: "release-text", read: "by a person" });
+    } else if (entry !== undefined && same(entry.old, old) && same(entry.new, next)) {
+      used.add(entry);
+      paths.push({ ...item, class: "explained" });
+    } else {
+      refuse("unexplained", path ?? bytesOf(key).toString("utf8"));
+    }
+  }
+  const unused = explained.find((entry) => !used.has(entry));
+  if (unused !== undefined) refuse("explanation-unused", unused.path);
+  return paths;
+}
+
+function firstDifference(a, b, path) {
+  const [left, right] = [a, b].map((v) => (typeof v === "object" && v !== null ? v : null));
+  if (left === null || right === null || Array.isArray(a) !== Array.isArray(b)) {
+    return a === b ? null : path;
+  }
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+  for (const key of Array.isArray(a) ? keys : keys.sort()) {
+    const at = Array.isArray(a) ? `${path}[${key}]` : `${path}.${key}`;
+    const found = firstDifference(a[key], b[key], at);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function checkSubjects(sides) {
+  for (const [which, { built, manifest }] of Object.entries(sides)) {
+    const { subject, refusal } = built;
+    if (refusal !== null) {
+      refuse("subject-delta", `${optionOf(which)}: ${refusal.reason}: ${refusal.detail}`);
+    }
+    const key = firstDifference(manifest.subject, subject, "manifest.subject");
+    if (key !== null) refuse("subject-delta", `${optionOf(which)}: ${key}`);
+  }
+}
+
+function checkArchive(given, { subject, build }) {
+  if (given.problem !== null) refuse("archive-mismatch", given.problem);
+  const { bytes } = given;
+  const found = { size: bytes.length, sha256: sha256(bytes), sha512: sha512(bytes) };
+  for (const [key, value] of Object.entries(found)) {
+    if (build.archive[key] !== value) {
+      refuse("archive-mismatch", `--prepared-manifest: manifest.build.archive.${key}`);
+    }
+  }
+  let modes;
+  try {
+    modes = compareArchive(bytes, subject.archive_expected, subject.archive_transformations);
+  } catch (e) {
+    if (!(e instanceof BuilderRefusal)) throw e;
+    refuse("archive-mismatch", e.detail);
+  }
+  if (!same(modes, build.archive.modes)) {
+    refuse("archive-mismatch", "--prepared-manifest: manifest.build.archive.modes");
+  }
+  return { sha256: found.sha256, sha512: found.sha512 };
+}
+
+function compare(repo, tool, options, facts, given, manifests) {
+  const explained = readExplained(given.explained);
+  const sides = Object.fromEntries(
+    Object.entries(manifests).map(([which, manifest]) => {
+      const { repository } = manifest.subject;
+      const built = takeInventory(repo, repository);
+      return [which, { manifest, built, tree: readTree(repo, which, repository.commit) }];
+    }),
+  );
+  checkPackage(sides);
+
+  const regular = Object.values(sides)
+    .flatMap(({ tree }) => [...tree.files.values()])
+    .filter(isRegular);
+  const blobs = readBlobs(
+    repo,
+    regular.map((side) => side.blob),
+  );
+  const readBlob = (side) => blobs.get(side.blob);
+  const texts = checkReleaseTexts(sides, options.tag, facts, readBlob);
+  const made = prepareResult(tool, sides.candidate.tree, options, readBlob);
+  const paths = classify(sides, made, texts, explained, readBlob);
+  checkSubjects(sides);
+  return { paths, archive: checkArchive(given.archive, manifests.prepared) };
+}
+
+function writeOut(out, bytes) {
+  const target = join(out, PREPARATION_FILE);
+  const file = openSync(target, "wx", 0o644);
+  try {
+    writeFileSync(file, bytes);
+  } catch (e) {
+    rmSync(target, { force: true });
+    throw e;
+  } finally {
+    closeSync(file);
+  }
+}
+
 function execute(argv) {
   const options = parseArgs(argv);
-  const { repo, own } = checkUsage(options);
+  const { repo, own, out } = checkUsage(options);
   const tool = toolRevision(own);
-  const { release_line: releaseLine } = askPython(tool, { from: options.from, tag: options.tag });
-  if (!releaseLine.from) refuse("usage", "--from");
+  const facts = askPython(tool, { from: options.from, tag: options.tag, files: [] });
+  if (!facts.release_line.from) refuse("usage", "--from");
   const given = {};
   for (const name of Object.keys(FILES)) {
     if (options[name] !== undefined) given[name] = readGiven(options, name);
   }
-  checkStart(repo, tool, options, releaseLine, given);
-  // Until the comparison exists, no run may end as if it had passed.
-  refuse("not-built", "comparison");
+  const manifests = checkStart(repo, tool, options, facts, given);
+  const { paths, archive } = compare(repo, tool, options, facts, given, manifests);
+
+  const describe = (which) => {
+    const { commit, tree } = manifests[which].subject.repository;
+    return { commit, tree, manifest_sha256: options[`${which}-manifest-sha256`] };
+  };
+  const preparation = {
+    version: 1,
+    tool: { commit: tool.commit },
+    from: options.from,
+    tag: options.tag,
+    candidate: describe("candidate"),
+    prepared: describe("prepared"),
+    explained_sha256: options["explained-sha256"] ?? "none",
+    archive,
+    paths,
+  };
+  if (problems(PREPARATION, preparation).length > 0) throw new Error("the result's own schema");
+  const bytes = serialise(preparation);
+  writeOut(out, bytes);
+  const lines = [
+    `${MAIN}: ${preparation.prepared.commit}`,
+    `refs/tags/${options.tag}: none`,
+    ...CLASSES.map((name) => `${name}: ${paths.filter((path) => path.class === name).length}`),
+    `${PREPARATION_FILE} sha256: ${sha256(bytes)}`,
+  ];
+  if (`v${manifests.candidate.subject.product.version}` === options.tag) {
+    lines.push(`--from not checked: the candidate's version is already ${options.tag}`);
+  }
+  return lines;
 }
 
 try {
