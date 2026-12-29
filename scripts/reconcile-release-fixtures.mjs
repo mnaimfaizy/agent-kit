@@ -265,7 +265,7 @@ export function commitOn(release, from, files, parents = [from]) {
   const work = mkdtempSync(join(root, "work-"));
   const at = join(work, "tree");
   git(root, repo, "worktree", "add", "-q", "--detach", at, from);
-  for (const path of Object.keys(files)) rmSync(join(at, path), { force: true });
+  for (const path of Object.keys(files)) rmSync(join(at, path), { recursive: true, force: true });
   writeFiles(at, files);
   git(root, at, "add", "-A");
   const tree = git(root, at, "write-tree");

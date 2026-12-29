@@ -65,6 +65,9 @@ const ALWAYS_PACKED = /^(?:README|COPYING|LICENSE|LICENCE)(?:\..*)?$/i;
 const DROPPED_NAME =
   /^(?:\.npmignore|\.gitignore|\.npmrc|.*\.orig|\..*\.swp|\._.*|\.DS_Store|npm-debug\.log|node_modules|\.git|\.svn|\.hg|CVS)$/;
 const DROPPED_AT_TOP = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml"]);
+// With such a file beside package.json npm runs `node-gyp rebuild` at install,
+// though no script is declared.
+const BUILT_AT_INSTALL = /^cli\/[^/]*\.gyp$/i;
 const IMAGE_LINE = /^const IMAGE_DIGEST = "(sha256:[0-9a-f]{64})"; \/\/ (inputs-[0-9a-f]{32})$/;
 const FROM_DIGEST = /@sha256:[0-9a-f]{64}(?:\s|$)/;
 
@@ -650,7 +653,11 @@ function checkPackage(entries, blobs, unreadable) {
   }
   for (const [path] of under(entries, "cli/").sort(([a], [b]) => byCodePoint(a, b))) {
     const name = baseName(path);
-    if (DROPPED_NAME.test(name) || (path === `cli/${name}` && DROPPED_AT_TOP.has(name))) {
+    if (
+      DROPPED_NAME.test(name) ||
+      (path === `cli/${name}` && DROPPED_AT_TOP.has(name)) ||
+      BUILT_AT_INSTALL.test(path)
+    ) {
       refuse("package-rule", path);
     }
   }

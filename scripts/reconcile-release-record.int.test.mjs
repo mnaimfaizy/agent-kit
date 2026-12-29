@@ -234,6 +234,36 @@ test("self-verification: the tool's own revision is a commit that publication.js
   }
 });
 
+test("publication-invalid: a digest or a reason that its own two archives do not bear out", () => {
+  const other = { sha256: "1".repeat(64), sha512: `sha512-${"A".repeat(86)}==` };
+  const line = "publication-invalid: --publication";
+  const differs = (own) => {
+    own.digest = "differs";
+    own.reason = "Made up.";
+  };
+  for (const [detail, change] of [
+    ["digest", (own) => (own.prepared_archive.sha256 = other.sha256)],
+    ["digest", (own) => (own.prepared_archive.sha512 = other.sha512)],
+    ["digest", differs],
+    ["reason", (own) => (own.reason = "Made up.")],
+    [
+      "reason",
+      (own) => {
+        own.prepared_archive = other;
+        own.digest = "differs";
+      },
+    ],
+  ]) {
+    refused(`${line}: ${detail}`, { publication: changedPublication(change) });
+  }
+  passes({
+    publication: changedPublication((own) => {
+      own.prepared_archive = other;
+      differs(own);
+    }),
+  });
+});
+
 test("publication-invalid: an expected.json of another run, or a bad one", () => {
   const other = republished(copyOf(clean), recompressed(readFileSync(clean.archive)));
   const { expected } = expectPublished(other, { options: { "digest-reason": "Made up." } });
@@ -326,18 +356,48 @@ test("install-unverified: a line for another identity, or by a verifier that may
   passes(changedLine("check-line", (own) => (own.verifier.commit = "1".repeat(40))));
 });
 
+/** The line as the verifier would print it for another prefix. */
+const movedTo = (prefix) => (own) => {
+  own.prefix = prefix;
+  own.package_root = join(prefix, "lib/node_modules", own.product.name);
+};
+
+test("install-unverified: a package root that is not the one of its prefix and package", () => {
+  for (const name of LINES) {
+    const { prefix, package_root: root } = JSON.parse(textOf(name));
+    const [other] = LINES.filter((line) => line !== name);
+    for (const value of [
+      "/elsewhere",
+      prefix,
+      `${root}/`,
+      `${root}-other`,
+      join(prefix, "lib/node_modules/another"),
+      JSON.parse(textOf(other)).package_root,
+    ]) {
+      const line = changedLine(name, (own) => (own.package_root = value));
+      refused(`install-unverified: --${name}: package_root`, line);
+    }
+  }
+});
+
+test("install-unverified: a prefix that the verifier would not print", () => {
+  for (const name of LINES) {
+    const { prefix } = JSON.parse(textOf(name));
+    for (const value of [`${prefix}/`, `${prefix}/../other`, `/${prefix}`]) {
+      refused(`install-unverified: --${name}: prefix`, changedLine(name, movedTo(value)));
+    }
+  }
+});
+
 test("install-unverified: two lines that are not of two equal installs", () => {
   const line = "install-unverified: --check-line";
   const { prefix } = JSON.parse(real.install);
   refused(`${line}: prefix`, { "check-line": real.install });
   refused(`${line}: prefix`, { "install-line": real.check });
   for (const other of [prefix, `${prefix}/inner`, join(prefix, ".."), "/"]) {
-    refused(
-      `${line}: prefix`,
-      changedLine("check-line", (own) => (own.prefix = other)),
-    );
+    refused(`${line}: prefix`, changedLine("check-line", movedTo(other)));
   }
-  passes(changedLine("check-line", (own) => (own.prefix = `${prefix}-other`)));
+  passes(changedLine("check-line", movedTo(`${prefix}-other`)));
   refused(
     `${line}: installed`,
     changedLine("check-line", (own) => (own.installed = "1".repeat(64))),
@@ -364,6 +424,16 @@ test("the earlier reason wins", () => {
     ...changedLine("check-line", (value) => (value.kind = "candidate")),
   };
   refused("install-unverified: --check-line: kind", both);
+  const rootFirst = {
+    ...changedLine("install-line", (value) => (value.package_root = "/elsewhere")),
+    ...changedLine("check-line", (value) => (value.verifier.commit = null)),
+  };
+  refused("install-unverified: --check-line: verifier.commit", rootFirst);
+  const beforePair = changedLine("check-line", (value) => {
+    movedTo(JSON.parse(real.install).prefix)(value);
+    value.package_root = "/elsewhere";
+  });
+  refused("install-unverified: --check-line: package_root", beforePair);
   const verifierFirst = {
     ...changedLine("install-line", (value) => (value.prefix = JSON.parse(real.check).prefix)),
     ...changedLine("check-line", (value) => (value.verifier.commit = null)),
@@ -372,6 +442,12 @@ test("the earlier reason wins", () => {
   const tag = changedExpected((value) => (value.tag = "v7.1.0-beta.2"));
   refused("publication-invalid: --expected: tag", tag, later);
   refused("publication-invalid: --expected", {}, { ...later, expected: absent });
+  const untrue = changedPublication((value) => (value.digest = "differs"));
+  refused(
+    "publication-invalid: --publication: digest",
+    { publication: untrue },
+    { ...later, expected: absent },
+  );
   const self = changedPublication((value) => (value.candidate.commit = own));
   refused(
     "self-verification: --publication: candidate.commit",

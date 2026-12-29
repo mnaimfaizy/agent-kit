@@ -61,6 +61,78 @@ test("package-delta: a changed mode or type of a file in the archive", () => {
   refusedAnyway(path, { [path]: null, [`${path}/inner.mjs`]: "export {};\n" });
 });
 
+/** Both commits get `files` first, so that a later change is one of the prepared commit alone. */
+const before = (files) => (release) => {
+  const first = commitOn(release, clean.commits.candidate, files);
+  renamed(release, "candidate", first);
+  renamed(release, "prepared", commitOn(release, clean.commits.prepared, files, [first.commit]));
+  rebuilt(release, "candidate");
+};
+
+test("package-delta: a changed mode or type of a file that enters the archive", () => {
+  const text = "Made up.\n";
+  const path = "cli/notes.txt";
+  const packed = pkg({ files: [...PACKAGE.files, "notes.txt"] });
+  const script = { text, mode: 0o755 };
+  refusedAnyway(path, { ...packed, [path]: script }, before({ [path]: text }));
+  refusedAnyway(path, { ...packed, [path]: text }, before({ [path]: script }));
+
+  // The same file with its mode kept is a change that a person can explain.
+  const release = copyOf(clean);
+  before({ [path]: text })(release);
+  changePrepared(release, packed);
+  rebuilt(release);
+  const { classes } = expectPass(release, {
+    explained: explain(entryFor(release, "cli/package.json")),
+  });
+  assert.equal(classes["cli/package.json"], "explained");
+});
+
+test("package-delta: a changed mode of a file that leaves the archive, though the candidate's manifest omits it", () => {
+  const path = "cli/notes.txt";
+  const text = "Made up.\n";
+  const old = JSON.parse(OLD["cli/package.json"]);
+  const packed = `${JSON.stringify({ ...old, files: [...old.files, "notes.txt"] }, null, 2)}\n`;
+  refusedAnyway(path, { [path]: { text, mode: 0o755 } }, (release) => {
+    const first = commitOn(release, clean.commits.candidate, {
+      "cli/package.json": packed,
+      [path]: text,
+    });
+    renamed(release, "candidate", first);
+    const next = commitOn(release, clean.commits.prepared, { [path]: text }, [first.commit]);
+    renamed(release, "prepared", next);
+    rebuilt(release, "candidate");
+    const { subject } = release.manifests.candidate;
+    const kept = subject.archive_expected.filter((entry) => entry.path !== "package/notes.txt");
+    assert.equal(kept.length, subject.archive_expected.length - 1);
+    subject.archive_expected = kept;
+  });
+});
+
+test("package-delta: a folder that becomes a packed file, or a file that becomes a packed folder", () => {
+  const text = "export {};\n";
+  const folder = "cli/src/extra";
+  const inner = `${folder}/x.mjs`;
+  refusedAnyway(folder, { [inner]: null, [folder]: text }, before({ [inner]: text }));
+  const path = "cli/notes";
+  for (const below of ["inner.txt", "deep/inner.txt"]) {
+    const files = {
+      ...pkg({ files: [...PACKAGE.files, "notes/"] }),
+      [path]: null,
+      [`${path}/${below}`]: text,
+    };
+    refusedAnyway(path, files, before({ [path]: text }));
+  }
+});
+
+test("package-delta: a file for which npm runs a build at install", () => {
+  for (const name of ["binding.gyp", "other.gyp", "Binding.GYP"]) {
+    const files = { [`cli/${name}`]: "{}\n", ...pkg({ files: [...PACKAGE.files, name] }) };
+    refusedAnyway(`cli/${name}`, files);
+  }
+  refusedAnyway("cli/binding.gyp", { "cli/binding.gyp": "{}\n" });
+});
+
 test("package-delta: a dependency field, an install script or another key the builder refuses", () => {
   refusedAnyway("dependencies", pkg({ dependencies: { other: "1.0.0" } }));
   refusedAnyway("optionalDependencies", pkg({ optionalDependencies: {} }));
@@ -293,6 +365,14 @@ test("subject-delta: a commit the builder refuses for another reason", () => {
   const release = copyOf(clean);
   changePrepared(release, { [path]: "FROM node:24\n" });
   const explained = explain(entryFor(release, path));
+  expectRefusal(release, `subject-delta: --prepared-manifest: image-record: ${path}`, {
+    explained,
+  });
+  // Paths that only the given manifest has are no change of the package.
+  const list = release.manifests.prepared.subject.archive_expected;
+  for (const wrong of ["package/src", "package/src/a.mjs/x"]) {
+    list.push({ ...list[0], path: wrong });
+  }
   expectRefusal(release, `subject-delta: --prepared-manifest: image-record: ${path}`, {
     explained,
   });

@@ -166,9 +166,20 @@ test("package-rule: a name under cli/ that npm drops or reads as an ignore file"
   );
 });
 
-test("a lock file below the top of cli/ is packed like any file", (t) => {
-  const files = { "cli/src/yarn.lock": "x\n", ".nvmrc": null };
-  refusesEach(t, "missing-component", { nested: files });
+test("package-rule: a file at the top of cli/ for which npm runs a build at install", (t) => {
+  const names = ["cli/binding.gyp", "cli/other.gyp", "cli/Binding.GYP", "cli/.gyp"];
+  refusesEach(
+    t,
+    "package-rule",
+    Object.fromEntries(names.map((name) => [name, { [name]: "{}\n" }])),
+  );
+});
+
+test("a lock file or a build file below the top of cli/ is packed like any file", (t) => {
+  refusesEach(t, "missing-component", {
+    lock: { "cli/src/yarn.lock": "x\n", ".nvmrc": null },
+    build: { "cli/src/binding.gyp": "{}\n", ".nvmrc": null },
+  });
 });
 
 test("package-rule: a prepack script is refused and never runs", (t) => {
