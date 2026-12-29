@@ -12,6 +12,7 @@ import { describe, it } from "node:test";
 import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 import {
   EXECUTION,
+  PUBLISHER,
   INVENTORY,
   PLAN,
   RECORDS,
@@ -90,8 +91,9 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
     }
     assert.deepEqual(Object.keys(found).sort(), [...REGIONS].sort());
     for (const name of REGIONS) assert.deepEqual(found[name], SITES[name], name);
-    assert.equal(EXECUTION.length, 11);
+    assert.equal(EXECUTION.length, 12);
     assert.equal(RECORDS.length, 14);
+    assert.deepEqual(PUBLISHER, ["security-confidential-publish-cli"]);
   });
 
   it("holds today's three lines between two markers, and nothing else changes", () => {
@@ -249,7 +251,7 @@ describe(
       for (const name of RECORDS) {
         assert.equal(regionText(repo, SITES[name].file, name), recordLines(v), name);
       }
-      for (const name of EXECUTION) {
+      for (const name of [...EXECUTION, ...PUBLISHER]) {
         assert.equal(regionText(repo, SITES[name].file, name), pinLines(v), name);
       }
     });
@@ -280,7 +282,7 @@ describe(
     });
 
     it(
-      "moves cli/package.json and all 25 pins with release.py's bump_pins, and names one left behind",
+      "moves cli/package.json and all 27 pins with release.py's bump_pins, and names one left behind",
       { skip: PY ? false : "no Python for release.py" },
       (t) => {
         const { repo } = marked(t);
@@ -303,7 +305,7 @@ describe(
         for (const name of RECORDS) {
           assert.equal(regionText(repo, SITES[name].file, name), recordLines(next), name);
         }
-        for (const name of EXECUTION) {
+        for (const name of [...EXECUTION, ...PUBLISHER]) {
           assert.equal(regionText(repo, SITES[name].file, name), pinLines(next), name);
         }
         const check = runResolver(repo, ["check"]);

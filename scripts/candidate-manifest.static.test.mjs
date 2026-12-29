@@ -129,6 +129,7 @@ test("no argument list holds publish, push, tag, gh or docker, and git runs only
         "cat-file",
         "check-attr",
         "status",
+        "ls-files",
       ].includes(command),
       command,
     );

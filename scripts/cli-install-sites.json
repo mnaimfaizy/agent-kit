@@ -562,6 +562,46 @@
     },
     {
       "key": {
+        "file": ".github/workflows/security-confidential-reusable.yml",
+        "job": "audit",
+        "step": "cli"
+      },
+      "profile": "execution",
+      "condition": { "job": "${{ github.run_attempt == '1' }}" },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1,
+          "resolver": "security-confidential-audit-cli"
+        }
+      ],
+      "runs": ["check", "launch"],
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/security-confidential-reusable.yml",
+        "job": "publish",
+        "step": "cli"
+      },
+      "profile": "confidential publisher",
+      "condition": {
+        "job": "${{ always() && github.run_attempt == '1' && needs.start.result == 'success' && needs.audit.result != 'skipped' && needs.audit.outputs.refused == '' && needs.audit.outputs.phase != 'preparing' }}"
+      },
+      "forms": [
+        {
+          "form": "registry-pin",
+          "matches": 1,
+          "resolver": "security-confidential-publish-cli"
+        }
+      ],
+      "runs": ["publish"],
+      "exception": "none",
+      "reason": "its one identity form, the pin, is on the resolver"
+    },
+    {
+      "key": {
         "file": ".security/scan-recipe.yml"
       },
       "profile": "internal",

@@ -136,8 +136,9 @@ Commands:
              sandbox under gVisor. The first half of a Proving run. It needs
              no model credential.
   security   security publish: internal and dormant; refuses every call.
-             security start-check: internal, and no workflow runs it: checks
-             the identity token that shows which workflow started an audit.
+             security start-check: internal, run by a workflow no Caller uses:
+             checks the identity token that shows which workflow started an
+             audit.
 
 Options for recovery plan:
   --issue <n>        The issue the implement run is for.

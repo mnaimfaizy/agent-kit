@@ -124,6 +124,23 @@ test("the verifier imports built-ins, the builder's four functions and schema.mj
     SOURCE,
     /createRequire|\beval\b|new Function|node:vm|node:worker_threads|node:cluster/,
   );
+  // The record compares each of these with the verifier's own commit.
+  const loaded = (source) =>
+    [...source.matchAll(/(?:from|new URL\()\s*"(\.[^"]+)"/g)].map((m) => m[1]);
+  const files = [...loaded(SOURCE), ...loaded(BUILDER)].map((path) =>
+    new URL(path, "file:///scripts/").pathname.slice(1),
+  );
+  assert.deepEqual(
+    [...new Set(["scripts/verify-cli-package.mjs", ...files])].sort(),
+    listOf(SOURCE, "LOADED").sort(),
+  );
+  assert.deepEqual(
+    [
+      "scripts/candidate-manifest.mjs",
+      ...loaded(BUILDER).map((path) => path.replace("./", "scripts/")),
+    ],
+    listOf(BUILDER, "LOADED"),
+  );
   // schema.mjs has no imports of its own, so nothing else under cli/ loads.
   assert.doesNotMatch(read("../cli/src/harness/custom/schema.mjs"), /^\s*import\b|\brequire\(/m);
 });
@@ -164,7 +181,7 @@ test("the verifier starts npm only as npm install with the options of 5, and git
   ]);
   assert.match(SOURCE, /process\.umask\(0o022\)/);
   const git =
-    /spawnSync\(gitPath, \["-c", "core\.fsmonitor=false", \.\.\.args\], \{([\s\S]*?)\}\);/.exec(
+    /spawnSync\(\s*gitPath,\s*\["-c", "core\.fsmonitor=false", "--no-replace-objects", \.\.\.args\],\s*\{([\s\S]*?)\},?\s*\);/.exec(
       SOURCE,
     );
   assert.ok(git, "the git call");
@@ -182,7 +199,15 @@ test("no argument list holds publish, push, tag, gh or docker, and git only read
     assert.ok(!literals.some((l) => l.startsWith(`${word} `) || l.startsWith(`--${word}`)), word);
   }
   const subcommands = [
-    ...SOURCE.matchAll(/\bgit\(\[\s*(?:\.\.\.off,\s*)?(?:"--no-optional-locks",\s*)?"([^"]+)"/g),
+    ...SOURCE.matchAll(
+      /\b(?:git|read)\(\[\s*(?:\.\.\.off,\s*)?(?:"--no-optional-locks",\s*)?"([^"]+)"/g,
+    ),
   ].map((m) => m[1]);
-  assert.deepEqual([...new Set(subcommands)].sort(), ["config", "rev-parse", "status"]);
+  assert.deepEqual([...new Set(subcommands)].sort(), [
+    "cat-file",
+    "config",
+    "ls-files",
+    "rev-parse",
+    "status",
+  ]);
 });

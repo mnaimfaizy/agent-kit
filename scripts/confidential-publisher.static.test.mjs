@@ -10,6 +10,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 
 import { allowedCommands } from "../cli/src/exec.mjs";
+import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 import { ROOT } from "./audit-payload-fixtures.mjs";
 
 const MODULE = "cli/src/security/publisher.mjs";
@@ -103,7 +104,7 @@ test("USAGE and the CLI README list the command in one line as internal and dorm
   assert.match(readme[0], /dormant/);
 });
 
-test("no workflow, Caller, example or other command invokes it", () => {
+test("one workflow job alone invokes it, and no Caller, example or other command", () => {
   const naming = FILES.filter(
     (f) =>
       !f.startsWith("scripts/") &&
@@ -111,7 +112,20 @@ test("no workflow, Caller, example or other command invokes it", () => {
       f !== "cli/src/cli.mjs" &&
       /security publish|runSecurityPublish/.test(read(f)),
   );
-  assert.deepEqual(naming, []);
+  const workflow = ".github/workflows/security-confidential-reusable.yml";
+  assert.deepEqual(naming, [workflow]);
+  const { jobs } = parseYamlSubset(read(workflow));
+  const calls = Object.entries(jobs).flatMap(([id, job]) =>
+    job.steps
+      .filter((s) => /security publish|runSecurityPublish/.test(JSON.stringify(s)))
+      .map((s) => `${id}: ${s.name}`),
+  );
+  assert.deepEqual(calls, ["publish: Deliver the report"]);
+  assert.equal(read(workflow).split("security publish").length, 2, "named once");
+  const callers = FILES.filter((f) => /^(?:\.github|examples)\//.test(f) && f !== workflow).filter(
+    (f) => read(f).includes("security-confidential-reusable"),
+  );
+  assert.deepEqual(callers, [], "no Caller uses that workflow");
 });
 
 // Every reason that can reach the result line, as the three modules write it.

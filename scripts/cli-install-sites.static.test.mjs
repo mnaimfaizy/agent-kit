@@ -296,6 +296,16 @@ const COMPANION = [
   /^\s*"?\$\{?\w+\}?[^\s;&|"]*agent-kit"?\s+--version\s*$/,
 ];
 
+// The one line that keeps the version for the Execution facts, in the one job
+// that writes them.
+const KIT_VERSION = {
+  file: ".github/workflows/security-confidential-reusable.yml",
+  job: "publish",
+  line: '"$prefix/bin/agent-kit" --version > "$RUNNER_TEMP/kit-version"',
+};
+const keepsKitVersion = (o) =>
+  o.file === KIT_VERSION.file && o.job === KIT_VERSION.job && o.text.trim() === KIT_VERSION.line;
+
 /**
  * `ctx.shell` is a workflow `run:` line, a shell script or a Dockerfile
  * command; `ctx.cliDir` a workflow step whose working directory is cli/.
@@ -1362,7 +1372,7 @@ export function check({
     if (ss) {
       ss.lines.push(o.line);
       if (o.forms.length) countForms(ss, o, failures);
-      else if (!o.companion) {
+      else if (!o.companion && !keepsKitVersion(o)) {
         failures.push(
           failure(
             o.file,
@@ -1633,7 +1643,7 @@ describe("the CLI install sites at this tree", () => {
     assert.deepEqual(failures.map(formatFailure), []);
   });
 
-  it("hold 11 exceptions, and report 25 forms on the resolver with profile, region and identity", () => {
+  it("hold 11 exceptions, and report 27 forms on the resolver with profile, region and identity", () => {
     const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
     const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
     const reasons = {};
@@ -1648,11 +1658,12 @@ describe("the CLI install sites at this tree", () => {
     });
     const onResolver = inventory.sites.filter((s) => s.forms.some((f) => f.resolver));
     const none = onResolver.filter((s) => s.exception === "none");
-    assert.equal(onResolver.length, 25);
+    assert.equal(onResolver.length, 27);
     assert.deepEqual(
       none.map((s) => `${s.profile}: ${s.reason}`).sort(),
       [
-        "execution: its one identity form, the pin, is on the resolver",
+        "confidential publisher: its one identity form, the pin, is on the resolver",
+        ...Array(2).fill("execution: its one identity form, the pin, is on the resolver"),
         ...Array(14).fill(
           "operational records: its one identity form, the pin, is on the resolver",
         ),
@@ -1660,16 +1671,19 @@ describe("the CLI install sites at this tree", () => {
     );
     assert.deepEqual(
       none.filter((s) => s.profile === "execution").map((s) => s.key.file),
-      [".github/workflows/deep-scan-reusable.yml"],
+      [
+        ".github/workflows/deep-scan-reusable.yml",
+        ".github/workflows/security-confidential-reusable.yml",
+      ],
     );
     const { report } = check({ files: trackedFiles(), inventory, packageVersion });
     const lines = report.filter((l) => l.startsWith("resolver "));
-    assert.equal(lines.length, 25);
+    assert.equal(lines.length, 27);
     for (const line of lines) {
       assert.match(
         line,
         new RegExp(
-          `^resolver \\S+, job \\S+, step .+ \\[(execution|operational records)\\] region [a-z-]+: @mnaimfaizy/agent-kit@${packageVersion.replaceAll(".", "\\.")}$`,
+          `^resolver \\S+, job \\S+, step .+ \\[(confidential publisher|execution|operational records)\\] region [a-z-]+: @mnaimfaizy/agent-kit@${packageVersion.replaceAll(".", "\\.")}$`,
         ),
       );
     }
@@ -2131,6 +2145,36 @@ describe("the detector, on fixtures", () => {
       '          "$prefix/bin/agent-kit" --version && "$prefix/bin/agent-kit" stage implement\n',
     );
     assertFails(verify(tree(files)), "unknown form", ".github/workflows/run-reusable.yml");
+  });
+
+  it("the version kept in a file is a companion in the one job that writes the facts", () => {
+    const real = trackedFiles();
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
+    const { file, line } = KIT_VERSION;
+    const plain = '"$prefix/bin/agent-kit" --version\n';
+    const text = real.find((f) => f.path === file).text;
+    assert.equal(text.split(`${line}\n`).length, 2);
+    assert.equal(text.split(plain).length, 2, "the audit job's own");
+    const reasons = (changed, path = file) => {
+      const files = real.map((f) => (f.path === path ? { ...f, text: changed } : f));
+      const { failures } = check({ files, inventory, packageVersion });
+      return [...new Set(failures.map((f) => f.reason))].filter((r) => r === "unknown form");
+    };
+    assert.deepEqual(reasons(text), []);
+    for (const [label, changed] of [
+      ["in the audit job", text.replace(plain, `${line}\n`)],
+      ["to another file", text.replace(line, line.replace("kit-version", "version"))],
+      ["appended", text.replace(line, line.replace(" > ", " >> "))],
+      ["with more on its line", text.replace(line, `${line}; true`)],
+      ["with stderr", text.replace(line, `${line} 2>&1`)],
+    ]) {
+      assert.notEqual(changed, text, label);
+      assert.deepEqual(reasons(changed), ["unknown form"], label);
+    }
+    const plan = ".github/workflows/agent-plan-reusable.yml";
+    const other = real.find((f) => f.path === plan).text;
+    assert.deepEqual(reasons(other.replace(plain, `${line}\n`), plan), ["unknown form"]);
   });
 
   it("code beside a one-line JavaScript comment is still read", () => {
@@ -3512,11 +3556,11 @@ describe("rule 6: a confidential publisher job", () => {
 });
 
 describe("rule 6 at this tree", () => {
-  it("no site and no workflow job has the profile confidential publisher", () => {
+  it("one site and one workflow job have the profile confidential publisher", () => {
     const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
     assert.deepEqual(
       inventory.sites.filter((s) => s.profile === "confidential publisher").map((s) => s.key),
-      [],
+      [{ file: KIT_VERSION.file, job: "publish", step: "cli" }],
     );
     const jobs = [];
     for (const f of trackedFiles()) {
@@ -3534,10 +3578,10 @@ describe("rule 6 at this tree", () => {
         }
       }
     }
-    assert.deepEqual(jobs, []);
+    assert.deepEqual(jobs, [`${KIT_VERSION.file} publish`]);
   });
 
-  it("a copy of this tree with a publication job passes while it keeps rule 6, and fails once it breaks it", () => {
+  it("a copy of this tree with a second publication job passes while it keeps rule 6, and fails once it breaks it", () => {
     const real = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
     const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
     const site = pubInventory().sites.at(-1);

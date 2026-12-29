@@ -7,9 +7,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test as nodeTest } from "node:test";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
@@ -227,12 +228,126 @@ test("build.builder records a builder that runs from the candidate's own commit"
   assert.deepEqual(manifest.build.builder, { commit: head(root, repo), from_candidate: true });
 });
 
-function spawnBuilderFrom(root, script, repo, out) {
+test("build.builder is null for a copy in an ignored folder, or an edit hidden from git status", (t) => {
+  const root = scratch(t);
+  const repo = makeRepo(root);
+  const checkout = makeRepo(root, { ".gitignore": "tmp/\n" }, "builder");
+  const script = join(checkout, "scripts", "candidate-manifest.mjs");
+  const copy = join(checkout, "tmp", "scripts", "candidate-manifest.mjs");
+  for (const target of [script, copy]) {
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(SCRIPT, target);
+    copyFileSync(SCHEMA_FILE, join(dirname(target), "candidate-manifest.schema.json"));
+  }
+  commitAll(root, checkout, "builder");
+  const builderOf = (from, name) => {
+    const out = join(root, name);
+    mkdirSync(out);
+    const run = spawnBuilderFrom(root, from, repo, out);
+    assert.equal(run.status, 0, run.stderr);
+    return built(out).manifest.build.builder.commit;
+  };
+  assert.equal(builderOf(script, "own"), head(root, checkout));
+  assert.equal(builderOf(copy, "copy"), null);
+  // Another name beside the script, and a loaded file the commit does not
+  // hold, both ignored.
+  const renamed = join(checkout, "scripts", "builder-local.mjs");
+  copyFileSync(SCRIPT, renamed);
+  writeFileSync(join(checkout, ".git", "info", "exclude"), "scripts/builder-local.mjs\n");
+  assert.equal(builderOf(renamed, "renamed"), null);
+  assert.equal(builderOf(script, "beside"), head(root, checkout));
+  // A file it does not load, so that only the flag can tell.
+  writeFileSync(join(checkout, ".gitignore"), "tmp/\n# edited\n");
+  const home = join(root, "home");
+  for (const flag of ["assume-unchanged", "skip-worktree"]) {
+    git(checkout, ["update-index", `--${flag}`, ".gitignore"], { home });
+    assert.equal(git(checkout, ["status", "--porcelain"], { home }), "", flag);
+    assert.equal(builderOf(script, flag), null, flag);
+    git(checkout, ["update-index", `--no-${flag}`, ".gitignore"], { home });
+  }
+  git(checkout, ["checkout", "-q", ".gitignore"], { home });
+  const schema = "scripts/candidate-manifest.schema.json";
+  git(checkout, ["rm", "-q", "--cached", schema], { home });
+  git(checkout, ["commit", "-q", "-m", "without the schema"], { home });
+  writeFileSync(
+    join(checkout, ".git", "info", "exclude"),
+    `${schema}\nscripts/builder-local.mjs\n`,
+  );
+  assert.equal(git(checkout, ["status", "--porcelain"], { home }), "");
+  assert.equal(builderOf(script, "unheld"), null);
+});
+
+test("build.builder is null when a loaded file has other bytes than its commit, or the checkout moves", (t) => {
+  const root = scratch(t);
+  const repo = makeRepo(root);
+  // A folder name that ends in a space is read as it is, for both options.
+  const checkout = makeRepo(root, { "README.md": "x\n" }, "builder ");
+  const script = join(checkout, "scripts", "candidate-manifest.mjs");
+  const schema = "scripts/candidate-manifest.schema.json";
+  mkdirSync(dirname(script));
+  copyFileSync(SCRIPT, script);
+  copyFileSync(SCHEMA_FILE, join(checkout, schema));
+  commitAll(root, checkout, "builder");
+  const home = join(root, "home");
+  const first = head(root, checkout);
+  const builderOf = (name, bin) => {
+    const out = join(root, name);
+    mkdirSync(out);
+    const run = spawnBuilderFrom(root, script, repo, out, bin);
+    assert.equal(run.status, 0, run.stderr);
+    return built(out).manifest.build.builder.commit;
+  };
+  assert.equal(builderOf("own"), first);
+  const itself = join(root, "itself");
+  mkdirSync(itself);
+  const oddly = makeRepo(root, baseFiles(), "candidate ");
+  assert.equal(spawnBuilderFrom(root, script, oddly, itself).status, 0);
+
+  const text = readFileSync(join(checkout, schema), "utf8");
+  writeFileSync(join(checkout, ".git", "info", "attributes"), `${schema} text eol=crlf\n`);
+  writeFileSync(join(checkout, schema), text.replaceAll("\n", "\r\n"));
+  git(checkout, ["add", schema], { home });
+  assert.equal(git(checkout, ["status", "--porcelain"], { home }), "");
+  assert.equal(builderOf("crlf"), null);
+  rmSync(join(checkout, ".git", "info", "attributes"));
+  git(checkout, ["reset", "-q", "--hard", first], { home });
+  writeFileSync(join(checkout, schema), `${text}\n`);
+  commitAll(root, checkout, "second");
+  const second = head(root, checkout);
+  git(checkout, ["reset", "-q", "--hard", first], { home });
+  assert.equal(builderOf("again"), first);
+  // The checkout moves to the second commit after the script has started.
+  assert.equal(builderOf("moved", movingGit(root, checkout, second)), null);
+  assert.equal(head(root, checkout), second);
+  assert.equal(git(checkout, ["status", "--porcelain"], { home }), "");
+});
+
+// A folder with a git that first switches `checkout` to `commit`, once.
+function movingGit(root, checkout, commit) {
+  const bin = join(root, "moving-git");
+  mkdirSync(bin);
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  const lines = [
+    "#!/bin/sh",
+    `if [ ! -e "${bin}/moved" ]; then`,
+    `  : > "${bin}/moved"`,
+    `  "${real}" -C "${checkout}" reset -q --hard ${commit}`,
+    "fi",
+    `exec "${real}" "$@"`,
+  ];
+  writeFileSync(join(bin, "git"), `${lines.join("\n")}\n`, { mode: 0o755 });
+  return bin;
+}
+
+function spawnBuilderFrom(root, script, repo, out, bin) {
   return spawnSync(
     process.execPath,
     [script, "build", "--repo", repo, "--revision", "HEAD", "--out", out],
     {
-      env: { PATH: process.env.PATH, HOME: join(root, "home") },
+      env: {
+        PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter),
+        HOME: join(root, "home"),
+      },
       encoding: "utf8",
     },
   );

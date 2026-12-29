@@ -113,6 +113,12 @@ test("row 1: --prefix inside a Git working tree or in the folder of --archive or
   refused(installArgs(candidate, byArchive), "usage");
   rmSync(byArchive, { recursive: true });
 
+  // A name that starts with two dots is no way out of the folder.
+  const dots = join(dirname(candidate.archive), "..prefix");
+  mkdirSync(dots, { mode: 0o755 });
+  refused(installArgs(candidate, dots), "usage");
+  rmSync(dots, { recursive: true });
+
   // Through a link, so the folder compared is the resolved one.
   const linked = join(root, `expected-link-${Date.now()}`);
   symlinkSync(dirname(candidate.expected), linked);
@@ -239,6 +245,12 @@ test("row 3: --expected in the folder of --archive, with its own correct digest"
   const beside = join(dirname(candidate.archive), "candidate-manifest.json");
   copyFileSync(candidate.expected, beside);
   refused(installArgs({ ...candidate, expected: beside }, prefixFolder(root)), "expected-identity");
+  const dots = join(dirname(candidate.archive), "..expected");
+  mkdirSync(dots);
+  const below = join(dots, "expected.json");
+  copyFileSync(candidate.expected, below);
+  refused(installArgs({ ...candidate, expected: below }, prefixFolder(root)), "expected-identity");
+  rmSync(dots, { recursive: true });
   rmSync(beside);
 });
 

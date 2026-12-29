@@ -27,6 +27,12 @@ const SCRIPT = fileURLToPath(import.meta.url);
 const SCHEMA = JSON.parse(
   readFileSync(new URL("./candidate-manifest.schema.json", import.meta.url), "utf8"),
 );
+// Every file of the repository that a run loads, this one first.
+const LOADED = ["scripts/candidate-manifest.mjs", "scripts/candidate-manifest.schema.json"];
+// Their bytes as the run starts: the checkout can move before it ends.
+const STARTED = LOADED.map((path, i) =>
+  readFileSync(i === 0 ? SCRIPT : join(dirname(dirname(SCRIPT)), path)),
+);
 const MANIFEST_FILE = "candidate-manifest.json";
 
 // Untrusted sizes: the archive is packed from candidate files, and a manifest
@@ -97,6 +103,8 @@ const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v)
 const byCodePoint = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const utf8 = new TextDecoder("utf-8", { fatal: true });
+// Without ignoreBOM a leading U+FEFF is dropped, and two names could become one.
+const nameText = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const lenient = new TextDecoder("utf-8");
 
 function canonical(value) {
@@ -245,6 +253,17 @@ const gitText = (cwd, args) => {
   return run.ok ? run.stdout.toString("utf8").trim() : null;
 };
 
+// Without `trim`: a folder's name can end in a space.
+function topFolder(folder) {
+  const run = git(folder, ["rev-parse", "--show-toplevel"]);
+  if (!run.ok) return null;
+  try {
+    return realpathSync(run.stdout.toString("utf8").replace(/\n$/, ""));
+  } catch {
+    return null;
+  }
+}
+
 function gitVersion() {
   const text = gitText(process.cwd(), ["--version"]);
   const match = /^git version (\d+)\.(\d+)(?:\.(\d+))?/.exec(text ?? "");
@@ -285,7 +304,7 @@ const isDirectory = (path) => {
 
 const inside = (child, parent) => {
   const rel = relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
 };
 
 // A --repo that is no working tree at all is refused later, as not-a-repository.
@@ -298,8 +317,7 @@ function checkUsage(options) {
   if (isDirectory(options.repo)) {
     checkout = realpathSync(options.repo);
     if (gitText(checkout, ["rev-parse", "--is-inside-work-tree"]) === "true") {
-      const top = gitText(checkout, ["rev-parse", "--show-toplevel"]);
-      if (top === null || realpathSync(top) !== checkout) refuse("usage", "--repo");
+      if (topFolder(checkout) !== checkout) refuse("usage", "--repo");
     }
   }
   if (!isDirectory(options.out)) refuse("usage", "--out");
@@ -420,7 +438,7 @@ function readTree(repo, tree) {
     const entry = { mode: match[1], type: match[2], oid: match[3] };
     let path;
     try {
-      path = utf8.decode(record.subarray(tab + 1));
+      path = nameText.decode(record.subarray(tab + 1));
     } catch {
       // Decoded with replacement, two names could become one key.
       unreadable.push(entry);
@@ -541,7 +559,7 @@ const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 function parseKitOwned(bytes) {
   let text;
   try {
-    text = utf8.decode(bytes);
+    text = nameText.decode(bytes);
   } catch {
     refuse("unsupported-format", "kit-owned-paths.txt");
   }
@@ -1024,7 +1042,7 @@ function octal(header, start, length, what) {
 function cString(bytes, what) {
   const end = bytes.indexOf(0);
   try {
-    return utf8.decode(end < 0 ? bytes : bytes.subarray(0, end));
+    return nameText.decode(end < 0 ? bytes : bytes.subarray(0, end));
   } catch {
     return differs(what);
   }
@@ -1202,13 +1220,31 @@ export function recheck(repo, before) {
 
 function builderCommit() {
   const folder = dirname(SCRIPT);
-  const top = gitText(folder, ["rev-parse", "--show-toplevel"]);
-  if (top === null) return null;
+  const top = topFolder(folder);
+  // A copy in an ignored folder leaves the checkout around it clean.
+  if (top === null || SCRIPT !== join(top, LOADED[0])) return null;
   const drivers = filterDrivers(configEntries(top) ?? []);
   if (drivers.some((d) => d.includes("="))) return null;
   const clean = status(top, drivers);
   if (clean === null || clean.length > 0) return null;
-  return headCommit(top);
+  // `git status` takes a file marked assume-unchanged or skip-worktree as unchanged.
+  const listed = git(top, ["ls-files", "-v", "-z"]);
+  if (!listed.ok) return null;
+  if (
+    listed.stdout
+      .toString("latin1")
+      .split("\0")
+      .some((record) => /^[a-zS] /.test(record))
+  )
+    return null;
+  const commit = headCommit(top);
+  // An ignored file, an attribute or a restored time can hide a difference
+  // from status, so the loaded files are compared byte for byte.
+  const own = LOADED.every((path, i) => {
+    const held = git(top, ["cat-file", "blob", `${commit}:${path}`]);
+    return held.ok && held.stdout.equals(STARTED[i]);
+  });
+  return own ? commit : null;
 }
 
 function firstDifference(a, b, path) {

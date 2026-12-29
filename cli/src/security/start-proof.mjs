@@ -2,7 +2,8 @@
 // that the Factory's security Caller started this run, for this Claim, head and
 // base. A refusal is one fixed word and never holds a value of the token. The
 // address of GitHub's public keys is a constant, and only a test's `fetch`
-// stands in for it. Dormant: no workflow runs `security start-check`.
+// stands in for it. Dormant: no Caller uses the workflow that
+// runs `security start-check`.
 // See ADR 0075
 
 import { createHash, createPublicKey, verify } from "node:crypto";
