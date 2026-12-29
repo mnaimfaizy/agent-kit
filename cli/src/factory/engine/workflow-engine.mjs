@@ -12,6 +12,9 @@ export const WORKFLOW_IDENTITY = "github-actions[bot]";
 // The name becomes part of the Caller's file name and the dispatch path, so it stays a plain slug.
 const STAGE_NAME = /^[a-z]+(?:-[a-z]+)*$/;
 
+/** The REST API version whose dispatch answer names the started run. */
+const RUN_ID_API_VERSION = "2026-03-10";
+
 /** The merge gate's Caller. */
 export const MERGE_CALLER = "factory-merge.yml";
 
@@ -25,6 +28,16 @@ export const callerFile = (stage) => `factory-${stage}.yml`;
  */
 export function isClaimRun(run, claim) {
   return String(run?.display_title ?? "").endsWith(` claim=${claim}`);
+}
+
+/** The id in a dispatch's answer, or null when it names no run. */
+function startedRun(stdout) {
+  try {
+    const id = JSON.parse(stdout)?.workflow_run_id;
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 export class CallerMissingError extends Error {
@@ -43,21 +56,31 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
   return {
     name: WORKFLOW_ENGINE_NAME,
     identity,
-    startStage({ issue, stage, attempt, claim }) {
+    /**
+     * A `confidential` start, of the security Stage alone, also sends the head and the base it was
+     * checked at, and returns `{ run }`: the started run's id, or null when the answer has none.
+     */
+    startStage({ issue, stage, attempt, claim, confidential = false, head, base }) {
       if (!STAGE_NAME.test(stage)) throw new Error(`not a Stage name: ${JSON.stringify(stage)}`);
+      const commits = [head, base].every((sha) => /^[0-9a-f]{40}$/.test(String(sha)));
+      if (confidential && (stage !== "security" || !commits)) {
+        throw new Error("a confidential start is a security Stage with a full head and base");
+      }
       const result = gh([
         "api",
         "-X",
         "POST",
         `repos/${repo}/actions/workflows/${callerFile(stage)}/dispatches`,
+        ...(confidential ? ["-H", `X-GitHub-Api-Version: ${RUN_ID_API_VERSION}`] : []),
         "-f",
-        `ref=${ref()}`,
+        `ref=${confidential ? "refs/heads/" : ""}${ref()}`,
         "-f",
         `inputs[issue]=${Number(issue)}`,
         "-f",
         `inputs[attempt]=${Number(attempt)}`,
         "-f",
         `inputs[claim]=${claim}`,
+        ...(confidential ? ["-f", `inputs[head]=${head}`, "-f", `inputs[base]=${base}`] : []),
       ]);
       if (result.status !== 0) {
         const detail = String(result.stderr).trim().slice(0, 300);
@@ -65,6 +88,7 @@ export function createWorkflowEngine({ gh, repo, ref, identity = WORKFLOW_IDENTI
         if (/\bHTTP 404\b/.test(detail)) throw new CallerMissingError(stage, detail);
         throw new Error(`dispatching ${callerFile(stage)} failed: ${detail}`);
       }
+      if (confidential) return { run: startedRun(result.stdout) };
     },
     /**
      * Starts the merge gate's `factory-merge` job for one pull request at one head: the

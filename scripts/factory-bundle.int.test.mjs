@@ -13,9 +13,12 @@ import {
   buildBundle,
   buildFromCheckout,
   BUNDLE_PATH,
+  moduleOrder,
   REPO_ROOT,
   RUNTIME_BUNDLE_PATH,
   RUNTIME_ENTRY,
+  ENTRY,
+  SCOPED,
 } from "../cli/src/factory/bundle.mjs";
 
 const files = (map) => ({ read: (path) => map[path] ?? null, entry: "a.mjs" });
@@ -107,6 +110,102 @@ test("the builder refuses what it cannot join safely", () => {
   );
   assert.throws(build({ "a.mjs": "const a = 1;\nexport { a };\n" }), /name each export/);
   assert.throws(build({ "a.mjs": 'import { b } from "./gone.mjs";\n' }), /does not exist/);
+});
+
+const scopedBuild = (map, options = {}) =>
+  buildBundle({ ...files(map), scoped: ["s.mjs"], ...options });
+const SCOPE = {
+  "a.mjs": 'import { ask } from "./s.mjs";\nconst same = 1;\nconsole.log(same, ask());\n',
+  "s.mjs": 'import { inner } from "./t.mjs";\nexport const ask = () => inner();\n',
+  "t.mjs": "const same = 2;\nexport function inner() {\n  return same;\n}\n",
+};
+
+test("a scoped module and what it imports keep their names to themselves, and one export comes out", () => {
+  const out = scopedBuild(SCOPE);
+  const said = [];
+  new Function("console", out.replace(/^import .*$/gm, ""))({ log: (...v) => said.push(v) });
+  assert.deepEqual(said, [[1, 2]]);
+  assert.match(out, /^\/\/ a\.mjs|t\.mjs, s\.mjs, a\.mjs\.$/m);
+  assert.match(out, /^\/\/ prettier-ignore\nconst \{ ask \} = \(\(\) => \{$/m);
+  assert.throws(() => buildBundle({ ...files(SCOPE), scoped: [] }), /both declare same/);
+});
+
+test("the builder refuses a scope that would leak or hide a name", () => {
+  const build = (map) => () => scopedBuild({ ...SCOPE, ...map });
+  assert.throws(
+    build({
+      "a.mjs":
+        'import { inner } from "./t.mjs";\nimport { ask } from "./s.mjs";\nconsole.log(inner, ask);\n',
+    }),
+    /t\.mjs is needed both inside and outside the scope of s\.mjs/,
+  );
+  assert.throws(
+    build({ "s.mjs": "export const ask = 1;\nexport const more = 2;\n" }),
+    /s\.mjs must have exactly one export/,
+  );
+  assert.throws(build({ "s.mjs": "const ask = 1;\n" }), /must have exactly one export/);
+  assert.throws(
+    build({ "a.mjs": 'import { ask } from "./s.mjs";\nconst ask = 1;\n' }),
+    /both declare ask/,
+  );
+  assert.throws(
+    build({
+      "s.mjs": 'import { inner } from "./t.mjs";\nconst same = inner;\nexport const ask = 1;\n',
+    }),
+    /both declare same/,
+  );
+  assert.throws(
+    build({
+      "a.mjs": 'import { join } from "node:path";\nimport { ask } from "./s.mjs";\njoin(ask);\n',
+      "t.mjs": "const join = 1;\nexport const inner = join;\n",
+    }),
+    /t\.mjs declares join, a node: import/,
+  );
+});
+
+test("the builder writes a schema file into the bundle, and refuses any other import.meta", () => {
+  const schema = { type: "object", title: "$& it's `one`" };
+  const load = (path, tail = "") =>
+    `import { readFileSync } from "node:fs";\nconst S = JSON.parse(\n  readFileSync(new URL("${path}", import.meta.url), "utf8"${tail})${tail}\n);\nconsole.log(S);\n`;
+  const build = (text) =>
+    buildBundle(files({ "a.mjs": text, "x.schema.json": JSON.stringify(schema, null, 2) }));
+  for (const tail of ["", ","]) {
+    const out = build(load("./x.schema.json", tail));
+    const said = [];
+    new Function("console", out.replace(/^import .*$/gm, ""))({ log: (v) => said.push(v) });
+    assert.deepEqual(said, [schema]);
+  }
+  assert.throws(
+    () => build(load("./gone.schema.json")),
+    /gone\.schema\.json, which does not exist/,
+  );
+  assert.throws(() => build(load("./x.json")), /uses import\.meta/);
+  assert.throws(() => build("console.log(import.meta.url);\n"), /uses import\.meta/);
+});
+
+test("the policy's scope aside, the bundle is the plain join of the sweep's modules", () => {
+  const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8");
+  const text = read(BUNDLE_PATH);
+  const [open, close] = ["// ---- a scope of its own: ", "\n})();\n"];
+  assert.equal(text.split(open).length, 2, "one scope");
+  const from = text.indexOf(open);
+  const to = text.indexOf(close, from) + close.length;
+  const outside = `${text.slice(0, from)}${text.slice(to + 1)}`;
+  const plain = moduleOrder(ENTRY, read, SCOPED)
+    .filter((path) => !SCOPED.includes(path))
+    .map((path) => {
+      const body = read(path)
+        .replace(/^import\s+(?:[\s\S]*?\s+from\s+)?"[^"]+";[ \t]*\n/gm, "")
+        .replace(/^export\s+/gm, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+      return `// ---- ${path}\n${body}\n`;
+    })
+    .join("\n");
+  assert.ok(outside.endsWith(plain), "every part outside the scope is its module's text");
+  const inside = [...text.slice(from, to).matchAll(/^\/\/ ---- (cli\/\S+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(inside, moduleOrder(SCOPED[0], read));
+  assert.ok(!text.includes("import.meta"));
 });
 
 // A fake `gh` on PATH that records its calls and answers an empty tracker.

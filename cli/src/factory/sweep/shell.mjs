@@ -102,6 +102,7 @@ export function winningClaim(comments, engine, nowMs, stage) {
  *   dryRun?: boolean,
  *   log?: (line: string) => void,
  *   readTripEvidence?: () => { issues: object[] },
+ *   securityStarts?: ReturnType<typeof import("./security-starts.mjs").securityStartsOf>,
  * }} deps
  * @returns {{ actions: object[], results: Array<{ action: object, status: "done" | "failed" | "skipped" | "planned", error?: string }> }}
  */
@@ -117,6 +118,7 @@ export function runSweep({
   dryRun = false,
   log = () => {},
   readTripEvidence,
+  securityStarts = null,
 }) {
   // The Kill switch drains before any read: a sweep that is off reads nothing.
   const off = killSwitch !== "true";
@@ -171,12 +173,21 @@ export function runSweep({
     config,
     killSwitch,
     now: clock(),
-    ctx: { engine: { name: engine.name, identity: engine.identity }, run, nonce, capabilities },
+    ctx: {
+      engine: { name: engine.name, identity: engine.identity },
+      run,
+      nonce,
+      capabilities: securityStarts
+        ? { ...capabilities, securityStart: securityStarts.capability }
+        : capabilities,
+    },
   });
   const actions = withoutUnsupportedStages(planned, engine.stages);
 
   const results = [];
   const failed = new Set();
+  // The security Claims that were not written: their starts are left out, and nothing else is.
+  const unclaimed = new Set();
   for (const action of actions) {
     if (action.type === "notice") {
       log(`notice${action.issue ? ` #${action.issue}` : ""}: ${action.message}`);
@@ -191,8 +202,25 @@ export function runSweep({
       results.push({ action, status: "planned" });
       continue;
     }
+    if (securityStarts && action.type === "claim" && action.claim.stage === "security") {
+      const refusal = securityStarts.refusal(action);
+      if (refusal) {
+        if (refusal.message) log(`notice #${action.issue}: ${refusal.message}`);
+        unclaimed.add(action.claim.claim);
+        results.push({ action, status: "skipped" });
+        continue;
+      }
+    }
+    if (
+      action.type === "start-stage" &&
+      action.stage === "security" &&
+      unclaimed.has(action.claim)
+    ) {
+      results.push({ action, status: "skipped" });
+      continue;
+    }
     try {
-      apply(action, { tracker, engine, clock, log });
+      apply(action, { tracker, engine, clock, log, securityStarts });
       results.push({ action, status: "done" });
     } catch (err) {
       // A cancel that fails does not hold the Claim: the run may already be
@@ -209,7 +237,7 @@ export function runSweep({
   return { actions, results };
 }
 
-function apply(action, { tracker, engine, clock, log }) {
+function apply(action, { tracker, engine, clock, log, securityStarts }) {
   switch (action.type) {
     case "claim": {
       const id = tracker.claim(action.issue, action.body);
@@ -295,6 +323,13 @@ function apply(action, { tracker, engine, clock, log }) {
       return tracker.postComment(action.issue, action.body);
     case "start-stage":
       try {
+        if (securityStarts && action.stage === "security") {
+          const revision = securityStarts.revisionOf(action.claim);
+          const started = engine.startStage({ ...action, ...revision, confidential: true });
+          const problem = securityStarts.record(action.claim, started?.run);
+          if (problem) log(`notice #${action.issue}: ${problem}`);
+          return;
+        }
         return engine.startStage(action);
       } catch (error) {
         // The sweep after this one reads the notice and rebuilds, so no Attempt waits on a run that never started.

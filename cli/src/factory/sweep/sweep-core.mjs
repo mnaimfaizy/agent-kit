@@ -1097,6 +1097,11 @@ export function liveClaimsOf({ read, config, engine, now }) {
 //   a review, QA or security Stage to start  -> not started while the head conflicts, or while
 //                                 `mergeable` is null: a notice, and the next sweep reads it again
 //
+// With a confidential reporting policy, or one that cannot be read (`capabilities.securityStart`):
+//
+//   a security Stage to start      -> left out while `stop` names a reason: one notice for the sweep
+//   queued + a live security Claim -> never resumed: one notice, and the Claim expires
+//
 // Actions: conflict-note, claim, release, set-state, add-label, remove-label, comment, post-decision-request, start-stage,
 // cancel-stage, split, enter-spec, close-parent, gate-comment, gate-update, copy-stage-checks, merge, trip-marker,
 // budget-notice, notice.
@@ -1107,7 +1112,7 @@ export function liveClaimsOf({ read, config, engine, now }) {
  *   config?: object,
  *   killSwitch?: string | undefined,
  *   now: Date | number | string,
- *   ctx: { engine: { name: string, identity: string }, run: string, nonce: (issue: number, attempt: number) => string },
+ *   ctx: { engine: { name: string, identity: string }, run: string, nonce: (issue: number, attempt: number) => string, capabilities?: { ciRepair?: boolean, securityStart?: { stop: { code: string, message: string } | null, resume: { code: string, message: string } } } },
  * }} input
  * @returns {object[]} the ordered actions
  */
@@ -1587,6 +1592,16 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
       budget.reservedTotal += back;
     }
     return true;
+  };
+
+  // Set only under a confidential reporting policy, or one that cannot be read.
+  const securityStart = ctx.capabilities?.securityStart;
+  const saidSecurityNotices = new Set();
+  /** One notice for the sweep, not one for each task it holds. */
+  const saySecurityNotice = ({ code, message }) => {
+    if (saidSecurityNotices.has(code)) return;
+    saidSecurityNotices.add(code);
+    actions.push({ type: "notice", code: `security-start-${code}`, message });
   };
 
   // The notice at 80% and 100% of the cap, once per threshold per day, on the control issue.
@@ -3579,12 +3594,22 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
         if (starts.length && headHeld(issue, pull)) continue;
         // The Daily cap: a Stage's own cap is reserved with the other Stage's cap still held.
         for (const { stage, attempt } of starts) {
+          if (stage === "security" && securityStart?.stop) {
+            // Said only where the Stage would have started: not where the Daily cap holds it too.
+            if (!budget || admissionOf(budget, stage, { issue: issue.number }).fits)
+              saySecurityNotice(securityStart.stop);
+            continue;
+          }
           if (!admitCheckStage(issue, stage)) continue;
           const claim = newClaim(stage, issue.number, attempt);
           actions.push({
             type: "claim",
             issue: issue.number,
             claim,
+            // What the shell reads again right before it writes a confidential run's Claim.
+            ...(stage === "security" && securityStart
+              ? { pull: pull.number, head: pull.head }
+              : {}),
             // A security Claim records the head it runs on, so a later head does not read its check.
             body:
               stage === "security"
@@ -4152,6 +4177,10 @@ export function sweep({ read, config, killSwitch, now, ctx }) {
     // never write a second one. The start follows the move, so no Stage runs yet.
     if (unexpired.length) {
       const claim = unexpired[0];
+      if (claim.stage === "security" && securityStart) {
+        saySecurityNotice(securityStart.resume);
+        continue;
+      }
       actions.push({
         type: "set-state",
         issue: issue.number,

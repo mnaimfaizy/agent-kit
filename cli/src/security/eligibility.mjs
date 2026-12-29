@@ -6,17 +6,10 @@
 // workflow that no Caller uses calls.
 // See ADR 0075
 
-import { readFileSync } from "node:fs";
 import { types } from "node:util";
 
-import { problems } from "../harness/custom/schema.mjs";
 import { CLI_VERSION, TAG_PATTERN } from "../tags.mjs";
-import { hasRepeatedKey } from "./repeated-key.mjs";
-import { transferKeySet } from "./transfer-key-set.mjs";
-
-const SCHEMA = JSON.parse(
-  readFileSync(new URL("../../reporting-policy.schema.json", import.meta.url), "utf8"),
-);
+import { isRecord, positiveId, readReportingPolicy as readPolicy } from "./reporting-policy.mjs";
 
 // General opt-in has no stage kind: it waits until it is accepted, so no
 // build can claim it.
@@ -64,8 +57,6 @@ const INPUT = {
 };
 
 const isObjectLike = (v) => (typeof v === "object" && v !== null) || typeof v === "function";
-const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const positiveId = (v) => Number.isSafeInteger(v) && v > 0;
 
 class NotPlain extends Error {}
 
@@ -146,58 +137,6 @@ function proposed(input) {
   if (!base || !head) return true;
   if (head.state === "present" && !parses(head.text)) return true;
   return base.state !== head.state || base.text !== head.text;
-}
-
-// Every number a valid policy holds is a positive id, the version or a key's
-// `until`, so any other spelling (`1.0`, `1e0`) is refused: a reader that
-// keeps the fraction would read another number than JSON.parse rounds it to.
-function digitsOnly(text) {
-  const bare = text.replace(/"(?:[^"\\]|\\.)*"/g, "");
-  return (bare.match(/[^\s{}[\]:,]+/g) ?? []).every((t) => /^[1-9][0-9]*$/.test(t));
-}
-
-function readPolicy(text) {
-  let doc;
-  try {
-    doc = JSON.parse(text);
-  } catch {
-    return { reason: "settings-invalid" };
-  }
-  if (!isRecord(doc)) return { reason: "settings-invalid" };
-  if ((Object.hasOwn(doc, "version") ? doc.version : undefined) !== 1) {
-    return { reason: "unknown-version" };
-  }
-  if (problems(SCHEMA, doc).length || hasRepeatedKey(text) || !digitsOnly(text)) {
-    return { reason: "settings-invalid" };
-  }
-  if (
-    doc.delivery === "confidential" &&
-    (![doc.source, doc.destination.id, doc.owner, doc.publisher].every(positiveId) ||
-      !validOperators(doc.operators) ||
-      !validKeySet(doc.transfer_keys))
-  ) {
-    return { reason: "settings-invalid" };
-  }
-  return { doc };
-}
-
-// The form the response scripts' readSettings takes, narrowed so that `from`
-// is a positive id like every other number: the digits-only rule then holds.
-function validOperators(operators) {
-  const accounts = operators.map((op) => op.account);
-  return (
-    operators.every((op) => positiveId(op.account) && positiveId(op.from)) &&
-    new Set(accounts).size === accounts.length
-  );
-}
-
-function validKeySet(keys) {
-  try {
-    transferKeySet(keys);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // The Reporting destination is never its source, the publisher never its

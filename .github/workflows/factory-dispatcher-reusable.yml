@@ -58,6 +58,8 @@ jobs:
   sweep:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      starts: ${{ steps.sweep.outputs.starts }}
     env:
       GH_TOKEN: ${{ github.token }}
       AGENT_KIT_FACTORY_ENABLED: ${{ inputs.factory_enabled }}
@@ -112,5 +114,26 @@ jobs:
           persist-credentials: false
 
       - name: Sweep the factory
+        id: sweep
         if: steps.sender.outputs.proceed == 'true'
+        env:
+          # Says that this workflow has the `record` job below: the bundle can be newer than it.
+          AGENT_KIT_START_RECORDS: "1"
         run: node .github/agent-factory/sweep.mjs
+
+  # The Start records of a confidential reporting policy: one job for each
+  # security Stage the sweep started, whose name is the record. GitHub keeps a
+  # run's list of jobs, and the job itself does nothing.
+  record:
+    name: factory-start ${{ matrix.start.claim }} ${{ matrix.start.run }} ${{ matrix.start.head }} ${{ matrix.start.base }}
+    needs: sweep
+    if: always() && needs.sweep.outputs.starts != '' && needs.sweep.outputs.starts != '[]'
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        start: ${{ fromJSON(needs.sweep.outputs.starts) }}
+    steps:
+      - run: "true"
