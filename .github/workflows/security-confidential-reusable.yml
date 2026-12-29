@@ -1,0 +1,128 @@
+# A test of GitHub's own records of a run. It audits nothing, holds no key,
+# contacts no AI model and is never merged.
+name: security-confidential-reusable
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        required: true
+        type: string
+      claim:
+        required: true
+        type: string
+      head:
+        required: true
+        type: string
+      base:
+        required: true
+        type: string
+      outcome:
+        description: What the dummy does, pass, result-fails or publish-fails
+        required: true
+        type: string
+    secrets:
+      AGENT_KIT_REPORTING_APP_PRIVATE_KEY:
+        description: A random dummy. The test asks whether the environment's own secret arrives
+        required: false
+
+permissions: {}
+
+jobs:
+  # The only job that may ask GitHub for a token. The token is dropped at once,
+  # and only the time it was made is handed on.
+  start:
+    if: ${{ github.run_attempt == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    outputs:
+      issued: ${{ steps.token.outputs.issued }}
+    steps:
+      - name: Ask GitHub for a token and keep only its time
+        id: token
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSf --retry 3 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=agent-kit-record-test" |
+            node -e '
+              const { value } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              const { iat, exp } = JSON.parse(Buffer.from(value.split(".")[1], "base64url"));
+              if (![iat, exp].every(Number.isSafeInteger)) process.exit(1);
+              require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT, "issued=" + iat + "\n");
+              console.log("MEASURE token-lives " + (exp - iat));
+            '
+
+  audit:
+    needs: start
+    if: ${{ github.run_attempt == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the trusted commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install the agent-kit CLI (pinned)
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/agent-kit-cli"
+          cd "$RUNNER_TEMP"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
+            "@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          "$prefix/bin/agent-kit" --version
+      - name: The place of the start check
+        env:
+          ISSUED: ${{ needs.start.outputs.issued }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $ISSUED =~ ^[0-9]{10}$ ]]
+          echo "MEASURE seconds-to-the-check $(($(date +%s) - ISSUED))"
+
+  publish:
+    needs: [start, audit]
+    if: ${{ always() && github.run_attempt == '1' && needs.audit.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: agent-kit-reporting
+    permissions: {}
+    steps:
+      - name: Does the environment's secret arrive
+        env:
+          ARRIVED: ${{ secrets.AGENT_KIT_REPORTING_APP_PRIVATE_KEY != '' }}
+        shell: bash
+        run: echo "MEASURE environment-secret-arrived $ARRIVED"
+      - name: Dummy delivery
+        env:
+          OUTCOME: ${{ inputs.outcome }}
+        shell: bash
+        run: '[ "$OUTCOME" != publish-fails ]'
+
+  result:
+    needs: [start, audit, publish]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Result
+        env:
+          OUTCOME: ${{ inputs.outcome }}
+          PUBLISH: ${{ needs.publish.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "$PUBLISH" = success ]
+          [ "$OUTCOME" = pass ]
