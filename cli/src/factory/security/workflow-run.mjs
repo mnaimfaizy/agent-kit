@@ -35,7 +35,7 @@ const NONCE = /^[A-Za-z0-9._:+-]+$/;
 const NOT_NONCE = /[^A-Za-z0-9._:+-]+/;
 const RUN_ID = /^[1-9][0-9]*$/;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/;
-const REPOSITORY = /^[A-Za-z0-9-]+\/(?!\.{1,2}$)[A-Za-z0-9._-]+$/;
+const REPOSITORY = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9._-]+$/;
 const BRANCH_PART = /^(?!\.)(?!.*\.\.)[^\s\p{Cc}~^:?*[\\]+$/u;
 const START_RECORD =
   /^factory-start ([A-Za-z0-9._:+-]+) ([1-9][0-9]*) ([0-9a-f]{40}) ([0-9a-f]{40})$/;
@@ -98,7 +98,8 @@ const INPUT = exactly({
     engine: (v) => v === "workflow",
     stage: (v) => v === "security",
     claim: matching(NONCE),
-    attempt: positiveId,
+    // `parseClaim` takes any digits, so an edited comment can give a number that is no safe integer.
+    attempt: (v) => typeof v === "number" && v > 0,
     run: text,
   }),
   revision: exactly({ mode: (v) => v === "pr", head: commit, base: commit }),
@@ -250,7 +251,8 @@ function found(deps, input) {
   need(run !== MISSING, "record-missing");
 
   need(
-    here(run) &&
+    Number.isSafeInteger(claim.attempt) &&
+      here(run) &&
       fileOf(run.path) === CALLER &&
       run.event === "workflow_dispatch" &&
       run.display_title ===

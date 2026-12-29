@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { parseClaim } from "../cli/src/factory/sweep/markers.mjs";
 import {
   after,
   assertHeld,
@@ -262,6 +263,35 @@ test("a Claim that names no Actions run asks nothing, and a foreign run is asked
   }
   const read = after((s) => Object.assign(s.dispatcher, foreign));
   assert.equal(read.paths.length, 1);
+});
+
+test("whatever an edited Claim comment holds ends in an answer, never in a throw", () => {
+  const { claim: genuine } = input();
+  const parsed = (over) => {
+    const { claim, attempt, run, expires, rest = "" } = { ...genuine, ...over };
+    const body = `<!-- factory:claim v=1 engine=workflow claim=${claim} stage=security attempt=${attempt} run=${run} expires=${expires}${rest} -->`;
+    const got = parseClaim(body);
+    assert.ok(got, body.slice(0, 200));
+    return { given: { ...input(), claim: got } };
+  };
+  assert.equal(reading(world(), parsed({})).answer.state, "found");
+  assert.equal(reading(world(), parsed({ rest: " released=any:word" })).answer.state, "found");
+  assert.equal(reading(world(), parsed({ expires: "1" })).answer.state, "found");
+
+  for (const attempt of ["9007199254740992", "9".repeat(20), "9".repeat(400)]) {
+    const given = parsed({ attempt });
+    // The title that such a number would be written as, so that only its size holds the run.
+    const read = after(
+      (s) => (s.run.display_title = titleOf({ attempt: String(given.given.claim.attempt) })),
+      given,
+    );
+    assertHeld(read, "caller", attempt.slice(0, 20));
+  }
+  const odd = ["-", ".", "..", "+", ":", "__proto__", "x".repeat(5000)];
+  for (const claim of odd) assertHeld(reading(world(), parsed({ claim })), "start-record", claim);
+  for (const run of [...odd, "00", "1.5", "-1", "9".repeat(400)]) {
+    assertHeld(reading(world(), parsed({ run })), "dispatcher", run.slice(0, 20));
+  }
 });
 
 test("the first row that holds gives the reason, and no later row is read", () => {

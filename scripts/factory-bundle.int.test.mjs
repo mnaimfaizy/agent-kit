@@ -125,7 +125,11 @@ test("a scoped module and what it imports keep their names to themselves, and on
   const said = [];
   new Function("console", out.replace(/^import .*$/gm, ""))({ log: (...v) => said.push(v) });
   assert.deepEqual(said, [[1, 2]]);
-  assert.match(out, /^\/\/ a\.mjs|t\.mjs, s\.mjs, a\.mjs\.$/m);
+  assert.match(out, /^\/\/ t\.mjs, s\.mjs, a\.mjs\.$/m);
+  assert.deepEqual(
+    [...out.matchAll(/^\/\/ ---- (.+)$/gm)].map((m) => m[1]),
+    ["a scope of its own: s.mjs and what it imports", "t.mjs", "s.mjs", "a.mjs"],
+  );
   assert.match(out, /^\/\/ prettier-ignore\nconst \{ ask \} = \(\(\) => \{$/m);
   assert.throws(() => buildBundle({ ...files(SCOPE), scoped: [] }), /both declare same/);
 });

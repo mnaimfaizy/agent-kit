@@ -179,6 +179,12 @@ test("a run at the branch's tip, and a branch with a slash or a sign, are found"
   assert.ok(read.paths.includes("git/ref/heads/release/v1%23x"));
 });
 
+test("an owner may have each sign the sweep accepts", () => {
+  for (const repository of ["an_owner/r", "an.owner-1/r_.x"]) {
+    assertFound(reading(world(), { given: { ...input(), repository } }), {}, repository);
+  }
+});
+
 test("a repeated Dispatcher's run keeps the record of its first attempt", () => {
   assertFound(
     after((s) => {
@@ -335,6 +341,8 @@ test("an input out of its form throws before any request", () => {
     (i) => delete i.branch,
     (i) => (i.more = 1),
     (i) => (i.repository = "o"),
+    (i) => (i.repository = "../r"),
+    (i) => (i.repository = "./r"),
     (i) => (i.repository = "o/.."),
     (i) => (i.repository = "o/r/x"),
     (i) => (i.repository = "o/r?x"),
@@ -355,6 +363,8 @@ test("an input out of its form throws before any request", () => {
     (i) => (i.claim.stage = "build"),
     (i) => (i.claim.claim = "a b"),
     (i) => (i.claim.attempt = "1"),
+    (i) => (i.claim.attempt = 0),
+    (i) => (i.claim.attempt = NaN),
     (i) => delete i.claim.run,
     (i) => (i.revision.mode = "full"),
     (i) => (i.revision.head = HEAD.slice(1)),

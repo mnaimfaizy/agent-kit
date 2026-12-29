@@ -187,12 +187,13 @@ const READ = ["api", "-X", "GET", "-H", "X-GitHub-Api-Version: 2022-11-28"];
  */
 export function reading(state = world(), { given = input(), onCall } = {}) {
   const before = structuredClone(given);
+  const repo = given.repository;
   const { runs, history, branch } = state;
   const asked = new Map();
   const paths = [];
   const waits = [];
   const standIn = createStandIn({
-    repo: REPO,
+    repo,
     id: SOURCE,
     runs,
     history,
@@ -201,7 +202,7 @@ export function reading(state = world(), { given = input(), onCall } = {}) {
     onCall: (call) => {
       const seen = asked.get(call.target) ?? 0;
       asked.set(call.target, seen + 1);
-      paths.push(call.target.slice(`repos/${REPO}/`.length));
+      paths.push(call.target.slice(`repos/${repo}/`.length));
       return onCall?.({ ...call, at: paths.at(-1) }, seen, standIn);
     },
   });
@@ -209,7 +210,7 @@ export function reading(state = world(), { given = input(), onCall } = {}) {
   assert.deepEqual(standIn.unknown, []);
   for (const args of standIn.calls) {
     assert.deepEqual(args.slice(0, -1), READ);
-    assert.ok(args.at(-1).startsWith(`repos/${REPO}/`));
+    assert.ok(args.at(-1).startsWith(`repos/${repo}/`));
   }
   assert.deepEqual(given, before, "the input is as it was");
   assert.ok(Object.isFrozen(answer));
