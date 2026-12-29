@@ -216,6 +216,7 @@ describe("the request", () => {
       MODEL: "",
       EFFORT: "",
       MODEL_INHERITED: "false",
+      RUNNER_DIAGNOSTICS: "",
       EFFORT_INHERITED: "false",
       FACTORY_FLAGS: "--max-turns 1 --max-tokens 1 --scan-minutes 1",
       THREAT_MODEL_PATH: path,

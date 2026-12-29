@@ -856,6 +856,11 @@ const NEAR_MISSES = [
   ],
   [
     1,
+    "the policy's option in a command that is an argument",
+    edit(PUBLISH_RUN, `          echo \\\n${PUBLISH_RUN}`).replace(OWN_POLICY, POLICY),
+  ],
+  [
+    1,
     "the policy's option once more in an `echo`",
     `${policyOption(POLICY)}          echo x security publish ${POLICY}\n`,
   ],

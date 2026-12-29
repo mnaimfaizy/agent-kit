@@ -212,6 +212,7 @@ const context = (needs, attempt) => ({
     event: { repository: { default_branch: "trunk" } },
   },
   runner: { temp: "<temp>" },
+  vars: { ACTIONS_RUNNER_DEBUG: "" },
   secrets: SECRETS,
 });
 
@@ -290,6 +291,13 @@ function rules({ start, audit, refused, phase, handover, policy, place, attempt 
   else if (!delivered) result = "undelivered";
   else if (audit !== "success") result = "incomplete";
   else result = handover.word ?? "incomplete";
+  const passes = attempt === "1" && delivered && !how.lost && result === "clean";
+  let says;
+  if (attempt !== "1" && (start === "skipped" || audit === "skipped"))
+    says = "Not the first attempt";
+  else if (result === "") says = "No audit";
+  else if (result === "undelivered") says = "Undelivered";
+  else says = passes ? "" : "Not clean";
   return {
     runs,
     facts,
@@ -297,9 +305,16 @@ function rules({ start, audit, refused, phase, handover, policy, place, attempt 
     delivered,
     result,
     refused: start === "failure" || refused ? "reporting-eligibility" : "",
-    passes: attempt === "1" && delivered && !how.lost && result === "clean",
+    passes,
+    says,
   };
 }
+
+/** The title of each error that a job's steps printed. */
+const titlesOf = (trace) =>
+  trace
+    .flatMap(({ log = "" }) => [...log.matchAll(/^::error title=([^:]*)::/gm)].map((m) => m[1]))
+    .join();
 
 const product = (lists) =>
   lists.reduce((rows, list) => rows.flatMap((row) => list.map((x) => [...row, x])), [[]]);
@@ -349,6 +364,7 @@ describe("every combination", () => {
         result: result.given.result,
         refused: result.given.refused,
         passes: result.result === "success",
+        says: titlesOf(result.trace),
       };
       const label = () => JSON.stringify({ ...row, handover: handover.name });
       for (const name of Object.keys(want)) {
@@ -390,8 +406,11 @@ describe("every combination", () => {
   });
 });
 
-/** `audit` for a hand-over with `word`, its Launcher's step run as written. */
-function runAudit(word, exit) {
+/**
+ * `audit` as a whole, its own scripts run as written: `check` is the exit code
+ * of `security start-check`, `exit` the Launcher's, which hands over `word`.
+ */
+function runAudit({ word = "clean", exit = 0, check = 0 }) {
   const start = { result: "success", outputs: { ...STARTED, limit_flags: LIMITS } };
   const at = context(needsOf(WF, "audit", { start }), "1");
   at.github.sha = HEAD;
@@ -407,29 +426,61 @@ function runAudit(word, exit) {
     },
     word,
   });
-  const act = (step, { env }) => {
-    if (step.id !== "launch") return step.id === "launching" ? { outputs: LAUNCHING } : {};
-    const one = runner();
-    const cli = standIn(
-      one,
-      "launcher",
-      `while [ $# -gt 0 ]; do [ "$1" = --handover ] && at="$2"; shift; done
+  const CLI = {
+    check: `exit ${check}`,
+    launch: `while [ $# -gt 0 ]; do [ "$1" = --handover ] && at="$2"; shift; done
 printf '%s' '${made}' > "$at"
 echo "a line"
 exit ${exit}`,
-    );
-    return answer(one, runStep(one, step, { ...env, AGENT_KIT: cli }));
+  };
+  const act = (step, { env }) => {
+    if (!["preparing", "check", "launching", "launch"].includes(step.id)) return {};
+    return onceFor(["audit", step.id, env, CLI[step.id]], () => {
+      const one = runner();
+      const cli = CLI[step.id] && { AGENT_KIT: standIn(one, "kit", CLI[step.id]) };
+      return answer(one, runStep(one, step, { ...env, ...cli }));
+    });
   };
   return runJob(WF, "audit", { context: at, outputsOf: OUTPUTS, act });
 }
 const LIMITS = "--max-turns 1 --max-tokens 2 --scan-minutes 3";
-const LAUNCHING = { phase: "launching" };
+
+describe("the job `audit` as a whole", () => {
+  it("says for each exit whether anything may have been executed, and whether it was refused", () => {
+    const refused = "reporting-eligibility";
+    for (const [ends, phase, refusal, publishes] of [
+      [{ check: 1 }, "preparing", "", false],
+      [{ check: 2 }, "preparing", "", false],
+      [{ check: 20 }, "preparing", refused, false],
+      [{ exit: 1 }, "preparing", "", false],
+      [{ exit: 2 }, "preparing", "", false],
+      [{ exit: 20 }, "preparing", refused, false],
+      [{ exit: 3 }, "launching", "", true],
+      [{ exit: 143 }, "launching", "", true],
+      [{}, "launching", "", true],
+    ]) {
+      const label = JSON.stringify(ends);
+      const { result, outputs, trace } = runAudit(ends);
+      const passed = Object.keys(ends).length === 0;
+      assert.equal(result, passed ? "success" : "failure", label);
+      assert.deepEqual([outputs.phase, outputs.refused], [phase, refusal], label);
+      const launched = trace.find((s) => s.name.startsWith("Run the sealed security audit"));
+      assert.equal(launched.outcome === "skipped", ends.check !== undefined, label);
+      const ended = {
+        start: { result: "success", outputs: STARTED },
+        audit: { result, outputs },
+      };
+      const publish = runPublish({ ended, attempt: "1", policy: "valid", place: "delivered" });
+      assert.equal(publish.runs, publishes, label);
+    }
+  });
+});
 
 describe("two runs of one group with another word", () => {
   /** All a log can show of a run, and the outputs of its workflow. It holds the
    * made-up secrets, so no assertion may print it. */
   const shown = (word, policy, place, exit) => {
-    const audit = runAudit(word, exit);
+    const audit = runAudit({ word, exit });
     if (exit === 0) assert.equal(audit.outputs.word, word);
     const ended = {
       start: { result: "success", outputs: STARTED },

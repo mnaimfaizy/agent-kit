@@ -68,7 +68,7 @@ const STEPS = {
     ["Ask for the identity token and lock it", { run: "openssl enc -aes-256-cbc" }],
   ],
   audit: [
-    ["Mark the audit as preparing", { run: "# Again, because the setting can change" }],
+    ["Mark the audit as preparing", { run: "# Again, because either setting can change" }],
     ["Check out the trusted commit", { uses: "actions/checkout", ref: "${{ github.sha }}" }],
     ["Set up Node", { uses: "actions/setup-node" }],
     ["Install the agent-kit CLI (pinned)", { run: "npm install --global" }],
@@ -126,7 +126,8 @@ const MINT = "publish: Mint the reporting token";
 const DELIVER = "publish: Deliver the report";
 const READ = "result: Read the word of a delivered audit";
 
-// Every place that may read each secret, token or word.
+// Every place that may read each secret, token or word, and the one setting that
+// two steps must read.
 const HOLDERS = {
   "secrets.agent_kit_start_key": [
     `${LOCK}: env.AGENT_KIT_START_KEY`,
@@ -145,6 +146,10 @@ const HOLDERS = {
   "secrets.agent_kit_reporting_app_private_key": [`${MINT}: with.private-key`],
   "secrets.agent_kit_transfer_identities": [`${DELIVER}: env.AGENT_KIT_TRANSFER_IDENTITIES`],
   "steps.app.outputs.token": [`${DELIVER}: env.AGENT_KIT_REPORTING_TOKEN`],
+  "vars.actions_runner_debug": [
+    "start: Check the inputs: env.RUNNER_DIAGNOSTICS",
+    "audit: Mark the audit as preparing: env.RUNNER_DIAGNOSTICS",
+  ],
 };
 
 // Every step whose script may hold each word: the request's key and address,
@@ -176,7 +181,7 @@ const REFERENCE = {
   github: /^github\.(?:run_attempt|sha|repository|event\.repository\.default_branch)$/,
   runner: /^runner\.temp$/,
   inputs: /^inputs\.[a-z_]+$/,
-  vars: /^vars\.AGENT_KIT_(?:SECURITY_AUDIT_)?(?:MODEL|EFFORT)$/,
+  vars: /^vars\.(?:ACTIONS_RUNNER_DEBUG|AGENT_KIT_(?:SECURITY_AUDIT_)?(?:MODEL|EFFORT))$/,
   secrets: /^secrets\.[A-Za-z_]+$/,
   steps: /^steps\.[a-z]+\.outputs\.[a-z0-9_]+$/,
   needs: /^needs\.[a-z]+\.(?:result|outputs\.[a-z0-9_]+)$/,
@@ -487,13 +492,20 @@ describe("the confidential audit workflow", () => {
   });
 });
 
-describe("debug logging", () => {
+describe("debug and diagnostic logging", () => {
   // The runner's own lines before the check, then the check, as whole lines.
   const CHECK = [
     'if [ "${RUNNER_DEBUG:-}" = 1 ]; then',
     /^echo "::error title=Debug logging is on::[^"$`]*"$/,
     "exit 1",
     "fi",
+    'case "${RUNNER_DIAGNOSTICS,,}" in',
+    '"" | false) ;;',
+    "*)",
+    /^echo "::error title=Diagnostic logging is on::[^"$`]*"$/,
+    "exit 1",
+    ";;",
+    "esac",
   ];
   const BEFORE = {
     start: ["set -euo pipefail"],
@@ -518,6 +530,7 @@ describe("debug logging", () => {
       const [strict, ...rest] = first.run.split("\n").filter((l) => l.trim() !== "");
       assert.ok(!isFirst([strict, "x=1", ...rest].join("\n"), before), id);
       assert.ok(!isFirst(first.run.replace("= 1 ]", "= 2 ]"), before), id);
+      assert.ok(!isFirst(first.run.replace("| false)", "| true)"), before), id);
     }
   });
 });
@@ -573,7 +586,6 @@ describe("what breaks a rule", () => {
         (job) => delete job.if,
         (job) => (job.if = "${{ github.run_attempt <= '2' }}"),
         (job) => (job.if = "${{ always() && github.run_attempt == '1' }}"),
-        (job) => (job.if = job.if.replace("github.run_attempt == '1' && ", "") + " "),
         (job) => delete job.permissions,
         (job) => (job.permissions = "write-all"),
         (job) => (job.permissions = { contents: "write" }),
@@ -590,6 +602,12 @@ describe("what breaks a rule", () => {
       "id-token in audit",
       (wf) => (wf.jobs.audit.permissions["id-token"] = "write"),
       "audit: its own keys",
+    );
+    breaks(
+      "publish on any attempt",
+      ({ jobs: { publish } }) =>
+        (publish.if = publish.if.replace("github.run_attempt == '1' && ", "")),
+      "publish: its own keys",
     );
     breaks("audit without start", (wf) => delete wf.jobs.audit.needs, "audit: its own keys");
     breaks(

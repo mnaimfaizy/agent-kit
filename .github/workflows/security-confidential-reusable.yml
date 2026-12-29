@@ -164,15 +164,24 @@ jobs:
           REPORTING_APP_CLIENT_ID: ${{ inputs.reporting_app_client_id }}
           DESTINATION_OWNER: ${{ inputs.destination_owner }}
           DESTINATION_NAME: ${{ inputs.destination_name }}
+          RUNNER_DIAGNOSTICS: ${{ vars.ACTIONS_RUNNER_DEBUG }}
         shell: bash
         run: |
           set -euo pipefail
-          # With debug logging the runner prints every output of a step, and
-          # one of `audit` says how the audit ended.
+          # One output of `audit` says how the audit ended. With debug logging
+          # the runner prints it; with diagnostic logging it uploads a log that
+          # holds what each later job is given.
           if [ "${RUNNER_DEBUG:-}" = 1 ]; then
             echo "::error title=Debug logging is on::Turn off debug logging (ACTIONS_STEP_DEBUG): this workflow does not run with it."
             exit 1
           fi
+          case "${RUNNER_DIAGNOSTICS,,}" in
+            "" | false) ;;
+            *)
+              echo "::error title=Diagnostic logging is on::Turn off runner diagnostic logging (ACTIONS_RUNNER_DEBUG): this workflow does not run with it."
+              exit 1
+              ;;
+          esac
           # In another locale a range such as a-z can hold other letters.
           export LC_ALL=C
           refuse() {
@@ -327,15 +336,24 @@ jobs:
     steps:
       - name: Mark the audit as preparing
         id: preparing
+        env:
+          RUNNER_DIAGNOSTICS: ${{ vars.ACTIONS_RUNNER_DEBUG }}
         shell: bash
         run: |
           set -euo pipefail
           echo "phase=preparing" >> "$GITHUB_OUTPUT"
-          # Again, because the setting can change between two jobs.
+          # Again, because either setting can change between two jobs.
           if [ "${RUNNER_DEBUG:-}" = 1 ]; then
             echo "::error title=Debug logging is on::Turn off debug logging (ACTIONS_STEP_DEBUG): this workflow does not run with it."
             exit 1
           fi
+          case "${RUNNER_DIAGNOSTICS,,}" in
+            "" | false) ;;
+            *)
+              echo "::error title=Diagnostic logging is on::Turn off runner diagnostic logging (ACTIONS_RUNNER_DEBUG): this workflow does not run with it."
+              exit 1
+              ;;
+          esac
 
       - name: Check out the trusted commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1136,6 +1154,7 @@ jobs:
       - name: Judge the delivery
         id: judge
         env:
+          ATTEMPT: ${{ github.run_attempt }}
           START: ${{ needs.start.result }}
           AUDIT: ${{ needs.audit.result }}
           REFUSED: ${{ needs.audit.outputs.refused }}
@@ -1151,7 +1170,11 @@ jobs:
           # The first four are the condition of `publish`, turned round.
           if [ "$START" != success ] || [ "$AUDIT" = skipped ] || [ -n "$REFUSED" ] ||
             [ "$PHASE" = preparing ] || [ "$NO_EXECUTION" = true ]; then
-            echo "::error title=No audit::No audit was executed."
+            if [ "$ATTEMPT" != 1 ] && { [ "$START" = skipped ] || [ "$AUDIT" = skipped ]; }; then
+              echo "::error title=Not the first attempt::This attempt runs no audit. The first attempt says what happened."
+            else
+              echo "::error title=No audit::No audit was executed."
+            fi
             exit 1
           fi
           if [ "$DELIVERED" != true ]; then

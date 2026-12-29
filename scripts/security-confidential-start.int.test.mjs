@@ -40,6 +40,7 @@ const GOOD = {
   REPORTING_APP_CLIENT_ID: "Iv1.example",
   DESTINATION_OWNER: "example-owner",
   DESTINATION_NAME: "example.repo_1",
+  RUNNER_DIAGNOSTICS: "",
 };
 const check = (env = {}) => runStep(AT, STEP, { ...GOOD, ...env });
 
@@ -82,6 +83,19 @@ describe("the inputs that have their form", () => {
       assert.ok(/^::error title=Debug logging is on::[^\n]*\n$/.test(run.log), "its one line");
     }
     assert.equal(check({ RUNNER_DEBUG: "" }).code, 0);
+  });
+
+  it("are not read under the runner's diagnostic logging", () => {
+    for (const RUNNER_DIAGNOSTICS of ["true", "True", "1", "no", " "]) {
+      for (const env of [{}, { ISSUE: "no number" }]) {
+        const run = check({ ...env, RUNNER_DIAGNOSTICS });
+        assert.ok(run.code === 1 && run.written === "", "it hands nothing on");
+        assert.match(run.log, /^::error title=Diagnostic logging is on::[^\n]*\n$/);
+      }
+    }
+    for (const RUNNER_DIAGNOSTICS of ["", "false", "False", "FALSE"]) {
+      assert.equal(check({ RUNNER_DIAGNOSTICS }).code, 0);
+    }
   });
 
   it("an empty harness is claude-code", () => {

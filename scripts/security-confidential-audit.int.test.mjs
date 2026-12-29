@@ -517,18 +517,27 @@ describe("the phase", () => {
       ["preparing", "preparing"],
       ["launching", "launching"],
     ]) {
-      const run = runStep(runner(), step(`Mark the audit as ${name}`));
+      const run = runStep(runner(), step(`Mark the audit as ${name}`), { RUNNER_DIAGNOSTICS: "" });
       assert.equal(run.code, 0);
       assert.deepEqual(run.outputs, { phase });
     }
   });
 
-  it("is `preparing` when debug logging stops the job", () => {
+  it("is `preparing` when debug or diagnostic logging stops the job", () => {
     const at = runner();
-    const run = runStep(at, step("Mark the audit as preparing"), { RUNNER_DEBUG: "1" });
-    assert.equal(run.code, 1);
-    assert.deepEqual(run.outputs, { phase: "preparing" });
-    assert.match(run.log, /^::error title=Debug logging is on::[^\n]*\n$/);
-    assert.equal(runStep(at, step("Mark the audit as preparing"), { RUNNER_DEBUG: "0" }).code, 0);
+    const mark = (env) =>
+      runStep(at, step("Mark the audit as preparing"), { RUNNER_DIAGNOSTICS: "", ...env });
+    for (const [title, env] of [
+      ["Debug", { RUNNER_DEBUG: "1" }],
+      ...["true", "True", "1"].map((on) => ["Diagnostic", { RUNNER_DIAGNOSTICS: on }]),
+    ]) {
+      const run = mark(env);
+      assert.equal(run.code, 1);
+      assert.deepEqual(run.outputs, { phase: "preparing" });
+      assert.match(run.log, new RegExp(`^::error title=${title} logging is on::[^\\n]*\\n$`));
+    }
+    for (const env of [{ RUNNER_DEBUG: "0" }, {}, { RUNNER_DIAGNOSTICS: "false" }]) {
+      assert.equal(mark(env).code, 0);
+    }
   });
 });

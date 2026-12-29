@@ -109,7 +109,7 @@ The word is not for a log. It says how an audit ended, so whatever reads the fil
 | `publish` | `contents: read`  | the first attempt, after `start` succeeded, also after a cancel, unless `audit` was skipped, was refused or never got to launch | writes the Execution facts and calls the [publisher](confidential-publisher.md). No pull request's file |
 | `result`  | none              | always                                                                                                                          | gives the [result](#the-result), and fails on any other attempt                                         |
 
-A repeated attempt has no Start proof, so repeating the failed jobs recovers nothing.
+A repeated attempt has no Start proof, so repeating all jobs or the failed ones recovers nothing. Its `result` can be empty although the first attempt executed an audit: `result` then prints that the first attempt says what happened.
 
 **Who holds which secret.** No other step has any of them, in any form.
 
@@ -169,7 +169,12 @@ The call succeeds only when `start`, `audit` and `publish` succeeded, the report
 
 **No ending shows before delivery.** GitHub shows a step's environment in the log. So the word is read in one step only, which runs when `delivered` is `true`, and no other step's name, condition or environment depends on it.
 
-**Debug logging stops the workflow.** With `ACTIONS_STEP_DEBUG` the runner writes each step's outputs into the log, the word among them. So `start` and `audit` stop in their first step when `RUNNER_DEBUG` is `1`. The runner's own diagnostic log (`ACTIONS_RUNNER_DEBUG`) is not covered: the workflow does not look for it, and what it holds was not examined.
+**Debug logging stops the workflow.** With `ACTIONS_STEP_DEBUG` the runner writes each step's outputs into the log, the word among them. So `start` and `audit` stop in their first step when `RUNNER_DEBUG` is `1`.
+
+**So does the runner's diagnostic logging.** With `ACTIONS_RUNNER_DEBUG` the runner uploads a log of its own when a job ends. It holds all that the job was given, which for `publish` and `result` includes the word. The two steps read the variable of that name and stop for any value but `false`. The workflow has two blind spots here:
+
+- It cannot see the setting when it is stored as a secret. **A Consumer must not have a secret `ACTIONS_RUNNER_DEBUG`.**
+- It does not notice a variable that is turned on after `audit` has started.
 
 ### The time limits
 
@@ -200,6 +205,7 @@ The suites run the workflow's scripts and conditions against stand-ins. They can
 | `publish` runs its ordinary steps after a cancel, although their default condition is `success()`                                                                                 | An audit that ran gets no record. `result` still says `undelivered`                            |
 | No log shows the value of a job's output                                                                                                                                          | The word shows before delivery                                                                 |
 | `RUNNER_DEBUG` is `1` whenever the runner prints outputs                                                                                                                          | The word shows before delivery                                                                 |
+| `vars.ACTIONS_RUNNER_DEBUG` gives the called workflow the value that turns on the diagnostic log                                                                                  | The word is in a log that is uploaded, before delivery                                         |
 | The locked token arrives, with this lock and this length                                                                                                                          | Every run stops at the unlock, before the audit                                                |
 | `start-check` comes in time on a normal day: the token lives five minutes                                                                                                         | Runs are refused before the audit                                                              |
 

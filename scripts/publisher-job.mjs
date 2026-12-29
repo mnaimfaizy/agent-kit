@@ -102,8 +102,9 @@ const FACTS_LINE =
 function withoutPolicyOption(run) {
   const [before, after, ...more] = run.split(POLICY_OPTION);
   if (after === undefined || more.length || !/^(?:\s|$)/.test(after)) return run;
-  // The option belongs to a command that is a variable alone on its line.
-  if (!/(?:^|\n)[ \t]*"\$\w+"$/.test(before)) return run;
+  // The option belongs to a command that is a variable alone on its line, and
+  // no argument of the line before it.
+  if (!/(?:^|\n)[ \t]*"\$\w+"$/.test(joinContinued(before))) return run;
   return `${before} security publish${after}`;
 }
 
