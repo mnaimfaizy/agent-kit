@@ -115,9 +115,9 @@ const blank = (names) => Object.fromEntries(names.map((n) => [n, ""]));
  * One job. `outputsOf` names the outputs each step's id can give. `act(step,
  * { env, given })` says what a step does: its `outcome`, `outputs` and `log`.
  * The answer has the job's result and outputs, and in `trace` all that a log
- * can show of each step.
+ * can show of each step. In a `cancelled` job no step has `success()`.
  */
-export function runJob(workflow, id, { context, outputsOf, act }) {
+export function runJob(workflow, id, { context, outputsOf, act, cancelled = false }) {
   const job = workflow.jobs[id];
   const needs = Object.values(context.needs);
   const at = {
@@ -128,7 +128,7 @@ export function runJob(workflow, id, { context, outputsOf, act }) {
     ),
   };
   if (!holds(job.if, at)) return { result: "skipped", outputs: {}, trace: [] };
-  at.success = true;
+  at.success = !cancelled;
   let result = "success";
   const trace = [];
   for (const step of job.steps) {

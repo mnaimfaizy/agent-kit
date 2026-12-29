@@ -112,7 +112,8 @@ const CONDITIONS = {
   "Upload the ciphertext": "${{ steps.launch.outputs.ciphertext_sha256 != '' }}",
   "Download the ciphertext": "${{ steps.facts.outputs.handover == 'transfer' }}",
   "Judge the delivery": "${{ always() }}",
-  "Read the word of a delivered audit": "${{ needs.publish.outputs.delivered == 'true' }}",
+  "Read the word of a delivered audit":
+    "${{ always() && needs.publish.outputs.delivered == 'true' }}",
 };
 // The only step that may fail and let its job go on.
 const MAY_FAIL = "Download the ciphertext";
@@ -644,6 +645,14 @@ describe("what breaks a rule", () => {
       "no result after a cancel",
       (wf, step) => delete step("result", "Judge the delivery").if,
       "condition of Judge the delivery",
+    );
+    breaks(
+      "no word after a cancel",
+      (wf, step) => {
+        const read = step("result", "Read the word of a delivered audit");
+        read.if = read.if.replace("always() && ", "");
+      },
+      "condition of Read the word of a delivered audit",
     );
   });
 

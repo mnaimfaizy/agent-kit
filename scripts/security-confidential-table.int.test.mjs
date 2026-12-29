@@ -259,14 +259,14 @@ function runPublish({ ended, attempt, policy, place }) {
 }
 
 /** `result`, and the workflow's outputs, after the three jobs before it. */
-function runResult({ ended, attempt }) {
+function runResult({ ended, attempt, cancelled }) {
   const at = context(needsOf(WF, "result", ended), attempt);
   const act = (step, { env }) =>
     onceFor([step.id, env], () => {
       const one = runner();
       return answer(one, runStep(one, step, env));
     });
-  const job = runJob(WF, "result", { context: at, outputsOf: OUTPUTS, act });
+  const job = runJob(WF, "result", { context: at, outputsOf: OUTPUTS, act, cancelled });
   const jobs = { result: { outputs: job.outputs } };
   const given = Object.entries(WF.on.workflow_call.outputs).map(([name, { value }]) => {
     const expression = /^\$\{\{(.*)\}\}$/.exec(value)[1];
@@ -370,6 +370,9 @@ describe("every combination", () => {
       for (const name of Object.keys(want)) {
         assert.ok(got[name] === want[name], `${name} at ${label()}: ${got[name]}`);
       }
+      if (result.trace[0].outcome !== "success") {
+        assert.ok(!got.passes && got.result !== "clean", `the first step failed: ${label()}`);
+      }
       // An audit that counts as executed is never without a word.
       if (want.runs && !want.noExecution) assert.notEqual(got.result, "", label());
       if (publish.facts) {
@@ -395,6 +398,43 @@ describe("every combination", () => {
     assert.deepEqual([...passing], ["success, success, success, true, clean, 1"]);
     assert.deepEqual([...seen].sort(), ["", "clean", "held", "incomplete", "undelivered"]);
     assert.ok(rows > 100_000);
+  });
+
+  // No `publish` gives these: the word's step does not rest on that.
+  it("never succeeds once the first step failed, also with a report said to be delivered", () => {
+    const outputs = { phase: "launching", refused: "", ...handed("clean", 1) };
+    const good = {
+      start: { result: "success", outputs: STARTED },
+      audit: { result: "success", outputs },
+      publish: { result: "success", outputs: { delivered: "true" } },
+    };
+    assert.equal(runResult({ ended: good, attempt: "1" }).result, "success");
+    for (const wrong of [
+      { start: { result: "failure" } },
+      { start: { result: "skipped" } },
+      { audit: { result: "skipped", outputs } },
+      { audit: { result: "success", outputs: { ...outputs, refused: "reporting-eligibility" } } },
+      { audit: { result: "success", outputs: { ...outputs, phase: "preparing" } } },
+      { publish: { result: "success", outputs: { delivered: "true", no_execution: "true" } } },
+    ]) {
+      const { trace, result } = runResult({ ended: { ...good, ...wrong }, attempt: "1" });
+      const label = Object.keys(wrong)[0];
+      assert.deepEqual([trace[0].outcome, result], ["failure", "failure"], label);
+    }
+  });
+
+  it("says after a cancel what it says without one", () => {
+    for (const { word, outputs } of HANDOVERS.filter((h) => h.word)) {
+      for (const delivered of ["true", ""]) {
+        const ended = {
+          start: { result: "success", outputs: STARTED },
+          audit: { result: "success", outputs: { phase: "launching", ...outputs } },
+          publish: { result: delivered ? "success" : "cancelled", outputs: { delivered } },
+        };
+        const { given } = runResult({ ended, attempt: "1", cancelled: true });
+        assert.equal(given.result, delivered ? word : "undelivered");
+      }
+    }
   });
 
   it("shows no secret in any script's answer", () => {

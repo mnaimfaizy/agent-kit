@@ -1187,7 +1187,7 @@ jobs:
 
       - name: Read the word of a delivered audit
         id: word
-        if: ${{ needs.publish.outputs.delivered == 'true' }}
+        if: ${{ always() && needs.publish.outputs.delivered == 'true' }}
         env:
           ATTEMPT: ${{ github.run_attempt }}
           AUDIT: ${{ needs.audit.result }}
