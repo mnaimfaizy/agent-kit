@@ -118,8 +118,11 @@ function graphIssue(i) {
  *   control?: { number: number, comments: object[] } | null, releases?: object[],
  *   parents?: Record<string, object>, pulls?: Record<string, object>, gate?: Record<string, object>,
  *   runId?: number, dispatch?: Record<string, object>, callers?: string[],
+ *   runs?: object[], history?: string[],
  *   nowIso: string, onCall?: (call: object) => object | undefined,
  * }} state plain data in the form of the tracker's read. `onCall` may answer a call first.
+ * `runs` are Actions runs in GitHub's own form, each with `jobs` and, once it was repeated,
+ * `earlier`, both by attempt. `history` holds the default branch's commits, its tip first.
  */
 export function createStandIn({
   repo = "o/r",
@@ -135,6 +138,8 @@ export function createStandIn({
   pulls = {},
   gate = {},
   runId = 7360001,
+  runs = [],
+  history = [],
   nowIso,
   onCall,
 }) {
@@ -260,9 +265,63 @@ export function createStandIn({
     return null;
   }
 
+  const runOf = ({ jobs: _jobs, earlier: _earlier, ...run }) => ({
+    repository: { id, full_name: repo },
+    ...run,
+  });
+  const pageOf = (list, key, query) => {
+    const [size, page] = [Number(query.per_page), Number(query.page)];
+    if (!(size >= 1 && size <= 100 && page >= 1)) return null;
+    return ok({ total_count: list.length, [key]: list.slice((page - 1) * size, page * size) });
+  };
+  /** The reads of the run reader, which names one API version in each. */
+  function readRuns(at, query) {
+    let m;
+    const only = (...names) => Object.keys(query).every((name) => names.includes(name));
+    if (at === `/git/ref/heads/${branch}` && only())
+      return ok({ ref: `refs/heads/${branch}`, object: { type: "commit", sha: history[0] } });
+    if ((m = /^\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(at)) && only()) {
+      const [from, to] = [history.indexOf(m[1]), history.indexOf(m[2])];
+      if (to < 0) return NOT_FOUND;
+      const status =
+        from < 0 ? "diverged" : from === to ? "identical" : from > to ? "ahead" : "behind";
+      return ok({ status, ahead_by: 0, behind_by: 0, commits: [], files: [] });
+    }
+    if ((m = /^\/actions\/runs\/(\d+)(?:\/attempts\/(\d+)(\/jobs)?)?$/.exec(at))) {
+      const found = runs.find((r) => String(r.id) === m[1]);
+      if (!found) return NOT_FOUND;
+      if (m[2] === undefined) return only() ? ok(runOf(found)) : null;
+      const attempt = Number(m[2]);
+      if (attempt < 1 || attempt > found.run_attempt) return NOT_FOUND;
+      if (m[3])
+        return only("per_page", "page") ? pageOf(found.jobs[attempt] ?? [], "jobs", query) : null;
+      return only()
+        ? ok(runOf({ ...found, run_attempt: attempt, ...found.earlier?.[attempt] }))
+        : null;
+    }
+    if (
+      (m = /^\/actions\/workflows\/([\w-]+\.yml)\/runs$/.exec(at)) &&
+      only("created", "per_page", "page") &&
+      query.created?.startsWith(">=")
+    ) {
+      const since = Date.parse(query.created.slice(2));
+      const listed = runs
+        .filter((r) => r.path.split("@")[0] === `.github/workflows/${m[1]}`)
+        .filter((r) => Date.parse(r.created_at) >= since)
+        .sort((a, b) => b.id - a.id)
+        .map(runOf);
+      // GitHub gives 1,000 results at most and still says how many there are.
+      if (Number(query.per_page) * Number(query.page) > 1000)
+        return ok({ total_count: listed.length, workflow_runs: [] });
+      return pageOf(listed, "workflow_runs", query);
+    }
+    return null;
+  }
+
   function get({ path, query, headers, flags }) {
     const at = path.startsWith(`repos/${repo}`) ? path.slice(`repos/${repo}`.length) : null;
     if (at === null) return null;
+    if (headers["X-GitHub-Api-Version"] === "2022-11-28") return readRuns(at, query);
     const paged = flags.includes("slurp") ? (list) => ok([list]) : ok;
     if (at === "")
       return flags.includes("jq .default_branch")
@@ -360,19 +419,20 @@ export function createStandIn({
     return null;
   }
 
+  /** What the state answers to a call's parts, for a suite that changes one answer. */
+  const answerTo = (call) =>
+    call.path === "graphql" ? graphql(call) : call.method === "GET" ? get(call) : write(call);
   const gh = (args, input) => {
     calls.push(input === undefined ? [...args] : [...args, `<${input}`]);
     const call = parseCall(args, input);
     const given = call && onCall?.(call);
     if (given) return given;
-    const answer =
-      call &&
-      (call.path === "graphql" ? graphql(call) : call.method === "GET" ? get(call) : write(call));
+    const answer = call && answerTo(call);
     if (answer) return answer;
     unknown.push(args.join(" "));
     return failed(400, "the stand-in does not know this call");
   };
-  return { gh, calls, unknown, issues: known, commentsOf };
+  return { gh, calls, unknown, issues: known, commentsOf, answer: answerTo };
 }
 
 /** The stand-in's state for one of the sweep core's fixtures. */

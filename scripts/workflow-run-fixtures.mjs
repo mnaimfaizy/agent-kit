@@ -1,0 +1,230 @@
+// Shared inputs for the run reader's suites: one genuine Dispatcher's run and
+// the security run it started, in GitHub's own form, built fresh on each call.
+// Every name the reader compares is built from the workflow files, so that a
+// change of a writer fails here. Ids, commits and times are made up.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { readWorkflowRun } from "../cli/src/factory/security/workflow-run.mjs";
+import { BASE, CREATED, HEAD, ISSUE, NONCE, SOURCE } from "./execution-authority-fixtures.mjs";
+import { createStandIn } from "./factory-github-stand-in.mjs";
+
+export { BASE, HEAD, ISSUE, NONCE, SOURCE };
+
+const file = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const only = (list) => {
+  assert.equal(list.length, 1);
+  return list[0];
+};
+const matched = (path, pattern) => only([...file(path).matchAll(pattern)])[1];
+const jobsPart = (path) => file(path).split(/^jobs:$/m)[1];
+/** The text of a workflow's template with each `${{ <prefix><name> }}` filled in. */
+const fill = (template, prefix, values) => {
+  const text = template.replace(/\$\{\{ ([\w.]+) \}\}/g, (_, name) => {
+    assert.ok(name.startsWith(prefix) && Object.hasOwn(values, name.slice(prefix.length)), name);
+    return values[name.slice(prefix.length)];
+  });
+  assert.ok(!text.includes("${{"));
+  return text;
+};
+/** The job of a Caller that calls the Kit's `reusable`. */
+const callingJob = (caller, reusable) => {
+  const jobs = jobsPart(caller).split(/^ {2}(?=[\w-]+:$)/m);
+  const calling = only(jobs.filter((job) => job.includes(`/.github/workflows/${reusable}@`)));
+  assert.ok(!/^ {4}name:/m.test(calling));
+  return calling.slice(0, calling.indexOf(":"));
+};
+
+const KIT = "mnaimfaizy/agent-kit";
+export const DISPATCHER = ".github/workflows/factory-dispatcher.yml";
+export const CALLER = ".github/workflows/factory-security.yml";
+export const DISPATCHER_REUSABLE = ".github/workflows/factory-dispatcher-reusable.yml";
+export const SECURITY_REUSABLE = ".github/workflows/security-confidential-reusable.yml";
+const RECORD_NAME = matched(DISPATCHER_REUSABLE, /^ {2}record:\n {4}name: (.+)$/gm);
+const TITLE = matched("examples/factory/factory-security.yml", /^run-name: "(.+)"$/gm);
+export const SWEEPS_BY = callingJob(
+  "examples/factory/factory-dispatcher.yml",
+  "factory-dispatcher-reusable.yml",
+);
+export const AUDITS_BY = callingJob(
+  "examples/factory/factory-security.yml",
+  "security-audit-reusable.yml",
+);
+export const JOBS = [...jobsPart(SECURITY_REUSABLE).matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]);
+
+/** The name GitHub shows for the `record` job of one start. */
+export const recordName = (start) =>
+  `${SWEEPS_BY} / ${fill(RECORD_NAME, "matrix.start.", { ...START, ...start })}`;
+/** The title GitHub shows for a run of the security Stage's Caller. */
+export const titleOf = (inputs) =>
+  fill(TITLE, "inputs.", { issue: String(ISSUE), attempt: "1", claim: NONCE, ...inputs });
+
+export const REPO = "o/r";
+export const DISPATCHER_RUN = 7310000101;
+export const RUN = 7310000202;
+const START = { claim: NONCE, run: String(RUN), head: HEAD, base: BASE };
+export const TIP = "11".repeat(20);
+const MIDDLE = "22".repeat(20);
+const OLDER = "33".repeat(20);
+export const ELSEWHERE = "44".repeat(20);
+export const WORKFLOW_AT = "55".repeat(20);
+export const DISPATCHER_AT = "66".repeat(20);
+export const iso = (ms) => new Date(ms).toISOString().replace(/\.000Z$/, "Z");
+const minutes = (n) => CREATED + n * 60_000;
+export const ENDED = minutes(30);
+
+let jobId = 9410000001;
+export const job = (name, over = {}) => ({
+  id: jobId++,
+  name,
+  status: "completed",
+  conclusion: "success",
+  completed_at: iso(minutes(5)),
+  ...over,
+});
+export const called = (path, sha, over = {}) => ({
+  path: `${KIT}/${path}@refs/tags/v1`,
+  sha,
+  ref: "refs/tags/v1",
+  ...over,
+});
+const base = {
+  head_branch: "main",
+  run_attempt: 1,
+  status: "completed",
+  conclusion: "success",
+};
+
+/** Another run of the security Stage's Caller. */
+export const otherRun = (id, inputs, over = {}) => ({
+  ...base,
+  id,
+  path: CALLER,
+  event: "workflow_dispatch",
+  head_sha: MIDDLE,
+  display_title: titleOf(inputs),
+  created_at: iso(minutes(10)),
+  updated_at: iso(minutes(20)),
+  referenced_workflows: [called(SECURITY_REUSABLE, WORKFLOW_AT)],
+  jobs: { 1: [] },
+  ...over,
+});
+
+/** GitHub's state after one genuine, clean run. */
+export function world() {
+  const dispatcher = {
+    ...base,
+    id: DISPATCHER_RUN,
+    path: DISPATCHER,
+    event: "schedule",
+    head_sha: OLDER,
+    display_title: "factory-dispatcher",
+    created_at: iso(minutes(-1)),
+    updated_at: iso(minutes(6)),
+    referenced_workflows: [called(DISPATCHER_REUSABLE, DISPATCHER_AT)],
+    jobs: {
+      1: [
+        job(`${SWEEPS_BY} / sweep`),
+        job(recordName({ claim: "another-1", run: "7310000201" })),
+        job(recordName()),
+      ],
+    },
+  };
+  const run = otherRun(
+    RUN,
+    {},
+    {
+      created_at: iso(minutes(1)),
+      updated_at: iso(minutes(31)),
+      jobs: {
+        1: [
+          job("target"),
+          ...JOBS.map((name, i) =>
+            job(`${AUDITS_BY} / ${name}`, {
+              completed_at: iso(ENDED - (JOBS.length - 1 - i) * 1000),
+            }),
+          ),
+          job("check", { completed_at: iso(minutes(31)) }),
+        ],
+      },
+    },
+  );
+  const others = [
+    otherRun(7310000050, { issue: String(ISSUE), claim: "older-1" }),
+    otherRun(7310000300, { issue: "12", claim: "another-2" }),
+  ];
+  return { runs: [dispatcher, run, ...others], history: [TIP, MIDDLE, OLDER], dispatcher, run };
+}
+
+export const auditJob = (state, name) =>
+  only(state.run.jobs[1].filter((one) => one.name === `${AUDITS_BY} / ${name}`));
+
+export const input = () => ({
+  repository: REPO,
+  source: SOURCE,
+  branch: "main",
+  issue: ISSUE,
+  claim: {
+    engine: "workflow",
+    claim: NONCE,
+    stage: "security",
+    attempt: 1,
+    run: String(DISPATCHER_RUN),
+    expires: iso(CREATED + 3_600_000),
+    commentId: 5,
+    createdAt: iso(CREATED),
+  },
+  revision: { mode: "pr", head: HEAD, base: BASE },
+  approved: { workflow: WORKFLOW_AT, dispatcher: DISPATCHER_AT },
+});
+
+const READ = ["api", "-X", "GET", "-H", "X-GitHub-Api-Version: 2022-11-28"];
+
+/**
+ * One reading of `state`: the answer, the paths asked, and the pauses. `onCall` may answer first;
+ * it gets the call and how often its path was asked before.
+ */
+export function reading(state = world(), { given = input(), onCall } = {}) {
+  const before = structuredClone(given);
+  const { runs, history, branch } = state;
+  const asked = new Map();
+  const paths = [];
+  const waits = [];
+  const standIn = createStandIn({
+    repo: REPO,
+    id: SOURCE,
+    runs,
+    history,
+    ...(branch ? { branch } : {}),
+    nowIso: iso(CREATED),
+    onCall: (call) => {
+      const seen = asked.get(call.target) ?? 0;
+      asked.set(call.target, seen + 1);
+      paths.push(call.target.slice(`repos/${REPO}/`.length));
+      return onCall?.({ ...call, at: paths.at(-1) }, seen, standIn);
+    },
+  });
+  const answer = readWorkflowRun({ gh: standIn.gh, wait: (tried) => waits.push(tried) }, given);
+  assert.deepEqual(standIn.unknown, []);
+  for (const args of standIn.calls) {
+    assert.deepEqual(args.slice(0, -1), READ);
+    assert.ok(args.at(-1).startsWith(`repos/${REPO}/`));
+  }
+  assert.deepEqual(given, before, "the input is as it was");
+  assert.ok(Object.isFrozen(answer));
+  return { answer, paths, waits };
+}
+
+/** Asserts an answer that has the reason and nothing else. */
+export function assertHeld({ answer }, reason, label) {
+  assert.deepEqual(answer, { state: "held", reason }, label);
+  assert.deepEqual(Reflect.ownKeys(answer), ["state", "reason"], label);
+}
+
+/** A genuine state after `change`, read. */
+export const after = (change, options) => {
+  const state = world();
+  change(state);
+  return reading(state, options);
+};
