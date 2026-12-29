@@ -1,7 +1,7 @@
 // Where more than one reason fits `published`, the earlier one is the answer:
 // each fault runs alone, and again with every later fault beside it.
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
@@ -14,6 +14,9 @@ import {
   git,
   makeRelease,
   publish,
+  recompressed,
+  repacked,
+  republished,
   toolCheckout,
 } from "./reconcile-release-fixtures.mjs";
 
@@ -97,17 +100,45 @@ const FAULTS = [
     ({ registry }) => (registry.dist.integrity = "another"),
   ],
   [
-    "provenance-unverified: not built",
-    ({ root, change }) => (change.attestations = join(root, "absent")),
+    "provenance-unverified: --attestations: predicateType",
+    ({ attestations }) => attestations.attestations.pop(),
+  ],
+  [
+    "provenance-unverified: --trusted-root",
+    ({ root, change }) => (change["trusted-root"] = join(root, "absent")),
+  ],
+  [
+    "provenance-unverified: --gh: version",
+    ({ says }) => (says.version = { stdout: "gh version 2.101.0 (2001-01-01)\n" }),
+  ],
+  ["provenance-unverified: --gh: attestation verify", ({ says }) => (says.verify = { status: 1 })],
+  [
+    "provenance-unverified: --gh: verificationResult.signature.certificate.issuer",
+    ({ says }) =>
+      (says.answer = ([{ verificationResult }]) => {
+        verificationResult.signature.certificate.issuer = "another";
+      }),
+  ],
+  [
+    "contents-differ: --published-archive: package/README.md",
+    (release) => {
+      const archive = readFileSync(clean.publishedArchive);
+      const change = (files) => (files["package/README.md"].text = "changed");
+      republished(release, repacked(archive, change));
+    },
+  ],
+  [
+    "digest-unexplained: --digest-reason",
+    (release) => republished(release, recompressed(readFileSync(clean.publishedArchive))),
   ],
 ];
 
 function run(faults) {
   const release = copyOf(clean);
   release.tool = toolCheckout(release.root);
-  release.change = {};
+  Object.assign(release, { change: {}, says: {} });
   for (const [, apply] of faults.toReversed()) apply(release);
-  expectUnpublished(release, faults[0][0], { options: release.change });
+  expectUnpublished(release, faults[0][0], { options: release.change, gh: release.says });
 }
 
 for (const [i, fault] of FAULTS.entries()) {

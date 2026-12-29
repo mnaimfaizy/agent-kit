@@ -13,6 +13,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
@@ -46,6 +47,9 @@ const LOADED = [
   TOOL_SCRIPT,
   "scripts/release-explanation.schema.json",
   "scripts/release-preparation.schema.json",
+  "scripts/release-publication.schema.json",
+  "scripts/release-publication-record.schema.json",
+  "scripts/cli-package-expected.schema.json",
   "scripts/candidate-manifest.mjs",
   "scripts/candidate-manifest.schema.json",
   "cli/src/harness/custom/schema.mjs",
@@ -62,10 +66,16 @@ const STARTED = new Map(
 const schemaOf = (path) => JSON.parse(STARTED.get(path).toString("utf8"));
 const EXPLANATION = schemaOf("scripts/release-explanation.schema.json");
 const PREPARATION = schemaOf("scripts/release-preparation.schema.json");
+const PUBLICATION = schemaOf("scripts/release-publication.schema.json");
+const RECORD = schemaOf("scripts/release-publication-record.schema.json");
+const EXPECTED = schemaOf("scripts/cli-package-expected.schema.json");
 
 const MAX_JSON = 32 * 1024 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
+const MAX_LINE = 1024 * 1024;
+const MAX_GH = 256 * 1024 * 1024;
 const PYTHON_TIMEOUT = 5 * 60 * 1000;
+const GH_TIMEOUT = 2 * 60 * 1000;
 
 const RELEASE_SCRIPTS = ["scripts/release.py", "scripts/verify_release_snapshot.py"];
 const ANSWER_SCRIPT = "scripts/prepare_result.py";
@@ -73,6 +83,9 @@ const MAIN = "refs/remotes/origin/main";
 const CHANGELOG = "CHANGELOG.md";
 const README = "README.md";
 const PREPARATION_FILE = "preparation.json";
+const EXPECTED_FILE = "expected.json";
+const PUBLICATION_FILE = "publication.json";
+const RECORD_FILE = "publication-record.json";
 const CLASSES = ["transformation", "release-text", "explained"];
 // How much of a file `git grep -I` looks at to call it binary.
 const BINARY_PROBE = 8000;
@@ -97,8 +110,8 @@ const FILES = {
   record: {
     publication: MAX_JSON,
     expected: MAX_JSON,
-    "install-line": MAX_JSON,
-    "check-line": MAX_JSON,
+    "install-line": MAX_LINE,
+    "check-line": MAX_LINE,
   },
 };
 // Nobody has a digest of these from elsewhere, so none is asked for.
@@ -127,6 +140,53 @@ const OPTIONAL = {
 
 const PYTHON_OPTIONS = ["-I", "-S", "-B", "-X", "utf8"];
 const PYTHON_FLOOR = "import sys; sys.exit(sys.version_info < (3, 10))";
+
+const REPOSITORY = "mnaimfaizy/agent-kit";
+const WORKFLOW = `${REPOSITORY}/.github/workflows/publish-cli.yml`;
+const PROVENANCE = "https://slsa.dev/provenance/v1";
+const RUN_URL =
+  /^https:\/\/github\.com\/mnaimfaizy\/agent-kit\/actions\/runs\/[1-9]\d*\/attempts\/[1-9]\d*$/;
+// Before this version gh took the signer workflow as a prefix and ignored the
+// case of the source ref.
+const GH_FLOOR = [2, 102, 0];
+
+const ghArguments = (tag, commit) => [
+  "attestation",
+  "verify",
+  "package.tgz",
+  "--bundle",
+  "bundle.json",
+  "--custom-trusted-root",
+  "trusted_root.jsonl",
+  "--hostname",
+  "github.com",
+  "--repo",
+  REPOSITORY,
+  "--digest-alg",
+  "sha512",
+  "--predicate-type",
+  PROVENANCE,
+  "--signer-workflow",
+  WORKFLOW,
+  "--source-ref",
+  `refs/tags/${tag}`,
+  "--source-digest",
+  commit,
+  "--deny-self-hosted-runners",
+  "--format",
+  "json",
+];
+
+// Without the second pair gh sends usage data and looks for a new version.
+const ghEnvironment = (folder) => ({
+  HOME: join(folder, "home"),
+  GH_CONFIG_DIR: join(folder, "config"),
+  GH_TELEMETRY: "0",
+  GH_NO_UPDATE_NOTIFIER: "1",
+  GH_PROMPT_DISABLED: "1",
+  NO_COLOR: "1",
+  NODE_V8_COVERAGE: undefined,
+});
 
 class Refusal extends Error {
   constructor(reason, detail) {
@@ -300,19 +360,21 @@ function checkTags(options) {
   if (options.from === options.tag) refuse("usage", "--from");
 }
 
-function checkPublishedOptions(options) {
-  const { gh, "digest-reason": reason } = options;
-  let program = false;
+function checkPublishedOptions({ gh: given, "digest-reason": reason }) {
+  let gh = null;
   try {
-    const info = statSync(gh);
-    program = isAbsolute(gh) && info.isFile() && (info.mode & 0o111) !== 0;
+    // Hashed and started by this one path, so a link cannot move in between.
+    const real = realpathSync(given);
+    const info = statSync(real);
+    if (isAbsolute(given) && info.isFile() && (info.mode & 0o111) !== 0) gh = real;
   } catch {
     // Reported as the option below.
   }
-  if (!program) refuse("usage", "--gh");
-  if (reason !== undefined && !/^[^\p{C}\p{Zl}\p{Zp}]{1,1000}$/u.test(reason)) {
+  if (gh === null) refuse("usage", "--gh");
+  if (reason !== undefined && !/^(?=.*\S)[^\p{C}\p{Zl}\p{Zp}]{1,1000}$/u.test(reason)) {
     refuse("usage", "--digest-reason");
   }
+  return { gh };
 }
 
 function checkRecordOptions(options) {
@@ -347,7 +409,7 @@ const CHECK_OPTIONS = {
 
 function checkUsage(command, options) {
   if (process.platform !== "linux") refuse("usage", "platform");
-  CHECK_OPTIONS[command](options);
+  const found = CHECK_OPTIONS[command](options);
   checkGit();
   if (command === "prepared") checkPython();
   const repo = options.repo === undefined ? null : checkRepository(options.repo);
@@ -360,7 +422,7 @@ function checkUsage(command, options) {
   ) {
     refuse("usage", "--out");
   }
-  return { repo, own, out };
+  return { ...found, repo, own, out };
 }
 
 /** A regular file's blob in one commit, or null. */
@@ -417,11 +479,19 @@ function toolRevision(top) {
   return { top, commit, blobs };
 }
 
+function inTemporaryFolder(use) {
+  const temp = mkdtempSync(join(realpathSync(tmpdir()), "reconcile-release-"));
+  try {
+    return use(temp);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 // The three files come from Git and run in a folder of their own: a checkout
 // that is clean for Git can still hold ignored compiled code beside them.
 function askPython(tool, question) {
-  const temp = mkdtempSync(join(realpathSync(tmpdir()), "reconcile-release-"));
-  try {
+  return inTemporaryFolder((temp) => {
     for (const [path, blob] of tool.blobs) {
       const read = git(tool.top, ["cat-file", "blob", blob]);
       if (read.status !== 0) throw new Error("a blob of the tool's own revision");
@@ -436,9 +506,7 @@ function askPython(tool, question) {
     });
     if (run.status !== 0 || run.error) throw new Error("python3");
     return JSON.parse(utf8.decode(run.stdout));
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  });
 }
 
 function readBounded(path, limit) {
@@ -873,17 +941,31 @@ function compare(repo, tool, options, facts, given, manifests) {
   return { paths, archive: checkArchive(given.archive, manifests.prepared) };
 }
 
-function writeOut(out, bytes) {
-  const target = join(out, PREPARATION_FILE);
-  const file = openSync(target, "wx", 0o644);
+/** Writes every file or none, and returns the line that names each. */
+function writeOut(out, files) {
+  const written = [];
   try {
-    writeFileSync(file, bytes);
+    for (const [name, bytes] of files) {
+      const target = join(out, name);
+      const file = openSync(target, "wx", 0o644);
+      written.push(target);
+      try {
+        writeFileSync(file, bytes);
+      } finally {
+        closeSync(file);
+      }
+    }
   } catch (e) {
-    rmSync(target, { force: true });
+    for (const target of written) rmSync(target, { force: true });
     throw e;
-  } finally {
-    closeSync(file);
   }
+  return files.map(([name, bytes]) => `${name} sha256: ${sha256(bytes)}`);
+}
+
+/** The canonical bytes of a result, which must keep its own schema. */
+function resultBytes(schema, value) {
+  if (problems(schema, value).length > 0) throw new Error("the result's own schema");
+  return serialise(value);
 }
 
 function runPrepared(options, { repo, out }, tool) {
@@ -908,14 +990,12 @@ function runPrepared(options, { repo, out }, tool) {
     archive,
     paths,
   };
-  if (problems(PREPARATION, preparation).length > 0) throw new Error("the result's own schema");
-  const bytes = serialise(preparation);
-  writeOut(out, bytes);
+  const written = writeOut(out, [[PREPARATION_FILE, resultBytes(PREPARATION, preparation)]]);
   const lines = [
     `${MAIN}: ${preparation.prepared.commit}`,
     `refs/tags/${options.tag}: none`,
     ...CLASSES.map((name) => `${name}: ${paths.filter((path) => path.class === name).length}`),
-    `${PREPARATION_FILE} sha256: ${sha256(bytes)}`,
+    ...written,
   ];
   if (`v${manifests.candidate.subject.product.version}` === options.tag) {
     lines.push(`--from not checked: the candidate's version is already ${options.tag}`);
@@ -982,20 +1062,26 @@ function checkTag(repo, tag, commit) {
   return id;
 }
 
-/** A file fetched from the registry: only the keys a check names are read. */
-function parseFetched(reason, name, given) {
-  if (given.problem !== null) refuse(reason, given.problem);
+/** JSON text that somebody else wrote, in any form but with each key once. */
+function parseText(invalid, bytes) {
   let value;
   let repeated;
   try {
-    const text = utf8.decode(given.bytes);
+    const text = utf8.decode(bytes);
     value = JSON.parse(text);
     repeated = hasRepeatedKey(text);
   } catch {
-    refuse(reason, `--${name}: JSON`);
+    invalid("JSON");
   }
-  if (!isObject(value)) refuse(reason, `--${name}: JSON`);
-  if (repeated) refuse(reason, `--${name}: a repeated key`);
+  if (repeated) invalid("a repeated key");
+  return value;
+}
+
+function parseFetched(reason, name, given) {
+  if (given.problem !== null) refuse(reason, given.problem);
+  const invalid = (what) => refuse(reason, `--${name}: ${what}`);
+  const value = parseText(invalid, given.bytes);
+  if (!isObject(value)) invalid("JSON");
   return value;
 }
 
@@ -1012,21 +1098,266 @@ function checkRegistry({ product }, given) {
   }
 }
 
-function runPublished(options, { repo }, tool) {
-  const given = readGiven("published", options);
-  const preparation = checkPreparation(tool, given.preparation);
-  const manifest = checkPrepared(repo, preparation, given);
-  checkTag(repo, preparation.tag, preparation.prepared.commit);
-  checkRegistry(manifest.subject, given);
-  // Until the later checks exist, no release may pass.
-  return refuse("provenance-unverified", "not built");
+const unverified = (detail) => refuse("provenance-unverified", detail);
+
+// The label beside a bundle proves nothing: gh checks the type that is signed.
+function chooseBundle(given) {
+  const { attestations } = parseFetched("provenance-unverified", "attestations", given);
+  if (!Array.isArray(attestations)) unverified("--attestations: attestations");
+  const chosen = attestations.filter((e) => isObject(e) && e.predicateType === PROVENANCE);
+  if (chosen.length !== 1) unverified("--attestations: predicateType");
+  if (!isObject(chosen[0].bundle)) unverified("--attestations: bundle");
+  return Buffer.from(JSON.stringify(chosen[0].bundle), "utf8");
 }
 
-const RUN = {
-  prepared: runPrepared,
-  published: runPublished,
-  record: () => refuse("publication-invalid", "not built"),
-};
+/** What gh prints when it exits 0 within its limits, else null. */
+function startGh(program, folder, args) {
+  const run = spawnSync(program, args, {
+    cwd: folder,
+    env: ghEnvironment(folder),
+    timeout: GH_TIMEOUT,
+    killSignal: "SIGKILL",
+    maxBuffer: MAX_JSON,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return run.status === 0 && !run.error ? run.stdout : null;
+}
+
+function readGhVersion(program, folder) {
+  const said = startGh(program, folder, ["--version"])?.toString("utf8") ?? "";
+  const match = /^gh version (\d{1,9})\.(\d{1,9})\.(\d{1,9})(?=[ \n])/.exec(said);
+  if (match === null) unverified("--gh: version");
+  const found = match.slice(1).map(Number);
+  const at = found.findIndex((part, i) => part !== GH_FLOOR[i]);
+  if (at >= 0 && found[at] < GH_FLOOR[at]) unverified("--gh: version");
+  return found.join(".");
+}
+
+const valueAt = (value, path) =>
+  path
+    .split(".")
+    .reduce((v, key) => (isObject(v) && Object.hasOwn(v, key) ? v[key] : undefined), value);
+
+/** The run's URL from what gh verified; `attestation` beside it is never read. */
+function checkAnswer(stdout, tag, commit, archive) {
+  const answer = parseText((what) => unverified(`--gh: ${what}`), stdout);
+  if (!Array.isArray(answer) || answer.length !== 1) unverified("--gh: one entry");
+  const differs = (key) => unverified(`--gh: verificationResult.${key}`);
+  const read = (key) => valueAt(answer[0], `verificationResult.${key}`);
+  const ref = `refs/tags/${tag}`;
+  for (const [key, want] of Object.entries({
+    "signature.certificate.subjectAlternativeName": `https://github.com/${WORKFLOW}@${ref}`,
+    "signature.certificate.issuer": "https://token.actions.githubusercontent.com",
+    "signature.certificate.sourceRepositoryURI": `https://github.com/${REPOSITORY}`,
+    "signature.certificate.sourceRepositoryRef": ref,
+    "signature.certificate.sourceRepositoryDigest": commit,
+    "signature.certificate.runnerEnvironment": "github-hosted",
+    "statement.predicateType": PROVENANCE,
+  })) {
+    if (read(key) !== want) differs(key);
+  }
+  const subject = read("statement.subject");
+  if (!Array.isArray(subject) || subject.length !== 1) differs("statement.subject");
+  const digest = createHash("sha512").update(archive).digest("hex");
+  if (valueAt(subject[0], "digest.sha512") !== digest) {
+    differs("statement.subject[0].digest.sha512");
+  }
+  const url = read("signature.certificate.runInvocationURI");
+  if (typeof url !== "string" || !RUN_URL.test(url)) {
+    differs("signature.certificate.runInvocationURI");
+  }
+  return url;
+}
+
+function checkProvenance(program, { tag, prepared }, given) {
+  const bundle = chooseBundle(given.attestations);
+  const root = given["trusted-root"];
+  if (root.problem !== null) unverified(root.problem);
+  // gh skips a last line that has no line break.
+  if (root.bytes.at(-1) !== 0x0a) unverified("--trusted-root: the last line break");
+  let own = null;
+  try {
+    own = readBounded(program, MAX_GH);
+  } catch {
+    // Reported as the option below.
+  }
+  if (own === null) unverified("--gh");
+  const archive = given["published-archive"].bytes;
+  return inTemporaryFolder((temp) => {
+    for (const [name, bytes] of [
+      ["package.tgz", archive],
+      ["bundle.json", bundle],
+      ["trusted_root.jsonl", root.bytes],
+    ]) {
+      writeFileSync(join(temp, name), bytes, { flag: "wx", mode: 0o600 });
+    }
+    for (const name of ["home", "config"]) mkdirSync(join(temp, name), { mode: 0o700 });
+    const version = readGhVersion(program, temp);
+    const stdout = startGh(program, temp, ghArguments(tag, prepared.commit));
+    if (stdout === null) unverified("--gh: attestation verify");
+    const url = checkAnswer(stdout, tag, prepared.commit, archive);
+    return { url, gh: { version, sha256: sha256(own) } };
+  });
+}
+
+function checkContents({ archive_expected: files, archive_transformations: allowed }, given) {
+  try {
+    return compareArchive(given["published-archive"].bytes, files, allowed);
+  } catch (e) {
+    if (!(e instanceof BuilderRefusal)) throw e;
+    return refuse("contents-differ", `--published-archive: ${e.detail}`);
+  }
+}
+
+function checkDigest(prepared, published, reason) {
+  const equal = prepared.sha256 === published.sha256 && prepared.sha512 === published.sha512;
+  if (equal && reason !== undefined) {
+    refuse("digest-unexplained", "--digest-reason: same digest");
+  }
+  if (!equal && reason === undefined) refuse("digest-unexplained", "--digest-reason");
+  return equal ? "same" : "differs";
+}
+
+function runPublished(options, { repo, out, gh }, tool) {
+  const given = readGiven("published", options);
+  const preparation = checkPreparation(tool, given.preparation);
+  const { subject } = checkPrepared(repo, preparation, given);
+  const { tag, candidate, prepared } = preparation;
+  const object = checkTag(repo, tag, prepared.commit);
+  checkRegistry(subject, given);
+  const provenance = checkProvenance(gh, preparation, given);
+  const modes = checkContents(subject, given);
+  const { bytes } = given["published-archive"];
+  const archive = { sha256: sha256(bytes), sha512: sha512(bytes) };
+  const reason = options["digest-reason"];
+  const digest = checkDigest(preparation.archive, archive, reason);
+
+  const { name, version, engines } = subject.product;
+  const expected = resultBytes(EXPECTED, {
+    version: 1,
+    kind: "release",
+    product: { name, version, engines },
+    tag,
+    repository: subject.repository,
+    archive,
+    archive_expected: subject.archive_expected,
+    archive_transformations: subject.archive_transformations,
+  });
+  const publication = resultBytes(PUBLICATION, {
+    version: 1,
+    tool: { commit: tool.commit },
+    tag: { name: tag, object },
+    candidate: { commit: candidate.commit, tree: candidate.tree },
+    prepared: { commit: prepared.commit, tree: prepared.tree },
+    prepared_archive: preparation.archive,
+    published_archive: { ...archive, modes },
+    digest,
+    reason: reason ?? "none",
+    run_url: provenance.url,
+    gh: provenance.gh,
+    registry_sha256: sha256(given.registry.bytes),
+    attestations_sha256: sha256(given.attestations.bytes),
+    trusted_root_sha256: sha256(given["trusted-root"].bytes),
+    preparation_sha256: sha256(given.preparation.bytes),
+    prepared_manifest_sha256: prepared.manifest_sha256,
+    expected_sha256: sha256(expected),
+  });
+  return [
+    `refs/tags/${tag}: ${object}`,
+    `commit: ${prepared.commit}`,
+    `digest: ${digest}`,
+    `run: ${provenance.url}`,
+    ...writeOut(out, [
+      [EXPECTED_FILE, expected],
+      [PUBLICATION_FILE, publication],
+    ]),
+  ];
+}
+
+function checkPublication(tool, given) {
+  const invalid = (detail) => refuse("publication-invalid", detail);
+  const parse = (name, schema) =>
+    parseOwn("publication-invalid", name, given[name], schemaProblem(schema));
+  const publication = parse("publication", PUBLICATION);
+  for (const which of ["candidate", "prepared"]) {
+    if (publication[which].commit === tool.commit) {
+      refuse("self-verification", `--publication: ${which}.commit`);
+    }
+  }
+  const { problem, bytes } = given.expected;
+  if (problem !== null) invalid(problem);
+  if (sha256(bytes) !== publication.expected_sha256) invalid("--publication: expected_sha256");
+  const expected = parse("expected", EXPECTED);
+  const { tag, prepared, published_archive: archive } = publication;
+  for (const [key, want] of Object.entries({
+    tag: tag.name,
+    "repository.commit": prepared.commit,
+    "repository.tree": prepared.tree,
+    "archive.sha256": archive.sha256,
+    "archive.sha512": archive.sha512,
+  })) {
+    if (valueAt(expected, key) !== want) invalid(`--expected: ${key}`);
+  }
+  return { publication, expected };
+}
+
+/** Both verifier lines, each a pass for exactly this `expected.json`. */
+function checkInstalls({ publication, expected }, given) {
+  const differs = (detail) => refuse("install-unverified", detail);
+  const names = ["install-line", "check-line"];
+  for (const name of names) if (given[name].problem !== null) differs(given[name].problem);
+  const form = schemaProblem(RECORD.properties.archive_install);
+  const lines = names.map((name) => {
+    const { bytes } = given[name];
+    if (bytes.at(-1) !== 0x0a) differs(`--${name}: the last line break`);
+    const line = { bytes: bytes.subarray(0, -1), problem: null };
+    return parseOwn("install-unverified", name, line, form);
+  });
+  for (const [i, line] of lines.entries()) {
+    for (const [key, want] of Object.entries({
+      kind: "release",
+      expected_sha256: publication.expected_sha256,
+      "product.name": expected.product.name,
+      "product.version": expected.product.version,
+      "archive.sha256": expected.archive.sha256,
+    })) {
+      if (valueAt(line, key) !== want) differs(`--${names[i]}: ${key}`);
+    }
+  }
+  const { candidate, prepared } = publication;
+  for (const [i, { verifier }] of lines.entries()) {
+    if ([null, candidate.commit, prepared.commit].includes(verifier.commit)) {
+      differs(`--${names[i]}: verifier.commit`);
+    }
+    if (verifier.from_expected) differs(`--${names[i]}: verifier.from_expected`);
+  }
+  const [first, second] = lines;
+  if (inside(first.prefix, second.prefix) || inside(second.prefix, first.prefix)) {
+    differs("--check-line: prefix");
+  }
+  for (const key of ["installed", "commands"]) {
+    if (!same(first[key], second[key])) differs(`--check-line: ${key}`);
+  }
+  return lines;
+}
+
+function runRecord(options, { out }, tool) {
+  const given = readGiven("record", options);
+  const checked = checkPublication(tool, given);
+  const [archiveInstall, registryInstall] = checkInstalls(checked, given);
+  const bytes = resultBytes(RECORD, {
+    version: 1,
+    tool: { commit: tool.commit },
+    publication: checked.publication,
+    publication_sha256: sha256(given.publication.bytes),
+    archive_install: archiveInstall,
+    registry_install: registryInstall,
+    qualification_sha256: options["qualification-sha256"],
+  });
+  return writeOut(out, [[RECORD_FILE, bytes]]);
+}
+
+const RUN = { prepared: runPrepared, published: runPublished, record: runRecord };
 
 function execute(argv) {
   const { command, options } = parseArgs(argv);

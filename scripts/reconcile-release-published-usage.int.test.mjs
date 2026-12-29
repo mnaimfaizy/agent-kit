@@ -35,9 +35,10 @@ const NAMES = {
     "publication publication-sha256 expected expected-sha256 install-line check-line " +
     "qualification-sha256 out",
 };
+// Past every check of the options: the files of `record` are not there.
 const NEXT = {
-  published: "provenance-unverified: not built",
-  record: "publication-invalid: not built",
+  published: (done) => assert.equal(done.status, 0, done.stderr),
+  record: (done) => checkRefusal(done, "publication-invalid: --publication"),
 };
 
 for (const command of Object.keys(OPTIONS)) {
@@ -64,7 +65,7 @@ for (const command of Object.keys(OPTIONS)) {
       usage([...argsOf(rest, command), `--${name}`], `--${name}`);
     }
     const joined = Object.entries(options).map(([name, value]) => `--${name}=${value}`);
-    checkRefusal(runTool(clean, [command, ...joined]), NEXT[command]);
+    NEXT[command](runTool(clean, [command, ...joined]));
   });
 
   test(`${command}: git is needed, python3 is not`, () => {
@@ -76,7 +77,7 @@ for (const command of Object.keys(OPTIONS)) {
     program(join(path, "git"), "echo git version 2.40.9");
     checkRefusal(run(), "usage: git");
     program(join(path, "git"), `exec '${realTool("git")}' "$@"`);
-    checkRefusal(run(), NEXT[command]);
+    NEXT[command](run());
   });
 
   test(`${command}: --out is an existing, empty folder outside the checkouts it knows`, () => {
@@ -98,7 +99,8 @@ for (const command of Object.keys(OPTIONS)) {
     }
     assert.deepEqual(readdirSync(full), ["kept"]);
     // `record` has no --repo, so it cannot know that this folder is in one.
-    checkRefusal(run(inRepo), command === "published" ? "usage: --out" : NEXT.record);
+    if (command === "published") checkRefusal(run(inRepo), "usage: --out");
+    else NEXT.record(run(inRepo));
   });
 }
 
@@ -121,14 +123,23 @@ test("published: --gh is an absolute path to a regular file that can be run", ()
   }
 });
 
-test("published: --digest-reason is one line of 1 to 1,000 printable characters", () => {
+test("published: --digest-reason is one line of 1 to 1,000 printable characters, not all spaces", () => {
   const given = (reason, line) =>
     expectUnpublished(clean, line, { options: { "digest-reason": reason } });
-  for (const reason of ["a\nb", "a\tb", "a\u2028b", "a\u202eb", "a\u007f", "a".repeat(1001)]) {
+  for (const reason of [
+    "a\nb",
+    "a\tb",
+    "a\u2028b",
+    "a\u202eb",
+    "a\u007f",
+    "a".repeat(1001),
+    " ",
+    "\u00a0\u3000 ",
+  ]) {
     given(reason, "usage: --digest-reason");
   }
-  for (const reason of ["a", "a".repeat(1000), "Größe: 1 – 2", "\u{1f600}".repeat(1000)]) {
-    given(reason, NEXT.published);
+  for (const reason of ["a", " a ", "a".repeat(1000), "Größe: 1 – 2", "\u{1f600}".repeat(1000)]) {
+    given(reason, "digest-unexplained: --digest-reason: same digest");
   }
 });
 

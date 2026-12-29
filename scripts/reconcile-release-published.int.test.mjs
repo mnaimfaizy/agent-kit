@@ -13,6 +13,7 @@ import {
   TAG,
   commitOn,
   copyOf,
+  expectPublished,
   expectUnpublished,
   followed,
   git,
@@ -28,7 +29,6 @@ import {
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
 const clean = SKIP ? null : publish(makeRelease());
 
-const NEXT = "provenance-unverified: not built";
 const TAG_REF = `refs/tags/${TAG}`;
 const zero = "0".repeat(64);
 
@@ -46,14 +46,12 @@ function unfit(release, limit) {
 
 const MIB = 1024 * 1024;
 
-test("the genuine release passes every check so far, and no result is written for it", () => {
-  expectUnpublished(clean, NEXT);
-  // Neither moved main nor a second tag matters after the cut.
+test("a moved main or a second tag does not matter after the cut", () => {
   const later = copyOf(clean);
   const { candidate, prepared } = clean.commits;
   git(later.root, later.repo, "update-ref", "refs/remotes/origin/main", candidate);
   git(later.root, later.repo, "tag", `${TAG}-other`, prepared);
-  expectUnpublished(later, NEXT);
+  expectPublished(later);
 });
 
 test("preparation-invalid: each file is the one its digest names, and can be read", () => {
@@ -163,7 +161,7 @@ test("preparation-invalid: a prepared archive that preparation.json or the manif
   expectUnpublished(release, "preparation-invalid: --preparation: archive.sha256");
   release.preparation.archive.sha256 = sha256(readFileSync(release.archive));
   expectUnpublished(release, "preparation-invalid: --preparation: archive.sha512");
-  expectUnpublished(followed(release), NEXT);
+  expectUnpublished(followed(release), "digest-unexplained: --digest-reason");
 
   const contents = copyOf(clean);
   const entry = contents.manifests.prepared.subject.archive_expected[0];
@@ -285,5 +283,5 @@ test("registry-mismatch: a published archive that cannot be read or is not the r
   expectUnpublished(release, "registry-mismatch: --registry: dist.integrity", change);
   // An answer that fits is only consistent: the later checks decide.
   release.registry.dist.integrity = integrityOf(other);
-  expectUnpublished(release, NEXT, change);
+  expectUnpublished(release, "digest-unexplained: --digest-reason", change);
 });

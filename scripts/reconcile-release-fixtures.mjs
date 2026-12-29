@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 
-import { serialise } from "./candidate-manifest.mjs";
+import { readArchive, serialise } from "./candidate-manifest.mjs";
 import {
   SKIP as BUILDER_SKIP,
   PACKAGE,
@@ -29,6 +29,7 @@ import {
   git as fixtureGit,
   writeFiles,
 } from "./candidate-manifest-fixtures.mjs";
+import { craftArchive } from "./verify-cli-package-fixtures.mjs";
 
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -45,9 +46,15 @@ export const TOOL_FILES = [
   "scripts/candidate-manifest.schema.json",
   "scripts/release-explanation.schema.json",
   "scripts/release-preparation.schema.json",
+  "scripts/release-publication.schema.json",
+  "scripts/release-publication-record.schema.json",
+  "scripts/cli-package-expected.schema.json",
   "cli/src/harness/custom/schema.mjs",
   "cli/src/security/repeated-key.mjs",
 ];
+
+// Beside the tool in its checkout, so that both are of one revision.
+const VERIFIER = "scripts/verify-cli-package.mjs";
 
 // What `prepare` itself reads beside the files above.
 const PREPARE_FILES = [
@@ -106,8 +113,8 @@ export const PINNED = ["README.md", "cli/package.json", "docs/guide.md", "docs/w
 export const realTool = (name) =>
   spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
 
-export function program(path, text) {
-  writeFileSync(path, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+export function program(path, text, first = "#!/bin/sh\n") {
+  writeFileSync(path, `${first}${text}\n`, { mode: 0o755 });
   return path;
 }
 
@@ -146,7 +153,7 @@ function ok(run) {
 }
 
 /** A clean checkout holding `files` of this repository, committed once. */
-export function toolCheckout(root, files = TOOL_FILES, name = "tool") {
+export function toolCheckout(root, files = [...TOOL_FILES, VERIFIER], name = "tool") {
   const top = join(root, name);
   for (const path of files) {
     mkdirSync(dirname(join(top, path)), { recursive: true });
@@ -245,7 +252,8 @@ export function copyOf(release) {
     key,
     structuredClone(release[key]),
   ]);
-  return { ...release, root, repo, ...Object.fromEntries(own) };
+  const gh = release.gh && standIn(root);
+  return { ...release, root, repo, gh, ...Object.fromEntries(own) };
 }
 
 /**
@@ -385,9 +393,12 @@ export const argsOf = (options, command = "prepared") => [
 ];
 
 /** Runs the tool from its clean checkout, with a temporary folder of its own. */
-export function runTool(release, args, { path, cwd, tool = release.tool, env = {} } = {}) {
+export function runTool(release, args, { path, cwd, tool = release.tool, env = {}, blocks } = {}) {
   const temp = mkdtempSync(join(release.root, "temp-"));
-  const run = spawnSync(process.execPath, [join(tool, TOOL_FILES[0]), ...args], {
+  const command = [process.execPath, join(tool, TOOL_FILES[0]), ...args];
+  // `blocks` limits every file the run writes, in units of 512 bytes.
+  if (blocks) command.unshift("sh", "-c", `ulimit -f ${blocks}; exec "$@"`, "sh");
+  const run = spawnSync(command[0], command.slice(1), {
     cwd: cwd ?? release.root,
     env: {
       PATH: path ?? process.env.PATH,
@@ -451,16 +462,11 @@ export function publish(release) {
   const publishedArchive = join(root, "published.tgz");
   writeFileSync(publishedArchive, archive);
   const { name, version } = release.manifests.prepared.subject.product;
-  // Nothing calls it yet; if something did, it would leave a mark.
-  const gh = join(root, "gh");
-  const ghMark = join(root, "gh-ran");
-  writeFileSync(gh, `#!/bin/sh\n: > '${ghMark}'\nexit 1\n`, { mode: 0o755 });
   return {
     ...release,
     preparation,
     publishedArchive,
-    gh,
-    ghMark,
+    gh: standIn(root),
     registry: {
       name,
       version,
@@ -476,10 +482,166 @@ export function publish(release) {
     attestations: {
       attestations: [
         { predicateType: "https://example.invalid/publish/v0.1", bundle: { mediaType: "made up" } },
-        { predicateType: "https://slsa.dev/provenance/v1", bundle: { mediaType: "made up" } },
+        { predicateType: PROVENANCE, bundle: { mediaType: "made up", dsseEnvelope: {} } },
       ],
     },
   };
+}
+
+const PROVENANCE = "https://slsa.dev/provenance/v1";
+
+// Told what to do by a file beside itself, because the tool hands on no
+// variable; what each call was given goes into a file of its own there.
+const STAND_IN = `#!${process.execPath}
+const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+const { join } = require("node:path");
+const args = process.argv.slice(2);
+const holds = {};
+for (const name of fs.readdirSync(".").sort()) {
+  const info = fs.lstatSync(name);
+  const mode = (info.mode & 0o7777).toString(8);
+  holds[name] = info.isDirectory()
+    ? { mode, entries: fs.readdirSync(name) }
+    : { mode, sha256: createHash("sha256").update(fs.readFileSync(name)).digest("hex") };
+}
+const which = args[0] === "--version" ? "version" : "verify";
+const call = { args, env: process.env, cwd: process.cwd(), started: process.argv[1], holds };
+fs.writeFileSync(join(__dirname, which + ".json"), JSON.stringify(call), { flag: "wx" });
+const step = JSON.parse(fs.readFileSync(join(__dirname, "plan.json"), "utf8"))[which];
+if (step.write) fs.writeFileSync(step.write, "another's");
+if (step.remove) fs.rmSync(step.remove);
+if (step.link) fs.symlinkSync(...step.link);
+if (step.hang) {
+  process.on("SIGTERM", () => {});
+  setInterval(() => {}, 1000);
+} else {
+  const text = Buffer.from(step.stdout, "latin1");
+  do fs.writeSync(1, text); while (step.endless);
+  fs.writeSync(2, "SECRET of gh\\n");
+  process.exitCode = step.status;
+}
+`;
+
+/** A stand-in for gh in a folder of its own under `root`. */
+export function standIn(root) {
+  const folder = mkdtempSync(join(root, "gh-"));
+  return program(join(folder, "gh"), STAND_IN, "");
+}
+
+const HEX = "c".repeat(40);
+
+/** What gh prints for a release that verifies, with every key of a real answer. */
+export function answerOf({ tag, commits }, archive) {
+  const repository = "https://github.com/mnaimfaizy/agent-kit";
+  const ref = `refs/tags/${tag}`;
+  const workflow = `${repository}/.github/workflows/publish-cli.yml@${ref}`;
+  const commit = commits.prepared;
+  return [
+    {
+      attestation: { bundle: { mediaType: "made up" }, bundle_url: "", initiator: "" },
+      verificationResult: {
+        mediaType: "made up",
+        signature: {
+          certificate: {
+            certificateIssuer: "CN=made-up",
+            subjectAlternativeName: workflow,
+            issuer: "https://token.actions.githubusercontent.com",
+            githubWorkflowTrigger: "push",
+            githubWorkflowSHA: commit,
+            githubWorkflowName: "Made up",
+            githubWorkflowRepository: "mnaimfaizy/agent-kit",
+            githubWorkflowRef: ref,
+            buildSignerURI: workflow,
+            buildSignerDigest: commit,
+            runnerEnvironment: "github-hosted",
+            sourceRepositoryURI: repository,
+            sourceRepositoryDigest: commit,
+            sourceRepositoryRef: ref,
+            sourceRepositoryIdentifier: "1",
+            sourceRepositoryOwnerURI: "https://github.com/mnaimfaizy",
+            sourceRepositoryOwnerIdentifier: "1",
+            buildConfigURI: workflow,
+            buildConfigDigest: commit,
+            buildTrigger: "push",
+            runInvocationURI: RUN_URL,
+            sourceRepositoryVisibilityAtSigning: "public",
+          },
+        },
+        verifiedTimestamps: [{ type: "made up", uri: "made up", timestamp: "2001-01-01" }],
+        verifiedIdentity: { issuer: {}, subjectAlternativeName: {} },
+        statement: {
+          _type: "https://in-toto.io/Statement/v1",
+          subject: [
+            {
+              name: "pkg:npm/fixture-cli",
+              digest: { sha512: createHash("sha512").update(archive).digest("hex") },
+            },
+          ],
+          predicateType: PROVENANCE,
+          predicate: { made: HEX },
+        },
+      },
+    },
+  ];
+}
+
+export const RUN_URL = "https://github.com/mnaimfaizy/agent-kit/actions/runs/1234567/attempts/2";
+export const VERSION_TEXT = "gh version 2.102.0 (2001-01-01)\nhttps://example.invalid/gh\n";
+
+/** Tells the stand-in what to answer: yes for `archive`, unless `change` says otherwise. */
+function planGh(release, archive, { answer = () => {}, version, verify } = {}) {
+  const folder = dirname(release.gh);
+  for (const name of ["version", "verify"]) rmSync(join(folder, `${name}.json`), { force: true });
+  const said = answerOf(release, archive);
+  const stdout = `${JSON.stringify(answer(said) ?? said, null, 2)}\n`;
+  const plan = {
+    version: { stdout: VERSION_TEXT, status: 0, ...version },
+    verify: { stdout, status: 0, ...verify },
+  };
+  writeFileSync(join(folder, "plan.json"), JSON.stringify(plan));
+}
+
+/** What the stand-in was given in the last run, or null for a call that was not made. */
+export function ghCalls(release) {
+  const read = (name) => {
+    const path = join(dirname(release.gh), `${name}.json`);
+    return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+  };
+  return { version: read("version"), verify: read("verify") };
+}
+
+/** Packs an archive again after `change` was made to its files, by path. */
+export function repacked(archive, change = () => {}) {
+  const files = Object.fromEntries(
+    readArchive(archive)
+      .filter((entry) => entry.kind === "file")
+      .map(({ path, bytes, mode }) => [path, { text: bytes, mode }]),
+  );
+  change(files);
+  return craftArchive(files);
+}
+
+/** The archive with one of its files turned into a link to another one. */
+export function withLink(archive, path, target) {
+  const tar = gunzipSync(repacked(archive, (files) => (files[path].text = "")));
+  let at = 0;
+  while (tar.toString("latin1", at, at + 100).replace(/\0+$/, "") !== path) at += 512;
+  const header = tar.subarray(at, at + 512);
+  header.write("2", 156, "latin1");
+  header.write(target, 157, "latin1");
+  header.fill(0x20, 148, 156);
+  const sum = header.reduce((a, b) => a + b, 0);
+  header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "latin1");
+  return gzipSync(tar);
+}
+
+/** Publishes another archive, with the registry's answer that fits it. */
+export function republished(release, archive) {
+  release.publishedArchive = join(mkdtempSync(join(release.root, "other-")), "published.tgz");
+  writeFileSync(release.publishedArchive, archive);
+  release.registry.dist.integrity = integrityOf(archive);
+  return release;
 }
 
 /** Makes preparation.json name the manifest and the archive as they are now. */
@@ -493,8 +655,11 @@ export function followed(release) {
 /** The same tar in another compression: other bytes, equal contents. */
 export const recompressed = (archive) => gzipSync(gunzipSync(archive), { level: 1 });
 
-/** The options of `published`; `bytes` replaces a file, and its digest follows. */
-export function publishedOptions(release, { bytes = {}, options: change } = {}) {
+/**
+ * The options of `published`; `bytes` replaces a file, and its digest follows.
+ * `gh` changes what the stand-in answers.
+ */
+export function publishedOptions(release, { bytes = {}, options: change, gh } = {}) {
   const files = mkdtempSync(join(release.root, "given-"));
   const held = {
     preparation: serialise(release.preparation),
@@ -503,9 +668,10 @@ export function publishedOptions(release, { bytes = {}, options: change } = {}) 
     "published-archive": readFileSync(release.publishedArchive),
     registry: Buffer.from(JSON.stringify(release.registry)),
     attestations: Buffer.from(JSON.stringify(release.attestations)),
-    "trusted-root": Buffer.from('{"mediaType":"made up"}\n'),
+    "trusted-root": TRUSTED_ROOT,
     ...bytes,
   };
+  planGh(release, held["published-archive"], gh);
   const options = { repo: release.repo, gh: release.gh };
   for (const [name, value] of Object.entries(held)) {
     options[name] = join(files, name);
@@ -519,6 +685,8 @@ export function publishedOptions(release, { bytes = {}, options: change } = {}) 
   return options;
 }
 
+export const TRUSTED_ROOT = Buffer.from('{"mediaType":"made up"}\n{"mediaType":"another"}\n');
+
 // What `published` asks a digest for; the rest was fetched.
 const OWN_FILES = ["preparation", "prepared-manifest", "prepared-archive"];
 
@@ -527,8 +695,27 @@ export function expectUnpublished(release, line, change = {}, run = {}) {
   const options = publishedOptions(release, change);
   const done = checkRefusal(runTool(release, argsOf(options, "published"), run), line);
   if (change.options?.out === undefined) assert.deepEqual(readdirSync(options.out), []);
-  assert.ok(!existsSync(release.ghMark), "gh ran");
+  if (!/^(?:provenance-unverified|contents-differ|digest-unexplained): /.test(line)) {
+    assert.equal(ghCalls(release).version, null, "gh ran");
+  }
   return done;
+}
+
+/** Runs `published`, which must pass; returns what it wrote and printed. */
+export function expectPublished(release, change = {}, run = {}) {
+  const options = publishedOptions(release, change);
+  const done = runTool(release, argsOf(options, "published"), run);
+  assert.equal(done.stderr, "");
+  assert.equal(done.status, 0);
+  assert.deepEqual(readdirSync(options.out).sort(), ["expected.json", "publication.json"]);
+  const [expected, publication] = ["expected.json", "publication.json"].map((name) => {
+    const bytes = readFileSync(join(options.out, name));
+    const value = JSON.parse(bytes.toString("utf8"));
+    assert.ok(serialise(value).equals(bytes), "canonical bytes");
+    return { path: join(options.out, name), bytes, value, sha256: sha256(bytes) };
+  });
+  const lines = done.stdout.split("\n").slice(0, -1);
+  return { expected, publication, lines, options, calls: ghCalls(release) };
 }
 
 /** The options of `record`, whose files need not exist until they are read. */
