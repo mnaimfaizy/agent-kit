@@ -72,11 +72,25 @@ The reusable holds:
 - **`GITHUB_TOKEN` only.** No secret and no App token. Its label and comment writes start no workflow, and it never dispatches itself.
 - **One concurrency group**, `factory-dispatcher-<repository>`, with `cancel-in-progress: false` and `queue: max`, so runs queue and one writes at a time. A Stage run never holds it.
 - **The default branch's tip**, checked out for every wake (never a pull request's ref), and `node .github/agent-factory/sweep.mjs`.
+- **The `record` job.** Every run shows it, as a rule skipped. Only with a confidential [reporting policy](../design/reporting-eligibility.md#the-reporting-policy) does it run, once for each security Stage the sweep started. It has no permission and does nothing: its name is the [Start record](../design/workflow-publication.md#the-start-record).
 - **A sender check:** an `issues` or `pull_request` wake is acted on only when the sender is trusted. A person is trusted with write access (`admin`, `maintain` or `write`). The Factory's own App is trusted too, so a gate merge wakes the sweep at once, not up to 15 minutes later: the sender must be a `Bot` whose numeric user ID is exactly the one in `AGENT_KIT_APP_BOT_ID`, which [`factory setup`](setup.md) sets when it creates the App. A name never counts, since anyone may register an App; a `User` that carries the ID does not count; no lookup is made. Any other sender goes through the permission check, which a bot without write access fails, and the log names a Bot that did not match. With the variable unset no App is known. The next wake, or the schedule, sweeps what a skipped event left.
+
+### When no security Stage starts
+
+Only with a confidential reporting policy, or one that cannot be read, can the sweep leave the security Stage out. With no policy, or a private one, it starts it as before, with one exception: **if Git itself fails, the sweep cannot tell that there is no policy, so no security Stage starts in that sweep**, also for a Consumer without one. The next sweep reads it again.
+
+- **A policy that cannot be read or is not valid:** none starts until the file on the default branch is corrected.
+- **A confidential policy:** none starts unless everything the [Start record](../design/workflow-publication.md#when-no-security-stage-starts) needs is there. The `factory-security` Caller the Kit ships does not take the inputs `head` and `base`, so none starts today.
+
+The log has one notice that says why. The sweep writes no security Claim, counts no Attempt, and changes no label or comment for it. The task's other Stages start as before.
+
+**The task waits in `factory:checking`, and it keeps what it holds:** its [Slot](slots.md#slots-max_running), and the security Stage's reserved part of the [Daily cap](budget.md). With the default `max_running` of 3, three such tasks stop every new start. Add `factory:paused` to a waiting task to free its Slot and its reserved part; the task takes both again when you remove the label.
+
+`agent-kit factory sweep` reads no policy, so nothing here applies to it.
 
 ## The bundle
 
-`.github/agent-factory/` is a Kit-owned path: `init` copies it, `upgrade` replaces it whole, and you never edit it. Its `sweep.mjs` is the sweep's modules joined into one file by `cli/src/factory/bundle.mjs`, a plain concatenation with no build tool. After you change a module under `cli/src/factory/`, rebuild it, and the bundle test fails until you do:
+`.github/agent-factory/` is a Kit-owned path: `init` copies it, `upgrade` replaces it whole, and you never edit it. Its `sweep.mjs` is the sweep's modules joined into one file by `cli/src/factory/bundle.mjs`, a plain concatenation with no build tool. The modules that read the reporting policy stand in a scope of their own in it, with their schemas written in, because the bundle runs with no file beside it. After you change a module under `cli/src/factory/`, rebuild it, and the bundle test fails until you do:
 
 ```bash
 node cli/src/factory/bundle.mjs

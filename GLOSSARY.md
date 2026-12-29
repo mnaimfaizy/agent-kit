@@ -302,6 +302,10 @@ _Avoid_: delivery eligibility, reporting readiness
 What shows that the Kit's own confidential workflow, started by the default branch's `factory-security.yml`, runs one security audit: an identity token GitHub signed for that run, whose audience binds the repository, the issue, the Claim, the head and the base. The Launcher and `agent-kit security start-check` check it, and only one that passes makes an audit a workflow's for **Reporting eligibility**. It does not show who dispatched the workflow. It is built, and only a workflow that no Caller uses asks for one ([design](docs/design/workflow-publication.md#the-start-proof)).
 _Avoid_: start token (the token it is read from), run attribution
 
+**Start record**:
+The name of the job that the Factory's **Dispatcher** leaves in its own run for one security **Stage** it started under a confidential reporting policy: the **Claim**'s nonce, the started run's id, the head and the base. It is evidence about one start, not a store, and the tracker stays the only state. Not the **Start proof**, which shows what runs an audit and not who started it. It is built, and nothing reads it yet: the reader has no caller ([design](docs/design/workflow-publication.md#the-start-record)).
+_Avoid_: start log, dispatch record, Run Record (a Stage's cost and result)
+
 **Execution authority**:
 The decision on whether the evidence a reader holds attributes one security result to an authorised, completed run of the security Stage for its Claim and head: not in force, progress, hold or refuse, with the first failing reason, and two facts kept apart, whether the result is attributed and whether its Delivery receipt counts for that run. Not the **Execution identity** it joins on, the **Delivery receipt** it judges, or the **Reporting eligibility** that says whether Confidential delivery is in force. It is built, and nothing calls it yet ([design](docs/design/execution-authority.md)).
 _Avoid_: Execution record (a QA Plan's last section), run attribution, writer proof
