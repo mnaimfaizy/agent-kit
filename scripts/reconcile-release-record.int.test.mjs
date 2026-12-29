@@ -380,6 +380,15 @@ test("install-unverified: a package root that is not the one of its prefix and p
   }
 });
 
+test("install-unverified: a prefix that the verifier would not print", () => {
+  for (const name of LINES) {
+    const { prefix } = JSON.parse(textOf(name));
+    for (const value of [`${prefix}/`, `${prefix}/../other`, `/${prefix}`]) {
+      refused(`install-unverified: --${name}: prefix`, changedLine(name, movedTo(value)));
+    }
+  }
+});
+
 test("install-unverified: two lines that are not of two equal installs", () => {
   const line = "install-unverified: --check-line";
   const { prefix } = JSON.parse(real.install);

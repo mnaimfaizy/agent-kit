@@ -61,32 +61,47 @@ test("package-delta: a changed mode or type of a file in the archive", () => {
   refusedAnyway(path, { [path]: null, [`${path}/inner.mjs`]: "export {};\n" });
 });
 
+/** Both commits get `files` first, so that a later change is one of the prepared commit alone. */
+const before = (files) => (release) => {
+  const first = commitOn(release, clean.commits.candidate, files);
+  renamed(release, "candidate", first);
+  renamed(release, "prepared", commitOn(release, clean.commits.prepared, files, [first.commit]));
+  rebuilt(release, "candidate");
+};
+
 test("package-delta: a changed mode or type of a file that enters the archive", () => {
   const text = "Made up.\n";
   const path = "cli/notes.txt";
   const packed = pkg({ files: [...PACKAGE.files, "notes.txt"] });
-  const before = (value) => (release) => {
-    const first = commitOn(release, clean.commits.candidate, { [path]: value });
-    renamed(release, "candidate", first);
-    renamed(
-      release,
-      "prepared",
-      commitOn(release, clean.commits.prepared, { [path]: value }, [first.commit]),
-    );
-    rebuilt(release, "candidate");
-  };
-  refusedAnyway(path, { ...packed, [path]: { text, mode: 0o755 } }, before(text));
-  refusedAnyway(path, { ...packed, [path]: text }, before({ text, mode: 0o755 }));
+  const script = { text, mode: 0o755 };
+  refusedAnyway(path, { ...packed, [path]: script }, before({ [path]: text }));
+  refusedAnyway(path, { ...packed, [path]: text }, before({ [path]: script }));
 
   // The same file with its mode kept is a change that a person can explain.
   const release = copyOf(clean);
-  before(text)(release);
+  before({ [path]: text })(release);
   changePrepared(release, packed);
   rebuilt(release);
   const { classes } = expectPass(release, {
     explained: explain(entryFor(release, "cli/package.json")),
   });
   assert.equal(classes["cli/package.json"], "explained");
+});
+
+test("package-delta: a folder that becomes a packed file, or a file that becomes a packed folder", () => {
+  const text = "export {};\n";
+  const folder = "cli/src/extra";
+  const inner = `${folder}/x.mjs`;
+  refusedAnyway(folder, { [inner]: null, [folder]: text }, before({ [inner]: text }));
+  const path = "cli/notes";
+  for (const below of ["inner.txt", "deep/inner.txt"]) {
+    const files = {
+      ...pkg({ files: [...PACKAGE.files, "notes/"] }),
+      [path]: null,
+      [`${path}/${below}`]: text,
+    };
+    refusedAnyway(path, files, before({ [path]: text }));
+  }
 });
 
 test("package-delta: a file for which npm runs a build at install", () => {

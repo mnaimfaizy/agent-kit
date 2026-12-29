@@ -727,7 +727,8 @@ function takeInventory(repo, repository) {
 
 function checkPackage(sides) {
   const { candidate, prepared } = sides;
-  for (const { path } of candidate.manifest.subject.archive_expected) {
+  const subjects = [candidate, prepared].map((side) => side.built.subject ?? side.manifest.subject);
+  for (const { path } of subjects[0].archive_expected) {
     const file = `cli/${path.slice("package/".length)}`;
     const key = keyOf(file);
     const was = candidate.tree.files.get(key);
@@ -737,13 +738,20 @@ function checkPackage(sides) {
   }
   const { refusal } = prepared.built;
   if (refusal?.reason === "package-rule") refuse("package-delta", refusal.detail);
-  const subjects = [candidate, prepared].map((side) => side.built.subject ?? side.manifest.subject);
   // A file can enter the archive that the candidate had, but did not pack.
   for (const { path } of subjects[1].archive_expected) {
     const file = `cli/${path.slice("package/".length)}`;
-    const [was, now] = [candidate, prepared].map((side) => side.tree.files.get(keyOf(file)));
-    if (was !== undefined && now !== undefined && was.mode !== now.mode) {
-      refuse("package-delta", file);
+    const key = keyOf(file);
+    const was = candidate.tree.files.get(key);
+    const now = prepared.tree.files.get(key);
+    const moved =
+      was === undefined
+        ? candidate.tree.folders.has(key)
+        : now !== undefined && now.mode !== was.mode;
+    if (moved) refuse("package-delta", file);
+    for (let at = file.lastIndexOf("/"); at > 0; at = file.lastIndexOf("/", at - 1)) {
+      const folder = file.slice(0, at);
+      if (candidate.tree.files.has(keyOf(folder))) refuse("package-delta", folder);
     }
   }
   const owned = subjects
@@ -1356,6 +1364,7 @@ function checkInstalls({ publication, expected }, given) {
     if (verifier.from_expected) differs(`--${names[i]}: verifier.from_expected`);
   }
   for (const [i, { prefix, package_root: root }] of lines.entries()) {
+    if (prefix !== resolve(prefix)) differs(`--${names[i]}: prefix`);
     if (root !== join(prefix, "lib/node_modules", expected.product.name)) {
       differs(`--${names[i]}: package_root`);
     }
