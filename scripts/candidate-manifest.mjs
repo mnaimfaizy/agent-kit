@@ -908,6 +908,37 @@ function deriveSubject(repository, entries, blobs, pkg, kitOwned, images) {
   };
 }
 
+/**
+ * What the inventory rules give for one commit, from Git objects alone, so the
+ * commit need not be checked out.
+ * @param {string} repo
+ * @param {{ object_format: string, commit: string, tree: string }} repository
+ * @param {ReturnType<typeof readTree>} [read] the commit's tree, when it is read already
+ * @returns {{ subject: object, blobs: Map<string, Buffer> }} the blobs by object id
+ */
+export function inventory(repo, repository, read = readTree(repo, repository.tree)) {
+  const { entries, unreadable } = read;
+  const blobs = readBlobs(
+    repo,
+    [...entries]
+      .filter(([p, e]) => isFile(e) && (p.startsWith("cli/") || p === "kit-owned-paths.txt"))
+      .map(([, e]) => e.oid),
+  );
+  const listed = entries.get("kit-owned-paths.txt");
+  const kitOwned = isFile(listed) ? parseKitOwned(blobs.get(listed.oid)) : null;
+  const pkg = checkPackage(entries, blobs, unreadable);
+  const paths = readPaths(kitOwned);
+  checkLinks(entries, paths);
+  checkComponents(entries, pkg, kitOwned);
+  const others = [...entries]
+    .filter(([p, e]) => isFile(e) && !blobs.has(e.oid) && reads(paths, p))
+    .map(([, e]) => e.oid);
+  for (const [oid, bytes] of readBlobs(repo, others)) blobs.set(oid, bytes);
+  const images = readImages(entries, blobs);
+  const subject = deriveSubject(repository, entries, blobs, pkg, kitOwned, images);
+  return { subject, blobs };
+}
+
 function findNpm() {
   const path = onPath("npm");
   if (path === null) return null;
@@ -1217,30 +1248,13 @@ export function execute(argv, hooks = {}) {
   const cleanStatus = checkClean(repo, commit, entries, drivers);
   const before = { head: commit, status: cleanStatus, replace: "", drivers };
 
-  const blobs = readBlobs(
+  const { subject, blobs } = inventory(
     repo,
-    [...entries]
-      .filter(([p, e]) => isFile(e) && (p.startsWith("cli/") || p === "kit-owned-paths.txt"))
-      .map(([, e]) => e.oid),
-  );
-  const listed = entries.get("kit-owned-paths.txt");
-  const kitOwned = isFile(listed) ? parseKitOwned(blobs.get(listed.oid)) : null;
-  const pkg = checkPackage(entries, blobs, unreadable);
-  const paths = readPaths(kitOwned);
-  checkLinks(entries, paths);
-  checkComponents(entries, pkg, kitOwned);
-  const read = [...entries]
-    .filter(([p, e]) => isFile(e) && !blobs.has(e.oid) && reads(paths, p))
-    .map(([, e]) => e.oid);
-  for (const [oid, bytes] of readBlobs(repo, read)) blobs.set(oid, bytes);
-  const images = readImages(entries, blobs);
-  const subject = deriveSubject(
     { object_format: format, commit, tree },
-    entries,
-    blobs,
-    pkg,
-    kitOwned,
-    images,
+    {
+      entries,
+      unreadable,
+    },
   );
 
   const temp = mkdtempSync(join(tmpdir(), "candidate-manifest-"));
