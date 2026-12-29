@@ -360,7 +360,7 @@ The file has the form of `scripts/release-publication-record.schema.json`. It ho
 - **Mentions after a stable `--from` are not listed.** Prepare moves only what is shaped like a pin then, and lists the other mentions for a person to check. The tool does not list them. Read Prepare's own output.
 - **A stable release after a pre-release always needs an explanation for `README.md`.** Prepare leaves its Status line to a person then, so the file is not what Prepare makes.
 - **A `binary` or `diff` attribute is not read.** Prepare finds pins with `git grep -I`, which obeys both. The tool looks only for a NUL byte in the first 8,000 bytes, as Git does without an attribute. This repository sets neither.
-- **A new `bin` entry can make a packed file executable.** npm gives a `bin` file its execute bit at install. The tool compares the modes Git has, so this shows only as a change of `cli/package.json`, which a person explains.
+- **A new `bin` entry can make a packed file executable.** npm gives a `bin` file its execute bit at install. `prepared` compares the modes that Git has in the two commits, so there it shows only as a change of `cli/package.json`, which a person explains.
 - **How Git recorded a file's mode is not compared.** A tree can hold a mode such as `100664`, which Git reads as `100644`. In a folder where nothing else changed, that is a `subject-delta`; beside a listed change it is not seen. The checked-out files are the same either way.
 - **A candidate changelog with CRLF line ends is refused.** Prepare writes the whole file with LF, so the older text is no longer the candidate's, byte for byte.
 - **A file that is not UTF-8 counts as not rewritten,** though it holds the version. Prepare itself stops there.

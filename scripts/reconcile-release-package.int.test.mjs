@@ -88,6 +88,27 @@ test("package-delta: a changed mode or type of a file that enters the archive", 
   assert.equal(classes["cli/package.json"], "explained");
 });
 
+test("package-delta: a changed mode of a file that leaves the archive, though the candidate's manifest omits it", () => {
+  const path = "cli/notes.txt";
+  const text = "Made up.\n";
+  const old = JSON.parse(OLD["cli/package.json"]);
+  const packed = `${JSON.stringify({ ...old, files: [...old.files, "notes.txt"] }, null, 2)}\n`;
+  refusedAnyway(path, { [path]: { text, mode: 0o755 } }, (release) => {
+    const first = commitOn(release, clean.commits.candidate, {
+      "cli/package.json": packed,
+      [path]: text,
+    });
+    renamed(release, "candidate", first);
+    const next = commitOn(release, clean.commits.prepared, { [path]: text }, [first.commit]);
+    renamed(release, "prepared", next);
+    rebuilt(release, "candidate");
+    const { subject } = release.manifests.candidate;
+    const kept = subject.archive_expected.filter((entry) => entry.path !== "package/notes.txt");
+    assert.equal(kept.length, subject.archive_expected.length - 1);
+    subject.archive_expected = kept;
+  });
+});
+
 test("package-delta: a folder that becomes a packed file, or a file that becomes a packed folder", () => {
   const text = "export {};\n";
   const folder = "cli/src/extra";
@@ -344,6 +365,14 @@ test("subject-delta: a commit the builder refuses for another reason", () => {
   const release = copyOf(clean);
   changePrepared(release, { [path]: "FROM node:24\n" });
   const explained = explain(entryFor(release, path));
+  expectRefusal(release, `subject-delta: --prepared-manifest: image-record: ${path}`, {
+    explained,
+  });
+  // Paths that only the given manifest has are no change of the package.
+  const list = release.manifests.prepared.subject.archive_expected;
+  for (const wrong of ["package/src", "package/src/a.mjs/x"]) {
+    list.push({ ...list[0], path: wrong });
+  }
   expectRefusal(release, `subject-delta: --prepared-manifest: image-record: ${path}`, {
     explained,
   });

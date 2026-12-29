@@ -744,10 +744,9 @@ function checkPackage(sides) {
     const key = keyOf(file);
     const was = candidate.tree.files.get(key);
     const now = prepared.tree.files.get(key);
-    const moved =
-      was === undefined
-        ? candidate.tree.folders.has(key)
-        : now !== undefined && now.mode !== was.mode;
+    // Only a given manifest that is wrong lists a path the commit does not have.
+    if (now === undefined) continue;
+    const moved = was === undefined ? candidate.tree.folders.has(key) : now.mode !== was.mode;
     if (moved) refuse("package-delta", file);
     for (let at = file.lastIndexOf("/"); at > 0; at = file.lastIndexOf("/", at - 1)) {
       const folder = file.slice(0, at);

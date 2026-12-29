@@ -67,7 +67,7 @@ const DROPPED_NAME =
 const DROPPED_AT_TOP = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml"]);
 // With such a file beside package.json npm runs `node-gyp rebuild` at install,
 // though no script is declared.
-const BUILT_AT_INSTALL = /^cli\/[^/]+\.gyp$/i;
+const BUILT_AT_INSTALL = /^cli\/[^/]*\.gyp$/i;
 const IMAGE_LINE = /^const IMAGE_DIGEST = "(sha256:[0-9a-f]{64})"; \/\/ (inputs-[0-9a-f]{32})$/;
 const FROM_DIGEST = /@sha256:[0-9a-f]{64}(?:\s|$)/;
 

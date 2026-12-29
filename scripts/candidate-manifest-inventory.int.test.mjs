@@ -167,7 +167,7 @@ test("package-rule: a name under cli/ that npm drops or reads as an ignore file"
 });
 
 test("package-rule: a file at the top of cli/ for which npm runs a build at install", (t) => {
-  const names = ["cli/binding.gyp", "cli/other.gyp", "cli/Binding.GYP"];
+  const names = ["cli/binding.gyp", "cli/other.gyp", "cli/Binding.GYP", "cli/.gyp"];
   refusesEach(
     t,
     "package-rule",
