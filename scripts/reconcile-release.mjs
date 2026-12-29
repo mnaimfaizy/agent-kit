@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Maintainer tooling: compares a release-prepared commit with the candidate it
 // was prepared from, and refuses any difference that nothing accounts for. It
-// reads both as data, reaches no network, and never tags or publishes.
+// reads both as data, reaches no network, and never tags or publishes. The
+// commands, the classes and the refusals are in
+// docs/design/release-reconciliation.md.
 // See ADR 0076
 
 import { spawnSync } from "node:child_process";

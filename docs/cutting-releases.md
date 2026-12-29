@@ -66,6 +66,10 @@ Before it tags, the cut checks that:
 
 `--apply` creates the annotated tag locally; `--publish` (with `--apply`) pushes it. The push starts [publish-cli.yml](../.github/workflows/publish-cli.yml). Its **Create the GitHub Release** job creates the Release from `release-notes/<tag>.md` on the tag, as a pre-release for alpha, beta and rc. Then its **Publish to npm** job waits for your approval (see below). The cut no longer creates the Release itself. `--notes-file` is still accepted, but it must name `release-notes/<tag>.md`, since that is the file the workflow reads.
 
+### Between the two steps: only for a release that ADR 0076 binds
+
+An ordinary release does not need this. A release that the rules of ADR 0076 bind ([which releases these are](adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md#which-releases-the-rules-bind)) is compared with its candidate after the release-prep pull request is merged and before the cut. `node scripts/reconcile-release.mjs prepared` refuses any difference that Prepare did not make and nobody explained. Nothing else merges into `main` until the cut. The steps are in [Reconciling a prepared release with its candidate](design/release-reconciliation.md).
+
 ### When a cut fails part-way
 
 Re-run the same command. Each run finishes what is left, or says exactly what is left:

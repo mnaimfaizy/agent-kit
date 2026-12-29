@@ -149,6 +149,10 @@ _Avoid_: Generated block (that term is for doc pages)
 The file that records a person's approval of one Candidate manifest for named Resolver regions, until it expires or is revoked. In approved snapshot mode a region it does not name is held: its step installs nothing and exits 1. It is evidence of approval, never authority to publish ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 8).
 _Avoid_: approval record, Publication record (a published release's approval)
 
+**Prepare transformation**:
+A difference between a candidate and its release-prepared commit that is exactly what `scripts/release.py prepare` makes of the candidate's file: a pin moved from the previous tag to the new one, or the README's Status line moved to the new stage, byte for byte and with the same mode. The changelog section and the release notes are not one, because a person writes them. `scripts/reconcile-release.mjs` checks each one ([Reconciling a prepared release with its candidate](docs/design/release-reconciliation.md)); no release step runs it. Every other difference must be explained ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
+_Avoid_: release change, version bump
+
 **Qualification record**:
 The record, decided but not yet built, that qualifies one exact release: bound to its release-prepared commit and tree, the tag the cut will create, the archive packed from that commit, each Harness image digest and each reusable workflow, it lists every required check and its result. It counts only once a reviewer who did not write the change verifies it and the maintainer accepts it; green CI or a provenance attestation never stands in for it ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
 _Avoid_: qualification report, green build
