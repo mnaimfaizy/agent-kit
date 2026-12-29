@@ -61,6 +61,42 @@ test("package-delta: a changed mode or type of a file in the archive", () => {
   refusedAnyway(path, { [path]: null, [`${path}/inner.mjs`]: "export {};\n" });
 });
 
+test("package-delta: a changed mode or type of a file that enters the archive", () => {
+  const text = "Made up.\n";
+  const path = "cli/notes.txt";
+  const packed = pkg({ files: [...PACKAGE.files, "notes.txt"] });
+  const before = (value) => (release) => {
+    const first = commitOn(release, clean.commits.candidate, { [path]: value });
+    renamed(release, "candidate", first);
+    renamed(
+      release,
+      "prepared",
+      commitOn(release, clean.commits.prepared, { [path]: value }, [first.commit]),
+    );
+    rebuilt(release, "candidate");
+  };
+  refusedAnyway(path, { ...packed, [path]: { text, mode: 0o755 } }, before(text));
+  refusedAnyway(path, { ...packed, [path]: text }, before({ text, mode: 0o755 }));
+
+  // The same file with its mode kept is a change that a person can explain.
+  const release = copyOf(clean);
+  before(text)(release);
+  changePrepared(release, packed);
+  rebuilt(release);
+  const { classes } = expectPass(release, {
+    explained: explain(entryFor(release, "cli/package.json")),
+  });
+  assert.equal(classes["cli/package.json"], "explained");
+});
+
+test("package-delta: a file for which npm runs a build at install", () => {
+  for (const name of ["binding.gyp", "other.gyp", "Binding.GYP"]) {
+    const files = { [`cli/${name}`]: "{}\n", ...pkg({ files: [...PACKAGE.files, name] }) };
+    refusedAnyway(`cli/${name}`, files);
+  }
+  refusedAnyway("cli/binding.gyp", { "cli/binding.gyp": "{}\n" });
+});
+
 test("package-delta: a dependency field, an install script or another key the builder refuses", () => {
   refusedAnyway("dependencies", pkg({ dependencies: { other: "1.0.0" } }));
   refusedAnyway("optionalDependencies", pkg({ optionalDependencies: {} }));

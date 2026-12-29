@@ -738,6 +738,14 @@ function checkPackage(sides) {
   const { refusal } = prepared.built;
   if (refusal?.reason === "package-rule") refuse("package-delta", refusal.detail);
   const subjects = [candidate, prepared].map((side) => side.built.subject ?? side.manifest.subject);
+  // A file can enter the archive that the candidate had, but did not pack.
+  for (const { path } of subjects[1].archive_expected) {
+    const file = `cli/${path.slice("package/".length)}`;
+    const [was, now] = [candidate, prepared].map((side) => side.tree.files.get(keyOf(file)));
+    if (was !== undefined && now !== undefined && was.mode !== now.mode) {
+      refuse("package-delta", file);
+    }
+  }
   const owned = subjects
     .flatMap((subject) => subject.kit_owned_paths.entries)
     .flatMap((entry) => [entry.source, entry.destination ?? entry.source]);
@@ -1296,6 +1304,10 @@ function checkPublication(tool, given) {
       refuse("self-verification", `--publication: ${which}.commit`);
     }
   }
+  const { prepared_archive: packed, published_archive: fetched, digest, reason } = publication;
+  const equal = packed.sha256 === fetched.sha256 && packed.sha512 === fetched.sha512;
+  if (digest !== (equal ? "same" : "differs")) invalid("--publication: digest");
+  if ((reason === "none") !== equal) invalid("--publication: reason");
   const { problem, bytes } = given.expected;
   if (problem !== null) invalid(problem);
   if (sha256(bytes) !== publication.expected_sha256) invalid("--publication: expected_sha256");
@@ -1342,6 +1354,11 @@ function checkInstalls({ publication, expected }, given) {
       differs(`--${names[i]}: verifier.commit`);
     }
     if (verifier.from_expected) differs(`--${names[i]}: verifier.from_expected`);
+  }
+  for (const [i, { prefix, package_root: root }] of lines.entries()) {
+    if (root !== join(prefix, "lib/node_modules", expected.product.name)) {
+      differs(`--${names[i]}: package_root`);
+    }
   }
   const [first, second] = lines;
   if (inside(first.prefix, second.prefix) || inside(second.prefix, first.prefix)) {
