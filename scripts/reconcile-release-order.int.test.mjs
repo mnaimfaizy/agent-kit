@@ -10,7 +10,9 @@ import {
   TAG,
   changePrepared,
   commitOn,
+  commitWithEntry,
   copyOf,
+  emptyFolder,
   entryFor,
   explain,
   expectRefusal,
@@ -87,6 +89,14 @@ const FAULTS = [
   [
     "explanation-unused: docs/absent.md",
     (release) => release.change.explained.entries.push(entryFor(release, "docs/absent.md")),
+  ],
+  [
+    "subject-delta: assets/empty",
+    (release) => {
+      const { commit } = release.manifests.prepared.subject.repository;
+      const line = emptyFolder(release, "empty");
+      renamed(release, "prepared", commitWithEntry(release, commit, "assets", line));
+    },
   ],
   [
     "subject-delta: --prepared-manifest: manifest.subject.cli.files[0].size",

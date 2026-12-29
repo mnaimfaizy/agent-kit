@@ -1,8 +1,9 @@
 // What no explanation can save, the release texts, and the second manifest and
 // archive against Git: each fault differs from the clean release in one point.
 
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, truncateSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -12,17 +13,25 @@ import {
   FROM,
   SKIP,
   TAG,
+  argsOf,
   changePrepared,
   commitOn,
+  commitWithEntry,
   copyOf,
+  emptyFolder,
   entryFor,
+  expectPass,
   expectRefusal,
   explain,
   git,
   makeRelease,
+  optionsOf,
+  rebuilt,
   releaseFiles,
   renamed,
+  runTool,
   sha256,
+  sideOf,
 } from "./reconcile-release-fixtures.mjs";
 
 const test = (name, fn) => nodeTest(name, { skip: SKIP }, fn);
@@ -149,6 +158,96 @@ test("release-text: an alpha's notes are checked when there are any, or were", (
   expectRefusal(early, `release-text: ${path}: no regular file`);
   changePrepared(release, { [path]: "TODO(release-notes)\n" });
   expectRefusal(release, `release-text: ${path}: TODO(release-notes)`);
+});
+
+test("release-text: a text whose object is missing", () => {
+  const { candidate, prepared } = clean.commits;
+  for (const [commit, path, detail] of [
+    [prepared, "CHANGELOG.md", "missing object"],
+    [prepared, NOTES, "missing object"],
+    [candidate, "CHANGELOG.md", "the candidate's own"],
+  ]) {
+    const release = copyOf(clean);
+    const { blob } = sideOf(release, commit, path);
+    rmSync(join(release.repo, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+    expectRefusal(release, `release-text: ${path}: ${detail}`);
+  }
+});
+
+test("subject-delta: an empty folder in one commit only, though both manifests are right", () => {
+  const added = (folder, files = {}) => {
+    const release = copyOf(clean);
+    if (Object.keys(files).length > 0) changePrepared(release, files);
+    const { commit } = release.manifests.prepared.subject.repository;
+    const line = emptyFolder(release, "empty");
+    renamed(release, "prepared", commitWithEntry(release, commit, folder, line));
+    rebuilt(release);
+    return release;
+  };
+  // `assets` has no other change, `docs` has one, and the last is at the top.
+  for (const folder of ["cli/", "cli/src/", "assets/", "docs/", ""]) {
+    expectRefusal(added(folder), `subject-delta: ${folder}empty`);
+  }
+  const path = "tools/pin.test.mjs";
+  for (const folder of ["assets/", "tools/"]) {
+    const release = added(folder, { [path]: "export {};\n" });
+    const explained = explain(entryFor(release, path));
+    expectRefusal(release, `subject-delta: ${folder}empty`, { explained });
+  }
+
+  const { candidate, prepared } = clean.commits;
+  const release = copyOf(clean);
+  const line = emptyFolder(release, "empty");
+  const first = commitWithEntry(release, candidate, "assets", line);
+  renamed(release, "candidate", first);
+  rebuilt(release, "candidate");
+  renamed(release, "prepared", commitOn(release, prepared, {}, [first.commit]));
+  rebuilt(release);
+  expectRefusal(release, "subject-delta: assets/empty");
+  renamed(release, "prepared", commitWithEntry(release, prepared, "assets", line, [first.commit]));
+  rebuilt(release);
+  expectPass(release);
+});
+
+test("subject-delta: a folder that differs only in how a mode is recorded", () => {
+  const { candidate, prepared } = clean.commits;
+  const { blob } = sideOf(clean, candidate, ".nvmrc");
+  // Git lists both as 100644, so no path differs.
+  const [plain, odd] = ["100644", "100664"].map((mode) => `${mode} blob ${blob}\tmore`);
+  const release = copyOf(clean);
+  const first = commitWithEntry(release, candidate, "assets", plain);
+  renamed(release, "candidate", first);
+  renamed(release, "prepared", commitWithEntry(release, prepared, "assets", odd, [first.commit]));
+  expectRefusal(release, "subject-delta: assets");
+
+  // Notes are listed though they did not change, and account for nothing.
+  const notes = copyOf(clean);
+  const line = `100644 blob ${sideOf(clean, prepared, NOTES).blob}\t${TAG}.md`;
+  const early = commitWithEntry(notes, candidate, "release-notes", line);
+  const second = commitWithEntry(notes, early.commit, "release-notes", plain);
+  renamed(notes, "candidate", second);
+  const third = commitWithEntry(notes, prepared, "release-notes", odd, [second.commit]);
+  renamed(notes, "prepared", third);
+  expectRefusal(notes, "subject-delta: release-notes");
+});
+
+test("a tree that names one path twice is never compared", () => {
+  const release = copyOf(clean);
+  const { prepared } = clean.commits;
+  const { mode, blob } = sideOf(release, prepared, "docs/guide.md");
+  for (const line of [
+    `${mode} blob ${blob}\tREADME.md`,
+    `${mode} blob ${blob}\tdocs`,
+    emptyFolder(release, "docs"),
+  ]) {
+    renamed(release, "prepared", commitWithEntry(release, prepared, "", line));
+    const options = optionsOf(release);
+    const run = runTool(release, argsOf(options));
+    assert.equal(run.stderr, "failed: unexpected error\n");
+    assert.equal(run.stdout, "");
+    assert.equal(run.status, 1);
+    assert.deepEqual(readdirSync(options.out), []);
+  }
 });
 
 test("subject-delta: a manifest whose subject is not what Git gives", () => {

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -108,6 +109,17 @@ test("usage: --repo is the top of a whole clone whose history nothing replaces",
   const grafted = copyOf(clean);
   writeFileSync(join(grafted.repo, ".git/info/grafts"), "");
   refused(grafted, ": info/grafts");
+});
+
+test("a remote that is no promisor leaves a clone whole", () => {
+  for (const value of ["false", "No", "off", "0"]) {
+    const release = copyOf(clean);
+    release.tool = toolCheckout(release.root);
+    for (const folder of [release.repo, release.tool]) {
+      git(release.root, folder, "config", "remote.origin.promisor", value);
+    }
+    expectPass(release);
+  }
 });
 
 test("--repo may be a linked worktree, and its working tree need not be clean", () => {
@@ -219,6 +231,41 @@ test("tool-unclean: a changed, added or removed file, no commit, or a driver it 
     runTool(release, argsOf(optionsOf(release))).stderr,
     /^refused: tool-unclean: \.gitignore\n$/,
   );
+});
+
+test("tool-unclean: an edit that git status is told not to look for", () => {
+  for (const flag of ["--assume-unchanged", "--skip-worktree"]) {
+    const release = copyOf(clean);
+    release.tool = toolCheckout(release.root);
+    const path = "scripts/candidate-manifest.mjs";
+    git(release.root, release.tool, "update-index", flag, path);
+    writeFileSync(join(release.tool, path), "\n", { flag: "a" });
+    assert.equal(git(release.root, release.tool, "status", "--porcelain"), "");
+    expectRefusal(release, `tool-unclean: ${path}`);
+  }
+});
+
+test("tool-unclean: an index that git cannot list", () => {
+  const release = copyOf(clean);
+  const folder = join(release.root, "programs");
+  mkdirSync(folder);
+  const real = realTool("git");
+  program(join(folder, "git"), `case "$*" in *ls-files*) exit 1 ;; *) exec ${real} "$@" ;; esac`);
+  const path = `${folder}:${process.env.PATH}`;
+  expectRefusal(release, "tool-unclean: index", {}, { path });
+});
+
+test("tool-unclean: a copy of the tool in an ignored folder of a clean checkout", () => {
+  const release = copyOf(clean);
+  const top = toolCheckout(release.root);
+  writeFileSync(join(top, ".git/info/exclude"), "/tmp/\n");
+  release.tool = join(top, "tmp/copy");
+  for (const folder of ["scripts", "cli"]) {
+    cpSync(join(top, folder), join(release.tool, folder), { recursive: true });
+  }
+  writeFileSync(join(release.tool, "scripts/release.py"), "\n", { flag: "a" });
+  assert.equal(git(release.root, top, "status", "--porcelain"), "");
+  expectRefusal(release, "tool-unclean: scripts/reconcile-release.mjs");
 });
 
 test("a tool outside any repository is tool-unclean", () => {

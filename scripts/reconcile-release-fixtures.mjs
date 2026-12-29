@@ -257,6 +257,33 @@ export function commitOn(release, from, files, parents = [from]) {
   return { commit, tree };
 }
 
+/**
+ * A new commit on `from` with one more line of `git ls-tree` in `folder`, for a
+ * tree that no working tree can give.
+ */
+export function commitWithEntry(release, from, folder, line, parents = [from]) {
+  const { root, repo } = release;
+  const write = (lines) =>
+    fixtureGit(repo, ["mktree"], { home: homeOf(root), input: `${lines.join("\n")}\n` }).trim();
+  const build = (tree, names) => {
+    const lines = git(root, repo, "ls-tree", tree).split("\n").filter(Boolean);
+    if (names.length === 0) return write([...lines, line]);
+    const [name, ...rest] = names;
+    const own = lines.find((entry) => entry.endsWith(`\t${name}`));
+    const inner = build(own.split(/\s/)[2], rest);
+    return write([...lines.filter((entry) => entry !== own), `040000 tree ${inner}\t${name}`]);
+  };
+  const tree = build(`${from}^{tree}`, folder.split("/").filter(Boolean));
+  const more = parents.flatMap((parent) => ["-p", parent]);
+  return { commit: git(root, repo, "commit-tree", tree, ...more, "-m", "made up"), tree };
+}
+
+/** The line of an empty folder, which only a tree made by hand can hold. */
+export function emptyFolder({ root, repo }, name) {
+  const empty = git(root, repo, "hash-object", "-t", "tree", "-w", "/dev/null");
+  return `040000 tree ${empty}\t${name}`;
+}
+
 /** Points one manifest of `release` at another commit, by hand. */
 export function renamed(release, which, { commit, tree }) {
   Object.assign(release.manifests[which].subject.repository, { commit, tree });
@@ -274,12 +301,12 @@ export function changePrepared(release, files) {
   renamed(release, "prepared", commitOn(release, from, files));
 }
 
-/** Builds the second manifest and archive again, at the commit it names now. */
-export function rebuilt(release) {
-  const { commit } = release.manifests.prepared.subject.repository;
+/** Builds one manifest again at the commit it names now, the second with its archive. */
+export function rebuilt(release, which = "prepared") {
+  const { commit } = release.manifests[which].subject.repository;
   const { manifest, archive } = buildManifest(release.root, release.tool, release.repo, commit);
-  release.manifests.prepared = manifest;
-  release.archive = archive;
+  release.manifests[which] = manifest;
+  if (which === "prepared") release.archive = archive;
 }
 
 /** The mode and blob of a path in a commit, or null. */

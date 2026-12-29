@@ -90,6 +90,7 @@ test("git runs only reading commands", () => {
     "cat-file",
     "config",
     "for-each-ref",
+    "ls-files",
     "ls-tree",
     "merge-base",
     "rev-parse",
@@ -97,6 +98,42 @@ test("git runs only reading commands", () => {
   ];
   assert.deepEqual([...new Set(named)].sort(), reading);
   assert.match(flat(TOOL), /\["config", "-z", "--list"\]/);
+  assert.match(flat(TOOL), /\["ls-files", "-v", "-z"\]/);
+});
+
+test("the tool takes only these parts of the builder, and none of them packs", () => {
+  const taken = /import \{([^}]*)\} from "\.\/candidate-manifest\.mjs";/.exec(TOOL)[1];
+  const names = taken.split(",").map((name) => name.trim().replace(/ as .*/, ""));
+  assert.deepEqual(names.filter(Boolean), [
+    "Refusal",
+    "compareArchive",
+    "filterDrivers",
+    "inventory",
+    "manifestProblem",
+    "serialise",
+  ]);
+  const code = read("scripts/candidate-manifest.mjs")
+    .replace(/\/\*\*[^]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+  const parts = new Map(
+    code
+      .split(/^(?=(?:export )?(?:function|const|class) )/m)
+      .slice(1)
+      .map((part) => [/^(?:export )?\w+ (\w+)/.exec(part)?.[1], part]),
+  );
+  const reached = (...from) => {
+    const found = new Set(from);
+    for (const name of found) {
+      for (const [word] of parts.get(name).matchAll(/\w+/g)) if (parts.has(word)) found.add(word);
+    }
+    return found;
+  };
+  // The builder's own command does pack, so the search can find it.
+  assert.ok(reached("execute").has("pack"));
+  const used = reached(...names.filter(Boolean));
+  for (const name of ["pack", "findNpm", "execute"]) assert.ok(!used.has(name), name);
+  const starts = [...used].filter((name) => /\bspawnSync\(/.test(parts.get(name)));
+  assert.deepEqual(starts, ["git"]);
 });
 
 test("neither source opens a connection or loads other code", () => {

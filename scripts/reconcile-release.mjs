@@ -48,6 +48,7 @@ const MAX_ARCHIVE = 64 * 1024 * 1024;
 const MAX_EXPLAINED = 32 * 1024 * 1024;
 const PYTHON_TIMEOUT = 5 * 60 * 1000;
 
+const TOOL_SCRIPT = "scripts/reconcile-release.mjs";
 const RELEASE_SCRIPTS = ["scripts/release.py", "scripts/verify_release_snapshot.py"];
 const ANSWER_SCRIPT = "scripts/prepare_result.py";
 const MAIN = "refs/remotes/origin/main";
@@ -285,6 +286,8 @@ function blobAt(repo, commit, path) {
 
 function toolRevision(top) {
   if (top === null) refuse("tool-unclean", "checkout");
+  // A copy in an ignored folder leaves the checkout around it clean.
+  if (SCRIPT !== join(top, TOOL_SCRIPT)) refuse("tool-unclean", TOOL_SCRIPT);
   const config = configEntries(top) ?? refuse("tool-unclean", "configuration");
   if (config.some(isPartial)) refuse("tool-unclean", "partial clone");
   const drivers = filterDrivers(config);
@@ -305,6 +308,14 @@ function toolRevision(top) {
   if (status.stdout.length > 0) {
     refuse("tool-unclean", status.stdout.toString("utf8").split("\0")[0].slice(3));
   }
+  // `git status` takes a file with either flag as unchanged without looking.
+  const listed = git(top, ["ls-files", "-v", "-z"]);
+  if (listed.status !== 0) refuse("tool-unclean", "index");
+  const hidden = listed.stdout
+    .toString("utf8")
+    .split("\0")
+    .find((record) => /^[a-zS] /.test(record));
+  if (hidden !== undefined) refuse("tool-unclean", hidden.slice(2));
   const commit = gitText(top, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   if (commit === null) refuse("tool-unclean", "HEAD");
   const blobs = new Map();
@@ -489,16 +500,16 @@ const pathOf = (key) => {
   }
 };
 
-function readTree(repo, which, commit) {
+function readTree(repo, which, { commit, tree }) {
   const run = git(repo, ["ls-tree", "-r", "-t", "-z", "--full-tree", commit]);
   if (run.status !== 0) refuse("subject-delta", `${optionOf(which)}: missing-object: tree`);
   const files = new Map();
-  const folders = new Set();
+  const folders = new Map([["", tree]]);
   for (const record of run.stdout.toString("latin1").split("\0").slice(0, -1)) {
     const [, mode, type, blob, key] = /^(\d{6}) (\w+) ([0-9a-f]+)\t([^]*)$/.exec(record);
     // Two entries of one name would hide one of them from the comparison.
     if (files.has(key) || folders.has(key)) throw new Error("a repeated path");
-    if (type === "tree") folders.add(key);
+    if (type === "tree") folders.set(key, blob);
     else files.set(key, { mode, blob });
   }
   return { files, folders };
@@ -653,6 +664,28 @@ function classify(sides, made, texts, explained, readBlob) {
   return paths;
 }
 
+// Git can record a folder that holds nothing. It is no path of the list, and
+// yet it changes the object id of every folder above it.
+function checkFolders(sides, paths) {
+  const [was, now] = [sides.candidate.tree.folders, sides.prepared.tree.folders];
+  const accounted = new Set();
+  for (const { path, old, new: next } of paths) {
+    if (same(old, next)) continue;
+    for (let at = keyOf(path); at !== "";) {
+      at = at.slice(0, Math.max(at.lastIndexOf("/"), 0));
+      accounted.add(at);
+    }
+  }
+  const left = [...new Set([...was.keys(), ...now.keys()])]
+    .filter((key) => was.get(key) !== now.get(key) && !accounted.has(key))
+    .sort();
+  // The last has none of the others below it, so it is where the difference is.
+  const key = left.at(-1);
+  if (key !== undefined) {
+    refuse("subject-delta", key === "" ? "the root folder" : bytesOf(key).toString("utf8"));
+  }
+}
+
 function firstDifference(a, b, path) {
   const [left, right] = [a, b].map((v) => (typeof v === "object" && v !== null ? v : null));
   if (left === null || right === null || Array.isArray(a) !== Array.isArray(b)) {
@@ -706,7 +739,7 @@ function compare(repo, tool, options, facts, given, manifests) {
     Object.entries(manifests).map(([which, manifest]) => {
       const { repository } = manifest.subject;
       const built = takeInventory(repo, repository);
-      return [which, { manifest, built, tree: readTree(repo, which, repository.commit) }];
+      return [which, { manifest, built, tree: readTree(repo, which, repository) }];
     }),
   );
   checkPackage(sides);
@@ -722,6 +755,7 @@ function compare(repo, tool, options, facts, given, manifests) {
   const texts = checkReleaseTexts(sides, options.tag, facts, readBlob);
   const made = prepareResult(tool, sides.candidate.tree, options, readBlob);
   const paths = classify(sides, made, texts, explained, readBlob);
+  checkFolders(sides, paths);
   checkSubjects(sides);
   return { paths, archive: checkArchive(given.archive, manifests.prepared) };
 }

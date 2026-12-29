@@ -1,7 +1,7 @@
 // A path that nothing accounts for, and an explanation that does not fit: each
 // differs from the clean release in one point.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
@@ -146,6 +146,13 @@ test("explanation-invalid: a file that is not the given one, or breaks its form"
   expectRefusal(release, "explanation-invalid: --explained", {
     explained,
     options: { explained: release.repo },
+  });
+  const large = join(release.root, "large.json");
+  writeFileSync(large, "");
+  truncateSync(large, 32 * 1024 * 1024 + 1);
+  expectRefusal(release, "explanation-invalid: --explained", {
+    explained,
+    options: { explained: large },
   });
 });
 
