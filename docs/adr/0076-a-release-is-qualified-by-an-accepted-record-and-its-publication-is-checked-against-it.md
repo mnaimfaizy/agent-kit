@@ -79,7 +79,7 @@ This record adds no exception to the table of [ADR 0061](0061-rules-every-workfl
 These stay open. None is claimed as proven or decided.
 
 - How a Qualification record is authenticated in transit, and how each engine and run checks it without a central service (ADR 0075, first open mechanism).
-- An independently trusted path to the published archive's digest.
+- An independently trusted path to the published archive's digest. **Noted 2026-12-29 ([#1189](https://github.com/mnaimfaizy/agent-kit/issues/1189)):** that issue proposes an answer: equal contents, and a provenance statement that `gh` verifies ([design](../design/release-reconciliation.md#why-the-published-digest-can-be-trusted)). This mechanism and the others here stay open.
 - Whether this repository's own `git archive` install can be shown equivalent to the packed archive.
 - Whether packing is reproducible enough for the qualified digest to stand for the published one.
 - How `init`, `upgrade` and `doctor` read Kit-owned paths for a candidate that has no tag yet. ADR 0001 keeps the tag as their source until a scoped amendment of it says otherwise.
