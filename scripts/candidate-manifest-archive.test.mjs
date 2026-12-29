@@ -353,3 +353,14 @@ test("manifestProblem names where a manifest breaks its schema", () => {
     "manifest.subject.images",
   );
 });
+
+test("a name that starts with U+FEFF is not the expected one", () => {
+  const name = "package/package.json";
+  const [data] = FILES[name];
+  const rest = good().slice(1);
+  differs(archive(entry(`\uFEFF${name}`, data), ...rest));
+  differs(archive(entry("\uFEFFpackage.json", data, { prefix: "package" }), ...rest));
+  differs(
+    archive(entry("././@LongLink", `\uFEFF${name}\0`, { type: "L" }), entry("x", data), ...rest),
+  );
+});

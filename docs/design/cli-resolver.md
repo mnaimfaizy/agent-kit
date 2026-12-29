@@ -50,7 +50,7 @@ The snapshot folder holds `manifest.json` (a [Candidate manifest](candidate-mani
 
 The region relies on the step's `set -e`. Each of the 11 execution sites runs under `shell: bash` with `set -euo pipefail`. Any failure exits non-zero, so no later step that holds the model key starts. The 14 `record` steps set neither: with no `shell`, the runner starts them under `bash -e`. They never hold the snapshot text. The resolver never reads, hashes or compares the archive, and reads the manifest only to refuse it. A calling repository in another object format stops at step 2.
 
-**A `null` verifier commit is accepted.** The verifier reports its own commit only when it runs from a clean checkout; the copy under `$RUNNER_TEMP` is not one, so it reports `null`. The blob ids in the region pin its files, and row 11 refuses self-verification.
+**A `null` verifier commit is accepted.** The verifier reports its own commit only when it runs from a clean checkout ([all conditions](package-verification.md#the-result-line)); the copy under `$RUNNER_TEMP` is not one, so it reports `null`. The blob ids in the region pin its files, and row 11 refuses self-verification.
 
 **A candidate is based on the verifier commit.** `verifier_commit` must be a proper ancestor of the manifest's `subject.repository.commit`. When the verifier commit moves, the candidate is rebased onto it and built again.
 
