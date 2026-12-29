@@ -30,6 +30,18 @@ const SCRIPT = fileURLToPath(import.meta.url);
 const SCHEMA = JSON.parse(
   readFileSync(new URL("./cli-package-expected.schema.json", import.meta.url), "utf8"),
 );
+// Every file of the repository that a run loads, this one first.
+const LOADED = [
+  "scripts/verify-cli-package.mjs",
+  "scripts/cli-package-expected.schema.json",
+  "scripts/candidate-manifest.mjs",
+  "scripts/candidate-manifest.schema.json",
+  "cli/src/harness/custom/schema.mjs",
+];
+// Their bytes as the run starts: the checkout can move before it ends.
+const STARTED = LOADED.map((path, i) =>
+  readFileSync(i === 0 ? SCRIPT : join(dirname(dirname(SCRIPT)), path)),
+);
 
 const MAX_EXPECTED = 32 * 1024 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
@@ -138,7 +150,7 @@ function parseArgs(argv) {
 
 const inside = (child, parent) => {
   const rel = relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
 };
 
 // The resolved folder a file option names, or null when it does not exist yet;
@@ -679,15 +691,27 @@ export function checkInstalled(prefix, expected) {
 function verifierCommit(home) {
   const gitPath = onPath("git");
   if (gitPath === null) return null;
-  const git = (args) => {
-    const run = spawnSync(gitPath, ["-c", "core.fsmonitor=false", ...args], {
-      cwd: dirname(SCRIPT),
-      env: childEnv(home),
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return run.status === 0 && !run.error ? run.stdout.toString("utf8") : null;
+  const read = (args) => {
+    const run = spawnSync(
+      gitPath,
+      ["-c", "core.fsmonitor=false", "--no-replace-objects", ...args],
+      {
+        cwd: dirname(SCRIPT),
+        env: childEnv(home),
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+    return run.status === 0 && !run.error ? run.stdout : null;
   };
-  if (git(["rev-parse", "--show-toplevel"]) === null) return null;
+  const git = (args) => read(args)?.toString("utf8") ?? null;
+  const top = git(["rev-parse", "--show-toplevel"]);
+  if (top === null) return null;
+  // A copy in an ignored folder leaves the checkout around it clean.
+  try {
+    if (SCRIPT !== join(realpathSync(top.replace(/\n$/, "")), LOADED[0])) return null;
+  } catch {
+    return null;
+  }
   const config = git(["config", "-z", "--list"]);
   if (config === null) return null;
   const drivers = new Set();
@@ -710,9 +734,20 @@ function verifierCommit(home) {
     "--ignore-submodules=dirty",
   ]);
   if (status === null || status.length > 0) return null;
+  // `git status` takes a file marked assume-unchanged or skip-worktree as
+  // unchanged. --full-name and the top's pathspec list the whole checkout.
+  const listed = git(["ls-files", "-v", "-z", "--full-name", ":/"]);
+  if (listed === null || listed.split("\0").some((record) => /^[a-zS] /.test(record))) return null;
   const head = git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   const commit = head?.trim();
-  return commit !== undefined && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit) ? commit : null;
+  if (commit === undefined || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) return null;
+  // An ignored file, an attribute or a restored time can hide a difference
+  // from status, so the loaded files are compared byte for byte.
+  const own = LOADED.every((path, i) => {
+    const held = read(["cat-file", "blob", `${commit}:${path}`]);
+    return held !== null && held.equals(STARTED[i]);
+  });
+  return own ? commit : null;
 }
 
 function runGitAside(tempRoot) {

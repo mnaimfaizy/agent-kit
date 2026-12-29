@@ -21,7 +21,7 @@ On success it prints the SHA-256 of `subject`'s canonical bytes and the archive'
 
 ### Two choices recorded, not refused
 
-- **The builder may run from the candidate's own revision.** `build.builder` records the builder's own commit when it runs from a clean checkout (`null` otherwise), and whether that commit is the candidate's. ADR 0076 point 6 binds the verifier, and under point 2 someone who did not build the manifest approves it.
+- **The builder may run from the candidate's own revision.** `build.builder` records the builder's own commit, or `null` when the builder cannot show that it is that commit's, and whether that commit is the candidate's. It names a commit only when the script runs as `scripts/candidate-manifest.mjs` of a clean checkout, both files it loads have the bytes which that commit holds, and no file in the checkout has the flag `assume-unchanged` or `skip-worktree`. Both flags hide an edit from `git status`. A sparse checkout sets the second one, so it gives `null`. ADR 0076 point 6 binds the verifier, and under point 2 someone who did not build the manifest approves it.
 - **No Node or npm version is required.** `build.tools` records the versions that ran. Whether packing is reproducible is open in ADR 0076, so requiring a version would prove nothing yet. The suites were run with npm 10.9.9 (Node 22.23.5) and git 2.53.0.
 
 ## How it reads the commit
@@ -55,11 +55,11 @@ Object ids are full ids in the repository's object format (`sha1` or `sha256`, r
 
 **`build`** is what this build ran and produced, and may differ between builds.
 
-| Key       | What it holds                                                                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `builder` | `commit`: the script's own commit, or `null` when it does not run from a clean checkout; `from_candidate`: whether that commit is `subject.repository.commit`       |
-| `tools`   | the exact versions of `node`, `npm` and `git` that ran                                                                                                              |
-| `archive` | `file`, `size`, `sha256`, `sha512` in npm's `integrity` form, and `modes`: each path whose mode in the archive differs from `archive_expected`, as `{ path, mode }` |
+| Key       | What it holds                                                                                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `builder` | `commit`: the script's own commit, or `null` when [the conditions for it](#two-choices-recorded-not-refused) do not hold; `from_candidate`: whether that commit is `subject.repository.commit` |
+| `tools`   | the exact versions of `node`, `npm` and `git` that ran                                                                                                                                         |
+| `archive` | `file`, `size`, `sha256`, `sha512` in npm's `integrity` form, and `modes`: each path whose mode in the archive differs from `archive_expected`, as `{ path, mode }`                            |
 
 **What cannot be known offline is never a value.** It has one fixed marker: `registry: "not-checked"` on each image (whether the digest exists, is public, or was built from those inputs), and `runner-default` for a job's Node. A `node-version` naming only a major version is kept as written, never as the release it resolves to.
 
