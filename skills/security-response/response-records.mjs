@@ -1,7 +1,7 @@
 // The Response record format: settings, the record's marker and body, and
-// table C's checks through C4, with the reads every script shares. It is
-// dormant: no mode runs it, and it has met only a fake API. The rules are in
-// docs/design/response-records.md.
+// table C's checks through C4, with the reads every script shares. The skill
+// runs it only through response-source.mjs, and it has met only a fake API.
+// The rules are in docs/design/response-records.md.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

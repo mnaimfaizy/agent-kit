@@ -1,6 +1,6 @@
 // Writing one Response record with an Approved operator account's own login,
-// only after every check, and reading it back. It is dormant: no mode runs it,
-// and it has met only a fake API. The rules are in
+// only after every check, and reading it back. The skill runs it only through
+// response-source.mjs, and it has met only a fake API. The rules are in
 // docs/design/response-records.md.
 
 import { checkedComment, destinationRepo, readWith } from "./response-destination.mjs";

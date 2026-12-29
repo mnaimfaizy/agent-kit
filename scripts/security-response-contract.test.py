@@ -193,6 +193,9 @@ def test_final_states() -> None:
     run = item(final, "**The run**")
     assert "every row and every advisory is final" in run, run
     assert "Final values stay final for the run" in final
+    confidential_row = item(final, "**A confidential row**")
+    assert "final only when `rebuild.json` says so, whatever its Evidence and Delivery" in confidential_row
+    assert "A recurrence makes it not final again" in confidential_row
 
 
 def test_status_format_is_retired() -> None:
@@ -451,6 +454,7 @@ RECORD_SET = [
     "approve publish|close|cve <GHSA…>",
     "match <GHSA> <concept-id>",
     "ack <concept-id|GHSA>",
+    "close <concept-id>",
 ]
 
 
@@ -491,6 +495,8 @@ def test_close_rechecks_and_refuses_with_the_list_of_anything_not_final() -> Non
     assert "Nothing closes on its own" in closable
     assert "`close` checks again" in closable
     assert "refuses, and lists each row and advisory that is not final" in closable
+    assert "this differs: the run is closable only on the conditions of" in closable
+    assert "[Closing with confidential rows](#closing-with-confidential-rows)" in closable
 
 
 def test_close_previews_the_exact_lines_and_writes_nothing_without_a_yes() -> None:
@@ -888,40 +894,521 @@ def test_guardrails_point_to_the_response_authority_record() -> None:
     assert (ROOT / "docs" / "adr" / RESPONSE_AUTHORITY_ADR).exists(), "the linked ADR must exist"
     link = f"[ADR 0077]({RESPONSE_AUTHORITY_URL})"
     guard = flat(section(read(SKILL), "Guardrails"))
-    assert f"This skill makes no Response decision and reads no Reporting destination ({link})." in guard
     scope = "Where Confidential delivery is in force, Response decisions follow"
-    assert f"{scope} {link}, which is decided and not built." in guard
+    assert f"{scope} {link}: the run writes each Response record only through `response-source.mjs`" in guard
+    order = "`preview`, its whole output shown, the person's yes, the logged approval line, then one `submit`"
+    assert order in guard
+    assert "no `gh` call writes a record" in guard
     call = "Each advisory call, made with the human's own `gh` login, is attributed to that account, not to a person"
     assert f"{call} ({link})." in guard
 
 
 RESPONSE_RECORDS_URL = "https://github.com/mnaimfaizy/agent-kit/blob/main/docs/design/response-records.md"
 RESPONSE_SCRIPTS = ["response-records.mjs", "response-destination.mjs", "response-rebuild.mjs", "response-submit.mjs"]
+RESPONSE_SOURCE = "response-source.mjs"
 
 
-def test_the_second_source_is_built_and_not_in_force() -> None:
+def test_the_second_source_is_read_only_through_the_response_script() -> None:
     # The skill is installed alone, so it links the design page on main rather than by a relative path.
     assert (ROOT / "docs" / "design" / "response-records.md").exists(), "the linked design page must exist"
-    for script in RESPONSE_SCRIPTS:
+    for script in [*RESPONSE_SCRIPTS, RESPONSE_SOURCE]:
         assert (SKILL_DIR / script).exists(), f"{script} must exist beside RUN.md"
     sources = flat(subsection(read(RUN), "Sources"))
     named = ", ".join(f"`{s}`" for s in RESPONSE_SCRIPTS[:-1]) + f" and `{RESPONSE_SCRIPTS[-1]}`"
     paragraph = (
-        "A second source, the Reporting destination where Confidential delivery is in force, is built and not in"
-        f" force, and no mode runs it: the dormant scripts {named} beside this file read Response records from it"
-        " and rebuild the board from them alone, and have met only a fake API"
-        f" ([design]({RESPONSE_RECORDS_URL})). Every mode and `record` form still reads draft advisories only."
+        "A second source, the Reporting destination where Confidential delivery is in force, is read only through"
+        f" `{RESPONSE_SOURCE}` beside this file, which runs {named} ([design]({RESPONSE_RECORDS_URL})): once"
+        " reconcile is done, each mode reads it with `rebuild`"
+        " ([At the start of each mode](#at-the-start-of-each-mode))."
+        " It has met only a fake API. With no policy, or a Private one, every mode and `record` form still reads"
+        " draft advisories only."
     )
-    assert paragraph in sources, "RUN.md, Sources, must say the second source is built and not in force"
+    assert paragraph in sources, "RUN.md, Sources, must say the second source is read only through the script"
     assert flat(read(RUN)).count("A second source, the Reporting destination") == 1
-    guard = flat(section(read(SKILL), "Guardrails"))
-    assert "This skill makes no Response decision and reads no Reporting destination" in guard
+    skill = read(SKILL)
+    assert RESPONSE_SOURCE in skill, "SKILL.md names the one script every mode runs"
     for script in RESPONSE_SCRIPTS:
-        assert script not in read(SKILL), "SKILL.md names no response script: no mode runs them"
+        assert script not in skill, f"SKILL.md names only {RESPONSE_SOURCE}, which runs the others"
+
+
+def confidential() -> str:
+    return section(read(RUN), "Confidential rows")
+
+
+def test_with_no_confidential_policy_nothing_changes_but_node_and_the_policy_check() -> None:
+    whole = flat(confidential())
+    assert (
+        "With no policy, or a Private one, and no confidential row on the board, nothing in this section applies"
+        " but [The response script](#the-response-script) and [At the start of each mode](#at-the-start-of-each-mode):"
+        " every mode, form and board is as the rest of this file says."
+    ) in whole
+    start = flat(subsection(confidential(), "At the start of each mode"))
+    assert (
+        "Without it, the mode stops at the start with this one line, and writes nothing:"
+        " `security-response needs Node 22 or later on PATH`."
+    ) in start
+    assert "1. With no open run, run `probe`; with an open run, run `policy`. This is the one policy check" in start
+    assert "With no confidential row on the board, steps 3 and the rest of this section do nothing" in start
+    assert (
+        "With `policy: absent` or `policy: private` and a confidential row on the board, step 3 does not run: each"
+        " confidential row keeps its last cells, its Next reads `not checked: outside the reporting policy`, and the"
+        " run does not close"
+    ) in start
+    assert (
+        "When it answers `policy: absent` or `policy: private`, the policy changed in between: the confidential rows"
+        " are then outside the reporting policy"
+    ) in start
+    assert "A closing run whose ledger PR is merged becomes `closed` only after step 3" in start
+    node, probe, reconcile, rebuild, own = (
+        start.find("checks that `node` is on `PATH`"),
+        start.find("1. With no open run"),
+        start.find("2. Open or resume the run, and reconcile it"),
+        start.find("3. When the policy is confidential"),
+        start.find("4. Then the mode does its own work."),
+    )
+    assert 0 <= node < probe < reconcile < rebuild < own, "Node, the policy check, reconcile, rebuild, the mode"
+    assert "`rebuild` always runs before the run's first draft" in start
+    skill = flat(read(SKILL))
+    assert "Requires Node 22 or later and `git`" in skill
+    assert "Without `node` on `PATH`, every mode stops at the start with one fixed line, and writes nothing" in skill
+
+
+SCRIPT_COMMANDS = {
+    "`probe --ledger <ledger path>`": ["`policy: absent`", "`policy: private`", "`respond: yes`", "`respond: no`"],
+    "`policy --run <run>`": ["`policy: absent`", "`policy: private`", "`policy: confidential`"],
+    "`rebuild --run <run>`": [
+        "`Reporting destination: checked`",
+        "`pending approval: yes`",
+        "`pending approval: no`",
+        "`policy: <answer>`",
+    ],
+    "`preview --run <run> --draft <file>`": [
+        "the record's body",
+        "a `covers:` line for each occurrence",
+        "`replaces:` the replaced body or `nothing`",
+        "`digest: <sha256>`",
+        "`refused: <reason>`, exit `4`",
+    ],
+    "`submit --run <run> --approved <digest>`": [
+        "`recorded`, exit `0`",
+        "`refused`, exit `5`",
+        "`unconfirmed`, exit `6`",
+        "`not sent: <reason>`, exit `3`",
+    ],
+}
+
+
+def test_the_response_script_commands_and_their_exit_codes() -> None:
+    script = subsection(confidential(), "The response script")
+    rows = {row[0]: row for row in table_cells(table_rows(script))}
+    for command, answers in SCRIPT_COMMANDS.items():
+        assert command in rows, f"the script's table must have a row for {command}"
+        for answer in answers:
+            assert answer in rows[command][2], f"{command} must answer {answer!r}: {rows[command][2]!r}"
+    text = flat(script)
+    assert 'node "<skill>/response-source.mjs" <command> …' in text and "from the repository root" in text
+    assert "no `gh` call writes a record" in text
+    assert "`not checked: <source> unavailable`" in text and "`not checked: git history shallow`, exit `3`" in text
+    assert (
+        "Exit `1`, with `response-source: failed`, is a failure, never an answer: nothing moves on it, every"
+        ' confidential source counts as not checked, and it is never read as "nothing to respond to".'
+    ) in text
+    assert "Exit `2` prints the usage" in text
+    assert "Any other output counts as exit `1`." in text
+    assert "written with no leading `./` or `/`, no `.` or `..` part and no trailing `/`" in text
+    assert "a Caller's `./docs/ledger.md` is passed as `docs/ledger.md`" in text
+    approval = flat(subsection(confidential(), "Approval"))
+    for reason in ("draft not valid", "concept not on the board", "outside the reporting policy"):
+        assert f"`refused: {reason}`" in approval, f"preview's refusal {reason!r} must say what it means"
+
+
+def test_opening_with_a_confidential_policy() -> None:
+    opening = flat(subsection(confidential(), "Opening with a confidential policy"))
+    assert "`respond: yes` when the destination gives a confidential row that is not final, or a final row" in opening
+    assert "a run opens when draft advisories exist or `probe` says `respond: yes`" in opening
+    assert "the folder is made only after the ignore gate" in opening
+    assert (
+        '"Nothing to respond to" needs the advisory list read and empty, and `probe` answering `policy: absent`,'
+        " `policy: private` or `respond: no`."
+    ) in opening
+    assert "With draft advisories read and present, the run opens for them whatever `probe` answers" in opening
+    assert "exit `1` included" in opening
+    assert (
+        'With no draft advisories, a source not checked opens no run, and is never "nothing to respond to"' in opening
+    )
+    assert "When the advisory list cannot be read, the mode writes nothing" in opening
+    assert "whatever `probe` answers, `respond: yes` included" in opening
+    assert "A new run's rows come from the destination alone" in opening
+    runs = flat(section(read(RUN), "Open, resume, or nothing to respond to"))
+    assert "[Opening with a confidential policy](#opening-with-a-confidential-policy)" in runs, "the rule that differs"
+
+
+BOARD_CELLS = {
+    "Evidence": ["`untriaged` until a current `evidence` record, then its outcome"],
+    "Severity": ["the current `severity` record", "the Severity its first occurrence reports", "with a `?`"],
+    "Delivery": [
+        "the current `accepted-risk` or `fixed`",
+        "`released` or `merged` by a current `release` or `fix-commit` its source answers `yes`",
+        "`fix PR open` by a current `fork-pr`",
+        "else `open`",
+    ],
+    "Next": ["`final` only when `rebuild.json` says the row is final", "`held: report unreadable`"],
+    "Record": ["what the row's current `fork-pr`, `fix-commit` and `release` records name"],
+}
+
+
+def test_a_confidential_row_comes_only_from_its_records() -> None:
+    board = subsection(confidential(), "On the board")
+    cells = {row[0]: row[1] for row in table_cells(table_rows(board), 2)}
+    for column, phrases in BOARD_CELLS.items():
+        assert column in cells, f"a confidential row's {column} must say where it comes from"
+        for phrase in phrases:
+            assert phrase in cells[column], f"{column} must say {phrase!r}: {cells[column]!r}"
+    text = flat(board)
+    assert "`hg89 F2, report 2026-12-01 F1`" in text and "`report <date> F<n>`" in text
+    assert "`Reporting destination: checked <time>`" in text
+    assert "its advisory finding is listed in the Advisory cell and sets nothing in the row" in text
+    assert "Evidence, Severity, Delivery and Next come from its records alone" in text
+    assert (
+        "After a checked `rebuild`, a missing `findings/<concept-id>.md` means its report could not be read: the"
+        " row's Next is `held: report unreadable`, and triage does not run on it."
+    ) in text
+    assert "A confidential row is never renamed or folded" in text and "final from the first `rebuild`" in text
+    assert "a triage output naming another id lands nothing" in text
+    assert "A recurrence makes the row not final again" in text
+    assert "a `released` close stays `incomplete`" in text
+
+
+def test_a_row_the_policy_no_longer_reaches_stays_on_the_board() -> None:
+    text = flat(subsection(confidential(), "On the board"))
+    assert "is named `missing` by one `rebuild` only, and `rebuild.json` no longer holds it" in text
+    assert "Next `not checked: outside the reporting policy`, and it moves nothing" in text
+    assert "a confidential row on the board is never dropped because `rebuild.json` does not hold it" in text
+
+
+ACTIVITY_LINES = {
+    "`<time> human: approve record <digest>`": "the agent, on the yes",
+    "`<time> human: drop record <digest> <n>`": "the agent, on the drop",
+    "`<time> agent: sending <digest> <n>`": "`submit`, just before its call",
+    "`<time> agent: result <digest> <n>: <outcome>`": "`submit` or `rebuild`",
+}
+
+
+def test_the_approval_cannot_be_bypassed() -> None:
+    approval = subsection(confidential(), "Approval")
+    text = flat(approval)
+    steps = [text.find(s) for s in ("1. **Draft.**", "2. **Shown.**", "3. **Approved.**", "4. **Sent once.**")]
+    steps.append(text.find("5. **Read back.**"))
+    assert steps[0] >= 0 and steps == sorted(steps), "draft, shown, approved, sent once, read back"
+    assert "show its whole output, unchanged, to the person" in text
+    assert "Wait for the person's yes to that preview. Only then append" in text
+    assert "there is no yes for several records at once, and a yes for one digest is never used for another" in text
+    assert (
+        "An approval is never assumed from an earlier yes, a mode's start, a triage outcome or a `record` form" in text
+    )
+    assert "Run `submit --run <run> --approved <digest>` once, and no other command for that approval" in text
+    assert (
+        "Between the yes and `submit`, do not run `preview` for that draft again: a new preview needs a new yes,"
+        " logged as a new approval line."
+    ) in text
+    assert "never drop an ordinal not yet given" in text
+    assert "`not sent: <source> unavailable` or `not sent: git history shallow`" in text
+    assert "`not sent: approve again`: the record it would replace" in text and "preview again for a new yes" in (
+        item(text, "`not sent: no approval`:")
+    )
+    assert "A `written by another account` result moves nothing but what `rebuild` shows" in text
+    assert "never on `submit`'s answer alone" in text
+    assert "`--draft` takes that file name, not a path" in text
+    assert "start with the time in UTC as `YYYY-MM-DDTHH:MM:SSZ`" in text
+    rows = {row[0]: row[1] for row in table_cells(table_rows(approval), 2)}
+    assert {k: v for k, v in rows.items() if k in ACTIVITY_LINES} == ACTIVITY_LINES, rows
+    assert "The agent never writes a `sending` or `result` line." in text
+    for answer in ("`recorded`", "`refused`", "`unconfirmed`", "`not sent: no approval`", "`not sent: approve again`"):
+        assert answer in text, f"submit's answer {answer} must say what to do next"
+    assert "`confidential/pending/<digest>.<n>.sending`" in text and "`pending approval: yes`" in text
+    assert "on a drop, append `<time> human: drop record <digest> <n>`" in text
+    assert "nothing here shows that a person said it" in text
+
+
+CONFIDENTIAL_FORMS = {
+    "every mode": ["`rebuild` after reconcile", "a fact a source contradicts is raised, never written"],
+    "`triage <target>`": [
+        "`findings/<concept-id>.md`",
+        "lands nothing",
+        "previews one `evidence` record",
+        "a `severity` only for `confirmed`",
+        "`below-floor` (`low`)",
+        "triage's `accepted-risk` outcome previews `evidence` `confirmed`",
+    ],
+    "`fix <target>`": [
+        "a public pull request only with a current `below-floor` evidence and the person's approval",
+        "else only on a joined draft's private fork",
+        "previews `fork-pr`, always naming `<owner>/<repo>#<n>`",
+        "its branch, commits, title and body name no Report issue, issue number, report date or finding text",
+    ],
+    "`record merged`, `record released`": ["today's checks, then a preview"],
+    "`record fixed <concept-id>: <how>`": ["`nothing to check`", "Rationale is `<how>`"],
+    "`record accepted-risk <concept-id>: <reason>; review: <when>`": [
+        "split at the last `; review: `",
+        "the review part is required for a confidential row",
+    ],
+    "`record close <concept-id>`": [
+        "the disposition the current records allow",
+        "a GHSA id is refused",
+        "`disposition` is `rejected` or `duplicate` from a current `evidence` record of that outcome; else the"
+        " row's Delivery: `accepted-risk`, `fixed` or `released`",
+        "`released` needs a current `fix-commit` and a current `release`",
+        "With none of these, nothing is previewed, and the reply says what the row lacks",
+    ],
+    "`record approve cve <GHSA>`": ["for a joined draft, today's call, then previews the request"],
+    "every other mode and form": ["as today; a joined row is final only by its records"],
+}
+CONFIDENTIAL_KINDS = {
+    "`triage <target>`": "`evidence`, `severity`",
+    "`fix <target>`": "`fork-pr`",
+    "`record merged`, `record released`": "`fix-commit`, `release`",
+    "`record fixed <concept-id>: <how>`": "`fixed`",
+    "`record accepted-risk <concept-id>: <reason>; review: <when>`": "`accepted-risk`",
+    "`record close <concept-id>`": "`close`",
+    "`record approve cve <GHSA>`": "`cve-request`",
+}
+
+
+def test_each_form_previews_its_kind_for_a_confidential_row() -> None:
+    forms = subsection(confidential(), "Each mode and record form")
+    rows = {row[0]: row for row in table_cells(table_rows(forms))}
+    for form, phrases in CONFIDENTIAL_FORMS.items():
+        assert form in rows, f"the forms table must have a row for {form}"
+        for phrase in phrases:
+            assert phrase in rows[form][1], f"{form} must say {phrase!r}: {rows[form][1]!r}"
+    for form, kind in CONFIDENTIAL_KINDS.items():
+        assert rows[form][2] == kind, f"{form} previews {kind}, got {rows[form][2]!r}"
+    text = flat(forms)
+    assert "So `approve publish`, `approve close`, `match` and `ack` write no record" in text
+    assert "`evidence` and `severity` only through triage" in text
+    assert "The skill opens no advisory" in text
+    landing = flat(section(read(RUN), "Landing a triage outcome"))
+    assert "A confidential row differs: triage lands nothing on the board" in landing
+
+
+LEDGER_LINE = {
+    "Concept id": ["the row's"],
+    "Status": ["`rejected` for `rejected` and `duplicate`", "`released <tag>`, `fixed` or `accepted-risk`"],
+    "First seen": ["for a row with an advisory finding, as [Row to line](#row-to-line) says", "first Report issue"],
+    "Advisory": ["its canonical advisory's full GHSA id, or `n/a` when `below-floor`", "else `n/a`"],
+    "Notes": ["never a record's Rationale, Reason, Checked or review text"],
+}
+
+
+def test_closing_with_confidential_rows() -> None:
+    closing = subsection(confidential(), "Closing with confidential rows")
+    text = flat(closing)
+    closable = text.split("**Carry over.**", 1)[0]
+    for condition in (
+        "every advisory, and every row that is not confidential, is final as today",
+        "every confidential row joined to a draft still open is final by its records",
+        "`rebuild` checked the destination in this invocation",
+        "no approval is pending",
+        "no other open pull request from a `chore/security-ledger-` branch",
+        "Any other confidential row may be open.",
+    ):
+        assert condition in closable, f"Closable must say {condition!r}"
+    assert "names each open confidential row and its whole days open" in text
+    assert "Such a row gets no ledger line, and the next run starts with it." in text
+    cells = {row[0]: row[1] for row in table_cells(table_rows(closing), 2)}
+    for column, phrases in LEDGER_LINE.items():
+        assert column in cells, f"a confidential row's ledger line must map {column}"
+        for phrase in phrases:
+            assert phrase in cells[column], f"{column} must say {phrase!r}: {cells[column]!r}"
+    assert "already in the ledger at `origin/<default>` adds no line" in text
+    assert "A `duplicate` whose `of` names a concept id in the ledger adds no line either" in text
+    assert "A row that adds no line never opens a run" in text
+    assert "Just before its commit, the close runs `git fetch` and drops any line" in text
+    assert "`in ledger: <old status>, now <status>`" in text
+    assert "An open confidential row keeps moving, and every form works on it" in text
+    assert "The ledger PR holds only the previewed lines" in text
+    assert "a row that becomes final meanwhile gets its line in the next run" in text
+    assert "a previewed row that recurs goes to Waiting on you while its line stays" in text
+    assert "`gh pr list --state open` answers" in text and "a list that cannot be read refuses the close" in text
+    assert "Nothing else leaves the run folder or the destination." in text
+
+
+UNREADABLE = {
+    "the policy (`reporting policy unavailable`)": ["none moves; shown `not checked`", "go on"],
+    "Git (`git unavailable`)": ["none moves", "merged and released checks not checked, as today"],
+    "Git history shallow, with a confidential policy": ["header `not checked: git history shallow`", "as today"],
+    "the login (`login unavailable`)": ["none moves", "go on as far as `gh api` answers"],
+    "the destination (`Reporting destination unavailable`)": ["none moves", "go on"],
+}
+
+
+def test_a_confidential_source_that_cannot_be_read_fails_closed() -> None:
+    unreadable = subsection(confidential(), "When a source cannot be read")
+    rows = {row[0]: row for row in table_cells(table_rows(unreadable), 4)}
+    for source, (rows_cell, advisory_cell) in UNREADABLE.items():
+        assert source in rows, f"rule 7 must have a row for {source}"
+        assert rows_cell in rows[source][1], f"{source}: {rows[source][1]!r}"
+        assert advisory_cell in rows[source][2], f"{source}: {rows[source][2]!r}"
+        assert rows[source][3] == "refused", f"close is refused when {source} cannot be read"
+    text = flat(unreadable)
+    assert "The same holds for exit `1` and any answer the script does not give." in text
+    assert "`rebuild.json` is kept" in text
+    assert 'With no draft advisories, a source not checked opens no run, and is never "nothing to respond to"' in text
+    assert "draft advisories read and present open the run for them" in text
+
+
+def test_confidential_text_stays_local() -> None:
+    local = flat(subsection(confidential(), "What stays local"))
+    assert (
+        "`preview`'s output, `findings/`, `drafts/`, `pending/`, `rebuild.json`, the `triage/<concept-id>.md` of a"
+        " confidential row and the board"
+    ) in local
+    assert (
+        "Only a record a person approved leaves the machine, for the Reporting destination, through `submit`." in local
+    )
+    log = flat(subsection(record_doc(), "Logging a record"))
+    assert (
+        "For a confidential row, the line names the form and the concept id only, never the text after `:` or what"
+        " was verified"
+    ) in log
+    assert "Only the `approve record` line of [Approval](#approval) approves a record." in log
+    assert "never copied into a commit, a pull request, the findings ledger, `activity.md` or any other log" in local
+    guard = flat(section(read(SKILL), "Guardrails"))
+    assert "never in a commit, a pull request, the findings ledger or a log" in guard
+
+
+def test_skill_and_run_say_no_report_issue_is_delivered_and_only_a_fake_api_was_met() -> None:
+    for path in (SKILL, RUN):
+        text = flat(read(path))
+        assert "no mode runs" not in text.lower(), f"{path.name} still says no mode runs the scripts"
+        assert "No audit path delivers a Report issue yet" in text, f"{path.name} must say no audit path delivers one"
+        assert "met only a fake API" in text, f"{path.name} must say the script has met only a fake API"
+
+
+CLOSE_CONDITION = "the policy is confidential or could not be checked, or the board holds a confidential row"
+
+
+def test_who_may_close_with_a_confidential_or_unchecked_policy() -> None:
+    closable = flat(subsection(close_doc(), "Closable"))
+    assert f"Where {CLOSE_CONDITION}, this differs" in closable
+    assert "`next` does not recommend `close` until those conditions hold" in closable
+    closing = flat(subsection(confidential(), "Closing with confidential rows")).split("**Carry over.**", 1)[0]
+    assert f"**Closable.** Where {CLOSE_CONDITION}, a run is closable only when" in closing
+    assert "or exit `1`) closes no run" in closing
+    assert "A run that holds a row outside the reporting policy does not close: `close` refuses, naming it." in closing
+    assert "`next` recommends `close` only when these conditions hold" in closing
+    assert (
+        "The way out is to make the policy reach the row again, or for the person to delete the run folder" in closing
+    )
+    final = flat(subsection(section(read(RUN), "States"), "Final"))
+    assert f"Where {CLOSE_CONDITION}, this differs" in item(final, "**The run**")
+    nxt = mode_line("next")
+    assert "it recommends `close` only on the conditions of [RUN.md](RUN.md#closing-with-confidential-rows)" in nxt
+    close = mode_line("close")
+    assert "only on the conditions of [RUN.md](RUN.md#closing-with-confidential-rows)" in close
+
+
+def script_kinds() -> dict[str, list[str]]:
+    """Each record kind's keys as `KINDS` in response-records.mjs lists them, in body order."""
+    source = read(SKILL_DIR / "response-records.mjs")
+    block = source.split("export const KINDS = Object.freeze({", 1)[1].split("\n});", 1)[0]
+    kinds: dict[str, list[str]] = {}
+    for m in re.finditer(r'^  "?([a-z-]+)"?: \[(.*?)\],?$(?=\n  "?[a-z-]+"?: |\Z)', block, re.MULTILINE | re.DOTALL):
+        body = m.group(2)
+        keys = re.findall(r'\["[^"]+", "([a-z]+)"|(RATIONALE)', body)
+        kinds[m.group(1)] = ["rationale" if r else k for k, r in keys]
+    return kinds
+
+
+def test_draft_values_take_the_scripts_keys() -> None:
+    kinds = script_kinds()
+    assert len(kinds) == 9 and kinds["fork-pr"] == ["ref", "rationale"], kinds
+    approval = table_rows(subsection(confidential(), "Approval"))
+    rows = {row[0]: row for row in table_cells(approval)}
+    for kind, keys in kinds.items():
+        assert f"`{kind}`" in rows, f"Approval's keys table must have a row for {kind}"
+        listed = code_values(rows[f"`{kind}`"][1])
+        assert listed == keys, f"{kind}'s keys must read {keys}, as the script has them, got {listed}"
+    text = flat(subsection(confidential(), "Approval"))
+    assert "`values` holds exactly the keys of its kind in the table below, no other" in text
+
+
+def test_a_submit_with_no_answer_counts_as_unconfirmed() -> None:
+    script = flat(subsection(confidential(), "The response script"))
+    assert (
+        "For `submit`, exit `1`, or no answer seen at all, is not `unconfirmed`: the write may have landed and its"
+        " result line may be missing."
+    ) in script
+    assert "Never run `submit` again for that approval; run `rebuild`, and the approval stays pending" in script
+    approval = flat(subsection(confidential(), "Approval"))
+    unconfirmed = item(approval, "`unconfirmed`:")
+    assert "a write may have landed, and `submit` has logged its result" in unconfirmed
+    assert "Never run `submit` again for that approval." in unconfirmed
+    assert "Run `rebuild`: the board shows the record once it counts. When it does not, preview again" in unconfirmed
+    assert "stays pending" not in unconfirmed, "an `unconfirmed` answer has its result line: it is not pending"
+    assert "An approval `submit` answered `unconfirmed` for is not pending: its result line is logged." in approval
+    refused = item(approval, "`refused`:")
+    assert "a check before the write failed or could not be read" in refused
+    assert "Nothing was written, and the approval is spent" in refused
+    assert "A person may also drop an approval before any `submit` ran for it" in approval
+    assert "that approval is then never spent" in approval
+
+
+DIFFERS = [
+    (
+        lambda: subsection(close_doc(), "While closing"),
+        "an open confidential row keeps moving while the run is closing",
+    ),
+    (lambda: subsection(close_doc(), "While closing"), "(a confidential row may still be open:"),
+    (lambda: subsection(reconcile_doc(), "Final rows and advisories"), "A confidential row differs: it is final only"),
+    (lambda: subsection(reconcile_doc(), "Who wins"), "For a confidential row neither wins: its records do"),
+    (lambda: subsection(reconcile_doc(), "Rows are never deleted"), "a confidential row comes from `rebuild`"),
+    (lambda: subsection(reconcile_doc(), "Moves"), "A confidential row differs: it moves only on its Response records"),
+    (
+        lambda: subsection(close_doc(), "The ledger PR"),
+        "A close with confidential rows also runs `git fetch` just before",
+    ),
+    (lambda: subsection(close_doc(), "Closed"), "or as [Opening with a confidential policy]"),
+    (lambda: section(read(RUN), "Open, resume, or nothing to respond to"), "it opens one as [Opening with a"),
+    (lambda: mode_line("triage <target>"), "for a confidential row it lands nothing, and previews Response records"),
+    (lambda: mode_line("fix <target>"), "for a confidential row it previews a `fork-pr` record instead"),
+    (lambda: subsection(record_doc(), "Merged and released"), "A confidential row differs: once the checks pass"),
+    (lambda: subsection(record_doc(), "Fixed"), "A confidential row differs: the form previews a `fixed` record"),
+    (
+        lambda: subsection(record_doc(), "Accepted risk, recorded"),
+        "A confidential row differs: the form is `record accepted-risk <concept-id>: <reason>; review: <when>`",
+    ),
+    (
+        lambda: subsection(record_doc(), "The set"),
+        "For a confidential row, each form differs as [Each mode and record form](#each-mode-and-record-form)",
+    ),
+    (lambda: subsection(record_doc(), "Logging a record"), "For a confidential row, the line names the form"),
+    (
+        lambda: subsection(advisory_actions(), "CVE request"),
+        "For a confidential row's joined draft, the run then also previews a `cve-request` record",
+    ),
+    (lambda: section(read(RUN), "Concept ids"), "A confidential row's concept id differs: it is the report's"),
+    (
+        lambda: subsection(close_doc(), "While closing"),
+        "the run becomes `closed` only in an invocation whose `rebuild` has answered `Reporting destination: checked`"
+        " and `pending approval: no`, and whose board holds no row outside the reporting policy: until then it stays"
+        " `closing`",
+    ),
+    (lambda: subsection(close_doc(), "While closing"), "A policy or a destination that cannot be read keeps the run"),
+    (
+        lambda: section(read(RUN), "Open, resume, or nothing to respond to"),
+        "(where the policy is confidential or cannot be read, as [Opening with a confidential policy]",
+    ),
+]
+
+
+def test_each_rule_that_differs_for_a_confidential_row_says_so() -> None:
+    for where, pointer in DIFFERS:
+        assert pointer in flat(where()), f"the rule that differs must say so: {pointer!r}"
 
 
 if __name__ == "__main__":
-    test_the_second_source_is_built_and_not_in_force()
+    test_the_second_source_is_read_only_through_the_response_script()
     test_argument_hint_and_mode_list()
     test_every_mode_opens_or_resumes_the_run()
     test_status_prints_the_board()
@@ -987,4 +1474,19 @@ if __name__ == "__main__":
     test_a_run_of_only_no_findings_drafts_opens_like_any_other()
     test_a_below_floor_row_keeps_its_advisory_so_the_advisory_can_close()
     test_guardrails_point_to_the_response_authority_record()
+    test_with_no_confidential_policy_nothing_changes_but_node_and_the_policy_check()
+    test_the_response_script_commands_and_their_exit_codes()
+    test_opening_with_a_confidential_policy()
+    test_a_confidential_row_comes_only_from_its_records()
+    test_a_row_the_policy_no_longer_reaches_stays_on_the_board()
+    test_the_approval_cannot_be_bypassed()
+    test_each_form_previews_its_kind_for_a_confidential_row()
+    test_closing_with_confidential_rows()
+    test_a_confidential_source_that_cannot_be_read_fails_closed()
+    test_confidential_text_stays_local()
+    test_skill_and_run_say_no_report_issue_is_delivered_and_only_a_fake_api_was_met()
+    test_who_may_close_with_a_confidential_or_unchecked_policy()
+    test_draft_values_take_the_scripts_keys()
+    test_a_submit_with_no_answer_counts_as_unconfirmed()
+    test_each_rule_that_differs_for_a_confidential_row_says_so()
     print("security-response contract: ok")
