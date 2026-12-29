@@ -299,7 +299,7 @@ Whether one security audit run may use Confidential delivery, decided before any
 _Avoid_: delivery eligibility, reporting readiness
 
 **Start proof**:
-What shows that the Kit's own confidential workflow, started by the default branch's `factory-security.yml`, runs one security audit: an identity token GitHub signed for that run, whose audience binds the repository, the issue, the Claim, the head and the base. The Launcher and `agent-kit security start-check` check it, and only one that passes makes an audit a workflow's for **Reporting eligibility**. It does not show who dispatched the workflow. It is built, and no workflow asks for one yet ([design](docs/design/workflow-publication.md#the-start-proof)).
+What shows that the Kit's own confidential workflow, started by the default branch's `factory-security.yml`, runs one security audit: an identity token GitHub signed for that run, whose audience binds the repository, the issue, the Claim, the head and the base. The Launcher and `agent-kit security start-check` check it, and only one that passes makes an audit a workflow's for **Reporting eligibility**. It does not show who dispatched the workflow. It is built, and only a workflow that no Caller uses asks for one ([design](docs/design/workflow-publication.md#the-start-proof)).
 _Avoid_: start token (the token it is read from), run attribution
 
 **Execution authority**:
@@ -307,7 +307,7 @@ The decision on whether the evidence a reader holds attributes one security resu
 _Avoid_: Execution record (a QA Plan's last section), run attribution, writer proof
 
 **Sealed transfer**:
-One audit subject and its Transfer record, padded to a fixed size and encrypted with the pinned age to the active key of the Transfer key set, so it can cross from the job that ran the audit to the one that publishes it. Only the publisher's context holds a key that opens it, and opening it checks the binding to the expected execution, destination and key. It does not show who sealed it. It is built, and used only by the dormant publisher, which nothing calls, and by the Launcher's sealed audit, which this build never admits ([design](docs/design/audit-transfer.md)).
+One audit subject and its Transfer record, padded to a fixed size and encrypted with the pinned age to the active key of the Transfer key set, so it can cross from the job that ran the audit to the one that publishes it. Only the publisher's context holds a key that opens it, and opening it checks the binding to the expected execution, destination and key. It does not show who sealed it. It is built, and used only by the dormant publisher, which only a workflow without a Caller calls, and by the Launcher's sealed audit, which this build never admits ([design](docs/design/audit-transfer.md)).
 _Avoid_: encrypted artifact, sealed report
 
 **Transfer record**:

@@ -26,7 +26,20 @@ FLOWS = [
     ("agent-review-response-reusable.yml", "Review response", "review-response.md"),
     ("agent-resolve-conflicts-reusable.yml", "Conflict resolution", "resolve-conflicts.md"),
     ("comment-audit-reusable.yml", "Comment audit", "comment-audit.md"),
+    (
+        "security-confidential-reusable.yml",
+        "Confidential security audit",
+        "design/workflow-publication.md#the-workflow",
+    ),
 ]
+
+NOTES = {
+    "security-confidential-reusable.yml": (
+        "**No Caller may use this workflow yet.** This release refuses every run of it."
+    ),
+}
+
+RANK = {"none": 0, "read": 1, "write": 2}
 
 
 def _cell(text: object) -> str:
@@ -40,6 +53,18 @@ def _default(spec: dict) -> str:
     if isinstance(value, bool):
         value = str(value).lower()
     return f"`{_cell(value)}`" if value != "" else '`""`'
+
+
+def _permissions(workflow: dict) -> dict:
+    """What a Caller must grant: the top level's, or each right's highest over the jobs when that is empty."""
+    if workflow.get("permissions"):
+        return workflow["permissions"]
+    highest: dict[str, str] = {}
+    for job in workflow["jobs"].values():
+        for right, level in (job.get("permissions") or {}).items():
+            if RANK[level] > RANK[highest.get(right, "none")]:
+                highest[right] = level
+    return dict(sorted(highest.items()))
 
 
 def render() -> str:
@@ -56,10 +81,11 @@ def render() -> str:
         data = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
         on = data.get(True, data.get("on"))
         contract = on["workflow_call"]
-        permissions = data.get("permissions") or {}
+        permissions = _permissions(data)
         out += [
             f"## {title}",
             "",
+            *([NOTES[filename], ""] if filename in NOTES else []),
             f"`uses: mnaimfaizy/agent-kit/.github/workflows/{filename}@<tag>` — guide: [{guide}]({guide})",
             "",
             "**Caller permissions:** " + ", ".join(f"`{k}: {v}`" for k, v in permissions.items()),
