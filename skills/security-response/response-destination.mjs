@@ -1,7 +1,7 @@
 // Reading a Reporting destination with an Approved operator account's own
 // login: every issue, table A for each, and the comments and Execution entry
-// of each report. It is dormant: no mode runs it, and it has met only a fake
-// API. The rules are in docs/design/response-records.md.
+// of each report. The skill runs it only through response-source.mjs, and it
+// has met only a fake API. The rules are in docs/design/response-records.md.
 
 import {
   HEX40,
