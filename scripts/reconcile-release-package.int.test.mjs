@@ -209,6 +209,20 @@ test("subject-delta: an empty folder in one commit only, though both manifests a
   expectPass(release);
 });
 
+test("subject-delta: a folder that stays when its only file is explained away", () => {
+  const path = "tools/pin.test.mjs";
+  const release = copyOf(clean);
+  changePrepared(release, { [path]: null });
+  rebuilt(release);
+  const explained = explain(entryFor(release, path));
+  expectPass(release, { explained });
+  const { commit } = release.manifests.prepared.subject.repository;
+  const line = emptyFolder(release, "tools");
+  renamed(release, "prepared", commitWithEntry(release, commit, "", line));
+  rebuilt(release);
+  expectRefusal(release, "subject-delta: tools", { explained });
+});
+
 test("subject-delta: a folder that differs only in how a mode is recorded", () => {
   const { candidate, prepared } = clean.commits;
   const { blob } = sideOf(clean, candidate, ".nvmrc");

@@ -664,20 +664,30 @@ function classify(sides, made, texts, explained, readBlob) {
   return paths;
 }
 
+/** Every folder above one of these paths, the root as the empty key. */
+function foldersAbove(keys) {
+  const found = new Set();
+  for (const key of keys) {
+    for (let at = key; at !== "";) {
+      at = at.slice(0, Math.max(at.lastIndexOf("/"), 0));
+      if (found.has(at)) break;
+      found.add(at);
+    }
+  }
+  return found;
+}
+
 // Git can record a folder that holds nothing. It is no path of the list, and
 // yet it changes the object id of every folder above it.
 function checkFolders(sides, paths) {
   const [was, now] = [sides.candidate.tree.folders, sides.prepared.tree.folders];
-  const accounted = new Set();
-  for (const { path, old, new: next } of paths) {
-    if (same(old, next)) continue;
-    for (let at = keyOf(path); at !== "";) {
-      at = at.slice(0, Math.max(at.lastIndexOf("/"), 0));
-      accounted.add(at);
-    }
-  }
+  const changed = paths.filter((item) => !same(item.old, item.new));
+  const accounted = foldersAbove(changed.map((item) => keyOf(item.path)));
+  // Git removes a folder with its last file, so one that stays was put there.
+  const filled = foldersAbove(sides.prepared.tree.files.keys());
+  const emptied = (key) => now.has(key) && !filled.has(key);
   const left = [...new Set([...was.keys(), ...now.keys()])]
-    .filter((key) => was.get(key) !== now.get(key) && !accounted.has(key))
+    .filter((key) => was.get(key) !== now.get(key) && (!accounted.has(key) || emptied(key)))
     .sort();
   // The last has none of the others below it, so it is where the difference is.
   const key = left.at(-1);
