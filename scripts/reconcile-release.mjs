@@ -1,0 +1,835 @@
+#!/usr/bin/env node
+// Maintainer tooling: compares a release-prepared commit with the candidate it
+// was prepared from, and refuses any difference that nothing accounts for. It
+// reads both as data, reaches no network, and never tags or publishes. The
+// commands, the classes and the refusals are in
+// docs/design/release-reconciliation.md.
+// See ADR 0076
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { problems } from "../cli/src/harness/custom/schema.mjs";
+import { hasRepeatedKey } from "../cli/src/security/repeated-key.mjs";
+import {
+  Refusal as BuilderRefusal,
+  compareArchive,
+  filterDrivers,
+  inventory,
+  manifestProblem,
+  serialise,
+} from "./candidate-manifest.mjs";
+
+const SCRIPT = fileURLToPath(import.meta.url);
+const readSchema = (url) => JSON.parse(readFileSync(url, "utf8"));
+const EXPLANATION = readSchema(new URL("./release-explanation.schema.json", import.meta.url));
+const PREPARATION = readSchema(new URL("./release-preparation.schema.json", import.meta.url));
+
+const MAX_MANIFEST = 32 * 1024 * 1024;
+const MAX_ARCHIVE = 64 * 1024 * 1024;
+const MAX_EXPLAINED = 32 * 1024 * 1024;
+const PYTHON_TIMEOUT = 5 * 60 * 1000;
+
+const TOOL_SCRIPT = "scripts/reconcile-release.mjs";
+const RELEASE_SCRIPTS = ["scripts/release.py", "scripts/verify_release_snapshot.py"];
+const ANSWER_SCRIPT = "scripts/prepare_result.py";
+const MAIN = "refs/remotes/origin/main";
+const CHANGELOG = "CHANGELOG.md";
+const README = "README.md";
+const PREPARATION_FILE = "preparation.json";
+const CLASSES = ["transformation", "release-text", "explained"];
+// How much of a file `git grep -I` looks at to call it binary.
+const BINARY_PROBE = 8000;
+
+const FILES = {
+  "candidate-manifest": MAX_MANIFEST,
+  "prepared-manifest": MAX_MANIFEST,
+  archive: MAX_ARCHIVE,
+  explained: MAX_EXPLAINED,
+};
+const OPTIONAL = ["explained", "explained-sha256"];
+const COMMANDS = {
+  prepared: [
+    "repo",
+    "tag",
+    "from",
+    ...Object.keys(FILES).flatMap((f) => [f, `${f}-sha256`]),
+    "out",
+  ],
+};
+
+const PYTHON_OPTIONS = ["-I", "-S", "-B", "-X", "utf8"];
+const PYTHON_FLOOR = "import sys; sys.exit(sys.version_info < (3, 10))";
+
+class Refusal extends Error {
+  constructor(reason, detail) {
+    super(`refused: ${reason}: ${oneLine(detail)}`);
+    this.reason = reason;
+  }
+}
+
+const refuse = (reason, detail) => {
+  throw new Refusal(reason, detail);
+};
+
+// A path or a key comes from a file under check, and could otherwise add a line
+// of its own to the output.
+const oneLine = (text) =>
+  text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const sha512 = (bytes) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+const same = (a, b) => serialise(a).equals(serialise(b));
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// Absolute entries alone: a relative or empty one would find a `git` or a
+// `python3` in whatever folder the caller stands in.
+const SEARCH = (process.env.PATH ?? "").split(delimiter).filter((folder) => isAbsolute(folder));
+const SEARCH_PATH = SEARCH.join(delimiter);
+
+function onPath(name) {
+  for (const folder of SEARCH) {
+    const candidate = join(folder, name);
+    try {
+      const info = statSync(candidate);
+      if (info.isFile() && (info.mode & 0o111) !== 0) return candidate;
+    } catch {
+      // Not in this folder.
+    }
+  }
+  return null;
+}
+
+const GIT = onPath("git");
+const PYTHON = onPath("python3");
+
+// Node adds NODE_V8_COVERAGE to any child whose environment does not name it.
+const PYTHON_ENV = { PATH: SEARCH_PATH, NODE_V8_COVERAGE: undefined };
+
+// The user's own configuration stays in reach, because the builder's git reads
+// it too: a promisor remote or a filter driver named only there must be seen.
+const GIT_ENV = {
+  PATH: SEARCH_PATH,
+  HOME: process.env.HOME,
+  XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+  GIT_NO_REPLACE_OBJECTS: "1",
+  NODE_V8_COVERAGE: undefined,
+};
+
+function git(cwd, args, input) {
+  if (GIT === null) return { status: null, stdout: Buffer.alloc(0), quiet: false };
+  const run = spawnSync(GIT, ["-c", "core.fsmonitor=false", "--no-optional-locks", ...args], {
+    cwd,
+    env: GIT_ENV,
+    input,
+    maxBuffer: 1024 * 1024 * 1024,
+  });
+  return {
+    status: run.error ? null : run.status,
+    stdout: run.stdout ?? Buffer.alloc(0),
+    quiet: run.stderr?.length === 0,
+  };
+}
+
+const gitText = (cwd, args) => {
+  const run = git(cwd, args);
+  return run.status === 0 ? run.stdout.toString("utf8").trim() : null;
+};
+
+function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  if (!Object.hasOwn(COMMANDS, command ?? "")) refuse("usage", "command");
+  const options = {};
+  for (let i = 0; i < rest.length; i++) {
+    const match = /^--([a-z0-9-]+)(?:=(.*))?$/s.exec(rest[i]);
+    const name = match?.[1];
+    if (!match || !COMMANDS[command].includes(name)) refuse("usage", "option");
+    if (Object.hasOwn(options, name)) refuse("usage", `--${name}`);
+    let value = match[2];
+    if (value === undefined) {
+      if (i + 1 >= rest.length) refuse("usage", `--${name}`);
+      value = rest[++i];
+    }
+    if (value === "") refuse("usage", `--${name}`);
+    options[name] = value;
+  }
+  for (const name of COMMANDS[command]) {
+    if (!OPTIONAL.includes(name) && !Object.hasOwn(options, name)) refuse("usage", `--${name}`);
+  }
+  for (const [i, name] of OPTIONAL.entries()) {
+    if (!Object.hasOwn(options, name) && Object.hasOwn(options, OPTIONAL[1 - i])) {
+      refuse("usage", `--${name}`);
+    }
+  }
+  return options;
+}
+
+const realFolder = (path) => {
+  try {
+    const real = realpathSync(path);
+    return statSync(real).isDirectory() ? real : null;
+  } catch {
+    return null;
+  }
+};
+
+const inside = (child, parent) => {
+  const rel = relative(parent, child);
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
+};
+
+function topOf(folder) {
+  const top = gitText(folder, ["rev-parse", "--show-toplevel"]);
+  return top === null || top === "" ? null : realFolder(top);
+}
+
+function configEntries(repo) {
+  const run = git(repo, ["config", "-z", "--list"]);
+  if (run.status !== 0) return null;
+  return run.stdout
+    .toString("utf8")
+    .split("\0")
+    .filter(Boolean)
+    .map((item) => {
+      const cut = item.indexOf("\n");
+      return cut < 0 ? [item, ""] : [item.slice(0, cut), item.slice(cut + 1)];
+    });
+}
+
+const FALSE = new Set(["false", "no", "off", "0"]);
+
+const isPartial = ([key, value]) => {
+  const lower = key.toLowerCase();
+  return (
+    lower === "extensions.partialclone" ||
+    /^remote\..*\.partialclonefilter$/.test(lower) ||
+    (/^remote\..*\.promisor$/.test(lower) && !FALSE.has(value.toLowerCase()))
+  );
+};
+
+// Read before any object is: in a partial clone git would fetch a missing one,
+// and a replace ref or a graft would show another history than the real one.
+function checkRepository(path) {
+  const repo = realFolder(path);
+  if (repo === null || topOf(repo) !== repo) refuse("usage", "--repo");
+  if (gitText(repo, ["rev-parse", "--is-shallow-repository"]) !== "false") {
+    refuse("usage", "--repo: shallow");
+  }
+  const config = configEntries(repo);
+  if (config === null || config.some(isPartial)) refuse("usage", "--repo: partial clone");
+  if (gitText(repo, ["for-each-ref", "--format=%(refname)", "refs/replace/"]) !== "") {
+    refuse("usage", "--repo: refs/replace/");
+  }
+  const grafts = gitText(repo, ["rev-parse", "--git-path", "info/grafts"]);
+  if (grafts === null || existsSync(resolve(repo, grafts))) refuse("usage", "--repo: info/grafts");
+  return repo;
+}
+
+function checkUsage(options) {
+  if (process.platform !== "linux") refuse("usage", "platform");
+  // Both are printed as part of one line.
+  for (const name of ["tag", "from"]) {
+    if (!/^[\x21-\x7e]+$/.test(options[name])) refuse("usage", `--${name}`);
+  }
+  if (options.from === options.tag) refuse("usage", "--from");
+  const version = /^git version (\d+)\.(\d+)/.exec(gitText("/", ["--version"]) ?? "");
+  if (!version || +version[1] < 2 || (+version[1] === 2 && +version[2] < 41)) {
+    refuse("usage", "git");
+  }
+  if (PYTHON === null) refuse("usage", "python3");
+  const python = spawnSync(PYTHON, [...PYTHON_OPTIONS, "-c", PYTHON_FLOOR], {
+    cwd: "/",
+    env: PYTHON_ENV,
+    timeout: PYTHON_TIMEOUT,
+    stdio: "ignore",
+  });
+  if (python.status !== 0) refuse("usage", "python3");
+  const repo = checkRepository(options.repo);
+  const out = realFolder(options.out);
+  const own = topOf(dirname(SCRIPT));
+  if (
+    out === null ||
+    readdirSync(out).length !== 0 ||
+    inside(out, repo) ||
+    (own !== null && inside(out, own))
+  ) {
+    refuse("usage", "--out");
+  }
+  return { repo, own, out };
+}
+
+/** A regular file's blob in one commit, or null. */
+function blobAt(repo, commit, path) {
+  const text = gitText(repo, ["ls-tree", "-z", "--full-tree", commit, "--", path]);
+  const match = /^100(?:644|755) blob ([0-9a-f]+)\t([^\0]*)\0$/.exec(text ?? "");
+  return match && match[2] === path ? match[1] : null;
+}
+
+function toolRevision(top) {
+  if (top === null) refuse("tool-unclean", "checkout");
+  // A copy in an ignored folder leaves the checkout around it clean.
+  if (SCRIPT !== join(top, TOOL_SCRIPT)) refuse("tool-unclean", TOOL_SCRIPT);
+  const config = configEntries(top) ?? refuse("tool-unclean", "configuration");
+  if (config.some(isPartial)) refuse("tool-unclean", "partial clone");
+  const drivers = filterDrivers(config);
+  // A name `-c` cannot carry would leave its driver unemptied.
+  if (drivers.some((d) => d.includes("="))) refuse("tool-unclean", "filter");
+  const off = drivers.flatMap((d) =>
+    ["clean", "smudge", "process"].flatMap((kind) => ["-c", `filter.${d}.${kind}=`]),
+  );
+  const status = git(top, [
+    ...off,
+    "status",
+    "--porcelain=v1",
+    "-z",
+    "--untracked-files=all",
+    "--ignore-submodules=dirty",
+  ]);
+  if (status.status !== 0) refuse("tool-unclean", "status");
+  if (status.stdout.length > 0) {
+    refuse("tool-unclean", status.stdout.toString("utf8").split("\0")[0].slice(3));
+  }
+  // `git status` takes a file with either flag as unchanged without looking.
+  const listed = git(top, ["ls-files", "-v", "-z"]);
+  if (listed.status !== 0) refuse("tool-unclean", "index");
+  const hidden = listed.stdout
+    .toString("utf8")
+    .split("\0")
+    .find((record) => /^[a-zS] /.test(record));
+  if (hidden !== undefined) refuse("tool-unclean", hidden.slice(2));
+  const commit = gitText(top, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  if (commit === null) refuse("tool-unclean", "HEAD");
+  const blobs = new Map();
+  for (const path of [ANSWER_SCRIPT, ...RELEASE_SCRIPTS]) {
+    blobs.set(path, blobAt(top, commit, path) ?? refuse("tool-unclean", path));
+  }
+  return { top, commit, blobs };
+}
+
+// The three files come from Git and run in a folder of their own: a checkout
+// that is clean for Git can still hold ignored compiled code beside them.
+function askPython(tool, question) {
+  const temp = mkdtempSync(join(realpathSync(tmpdir()), "reconcile-release-"));
+  try {
+    for (const [path, blob] of tool.blobs) {
+      const read = git(tool.top, ["cat-file", "blob", blob]);
+      if (read.status !== 0) throw new Error("a blob of the tool's own revision");
+      writeFileSync(join(temp, basename(path)), read.stdout, { flag: "wx", mode: 0o600 });
+    }
+    const run = spawnSync(PYTHON, [...PYTHON_OPTIONS, join(temp, basename(ANSWER_SCRIPT))], {
+      cwd: temp,
+      env: PYTHON_ENV,
+      input: JSON.stringify(question),
+      timeout: PYTHON_TIMEOUT,
+      maxBuffer: 1024 * 1024 * 1024,
+    });
+    if (run.status !== 0 || run.error) throw new Error("python3");
+    return JSON.parse(utf8.decode(run.stdout));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function readBounded(path, limit) {
+  // Without O_NONBLOCK, opening a named pipe would wait for a writer.
+  const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = fstatSync(file);
+    if (!info.isFile() || info.size > limit) return null;
+    const bytes = Buffer.alloc(info.size + 1);
+    let length = 0;
+    for (;;) {
+      const count = readSync(file, bytes, length, bytes.length - length, null);
+      length += count;
+      if (count === 0) return bytes.subarray(0, length);
+      if (length === bytes.length) return null;
+    }
+  } finally {
+    closeSync(file);
+  }
+}
+
+// A problem is kept, not refused: each file's row comes later, in its order.
+function readGiven(options, name) {
+  let bytes = null;
+  try {
+    bytes = readBounded(options[name], FILES[name]);
+  } catch {
+    // Reported as the option below.
+  }
+  if (bytes === null) return { bytes, problem: `--${name}` };
+  const matches = sha256(bytes) === options[`${name}-sha256`];
+  return { bytes, problem: matches ? null : `--${name}-sha256` };
+}
+
+function parseManifest(name, given) {
+  if (given.problem !== null) refuse("manifest-invalid", given.problem);
+  const option = `--${name}`;
+  let manifest;
+  try {
+    manifest = JSON.parse(utf8.decode(given.bytes));
+  } catch {
+    refuse("manifest-invalid", `${option}: JSON`);
+  }
+  if (!isObject(manifest)) refuse("manifest-invalid", `${option}: JSON`);
+  const problem = manifestProblem(manifest);
+  if (problem !== null) refuse("manifest-invalid", `${option}: ${problem}`);
+  if (!serialise(manifest).equals(given.bytes)) {
+    refuse("manifest-invalid", `${option}: canonical bytes`);
+  }
+  return manifest;
+}
+
+function checkInGit(repo, name, manifest) {
+  const { object_format: format, commit, tree } = manifest.subject.repository;
+  const differs = (key) =>
+    refuse("manifest-invalid", `--${name}: manifest.subject.repository.${key}`);
+  if (gitText(repo, ["rev-parse", "--show-object-format"]) !== format) differs("object_format");
+  const resolved = (kind) =>
+    gitText(repo, ["rev-parse", "--verify", "--quiet", `${commit}^{${kind}}`]);
+  if (resolved("commit") !== commit) differs("commit");
+  if (resolved("tree") !== tree) differs("tree");
+}
+
+function isAncestor(repo, older, newer) {
+  const { status } = git(repo, ["merge-base", "--is-ancestor", older, newer]);
+  if (status !== 0 && status !== 1) throw new Error("git merge-base");
+  return status === 0;
+}
+
+/** The object one full ref name holds, null when there is no such ref. */
+function readRef(repo, name) {
+  const run = git(repo, ["for-each-ref", "--format=%(refname) %(objectname)", name]);
+  // git only warns about a ref it cannot read, and leaves it out.
+  if (run.status !== 0 || !run.quiet) return "unreadable";
+  const lines = run.stdout.toString("utf8").split("\n");
+  // The name is a pattern to git, so it can match more than itself.
+  const own = lines.find((line) => line.slice(0, line.lastIndexOf(" ")) === name);
+  return own === undefined ? null : own.slice(own.lastIndexOf(" ") + 1);
+}
+
+function checkStart(repo, tool, options, facts, given) {
+  const names = ["candidate-manifest", "prepared-manifest"];
+  const manifests = names.map((name) => parseManifest(name, given[name]));
+  const commits = manifests.map((m) => m.subject.repository.commit);
+  for (const [i, commit] of commits.entries()) {
+    if (commit === tool.commit) refuse("self-verification", `--${names[i]}`);
+  }
+  for (const [i, manifest] of manifests.entries()) checkInGit(repo, names[i], manifest);
+
+  const [candidate, prepared] = manifests;
+  const builder = candidate.build.builder.commit;
+  if (builder === null || builder !== prepared.build.builder.commit) {
+    refuse("builder-differs", "manifest.build.builder.commit");
+  }
+  if (!isAncestor(repo, commits[0], commits[1])) {
+    refuse("not-descended", "--prepared-manifest: manifest.subject.repository.commit");
+  }
+  if (readRef(repo, MAIN) !== commits[1]) refuse("main-moved", MAIN);
+  const tagRef = `refs/tags/${options.tag}`;
+  if (readRef(repo, tagRef) !== null) refuse("tag-exists", tagRef);
+
+  if (!facts.release_line.tag) refuse("version-mismatch", "--tag");
+  if (`v${prepared.subject.product.version}` !== options.tag) {
+    refuse("version-mismatch", "--prepared-manifest: manifest.subject.product.version");
+  }
+  const was = `v${candidate.subject.product.version}`;
+  if (was !== options.from && was !== options.tag) refuse("version-mismatch", "--from");
+
+  for (const path of RELEASE_SCRIPTS) {
+    const own = tool.blobs.get(path);
+    if (commits.some((commit) => blobAt(repo, commit, path) !== own)) {
+      refuse("rules-changed", path);
+    }
+  }
+  return { candidate, prepared };
+}
+
+const optionOf = (which) => `--${which}-manifest`;
+
+function readExplained(given) {
+  if (given === undefined) return [];
+  const invalid = (detail) => refuse("explanation-invalid", detail);
+  if (given.problem !== null) invalid(given.problem);
+  let explained;
+  let problem;
+  try {
+    const text = utf8.decode(given.bytes);
+    explained = JSON.parse(text);
+    problem = hasRepeatedKey(text) ? "a repeated key" : problems(EXPLANATION, explained)[0];
+  } catch {
+    invalid("JSON");
+  }
+  if (problem !== undefined) invalid(problem);
+  const seen = new Set();
+  for (const { path } of explained.entries) {
+    if (seen.has(path)) invalid(path);
+    seen.add(path);
+  }
+  return explained.entries;
+}
+
+// Keys hold a path's bytes one by one, so that two paths which are not UTF-8
+// never become one, and so that keys sort in byte order.
+const keyOf = (path) => Buffer.from(path, "utf8").toString("latin1");
+const bytesOf = (key) => Buffer.from(key, "latin1");
+const pathOf = (key) => {
+  try {
+    return utf8.decode(bytesOf(key));
+  } catch {
+    return null;
+  }
+};
+
+function readTree(repo, which, { commit, tree }) {
+  const run = git(repo, ["ls-tree", "-r", "-t", "-z", "--full-tree", commit]);
+  if (run.status !== 0) refuse("subject-delta", `${optionOf(which)}: missing-object: tree`);
+  const files = new Map();
+  const folders = new Map([["", tree]]);
+  for (const record of run.stdout.toString("latin1").split("\0").slice(0, -1)) {
+    const [, mode, type, blob, key] = /^(\d{6}) (\w+) ([0-9a-f]+)\t([^]*)$/.exec(record);
+    // Two entries of one name would hide one of them from the comparison.
+    if (files.has(key) || folders.has(key)) throw new Error("a repeated path");
+    if (type === "tree") folders.set(key, blob);
+    else files.set(key, { mode, blob });
+  }
+  return { files, folders };
+}
+
+const isRegular = (side) => side !== null && /^100(?:644|755)$/.test(side.mode);
+
+/** Each blob's bytes by object id; one that is missing is left out. */
+function readBlobs(repo, ids) {
+  const blobs = new Map();
+  const run = git(repo, ["cat-file", "--batch"], [...new Set(ids)].map((id) => `${id}\n`).join(""));
+  if (run.status !== 0) throw new Error("git cat-file");
+  for (let at = 0; at < run.stdout.length;) {
+    const end = run.stdout.indexOf(0x0a, at);
+    const header = run.stdout.subarray(at, end).toString("latin1").split(" ");
+    at = end + 1;
+    if (header[1] === "missing") continue;
+    const size = Number(header[2]);
+    if (header[1] !== "blob" || !Number.isSafeInteger(size)) throw new Error("git cat-file");
+    blobs.set(header[0], run.stdout.subarray(at, at + size));
+    at += size + 1;
+  }
+  return blobs;
+}
+
+function takeInventory(repo, repository) {
+  try {
+    return { subject: inventory(repo, repository).subject, refusal: null };
+  } catch (e) {
+    if (!(e instanceof BuilderRefusal)) throw e;
+    return { subject: null, refusal: e };
+  }
+}
+
+function checkPackage(sides) {
+  const { candidate, prepared } = sides;
+  for (const { path } of candidate.manifest.subject.archive_expected) {
+    const file = `cli/${path.slice("package/".length)}`;
+    const key = keyOf(file);
+    const was = candidate.tree.files.get(key);
+    const now = prepared.tree.files.get(key);
+    const moved = now === undefined ? prepared.tree.folders.has(key) : now.mode !== was?.mode;
+    if (was !== undefined && moved) refuse("package-delta", file);
+  }
+  const { refusal } = prepared.built;
+  if (refusal?.reason === "package-rule") refuse("package-delta", refusal.detail);
+  const subjects = [candidate, prepared].map((side) => side.built.subject ?? side.manifest.subject);
+  const owned = subjects
+    .flatMap((subject) => subject.kit_owned_paths.entries)
+    .flatMap((entry) => [entry.source, entry.destination ?? entry.source]);
+  for (const { path } of subjects[1].archive_expected) {
+    const inside = `${path.slice("package/".length)}/`;
+    if (owned.some((folder) => inside.startsWith(folder))) refuse("package-delta", path);
+  }
+}
+
+// Cut where `move_unreleased` of scripts/release.py cuts: at each line that
+// starts with `## [`.
+function cutChangelog(bytes) {
+  const text = bytes.toString("latin1");
+  const starts = [...text.matchAll(/(?<![^\n])## \[/g)].map((match) => match.index);
+  const heading = starts.find((at) => text.startsWith("## [Unreleased]", at));
+  const end = heading === undefined ? -1 : text.indexOf("\n", heading);
+  if (end < 0) return null;
+  const next = starts.filter((at) => at > heading);
+  return {
+    head: text.slice(0, end + 1),
+    unreleased: text.slice(end + 1, next[0]),
+    section: next.length === 0 ? "" : text.slice(next[0], next[1]),
+    after: next.length < 2 ? "" : text.slice(next[1]),
+    older: next.length === 0 ? "" : text.slice(next[0]),
+    has: (title) => starts.some((at) => text.startsWith(title, at)),
+  };
+}
+
+function checkReleaseTexts(sides, tag, facts, readBlob) {
+  const bad = (path, what) => refuse("release-text", `${path}: ${what}`);
+  const [was, now] = [sides.candidate, sides.prepared].map(
+    (side) => (path) => side.tree.files.get(keyOf(path)) ?? null,
+  );
+  const textOf = (path) => {
+    const side = now(path);
+    const old = was(path);
+    if (!isRegular(side)) bad(path, "no regular file");
+    if (side.mode !== (old?.mode ?? "100644")) bad(path, "mode");
+    return readBlob(side) ?? bad(path, "missing object");
+  };
+
+  const next = cutChangelog(textOf(CHANGELOG));
+  const old = isRegular(was(CHANGELOG)) ? readBlob(was(CHANGELOG)) : undefined;
+  const before = old === undefined ? null : cutChangelog(old);
+  const title = `## [${tag.slice(1)}]`;
+  if (before === null || before.has(title)) bad(CHANGELOG, "the candidate's own");
+  if (next === null || next.head !== before.head) bad(CHANGELOG, "before the new section");
+  if (!/^\n*$/.test(next.unreleased)) bad(CHANGELOG, "[Unreleased]");
+  if (!next.section.startsWith(title)) bad(CHANGELOG, "the new section");
+  if (next.after !== before.older) bad(CHANGELOG, "after the new section");
+
+  const notes = `release-notes/${tag}.md`;
+  const present = [was, now].some((at) => at(notes) !== null);
+  if (present || facts.notes_required) {
+    if (textOf(notes).includes(facts.notes_marker)) bad(notes, facts.notes_marker);
+  }
+  return new Set([CHANGELOG, ...(present ? [notes] : [])].map(keyOf));
+}
+
+/** What Prepare makes of the candidate's files, by key, where it changes one. */
+function prepareResult(tool, tree, options, readBlob) {
+  const version = options.from.slice(1);
+  const files = [];
+  for (const [key, side] of tree.files) {
+    const path = pathOf(key);
+    const bytes = isRegular(side) && path !== null ? readBlob(side) : undefined;
+    if (bytes === undefined) continue;
+    const pins = bytes.includes(version) && !bytes.subarray(0, BINARY_PROBE).includes(0);
+    const statusLine = path === README;
+    if (pins || statusLine) {
+      files.push({ path, bytes: bytes.toString("base64"), pins, status_line: statusLine });
+    }
+  }
+  const { changed } = askPython(tool, { from: options.from, tag: options.tag, files });
+  return new Map(
+    Object.entries(changed).map(([path, bytes]) => [keyOf(path), Buffer.from(bytes, "base64")]),
+  );
+}
+
+function classify(sides, made, texts, explained, readBlob) {
+  const [was, now] = [sides.candidate.tree.files, sides.prepared.tree.files];
+  const entries = new Map(explained.map((entry) => [keyOf(entry.path), entry]));
+  const used = new Set();
+  const paths = [];
+  for (const key of [...new Set([...was.keys(), ...now.keys()])].sort()) {
+    const old = was.get(key) ?? null;
+    const next = now.get(key) ?? null;
+    if (same(old, next) && !made.has(key) && !texts.has(key)) continue;
+    const path = pathOf(key);
+    const entry = entries.get(key);
+    const item = { path, old, new: next };
+    if (made.has(key) && next?.mode === old.mode && readBlob(next)?.equals(made.get(key))) {
+      paths.push({ ...item, class: "transformation" });
+    } else if (texts.has(key)) {
+      paths.push({ ...item, class: "release-text", read: "by a person" });
+    } else if (entry !== undefined && same(entry.old, old) && same(entry.new, next)) {
+      used.add(entry);
+      paths.push({ ...item, class: "explained" });
+    } else {
+      refuse("unexplained", path ?? bytesOf(key).toString("utf8"));
+    }
+  }
+  const unused = explained.find((entry) => !used.has(entry));
+  if (unused !== undefined) refuse("explanation-unused", unused.path);
+  return paths;
+}
+
+/** Every folder above one of these paths, the root as the empty key. */
+function foldersAbove(keys) {
+  const found = new Set();
+  for (const key of keys) {
+    for (let at = key; at !== "";) {
+      at = at.slice(0, Math.max(at.lastIndexOf("/"), 0));
+      if (found.has(at)) break;
+      found.add(at);
+    }
+  }
+  return found;
+}
+
+// Git can record a folder that holds nothing. It is no path of the list, and
+// yet it changes the object id of every folder above it.
+function checkFolders(sides, paths) {
+  const [was, now] = [sides.candidate.tree.folders, sides.prepared.tree.folders];
+  const changed = paths.filter((item) => !same(item.old, item.new));
+  const accounted = foldersAbove(changed.map((item) => keyOf(item.path)));
+  // Git removes a folder with its last file, so one that stays was put there.
+  const filled = foldersAbove(sides.prepared.tree.files.keys());
+  const emptied = (key) => now.has(key) && !filled.has(key);
+  const left = [...new Set([...was.keys(), ...now.keys()])]
+    .filter((key) => was.get(key) !== now.get(key) && (!accounted.has(key) || emptied(key)))
+    .sort();
+  // The last has none of the others below it, so it is where the difference is.
+  const key = left.at(-1);
+  if (key !== undefined) {
+    refuse("subject-delta", key === "" ? "the root folder" : bytesOf(key).toString("utf8"));
+  }
+}
+
+function firstDifference(a, b, path) {
+  const [left, right] = [a, b].map((v) => (typeof v === "object" && v !== null ? v : null));
+  if (left === null || right === null || Array.isArray(a) !== Array.isArray(b)) {
+    return a === b ? null : path;
+  }
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+  for (const key of Array.isArray(a) ? keys : keys.sort()) {
+    const at = Array.isArray(a) ? `${path}[${key}]` : `${path}.${key}`;
+    const found = firstDifference(a[key], b[key], at);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function checkSubjects(sides) {
+  for (const [which, { built, manifest }] of Object.entries(sides)) {
+    const { subject, refusal } = built;
+    if (refusal !== null) {
+      refuse("subject-delta", `${optionOf(which)}: ${refusal.reason}: ${refusal.detail}`);
+    }
+    const key = firstDifference(manifest.subject, subject, "manifest.subject");
+    if (key !== null) refuse("subject-delta", `${optionOf(which)}: ${key}`);
+  }
+}
+
+function checkArchive(given, { subject, build }) {
+  if (given.problem !== null) refuse("archive-mismatch", given.problem);
+  const { bytes } = given;
+  const found = { size: bytes.length, sha256: sha256(bytes), sha512: sha512(bytes) };
+  for (const [key, value] of Object.entries(found)) {
+    if (build.archive[key] !== value) {
+      refuse("archive-mismatch", `--prepared-manifest: manifest.build.archive.${key}`);
+    }
+  }
+  let modes;
+  try {
+    modes = compareArchive(bytes, subject.archive_expected, subject.archive_transformations);
+  } catch (e) {
+    if (!(e instanceof BuilderRefusal)) throw e;
+    refuse("archive-mismatch", e.detail);
+  }
+  if (!same(modes, build.archive.modes)) {
+    refuse("archive-mismatch", "--prepared-manifest: manifest.build.archive.modes");
+  }
+  return { sha256: found.sha256, sha512: found.sha512 };
+}
+
+function compare(repo, tool, options, facts, given, manifests) {
+  const explained = readExplained(given.explained);
+  const sides = Object.fromEntries(
+    Object.entries(manifests).map(([which, manifest]) => {
+      const { repository } = manifest.subject;
+      const built = takeInventory(repo, repository);
+      return [which, { manifest, built, tree: readTree(repo, which, repository) }];
+    }),
+  );
+  checkPackage(sides);
+
+  const regular = Object.values(sides)
+    .flatMap(({ tree }) => [...tree.files.values()])
+    .filter(isRegular);
+  const blobs = readBlobs(
+    repo,
+    regular.map((side) => side.blob),
+  );
+  const readBlob = (side) => blobs.get(side.blob);
+  const texts = checkReleaseTexts(sides, options.tag, facts, readBlob);
+  const made = prepareResult(tool, sides.candidate.tree, options, readBlob);
+  const paths = classify(sides, made, texts, explained, readBlob);
+  checkFolders(sides, paths);
+  checkSubjects(sides);
+  return { paths, archive: checkArchive(given.archive, manifests.prepared) };
+}
+
+function writeOut(out, bytes) {
+  const target = join(out, PREPARATION_FILE);
+  const file = openSync(target, "wx", 0o644);
+  try {
+    writeFileSync(file, bytes);
+  } catch (e) {
+    rmSync(target, { force: true });
+    throw e;
+  } finally {
+    closeSync(file);
+  }
+}
+
+function execute(argv) {
+  const options = parseArgs(argv);
+  const { repo, own, out } = checkUsage(options);
+  const tool = toolRevision(own);
+  const facts = askPython(tool, { from: options.from, tag: options.tag, files: [] });
+  if (!facts.release_line.from) refuse("usage", "--from");
+  const given = {};
+  for (const name of Object.keys(FILES)) {
+    if (options[name] !== undefined) given[name] = readGiven(options, name);
+  }
+  const manifests = checkStart(repo, tool, options, facts, given);
+  const { paths, archive } = compare(repo, tool, options, facts, given, manifests);
+
+  const describe = (which) => {
+    const { commit, tree } = manifests[which].subject.repository;
+    return { commit, tree, manifest_sha256: options[`${which}-manifest-sha256`] };
+  };
+  const preparation = {
+    version: 1,
+    tool: { commit: tool.commit },
+    from: options.from,
+    tag: options.tag,
+    candidate: describe("candidate"),
+    prepared: describe("prepared"),
+    explained_sha256: options["explained-sha256"] ?? "none",
+    archive,
+    paths,
+  };
+  if (problems(PREPARATION, preparation).length > 0) throw new Error("the result's own schema");
+  const bytes = serialise(preparation);
+  writeOut(out, bytes);
+  const lines = [
+    `${MAIN}: ${preparation.prepared.commit}`,
+    `refs/tags/${options.tag}: none`,
+    ...CLASSES.map((name) => `${name}: ${paths.filter((path) => path.class === name).length}`),
+    `${PREPARATION_FILE} sha256: ${sha256(bytes)}`,
+  ];
+  if (`v${manifests.candidate.subject.product.version}` === options.tag) {
+    lines.push(`--from not checked: the candidate's version is already ${options.tag}`);
+  }
+  return lines;
+}
+
+try {
+  for (const line of execute(process.argv.slice(2))) console.log(line);
+} catch (e) {
+  // Any other error's message can hold what a file held, so it is not printed.
+  console.error(e instanceof Refusal ? e.message : "failed: unexpected error");
+  process.exitCode = e instanceof Refusal && e.reason === "usage" ? 2 : 1;
+}
