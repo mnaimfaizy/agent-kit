@@ -68,7 +68,7 @@ Before it tags, the cut checks that:
 
 ### Between the two steps: only for a release that ADR 0076 binds
 
-An ordinary release does not need this. A release that the rules of ADR 0076 bind ([which releases these are](adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md#which-releases-the-rules-bind)) is compared with its candidate after the release-prep pull request is merged and before the cut. `node scripts/reconcile-release.mjs prepared` refuses any difference that Prepare did not make and nobody explained. Nothing else merges into `main` until the cut. The steps are in [Reconciling a prepared release with its candidate](design/release-reconciliation.md).
+An ordinary release does not need this. A release that the rules of ADR 0076 bind ([which releases these are](adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md#which-releases-the-rules-bind)) is compared with its candidate after the release-prep pull request is merged and before the cut. `node scripts/reconcile-release.mjs prepared` refuses any difference that Prepare did not make and nobody explained. Nothing else merges into `main` until the cut. The steps are in [Reconciling a release](design/release-reconciliation.md#before-the-cut).
 
 ### When a cut fails part-way
 
@@ -164,6 +164,10 @@ From that tag on, cut the tag, click **Review deployments → Approve and deploy
 ```bash
 npm view @mnaimfaizy/agent-kit@<version> dist.attestations
 ```
+
+### After publishing: only for a release that ADR 0076 binds
+
+An ordinary release does not need this. For a release that the rules of ADR 0076 bind ([which releases these are](adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md#which-releases-the-rules-bind)), `node scripts/reconcile-release.mjs published` and `record` compare what npm serves with the prepared release and write the Publication record that a person then verifies and accepts ([the steps](design/release-reconciliation.md#after-the-cut)).
 
 ## Release notes and changelog shape
 
