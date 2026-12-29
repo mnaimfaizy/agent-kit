@@ -1150,9 +1150,11 @@ jobs:
       stage_usage: ${{ needs.audit.outputs.stage_usage }}
     steps:
       # Without the hand-over's word: the log shows a step's environment, and
-      # an audit that is not delivered must not show how it ended.
+      # an audit that is not delivered must not show how it ended. Also after a
+      # cancel, so that an audit that ran is never without a result.
       - name: Judge the delivery
         id: judge
+        if: ${{ always() }}
         env:
           ATTEMPT: ${{ github.run_attempt }}
           START: ${{ needs.start.result }}

@@ -150,7 +150,7 @@ It checks out the default branch, installs the CLI and age before any step reads
 **The [Execution facts](confidential-publisher.md#the-execution-facts)** are written once, by one step, and uploaded before the call, kept for 4 days. They hold no finding, word or secret.
 
 - `destination` and `key` come from the policy at the trusted commit. If that commit has no valid confidential policy, or one without an active key, no run could have been admitted: the output `no_execution` is `true`, no facts are written, and the job fails. A policy that could not be read is not such a case, and leaves `no_execution` empty.
-- The step reads the policy with `jq`, because it may not run the CLI. It never refuses a policy that the CLI accepts, but for the missing active key. It can accept one that the CLI refuses, and then the publisher refuses the call.
+- The step reads the policy with `jq`, because it may not run the CLI. It never refuses a policy that the CLI accepts, but for the missing active key. It can accept one that the CLI refuses, and then the publisher refuses the call, unless the default branch's policy has been corrected since; such a run may get a record although it was never admitted.
 - `handover` is `transfer` whenever `audit` gave a size and a digest, also when the file cannot be fetched. The publisher then refuses it, writes nothing, and a person decides.
 - `usage` is `unknown` when `audit` gave no token count.
 
@@ -171,10 +171,11 @@ The call succeeds only when `start`, `audit` and `publish` succeeded, the report
 
 **Debug logging stops the workflow.** With `ACTIONS_STEP_DEBUG` the runner writes each step's outputs into the log, the word among them. So `start` and `audit` stop in their first step when `RUNNER_DEBUG` is `1`.
 
-**So does the runner's diagnostic logging.** With `ACTIONS_RUNNER_DEBUG` the runner uploads a log of its own when a job ends. It holds all that the job was given, which for `publish` and `result` includes the word. The two steps read the variable of that name and stop for any value but `false`. The workflow has two blind spots here:
+**So does the runner's diagnostic logging.** With `ACTIONS_RUNNER_DEBUG` the runner uploads a log of its own when a job ends. It holds all that the job was given, which for `publish` and `result` includes the word. The two steps read the variable of that name and stop for any value but `false`. The workflow has three blind spots here:
 
 - It cannot see the setting when it is stored as a secret. **A Consumer must not have a secret `ACTIONS_RUNNER_DEBUG`.**
 - It does not notice a variable that is turned on after `audit` has started.
+- It checks neither setting again on a repeated attempt, where `result` is still given the first attempt's word. **Nobody may re-run an undelivered run with debug logging on**, by the variable or by the box that GitHub offers on a re-run.
 
 ### The time limits
 
@@ -191,6 +192,8 @@ The call succeeds only when `start`, `audit` and `publish` succeeded, the report
 
 - **That nothing was sealed.** A run with no ciphertext can be told from one with a ciphertext, by whoever sees the files, and that means `incomplete`.
 - **How long the audit took, and how many tokens it used.**
+- **The workflow's inputs,** to whoever can read the run: the destination's owner and name and the App's client id are among them.
+- **The Execution facts,** to the same readers: an artifact for 4 days, with the destination's id, the key's id and the token count. A step's environment shows the model, the token split and the kind of credential beside them.
 - **A tear-down that failed.** Whoever can list what it left on the host sees that. In Docker that is containers, networks or images: they carry the label of the Launcher's sandboxes and an expiry, and the next run in Docker on that host removes the expired ones. With Docker Sandboxes (`sbx`) it is the sandbox, its network rules, its template or the Docker image the template was made from. These have no expiry, and no later run removes them.
 
 ## What only GitHub can show

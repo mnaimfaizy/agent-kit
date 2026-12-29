@@ -111,6 +111,7 @@ const CONDITIONS = {
   "Remove the identity token": "${{ always() }}",
   "Upload the ciphertext": "${{ steps.launch.outputs.ciphertext_sha256 != '' }}",
   "Download the ciphertext": "${{ steps.facts.outputs.handover == 'transfer' }}",
+  "Judge the delivery": "${{ always() }}",
   "Read the word of a delivered audit": "${{ needs.publish.outputs.delivered == 'true' }}",
 };
 // The only step that may fail and let its job go on.
@@ -638,6 +639,11 @@ describe("what breaks a rule", () => {
     breaks(
       "the token stays after a failure",
       (wf, step) => delete step("audit", "Remove the identity token").if,
+    );
+    breaks(
+      "no result after a cancel",
+      (wf, step) => delete step("result", "Judge the delivery").if,
+      "condition of Judge the delivery",
     );
   });
 
