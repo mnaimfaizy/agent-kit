@@ -19,7 +19,7 @@ export function parseCall(args, input) {
   const call = { method: null, target: null, headers: {}, fields: {}, flags: [] };
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "-X") call.method = args[++i];
+    if (arg === "-X" || arg === "--method") call.method = args[++i];
     else if (arg === "-H") {
       const [name, ...value] = args[++i].split(": ");
       call.headers[name] = value.join(": ");

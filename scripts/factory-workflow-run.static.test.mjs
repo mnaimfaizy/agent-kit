@@ -53,8 +53,9 @@ test("the module imports nothing and exports its reader alone", () => {
 test("the module has one call, a GET, and no clock, process, network, log or write", () => {
   const source = read(MODULE);
   assert.equal(source.split("gh([").length, 2);
-  assert.match(source, /gh\(\[\s*"api",\s*"-X",\s*"GET",/);
+  assert.match(source, /gh\(\[\s*"api",\s*"--method",\s*"GET",/);
   for (const banned of [
+    `"-X"`,
     `"POST"`,
     `"PATCH"`,
     `"PUT"`,

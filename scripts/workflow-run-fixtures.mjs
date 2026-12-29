@@ -179,7 +179,7 @@ export const input = () => ({
   approved: { workflow: WORKFLOW_AT, dispatcher: DISPATCHER_AT },
 });
 
-const READ = ["api", "-X", "GET", "-H", "X-GitHub-Api-Version: 2022-11-28"];
+const READ = ["api", "--method", "GET", "-H", "X-GitHub-Api-Version: 2022-11-28"];
 
 /**
  * One reading of `state`: the answer, the paths asked, and the pauses. `onCall` may answer first;

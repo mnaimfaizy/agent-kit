@@ -125,7 +125,7 @@ function readsOf({ gh, wait }, repository) {
     try {
       answer = gh([
         "api",
-        "-X",
+        "--method",
         "GET",
         "-H",
         `X-GitHub-Api-Version: ${API_VERSION}`,
