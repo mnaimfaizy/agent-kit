@@ -493,6 +493,7 @@ const PROVENANCE = "https://slsa.dev/provenance/v1";
 // Told what to do by a file beside itself, because the tool hands on no
 // variable; what each call was given goes into a file of its own there.
 const STAND_IN = `#!${process.execPath}
+const { spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const { join } = require("node:path");
@@ -520,6 +521,11 @@ if (step.hang) {
   do fs.writeSync(1, text); while (step.endless);
   fs.writeSync(2, "SECRET of gh\\n");
   process.exitCode = step.status;
+  if (step.later) {
+    const write = "while (process.ppid === " + process.pid + ") {}" +
+      "for (;;) require('node:fs').writeSync(1, ' '.repeat(65536));";
+    spawn(process.execPath, ["-e", write], { stdio: ["ignore", "inherit", "ignore"] }).unref();
+  }
 }
 `;
 

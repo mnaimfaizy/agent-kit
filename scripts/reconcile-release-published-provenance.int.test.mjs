@@ -242,6 +242,27 @@ test("a gh that cannot be read, does not start, or is gone before the second cal
   expectPublished(release);
 });
 
+test("files of exactly the size that is allowed", () => {
+  const release = copyOf(clean);
+  const full = (bytes, fill) => Buffer.concat([bytes, Buffer.alloc(32 * MIB - bytes.length, fill)]);
+  const gh = program(join(release.root, "full-gh"), `exec '${release.gh}' "$@"`);
+  truncateSync(gh, 256 * MIB);
+  expectPublished(release, {
+    options: { gh },
+    bytes: {
+      registry: full(Buffer.from(JSON.stringify(clean.registry)), " "),
+      attestations: full(Buffer.from(JSON.stringify(clean.attestations)), " "),
+      "trusted-root": full(TRUSTED_ROOT, "\n"),
+    },
+  });
+  // Read whole, so that it is refused for what it holds.
+  const archive = join(release.root, "full-archive");
+  writeFileSync(archive, "");
+  truncateSync(archive, 64 * MIB);
+  const change = { options: { "published-archive": archive } };
+  expectUnpublished(release, "registry-mismatch: --registry: dist.integrity", change);
+});
+
 test("a gh that fails, says nothing, says too much or something malformed", () => {
   const verify = (step) => ({ gh: { verify: step } });
   // Its answer is perfect; only the exit is not.
@@ -249,6 +270,8 @@ test("a gh that fails, says nothing, says too much or something malformed", () =
   const endless = { stdout: " ".repeat(65536), endless: true };
   unverified("--gh: attestation verify", verify(endless));
   unverified("--gh: version", { gh: { version: endless } });
+  // Its own exit is 0, but what it started goes on past the limit.
+  unverified("--gh: attestation verify", verify({ later: true }));
   for (const [detail, stdout] of [
     ["JSON", ""],
     ["JSON", "SECRET"],

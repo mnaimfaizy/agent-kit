@@ -54,7 +54,10 @@ test("the tool compares every one of them with its commit, but those it takes fr
   const text = flat(TOOL);
   // The first of these is the import; every other file is opened with a limit.
   assert.equal(text.match(/\breadFileSync\b/g).length, 2);
-  assert.ok(text.includes("const STARTED = new Map( LOADED.map((path) => [ path, readFileSync("));
+  assert.ok(
+    text.includes("const STARTED = new Map(LOADED.map((path) => [path, startedBytes(path)]));"),
+  );
+  assert.ok(text.includes("return readFileSync(path === TOOL_SCRIPT ? SCRIPT : join("));
   assert.ok(text.includes("for (const [path, bytes] of STARTED) {"));
   assert.equal(text.match(/\bopenSync\(/g).length, 2);
 });

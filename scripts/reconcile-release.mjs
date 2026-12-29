@@ -55,20 +55,25 @@ const LOADED = [
   "cli/src/harness/custom/schema.mjs",
   "cli/src/security/repeated-key.mjs",
 ];
-// Their bytes as the run starts: the checkout can move before it ends. A copy
-// under another name is refused later, so it must still be read here.
-const STARTED = new Map(
-  LOADED.map((path) => [
-    path,
-    readFileSync(path === TOOL_SCRIPT ? SCRIPT : join(dirname(dirname(SCRIPT)), path)),
-  ]),
-);
+const startedBytes = (path) => {
+  try {
+    // A copy under another name is refused later, so it must still be read here.
+    return readFileSync(path === TOOL_SCRIPT ? SCRIPT : join(dirname(dirname(SCRIPT)), path));
+  } catch {
+    // Refused with the other differences from the tool's commit.
+    return null;
+  }
+};
+// Their bytes as the run starts: the checkout can move before it ends.
+const STARTED = new Map(LOADED.map((path) => [path, startedBytes(path)]));
+// Parsed only where it is used, which is after the bytes were compared: a
+// damaged one would otherwise end the run in Node's own words.
 const schemaOf = (path) => JSON.parse(STARTED.get(path).toString("utf8"));
-const EXPLANATION = schemaOf("scripts/release-explanation.schema.json");
-const PREPARATION = schemaOf("scripts/release-preparation.schema.json");
-const PUBLICATION = schemaOf("scripts/release-publication.schema.json");
-const RECORD = schemaOf("scripts/release-publication-record.schema.json");
-const EXPECTED = schemaOf("scripts/cli-package-expected.schema.json");
+const EXPLANATION = "scripts/release-explanation.schema.json";
+const PREPARATION = "scripts/release-preparation.schema.json";
+const PUBLICATION = "scripts/release-publication.schema.json";
+const RECORD = "scripts/release-publication-record.schema.json";
+const EXPECTED = "scripts/cli-package-expected.schema.json";
 
 const MAX_JSON = 32 * 1024 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
@@ -371,6 +376,8 @@ function checkPublishedOptions({ gh: given, "digest-reason": reason }) {
     // Reported as the option below.
   }
   if (gh === null) refuse("usage", "--gh");
+  // The record writes `none` where there is no reason.
+  if (reason === "none") refuse("usage", "--digest-reason");
   if (reason !== undefined && !/^(?=.*\S)[^\p{C}\p{Zl}\p{Zp}]{1,1000}$/u.test(reason)) {
     refuse("usage", "--digest-reason");
   }
@@ -470,7 +477,9 @@ function toolRevision(top) {
   // status, so the loaded files are compared byte for byte.
   for (const [path, bytes] of STARTED) {
     const held = git(top, ["cat-file", "blob", `${commit}:${path}`]);
-    if (held.status !== 0 || !held.stdout.equals(bytes)) refuse("tool-unclean", path);
+    if (bytes === null || held.status !== 0 || !held.stdout.equals(bytes)) {
+      refuse("tool-unclean", path);
+    }
   }
   const blobs = new Map();
   for (const path of [ANSWER_SCRIPT, ...RELEASE_SCRIPTS]) {
@@ -641,12 +650,13 @@ function readExplained(given) {
   if (given === undefined) return [];
   const invalid = (detail) => refuse("explanation-invalid", detail);
   if (given.problem !== null) invalid(given.problem);
+  const schema = schemaOf(EXPLANATION);
   let explained;
   let problem;
   try {
     const text = utf8.decode(given.bytes);
     explained = JSON.parse(text);
-    problem = hasRepeatedKey(text) ? "a repeated key" : problems(EXPLANATION, explained)[0];
+    problem = hasRepeatedKey(text) ? "a repeated key" : problems(schema, explained)[0];
   } catch {
     invalid("JSON");
   }
@@ -990,7 +1000,9 @@ function runPrepared(options, { repo, out }, tool) {
     archive,
     paths,
   };
-  const written = writeOut(out, [[PREPARATION_FILE, resultBytes(PREPARATION, preparation)]]);
+  const written = writeOut(out, [
+    [PREPARATION_FILE, resultBytes(schemaOf(PREPARATION), preparation)],
+  ]);
   const lines = [
     `${MAIN}: ${preparation.prepared.commit}`,
     `refs/tags/${options.tag}: none`,
@@ -1004,7 +1016,7 @@ function runPrepared(options, { repo, out }, tool) {
 }
 
 function checkPreparation(tool, given) {
-  const check = schemaProblem(PREPARATION);
+  const check = schemaProblem(schemaOf(PREPARATION));
   const preparation = parseOwn("preparation-invalid", "preparation", given, check);
   for (const which of ["candidate", "prepared"]) {
     if (preparation[which].commit === tool.commit) {
@@ -1233,7 +1245,7 @@ function runPublished(options, { repo, out, gh }, tool) {
   const digest = checkDigest(preparation.archive, archive, reason);
 
   const { name, version, engines } = subject.product;
-  const expected = resultBytes(EXPECTED, {
+  const expected = resultBytes(schemaOf(EXPECTED), {
     version: 1,
     kind: "release",
     product: { name, version, engines },
@@ -1243,7 +1255,7 @@ function runPublished(options, { repo, out, gh }, tool) {
     archive_expected: subject.archive_expected,
     archive_transformations: subject.archive_transformations,
   });
-  const publication = resultBytes(PUBLICATION, {
+  const publication = resultBytes(schemaOf(PUBLICATION), {
     version: 1,
     tool: { commit: tool.commit },
     tag: { name: tag, object },
@@ -1277,7 +1289,7 @@ function runPublished(options, { repo, out, gh }, tool) {
 function checkPublication(tool, given) {
   const invalid = (detail) => refuse("publication-invalid", detail);
   const parse = (name, schema) =>
-    parseOwn("publication-invalid", name, given[name], schemaProblem(schema));
+    parseOwn("publication-invalid", name, given[name], schemaProblem(schemaOf(schema)));
   const publication = parse("publication", PUBLICATION);
   for (const which of ["candidate", "prepared"]) {
     if (publication[which].commit === tool.commit) {
@@ -1306,7 +1318,7 @@ function checkInstalls({ publication, expected }, given) {
   const differs = (detail) => refuse("install-unverified", detail);
   const names = ["install-line", "check-line"];
   for (const name of names) if (given[name].problem !== null) differs(given[name].problem);
-  const form = schemaProblem(RECORD.properties.archive_install);
+  const form = schemaProblem(schemaOf(RECORD).properties.archive_install);
   const lines = names.map((name) => {
     const { bytes } = given[name];
     if (bytes.at(-1) !== 0x0a) differs(`--${name}: the last line break`);
@@ -1345,7 +1357,7 @@ function runRecord(options, { out }, tool) {
   const given = readGiven("record", options);
   const checked = checkPublication(tool, given);
   const [archiveInstall, registryInstall] = checkInstalls(checked, given);
-  const bytes = resultBytes(RECORD, {
+  const bytes = resultBytes(schemaOf(RECORD), {
     version: 1,
     tool: { commit: tool.commit },
     publication: checked.publication,

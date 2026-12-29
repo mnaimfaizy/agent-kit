@@ -123,7 +123,7 @@ test("published: --gh is an absolute path to a regular file that can be run", ()
   }
 });
 
-test("published: --digest-reason is one line of 1 to 1,000 printable characters, not all spaces", () => {
+test("published: --digest-reason is one line of 1 to 1,000 printable characters, not all spaces and not none", () => {
   const given = (reason, line) =>
     expectUnpublished(clean, line, { options: { "digest-reason": reason } });
   for (const reason of [
@@ -135,10 +135,19 @@ test("published: --digest-reason is one line of 1 to 1,000 printable characters,
     "a".repeat(1001),
     " ",
     "\u00a0\u3000 ",
+    "none",
   ]) {
     given(reason, "usage: --digest-reason");
   }
-  for (const reason of ["a", " a ", "a".repeat(1000), "Größe: 1 – 2", "\u{1f600}".repeat(1000)]) {
+  for (const reason of [
+    "a",
+    " a ",
+    "none.",
+    "None",
+    "a".repeat(1000),
+    "Größe: 1 – 2",
+    "\u{1f600}".repeat(1000),
+  ]) {
     given(reason, "digest-unexplained: --digest-reason: same digest");
   }
 });

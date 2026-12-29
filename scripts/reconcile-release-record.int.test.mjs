@@ -273,8 +273,12 @@ test("install-unverified: a line that is missing, unreadable or not what the ver
   const large = join(clean.root, "large-line");
   writeFileSync(large, "");
   truncateSync(large, 1024 * 1024 + 1);
+  const full = join(clean.root, "full-line");
+  writeFileSync(full, "");
+  truncateSync(full, 1024 * 1024);
   for (const name of LINES) {
     const line = `install-unverified: --${name}`;
+    refused(`${line}: the last line break`, {}, { [name]: full });
     for (const path of [clean.repo, join(clean.root, "absent"), "/dev/null", large]) {
       refused(line, {}, { [name]: path });
     }

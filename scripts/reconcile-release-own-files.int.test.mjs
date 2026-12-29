@@ -2,7 +2,7 @@
 // status` does not notice is still seen, whichever loaded file holds it.
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
@@ -31,6 +31,13 @@ const published = SKIP ? null : publish(copyOf(unpublished));
 
 const LOADED = TOOL_FILES.filter((path) => !path.endsWith(".py"));
 const SCHEMA = "scripts/release-preparation.schema.json";
+const SCHEMAS = [
+  SCHEMA,
+  "scripts/release-explanation.schema.json",
+  "scripts/release-publication.schema.json",
+  "scripts/release-publication-record.schema.json",
+  "scripts/cli-package-expected.schema.json",
+];
 const COMMANDS = {
   prepared: [unpublished, (release) => argsOf(optionsOf(release))],
   published: [published, (release) => argsOf(publishedOptions(release), "published")],
@@ -105,9 +112,44 @@ for (const command of Object.keys(COMMANDS)) {
   });
 }
 
+for (const command of Object.keys(COMMANDS)) {
+  test(`${command}: a schema that is no JSON, or absent`, () => {
+    const own = checkout(command);
+    for (const path of SCHEMAS) {
+      const file = join(own.tool, path);
+      writeFileSync(file, "xyz");
+      own.refused(path);
+      rmSync(file);
+      own.refused(path);
+      own.run("checkout", "-q", "--", path);
+    }
+  });
+}
+
+/** A git that first runs one command of its own in the tool's checkout. */
+function gitAfter({ release, tool }, command) {
+  const folder = join(release.root, "programs");
+  mkdirSync(folder);
+  const real = realTool("git");
+  const done = join(folder, "done");
+  program(
+    join(folder, "git"),
+    `if [ ! -e '${done}' ]; then : > '${done}'\n` +
+      `'${real}' -C '${tool}' ${command}; fi\nexec '${real}' "$@"`,
+  );
+  return { path: `${folder}:${process.env.PATH}` };
+}
+
+test("a schema that is absent as the run starts, and back before git looks", () => {
+  const own = checkout("published");
+  rmSync(join(own.tool, SCHEMA));
+  own.refused(SCHEMA, gitAfter(own, `checkout -q -- ${SCHEMA}`));
+  assert.equal(own.status(), "");
+});
+
 test("a checkout that moves to another commit after the run has started", () => {
   const own = checkout("published");
-  const { release, tool, run } = own;
+  const { tool, run } = own;
   const file = join(tool, SCHEMA);
   const first = run("rev-parse", "HEAD");
   writeFileSync(file, edited(readFileSync(file, "utf8")));
@@ -115,16 +157,7 @@ test("a checkout that moves to another commit after the run has started", () => 
   const second = run("rev-parse", "HEAD");
   run("reset", "-q", "--hard", first);
 
-  const folder = join(release.root, "programs");
-  mkdirSync(folder);
-  const real = realTool("git");
-  const moved = join(folder, "moved");
-  program(
-    join(folder, "git"),
-    `if [ ! -e '${moved}' ]; then : > '${moved}'\n` +
-      `'${real}' -C '${tool}' reset -q --hard ${second}; fi\nexec '${real}' "$@"`,
-  );
-  own.refused(SCHEMA, { path: `${folder}:${process.env.PATH}` });
+  own.refused(SCHEMA, gitAfter(own, `reset -q --hard ${second}`));
   assert.equal(run("rev-parse", "HEAD"), second);
 });
 
