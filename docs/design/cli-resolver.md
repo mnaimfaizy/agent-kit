@@ -1,6 +1,6 @@
 # The CLI resolver
 
-**25 sites, maintainer tooling.** `scripts/cli-resolver.mjs` writes and checks every [Resolver region](../../GLOSSARY.md#what-ships): a marked part of a workflow step's script whose text the resolver writes, while the rest of the file stays hand-written. Each run produces one identity and writes it into every region, so an install site carries the resolver's generated output and no hand-written identity ([ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 1). All 25 workflow pins of `scripts/cli-install-sites.json` are on it: 11 execution sites and 14 operational record sites ([The sites](#the-sites-and-why)). No workflow runs the resolver: its output is committed as readable text. It is outside the CLI archive and every Kit-owned path, and `init`, `upgrade` and `doctor` neither call nor import it.
+**27 sites, maintainer tooling.** `scripts/cli-resolver.mjs` writes and checks every [Resolver region](../../GLOSSARY.md#what-ships): a marked part of a workflow step's script whose text the resolver writes, while the rest of the file stays hand-written. Each run produces one identity and writes it into every region, so an install site carries the resolver's generated output and no hand-written identity ([ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 1). All 27 workflow pins of `scripts/cli-install-sites.json` are on it: 12 execution sites, one confidential publisher and 14 operational record sites ([The sites](#the-sites-and-why)). No workflow runs the resolver: its output is committed as readable text. It is outside the CLI archive and every Kit-owned path, and `init`, `upgrade` and `doctor` neither call nor import it.
 
 ## The commands
 
@@ -37,7 +37,7 @@ A profile with no template, missing or unknown, is refused in either mode (row 1
 
 ### Ordinary pin
 
-Each region holds the lines its step held before it was on the resolver, byte for byte, but for the Deep scan, which also gains `cd "$RUNNER_TEMP"`. `bump_pins` in `scripts/release.py` moves `cli/package.json` and all 25 pins together and leaves `scripts/` alone, so `check` passes after a release bump. This mode verifies nothing: that needs an accepted Publication record (ADR 0076 point 6), which nothing produces yet.
+A region of a step that was there before the resolver holds the lines the step held then, byte for byte, but for the Deep scan, which also gains `cd "$RUNNER_TEMP"`. `bump_pins` in `scripts/release.py` moves `cli/package.json` and all 27 pins together and leaves `scripts/` alone, so `check` passes after a release bump. This mode verifies nothing: that needs an accepted Publication record (ADR 0076 point 6), which nothing produces yet.
 
 ### Approved snapshot
 
@@ -133,36 +133,39 @@ Snapshot files and their folders must be real files and folders, not links.
 
 ## The sites, and why
 
-A site is reached when a workflow of this repository, or a reusable workflow or blueprint the tag ships, can start its step. All 25 workflow pins are reached. Each has one region, whose name is used once in the repository, so that an admission names exactly one site.
+A site is reached when a workflow of this repository, or a reusable workflow or blueprint the tag ships, can start its step. All 27 workflow pins are reached, two of them only through [a workflow that no Caller uses](workflow-publication.md#the-workflow). Each has one region, whose name is used once in the repository, so that an admission names exactly one site.
 
-**Execution**, 11 sites in `.github/workflows/`, step `cli`:
+**Execution**, 12 sites in `.github/workflows/`, step `cli`:
 
-| File                                   | Job              | Region                   |
-| -------------------------------------- | ---------------- | ------------------------ |
-| `agent-plan-reusable.yml`              | `plan`           | `plan-cli`               |
-| `agent-implement-reusable.yml`         | `launch`         | `implement-launch-cli`   |
-| `agent-implement-reusable.yml`         | `verify`         | `implement-verify-cli`   |
-| `agent-implement-reusable.yml`         | `recovery-plan`  | `implement-recovery-cli` |
-| `agent-resolve-conflicts-reusable.yml` | `launch`         | `resolve-conflicts-cli`  |
-| `agent-review-response-reusable.yml`   | `launch`         | `review-response-cli`    |
-| `agent-review-reusable.yml`            | `review`         | `review-cli`             |
-| `factory-ci-repair-reusable.yml`       | `repair`         | `factory-ci-repair-cli`  |
-| `factory-resolve-reusable.yml`         | `resolve`        | `factory-resolve-cli`    |
-| `security-audit-reusable.yml`          | `security_audit` | `security-audit-cli`     |
-| `deep-scan-reusable.yml`               | `deep_scan`      | `deep-scan-cli`          |
+| File                                   | Job              | Region                            |
+| -------------------------------------- | ---------------- | --------------------------------- |
+| `agent-plan-reusable.yml`              | `plan`           | `plan-cli`                        |
+| `agent-implement-reusable.yml`         | `launch`         | `implement-launch-cli`            |
+| `agent-implement-reusable.yml`         | `verify`         | `implement-verify-cli`            |
+| `agent-implement-reusable.yml`         | `recovery-plan`  | `implement-recovery-cli`          |
+| `agent-resolve-conflicts-reusable.yml` | `launch`         | `resolve-conflicts-cli`           |
+| `agent-review-response-reusable.yml`   | `launch`         | `review-response-cli`             |
+| `agent-review-reusable.yml`            | `review`         | `review-cli`                      |
+| `factory-ci-repair-reusable.yml`       | `repair`         | `factory-ci-repair-cli`           |
+| `factory-resolve-reusable.yml`         | `resolve`        | `factory-resolve-cli`             |
+| `security-audit-reusable.yml`          | `security_audit` | `security-audit-cli`              |
+| `deep-scan-reusable.yml`               | `deep_scan`      | `deep-scan-cli`                   |
+| `security-confidential-reusable.yml`   | `audit`          | `security-confidential-audit-cli` |
 
 Each job has a checkout before the step, and the step's or the job's `env` sets `TRUSTED_SHA`.
 
+**Confidential publisher**, one site: job `publish`, step `cli`, in `security-confidential-reusable.yml`, with the region `security-confidential-publish-cli`.
+
 **Operational records**, 14 sites, job `record`, step "Install the pinned CLI", in `factory-<stage>.yml` for the stages `build`, `ci-repair`, `plan`, `qa`, `resolve`, `review` and `security`. The region is `record-<stage>` in `.github/workflows/` and `example-record-<stage>` in `examples/factory/`. A `record` job has no checkout, `statuses: read` alone, and `continue-on-error` on the install step.
 
-At each site the change is two marker lines around the pin lines. The Deep scan also gains the template's `cd "$RUNNER_TEMP"` and an `env` on the step with `TRUSTED_SHA: ${{ github.sha }}`, which its snapshot text needs. Its other lines stay. Four suites compare install scripts between sites whose region names differ, so they leave out the marker lines and stay as strict otherwise: `scripts/implement-launcher-workflow-contract.test.py` (`verify` against `launch`), `scripts/factory-record-workflow-contract.test.py` (each example's `record` job against its copy, for all seven stages), and `scripts/factory-qa-workflow-contract.test.py` and `scripts/factory-security-workflow-contract.test.py` (the whole Caller against the blueprint). `commands` in `scripts/plan-launcher-workflow-contract.test.py` drops comment lines, so `test_the_installs_are_the_reviews_own` still passes.
+At each site that was there before the resolver, the change is two marker lines around the pin lines. The Deep scan also gains the template's `cd "$RUNNER_TEMP"` and an `env` on the step with `TRUSTED_SHA: ${{ github.sha }}`, which its snapshot text needs. Its other lines stay. Four suites compare install scripts between sites whose region names differ, so they leave out the marker lines and stay as strict otherwise: `scripts/implement-launcher-workflow-contract.test.py` (`verify` against `launch`), `scripts/factory-record-workflow-contract.test.py` (each example's `record` job against its copy, for all seven stages), and `scripts/factory-qa-workflow-contract.test.py` and `scripts/factory-security-workflow-contract.test.py` (the whole Caller against the blueprint). `commands` in `scripts/plan-launcher-workflow-contract.test.py` drops comment lines, so `test_the_installs_are_the_reviews_own` still passes.
 
 In `scripts/cli-install-sites.json` each site's `registry-pin` form carries `"resolver": "<region>"`. Two identity forms stay exceptions, with their owner and expiry:
 
 - **The `git-archive` form** of the ten execution sites that have one, with the reason "the git-archive form is not on the resolver yet". Only this repository's own runs reach it, and its equivalence to the archive is open in ADR 0076.
 - **`registry-exec` in `scripts/factory-live-run-wizard.sh`**, with the reason "a maintainer's wizard no workflow starts; its version is the tag it tests".
 
-The Deep scan and the 14 record sites have `exception: none`, with the reason "its one identity form, the pin, is on the resolver". The other nine sites (`publish-cli.yml` and eight internal ones) obtain no package identity.
+The Deep scan, the two sites of `security-confidential-reusable.yml` and the 14 record sites have `exception: none`, with the reason "its one identity form, the pin, is on the resolver". The other nine sites (`publish-cli.yml` and eight internal ones) obtain no package identity.
 
 The inventory suite asks for an exception only when an identity form has no `resolver`. A form with `resolver` must lie inside the region of that name, and the region must hold its profile's ordinary pin text for the version in `cli/package.json`. In a workflow site, an identity form other than `git-archive` with no `resolver` fails as "not on the resolver", even with an exception. The suite's report prints, for each form on the resolver, the site, profile, region and `name@version`.
 
@@ -195,15 +198,18 @@ The checks read text. They do not see a secret that reaches a step through an in
 
 ## The install rules for a publication job
 
-A **confidential publisher** is a workflow site whose job runs `agent-kit security publish` from its install. The inventory suite tests for this profile before any other. No such job exists yet, and this page adds none: its trigger, environment, transfer, keys and result are for the work that adds it.
+A **confidential publisher** is a workflow site whose job runs `agent-kit security publish` from its install. The inventory suite tests for this profile before any other. There is one, the `publish` job of `security-confidential-reusable.yml`; what it does is on [its own page](workflow-publication.md#what-publish-does).
 
 `publisherJobProblems(text, jobId)` in `scripts/publisher-job.mjs` takes the workflow's text and the job's id, and returns each rule the job breaks, as `{ rule, message }`. It reads the text with the same reading check as above, so an unreadable form is a problem of its own. The inventory suite calls it for every site with the profile, and each broken rule fails as `publisher job rule <n>`.
 
-1. The job runs the installed CLI once, as `security publish`: from one `env` value of the install step's `bin` output, read nowhere else in the step. A step that runs the [verifier](package-verification.md)'s `check` and nothing else is no run of the CLI. The form accepted is `node "$RUNNER_TEMP/…/scripts/verify-cli-package.mjs" check` with `--expected`, `--expected-sha256` and `--prefix`, each once, in any order, each with one quoted value: `--expected` and `--prefix` a path under `$RUNNER_TEMP`, and `--expected-sha256` 64 lower-case hex digits or one shell variable. The verifier's path may not name the CLI. Any other form that names the CLI is a use. A step's `name`, `id` and `uses` run nothing and are not searched for the CLI's name, but every other string of the step is, so a policy path that names `agent-kit` fails. In the publish step's `run`, every whole-word use of the `env` key counts as a read of the path, such as `printenv AGENT_KIT` or `${!n}` after `n=AGENT_KIT`.
+1. The job runs the installed CLI once, as `security publish`: from one `env` value of the install step's `bin` output, read nowhere else in the step. A step that runs the [verifier](package-verification.md)'s `check` and nothing else is no run of the CLI. The form accepted is `node "$RUNNER_TEMP/…/scripts/verify-cli-package.mjs" check` with `--expected`, `--expected-sha256` and `--prefix`, each once, in any order, each with one quoted value: `--expected` and `--prefix` a path under `$RUNNER_TEMP`, and `--expected-sha256` 64 lower-case hex digits or one shell variable. The verifier's path may not name the CLI. Any other form that names the CLI is a use. A step's `name`, `id` and `uses` run nothing and are not searched for the CLI's name, but every other string of the step is, so a policy path that names `agent-kit` fails. In the publish step's `run`, every whole-word use of the `env` key counts as a read of the path, such as `printenv AGENT_KIT` or `${!n}` after `n=AGENT_KIT`. Three texts that name the CLI are accepted, each in exactly this form, and the first two only once:
+   - in the publish step, right after `security publish`: `--policy-file "$GITHUB_WORKSPACE/.github/agent-kit/reporting-policy.json"`;
+   - in the step with the id `facts`, alone on its line: `git show "$TRUSTED_SHA:.github/agent-kit/reporting-policy.json" > "$RUNNER_TEMP/admitted-policy.json"`;
+   - in the install step, alone on its line: `"$prefix/bin/agent-kit" --version > "$RUNNER_TEMP/kit-version"`.
 2. Its first step is `actions/checkout` with `ref: ${{ github.event.repository.default_branch }}`, no `repository`, and `persist-credentials: false`.
 3. Its install step holds a Resolver region of its own and no `git-archive` form, and the step's own `env` sets `TRUSTED_SHA`. Continued lines are joined before the search for `git … archive`.
 4. No step up to and including the install step, nor the workflow's `env`, nor the job's `env`, `container` or `services`, is given a secret, and the job token is not write-capable. A step that mints an App token is given a secret, so it comes later.
-5. `AGENT_KIT_REPORTING_TOKEN` and `AGENT_KIT_TRANSFER_IDENTITIES` are in the publish step's `env` alone, and that step is given no Factory credential name ([the publisher's step 2](confidential-publisher.md)), in any case, from its own keys or through the workflow's `env`, the job's `env` or its `container`'s `env`, and not the job token, from its own keys or through the workflow's `env` or the job's `env`, `container` or `services`. Each secret those two names read is referred to nowhere else in the workflow, in any case or form, another key of the publish step's own `env` included.
+5. `AGENT_KIT_REPORTING_TOKEN` and `AGENT_KIT_TRANSFER_IDENTITIES` are in the publish step's `env` alone, and that step is given no Factory credential name ([the publisher's step 2](confidential-publisher.md)), in any case, from its own keys or through the workflow's `env`, the job's `env` or its `container`'s `env`, and not the job token, from its own keys or through the workflow's `env` or the job's `env`, `container` or `services`. Each secret those two names read is referred to nowhere else in the workflow, in any case or form, another key of the publish step's own `env` included. One declaration is accepted: the key `AGENT_KIT_TRANSFER_IDENTITIES` under `on.workflow_call.secrets`, once, with `required: false`.
 6. Neither the job nor its install or publish step sets `continue-on-error`, to any value, and no step given a secret has an `if:` with `always()`, `failure()` or `cancelled()`, in any case.
 
 These rules read text, as rule 5's checks do. They do not see:
@@ -231,10 +237,10 @@ They do not show that a platform keeps these things apart (ADR 0075, "Open mecha
 
 - `scripts/cli-resolver.test.mjs` (unit): `render` with every template rule and a hostile template for each, placeholder counts, the records and held texts, the profile map, `rewrite` and the marker rules.
 - `scripts/cli-resolver.static.test.mjs`: the admission schema, the resolver's imports, its single environment read, its `git` environment and subcommands, the one clock read, the two copied patterns, the five verifier files, and that nothing under `cli/` imports it.
-- `scripts/cli-resolver-pin.int.test.mjs`: ordinary pin mode on this tree and on copies of it: each of the 25 regions at its site, job and profile, a version moved by `bump_pins`, a pin left behind, row 15, and each refusal it can reach, with every file unchanged.
-- `scripts/cli-resolver-snapshot.int.test.mjs`: approved snapshot mode on a copy with a made-up history: admissions of `plan-cli` alone, of the two implement regions and of all 11 execution regions, with every other region held; each admission state, each snapshot and ancestry refusal (a shallow clone included), rows 16 to 18, the table's order, and that `check` without options and the plan workflow's install contract then fail.
-- `scripts/cli-resolver-install.int.test.mjs`: each of the 25 install scripts under `bash` with a stand-in `npm`; the snapshot region with a candidate the builder made and the real verifier; a held execution region, which exits 1 before a stand-in for `launch` reads a dummy credential; and a held `record` job, which ends with the "no Run Record was kept" line and a status of 0.
+- `scripts/cli-resolver-pin.int.test.mjs`: ordinary pin mode on this tree and on copies of it: each of the 27 regions at its site, job and profile, a version moved by `bump_pins`, a pin left behind, row 15, and each refusal it can reach, with every file unchanged.
+- `scripts/cli-resolver-snapshot.int.test.mjs`: approved snapshot mode on a copy with a made-up history: admissions of `plan-cli` alone, of the two implement regions and of all 12 execution regions, with every other region held; each admission state, each snapshot and ancestry refusal (a shallow clone included), rows 16 to 18, the table's order, and that `check` without options and the plan workflow's install contract then fail.
+- `scripts/cli-resolver-install.int.test.mjs`: each of the 27 install scripts under `bash` with a stand-in `npm`; the snapshot region with a candidate the builder made and the real verifier; a held execution region, which exits 1 before a stand-in for `launch` reads a dummy credential; and a held `record` job, which ends with the "no Run Record was kept" line and a status of 0.
 - `scripts/cli-install-sites.static.test.mjs`: the inventory, the regions' profile text, and where each region's job places credentials, with a fixture that breaks each statement.
-- `scripts/publisher-job.test.mjs`: `publisherJobProblems` on a fixture job that keeps the six rules, and a fixture that breaks each clause alone.
+- `scripts/publisher-job.test.mjs`: `publisherJobProblems` on a fixture job that keeps the six rules, a fixture that breaks each clause alone, and the accepted texts with their near misses.
 - `scripts/factory-callers-resolver.int.test.mjs`: `init --factory`, `upgrade` and `doctor` with the real blueprints and their marker lines.
 - `scripts/cli-resolver-fixtures.mjs` holds their shared fixtures. Each expected region text is written by hand in the suites, never taken from the templates.

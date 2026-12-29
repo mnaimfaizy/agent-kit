@@ -785,6 +785,148 @@ describe("the verifier's check, with the options its own text requires", () => {
   });
 });
 
+// The three places where a job may name the reporting policy or write the
+// version, and the declaration of the identities' secret.
+const POLICY = '--policy-file "$GITHUB_WORKSPACE/.github/agent-kit/reporting-policy.json"';
+const VERSION_LINE = '          "$prefix/bin/agent-kit" --version\n';
+const KIT_LINE = '          "$prefix/bin/agent-kit" --version > "$RUNNER_TEMP/kit-version"\n';
+const SHOW =
+  'git show "$TRUSTED_SHA:.github/agent-kit/reporting-policy.json" > "$RUNNER_TEMP/admitted-policy.json"';
+const OWN_POLICY = '--policy-file "$RUNNER_TEMP/policy.json"';
+const policyOption = (option) => edit(OWN_POLICY, option);
+const factsStep = (run, id = "facts") =>
+  edit(
+    MINT,
+    `      - name: Write the facts\n        id: ${id}\n        run: |\n          set -e\n${run
+      .split("\n")
+      .map((l) => `          ${l}\n`)
+      .join("")}          true\n${MINT}`,
+  );
+const DECLARED = "      AGENT_KIT_TRANSFER_IDENTITIES:\n        required: false\n";
+const called = (secrets, more = "") =>
+  edit(
+    "  workflow_dispatch:\n",
+    `  workflow_call:\n${more}    secrets:\n${secrets}`,
+    PUBLISHER_JOB.replaceAll(
+      "secrets.TRANSFER_IDENTITIES",
+      "secrets.AGENT_KIT_TRANSFER_IDENTITIES",
+    ),
+  );
+
+describe("the exceptions, each in its exact form", () => {
+  for (const [name, text] of [
+    ["the policy of the checkout, in the publisher's command", policyOption(POLICY)],
+    ["the line of the facts step", factsStep(SHOW)],
+    ["the version written to a file", edit(VERSION_LINE, KIT_LINE)],
+    ["the declaration of the identities", called(DECLARED)],
+    [
+      "a declaration with a description",
+      called(DECLARED.replace("required", 'description: "Opens it."\n        required')),
+    ],
+    [
+      "all of them",
+      factsStep(SHOW)
+        .replace(OWN_POLICY, POLICY)
+        .replace(VERSION_LINE, KIT_LINE)
+        .replaceAll("secrets.TRANSFER_IDENTITIES", "secrets.AGENT_KIT_TRANSFER_IDENTITIES")
+        .replace("  workflow_dispatch:\n", `  workflow_call:\n    secrets:\n${DECLARED}`),
+    ],
+  ]) {
+    it(`passes with ${name}`, () => assert.deepEqual(rulesOf(text), [], shows(text)));
+  }
+});
+
+const NEAR_MISSES = [
+  [1, "another file of the folder", policyOption(POLICY.replace("reporting-policy", "policy"))],
+  [1, "the policy without the workspace", policyOption(POLICY.replace("$GITHUB_WORKSPACE/", ""))],
+  [1, "the policy not quoted", policyOption(POLICY.replaceAll('"', ""))],
+  [1, "the policy with `=`", policyOption(POLICY.replace(" ", "="))],
+  [1, "the policy given twice", policyOption(`${POLICY} ${POLICY}`)],
+  [1, "the policy as another option", policyOption(POLICY.replace("policy-file", "receipt"))],
+  [1, "the policy after another option", policyOption(`--tool x ${POLICY}`)],
+  [1, "a longer path", policyOption(`${POLICY}.old`)],
+  [1, "the policy in the step's env", publishEnv(`          POLICY: ${POLICY.split(" ")[1]}\n`)],
+  [
+    1,
+    "the policy named once more in the publish step",
+    edit(PUBLISH_RUN, `          cat ${POLICY.split(" ")[1]}\n${PUBLISH_RUN}`).replace(
+      OWN_POLICY,
+      POLICY,
+    ),
+  ],
+  [
+    1,
+    "the policy's option in a command that is an argument",
+    edit(PUBLISH_RUN, `          echo \\\n${PUBLISH_RUN}`).replace(OWN_POLICY, POLICY),
+  ],
+  [
+    1,
+    "the policy's option once more in an `echo`",
+    `${policyOption(POLICY)}          echo x security publish ${POLICY}\n`,
+  ],
+  [
+    1,
+    "the policy's option in a step that does not hold the CLI's path",
+    after(`      - name: Again\n        run: |\n          "$OTHER" security publish ${POLICY}\n`),
+  ],
+  [1, "the facts line in another step", factsStep(SHOW, "other")],
+  [1, "the facts line twice", factsStep(`${SHOW}\n${SHOW}`)],
+  [1, "the facts line with another commit", factsStep(SHOW.replace("TRUSTED_SHA", "HEAD_SHA"))],
+  [1, "the facts line to another file", factsStep(SHOW.replace("admitted-policy", "policy"))],
+  [1, "the facts line with more on it", factsStep(`${SHOW} || true`)],
+  [1, "the facts line as an argument", factsStep(`echo \\\n${SHOW}`)],
+  [1, "the facts line split", factsStep(SHOW.replace(" > ", " \\\n> "))],
+  [1, "a comment that names the CLI beside it", factsStep(`# agent-kit\n${SHOW}`)],
+  [1, "another line of the facts step that names the CLI", factsStep(`${SHOW}\nagent-kit doctor`)],
+  [1, "the facts line in the install step", edit(BEGIN, `          ${SHOW}\n${BEGIN}`)],
+  [1, "the version to another file", edit(VERSION_LINE, KIT_LINE.replace("kit-version", "v"))],
+  [1, "the version appended", edit(VERSION_LINE, KIT_LINE.replace(" > ", " >> "))],
+  [1, "the version with more on its line", edit(VERSION_LINE, KIT_LINE.replace("\n", "; true\n"))],
+  [
+    1,
+    "the version written by a later step",
+    after(`      - name: Again\n        run: |\n${KIT_LINE}`),
+  ],
+  [5, "a required declaration", called(DECLARED.replace("false", "true"))],
+  [5, "a quoted `false`", called(DECLARED.replace("false", '"false"'))],
+  [5, "a declaration without `required`", called(DECLARED.replace(/ +required.*\n/, ""))],
+  [5, "a declaration in another case", called(DECLARED.toLowerCase())],
+  [5, "two declarations", called(`${DECLARED}${DECLARED}`)],
+  [
+    5,
+    "a second one in another case",
+    called(`${DECLARED}      Agent_Kit_Transfer_Identities:\n        required: false\n`),
+  ],
+  [
+    5,
+    "the name in its own description",
+    called(
+      DECLARED.replace("required", "description: AGENT_KIT_TRANSFER_IDENTITIES\n        required"),
+    ),
+  ],
+  [
+    5,
+    "an input of that name",
+    called("      OTHER:\n        required: false\n", `    inputs:\n${DECLARED}`),
+  ],
+  [
+    5,
+    "an output of that name",
+    called(DECLARED, "    outputs:\n      AGENT_KIT_TRANSFER_IDENTITIES:\n        value: x\n"),
+  ],
+  [
+    5,
+    "a declaration of the reporting token",
+    called(`${DECLARED}      AGENT_KIT_REPORTING_TOKEN:\n        required: false\n`),
+  ],
+];
+
+describe("what is near an exception", () => {
+  for (const [rule, name, text] of NEAR_MISSES) {
+    it(`rule ${rule}: ${name}`, () => assert.deepEqual(rulesOf(text), [rule], shows(text)));
+  }
+});
+
 describe("Factory credential names, as the publisher's step 2 gives them", () => {
   for (const name of [
     "GH_TOKEN",

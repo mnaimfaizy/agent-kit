@@ -145,7 +145,7 @@ const RULES = [
   },
   {
     id: 4,
-    rule: "only publish-cli.yml grants `id-token: write`",
+    rule: "only publish-cli.yml grants `id-token: write`, a listed job excepted",
     check: (wf, file) => {
       if (file === ".github/workflows/publish-cli.yml") return [];
       const blocks = [
@@ -202,6 +202,12 @@ const TOP_WRITE =
   "Granted at the top level before this rule; moving it to the jobs that need it changes the Consumer's caller.";
 const HAND_OFF =
   "The launcher hands its result to the publish job, which holds the write token; this is the job's one upload.";
+const START_PROOF =
+  "GitHub gives a job the identity token that is the Start proof only with this right; the job has no checkout, no install and no other right.";
+const SEALED =
+  "The ciphertext of a sealed audit crosses to the job that delivers it; only the transfer's key holder can open it.";
+const FACTS =
+  "A later delivery needs the same Execution facts; the file holds ids, counts and digests, and no finding, word or secret.";
 const NO_GROUP = "Has no concurrency group yet; listed to be closed.";
 
 /** @type {{ rule: number, file: string, step: string, why: string }[]} */
@@ -244,6 +250,20 @@ const EXCEPTIONS = [
     [`${WF}factory-resolve-reusable.yml`, "Hand over the resolution"],
     [`${WF}security-audit-reusable.yml`, "Hand on the Fix pass patch"],
   ].map(([file, step]) => ({ rule: 6, file, step, why: HAND_OFF })),
+
+  { rule: 4, file: `${WF}security-confidential-reusable.yml`, step: "job start", why: START_PROOF },
+  {
+    rule: 6,
+    file: `${WF}security-confidential-reusable.yml`,
+    step: "Upload the ciphertext",
+    why: SEALED,
+  },
+  {
+    rule: 6,
+    file: `${WF}security-confidential-reusable.yml`,
+    step: "Upload the Execution facts",
+    why: FACTS,
+  },
 
   ...["Set up uv (cached)", "Set up Node (npm cache)"].map((step) => ({
     rule: 6,
