@@ -934,3 +934,41 @@ test("a scoped brief answers the Surface need before scenarios are held", () => 
   );
   assert.match(step, /recheck all independent needs/);
 });
+
+const mobileApp = () =>
+  (
+    /#### The app on a `mobile` surface\n([\s\S]*?)\n#### Both targets/.exec(step5())?.[1] ?? ""
+  ).replace(/\s+/g, " ");
+
+test("on `mobile`, each pass installs, relaunches, checks the API address and signs out, in that order", () => {
+  const text = mobileApp();
+  assert.match(text, /before Setup, any sign-in and any scenario step/);
+  let at = -1;
+  for (const item of [
+    "**Choose the build.**",
+    "**Install it when needed, and relaunch it always.**",
+    "**Check the API address.**",
+    "**Start signed out.**",
+  ]) {
+    const next = text.indexOf(item);
+    assert.ok(next > at, `${item} comes in order`);
+    at = next;
+  }
+  // Every start of a stack leads here.
+  const flat = step5().replace(/\s+/g, " ");
+  assert.equal(flat.split("](#the-app-on-a-mobile-surface)").length - 1, 3);
+});
+
+test("on `mobile`, a pass that cannot show its code or its API runs no scenario", () => {
+  const text = mobileApp();
+  assert.match(text, /bundler this pass's `up` started/);
+  assert.match(text, /touches native code[^.]*build of its own commit/);
+  assert.match(text, /not observed: no app build of the merge-base/);
+  assert.match(text, /`adapter\.mjs host`/);
+  assert.match(text, /which API the app calls could not be established/);
+  assert.match(text, /as the scenario's role or as another/);
+});
+
+test("the report template names the app build and API address of each pass", () => {
+  assert.match(skill, /^- \*\*App:\*\* [^\n]*build[^\n]*API address[^\n]*$/m);
+});

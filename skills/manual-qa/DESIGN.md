@@ -82,6 +82,12 @@ The Before stack and the head stack are the same QA Stack, brought up from the w
 
 Before never stops the run. A Before stack that fails to start, or a step the merge-base's product does not match, makes that scenario's Before _not observed_ and says why; the head run is what the report is about, and losing it to a Before problem would trade the result for its context. A `url` target runs no Before at all: someone else deployed it, and this run cannot put it back at the merge-base. A scenario without **Expected before:** runs at the head only: a feature has no defect to see at the merge-base.
 
+## A mobile app is not the stack
+
+A browser loads the page the stack serves, so checking the stack's address checks what the scenarios drive. A mobile app is a second thing under test: it holds the code it loaded at launch, its own API address and its own session, and none of them change when the stack does. An app left open across the switch from Before to the head shows the merge-base's code under the head's name. An app whose local API override is missing can sign in to a hosted system, and change it. So each pass relaunches the app, and reads the API address from the running app rather than from the source, which gives only what the address should be.
+
+One native build can serve both passes only while the JavaScript comes from the pass's own bundler. A native change, or a build with its JavaScript inside, puts the code under test in the build, so each pass needs its own; without the merge-base's, Before is _not observed_ rather than a guess. A session that survived from before the pass is signed out even when it is the right role, because its token may belong to another stack or commit; the API address is checked first, since signing out is a request too. The app's data is never erased to get there: it may be the developer's.
+
 ## The best build check available
 
 A plan is about one head. A run against a newer build passes or fails scenarios the plan never described. `gh` gives the pull request's current head, the strongest check; a version endpoint gives what the build says it is; with neither, the run goes on but the report says so first, so no reader takes it for a verified run.
