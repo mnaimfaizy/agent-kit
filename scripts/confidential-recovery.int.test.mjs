@@ -280,6 +280,19 @@ describe("a run on Docker Sandboxes", () => {
     assert.ok(removals.some((command) => command.includes(NAME)));
   });
 
+  it("keeps its private folder when the engine stops at any of its commands", async () => {
+    for (const at_ of ["policy ls", "rm --force agent", "template ls", "docker image rm"]) {
+      onSbx();
+      const stopping = new AbortController();
+      const onCommand = (command) => command.join(" ").includes(at_) && stopping.abort();
+      await confidential({ onCommand }).atStart(stopping.signal);
+      assert.ok(stopping.signal.aborted, at_);
+      assert.ok(existsSync(join(folder(), "sbx")), at_);
+      assert.equal(record().teardown, undefined);
+      rmSync(join(folder(), "sbx"), { recursive: true });
+    }
+  });
+
   it("stays with its template, which is removed by its id", async () => {
     const id = "5a".repeat(32);
     const listed = JSON.stringify([

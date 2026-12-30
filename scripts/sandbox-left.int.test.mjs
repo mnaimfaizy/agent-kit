@@ -38,6 +38,8 @@ const folder = join(root, "sbx");
 const ON_DOCKER = { runtime: "gvisor", id: ID, docker: DOCKER, volumes: [VOLUME] };
 const ON_SBX = { runtime: "sbx", id: ID, docker: DOCKER, template: TEMPLATE, folder };
 
+const RUNNING = new AbortController().signal;
+
 const text = (stdout, status = 0) => ({ status, stdout: Buffer.from(stdout) });
 const json = (value) => text(JSON.stringify(value));
 const template = (over = {}) => ({
@@ -288,7 +290,7 @@ describe("removing what a killed run left", () => {
 
   it("on Docker names every part, and the recorded volumes", async () => {
     const { ask, asked } = all();
-    await removeLeft(ask, ON_DOCKER);
+    await removeLeft(ask, ON_DOCKER, RUNNING);
     const containers = [
       "",
       "-relay-setup",
@@ -306,7 +308,7 @@ describe("removing what a killed run left", () => {
       `docker volume rm --force ${VOLUME}`,
     ]);
     const none = all();
-    await removeLeft(none.ask, { ...ON_DOCKER, volumes: undefined });
+    await removeLeft(none.ask, { ...ON_DOCKER, volumes: undefined }, RUNNING);
     assert.ok(!none.asked.some((c) => c.startsWith("docker volume")));
   });
 
@@ -323,7 +325,7 @@ describe("removing what a killed run left", () => {
         template({ id: TEMPLATE, repository: "docker.io/library/assembled" }),
       ]),
     });
-    await removeLeft(ask, { ...ON_SBX, template: undefined });
+    await removeLeft(ask, { ...ON_SBX, template: undefined }, RUNNING);
     assert.deepEqual(ranAfterInfo(asked), [
       "sbx --no-input policy ls --json --include-inactive",
       `sbx --no-input policy rm network --sandbox ${NAME} --id a-rule --force`,
@@ -335,10 +337,23 @@ describe("removing what a killed run left", () => {
     assert.ok(!existsSync(folder));
   });
 
+  it("on sbx leaves the folder when it is stopped at its last command", async () => {
+    mkdirSync(folder);
+    const stopping = new AbortController();
+    const { ask } = all();
+    const last = async (cmd, args) => {
+      if (cmd === "docker" && args[0] === "image") stopping.abort();
+      return ask(cmd, args);
+    };
+    await removeLeft(last, ON_SBX, stopping.signal);
+    assert.ok(stopping.signal.aborted && existsSync(folder));
+    rmSync(folder, { recursive: true });
+  });
+
   it("on sbx goes on past a list that cannot be read", async () => {
     for (const list of [json([template({ repository: undefined })]), text("", 1)]) {
       const { ask, asked } = all({ "sbx --no-input template ls --all --json": list });
-      await removeLeft(ask, ON_SBX);
+      await removeLeft(ask, ON_SBX, RUNNING);
       assert.equal(asked.at(-1), `docker image rm --force ${NAME}:sbx`);
     }
   });
@@ -353,7 +368,7 @@ describe("removing what a killed run left", () => {
         [{ id: "" }, text(`${DOCKER}\n`)],
       ]) {
         const { ask, asked } = all({ [INFO]: answer });
-        await removeLeft(ask, { ...sandbox, ...change });
+        await removeLeft(ask, { ...sandbox, ...change }, RUNNING);
         assert.deepEqual(ranAfterInfo(asked), []);
       }
     }

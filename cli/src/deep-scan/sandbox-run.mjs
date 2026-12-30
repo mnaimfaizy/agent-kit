@@ -209,12 +209,19 @@ export async function runInSandbox(
         // Asked while the address is still there: on Docker it goes with the host network.
         const at = driver.modelProxyAt();
         proxyClosed = at === null || (await isClosed(at, timers));
-        if (runtime.id === "sbx" || sandbox.docker === undefined || sandbox.volumes) return;
-        // A `docker run` that failed or was stopped can leave a container all the same.
-        const names = driver.containerAsked() ? await readVolumes(ask, id) : [];
-        if (names === null) return;
+        if (runtime.id === "sbx" || sandbox.docker === undefined) return;
+        const known = sandbox.volumes;
+        // A `docker run` that failed or was stopped can leave a container all the same,
+        // also after an earlier one whose volumes are known.
+        const read = driver.containerAsked() ? await readVolumes(ask, id) : [];
+        if (read === null) {
+          // The names of an earlier container say nothing about this one's.
+          if (!driver.volumesStored()) sandbox.volumes = undefined;
+          return;
+        }
+        const names = [...new Set([...(known ?? []), ...read])];
         sandbox.volumes = names;
-        await tell({ type: "volumes", names });
+        if (names.length !== known?.length) await tell({ type: "volumes", names });
       },
       async afterTeardown() {
         // Before its id was given to be stored, nothing of the sandbox was made.

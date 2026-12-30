@@ -519,6 +519,7 @@ async function runEngine(
     return lost;
   };
 
+  const leftAtStart = confidential.hasWork();
   // Before the general clean-up, which removes a container without its volumes.
   const lostAtStart = await finishLeft(confidential.atStart);
   if (lostAtStart !== null || ctl.stops >= 2) {
@@ -552,6 +553,8 @@ async function runEngine(
     return variable.status === 0 ? variable.stdout.replace(/\n$/, "") : undefined;
   };
   try {
+    // Finishing old audits can take most of a lease, so then its age counts from its last renewal.
+    if (!leftAtStart) lastRenewed = clock();
     while (ctl.stops === 0) {
       try {
         let renewed;

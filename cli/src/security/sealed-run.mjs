@@ -7,9 +7,17 @@
 
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
 
 import { Interrupted } from "../deep-scan/steps.mjs";
@@ -184,6 +192,16 @@ function create(path, bytes, made) {
   }
 }
 
+/** Makes a file, or the entries of a folder, outlive a crash of the computer. */
+function flush(path) {
+  const fd = openSync(path, "r");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** A new folder of mode 0700; one that is there already is never taken. */
 function privateFolder(path) {
   if (path === undefined) return mkdtempSync(join(tmpdir(), "agent-kit-sealed-"));
@@ -328,6 +346,8 @@ export async function sealedRun(run, work) {
         continue;
       }
       create(run.handoverPath, files.handover, made);
+      // The caller's record vouches for both files once this ends, and it is flushed itself.
+      if (run.onFact !== undefined) [...made, dirname(run.handoverPath)].forEach(flush);
     } catch {
       made.splice(0).forEach(remove);
     }

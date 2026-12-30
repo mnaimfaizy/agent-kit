@@ -312,6 +312,7 @@ export function dockerDriver({
   let modelProxy = null;
   let modelProxyAt = null;
   let volumes = [];
+  let volumesStored = false;
   /**
    * The sandbox network's subnet prefix ("198.18.N"), once created. The
    * relays and probes take fixed addresses in its lower half, each its own
@@ -338,6 +339,9 @@ export function dockerDriver({
 
     /** Whether the sandbox's container was asked for, so that it may have volumes. */
     containerAsked: () => resources.some(([kind, n]) => kind === "container" && n === name),
+
+    /** Whether the volumes of the last container asked for are stored, with those of any before it. */
+    volumesStored: () => volumesStored,
 
     /** Where the model proxy listened, also once it is closed; null before it started. */
     modelProxyAt: () => modelProxyAt,
@@ -690,6 +694,7 @@ export function dockerDriver({
 
   /** `docker run` of the sandbox, on its one network, idle until a step execs. */
   async function runSandbox(what) {
+    volumesStored = false;
     must(
       await docker([
         "run",
@@ -723,6 +728,7 @@ export function dockerDriver({
       }
       volumes = [...new Set([...volumes, ...names])];
       await onFact({ type: "volumes", names: volumes });
+      volumesStored = true;
     }
     if (asAgent) {
       must(

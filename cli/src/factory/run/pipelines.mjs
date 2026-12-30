@@ -582,9 +582,17 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     if (!answer.admitted) {
       return held(undefined, launcherCode === REFUSED_EXIT ? REPORTING_ELIGIBILITY_REFUSAL : "");
     }
-    const usage = ctx.confidential.finish(ctx.claim);
-    if (usage !== null) ctx.writeFile(usagePath, usage);
-    return held(usagePath);
+    let written;
+    try {
+      const usage = ctx.confidential.finish(ctx.claim);
+      if (usage !== null) {
+        ctx.writeFile(usagePath, usage);
+        written = usagePath;
+      }
+    } catch {
+      // On a full disk too the check and the release follow. The usage then counts as unknown.
+    }
+    return held(written);
   }
   const code = answer;
   if (ctx.trace) ctx.trace.launcherCode = code;

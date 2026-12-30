@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -104,6 +104,11 @@ async function ran({
   const calls = [];
   const lines = [];
   const told = [];
+  /** Gives Docker other answers from here on. */
+  const answers = (next) => {
+    const file = join(host.dir, "docker.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...next }));
+  };
   const code = await runInSandbox(
     {
       runner: runnerFor("deep-scan", {
@@ -126,7 +131,7 @@ async function ran({
           }
         : {}),
     },
-    body,
+    (given_) => body({ ...given_, answers }),
   );
   const shims = shimCalls(host).map((c) => c.filter((a) => typeof a === "string"));
   return { code, lines, told, shims, hostFolder, types: told.map((f) => f.type) };
@@ -316,6 +321,74 @@ it("a second container of a run adds its volumes to the first one's", async () =
   await driver.renew();
   await driver.renew();
   assert.deepEqual(told, [["vol-a"], ["vol-a", "vol-b"]]);
+});
+
+describe("a second container of a run", () => {
+  const RUN = "run --detach --init";
+  const MOUNTS = "container inspect --format {{json .Mounts}}";
+  const refused = { status: 1, stderr: "no" };
+  /** A run with a second container: Docker answers `second` while it starts, `last` after that. */
+  const renewed = ({ second = {}, last = {}, ...over }) =>
+    ran({
+      dockerExtra: mounts("vol-a"),
+      body: async ({ driver, answers }) => {
+        await driver.prepare(steps(), about);
+        await driver.start(steps());
+        answers(second);
+        try {
+          await driver.renew();
+        } finally {
+          answers(last);
+        }
+        return 0;
+      },
+      ...over,
+    });
+  const volumesOf = (res) => res.told.filter((f) => f.type === "volumes").map((f) => f.names);
+
+  it("is read at the end when its start failed, and joins the first one's names", async () => {
+    for (const second of [{ [RUN]: refused }, { [MOUNTS]: refused }]) {
+      const last = mounts("vol-b");
+      const res = await renewed({ second, last });
+      assert.equal(res.code, 1);
+      assert.deepEqual(volumesOf(res), [["vol-a"], ["vol-a", "vol-b"]]);
+      assert.equal(answerOf(res), "confirmed");
+      for (const stdout of ["vol-a\n", "vol-b\n"]) {
+        const left = await renewed({
+          second,
+          last: { ...last, "volume ls": { status: 0, stdout } },
+        });
+        assert.equal(answerOf(left), "unconfirmed", stdout);
+      }
+    }
+  });
+
+  it("is never confirmed when its volumes cannot be read, though the first one's are known", async () => {
+    for (const second of [{ [RUN]: refused }, { [MOUNTS]: refused }]) {
+      const res = await renewed({ second, last: { [MOUNTS]: refused } });
+      assert.deepEqual([res.code, volumesOf(res)], [1, [["vol-a"]]]);
+      assert.equal(answerOf(res), "unconfirmed");
+    }
+  });
+
+  it("is never confirmed when its volumes were not stored and can no longer be read", async () => {
+    let stored = 0;
+    const store = async (fact) => fact.type !== "volumes" || ++stored === 1;
+    const res = await renewed({
+      second: mounts("vol-b"),
+      last: { [MOUNTS]: refused },
+      store,
+    });
+    assert.deepEqual([res.code, answerOf(res)], [143, "unconfirmed"]);
+  });
+
+  it("whose volumes are stored stays confirmed, there or not, and is told once", async () => {
+    for (const last of [{}, { [MOUNTS]: refused }]) {
+      const res = await renewed({ second: mounts("vol-b"), last });
+      assert.deepEqual(volumesOf(res), [["vol-a"], ["vol-a", "vol-b"]]);
+      assert.deepEqual([res.code, answerOf(res)], [0, "confirmed"]);
+    }
+  });
 });
 
 describe("a run that did not get as far", () => {

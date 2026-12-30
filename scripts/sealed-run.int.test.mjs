@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter, once } from "node:events";
-import {
+import fs, {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,6 +16,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -291,6 +292,38 @@ describe("a run whose facts are stored", () => {
     assert.deepEqual(order, [ADMITTED, "stored", "work"]);
     assert.deepEqual([res.code, res.lines, res.handover.word], [0, PRINTED, "clean"]);
     assert.ok(!existsSync(path));
+  });
+
+  it("flushes both files, then their folder, and without the facts none of them", async (t) => {
+    let flushed;
+    const real = fs.fsyncSync;
+    const flushing = t.mock.method(fs, "fsyncSync", (fd) => {
+      flushed.push(fs.readlinkSync(`/proc/self/fd/${fd}`).split("/").at(-1));
+      return real(fd);
+    });
+    syncBuiltinESMExports();
+    try {
+      const stored = async () => true;
+      flushed = [];
+      const res = await alone(completes, { onFact: stored });
+      assert.deepEqual([res.handover.word, res.files], ["clean", ["handover.json", "sealed"]]);
+      assert.deepEqual(flushed.slice(0, 2), ["sealed", "handover.json"]);
+      assert.match(flushed[2], /^run-/);
+      assert.equal(flushed.length, 3);
+      flushed = [];
+      const workflow = await alone(completes);
+      assert.deepEqual([workflow.handover, workflow.files], [res.handover, res.files]);
+      assert.deepEqual(flushed, []);
+      // What may be gone after a crash is not handed over.
+      flushing.mock.mockImplementation(() => {
+        throw Object.assign(new Error("EIO"), { code: "EIO" });
+      });
+      const failed = await alone(completes, { onFact: stored });
+      assert.deepEqual([failed.code, failed.lines, failed.files], [0, PRINTED, []]);
+    } finally {
+      flushing.mock.restore();
+      syncBuiltinESMExports();
+    }
   });
 
   it("does not start, and hands nothing over, when the admission is not stored", async () => {

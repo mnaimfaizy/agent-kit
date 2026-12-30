@@ -46,7 +46,10 @@ const COMMIT = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "comm
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 
 /** One security Stage of the engine on `world`; `launch` stands for the Launcher when it is given. */
-async function stage(world, { launch, confidential: given, host = {}, adjust, cancelAt } = {}) {
+async function stage(
+  world,
+  { launch, confidential: given, host = {}, adjust, cancelAt, writeFile = writeFileSync } = {},
+) {
   const { root, run, claim } = world;
   const seen = { lines: [], gh: [], git: [], commands: [], trusted: [], launches: [] };
   const stopping = new AbortController();
@@ -133,7 +136,7 @@ async function stage(world, { launch, confidential: given, host = {}, adjust, ca
       return `FILE(${path})`;
     },
     runDir: () => runDir,
-    writeFile: (path, text) => writeFileSync(path, text),
+    writeFile,
     log,
     trace,
     confidential,
@@ -234,6 +237,46 @@ describe("the security Stage with a confidential policy", () => {
       assert.ok(Number.isSafeInteger(usage.tokens), name);
       assert.match(commands.find(([command]) => command === "release")[1], /--usage /);
     }
+  });
+
+  it("says the same outside, without a usage, when its file cannot be written or read back", async () => {
+    const isUsage = (path) => path.endsWith("usage.json");
+    const FAILURES = {
+      "a full disk": {
+        writeFile(path, text) {
+          writeFileSync(path, isUsage(path) ? "{}" : text);
+          if (isUsage(path)) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+        },
+      },
+      "a hand-over that throws": {
+        adjust(confidential) {
+          confidential.finish = () => assert.fail("made up");
+        },
+      },
+    };
+    const outside = ({ world, got }) => {
+      const { launches: _, usage: __, runFiles: ___, ...rest } = got;
+      const commands = rest.commands.map((c) => (c[0] === "release" ? ["release"] : c));
+      return own(world, { ...rest, commands });
+    };
+    for (const [name, failure] of Object.entries(FAILURES)) {
+      const world = hostWith(ENDS.clean);
+      const got = await stage(world, failure);
+      assert.deepEqual(outside({ world, got }), outside(ran.clean), name);
+      const release = got.commands.find(([command]) => command === "release")[1];
+      assert.doesNotMatch(release, /--usage|--launcher-code/, name);
+    }
+  });
+
+  it("names no usage file to the release when nothing is known", async () => {
+    const world = hostWith({ report: fixture("pr-clean") });
+    const launch = async () => {
+      // An earlier file of the run's folder is never this audit's.
+      writeFileSync(join(world.root, "runs", world.claim, "usage.json"), "{}");
+      return { started: true, admitted: true, code: 0 };
+    };
+    const got = await stage(world, { launch });
+    assert.doesNotMatch(got.commands.find(([name]) => name === "release")[1], /--usage/);
   });
 
   it("files no advisory, asks for no patch, and gives the Launcher no file of the run", () => {
@@ -472,7 +515,10 @@ function github() {
  * `factory run` on `world`, whose state folder is the engine's own. `on` is told each command
  * of the clean-ups before it runs, with a way to signal the engine and to take its lease.
  */
-async function engine(world, { on = () => {}, env = {}, args = ["--once"] } = {}) {
+async function engine(
+  world,
+  { on = () => {}, env = {}, args = ["--once"], clock = Date.now, github: answers } = {},
+) {
   const home = world.root;
   mkdirSync(stateDirOf(home, "o/r"), { recursive: true });
   const { answer, comments } = github();
@@ -493,7 +539,7 @@ async function engine(world, { on = () => {}, env = {}, args = ["--once"] } = {}
   };
   const runner = (cmd, given, opts) => {
     told(cmd, given);
-    if (cmd === "gh") return answer(given);
+    if (cmd === "gh") return answers?.(given) ?? answer(given);
     if (cmd === "git" && given[0] === "fetch") return ok();
     if (cmd === "git" && given.join(" ").includes("FETCH_HEAD")) return ok(`${world.run.head}\n`);
     if (cmd === "git" || cmd === "docker") return real(cmd, given, opts);
@@ -516,7 +562,7 @@ async function engine(world, { on = () => {}, env = {}, args = ["--once"] } = {}
       [HOST_SETTING]: join(world.root, "host.json"),
       ...env,
     },
-    clock: Date.now,
+    clock,
     signals: { on: (name, fn) => handlers.set(name, fn), off: (name) => handlers.delete(name) },
     engineHost: {
       host: "alpha",
@@ -643,6 +689,26 @@ describe("factory run, with an audit that an earlier engine left", () => {
       assert.match(comments[1].body, /released=1/);
     });
   }
+
+  it("counts the lease's age from the first sweep when there is nothing to finish", async () => {
+    for (const isLeft of [false, true]) {
+      const world = found();
+      if (!isLeft) rmSync(join(world.run.stateDir, "confidential"), { recursive: true });
+      let late = 0;
+      const { code, err } = await engine(world, {
+        clock: () => Date.now() + late,
+        // The general clean-up takes most of a lease, and then GitHub fails.
+        on: (command) => command.startsWith("ps -a") && (late = 270_000),
+        github: (args) =>
+          late > 0 && args.some((arg) => arg.includes("issues?state=open"))
+            ? { status: 1, stdout: "", stderr: "HTTP 502" }
+            : undefined,
+      });
+      assert.match(err, /the Engine lease could not be renewed/);
+      assert.equal(/is about to lapse/.test(err), isLeft);
+      assert.equal(code, isLeft ? 1 : 0);
+    }
+  });
 
   it("runs the same commands as ever when there is nothing to finish", async () => {
     const runs = [];

@@ -83,6 +83,9 @@ const CHILD = [
   [`open ${RUN}/handover.json`, leaving("transfer.age")],
   [`write ${RUN}/handover.json`, leaving("handover.json", "transfer.age")],
   // Both files are whole from here on, and the plaintext is still there.
+  [`flush ${RUN}/transfer.age`, transfer],
+  [`flush ${RUN}/handover.json`, transfer],
+  [`flush ${RUN}`, transfer],
   [`rm ${RUN}/plain`, transfer],
   ["send line ended", transfer],
   ["send end", transfer],

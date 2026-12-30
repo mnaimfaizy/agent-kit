@@ -66,12 +66,12 @@ The engine keeps one folder for each confidential audit, `<state dir>/confidenti
 | on admission, before the audit starts                          | the destination's id, the id of the active Transfer key                                                                                                              |
 | before the first resource is made                              | the runtime, the sandbox's id, Docker's own id                                                                                                                       |
 | for `sbx`, before the sandbox is created                       | the template's image id                                                                                                                                              |
-| for Docker, when the container is there, before its first step | the names of its volumes; an empty list when a run ends and never asked for its container                                                                            |
+| for Docker, when the container is there, before its first step | the names of its volumes; an empty list when a run ends and never asked for its container. They are read again before the teardown, and names that are new join them |
 | when the engine cancels the run                                | that it is cancelled, before the signal                                                                                                                              |
 | at the end                                                     | the teardown's answer, the end time, `ended` or `cancelled`, the word of a hand-over file that is valid and whose ciphertext fits, and whether the plaintext is gone |
 | after the hand-over                                            | that it is handed over                                                                                                                                               |
 
-Each write is a new file, flushed and renamed over the old one. A record of a run that was not admitted is removed with its folder. One that cannot be read, or belongs to another account, is touched by nothing: at each start one line names its Claim and says that a person has to look.
+Each write is a new file, flushed and renamed over the old one. The sealed file, the hand-over file and then their folder are flushed before the audit says that it ended, so after a power loss no record vouches for bytes that are gone. A record of a run that was not admitted is removed with its folder. One that cannot be read, or belongs to another account, is touched by nothing: at each start one line names its Claim and says that a person has to look.
 
 ## The sandbox is gone first
 
@@ -83,7 +83,7 @@ The audit's agent ran untrusted code, so the publisher may start only once nothi
 
 The answer is `confirmed` only when every question got an answer in its full form and nothing was found, or when no sandbox was ever recorded. A failure, a damaged listing or no answer within 60 seconds gives `unconfirmed`. Every answer has to come from the Docker whose id the record holds; on another one nothing is removed.
 
-**With `unconfirmed`, or with plaintext left, nothing is handed over.** The ciphertext stays in the engine's folder, and one line names the Claim.
+**With `unconfirmed`, or with plaintext left, nothing is handed over.** The ciphertext stays in the engine's folder, and one line names the Claim. A usage file that cannot be written holds nothing back: the check and the release follow, and the usage counts as unknown.
 
 ## What was interrupted
 
@@ -126,6 +126,7 @@ Setting up the accounts, the group, the folders and the keys is not part of eith
 - **Without the record's folder there is no evidence.** Nothing else keeps what it holds, so a run whose folder is lost is not handed over, and nothing can be shown of it.
 - **Who else is in the shared group is not checked.** The engine compares the group of the two folders and of its own files, not the group's members. Another account in it could read the requests.
 - **A record that stays `unconfirmed` for good.** On Docker, an engine that is killed after the sandbox's id is stored and before the names of its volumes are can leave a record whose container is gone. Volumes carry no label, so nothing can show any more that they are gone. That run is never handed over, and a person has to look.
+- **A second Docker container of one run.** An audit makes only one, since it takes no setup commands. If a run made a second one whose volumes could not be read, its own answer would be `unconfirmed`, but the record would hold only the names of the first one's, and a later start would ask for those alone.
 - **The answers of `sbx` rest on output that its documentation does not describe.** [Its reference](https://docs.docker.com/reference/cli/sbx/) names no fields for the JSON of `template ls` and `policy ls`, and does not say what `ls` prints when there is no sandbox. The questions read the fields that the driver reads, and take any other form for no answer. If the real `sbx` prints a sentence for an empty list, every run on it ends `unconfirmed`. `sbx` documents no id like Docker's either, so only Docker's own id is compared.
 - **Volumes of a Kit in `sbx`** survive `sbx rm`. The driver creates its sandbox without such a Kit, and the questions do not look for one.
 - **What a runtime still does after its client was killed.** Docker's service or `sbx` could finish making something after the question was answered.

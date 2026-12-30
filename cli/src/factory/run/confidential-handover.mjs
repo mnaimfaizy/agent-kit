@@ -404,7 +404,7 @@ export function createConfidential({
         }
       }
       const sandbox = { ...record.sandbox, folder: join(folder, RUN_FILES.sbx) };
-      await removeLeft(ask, sandbox);
+      await removeLeft(ask, sandbox, signal);
       teardown = await askTeardown(ask, sandbox);
       // A stop leaves the rest unasked, which is no answer.
       if (signal.aborted) return;

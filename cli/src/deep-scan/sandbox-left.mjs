@@ -328,8 +328,9 @@ export async function askTeardown(ask, sandbox) {
  * sandbox's it removes nothing.
  * @param {Ask} ask
  * @param {Sandbox} sandbox
+ * @param {AbortSignal} signal  the one of `ask`: nothing is removed after its abort
  */
-export async function removeLeft(ask, sandbox) {
+export async function removeLeft(ask, sandbox, signal) {
   const { id, runtime, docker, volumes, folder } = sandbox;
   if (!ID.test(id) || docker === undefined || (await dockerId(ask)) !== docker) return;
   if (runtime !== "sbx") {
@@ -361,6 +362,7 @@ export async function removeLeft(ask, sandbox) {
     await sbx(ask, ["template", "rm", "--force", image]);
   }
   await ask("docker", ["image", "rm", "--force", sbxTemplate(id)]);
+  if (signal.aborted) return;
   try {
     if (folder !== undefined) rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
   } catch {
