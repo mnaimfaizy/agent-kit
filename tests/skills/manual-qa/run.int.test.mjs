@@ -103,7 +103,7 @@ test("each `run:` problem is named with its line", () => {
     "line 14: `run.colour`: unknown key (ADAPTER.md documents: target, surface, stack, hosts, accounts, playwright, version_endpoint, evidence)",
     "line 2: `run.target`: expected one of: stack, url",
     "line 3: `run.surface`: expected one of: web, desktop, mobile, api",
-    "line 4: `run.stack.start`: unknown key (ADAPTER.md documents: up, migrate, seed, down, address)",
+    "line 4: `run.stack.start`: unknown key (ADAPTER.md documents: up, migrate, seed, down, address, shared_api)",
     "line 6: `run.accounts.print`: expected a command",
     "line 7: `run.accounts.restore`: expected `{id}` where the role id goes",
     "line 9: `run.accounts.roles[0].id`: required: letters, digits, `_` and `-` only",
@@ -117,7 +117,7 @@ test("each `run:` problem is named with its line", () => {
 test("wrong shapes for `run:` and its mappings are problems", () => {
   assert.deepEqual(yaml("run: stack").runProblems, ["line 1: `run`: expected a mapping"]);
   assert.deepEqual(yaml("run:", "  stack: up", "  accounts: [a]", "  evidence: none").runProblems, [
-    "line 2: `run.stack`: expected a mapping of `up`, `migrate`, `seed`, `down`, `address`",
+    "line 2: `run.stack`: expected a mapping of `up`, `migrate`, `seed`, `down`, `address`, `shared_api`",
     "line 3: `run.accounts`: expected a mapping of `print`, `restore`, `roles`",
     "line 4: `run.evidence`: expected a mapping, such as `{ upload: none }`",
   ]);

@@ -13,7 +13,7 @@
 # line. Long entries are in block style below so a formatter keeps them there.
 # Every scalar is a string: `default: true` and `default: "true"` read the same.
 # Never put a password or token in this file. A hosted address belongs here only
-# as a candidate (`run.hosts`, commented below): no key confirms one.
+# as a candidate (`run.hosts` and `run.stack.shared_api`, commented below): no key confirms one.
 
 working_dir: tmp/qa # gitignored; plans, reports and evidence are written here
 
@@ -51,13 +51,20 @@ run:
   target: stack # stack (a local QA Stack) | url (a hosted test environment, each host typed by the person)
   surface: web # web | desktop | mobile | api, or a list of Surfaces this run may drive (not a matrix)
   # surface: [api, web] # each scenario still drives one Surface; no question when the Run brief picks one of these
-  stack: # the QA Stack contract; all four are needed for target: stack
+  stack: # the QA Stack contract; all four are needed for target: stack (a Shared API needs two, below)
     # Start the QA Stack with sign-in rate limits off or raised so scenarios on fresh sessions do not hit 429
     up: "docker compose up -d"
     migrate: "uv run alembic upgrade head"
     seed: "uv run python -m app.qa_accounts seed"
     down: "docker compose down"
     # address: http://localhost:3000 # optional: the local address, for an `up` that prints none; `host` must call it local
+  # A repository that holds only an app, whose API is a hosted test API from another repository (a Shared
+  # API), needs only `up` and `down`. `up` gets the confirmed address as QA_API_URL and points the app at
+  # it; nothing there is ever migrated, seeded or reset. In place of the `stack` above:
+  # stack:
+  #   up: "node scripts/qa-app.mjs up"
+  #   down: "node scripts/qa-app.mjs down"
+  #   shared_api: "https://api.staging.example.com" # a candidate: the person types its host, every run
   # hosts: # for target: url only: candidates the person still confirms by typing each host, every run
   #   - { name: web, url: "https://qa.example.com", surface: web } # a surface's entry: one per surface
   #   - { name: api, url: "https://api.qa.example.com", surface: api }

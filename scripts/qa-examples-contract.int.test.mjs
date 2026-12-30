@@ -111,6 +111,23 @@ describe("examples/qa.config.yml", () => {
     );
   });
 
+  it("shows a stack with a Shared API, commented, that is ready once its host is typed", () => {
+    const shown = CONFIG.replace(/^ {2}stack:.*\n(?: {4}.*\n)+/m, "").replace(
+      /^ {2}# stack:\n((?: {2}# {3}\w.*\n)+)/m,
+      (_, body) => `  stack:\n${body.replace(/^ {2}# {3}/gm, "    ")}`,
+    );
+    const check = (...flags) => {
+      const { out } = runAdapter.main(["check", "--for", "run", ...flags], {
+        read: (path) => (path === "qa.config.yml" ? shown : null),
+      });
+      return JSON.parse(out);
+    };
+    assert.deepEqual(Object.keys(check().effective.run.stack), ["up", "down", "shared_api"]);
+    assert.equal(check().readiness.ready, false);
+    assert.equal(check("--shared-api", "api.staging.example.com").readiness.ready, true);
+    assert.match(CONFIG, /QA_API_URL/);
+  });
+
   it("shows a commented `run.playwright` example that reads with no problems (#533)", () => {
     assert.match(CONFIG, /^ {2}# playwright: react-frontend/m);
     const shown = CONFIG.replace(

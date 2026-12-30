@@ -368,7 +368,7 @@ test("a `web` sign-in goes only to a checked host, whatever drives the browser (
   const flat = section.replace(/\s+/g, " ");
   assert.match(
     flat,
-    /`--sign-in-service <host>`, and, on a `url` run only, .*`--sign-in-host <host>`/,
+    /`--sign-in-service <host>`, and, as `--sign-in-host <host>`, each confirmed host .* on a `url` run, or the Shared API's host .*No other `stack` run passes `--sign-in-host`/,
   );
   assert.match(flat, /submit made-up values that belong to no account/);
   assert.match(
@@ -1229,4 +1229,72 @@ test("step 5 readies the app the plan names, and the diff wins over its merge-ba
   );
   assert.match(app, /The diff wins over a plan that leaves `native` out/);
   assert.match(app, /`not observed: <part> is not at the merge-base`/);
+});
+
+const sharedApi = () =>
+  (/\n## A Shared API\n([\s\S]*?)\n## /.exec(skill)?.[1] ?? "").replace(/\s+/g, " ");
+
+test("with a Shared API, nothing is ever migrated, seeded or restored", () => {
+  const text = sharedApi();
+  assert.match(text, /Run only `up` and `down`/);
+  assert.match(
+    text,
+    /Never run `migrate`, `seed` or `accounts\.restore`, on either pass, even when the config has them, and say so/,
+  );
+  assert.match(text, /Never reset, delete or clean up anything there/);
+  // Each place that runs the stack's commands sends such a run to `up` alone.
+  const flat = step5().replace(/\s+/g, " ");
+  assert.equal(
+    flat.split("(with [a Shared API](#a-shared-api), `up` alone, with `QA_API_URL`)").length - 1,
+    2,
+  );
+});
+
+test("a Shared API's host is typed for the run, and no file or production host passes", () => {
+  const text = sharedApi();
+  assert.match(text, /`run\.stack\.shared_api` is a candidate, never a confirmation/);
+  assert.match(text, /check --for run --plan "<plan file>" --shared-api "<the host/);
+  assert.match(text, /It is never production/);
+  assert.match(text, /With no confirmed host,\*\*.*?start nothing, leave each for a person/);
+});
+
+test("both passes give `up` the Shared API, and check what the app calls before any sign-in", () => {
+  const text = sharedApi();
+  assert.match(text, /`QA_API_URL`, in both passes/);
+  const check = text.indexOf("**Before any sign-in, on each pass, check which API the app");
+  assert.ok(check > text.indexOf("`QA_API_URL`"));
+  assert.match(text, /from observed traffic, never from a config/);
+  assert.match(text, /leave out `--sign-in-host`: the driver then blocks the request/);
+  assert.match(text, /goes to a `local` host,\*\*[^.]*own server may pass it on/);
+  assert.match(
+    text,
+    /nobody signs in on that pass[^.]*left for a person \(_the app calls `<host>`/,
+  );
+});
+
+test("role values on a Shared API follow the `url` rules, and an autonomous run collects none", () => {
+  assert.match(sharedApi(), /`accounts\.print` only when the person says that the API's owner ran/);
+  const row = skill.split("\n").find((line) => /^\| 5 /.test(line)) ?? "";
+  assert.match(row, /no value is ever collected, so without that yes, the scenarios that sign in/);
+  assert.match(row, /with none recorded, or a refused one, every scenario is held/);
+});
+
+test("a change the Shared API lacks is left for a person only with evidence", () => {
+  const text = sharedApi();
+  assert.match(
+    text,
+    /what the pull request needs[^.]*what the Shared API answered, such as a `404`/,
+  );
+  assert.match(text, /Without both halves, grade the failure as usual/);
+  assert.match(
+    step6(),
+    /lacks a change this pull request needs, the scenario is left for a person/,
+  );
+});
+
+test("the report template names the Shared API and what the run cannot prove", () => {
+  assert.match(
+    skill,
+    /^- \*\*Shared API:\*\* `<host>`, used by both passes[^\n]*did not control its version/m,
+  );
 });

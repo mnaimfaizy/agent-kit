@@ -310,8 +310,12 @@ The tool a run uses to drive a Surface. It can observe some things and not other
 _Avoid_: runner, harness (the agent product the run happens in)
 
 **QA Stack**:
-A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands; teardown touches only what `up` started.
+A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands, or with `up` and `down` alone when its app calls a **Shared API**; teardown touches only what `up` started.
 _Avoid_: test environment, local env
+
+**Shared API**:
+A hosted test API that a QA Stack's app calls and the run neither starts nor changes: it is never migrated, seeded or reset. A person types its host for each run.
+_Avoid_: staging backend, remote API, external service
 
 **Hazard pack**:
 A repository-owned Markdown file naming one area where QA is easily fooled: `when:` globs, a _Rule out first_ list `qa-plan` copies into matching scenarios, and _Capture rules_ `manual-qa` obeys.

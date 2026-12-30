@@ -235,6 +235,8 @@ const DEVIATIONS_LABEL = "- **Run deviations:**";
 const APP_LABEL = "- **App:**";
 /** The QA Report header line saying which Setup steps the head reused from the Before pass. */
 const SETUP_LABEL = "- **Setup:**";
+/** The QA Report header line naming the hosted test API a `stack` run's app called. */
+const SHARED_API_LABEL = "- **Shared API:**";
 /** The optional QA Report header line saying the run took its run needs from an `--answers` file. */
 const REUSED_LABEL = "- Run answers reused from";
 /** The optional QA Report header line naming which scenarios came from scoped QA Delegations. */
@@ -499,6 +501,8 @@ export function readReport(text) {
     app: null,
     // The **Setup:** line's text, or `null`: only the plan says whether one is owed.
     setup: null,
+    // The **Shared API:** line's text, or `null`: owed when the **Run:** line says the stack used one.
+    sharedApi: null,
     // What the `Run answers reused from` line says after its label (`<file>: <values>`), or `null`.
     runAnswers: null,
     // Scoped QA Delegations merged into this head's report (`{ delegation, scenarios }[]`).
@@ -638,6 +642,26 @@ export function readReport(text) {
           "reused from the Before pass or found already there, or leave the line out when it is not owed",
       );
   }
+
+  const sharedApiLines = lines
+    .slice(0, headerEnd)
+    .filter((line, n) => !fenced[n] && line.startsWith(SHARED_API_LABEL));
+  if (sharedApiLines.length > 1)
+    problems.push(
+      `the header has ${sharedApiLines.length} **Shared API:** lines: a run has one Shared API, on one line`,
+    );
+  if (sharedApiLines.length) {
+    report.sharedApi = sharedApiLines[0].slice(SHARED_API_LABEL.length).trim();
+    if (!/^`[^`<>\s]+`/.test(report.sharedApi) || report.sharedApi.includes("←"))
+      problems.push(
+        "the **Shared API:** line does not start with the host, in backticks, or still carries the " +
+          "template's placeholder: name the host, and say that the run did not control its version",
+      );
+  } else if (report.target === "stack" && /Shared API/i.test(runLine ?? ""))
+    problems.push(
+      "the **Run:** line says the stack used a Shared API, but there is no `- **Shared API:**` line: " +
+        "name its host, and say that the run did not control its version",
+    );
 
   const reusedLines = lines
     .slice(0, headerEnd)
@@ -1221,7 +1245,7 @@ function summaryBody(report, places, links) {
     report.production
       ? "production"
       : report.target === "stack"
-        ? "QA Stack"
+        ? `QA Stack${report.sharedApi === null ? "" : " with a Shared API"}`
         : report.target === "url"
           ? "hosted URL"
           : null,
@@ -1592,6 +1616,7 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
       line.startsWith(DEVIATIONS_LABEL) ||
       line.startsWith(APP_LABEL) ||
       line.startsWith(SETUP_LABEL) ||
+      line.startsWith(SHARED_API_LABEL) ||
       line.startsWith(REUSED_LABEL) ||
       line.startsWith(SCOPED_RUNS_LABEL)
     )
@@ -1619,6 +1644,10 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
   if (app) mergedHeader.push(`${APP_LABEL} ${app}`);
   const setup = [...new Set([base.report.setup, scoped.report.setup])].filter(Boolean).join("; ");
   if (setup) mergedHeader.push(`${SETUP_LABEL} ${setup}`);
+  const sharedApi = [...new Set([base.report.sharedApi, scoped.report.sharedApi])]
+    .filter(Boolean)
+    .join("; ");
+  if (sharedApi) mergedHeader.push(`${SHARED_API_LABEL} ${sharedApi}`);
   const deviations = [base.report.deviations, scoped.report.deviations].filter(Boolean).join("; ");
   if (deviations) mergedHeader.push(`${DEVIATIONS_LABEL} ${deviations}`);
   const reused = base.report.runAnswers ?? scoped.report.runAnswers;

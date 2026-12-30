@@ -71,7 +71,7 @@ Failures the tester will see that are not caused by this change, so they are not
 
 Everything a run needs to start, from the plan alone. A bullet each, with these labels:
 
-- **Target:** `stack` (a local QA Stack the tester starts) or `url` (a hosted test environment someone else deployed). For `url`, also the expected test-environment label in its hostname (`staging`, `qa`, `preview`, …), never a full production-looking address. `stack` or `url` is a [first-word value](#first-word-values).
+- **Target:** `stack` (a local QA Stack the tester starts) or `url` (a hosted test environment someone else deployed). For `url`, also the expected test-environment label in its hostname (`staging`, `qa`, `preview`, …), never a full production-looking address. For a `stack` whose app calls a hosted test API that the run does not start (a **Shared API**), say so in prose after the value, and never give its address. `stack` or `url` is a [first-word value](#first-word-values).
 - **Surface:** exactly one of `web`, `desktop`, `mobile` or `api`, as a [first-word value](#first-word-values). It is the plan's default: the surface most scenarios drive. In a `format=2` or later plan, a scenario's own **Surface:** overrides it for that scenario ([Scenarios](#scenarios)).
 - **Build:** the head SHA, and the version endpoint (`/version`) when the app has one, so the tester can check they are testing the build this plan is about.
 - **Roles:** each role the scenarios sign in as, by id and purpose (`admin`: manages members). At most a role's email beside it; never a password or token.
@@ -116,6 +116,7 @@ On a `stack` target with a [fix scenario](#fix-scenarios), `manual-qa` goes thro
 - **A step that creates data ends with `Already done when:`** and what the product shows once the data is there, where to look and how many: the tester looks there first, and skips the step when it is so. Give the data a name of its own, so nothing else matches.
 - **When a fix scenario changes that data,** the line also says how to put it back, since the head needs it as it was. Data a scenario deletes is simply created again.
 - **A step that sets a state** (a flag turned on, a role restored) needs no such line: doing it again changes nothing. Write the state to reach, never a toggle.
+- **On a Shared API, no role can be restored,** and other people use the data: plan no step that restores an account or resets anything.
 - **Every step must work at both commits.** A screen or an endpoint the change adds is not there at the merge-base.
 
 **A request to the product's own API is a product action too,** but only when no screen of the product can do the step. It is written as prose, never as a `curl` command, and `manual-qa` sends it with its `api` driver. Open the line with the role that sends it and the surface, ``As `<role id>`, on `api`:``, with a role the Run brief's **Roles:** names, or `nobody`; then the method and path, never the host; the body; and the status to expect. The body carries no credential ([No credentials travel with a plan](#no-credentials-travel-with-a-plan)). `format=5` or later: an older `manual-qa` has no rule for sending one, so it must refuse the plan. A step with no such opening is done on a screen, on the Run brief's **Surface:**.
