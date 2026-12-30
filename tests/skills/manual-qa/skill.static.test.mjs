@@ -702,7 +702,7 @@ test("a `Review:` box runs nothing, is never a result, and is listed for a perso
   );
   assert.match(flat, /`None\.` in place of the Results table when the plan has no scenarios/);
   assert.match(flat, /- Review, for a person: <its text>/);
-  // `report.mjs read --plan` checks each open box is listed (#222).
+  // `report.mjs read --plan` checks each open box is listed.
   assert.match(
     flat,
     /and a `- Review, for a person: <its text>` line under \*\*Follow-ups\*\* for each open `Review:` box in the plan, its text as the plan gives it\. Fix the report/,
@@ -1001,8 +1001,6 @@ test("SKILL.md checks which copy runs before its first step", () => {
   for (const dir of PROJECT_SKILL_DIRS) assert.ok(skill.includes(dir), `SKILL.md names ${dir}`);
 });
 
-// ── Run needs up front ──────────────────────────────────────────────────────
-
 test("SKILL.md and ADAPTER.md say how `--answers` and `run.stack.address` are used", () => {
   assert.match(skill, /argument-hint: "[^"\n]*--answers <file>/);
   const step2 = /### 2\. Read the config\n([\s\S]*?)\n### 3\./.exec(skill)?.[1] ?? "";
@@ -1036,8 +1034,6 @@ test("step 11 posts the short summary, with its header, Places and local-only fa
     /`report\.mjs summary "<tmp>\/comment\.md"` reads a comment back as strictly as a program does/,
   );
 });
-
-// ── Hosted targets with several addresses (#418) ────────────────────────────
 
 const design = readFileSync(join(SKILL, "DESIGN.md"), "utf8");
 

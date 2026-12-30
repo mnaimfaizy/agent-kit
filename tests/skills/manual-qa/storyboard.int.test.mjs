@@ -1,14 +1,9 @@
 /**
- * Contract suite for `storyboard.mjs` (SKILL.md step 6, ADAPTER.md "The
- * Storyboard", DESIGN.md "One file that stands alone"): one PNG per PASS or
- * FAIL scenario on a screen surface, a band above numbered steps with Before
- * beside After, built from the saved step records alone, and the caption
- * privacy check that runs before any Storyboard is written.
+ * Contract suite for `storyboard.mjs` (ADAPTER.md "The Storyboard").
  *
- * The layout, the privacy check and the CLI's refusals run everywhere, on the
- * layout data, never on pixels. The test that renders a PNG needs Playwright
- * with Chromium in this repository; it skips without it, and fails instead
- * when `AGENT_KIT_REQUIRE_CHROMIUM=1` says it must be there.
+ * Layout is checked on the layout data, never on pixels. The test that renders
+ * a PNG skips without Playwright and Chromium in this repository, and fails
+ * instead when `AGENT_KIT_REQUIRE_CHROMIUM=1`.
  */
 
 import assert from "node:assert/strict";
@@ -110,8 +105,6 @@ const stubRenderer = (seen) => async (laid) => {
   seen.push(laid);
   return PNG_1X1;
 };
-
-// ── Layout: the band and Before beside After ────────────────────────────────
 
 test("a two-step fix scenario lays out the band and two Before/After rows", () => {
   const laid = layout(records(), fixtureMeta());
@@ -233,8 +226,6 @@ test("the proving step defaults to the last After step, and must be one", () => 
   );
 });
 
-// ── One column, with Before notes ────────────────────────────────────────────
-
 test("a feature scenario renders one column, each row with a Before note", () => {
   const laid = layout(
     { after: fixtureSteps("s1-web"), before: null },
@@ -280,8 +271,6 @@ test("a fix scenario whose Before was not run or not observed renders one column
       assert.equal(row.beforeNote, `Before ${state}: the Before stack did not come up`);
   }
 });
-
-// ── The caption privacy check ────────────────────────────────────────────────
 
 const KNOWN = [
   { name: "QA_A_EMAIL", value: EMAIL, kind: "sign-in", exact: false },
@@ -448,8 +437,6 @@ test("a variable the run used must be given, or nothing is checked or written", 
   assert.ok(!existsSync(join(dir, "s1-storyboard.png")));
 });
 
-// ── Re-rendering from the saved records ──────────────────────────────────────
-
 test("re-rendering from the saved step records gives the same layout, without running the scenario", async () => {
   const { dir, metaPath } = runFolder();
   const seen = [];
@@ -472,8 +459,6 @@ test("re-rendering from the saved step records gives the same layout, without ru
 test("the re-render command is the one ADAPTER.md documents", () => {
   assert.ok(adapterDoc.includes('node "<skill>/storyboard.mjs" render <s<n>-storyboard.json>'));
 });
-
-// ── Without Chromium, and other refusals ─────────────────────────────────────
 
 test("without Chromium no Storyboard is made, and the reason is the one the report gives", async () => {
   const { dir, metaPath } = runFolder();
@@ -577,8 +562,6 @@ test("each Session in the run context says how it signs in, ids only, and the ch
   );
 });
 
-// ── The Story: one sentence per Scene, carried in the scenario file (#385) ──
-
 /** The fixture's two steps, the second in Session B: two Scenes, so a Cut between them. */
 function twoSessionFolder(edit = (meta) => meta) {
   const folder = runFolder((meta) => edit({ ...meta, proves: { session: "B", index: 2 } }));
@@ -623,7 +606,7 @@ test("a Story with fewer sentences than After's steps make Scenes is a problem; 
   assert.deepEqual(loadScenario(runFolder().metaPath).problems, []);
 });
 
-/** An admin ends a member's session: Scenes A, B, A, each step its own row, as #381's story. */
+/** An admin ends a member's session: Scenes A, B, A, each step its own row. */
 function cutRecords() {
   const step = (session, index, caption, extra = {}) => ({
     session,
@@ -814,8 +797,6 @@ test("usage errors exit 2", async () => {
     assert.equal((await main(argv, { env: ENV })).code, 2, argv.join(" "));
 });
 
-// ── Rendering in Chromium ────────────────────────────────────────────────────
-
 test(
   "Chromium is here when AGENT_KIT_REQUIRE_CHROMIUM says it must be",
   { skip: !REQUIRED },
@@ -892,8 +873,6 @@ test("storyboard.mjs resolves Playwright from `run.playwright` (or `--playwright
   assert.equal(existsSync(launchMarker), true);
   assert.equal(existsSync(join(dir, "s1-storyboard.png")), true);
 });
-
-// ── A redacted still is labelled (#568) ─────────────────────────────────────
 
 test("a redacted still carries a Masked label, a plain one and an older record none", () => {
   const steps = records();

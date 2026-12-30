@@ -54,8 +54,6 @@ const assertProblem = (text, pattern) => {
   );
 };
 
-// ── The format the validator reads is ANATOMY.md's ──────────────────────────
-
 test("the validator's sections are ANATOMY.md's nine, in order", () => {
   const listed = [...anatomy.matchAll(/^\d+\. `## (.+)`$/gm)].map((m) => m[1]);
   assert.deepEqual([...PLAN_SECTIONS], listed);
@@ -65,8 +63,6 @@ test("every label the validator requires is one ANATOMY.md names", () => {
   for (const label of [...ANCHOR_LABELS, ...BRIEF_LABELS, ...SCENARIO_LABELS])
     assert.ok(anatomy.includes(`**${label}:**`), `ANATOMY.md does not name **${label}:**`);
 });
-
-// ── A good plan ─────────────────────────────────────────────────────────────
 
 test("the good plan reads with no problems, and its parts are read out", () => {
   const { plan, problems } = validatePlan(GOOD);
@@ -140,15 +136,13 @@ test("a filled execution record is read as a plan already run", () => {
 });
 
 test("a heading inside a fenced block is not a section", () => {
-  // Not under Setup or Steps, where a fence is a shell command (#199).
+  // Not under Setup or Steps, where a fence is a shell command.
   const text = broken(
     "## Stop and do not merge if\n",
     "## Stop and do not merge if\n\n```text\n## Not a section\n```\n",
   );
   assert.deepEqual(problemsOf(text), []);
 });
-
-// ── Broken plans: one defect each ───────────────────────────────────────────
 
 test("something that is not a plan stops at the marker", () => {
   assert.deepEqual(problemsOf("# Notes\n\nNothing here.\n"), [
@@ -304,8 +298,6 @@ test("steps are a numbered list", () => {
     /S2: \*\*Steps:\*\* expected a numbered list/,
   );
 });
-
-// ── Shell commands in Setup and Steps (#199) ────────────────────────────────
 
 /** The 1-based number of the line of `text` that holds `needle`. */
 const lineHolding = (text, needle) =>
@@ -536,7 +528,7 @@ test("a column-0 line after prose is read as a whole line, so a bare command the
 });
 
 test("each line of an indented block is read whole, not only its first", () => {
-  // A line read whole is no prose for the next indented line to carry on (#215 review).
+  // A line read whole is no prose for the next indented line to carry on.
   const setup = "1. Restore the `admin` account with `accounts.restore`.";
   const command = "        npx prisma db seed";
   const text = broken(setup, `1. Seed the database:\n\n        cd backend\n${command}`);
@@ -556,7 +548,7 @@ test("each line of an indented block is read whole, not only its first", () => {
 });
 
 test("an indented line after a blank line, or at the start of the range, is read whole", () => {
-  // #215: only a line directly under non-blank, unfenced prose in the same range continues it.
+  // Only a line directly under non-blank, unfenced prose in the same range continues it.
   const setup = "1. Restore the `admin` account with `accounts.restore`.";
   for (const [before, command] of [
     ["1. Seed the database:", "        npx prisma db seed"],
@@ -627,8 +619,8 @@ test("a scenario signs in only as a role the Run brief names, or nobody", () => 
 });
 
 test("first-word values are read as ANATOMY.md states: marks dropped, nothing else stripped", () => {
-  // The three draft lines the #124 pilot wrote, which ANATOMY.md now rules out.
-  // A mark stuck to a valid word still fails; the problem says so (#201).
+  // Plausible draft lines that ANATOMY.md rules out.
+  // A mark stuck to a valid word still fails; the problem says so.
   assertProblem(
     broken("- **Surface:** `web`", "- **Surface:** `web`."),
     /\*\*Surface:\*\* read `web\.`: a `\.` is stuck to the value/,
@@ -784,8 +776,6 @@ test("a mark stuck to a first-word value is named, with the fix (#201)", () => {
   ])
     assert.deepEqual(problemsOf(broken("- **Target:** `stack`", to)), [], to);
 });
-
-// ── Scenario accounts ───────────────────────────────────────────────────────
 
 const S1_SIGNS = "- **Signs in as:** `admin`\n";
 const S2_SIGNS = "- **Signs in as:** nobody\n";
@@ -982,8 +972,6 @@ test("each scenario has a box on the sign-off checklist", () => {
   );
 });
 
-// ── Credentials ─────────────────────────────────────────────────────────────
-
 test("a plan that carries a credential is refused, without echoing the value", () => {
   const problems = problemsOf(fixture("with-credentials.md"));
   assert.equal(problems.length, 1);
@@ -1073,8 +1061,6 @@ test("talking about credentials is not carrying one", () => {
 test("ANATOMY.md itself carries no credential", () => {
   assert.deepEqual(credentialProblems(anatomy.split(/\r?\n/)), []);
 });
-
-// ── Sessions ────────────────────────────────────────────────────────────────
 
 const S1_SINGLE =
   "- **Signs in as:** `admin`\n- **Steps:**\n  1. Open **Members**.\n  2. Click **Invite member**";
@@ -1276,8 +1262,6 @@ test("`plan` prints each scenario's sessions", () => {
   ]);
 });
 
-// ── A Surface per scenario (format=2) ───────────────────────────────────────
-
 /** The 1-based number of the last line starting `start`: a scenario's, past the Run brief's. */
 const lastLineOf = (text, start) => text.split("\n").findLastIndex((l) => l.startsWith(start)) + 1;
 /** The good plan with S2's **Surface:** line, placed right after **Signs in as:**. */
@@ -1371,8 +1355,6 @@ test("`plan` prints each scenario's effective surface", () => {
     ["web", "api"],
   );
 });
-
-// ── What a scenario observes (format=2) ─────────────────────────────────────
 
 /** The good plan with S2 on `api`, then its **Observes:** line right after **Surface:**. */
 const withObserves = (line = "- **Observes:** headers, httponly-cookies") =>
@@ -1521,8 +1503,6 @@ test("`plan` prints each scenario's **Observes:** list", () => {
     [[], ["headers", "httponly-cookies"]],
   );
 });
-
-// ── What a run captures, and what the merge-base shows (format=3) ───────────
 
 /** The format 3 example plan with one replacement; the replacement must apply. */
 function broken3(from, to) {
@@ -1750,8 +1730,6 @@ test("`plan` prints each scenario's capture, whether the plan gave it, and expec
   );
 });
 
-// ── Review boxes (#205) ─────────────────────────────────────────────────────
-
 const REVIEW = "- [ ] Review: docs/x.html says the token lasts 30 days";
 /** The good plan with a `Review:` box added to its Sign-off checklist. */
 const withReview = (box = REVIEW) =>
@@ -1838,8 +1816,6 @@ test("a plan whose Residue is only review boxes is still a plan", () => {
   );
 });
 
-// ── CLI ─────────────────────────────────────────────────────────────────────
-
 test("`plan <file>` prints the plan and exits 0; a broken plan exits 1", () => {
   const files = { "good.md": GOOD, "leak.md": fixture("with-credentials.md") };
   const io = { readFile: (p) => files[p] ?? null, read: () => null };
@@ -1861,8 +1837,6 @@ test("`plan` works with no config, and over a config with problems", () => {
   const io = { read: (p) => (p === "qa.config.yml" ? "nope: 1\n" : null), stdin: () => GOOD };
   assert.equal(main(["plan"], io).code, 0);
 });
-
-// ── A Story, one sentence per Scene (format=4) ──────────────────────────────
 
 const GOOD4 = readFileSync(new URL("fixtures/plans/good-format-4.md", import.meta.url), "utf8");
 /** The format 4 example plan with one replacement; the replacement must apply. */
@@ -2029,7 +2003,6 @@ test("a Story sits right after Capture, before Steps, once, as a numbered list",
     "- **Story:**\n  1. The admin signs in and invites a new member.\n",
   );
   assert.deepEqual(problems4(s1), []);
-  // Twice.
   const twice = broken4(S2_STORY, `${S2_STORY}${S2_STORY}`);
   assert.ok(
     problems4(twice).includes(
@@ -2053,8 +2026,6 @@ test("a Story sits right after Capture, before Steps, once, as a numbered list",
     );
   }
 });
-
-// --- Places on a `Review:` box (#416, ADR 0033) ---
 
 const PLACES = [
   { name: "local", holds: true },
@@ -2123,8 +2094,6 @@ test("`adapter.mjs plan` checks a box's Place against the repository's config", 
   assert.match(run("report:\n  places: none\n").out, /Places are off/);
   assert.match(run(null).out, /Place `prod` is not configured \(local, staging, production\)/);
 });
-
-// ── Which service a scenario tests (format=2, #418) ─────────────────────────
 
 const withService = (line = "- **Service:** `billing`", { after: anchor = S2_SIGNS } = {}) =>
   broken(anchor, `${anchor}${line}\n`);

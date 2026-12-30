@@ -1,16 +1,9 @@
 /**
- * Contract suite for `mp4.mjs` (SKILL.md step 6, ADAPTER.md "The MP4"): one
- * annotated MP4 per PASS or FAIL `web` scenario with `Capture: video`, Before
- * beside After or After alone, holding on each step and slowed between steps,
- * with the Storyboard's band and each step's caption and timing line overlaid,
- * after the caption privacy check.
+ * Contract suite for `mp4.mjs` (ADAPTER.md "The MP4").
  *
- * The timing line, the timeline and the CLI's refusals run everywhere, without
- * ffmpeg. The tests that build an MP4 need ffmpeg and ffprobe on `PATH`; they
- * skip without them, and fail instead when `AGENT_KIT_REQUIRE_FFMPEG=1` says
- * they must be there. They render the overlays with a stand-in for Chromium;
- * the one test that renders them in Chromium also needs Playwright with
- * Chromium in this repository, and is forced by `AGENT_KIT_REQUIRE_CHROMIUM=1`.
+ * The tests that build an MP4 skip without ffmpeg and ffprobe on `PATH`, and
+ * fail instead when `AGENT_KIT_REQUIRE_FFMPEG=1`. The one that renders overlays
+ * in Chromium also needs Playwright; `AGENT_KIT_REQUIRE_CHROMIUM=1` forces it.
  */
 
 import assert from "node:assert/strict";
@@ -213,8 +206,6 @@ const overlayFiles = (laid) => ({
   titles: laid.scenes.map((scene) => ({ file: `title-${scene.number}.png` })),
 });
 
-// ── The timing line, without ffmpeg ──────────────────────────────────────────
-
 test("the timing line gives the wall clock in the run's zone, the time since the side started, and After minus Before", () => {
   const startedAt = "2026-11-16T10:04:12.000+11:00";
   assert.equal(
@@ -255,8 +246,6 @@ test("the wall clock is whole seconds in the start time's own zone, rolls over m
   assert.equal(wallClock("2026-11-16T10:00:00+00:00", 0), "10:00:00 UTC");
   assert.throws(() => wallClock("2026-11-16 10:00:00", 0), /not a start time/);
 });
-
-// ── The timeline, without ffmpeg ─────────────────────────────────────────────
 
 test("a single-session fix scenario is one Scene on two sides, each step held and the stretch between steps slowed to the longer side's", () => {
   const { laid } = loaded(runFolder({ videos: false }).metaPath);
@@ -415,8 +404,6 @@ test("steps in Sessions A, B, A play as three Scenes in step order, Before and A
   assert.equal(laid.sides[1].overlays.at(-1).heading, "After · step 3 of 3, Session A");
   for (const side of laid.sides) assert.equal(side.overlays.length, stepPieces(laid).length);
 });
-
-// ── Title cards (#385) ───────────────────────────────────────────────────────
 
 test("a single-session video scenario opens with one card, its Story's one sentence", () => {
   const { laid } = loaded(runFolder({ scenario: "s2", videos: false }).metaPath);
@@ -840,8 +827,6 @@ test("ffmpeg only scales, pads, stacks and joins: two sides side by side under t
   assert.ok(short.includes("mpeg4"));
 });
 
-// ── The privacy check, and the refusals ──────────────────────────────────────
-
 test("a refused caption writes no MP4, names the field and never the value, and keeps it [withheld]", async () => {
   const { dir, metaPath } = runFolder();
   const file = join(dir, "s1-web", "steps.json");
@@ -1009,13 +994,11 @@ test("the build command is the one ADAPTER.md documents, with its pacing constan
   );
   assert.match(adapterDoc, new RegExp(`\`HOLD_SECONDS\`[^.]*${HOLD_SECONDS} s`));
   assert.match(adapterDoc, new RegExp(`\`BETWEEN_SPEED\`[^.]*${BETWEEN_SPEED}`));
-  // The Title card's length, pinned here and in the docs (#385).
+  // The Title card's length, pinned here and in the docs.
   assert.equal(TITLE_SECONDS, 2);
   assert.match(adapterDoc, new RegExp(`\`TITLE_SECONDS\`[^.]*${TITLE_SECONDS} s`));
   assert.ok(adapterDoc.includes("AGENT_KIT_REQUIRE_FFMPEG=1"));
 });
-
-// ── Building it with ffmpeg ──────────────────────────────────────────────────
 
 test(
   "ffmpeg and ffprobe are on PATH when AGENT_KIT_REQUIRE_FFMPEG says they must be",

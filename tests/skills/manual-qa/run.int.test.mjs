@@ -1,11 +1,6 @@
 /**
- * Contract suite for `manual-qa`'s half of the config and its host rule:
- * every `run:` shape outside ADAPTER.md is a named problem with its line, the
- * readiness check names exactly what a run still needs, a problem in one
- * skill's section never stops the other, and the host rule: a `stack` run
- * signs in only to a local development host, a `url` run also to a labelled
- * test host the QA person confirmed in chat, and nothing that looks like
- * production.
+ * Contract suite for `manual-qa`'s half of the config (ADAPTER.md), its
+ * readiness check, and the host rule for where a run may sign in.
  */
 
 import assert from "node:assert/strict";
@@ -56,8 +51,6 @@ const STACK_RUN = [
   "  version_endpoint: /version",
   "  evidence: { upload: none }",
 ];
-
-// ── `run:` shapes ───────────────────────────────────────────────────────────
 
 test("a complete `run:` section reads with no problems in either skill", () => {
   const read = yaml(...STACK_RUN);
@@ -152,8 +145,6 @@ test("a problem both skills read stops both: syntax, unknown top-level keys, wor
   }
 });
 
-// ── Readiness ───────────────────────────────────────────────────────────────
-
 test("readiness with no config names target, surface, roles", () => {
   const readiness = runReadiness(readQaConfig(reader({})));
   assert.equal(readiness.ready, false);
@@ -225,8 +216,6 @@ test("no version-endpoint note when the plan's Build names one", () => {
   assert.deepEqual(runReadiness(read, validatePlan(GOOD_PLAN).plan).notes, []);
 });
 
-// ── The `web` driver's tools (#232) ─────────────────────────────────────────
-
 const tools = (chromium, ffmpeg) => () => ({ chromium, ffmpeg });
 const STACK_READ = () => readQaConfig(reader({ "qa.config.yml": STACK_RUN.join("\n") }));
 
@@ -240,7 +229,7 @@ test("a `web` run notes whether Playwright with Chromium and ffmpeg are there, a
     WEB_NOTES.chromium,
     WEB_NOTES.ffmpeg,
   ]);
-  // Each note says what the run loses without the tool (#236).
+  // Each note says what the run loses without the tool.
   assert.match(WEB_NOTES.noChromium, /harness's browsers/);
   assert.match(WEB_NOTES.noChromium, /`web\.mjs`/);
   assert.match(WEB_NOTES.noChromium, /no Storyboards \(and so no MP4s\)/);
@@ -411,8 +400,6 @@ test("a config that disagrees with the plan's Run brief is asked about", () => {
     /^run\.surface: the config says `api` but the plan's Run brief says `web`/,
   );
 });
-
-// ── The surface question (#223) ───────────────────────────────────────────────
 
 /** The good plan with its Run brief on `api`: both scenarios drive `api`. */
 const API_PLAN = GOOD_PLAN.replace("- **Surface:** `web`", "- **Surface:** `api`");
@@ -638,8 +625,6 @@ test("readiness is never ready over `run:` problems", () => {
   assert.deepEqual(readiness.needs, ["a config with no problems in `run:`: fix each one listed"]);
 });
 
-// ── Readiness for a plan with no scenarios (#221) ─────────────────────────────
-
 /** The good plan with no scenarios: its Scenarios says `None.`, and its checklist one `Review:` box. */
 const REVIEW_ONLY = GOOD_PLAN.replace(
   /(## Scenarios\n\n)[\s\S]*?(?=## Sign-off checklist)/,
@@ -749,8 +734,6 @@ test("check --for run --plan: a review-only plan with no config is ready and nee
   assert.deepEqual(out.readiness.needs, []);
 });
 
-// ── check --for run ─────────────────────────────────────────────────────────
-
 test("check --for run prints problems and exits 1", () => {
   const result = main(["check", "--for", "run"], { read: reader({ "qa.config.yml": "run: x\n" }) });
   assert.equal(result.code, 1);
@@ -785,8 +768,6 @@ test("check --for run is not stopped by a problem in `plan:`", () => {
   assert.equal(main(["check", "--for", "run"], io).code, 0);
   assert.equal(main(["check", "--for", "plan"], io).code, 1);
 });
-
-// ── render with `run:` answers ──────────────────────────────────────────────
 
 test("render writes `run:` answers that read back with no problems", () => {
   const answers = {
@@ -843,8 +824,6 @@ test("render refuses `run:` answers with problems", () => {
   assert.equal(result.code, 1);
   assert.match(result.out, /`run\.target`: expected one of: stack, url/);
 });
-
-// ── Host rule ───────────────────────────────────────────────────────────────
 
 const url = { target: "url" };
 /** The verdict for an address the QA person confirmed, as they typed it. */
@@ -1164,8 +1143,6 @@ test("`host` exits 0 to sign in, 1 on a stop, 3 to confirm, 2 on bad usage", () 
   );
 });
 
-// ── `check --for run --answers`: run needs given up front ───────────────────
-
 /** A repository folder holding `files` (objects as JSON), removed after the suite. */
 function answersRepo(files) {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), "run-answers-")));
@@ -1332,8 +1309,6 @@ test("check --for run --answers keeps the plan checks beside the answers", () =>
   assert.ok(result.readiness.needs.every((need) => !need.startsWith("run.target")));
 });
 
-// ── `run.stack.address` ─────────────────────────────────────────────────────
-
 test("`run.stack.address` reads with no problem for a local address, and is not a need", () => {
   const read = yaml(
     "run:",
@@ -1381,8 +1356,6 @@ test("`run.stack.address` given as a run answer reaches the effective run", () =
   assert.equal(result.effective.run.stack.address, "localhost:3000");
   assert.equal(main(["host", "localhost:3000"], { read: reader({}) }).code, 0);
 });
-
-// ── run.hosts: candidates the person still confirms by typing (#418) ────────
 
 const HOSTS_CONFIG = [
   "run:",
@@ -1710,8 +1683,6 @@ test("a scenario with no surface never binds to a surface-less named service", (
     ["S1"],
   );
 });
-
-// ── `run.playwright`: Playwright in a subdirectory (#533) ────────────────────
 
 /** Writes a fake Playwright with Chromium into `dir` under `repo`. */
 function installFakePlaywright(repo, subdir = ".") {

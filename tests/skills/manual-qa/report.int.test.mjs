@@ -57,7 +57,7 @@ const headlineOf = (rows) => {
   ];
 };
 
-/** A QA Report for fixtures/plans/good.md (subject #42, pull request #57). */
+/** A QA Report for fixtures/plans/good.md. */
 const reportFor = (
   rows,
   record = "- S1: PASS\n- S2: PASS\n- Build: verified by `gh`",
@@ -130,8 +130,6 @@ const BOARD_ROWS = [
 const BOARDS = reportFor(BOARD_ROWS);
 const p57 = (name) => `qa-report-pr-57/${name}`;
 const refusedWhy = (result) => Object.fromEntries(result.refused.map((r) => [r.file, r.why]));
-
-// --- Reading a report ---
 
 test("a report reads into its anchors and one result per scenario", () => {
   const { report, problems } = readReport(PASSED);
@@ -398,8 +396,6 @@ test("a result other than the three is a problem", () => {
   const { problems } = readReport(reportFor(["| S1: x | passed-ish | none | |"]));
   assert.match(problems[0], /S1's result is `passed-ish`/);
 });
-
-// --- Five results, three headlines, and Before (#234) ---
 
 /** fixtures/plans/good-format-3.md: S1 is a fix scenario (it has **Expected before:**); S2 and S3 are not. */
 const PLAN3 = readFileSync(join(HERE, "fixtures", "plans", "good-format-3.md"), "utf8");
@@ -712,8 +708,6 @@ test("the docs that name the results name the five, and the headlines the three"
       assert.ok(docs[name].includes(headline), `${name} names the headline ${headline}`);
 });
 
-// --- Evidence: captured by default, `none` only with a reason ---
-
 const S2_LEFT =
   "| S2: A signed-out visitor cannot open the members page | left for a person | none | no driver here can drive a `web` surface |";
 const readCli = (report) => main(["read", "r.md"], { readFile: () => report });
@@ -881,8 +875,6 @@ test("a report that links local media per session, and a recording, reads agains
   assert.equal(code, 0, out);
   assert.deepEqual(JSON.parse(out).report.results[1].evidence, media);
 });
-
-// --- The report against its plan: Scenario accounts ---
 
 /** good.md with S1 creating `temp-user` and S2 signing in as it. */
 const ACCOUNT_PLAN = PLAN.replace(
@@ -1119,8 +1111,6 @@ test("`read --plan` checks the report against its plan, and exits 1 on a problem
   );
 });
 
-// --- The PR comment: one, updated, never duplicated ---
-
 const DEFAULT_PLACES = [
   { name: "local", holds: true },
   { name: "staging", holds: false },
@@ -1269,8 +1259,6 @@ test("a scenario left for a person is an item left for a person, so the header c
     "- [local] S2: A signed-out visitor cannot open the members page (_the run stopped at S1: data loss_)",
   );
 });
-
-// --- The header, read strictly ---
 
 const SHA = "a".repeat(40);
 const RESULT_HEADER = `QA Report: result=passed; commit=${SHA}; left-for-person=2; deferred=1`;
@@ -1473,8 +1461,6 @@ test("what the renderer writes, the parser reads back, with the same counts", ()
   }
 });
 
-// --- Places ---
-
 /** The plan, with an open `Review:` box for each of `texts`. */
 const withReviewPlan = (...texts) =>
   PLAN.replace(
@@ -1595,8 +1581,6 @@ test("the CLI reads the Places from the config, `comment` and `summary` alike", 
   assert.match(broken.out, /report\.holds/);
 });
 
-// --- A ruled Review box ---
-
 test("a Ruling's `(checked under R<n>)` line under a Review box is read, and the summary shows it", () => {
   const report = withReviews(
     "- Review, for a person: [local] docs/x.html says 30 days\n  (checked under R4)",
@@ -1641,8 +1625,6 @@ test("a `(checked under …)` line that is not in the form is a problem, never d
   );
   assert.match(readReport(stray).problems.join("\n"), /directly under the Review line/);
 });
-
-// --- Uploaded files ---
 
 test("an uploaded Storyboard and MP4 are linked in their scenario's Notes cell", () => {
   const base = "https://github.com/o/r/releases/download/qa-artifacts/";
@@ -1739,8 +1721,6 @@ test("the plan's link comment names the tracker issue, whoever posted it", () =>
   assert.equal(findComments(comments, ME).planIssue, 99);
   assert.equal(findComments([], ME).planIssue, null);
 });
-
-// --- A report comment for an older head, after qa-plan revised the plan ---
 
 const NEW_HEAD = "3".repeat(40);
 const STALE = `**Stale:** the plan was revised for head ${NEW_HEAD}; this report is for ${HEAD}.`;
@@ -1874,8 +1854,6 @@ test("a report that carries a sign-in value is not posted", () => {
   assert.ok(!problems.join("\n").includes(value));
 });
 
-// --- The tracker issue ---
-
 test("on the tracker issue, PASS boxes are ticked and the Execution record replaced", () => {
   const { body, problems } = trackerBody(PLAN, FAILED);
   assert.deepEqual(problems, []);
@@ -1917,7 +1895,7 @@ test("the tracker's sections and boxes are read as validatePlan reads them", () 
   const closed = PLAN.replace("## Sign-off checklist", "## Sign-off checklist ##");
   assert.match(trackerBody(closed, PASSED).body, /^- \[x\] S1:/m);
   // A fenced `## Execution record` is no heading: the real one is replaced. Not under
-  // Setup or Steps, where a fence is a shell command (#199).
+  // Setup or Steps, where a fence is a shell command.
   const fenced = PLAN.replace(
     "## Execution record",
     "```text\n## Execution record\n```\n\n## Execution record",
@@ -1930,8 +1908,6 @@ test("the tracker's sections and boxes are read as validatePlan reads them", () 
   const loose = PLAN.replace("- [ ] S1:", "-  [x]\tS1:");
   assert.match(trackerBody(loose, FAILED).body, /^- {2}\[ \]\tS1:/m);
 });
-
-// --- Review boxes: read by a person, never a result (#205) ---
 
 const REVIEW = "- [ ] Review: docs/x.html says the token lasts 30 days";
 /** The good plan with a `Review:` box in its Sign-off checklist. */
@@ -2027,8 +2003,6 @@ test("on the tracker issue a `Review:` box stays a person's to tick", () => {
   assert.match(only.body, /## Execution record\n\n- No scenarios; one review box for a person\./);
 });
 
-// --- Each open review box is under Follow-ups (#222) ---
-
 /** The text of REVIEW's box, and of a second open box. */
 const BOX_TEXT = REVIEW.slice("- [ ] Review: ".length);
 const SECOND_BOX = "README.md names the new flag";
@@ -2111,8 +2085,6 @@ test("a review line in a fenced block, or with other text, does not list the box
   assert.equal(readAgainst(other, PLAN_WITH_REVIEW).code, 1);
 });
 
-// --- QA Artifacts ---
-
 test("a failed run's media is refused, whatever the person picks", () => {
   const result = upload(FAILED, ["qa-report-pr-57/s1.png", "qa-report-pr-57/s2.log"]);
   assert.deepEqual(
@@ -2172,7 +2144,7 @@ test("a Before still, a step still behind a Storyboard, or a recording is refuse
   assert.match(why[p57("s1-key-after.png")], /^a still behind a Storyboard is never uploaded/);
   for (const raw of ["s2.webm", "s2.gif"])
     assert.match(why[p57(raw)], /^a raw recording is never uploaded: only a scenario's MP4/, raw);
-  // A web.mjs recording never reads as evidence (#236); even handed in, it is refused.
+  // A web.mjs recording never reads as evidence; even handed in, it is refused.
   const report = readReport(BOARDS).report;
   report.results[0].evidence.push(p57("s1-web/video-a.webm"));
   const raw = evidenceUpload({
@@ -2340,8 +2312,6 @@ test("a public repository, or one of unknown visibility, gets the QA Account war
       /only files that show QA Account data/,
     );
 });
-
-// --- The sign-in warning for an MP4 (#386, ADR 0020) ---
 
 /** A scenario file whose Sessions sign in as given: [session, account, kind?]. */
 const scenarioFile = (...sessions) =>
@@ -2539,8 +2509,6 @@ test("the CLI prints the sign-in warning and uploads the MP4 with exit 0 (#386)"
   assert.match(result.warnings[0], /plays the sign-in of roles `user` and `admin` on camera/);
 });
 
-// --- CLI ---
-
 test("the CLI refuses a failed run's media with exit 1", () => {
   const files = {
     "report.md": FAILED,
@@ -2611,8 +2579,6 @@ test("a long local report does not block a short post: only the summary counts a
   assert.deepEqual(problems, []);
   assert.ok(body.length < 2000);
 });
-
-// --- Scoped QA Delegation merge: one QA Report per head (#536) ---
 
 test("mergeReports replaces only the scoped scenarios' left-for-person rows and adds provenance (#536)", () => {
   const base = reportFor([
@@ -2810,8 +2776,6 @@ test("report.mjs CLI merge reads files, writes merged report, and validates via 
     1,
   );
 });
-
-// --- Rate-limit handling (#538) ---
 
 test("a scenario left for a person due to rate limit reads, posts to comment, parses via summary, and merges cleanly (#538)", () => {
   const rateNote =
