@@ -66,12 +66,78 @@ const MARKER = /^( *)# (\/?)generated:cli-resolver:([a-z]+(?:-[a-z]+)*)$/;
 const MARKER_LIKE = /generated\s*:\s*cli[-_ ]?resolver/i;
 const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 
+// Reads the approval set out of the trusted commit and judges it, before any
+// file of it runs. One text for the install and the check, so that the two
+// cannot differ. It leaves the shell in the folder that holds the set, with
+// `refuse` and `expected_sha256` set. Each form is the one in
+// scripts/release-approval.mjs.
+const APPROVED_SET = String.raw`          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
+          git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
+          listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
+          [ -n "$listed" ] || refuse absent
+          set -- approval.json expected.json verifier/cli/src/harness/custom/schema.mjs \
+            verifier/scripts/candidate-manifest.mjs verifier/scripts/candidate-manifest.schema.json \
+            verifier/scripts/cli-package-expected.schema.json verifier/scripts/verify-cli-package.mjs
+          [ "$(printf '%s\n' "$listed" | sed 's/^100755 /100644 /')" = "$(printf '100644 .github/agent-kit/approved-release/%s\n' "$@")" ] || refuse set-files
+          for file in "$@"; do
+            mkdir -p -- "$(dirname -- "$RUNNER_TEMP/package-check/$file")"
+            git --no-replace-objects cat-file blob "$TRUSTED_SHA:.github/agent-kit/approved-release/$file" 2>/dev/null > "$RUNNER_TEMP/package-check/$file" || refuse "set-files: $file"
+          done
+          cd "$RUNNER_TEMP/package-check"
+          # The approval is written again from the values that may differ. Any
+          # other key, value or byte in the file then makes the two differ.
+          jq -ejcsS '
+            def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
+            def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
+            def digest: form("[0-9a-f]{64}");
+            [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
+              "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
+              "scripts/verify-cli-package.mjs" ] as $paths
+            | select(length == 1) | .[0]
+            | select(.product.name | type == "string")
+            | select(.product.version | form("[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?"))
+            | select(.release_commit | commit)
+            | select(.expected_sha256 | digest)
+            | select(.publication_record_sha256 | digest)
+            | select(.verifier.commit | commit)
+            | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
+            | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
+            | select(.state | IN("approved", "withdrawn"))
+            | {
+                version: 1, kind: "release-approval",
+                product: { name: .product.name, version: .product.version },
+                release_commit, expected_sha256, publication_record_sha256,
+                verifier: {
+                  commit: .verifier.commit,
+                  files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
+                },
+                approver, state, signature: null, expires: null, use: null
+              }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
+          jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
+          jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
+          expected_sha256="$(jq -er .expected_sha256 approval.json)" || refuse approval
+          echo "$expected_sha256  expected.json" | sha256sum --check --strict --status || refuse "digest: expected.json"
+          jq -es --slurpfile approval approval.json '
+            $approval[0] as $approved
+            | length == 1 and (.[0] | .kind == "release"
+              and .repository.commit == $approved.release_commit
+              and .product.name == $approved.product.name
+              and .product.version == $approved.product.version
+              and .tag == "v" + $approved.product.version)' expected.json > /dev/null 2>&1 || refuse expected-identity
+          shift 2
+          for file in "$@"; do
+            sum="$(jq -er --arg file "$file" '.verifier.files[] | select("verifier/" + .path == $file) | .sha256' approval.json)" || refuse "digest: $file"
+            echo "$sum  $file" | sha256sum --check --strict --status || refuse "digest: $file"
+          done
+`;
+
 /**
  * Each template: the region's lines at the marker's indentation, the identity
  * mode it renders, and how many times each placeholder occurs. `pin` and
  * `candidate` are an execution site's; `records` is the pin of an operational
- * records step; `held` is what every region an admission does not name holds
- * in approved snapshot mode.
+ * records step; `release` installs only what an approval set names, and
+ * `release-check` and `candidate-check` check what is installed; `held` is
+ * what every region an admission does not name holds in approved snapshot mode.
  */
 export const TEMPLATES = {
   pin: {
@@ -97,10 +163,10 @@ export const TEMPLATES = {
       blob_manifest_schema: 2,
       blob_schema_checker: 2,
     },
-    text: String.raw`          manifest="$RUNNER_TEMP/agent-kit-manifest"
-          archive="$RUNNER_TEMP/agent-kit-archive"
-          verifier="$RUNNER_TEMP/agent-kit-verifier"
-          mkdir -m 755 "$prefix" "$manifest" "$archive" "$verifier"
+    text: String.raw`          manifest="$RUNNER_TEMP/package-manifest"
+          tarball="$RUNNER_TEMP/package-archive"
+          verifier="$RUNNER_TEMP/package-verifier"
+          mkdir -m 755 "$prefix" "$manifest" "$tarball" "$verifier"
           mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"
           test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:{{candidate}}/verifier/scripts/verify-cli-package.mjs")" = "{{blob_verifier}}" || exit 1
           git cat-file blob "{{blob_verifier}}" > "$verifier/scripts/verify-cli-package.mjs"
@@ -113,10 +179,10 @@ export const TEMPLATES = {
           test "$(git rev-parse --verify --quiet "$TRUSTED_SHA:{{candidate}}/verifier/cli/src/harness/custom/schema.mjs")" = "{{blob_schema_checker}}" || exit 1
           git cat-file blob "{{blob_schema_checker}}" > "$verifier/cli/src/harness/custom/schema.mjs"
           git cat-file blob "$TRUSTED_SHA:{{candidate}}/manifest.json" > "$manifest/manifest.json"
-          git cat-file blob "$TRUSTED_SHA:{{candidate}}/cli.tgz" > "$archive/cli.tgz"
+          git cat-file blob "$TRUSTED_SHA:{{candidate}}/cli.tgz" > "$tarball/cli.tgz"
           cd "$RUNNER_TEMP"
           node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json" \
-            --expected-sha256 "{{manifest_sha256}}" --archive "$archive/cli.tgz" --prefix "$prefix"
+            --expected-sha256 "{{manifest_sha256}}" --archive "$tarball/cli.tgz" --prefix "$prefix"
 `,
   },
   // The `record` job has no checkout and installs into its own folder.
@@ -127,6 +193,73 @@ export const TEMPLATES = {
     counts: { name: 1, version: 1 },
     text: String.raw`          npm install --global --prefix "$RUNNER_TEMP/kit" --ignore-scripts --no-audit --no-fund \
             "{{name}}@{{version}}"
+`,
+  },
+  release: {
+    name: "release",
+    mode: "pin",
+    indent: 10,
+    counts: { name: 1, version: 1 },
+    text: String.raw`          pinned="{{name}}@{{version}}"
+          mkdir -m 755 "$prefix"
+          mkdir -m 700 "$RUNNER_TEMP/package-check" "$RUNNER_TEMP/package-archive"
+${APPROVED_SET}          jq -e --arg pinned "$pinned" '"\(.product.name)@\(.product.version)" == $pinned' approval.json > /dev/null || refuse pin
+          # Outside the checkout, whose .npmrc could name another registry.
+          cd "$RUNNER_TEMP"
+          npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP/package-archive" "$pinned" > /dev/null || refuse fetch
+          # Two paths, or none, name no file.
+          fetched="$(find "$RUNNER_TEMP/package-archive" -mindepth 1)"
+          [ -f "$fetched" ] || refuse fetch
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" install \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --archive "$fetched" --prefix "$prefix"
+`,
+  },
+  "release-check": {
+    name: "release-check",
+    mode: "pin",
+    indent: 10,
+    counts: {},
+    text: String.raw`          rm -rf -- "$RUNNER_TEMP/package-check"
+          mkdir -m 700 "$RUNNER_TEMP/package-check"
+${APPROVED_SET}          cd "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" check \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --prefix "$RUNNER_TEMP/agent-kit-cli"
+`,
+  },
+  "candidate-check": {
+    name: "candidate-check",
+    mode: "candidate",
+    indent: 10,
+    counts: {
+      candidate: 6,
+      manifest_sha256: 1,
+      blob_verifier: 2,
+      blob_expected_schema: 2,
+      blob_builder: 2,
+      blob_manifest_schema: 2,
+      blob_schema_checker: 2,
+    },
+    text: String.raw`          verifier="$RUNNER_TEMP/package-check/verifier"
+          rm -rf -- "$RUNNER_TEMP/package-check"
+          mkdir -m 700 "$RUNNER_TEMP/package-check"
+          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"
+          test "$(git --no-replace-objects rev-parse --verify --quiet "$TRUSTED_SHA:{{candidate}}/verifier/scripts/verify-cli-package.mjs")" = "{{blob_verifier}}" || exit 1
+          git --no-replace-objects cat-file blob "{{blob_verifier}}" > "$verifier/scripts/verify-cli-package.mjs"
+          test "$(git --no-replace-objects rev-parse --verify --quiet "$TRUSTED_SHA:{{candidate}}/verifier/scripts/cli-package-expected.schema.json")" = "{{blob_expected_schema}}" || exit 1
+          git --no-replace-objects cat-file blob "{{blob_expected_schema}}" > "$verifier/scripts/cli-package-expected.schema.json"
+          test "$(git --no-replace-objects rev-parse --verify --quiet "$TRUSTED_SHA:{{candidate}}/verifier/scripts/candidate-manifest.mjs")" = "{{blob_builder}}" || exit 1
+          git --no-replace-objects cat-file blob "{{blob_builder}}" > "$verifier/scripts/candidate-manifest.mjs"
+          test "$(git --no-replace-objects rev-parse --verify --quiet "$TRUSTED_SHA:{{candidate}}/verifier/scripts/candidate-manifest.schema.json")" = "{{blob_manifest_schema}}" || exit 1
+          git --no-replace-objects cat-file blob "{{blob_manifest_schema}}" > "$verifier/scripts/candidate-manifest.schema.json"
+          test "$(git --no-replace-objects rev-parse --verify --quiet "$TRUSTED_SHA:{{candidate}}/verifier/cli/src/harness/custom/schema.mjs")" = "{{blob_schema_checker}}" || exit 1
+          git --no-replace-objects cat-file blob "{{blob_schema_checker}}" > "$verifier/cli/src/harness/custom/schema.mjs"
+          git --no-replace-objects cat-file blob "$TRUSTED_SHA:{{candidate}}/manifest.json" > "$RUNNER_TEMP/package-check/manifest.json"
+          cd "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" check \
+            --expected "$RUNNER_TEMP/package-check/manifest.json" --expected-sha256 "{{manifest_sha256}}" \
+            --prefix "$RUNNER_TEMP/agent-kit-cli"
 `,
   },
   held: {
@@ -153,9 +286,44 @@ export const PROFILE_TEMPLATES = {
   "confidential publisher": { pin: TEMPLATES.pin, candidate: TEMPLATES.candidate },
 };
 
-// One run: the verify job checks the branch the launch job makes, so an
-// admission names both or neither (row 16).
-const TOGETHER = [["implement-launch-cli", "implement-verify-cli"]];
+/** The inventory's form of a site that installs only what an approval set names. */
+export const APPROVED_FETCH = "approved-fetch";
+const APPROVED_TEMPLATES = {
+  install: { pin: TEMPLATES.release, candidate: TEMPLATES.candidate },
+  check: { pin: TEMPLATES["release-check"], candidate: TEMPLATES["candidate-check"] },
+};
+
+/**
+ * The templates of an install site, from its profile and the form of its line,
+ * or those of a check region in that site's job. Null when it has none: a
+ * check has a text only beside an install of an approved package.
+ * @param {string} profile
+ * @param {string} form
+ * @param {boolean} [check]
+ */
+export function templatesOf(profile, form, check = false) {
+  // A key of the object's prototype is no profile.
+  if (typeof profile !== "string" || !Object.hasOwn(PROFILE_TEMPLATES, profile)) return null;
+  const ordinary = PROFILE_TEMPLATES[profile];
+  if (form !== APPROVED_FETCH) return check ? null : ordinary;
+  if (ordinary.candidate === null) return null;
+  return check ? APPROVED_TEMPLATES.check : APPROVED_TEMPLATES.install;
+}
+
+// One run each, so an admission names a whole group or none of it (row 16):
+// the verify job checks the branch the launch job makes, and a check asks
+// whether the package its job installed is still the same.
+const TOGETHER = [
+  ["implement-launch-cli", "implement-verify-cli"],
+  [
+    "security-confidential-audit-cli",
+    "security-confidential-audit-before",
+    "security-confidential-audit-after",
+    "security-confidential-publish-cli",
+    "security-confidential-publish-before",
+    "security-confidential-publish-after",
+  ],
+];
 
 export class Refusal extends Error {
   constructor(reason, detail) {
@@ -243,6 +411,45 @@ export function render(template, identity) {
   if (/\{\{|\}\}/.test(out)) refuse("template-invalid", `${where}: placeholder`);
   checkLines(out, template.indent, where);
   return out;
+}
+
+const isCandidateDir = (dir) => CANDIDATE_DIR.test(dir) && !dir.split("/").includes("..");
+
+const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+const VALUE_FORMS = {
+  candidate: "[A-Za-z0-9._/-]+",
+  manifest_sha256: "[0-9a-f]{64}",
+  ...Object.fromEntries(BLOB_PLACEHOLDERS.map((name) => [name, "[0-9a-f]{40}|[0-9a-f]{64}"])),
+};
+
+// The candidate's check with any admitted values, the same one wherever a
+// placeholder repeats.
+const CANDIDATE_CHECK = (() => {
+  const { text } = TEMPLATES["candidate-check"];
+  const seen = new Set();
+  let source = "";
+  let at = 0;
+  for (const m of text.matchAll(PLACEHOLDER)) {
+    source += escaped(text.slice(at, m.index));
+    source += seen.has(m[1]) ? `\\k<${m[1]}>` : `(?<${m[1]}>${VALUE_FORMS[m[1]]})`;
+    seen.add(m[1]);
+    at = m.index + m[0].length;
+  }
+  return new RegExp(`^${source}${escaped(text.slice(at))}$`);
+})();
+
+/**
+ * Whether `body` is one of the texts that the resolver writes into the check
+ * region `region`: the check of an approved release, that of a candidate, or
+ * the region held.
+ * @param {string} region
+ * @param {string} body the lines between the markers, with their indentation
+ */
+export function isCheckText(region, body) {
+  if (body === render(TEMPLATES["release-check"], { mode: "pin" })) return true;
+  if (body === render(TEMPLATES.held, { mode: "held", region })) return true;
+  const found = CANDIDATE_CHECK.exec(body);
+  return found !== null && isCandidateDir(found.groups.candidate);
 }
 
 /**
@@ -352,8 +559,7 @@ function parseArgs(argv) {
     refuse("usage", given("admission") ? "--admission-sha256" : "--admission");
   }
   if (given("candidate")) {
-    const dir = options.candidate;
-    if (!CANDIDATE_DIR.test(dir) || dir.split("/").includes("..")) refuse("usage", "--candidate");
+    if (!isCandidateDir(options.candidate)) refuse("usage", "--candidate");
   }
   return { command, options };
 }
@@ -558,6 +764,7 @@ function trackedWorkflows(git) {
     });
 }
 
+/** Each region that the inventory names, with what gives it its templates. */
 function inventoryRegions(text) {
   let inventory;
   try {
@@ -573,8 +780,20 @@ function inventoryRegions(text) {
       if (typeof name !== "string" || out.has(name) || !isObject(site.key)) {
         refuse("region-inventory", INVENTORY);
       }
-      out.set(name, { key: site.key, profile: site.profile });
+      out.set(name, { key: site.key, profile: site.profile, form: form.form, check: false });
     }
+  }
+  const installs = [...out.values()];
+  const checks = inventory?.checks ?? [];
+  if (!Array.isArray(checks)) refuse("region-inventory", INVENTORY);
+  for (const entry of checks) {
+    const { key, resolver: name } = isObject(entry) ? entry : {};
+    if (typeof name !== "string" || out.has(name) || !isObject(key)) {
+      refuse("region-inventory", INVENTORY);
+    }
+    const own = installs.filter((site) => site.key.file === key.file && site.key.job === key.job);
+    const { profile, form } = own.length === 1 ? own[0] : {};
+    out.set(name, { key, profile, form, check: true });
   }
   return out;
 }
@@ -714,14 +933,9 @@ function checkTrustedCheckout(region, key, { parsed, index }) {
   }
 }
 
-// Row 15. A key of the object's prototype is no profile.
-function profileOf(region, site) {
-  const { profile } = site;
-  if (typeof profile !== "string" || !Object.hasOwn(PROFILE_TEMPLATES, profile)) {
-    refuse("region-profile", region.name);
-  }
-  return PROFILE_TEMPLATES[profile];
-}
+// Row 15.
+const profileOf = (region, { profile, form, check }) =>
+  templatesOf(profile, form, check) ?? refuse("region-profile", region.name);
 
 // Row 16: an admission names only regions with snapshot text, and each group
 // of TOGETHER whole.

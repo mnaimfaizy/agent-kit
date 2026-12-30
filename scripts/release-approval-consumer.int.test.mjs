@@ -1,8 +1,10 @@
-// What a Consumer sees of the approval sets: nothing. `init`, `doctor` and
+// What a Consumer sees of the approval sets, and of the workflow that reads
+// one: nothing. `init`, `doctor` and
 // `upgrade` run on a made-up kit that publishes a set, and on a repository
 // that has taken one in.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
@@ -26,6 +28,9 @@ const FROM = "v1.0.0-alpha.41";
 const TO = "v1.0.0-alpha.42";
 const TAKEN_IN = ".github/agent-kit/approved-release";
 const NAMES = /release-approval|approved-release/;
+const WORKFLOW = ".github/workflows/security-confidential-reusable.yml";
+const READS =
+  /security-confidential|package-check|package_checked|before the audit|after the audit/;
 
 /** A kit with two tags, each with a published set and one more Kit-owned file. */
 function makeKit(root, set) {
@@ -36,6 +41,7 @@ function makeKit(root, set) {
     root,
     {
       "kit-owned-paths.txt": "# manifest\n.github/agent-runtime/\n",
+      ...copy(WORKFLOW),
       ...copy("examples/plan-implement-review-caller.yml"),
       ...copy("examples/security-audit-caller.yml"),
       ...copy("examples/threat-pack/threat-model.md"),
@@ -113,5 +119,29 @@ nodeTest("init, doctor and upgrade neither name nor write a set", { skip: SKIP }
       .map((path) => `${TAKEN_IN}/${path}`)
       .sort(),
   );
-  for (const { text } of [first, checked, moved]) assert.doesNotMatch(text, NAMES);
+  for (const { text } of [first, checked, moved]) {
+    assert.doesNotMatch(text, NAMES);
+    assert.doesNotMatch(text, READS);
+  }
+  for (const path of Object.keys(contentsOf(consumer.repo))) {
+    if (path.startsWith(`${TAKEN_IN}/`) || path.startsWith(".git/")) continue;
+    assert.doesNotMatch(path, READS);
+    assert.doesNotMatch(readFileSync(join(consumer.repo, path), "utf8"), READS, path);
+  }
 });
+
+nodeTest(
+  "no example, Factory Caller or Kit-owned path names the workflow or the set it reads",
+  () => {
+    const files = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8" })
+      .split("\0")
+      .filter((path) => /^(?:examples|\.github)\/|^kit-owned-paths\.txt$/.test(path));
+    assert.ok(files.includes(WORKFLOW));
+    assert.ok(files.some((path) => path.startsWith("examples/factory/")));
+    const named = files.filter((path) => {
+      const text = readFileSync(join(REPO, path), "utf8");
+      return /security-confidential|approved-release/.test(text);
+    });
+    assert.deepEqual(named, [WORKFLOW]);
+  },
+);

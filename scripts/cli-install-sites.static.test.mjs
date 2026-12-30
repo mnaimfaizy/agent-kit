@@ -16,7 +16,14 @@ import { fileURLToPath } from "node:url";
 
 import { compareTags, isReleaseTag } from "../cli/src/tags.mjs";
 import { isMapping, parseScalar, parseYamlSubset } from "../cli/src/yaml-subset.mjs";
-import { PROFILE_TEMPLATES, Refusal, pinIdentity, regionsOf, render } from "./cli-resolver.mjs";
+import {
+  APPROVED_FETCH,
+  Refusal,
+  pinIdentity,
+  regionsOf,
+  render,
+  templatesOf,
+} from "./cli-resolver.mjs";
 import { publisherJobProblems } from "./publisher-job.mjs";
 import {
   TOKEN_ACTIONS,
@@ -50,6 +57,7 @@ const IDENTITY_FORMS = [
   "local-install",
   "git-archive",
   "image",
+  APPROVED_FETCH,
 ];
 const FORMS = [...IDENTITY_FORMS, "source", "installed-tree", "publish"];
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -307,6 +315,14 @@ const KIT_VERSION = {
 const keepsKitVersion = (o) =>
   o.file === KIT_VERSION.file && o.job === KIT_VERSION.job && o.text.trim() === KIT_VERSION.line;
 
+// The two lines of the form approved-fetch, whole: the pin, and the one fetch
+// that takes it, which installs nothing.
+const APPROVED_PIN = /^pinned="@mnaimfaizy\/agent-kit@([^"]*)"$/;
+const APPROVED_PACK =
+  'npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP/package-archive" "$pinned" > /dev/null || refuse fetch';
+const isApprovedFetch = (line) =>
+  line === APPROVED_PACK || PIN_VERSION.test(APPROVED_PIN.exec(line)?.[1] ?? "");
+
 /**
  * `ctx.shell` is a workflow `run:` line, a shell script or a Dockerfile
  * command; `ctx.cliDir` a workflow step whose working directory is cli/.
@@ -375,6 +391,7 @@ export function readLine(text, ctx = {}) {
   if (nodeSource || sourceConstant(text)) forms.push("source");
   if (nodeInstalledRun(text)) forms.push("installed-tree");
   if (publishes && (ctx.cliDir || cd)) forms.push("publish");
+  if (ctx.workflow && ctx.shell && isApprovedFetch(text.trim())) forms.push(APPROVED_FETCH);
 
   const companion = !/&&|\|\||[;|]/.test(text) && COMPANION.some((re) => re.test(text));
   return { indicators: [...indicators], forms: indicators.size ? forms : [], runs, companion };
@@ -754,7 +771,7 @@ function checkException(site, version, where) {
 /**
  * A form on the resolver lies inside the region of its name, and the region
  * holds what `node scripts/cli-resolver.mjs check` expects in ordinary pin
- * mode for the site's profile, from the cli/package.json in `files`. Each
+ * mode for the site's profile and form, from the cli/package.json in `files`. Each
  * region on the resolver adds a line to `report`.
  */
 function checkResolver(entry, files, where, report) {
@@ -793,10 +810,8 @@ function checkResolver(entry, files, where, report) {
         );
       }
     }
-    const template = Object.hasOwn(PROFILE_TEMPLATES, String(entry.site.profile))
-      ? PROFILE_TEMPLATES[entry.site.profile].pin
-      : null;
-    if (template === null) {
+    const template = templatesOf(entry.site.profile, f.form)?.pin;
+    if (!template) {
       fail(
         where.line,
         `the profile \`${entry.site.profile}\` of site ${name} has no resolver template.`,
@@ -827,6 +842,108 @@ function checkResolver(entry, files, where, report) {
     );
   }
   return out;
+}
+
+/**
+ * The regions that check an installed package (the inventory's `checks`): each
+ * holds exactly the resolver's text for the install site of its job, in a step
+ * after that site's that is given no secret and no job token. The first check
+ * of a job has no condition; the last is the job's last step and always runs.
+ * `lines` are the lines of the exact regions, which need no other entry.
+ */
+function checkRegions({ checks, sites, files, workflows, report }) {
+  const failures = [];
+  const lines = new Set();
+  const onResolver = sites.flatMap((site) =>
+    (site.forms ?? [])
+      .filter((f) => Object.hasOwn(f, "resolver"))
+      .map((f) => ({ site, form: f.form, name: f.resolver })),
+  );
+  const named = new Set(onResolver.map((s) => s.name));
+  const byJob = new Map();
+  for (const entry of checks) {
+    const key = entry?.key ?? {};
+    const name = entry?.resolver;
+    const wf = workflows.get(key.file);
+    const st = findStep(wf, key);
+    const fail = (reason, message, fix = RESOLVER_FIX, line = st?.first ?? null) =>
+      failures.push(failure(key.file ?? INVENTORY, line, reason, message, fix));
+    if (!isMapping(entry) || Object.keys(entry).sort().join() !== "key,resolver" || !st) {
+      fail(
+        "stale entry",
+        `the check ${describeKey(key)} is not a \`key\` of a step that exists and a \`resolver\`.`,
+        FIX.stale,
+      );
+      continue;
+    }
+    const at = `the check ${describeKey(key)}`;
+    if (named.has(name)) {
+      fail("check broken", `${at} names the region \`${name}\`, which another entry names.`);
+      continue;
+    }
+    named.add(name);
+    const job = `${key.file}\u0000${key.job}`;
+    byJob.set(job, [...(byJob.get(job) ?? []), { at, key, st, wf, fail }]);
+
+    const credentials = stepCredentials(st.step);
+    for (const c of credentials) {
+      fail(
+        "credential in a check",
+        `${at} is given ${c.credential === UNREADABLE ? `\`${c.text}\`, which the suite cannot read,` : c.credential} at ${c.place}; a step that checks the CLI holds no secret and no job token.`,
+        "give it to another step.",
+      );
+    }
+    const installs = onResolver.filter(
+      ({ site }) => site.key.file === key.file && site.key.job === key.job,
+    );
+    const install = installs.length === 1 ? installs[0] : null;
+    if (!install || !(findStep(wf, install.site.key)?.index < st.index)) {
+      fail("check broken", `${at} does not come after the one install site of its job.`);
+      continue;
+    }
+    const template = templatesOf(install.site.profile, install.form, true)?.pin;
+    const text = files.find((x) => x.path === key.file).text;
+    let region;
+    let expected;
+    try {
+      region = regionsOf(key.file, text).find((r) => r.name === name);
+      const pkg = files.find((x) => x.path === "cli/package.json")?.text ?? null;
+      expected = template && render(template, pinIdentity(pkg));
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      fail("resolver broken", `the resolver refuses ${at}: ${e.message}.`);
+      continue;
+    }
+    const inStep = st.run.filter((l) => region && l.line > region.open && l.line <= region.close);
+    if (!expected || inStep.length === 0 || region.body !== expected) {
+      fail(
+        "resolver broken",
+        `the region \`${name}\` of ${at} is not in its step, or differs from what the resolver writes in ordinary pin mode.`,
+        RESOLVER_FIX,
+        region ? region.open + 1 : st.first,
+      );
+      continue;
+    }
+    for (const l of inStep) lines.add(`${key.file}\u0000${l.line}`);
+    report.push(`check ${describeKey(key)} region ${name}`);
+  }
+  for (const list of byJob.values()) {
+    const [first, last] = [list[0], list.at(-1)];
+    const { steps } = first.wf.jobs[first.key.job];
+    if (first.st.step.if !== undefined) {
+      first.fail(
+        "check broken",
+        `${first.at} is the first check of its job, which has no condition.`,
+      );
+    }
+    if (last.st.index !== steps.length - 1 || last.st.step.if !== "${{ always() }}") {
+      last.fail(
+        "check broken",
+        `${last.at} is not the last step of its job, under \`\${{ always() }}\`.`,
+      );
+    }
+  }
+  return { failures, lines };
 }
 
 // A workflow pin off the resolver installs an identity that no region checks,
@@ -1284,6 +1401,7 @@ export function check({
   const failures = [];
   const report = [];
   const sites = Array.isArray(inventory?.sites) ? inventory.sites : [];
+  const checks = Array.isArray(inventory?.checks) ? inventory.checks : [];
   const notSites = Array.isArray(inventory?.notSites) ? inventory.notSites : [];
   const filesPresent = new Set(files.map((f) => f.path));
   const stale = (file, line, message, fix = FIX.stale) =>
@@ -1367,7 +1485,11 @@ export function check({
     jobRuns.set(k, runSteps(workflows.get(file), job, found, steps));
   }
 
+  const checked = checkRegions({ checks, sites, files, workflows, report });
+  failures.push(...checked.failures);
+
   for (const o of found) {
+    if (checked.lines.has(`${o.file}\u0000${o.line}`)) continue;
     const inStep = o.step !== null && o.step !== undefined;
     const ss = inStep ? stepSites.get(`${o.file}\u0000${o.job}\u0000${o.step}`) : null;
     if (ss) {
@@ -1663,8 +1785,11 @@ describe("the CLI install sites at this tree", () => {
     assert.deepEqual(
       none.map((s) => `${s.profile}: ${s.reason}`).sort(),
       [
-        "confidential publisher: its one identity form, the pin, is on the resolver",
-        ...Array(2).fill("execution: its one identity form, the pin, is on the resolver"),
+        ...["confidential publisher", "execution"].map(
+          (p) =>
+            `${p}: its one identity form, the fetch of an approved release, is on the resolver`,
+        ),
+        "execution: its one identity form, the pin, is on the resolver",
         ...Array(14).fill(
           "operational records: its one identity form, the pin, is on the resolver",
         ),
@@ -3641,4 +3766,216 @@ describe("rule 5 at this tree", () => {
       [],
     );
   });
+});
+
+// Only the one workflow and its entries: the whole tree is read once, above.
+describe("the approved install and its checks, on copies of their workflow", () => {
+  const FILE = KIT_VERSION.file;
+  const files = trackedFiles().filter((f) => [FILE, "cli/package.json"].includes(f.path));
+  const real = () => {
+    const inventory = JSON.parse(readFileSync(join(ROOT, INVENTORY), "utf8"));
+    for (const [list, of] of [
+      ["sites", (s) => s.key.file],
+      ["notSites", (s) => s.file],
+    ]) {
+      inventory[list] = inventory[list].filter((s) => files.some((f) => f.path === of(s)));
+    }
+    return inventory;
+  };
+  const packageVersion = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8")).version;
+  const TEXT = files.find((f) => f.path === FILE).text;
+  const checkRegion = (job, end) => `security-confidential-${job}-${end}`;
+  const marker = (name, close = "") => `          # ${close}generated:cli-resolver:${name}\n`;
+  /** The reasons for the workflow's text and the inventory, each once. */
+  const reasonsOf = (text, inventory = real()) => {
+    const { failures } = check({
+      files: files.map((f) => (f.path === FILE ? { path: FILE, text } : f)),
+      inventory,
+      packageVersion,
+      version: packageVersion,
+      credentialList: CREDENTIAL_LIST.filter((c) => c.file === FILE),
+    });
+    return [...new Set(failures.filter((f) => f.file === FILE).map((f) => f.reason))].sort();
+  };
+  const inRegion = (name, from, to) => {
+    const start = TEXT.indexOf(marker(name));
+    const end = TEXT.indexOf(marker(name, "/"));
+    const body = TEXT.slice(start, end);
+    assert.equal(body.split(from).length, 2, from);
+    return TEXT.slice(0, start) + body.replace(from, () => to) + TEXT.slice(end);
+  };
+  const JOBS = ["audit", "publish"];
+  const ENDS = ["before", "after"];
+
+  it("pass as they are", () => assert.deepEqual(reasonsOf(TEXT), []));
+
+  const PIN_LINE = `pinned="@mnaimfaizy/agent-kit@${packageVersion}"`;
+  const PACK_LINE =
+    'npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP/package-archive" "$pinned" > /dev/null || refuse fetch';
+  it("the form is its two lines, whole", () => {
+    for (const line of [PIN_LINE, PACK_LINE]) {
+      assert.deepEqual(
+        readLine(line, { workflow: true, shell: true }).forms,
+        [APPROVED_FETCH],
+        line,
+      );
+    }
+    for (const [line, from, to] of [
+      [PIN_LINE, packageVersion, "latest"],
+      [PIN_LINE, `@${packageVersion}`, ""],
+      [PIN_LINE, 'pinned="', 'pinned="x '],
+      [PIN_LINE, "pinned=", "other="],
+      [PIN_LINE, "pinned=", "export pinned="],
+      [PIN_LINE, '"@', "'@"],
+      [PIN_LINE, /$/, "; true"],
+      [PACK_LINE, " --ignore-scripts", ""],
+      [PACK_LINE, " --silent", ""],
+      [PACK_LINE, "package-archive", "package-check"],
+      [PACK_LINE, '"$pinned"', '"@mnaimfaizy/agent-kit@latest"'],
+      [PACK_LINE, '"$pinned"', '"$other"'],
+      [PACK_LINE, " || refuse fetch", ""],
+      [PACK_LINE, "refuse fetch", "true"],
+      [PACK_LINE, "npm pack", "npm  pack"],
+      [PACK_LINE, "npm pack", "npm install"],
+      [PACK_LINE, /^/, "sudo "],
+    ]) {
+      const near = line.replace(from, () => to);
+      assert.notEqual(near, line);
+      assert.ok(
+        !readLine(near, { workflow: true, shell: true }).forms.includes(APPROVED_FETCH),
+        near,
+      );
+    }
+  });
+
+  it("a near miss of either line fails in each install", () => {
+    for (const job of JOBS) {
+      const name = checkRegion(job, "cli");
+      for (const [from, to] of [
+        [PIN_LINE, PIN_LINE.replace(packageVersion, "latest")],
+        [PIN_LINE, PIN_LINE.replace(packageVersion, "0.0.1")],
+        [PACK_LINE, PACK_LINE.replace(" --ignore-scripts", "")],
+        [PACK_LINE, `${PACK_LINE}\n          ${PACK_LINE}`],
+        [PACK_LINE, "true"],
+      ]) {
+        assert.ok(reasonsOf(inRegion(name, from, to)).includes("resolver broken"), to);
+      }
+    }
+  });
+
+  for (const job of JOBS) {
+    for (const end of ENDS) {
+      const name = checkRegion(job, end);
+      const step = (inventory) =>
+        inventory.checks.find((c) => c.key.job === job && c.key.step === end);
+      const open = marker(name);
+      const env = "        env:\n          TRUSTED_SHA: ${{ github.sha }}\n";
+      const inStep = (from, to) => {
+        const at = TEXT.lastIndexOf(`        id: ${end}\n`, TEXT.indexOf(open));
+        const close = TEXT.indexOf(marker(name, "/")) + marker(name, "/").length;
+        const part = TEXT.slice(at, close);
+        assert.equal(part.split(from).length, 2, from);
+        return TEXT.slice(0, at) + part.replace(from, () => to) + TEXT.slice(close);
+      };
+
+      it(`${name}: another text fails, and an install in it is then an unlisted one`, () => {
+        for (const text of [
+          inRegion(name, "rm -rf", "rm -r"),
+          inRegion(name, "          shift 2\n", ""),
+          TEXT.replace(marker(name, "/"), `          true\n${marker(name, "/")}`),
+          TEXT.replace(
+            marker(name, "/"),
+            `          npm install -g @mnaimfaizy/agent-kit\n${marker(name, "/")}`,
+          ),
+        ]) {
+          const reasons = reasonsOf(text);
+          assert.ok(reasons.includes("resolver broken"), reasons.join());
+          if (text.includes("npm install -g @mnaim")) assert.ok(reasons.length > 1);
+        }
+      });
+
+      it(`${name}: a run of the CLI beside the region fails`, () => {
+        const close = marker(name, "/");
+        const text = TEXT.replace(close, `${close}          agent-kit doctor\n`);
+        assert.notDeepEqual(reasonsOf(text), []);
+      });
+
+      it(`${name}: a secret, a job token or a value not read fails`, () => {
+        for (const value of [
+          "${{ secrets.anthropic_api_key }}",
+          "${{ github.token }}",
+          "${{ secrets[inputs.name] }}",
+        ]) {
+          assert.deepEqual(
+            reasonsOf(inStep(env, `${env}          KEY: ${value}\n`)).filter(
+              (r) => !r.startsWith("publisher job rule"),
+            ),
+            ["credential in a check"],
+          );
+        }
+      });
+
+      it(`${name}: its entry gone, twice, for another step or of another form fails`, () => {
+        for (const [change, reason] of [
+          [(i) => i.checks.splice(i.checks.indexOf(step(i)), 1), "check broken"],
+          [(i) => i.checks.push(structuredClone(step(i))), "check broken"],
+          [(i) => (step(i).resolver = checkRegion(job, "cli")), "check broken"],
+          [(i) => (step(i).resolver = "not-there"), "resolver broken"],
+          [(i) => (step(i).key.step = "not-there"), "stale entry"],
+          [(i) => (step(i).key.step = "age"), "resolver broken"],
+          [(i) => (step(i).more = 1), "stale entry"],
+          [
+            (i) =>
+              (i.sites.find((s) => s.key.file === FILE && s.key.job === job).key.job = "result"),
+            "check broken",
+          ],
+        ]) {
+          const inventory = real();
+          change(inventory);
+          const reasons = reasonsOf(TEXT, inventory);
+          assert.ok(reasons.includes(reason), `${reason}: ${reasons.join()}`);
+        }
+      });
+    }
+
+    it(`${job}: a check with another condition or place, or alone, fails`, () => {
+      const [first, last] = ENDS.map((end) => checkRegion(job, end));
+      const stepOf = (name) => {
+        const start = TEXT.lastIndexOf("      - name: ", TEXT.indexOf(marker(name)));
+        const line = name.endsWith("-after")
+          ? '          echo "checked=true" >> "$GITHUB_OUTPUT"\n'
+          : "";
+        const close = marker(name, "/") + line;
+        return TEXT.slice(start, TEXT.indexOf(close) + close.length);
+      };
+      const always = "        if: ${{ always() }}\n";
+      const [one, two] = [stepOf(first), stepOf(last)];
+      assert.equal(two.split(always).length, 2);
+      for (const text of [
+        TEXT.replace(one, () => one.replace("        env:\n", () => `${always}        env:\n`)),
+        TEXT.replace(two, () => two.replace(always, "")),
+        TEXT.replace(two, () => two.replace("always()", "success()")),
+        TEXT.replace(two, () => `${two}\n      - name: More\n        run: "true"\n`),
+      ]) {
+        assert.notEqual(text, TEXT);
+        assert.ok(reasonsOf(text).includes("check broken"));
+      }
+      const inventory = real();
+      inventory.checks = inventory.checks.filter((c) => c.resolver !== first);
+      assert.ok(
+        reasonsOf(
+          TEXT.replace(one, () => ""),
+          inventory,
+        ).includes("check broken"),
+      );
+    });
+
+    it(`${job}: a check that stands before the install fails`, () => {
+      const blocks = TEXT.split(/(?=^ {6}- )/m);
+      const at = (name) => blocks.findIndex((b) => b.includes(marker(name)));
+      const [moved] = blocks.splice(at(checkRegion(job, "before")), 1);
+      blocks.splice(at(checkRegion(job, "cli")), 0, moved);
+      assert.ok(reasonsOf(blocks.join("")).includes("check broken"));
+    });
+  }
 });

@@ -8,6 +8,7 @@
 
 import { CREDENTIAL_VARS } from "../cli/src/deep-scan/credential-names.mjs";
 import { isMapping, parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+import { Refusal, isCheckText, regionsOf } from "./cli-resolver.mjs";
 import {
   UNREADABLE,
   actionOf,
@@ -88,6 +89,35 @@ const INSTALL_LINES = [
   /^"\$prefix\/bin\/agent-kit" --version > "\$RUNNER_TEMP\/kit-version"$/,
 ];
 
+// The lines of a step that holds a check region, around that region. Without
+// the first, a failed command in the region would not end the step.
+const CHECK_OPENS = "set -euo pipefail";
+const CHECK_PASSED = 'echo "checked=true" >> "$GITHUB_OUTPUT"';
+
+/**
+ * What is wrong with a step whose `run` holds a check region, or null. The
+ * region holds exactly a text of the resolver, which this file has no copy of.
+ */
+function checkRegionProblem(run) {
+  const found = regionsIn(run);
+  if (found.length !== 1) return "holds markers that are not those of one region";
+  const [region] = found;
+  if (!isCheckText(region.name, region.body)) {
+    return `has a region, ${region.name}, that holds no check text of the resolver`;
+  }
+  const lines = run.split("\n").map((l) => l.trim());
+  const around = (part) => part.filter((l) => l !== "");
+  const opens = around(lines.slice(0, region.open));
+  const closes = around(lines.slice(region.close + 1));
+  if (opens.length !== 1 || opens[0] !== CHECK_OPENS) {
+    return `does not start with \`${CHECK_OPENS}\` alone before its check region`;
+  }
+  if (closes.length > 1 || (closes.length === 1 && closes[0] !== CHECK_PASSED)) {
+    return "holds another line after its check region than the one of its output";
+  }
+  return null;
+}
+
 // The reporting policy's path holds the CLI's name. Two places may name it,
 // each only as written here: the option of the publisher's own command, and
 // one line of the step with the id `facts`, which reads the policy the run was
@@ -97,6 +127,27 @@ const POLICY_OPTION =
 const FACTS_STEP = "facts";
 const FACTS_LINE =
   'git show "$TRUSTED_SHA:.github/agent-kit/reporting-policy.json" > "$RUNNER_TEMP/admitted-policy.json"';
+
+/** The regions of a step's `run`, or none where the resolver refuses its markers. */
+function regionsIn(run) {
+  try {
+    return regionsOf("the step", String(run));
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    return [];
+  }
+}
+
+/** Whether the step checks an installed package, which no install step does. */
+const isCheck = (step) =>
+  regionsIn(step.run).some((r) => isCheckText(r.name, r.body) && !r.body.includes("region-held"));
+
+/** The step with its region's lines left out. */
+function withoutRegion(step) {
+  const lines = String(step.run).split("\n");
+  const [region] = regionsIn(step.run);
+  return { ...step, run: lines.filter((_, i) => i < region.open || i > region.close).join("\n") };
+}
 
 /** The step's `run` without the path of the policy the publisher's command is given. */
 function withoutPolicyOption(run) {
@@ -266,11 +317,20 @@ export function publisherJobProblems(text, jobId) {
     strings(s, "step").some(([at, v]) => MARKER_LIKE.test(v) && !(at === "step.run")) ? [i] : [],
   );
   let install = null;
-  if (holding.length !== 1 || regions[holding[0]] !== 1 || odd.length) {
+  // The first region is the install's, whatever it holds: a held install and a
+  // held check have the same text.
+  const checks = holding.slice(1);
+  const wrong = checks.flatMap((i) => {
+    const problem = checkRegionProblem(String(steps[i].run));
+    return problem === null ? [] : [`the step \`${named(i)}\` ${problem}`];
+  });
+  if (holding.length === 0 || regions[holding[0]] !== 1 || odd.length || wrong.length) {
     add(
       3,
-      `job ${jobId} has ${regions.reduce((a, b) => a + b, 0)} Resolver regions in ${holding.length} steps; the install step holds one of its own`,
+      `job ${jobId} has ${regions.reduce((a, b) => a + b, 0)} Resolver regions in ${holding.length} steps; the install step holds one of its own, and each step after it that holds one is a check${wrong.map((w) => `; ${w}`).join("")}`,
     );
+  } else if (isCheck(steps[holding[0]])) {
+    add(3, `the first region of job ${jobId} is a check, and no install comes before it`);
   } else {
     install = holding[0];
     const step = steps[install];
@@ -318,7 +378,8 @@ export function publisherJobProblems(text, jobId) {
       });
       return;
     }
-    const use = useOf(s, installId);
+    // What the region holds is known; what else the step names is not.
+    const use = useOf(checks.includes(i) ? withoutRegion(s) : s, installId);
     if (use === "publish") runs.push([i, "publish"]);
     else if (use === "twice") runs.push([i, "publish"], [i, "publish"]);
     else if (use !== null) runs.push([i, `the step \`${named(i)}\` ${use}`]);
@@ -417,6 +478,9 @@ export function publisherJobProblems(text, jobId) {
   const sets = (o) => isMapping(o) && Object.hasOwn(o, "continue-on-error");
   if (sets(job)) add(6, `job ${jobId} sets continue-on-error`);
   if (install !== null && sets(steps[install])) add(6, "the install step sets continue-on-error");
+  for (const i of install === null ? [] : checks) {
+    if (sets(steps[i])) add(6, `the check step \`${named(i)}\` sets continue-on-error`);
+  }
   if (publish !== null && sets(steps[publish])) add(6, "the publish step sets continue-on-error");
   steps.forEach((s, i) => {
     if (!stepCredentials(s).some((c) => c.secret !== undefined || c.credential === UNREADABLE))

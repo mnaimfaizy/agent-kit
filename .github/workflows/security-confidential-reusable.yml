@@ -376,13 +376,81 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # This tag's CLI, installed without any secret in reach and with
-          # install scripts off.
+          # The approved CLI alone, installed without any secret in reach and
+          # with install scripts off.
           prefix="$RUNNER_TEMP/agent-kit-cli"
           # generated:cli-resolver:security-confidential-audit-cli
+          pinned="@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          mkdir -m 755 "$prefix"
+          mkdir -m 700 "$RUNNER_TEMP/package-check" "$RUNNER_TEMP/package-archive"
+          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
+          git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
+          listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
+          [ -n "$listed" ] || refuse absent
+          set -- approval.json expected.json verifier/cli/src/harness/custom/schema.mjs \
+            verifier/scripts/candidate-manifest.mjs verifier/scripts/candidate-manifest.schema.json \
+            verifier/scripts/cli-package-expected.schema.json verifier/scripts/verify-cli-package.mjs
+          [ "$(printf '%s\n' "$listed" | sed 's/^100755 /100644 /')" = "$(printf '100644 .github/agent-kit/approved-release/%s\n' "$@")" ] || refuse set-files
+          for file in "$@"; do
+            mkdir -p -- "$(dirname -- "$RUNNER_TEMP/package-check/$file")"
+            git --no-replace-objects cat-file blob "$TRUSTED_SHA:.github/agent-kit/approved-release/$file" 2>/dev/null > "$RUNNER_TEMP/package-check/$file" || refuse "set-files: $file"
+          done
+          cd "$RUNNER_TEMP/package-check"
+          # The approval is written again from the values that may differ. Any
+          # other key, value or byte in the file then makes the two differ.
+          jq -ejcsS '
+            def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
+            def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
+            def digest: form("[0-9a-f]{64}");
+            [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
+              "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
+              "scripts/verify-cli-package.mjs" ] as $paths
+            | select(length == 1) | .[0]
+            | select(.product.name | type == "string")
+            | select(.product.version | form("[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?"))
+            | select(.release_commit | commit)
+            | select(.expected_sha256 | digest)
+            | select(.publication_record_sha256 | digest)
+            | select(.verifier.commit | commit)
+            | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
+            | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
+            | select(.state | IN("approved", "withdrawn"))
+            | {
+                version: 1, kind: "release-approval",
+                product: { name: .product.name, version: .product.version },
+                release_commit, expected_sha256, publication_record_sha256,
+                verifier: {
+                  commit: .verifier.commit,
+                  files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
+                },
+                approver, state, signature: null, expires: null, use: null
+              }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
+          jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
+          jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
+          expected_sha256="$(jq -er .expected_sha256 approval.json)" || refuse approval
+          echo "$expected_sha256  expected.json" | sha256sum --check --strict --status || refuse "digest: expected.json"
+          jq -es --slurpfile approval approval.json '
+            $approval[0] as $approved
+            | length == 1 and (.[0] | .kind == "release"
+              and .repository.commit == $approved.release_commit
+              and .product.name == $approved.product.name
+              and .product.version == $approved.product.version
+              and .tag == "v" + $approved.product.version)' expected.json > /dev/null 2>&1 || refuse expected-identity
+          shift 2
+          for file in "$@"; do
+            sum="$(jq -er --arg file "$file" '.verifier.files[] | select("verifier/" + .path == $file) | .sha256' approval.json)" || refuse "digest: $file"
+            echo "$sum  $file" | sha256sum --check --strict --status || refuse "digest: $file"
+          done
+          jq -e --arg pinned "$pinned" '"\(.product.name)@\(.product.version)" == $pinned' approval.json > /dev/null || refuse pin
+          # Outside the checkout, whose .npmrc could name another registry.
           cd "$RUNNER_TEMP"
-          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP/package-archive" "$pinned" > /dev/null || refuse fetch
+          # Two paths, or none, name no file.
+          fetched="$(find "$RUNNER_TEMP/package-archive" -mindepth 1)"
+          [ -f "$fetched" ] || refuse fetch
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" install \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --archive "$fetched" --prefix "$prefix"
           # /generated:cli-resolver:security-confidential-audit-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version
@@ -761,6 +829,82 @@ jobs:
           rm -rf -- "$work"
           echo "file=$folder/age" >> "$GITHUB_OUTPUT"
 
+      # Before the model key: nothing that ran since the install may have changed
+      # the CLI. A check that fails here leaves the audit as not executed.
+      - name: Check the CLI before the audit
+        id: before
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # generated:cli-resolver:security-confidential-audit-before
+          rm -rf -- "$RUNNER_TEMP/package-check"
+          mkdir -m 700 "$RUNNER_TEMP/package-check"
+          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
+          git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
+          listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
+          [ -n "$listed" ] || refuse absent
+          set -- approval.json expected.json verifier/cli/src/harness/custom/schema.mjs \
+            verifier/scripts/candidate-manifest.mjs verifier/scripts/candidate-manifest.schema.json \
+            verifier/scripts/cli-package-expected.schema.json verifier/scripts/verify-cli-package.mjs
+          [ "$(printf '%s\n' "$listed" | sed 's/^100755 /100644 /')" = "$(printf '100644 .github/agent-kit/approved-release/%s\n' "$@")" ] || refuse set-files
+          for file in "$@"; do
+            mkdir -p -- "$(dirname -- "$RUNNER_TEMP/package-check/$file")"
+            git --no-replace-objects cat-file blob "$TRUSTED_SHA:.github/agent-kit/approved-release/$file" 2>/dev/null > "$RUNNER_TEMP/package-check/$file" || refuse "set-files: $file"
+          done
+          cd "$RUNNER_TEMP/package-check"
+          # The approval is written again from the values that may differ. Any
+          # other key, value or byte in the file then makes the two differ.
+          jq -ejcsS '
+            def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
+            def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
+            def digest: form("[0-9a-f]{64}");
+            [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
+              "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
+              "scripts/verify-cli-package.mjs" ] as $paths
+            | select(length == 1) | .[0]
+            | select(.product.name | type == "string")
+            | select(.product.version | form("[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?"))
+            | select(.release_commit | commit)
+            | select(.expected_sha256 | digest)
+            | select(.publication_record_sha256 | digest)
+            | select(.verifier.commit | commit)
+            | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
+            | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
+            | select(.state | IN("approved", "withdrawn"))
+            | {
+                version: 1, kind: "release-approval",
+                product: { name: .product.name, version: .product.version },
+                release_commit, expected_sha256, publication_record_sha256,
+                verifier: {
+                  commit: .verifier.commit,
+                  files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
+                },
+                approver, state, signature: null, expires: null, use: null
+              }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
+          jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
+          jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
+          expected_sha256="$(jq -er .expected_sha256 approval.json)" || refuse approval
+          echo "$expected_sha256  expected.json" | sha256sum --check --strict --status || refuse "digest: expected.json"
+          jq -es --slurpfile approval approval.json '
+            $approval[0] as $approved
+            | length == 1 and (.[0] | .kind == "release"
+              and .repository.commit == $approved.release_commit
+              and .product.name == $approved.product.name
+              and .product.version == $approved.product.version
+              and .tag == "v" + $approved.product.version)' expected.json > /dev/null 2>&1 || refuse expected-identity
+          shift 2
+          for file in "$@"; do
+            sum="$(jq -er --arg file "$file" '.verifier.files[] | select("verifier/" + .path == $file) | .sha256' approval.json)" || refuse "digest: $file"
+            echo "$sum  $file" | sha256sum --check --strict --status || refuse "digest: $file"
+          done
+          cd "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" check \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --prefix "$RUNNER_TEMP/agent-kit-cli"
+          # /generated:cli-resolver:security-confidential-audit-before
+
       - name: Mark the audit as launching
         id: launching
         shell: bash
@@ -881,6 +1025,83 @@ jobs:
           if-no-files-found: error
           retention-days: 4
 
+      # Last, and whatever happened before it: no step may use the CLI unchecked.
+      - name: Check the CLI after the audit
+        id: after
+        if: ${{ always() }}
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # generated:cli-resolver:security-confidential-audit-after
+          rm -rf -- "$RUNNER_TEMP/package-check"
+          mkdir -m 700 "$RUNNER_TEMP/package-check"
+          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
+          git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
+          listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
+          [ -n "$listed" ] || refuse absent
+          set -- approval.json expected.json verifier/cli/src/harness/custom/schema.mjs \
+            verifier/scripts/candidate-manifest.mjs verifier/scripts/candidate-manifest.schema.json \
+            verifier/scripts/cli-package-expected.schema.json verifier/scripts/verify-cli-package.mjs
+          [ "$(printf '%s\n' "$listed" | sed 's/^100755 /100644 /')" = "$(printf '100644 .github/agent-kit/approved-release/%s\n' "$@")" ] || refuse set-files
+          for file in "$@"; do
+            mkdir -p -- "$(dirname -- "$RUNNER_TEMP/package-check/$file")"
+            git --no-replace-objects cat-file blob "$TRUSTED_SHA:.github/agent-kit/approved-release/$file" 2>/dev/null > "$RUNNER_TEMP/package-check/$file" || refuse "set-files: $file"
+          done
+          cd "$RUNNER_TEMP/package-check"
+          # The approval is written again from the values that may differ. Any
+          # other key, value or byte in the file then makes the two differ.
+          jq -ejcsS '
+            def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
+            def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
+            def digest: form("[0-9a-f]{64}");
+            [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
+              "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
+              "scripts/verify-cli-package.mjs" ] as $paths
+            | select(length == 1) | .[0]
+            | select(.product.name | type == "string")
+            | select(.product.version | form("[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?"))
+            | select(.release_commit | commit)
+            | select(.expected_sha256 | digest)
+            | select(.publication_record_sha256 | digest)
+            | select(.verifier.commit | commit)
+            | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
+            | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
+            | select(.state | IN("approved", "withdrawn"))
+            | {
+                version: 1, kind: "release-approval",
+                product: { name: .product.name, version: .product.version },
+                release_commit, expected_sha256, publication_record_sha256,
+                verifier: {
+                  commit: .verifier.commit,
+                  files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
+                },
+                approver, state, signature: null, expires: null, use: null
+              }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
+          jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
+          jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
+          expected_sha256="$(jq -er .expected_sha256 approval.json)" || refuse approval
+          echo "$expected_sha256  expected.json" | sha256sum --check --strict --status || refuse "digest: expected.json"
+          jq -es --slurpfile approval approval.json '
+            $approval[0] as $approved
+            | length == 1 and (.[0] | .kind == "release"
+              and .repository.commit == $approved.release_commit
+              and .product.name == $approved.product.name
+              and .product.version == $approved.product.version
+              and .tag == "v" + $approved.product.version)' expected.json > /dev/null 2>&1 || refuse expected-identity
+          shift 2
+          for file in "$@"; do
+            sum="$(jq -er --arg file "$file" '.verifier.files[] | select("verifier/" + .path == $file) | .sha256' approval.json)" || refuse "digest: $file"
+            echo "$sum  $file" | sha256sum --check --strict --status || refuse "digest: $file"
+          done
+          cd "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" check \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --prefix "$RUNNER_TEMP/agent-kit-cli"
+          # /generated:cli-resolver:security-confidential-audit-after
+          echo "checked=true" >> "$GITHUB_OUTPUT"
+
   publish:
     needs: [start, audit]
     # Also after a cancel or a lost audit: whatever may have been executed gets
@@ -918,13 +1139,81 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # This tag's CLI, installed without any secret in reach and with
-          # install scripts off.
+          # The approved CLI alone, installed without any secret in reach and
+          # with install scripts off.
           prefix="$RUNNER_TEMP/agent-kit-cli"
           # generated:cli-resolver:security-confidential-publish-cli
+          pinned="@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          mkdir -m 755 "$prefix"
+          mkdir -m 700 "$RUNNER_TEMP/package-check" "$RUNNER_TEMP/package-archive"
+          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
+          git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
+          listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
+          [ -n "$listed" ] || refuse absent
+          set -- approval.json expected.json verifier/cli/src/harness/custom/schema.mjs \
+            verifier/scripts/candidate-manifest.mjs verifier/scripts/candidate-manifest.schema.json \
+            verifier/scripts/cli-package-expected.schema.json verifier/scripts/verify-cli-package.mjs
+          [ "$(printf '%s\n' "$listed" | sed 's/^100755 /100644 /')" = "$(printf '100644 .github/agent-kit/approved-release/%s\n' "$@")" ] || refuse set-files
+          for file in "$@"; do
+            mkdir -p -- "$(dirname -- "$RUNNER_TEMP/package-check/$file")"
+            git --no-replace-objects cat-file blob "$TRUSTED_SHA:.github/agent-kit/approved-release/$file" 2>/dev/null > "$RUNNER_TEMP/package-check/$file" || refuse "set-files: $file"
+          done
+          cd "$RUNNER_TEMP/package-check"
+          # The approval is written again from the values that may differ. Any
+          # other key, value or byte in the file then makes the two differ.
+          jq -ejcsS '
+            def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
+            def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
+            def digest: form("[0-9a-f]{64}");
+            [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
+              "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
+              "scripts/verify-cli-package.mjs" ] as $paths
+            | select(length == 1) | .[0]
+            | select(.product.name | type == "string")
+            | select(.product.version | form("[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?"))
+            | select(.release_commit | commit)
+            | select(.expected_sha256 | digest)
+            | select(.publication_record_sha256 | digest)
+            | select(.verifier.commit | commit)
+            | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
+            | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
+            | select(.state | IN("approved", "withdrawn"))
+            | {
+                version: 1, kind: "release-approval",
+                product: { name: .product.name, version: .product.version },
+                release_commit, expected_sha256, publication_record_sha256,
+                verifier: {
+                  commit: .verifier.commit,
+                  files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
+                },
+                approver, state, signature: null, expires: null, use: null
+              }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
+          jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
+          jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
+          expected_sha256="$(jq -er .expected_sha256 approval.json)" || refuse approval
+          echo "$expected_sha256  expected.json" | sha256sum --check --strict --status || refuse "digest: expected.json"
+          jq -es --slurpfile approval approval.json '
+            $approval[0] as $approved
+            | length == 1 and (.[0] | .kind == "release"
+              and .repository.commit == $approved.release_commit
+              and .product.name == $approved.product.name
+              and .product.version == $approved.product.version
+              and .tag == "v" + $approved.product.version)' expected.json > /dev/null 2>&1 || refuse expected-identity
+          shift 2
+          for file in "$@"; do
+            sum="$(jq -er --arg file "$file" '.verifier.files[] | select("verifier/" + .path == $file) | .sha256' approval.json)" || refuse "digest: $file"
+            echo "$sum  $file" | sha256sum --check --strict --status || refuse "digest: $file"
+          done
+          jq -e --arg pinned "$pinned" '"\(.product.name)@\(.product.version)" == $pinned' approval.json > /dev/null || refuse pin
+          # Outside the checkout, whose .npmrc could name another registry.
           cd "$RUNNER_TEMP"
-          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund \
-            "@mnaimfaizy/agent-kit@1.0.0-beta.25"
+          npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP/package-archive" "$pinned" > /dev/null || refuse fetch
+          # Two paths, or none, name no file.
+          fetched="$(find "$RUNNER_TEMP/package-archive" -mindepth 1)"
+          [ -f "$fetched" ] || refuse fetch
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" install \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --archive "$fetched" --prefix "$prefix"
           # /generated:cli-resolver:security-confidential-publish-cli
           echo "bin=$prefix/bin/agent-kit" >> "$GITHUB_OUTPUT"
           "$prefix/bin/agent-kit" --version > "$RUNNER_TEMP/kit-version"
@@ -1089,6 +1378,81 @@ jobs:
           name: sealed-transfer
           path: ${{ runner.temp }}/sealed-transfer
 
+      # Before the job's first secret.
+      - name: Check the CLI before the delivery
+        id: before
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # generated:cli-resolver:security-confidential-publish-before
+          rm -rf -- "$RUNNER_TEMP/package-check"
+          mkdir -m 700 "$RUNNER_TEMP/package-check"
+          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
+          git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
+          listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
+          [ -n "$listed" ] || refuse absent
+          set -- approval.json expected.json verifier/cli/src/harness/custom/schema.mjs \
+            verifier/scripts/candidate-manifest.mjs verifier/scripts/candidate-manifest.schema.json \
+            verifier/scripts/cli-package-expected.schema.json verifier/scripts/verify-cli-package.mjs
+          [ "$(printf '%s\n' "$listed" | sed 's/^100755 /100644 /')" = "$(printf '100644 .github/agent-kit/approved-release/%s\n' "$@")" ] || refuse set-files
+          for file in "$@"; do
+            mkdir -p -- "$(dirname -- "$RUNNER_TEMP/package-check/$file")"
+            git --no-replace-objects cat-file blob "$TRUSTED_SHA:.github/agent-kit/approved-release/$file" 2>/dev/null > "$RUNNER_TEMP/package-check/$file" || refuse "set-files: $file"
+          done
+          cd "$RUNNER_TEMP/package-check"
+          # The approval is written again from the values that may differ. Any
+          # other key, value or byte in the file then makes the two differ.
+          jq -ejcsS '
+            def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
+            def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
+            def digest: form("[0-9a-f]{64}");
+            [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
+              "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
+              "scripts/verify-cli-package.mjs" ] as $paths
+            | select(length == 1) | .[0]
+            | select(.product.name | type == "string")
+            | select(.product.version | form("[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?"))
+            | select(.release_commit | commit)
+            | select(.expected_sha256 | digest)
+            | select(.publication_record_sha256 | digest)
+            | select(.verifier.commit | commit)
+            | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
+            | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
+            | select(.state | IN("approved", "withdrawn"))
+            | {
+                version: 1, kind: "release-approval",
+                product: { name: .product.name, version: .product.version },
+                release_commit, expected_sha256, publication_record_sha256,
+                verifier: {
+                  commit: .verifier.commit,
+                  files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
+                },
+                approver, state, signature: null, expires: null, use: null
+              }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
+          jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
+          jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
+          expected_sha256="$(jq -er .expected_sha256 approval.json)" || refuse approval
+          echo "$expected_sha256  expected.json" | sha256sum --check --strict --status || refuse "digest: expected.json"
+          jq -es --slurpfile approval approval.json '
+            $approval[0] as $approved
+            | length == 1 and (.[0] | .kind == "release"
+              and .repository.commit == $approved.release_commit
+              and .product.name == $approved.product.name
+              and .product.version == $approved.product.version
+              and .tag == "v" + $approved.product.version)' expected.json > /dev/null 2>&1 || refuse expected-identity
+          shift 2
+          for file in "$@"; do
+            sum="$(jq -er --arg file "$file" '.verifier.files[] | select("verifier/" + .path == $file) | .sha256' approval.json)" || refuse "digest: $file"
+            echo "$sum  $file" | sha256sum --check --strict --status || refuse "digest: $file"
+          done
+          cd "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" check \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --prefix "$RUNNER_TEMP/agent-kit-cli"
+          # /generated:cli-resolver:security-confidential-publish-before
+
       - name: Mint the reporting token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -1136,6 +1500,83 @@ jobs:
             exit 1
           fi
           echo "delivered=true" >> "$GITHUB_OUTPUT"
+
+      # Last, and whatever happened before it: no step may use the CLI unchecked.
+      - name: Check the CLI after the delivery
+        id: after
+        if: ${{ always() }}
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # generated:cli-resolver:security-confidential-publish-after
+          rm -rf -- "$RUNNER_TEMP/package-check"
+          mkdir -m 700 "$RUNNER_TEMP/package-check"
+          refuse() { echo "refused: approved-release: $1" >&2; exit 1; }
+          git --no-replace-objects cat-file -e "$TRUSTED_SHA^{commit}" 2>/dev/null || refuse commit
+          listed="$(git --no-replace-objects ls-tree -r --full-tree --format='%(objectmode) %(path)' "$TRUSTED_SHA" -- .github/agent-kit/approved-release 2>/dev/null)" || refuse commit
+          [ -n "$listed" ] || refuse absent
+          set -- approval.json expected.json verifier/cli/src/harness/custom/schema.mjs \
+            verifier/scripts/candidate-manifest.mjs verifier/scripts/candidate-manifest.schema.json \
+            verifier/scripts/cli-package-expected.schema.json verifier/scripts/verify-cli-package.mjs
+          [ "$(printf '%s\n' "$listed" | sed 's/^100755 /100644 /')" = "$(printf '100644 .github/agent-kit/approved-release/%s\n' "$@")" ] || refuse set-files
+          for file in "$@"; do
+            mkdir -p -- "$(dirname -- "$RUNNER_TEMP/package-check/$file")"
+            git --no-replace-objects cat-file blob "$TRUSTED_SHA:.github/agent-kit/approved-release/$file" 2>/dev/null > "$RUNNER_TEMP/package-check/$file" || refuse "set-files: $file"
+          done
+          cd "$RUNNER_TEMP/package-check"
+          # The approval is written again from the values that may differ. Any
+          # other key, value or byte in the file then makes the two differ.
+          jq -ejcsS '
+            def form(f): type == "string" and test("\\A(?:" + f + ")\\z");
+            def commit: form("[0-9a-f]{40}|[0-9a-f]{64}");
+            def digest: form("[0-9a-f]{64}");
+            [ "cli/src/harness/custom/schema.mjs", "scripts/candidate-manifest.mjs",
+              "scripts/candidate-manifest.schema.json", "scripts/cli-package-expected.schema.json",
+              "scripts/verify-cli-package.mjs" ] as $paths
+            | select(length == 1) | .[0]
+            | select(.product.name | type == "string")
+            | select(.product.version | form("[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z-]+[.][0-9]+)?"))
+            | select(.release_commit | commit)
+            | select(.expected_sha256 | digest)
+            | select(.publication_record_sha256 | digest)
+            | select(.verifier.commit | commit)
+            | select(.verifier.files | length == 5 and all(.[]; .sha256 | digest))
+            | select(.approver | form("[A-Za-z0-9][A-Za-z0-9-]{0,38}"))
+            | select(.state | IN("approved", "withdrawn"))
+            | {
+                version: 1, kind: "release-approval",
+                product: { name: .product.name, version: .product.version },
+                release_commit, expected_sha256, publication_record_sha256,
+                verifier: {
+                  commit: .verifier.commit,
+                  files: [ range(5) as $i | { path: $paths[$i], sha256: .verifier.files[$i].sha256 } ]
+                },
+                approver, state, signature: null, expires: null, use: null
+              }' approval.json 2>/dev/null | cmp -s - approval.json || refuse approval
+          jq -e '.state == "approved"' approval.json > /dev/null || refuse withdrawn
+          jq -e '.release_commit != .verifier.commit' approval.json > /dev/null || refuse verifier-commit
+          expected_sha256="$(jq -er .expected_sha256 approval.json)" || refuse approval
+          echo "$expected_sha256  expected.json" | sha256sum --check --strict --status || refuse "digest: expected.json"
+          jq -es --slurpfile approval approval.json '
+            $approval[0] as $approved
+            | length == 1 and (.[0] | .kind == "release"
+              and .repository.commit == $approved.release_commit
+              and .product.name == $approved.product.name
+              and .product.version == $approved.product.version
+              and .tag == "v" + $approved.product.version)' expected.json > /dev/null 2>&1 || refuse expected-identity
+          shift 2
+          for file in "$@"; do
+            sum="$(jq -er --arg file "$file" '.verifier.files[] | select("verifier/" + .path == $file) | .sha256' approval.json)" || refuse "digest: $file"
+            echo "$sum  $file" | sha256sum --check --strict --status || refuse "digest: $file"
+          done
+          cd "$RUNNER_TEMP"
+          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" check \
+            --expected "$RUNNER_TEMP/package-check/expected.json" --expected-sha256 "$expected_sha256" \
+            --prefix "$RUNNER_TEMP/agent-kit-cli"
+          # /generated:cli-resolver:security-confidential-publish-after
+          echo "checked=true" >> "$GITHUB_OUTPUT"
 
   result:
     needs: [start, audit, publish]

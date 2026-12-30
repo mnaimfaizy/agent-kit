@@ -10,13 +10,15 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 
 import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+import { TEMPLATES, render } from "./cli-resolver.mjs";
 import {
+  APPROVED,
+  CHECKS,
   EXECUTION,
-  PUBLISHER,
   INVENTORY,
+  PINS,
   PLAN,
   RECORDS,
-  REGIONS,
   ROOT,
   SITES,
   commit,
@@ -55,6 +57,22 @@ const pinLines = (v) =>
     `            "@mnaimfaizy/agent-kit@${v}"`,
     "",
   ].join("\n");
+/** The two approved installs hold the text with the version, once; the four checks hold one text without. */
+function approvedTexts(repo, v) {
+  for (const name of APPROVED) {
+    const text = regionText(repo, SITES[name].file, name);
+    assert.ok(text === render(TEMPLATES.release, { mode: "pin", name: PACKAGE, version: v }), name);
+    assert.equal(text.split(v).length, 2);
+    assert.ok(text.startsWith(`          pinned="${PACKAGE}@${v}"\n`), name);
+  }
+  for (const [name, { file }] of Object.entries(CHECKS)) {
+    const text = regionText(repo, file, name);
+    assert.ok(text === render(TEMPLATES["release-check"], { mode: "pin" }), name);
+    assert.doesNotMatch(text, /@mnaimfaizy|\d\.\d+\.\d/, name);
+  }
+}
+
+const PACKAGE = "@mnaimfaizy/agent-kit";
 const OPEN = "          # generated:cli-resolver:plan-cli\n";
 const CLOSE = "          # /generated:cli-resolver:plan-cli\n";
 
@@ -87,13 +105,19 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
       for (const form of site.forms) {
         if (form.resolver === undefined) continue;
         found[form.resolver] = { file: site.key.file, job: site.key.job, profile: site.profile };
+        assert.equal(form.form === "approved-fetch", APPROVED.includes(form.resolver));
       }
     }
-    assert.deepEqual(Object.keys(found).sort(), [...REGIONS].sort());
-    for (const name of REGIONS) assert.deepEqual(found[name], SITES[name], name);
-    assert.equal(EXECUTION.length, 12);
+    assert.deepEqual(Object.keys(found).sort(), [...PINS].sort());
+    for (const name of PINS) assert.deepEqual(found[name], SITES[name], name);
+    assert.equal(EXECUTION.length, 11);
     assert.equal(RECORDS.length, 14);
-    assert.deepEqual(PUBLISHER, ["security-confidential-publish-cli"]);
+    const checks = JSON.parse(read(ROOT, INVENTORY)).checks.map(({ key, resolver }) => [
+      resolver,
+      { file: key.file, job: key.job },
+    ]);
+    assert.deepEqual(Object.fromEntries(checks), CHECKS);
+    assert.equal(checks.length, 4);
   });
 
   it("holds today's three lines between two markers, and nothing else changes", () => {
@@ -119,11 +143,11 @@ describe("the resolver in ordinary pin mode", { skip: SKIP }, () => {
     const v = version(repo);
     const next = "9.8.7-beta.4";
     edit(repo, "cli/package.json", `"version": "${v}"`, `"version": "${next}"`);
-    const every = `refused: region-drift: ${REGIONS.join(", ")}\n`;
+    const every = `refused: region-drift: ${PINS.join(", ")}\n`;
     const drift = runResolver(repo, ["check"]);
     assert.equal(drift.status, 1);
     assert.equal(drift.stderr, every);
-    for (const name of REGIONS) {
+    for (const name of PINS) {
       const { file } = SITES[name];
       const body = regionText(repo, file, name);
       const open = `# generated:cli-resolver:${name}\n`;
@@ -251,9 +275,10 @@ describe(
       for (const name of RECORDS) {
         assert.equal(regionText(repo, SITES[name].file, name), recordLines(v), name);
       }
-      for (const name of [...EXECUTION, ...PUBLISHER]) {
+      for (const name of EXECUTION) {
         assert.equal(regionText(repo, SITES[name].file, name), pinLines(v), name);
       }
+      approvedTexts(repo, v);
     });
 
     it("refuses the execution text in a record region, and the reverse, naming that region alone", (t) => {
@@ -305,9 +330,10 @@ describe(
         for (const name of RECORDS) {
           assert.equal(regionText(repo, SITES[name].file, name), recordLines(next), name);
         }
-        for (const name of [...EXECUTION, ...PUBLISHER]) {
+        for (const name of EXECUTION) {
           assert.equal(regionText(repo, SITES[name].file, name), pinLines(next), name);
         }
+        approvedTexts(repo, next);
         const check = runResolver(repo, ["check"]);
         assert.equal(check.status, 0, check.stderr);
         assert.equal(check.stdout, ALL_OK);
@@ -333,7 +359,7 @@ describe(
       edit(repo, "cli/package.json", `"version": "${v}"`, `"version": "${next}"`);
       assert.equal(
         runResolver(repo, ["check"]).stderr,
-        `refused: region-drift: ${REGIONS.join(", ")}\n`,
+        `refused: region-drift: ${PINS.join(", ")}\n`,
       );
       assert.equal(runResolver(repo, ["generate"]).status, 0);
       assert.equal(runResolver(repo, ["check"]).stdout, ALL_OK);
@@ -478,6 +504,29 @@ describe("ordinary pin mode refuses", { skip: SKIP }, () => {
         ["generate"],
         "region-inventory",
       ));
+    const checks = (change) => (repo) => {
+      const inventory = JSON.parse(read(repo, INVENTORY));
+      change(inventory);
+      write(repo, INVENTORY, JSON.stringify(inventory));
+    };
+    const name = "security-confidential-audit-before";
+    for (const [what, change] of Object.entries({
+      "a check on no list": (i) => delete i.checks,
+      "checks that are no list": (i) => (i.checks = { ...i.checks }),
+      "a check that is no object": (i) => i.checks.push(null),
+      "a check with no key": (i) => delete i.checks[0].key,
+      "a check whose region is not there": (i) => (i.checks[0].resolver = "other-check"),
+      "a check left out": (i) => i.checks.shift(),
+      "a check named twice": (i) => i.checks.push(i.checks[0]),
+      "a region that is a site's and a check's": (i) =>
+        i.sites[0].forms.push({ form: "registry-pin", matches: 1, resolver: name }),
+      "a check that names a site's region": (i) => (i.checks[0].resolver = "plan-cli"),
+    })) {
+      for (const command of ["generate", "check"]) {
+        it(`${what}, in ${command}`, (t) =>
+          refused(t, checks(change), [command], "region-inventory"));
+      }
+    }
     it("an inventory that is not JSON", (t) =>
       refused(t, (repo) => write(repo, INVENTORY, "{"), ["generate"], "region-inventory"));
   });
@@ -586,6 +635,82 @@ describe("ordinary pin mode refuses", { skip: SKIP }, () => {
       });
       it(`${name}, in check`, (t) => refused(t, profile(value), ["check"], "region-profile"));
     }
+
+    const site = (change) => (repo) => {
+      const inventory = JSON.parse(read(repo, INVENTORY));
+      const at = (resolver) =>
+        inventory.sites.findIndex((s) => s.forms.some((f) => f.resolver === resolver));
+      change(inventory, at);
+      write(repo, INVENTORY, JSON.stringify(inventory));
+    };
+    for (const [name, change, region] of [
+      [
+        "a check beside an ordinary pin",
+        (i, at) => (i.sites[at(APPROVED[0])].forms[0].form = "registry-pin"),
+        "security-confidential-audit-before",
+      ],
+      [
+        "a check beside a site with no profile",
+        (i, at) => delete i.sites[at(APPROVED[1])].profile,
+        APPROVED[1],
+      ],
+      [
+        "the form of an approved install at a record site",
+        (i, at) => (i.sites[at("record-build")].forms[0].form = "approved-fetch"),
+        "record-build",
+      ],
+    ]) {
+      it(name, (t) => {
+        const run = refused(t, site(change), ["generate"], "region-profile");
+        assert.equal(run.stderr, `refused: region-profile: ${region}\n`);
+      });
+    }
+
+    it("a check in a job with two install sites on the resolver", (t) => {
+      const { file } = CHECKS["security-confidential-audit-before"];
+      const next = "      - name: Check the CLI before the audit\n";
+      const step = [
+        "      - name: Another install",
+        "        id: other",
+        "        shell: bash",
+        "        run: |",
+        '          prefix="$RUNNER_TEMP/other"',
+        "          # generated:cli-resolver:other-cli",
+        "          # /generated:cli-resolver:other-cli",
+        "",
+        next,
+      ].join("\n");
+      const run = refused(
+        t,
+        (repo) => {
+          edit(repo, file, next, step);
+          site((i, at) => {
+            const other = structuredClone(i.sites[at("plan-cli")]);
+            other.key = { file, job: "audit", step: "other" };
+            other.forms = [{ form: "registry-pin", matches: 1, resolver: "other-cli" }];
+            i.sites.push(other);
+          })(repo);
+        },
+        ["generate"],
+        "region-profile",
+      );
+      assert.equal(run.stderr, "refused: region-profile: security-confidential-audit-before\n");
+    });
+
+    it("a check in a job with no install site on the resolver", (t) =>
+      refused(
+        t,
+        (repo) => {
+          const file = CHECKS["security-confidential-audit-before"].file;
+          const text = read(repo, file);
+          const from = text.indexOf(`          # generated:cli-resolver:${APPROVED[0]}\n`);
+          const close = `          # /generated:cli-resolver:${APPROVED[0]}\n`;
+          write(repo, file, text.slice(0, from) + text.slice(text.indexOf(close) + close.length));
+          site((i, at) => i.sites.splice(at(APPROVED[0]), 1))(repo);
+        },
+        ["check"],
+        "region-profile",
+      ));
   });
 
   describe("template-invalid, with a hostile template in the copy's resolver", () => {

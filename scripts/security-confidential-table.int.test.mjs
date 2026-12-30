@@ -44,6 +44,8 @@ const OUTPUTS = {
     "word",
   ],
   cli: ["bin"],
+  before: [],
+  after: ["checked"],
   age: ["file"],
   facts: ["handover", "no_execution"],
   app: ["token"],
@@ -235,6 +237,8 @@ function runPublish({ ended, attempt, policy, place }) {
       return { outcome: how.outcome ?? "failure" };
     }
     if (step.id === "cli") return { outputs: { bin: "<bin>" } };
+    if (step.id === "before") return {};
+    if (step.id === "after") return { outputs: { checked: "true" } };
     if (step.id === "age") return { outputs: { file: "<age>" } };
     if (step.id === "app") return { outputs: { token: APP_TOKEN } };
     if (step.id === "facts") {

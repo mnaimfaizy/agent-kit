@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { TEMPLATES, VERIFIER_FILES, render } from "./cli-resolver.mjs";
 import { isFactoryCredentialName, publisherJobProblems } from "./publisher-job.mjs";
 
 const PUBLISHER_JOB = `name: publish
@@ -925,6 +926,138 @@ describe("what is near an exception", () => {
   for (const [rule, name, text] of NEAR_MISSES) {
     it(`rule ${rule}: ${name}`, () => assert.deepEqual(rulesOf(text), [rule], shows(text)));
   }
+});
+
+// The confidential workflow's own `publish` job, with the resolver's three
+// kinds of text at its install and at its two checks.
+describe("the regions that check the installed package", () => {
+  const TREE = readFileSync(
+    new URL("../.github/workflows/security-confidential-reusable.yml", import.meta.url),
+    "utf8",
+  );
+  const [INSTALLS, FIRST, LAST] = ["cli", "before", "after"].map(
+    (end) => `security-confidential-publish-${end}`,
+  );
+  const marker = (name, close = "") => `          # ${close}generated:cli-resolver:${name}\n`;
+  const bodyOf = (text, name) =>
+    text.slice(text.indexOf(marker(name)) + marker(name).length, text.indexOf(marker(name, "/")));
+  const withBody = (text, name, body) => {
+    const [open, close] = [marker(name), marker(name, "/")];
+    assert.equal(text.split(open).length, 2);
+    return text.slice(0, text.indexOf(open) + open.length) + body + text.slice(text.indexOf(close));
+  };
+  const candidate = (folder = "candidates/one") => ({
+    mode: "candidate",
+    candidate: folder,
+    manifest_sha256: SUM,
+    verifier_blobs: Object.fromEntries(VERIFIER_FILES.map((f, i) => [f, String(i).repeat(40)])),
+  });
+  const CANDIDATE = [FIRST, LAST].reduce(
+    (text, name) => withBody(text, name, render(TEMPLATES["candidate-check"], candidate())),
+    withBody(TREE, INSTALLS, render(TEMPLATES.candidate, candidate())),
+  );
+  const HELD = [INSTALLS, FIRST, LAST].reduce(
+    (text, region) => withBody(text, region, render(TEMPLATES.held, { mode: "held", region })),
+    TREE,
+  );
+  const problems = (text) => publisherJobProblems(text, "publish").map((p) => p.rule);
+  const blocks = (text) => text.split(/(?=^ {6}- )/m);
+  const at = (text, name) => blocks(text).findIndex((b) => b.includes(marker(name)));
+
+  for (const [name, text] of Object.entries({
+    "a release": TREE,
+    "a candidate": CANDIDATE,
+    "every region held": HELD,
+  })) {
+    it(`has no problem with ${name}`, () => assert.deepEqual(problems(text), []));
+  }
+
+  const MISSES = {
+    "a byte more in a check": (t, r) => withBody(t, r, bodyOf(t, r).replace("rm -rf", "rm  -rf")),
+    "a byte less in a check": (t, r) => withBody(t, r, bodyOf(t, r).replace("rm -rf", "rm -r")),
+    "a line more in a check": (t, r) => withBody(t, r, `${bodyOf(t, r)}          true\n`),
+    "a line less in a check": (t, r) =>
+      withBody(t, r, bodyOf(t, r).replace('          cd "$RUNNER_TEMP"\n', "")),
+    "`|| true` after the verifier": (t, r) =>
+      withBody(t, r, bodyOf(t, r).replace(/\n$/, " || true\n")),
+    "a check of another prefix": (t, r) =>
+      withBody(t, r, bodyOf(t, r).replace("/agent-kit-cli", "/agent-kit-two")),
+    "an empty check": (t, r) => withBody(t, r, ""),
+    "the install's text in a check": (t, r) => withBody(t, r, bodyOf(t, INSTALLS)),
+    "another region's held text in a check": (t, r) =>
+      withBody(t, r, render(TEMPLATES.held, { mode: "held", region: "other-check" })),
+    "a line before the region": (t, r) => t.replace(marker(r), `          true\n${marker(r)}`),
+    "`set +e` before the region": (t, r) => t.replace(marker(r), `          set +e\n${marker(r)}`),
+    "no `set` line": (t, r) => t.replace(`          set -euo pipefail\n${marker(r)}`, marker(r)),
+    "a line before the `set` line": (t, r) => {
+      const opens = `          set -euo pipefail\n${marker(r)}`;
+      return t.replace(opens, `          true\n${opens}`);
+    },
+    "a weaker `set` line": (t, r) =>
+      t.replace(`          set -euo pipefail\n${marker(r)}`, `          set -eu\n${marker(r)}`),
+    "the output line before the region": (t, r) =>
+      t.replace(marker(r), `          echo "checked=true" >> "$GITHUB_OUTPUT"\n${marker(r)}`),
+    "a line after the region": (t, r) =>
+      t.replace(marker(r, "/"), `${marker(r, "/")}          "$KIT" doctor\n`),
+    "another output after the region": (t, r) =>
+      t.replace(marker(r, "/"), `${marker(r, "/")}          echo "bin=x" >> "$GITHUB_OUTPUT"\n`),
+    "a second region in the step": (t, r) =>
+      t.replace(
+        marker(r, "/"),
+        `${marker(r, "/")}${marker("other-check")}${bodyOf(t, r)}${marker("other-check", "/")}`,
+      ),
+    "a check before the install": (t, r) => {
+      const all = blocks(t);
+      const [step] = all.splice(at(t, r), 1);
+      all.splice(at(t, INSTALLS), 0, step);
+      return all.join("");
+    },
+    "a check in the install's step": (t, r) =>
+      t.replace(
+        marker(INSTALLS, "/"),
+        `${marker(INSTALLS, "/")}${marker("other-check")}${bodyOf(t, r)}${marker("other-check", "/")}`,
+      ),
+    "no install": (t) => blocks(t).toSpliced(at(t, INSTALLS), 1).join(""),
+    "a second install": (t) => {
+      const step = blocks(t)[at(t, INSTALLS)].replaceAll(INSTALLS, "other-cli");
+      return blocks(t)
+        .toSpliced(at(t, INSTALLS) + 1, 0, step)
+        .join("");
+    },
+  };
+  for (const [name, change] of Object.entries(MISSES)) {
+    it(`rule 3: ${name}`, () => {
+      for (const text of [TREE, CANDIDATE]) {
+        for (const region of [FIRST, LAST]) {
+          const now = change(text, region);
+          assert.notEqual(now, text);
+          assert.deepEqual(problems(now), [3], region);
+        }
+      }
+    });
+  }
+
+  it("rule 3: a candidate's check whose folder is not the same throughout", () => {
+    const body = bodyOf(CANDIDATE, FIRST).replace("candidates/one", "candidates/two");
+    assert.deepEqual(problems(withBody(CANDIDATE, FIRST, body)), [3]);
+  });
+
+  it("rule 1: a check's step that is given the installed CLI", () => {
+    const [step] = blocks(TREE).slice(at(TREE, FIRST));
+    const given = step.replace(
+      "        env:\n",
+      "        env:\n          KIT: ${{ steps.cli.outputs.bin }}\n",
+    );
+    assert.deepEqual(problems(TREE.replace(step, given)), [1]);
+  });
+
+  it("rule 6: a check that may fail", () => {
+    for (const region of [FIRST, LAST]) {
+      const step = blocks(TREE)[at(TREE, region)];
+      const may = step.replace("        env:\n", "        continue-on-error: true\n        env:\n");
+      assert.deepEqual(problems(TREE.replace(step, may)), [6]);
+    }
+  });
 });
 
 describe("Factory credential names, as the publisher's step 2 gives them", () => {
