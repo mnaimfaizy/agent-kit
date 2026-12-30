@@ -1,7 +1,8 @@
 // Shared inputs for the run reader's suites: one genuine Dispatcher's run and
 // the security run it started, in GitHub's own form, built fresh on each call.
 // Every name the reader compares is built from the workflow files, so that a
-// change of a writer fails here. Ids, commits and times are made up.
+// change of a writer fails here; the title gets the two commits that no Caller
+// writes yet. Ids, commits, runners and times are made up.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -42,7 +43,14 @@ export const CALLER = ".github/workflows/factory-security.yml";
 export const DISPATCHER_REUSABLE = ".github/workflows/factory-dispatcher-reusable.yml";
 export const SECURITY_REUSABLE = ".github/workflows/security-confidential-reusable.yml";
 const RECORD_NAME = matched(DISPATCHER_REUSABLE, /^ {2}record:\n {4}name: (.+)$/gm);
-const TITLE = matched("examples/factory/factory-security.yml", /^run-name: "(.+)"$/gm);
+/** The title's template in the example Caller, which names no commits. */
+export const CALLER_TITLE = matched(
+  "examples/factory/factory-security.yml",
+  /^run-name: "(.+)"$/gm,
+);
+const [BEFORE_CLAIM, CLAIM_PART, ...REST] = CALLER_TITLE.split(/(?= claim=)/);
+assert.ok(CLAIM_PART && REST.length === 0);
+const TITLE = `${BEFORE_CLAIM} head=\${{ inputs.head }} base=\${{ inputs.base }}${CLAIM_PART}`;
 export const SWEEPS_BY = callingJob(
   "examples/factory/factory-dispatcher.yml",
   "factory-dispatcher-reusable.yml",
@@ -56,9 +64,11 @@ export const JOBS = [...jobsPart(SECURITY_REUSABLE).matchAll(/^ {2}([\w-]+):$/gm
 /** The name GitHub shows for the `record` job of one start. */
 export const recordName = (start) =>
   `${SWEEPS_BY} / ${fill(RECORD_NAME, "matrix.start.", { ...START, ...start })}`;
-/** The title GitHub shows for a run of the security Stage's Caller. */
-export const titleOf = (inputs) =>
-  fill(TITLE, "inputs.", { issue: String(ISSUE), attempt: "1", claim: NONCE, ...inputs });
+const INPUTS = { issue: String(ISSUE), attempt: "1", claim: NONCE, head: HEAD, base: BASE };
+/** The title the reader wants of a run of the security Stage's Caller. */
+export const titleOf = (inputs) => fill(TITLE, "inputs.", { ...INPUTS, ...inputs });
+/** The title that the example Caller writes today. */
+export const titleToday = (inputs) => fill(CALLER_TITLE, "inputs.", { ...INPUTS, ...inputs });
 
 export const REPO = "o/r";
 export const DISPATCHER_RUN = 7310000101;
@@ -74,15 +84,39 @@ export const iso = (ms) => new Date(ms).toISOString().replace(/\.000Z$/, "Z");
 const minutes = (n) => CREATED + n * 60_000;
 export const ENDED = minutes(30);
 
+export const step = (name, number, conclusion = "success") => ({
+  name,
+  status: "completed",
+  conclusion,
+  number,
+  started_at: iso(minutes(4)),
+  completed_at: iso(minutes(5)),
+});
 let jobId = 9410000001;
+/** A job that a machine ran. */
 export const job = (name, over = {}) => ({
   id: jobId++,
   name,
   status: "completed",
   conclusion: "success",
   completed_at: iso(minutes(5)),
+  runner_id: 1000000417,
+  runner_name: "GitHub Actions 1000000417",
+  runner_group_id: 3,
+  runner_group_name: "GitHub Actions",
+  steps: [step("Set up job", 1), step("Run true", 2), step("Complete job", 3)],
   ...over,
 });
+/** An entry of a list of jobs that no machine ran. */
+export const unrun = (name, over = {}) =>
+  job(name, {
+    runner_id: null,
+    runner_name: null,
+    runner_group_id: null,
+    runner_group_name: null,
+    steps: [],
+    ...over,
+  });
 export const called = (path, sha, over = {}) => ({
   path: `${KIT}/${path}@refs/tags/v1`,
   sha,

@@ -3,6 +3,7 @@
 // looks unusual holds it. Unit: over the GitHub stand-in, it starts nothing.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { readWorkflowRun } from "../cli/src/factory/security/workflow-run.mjs";
@@ -15,6 +16,7 @@ import {
   auditJob,
   BASE,
   CALLER,
+  CALLER_TITLE,
   called,
   DISPATCHER,
   DISPATCHER_REUSABLE,
@@ -31,6 +33,10 @@ import {
   recordName,
   RUN,
   SOURCE,
+  step,
+  titleOf,
+  titleToday,
+  unrun,
   WORKFLOW_AT,
   world,
 } from "./workflow-run-fixtures.mjs";
@@ -80,22 +86,38 @@ test("each job's end gives the item's `completed` and the result", () => {
   const ends = ["failure", "cancelled", "skipped", "timed_out", null, "a-new-word", "SUCCESS"];
   for (const name of JOBS) {
     for (const conclusion of ends) {
-      const read = after((s) => {
-        s.run.conclusion = "failure";
-        auditJob(s, name).conclusion = conclusion;
-      });
-      const completed = name === "publish" || name === "result";
-      assertFound(read, { result: "no-pass", completed }, `${name} ${conclusion}`);
+      // The run's own end alone gives no pass, so each job is judged on a green run too.
+      for (const whole of ["failure", "success"]) {
+        const read = after((s) => {
+          s.run.conclusion = whole;
+          auditJob(s, name).conclusion = conclusion;
+        });
+        const completed = name === "publish" || name === "result";
+        assertFound(read, { result: "no-pass", completed }, `${name} ${conclusion} ${whole}`);
+      }
     }
   }
 });
 
-test("a run that was cancelled, or ended in a word the reader does not know, is not completed", () => {
-  for (const conclusion of ["cancelled", "a-new-word", ""]) {
+test("a publish job that was skipped, so that no machine ran it, still counts as one of the four", () => {
+  const read = after((s) => {
+    s.run.conclusion = "failure";
+    const { id, name, completed_at } = auditJob(s, "publish");
+    const at = s.run.jobs[1].findIndex((one) => one.id === id);
+    s.run.jobs[1][at] = unrun(name, { id, conclusion: "skipped", completed_at });
+    auditJob(s, "result").conclusion = "failure";
+  });
+  assertFound(read, { result: "no-pass" });
+});
+
+test("a run that was cancelled, never started up, or ended in an unknown word is not completed", () => {
+  for (const conclusion of ["cancelled", "startup_failure", "a-new-word", "SUCCESS", ""]) {
     const read = after((s) => (s.run.conclusion = conclusion));
     assertFound(read, { result: "no-pass", completed: false }, conclusion);
   }
-  // The Caller's own jobs do not count, and neither does the end they give the run.
+});
+
+test("four green jobs pass only in a run that itself ended in success", () => {
   for (const conclusion of [
     "failure",
     "neutral",
@@ -103,14 +125,29 @@ test("a run that was cancelled, or ended in a word the reader does not know, is 
     "timed_out",
     "action_required",
     "stale",
-    "startup_failure",
   ]) {
     assertFound(
       after((s) => (s.run.conclusion = conclusion)),
-      {},
+      { result: "no-pass" },
       conclusion,
     );
   }
+  assertFound(after((s) => (s.run.conclusion = "success")));
+});
+
+test("the Callers do not write the title that the reader wants yet: theirs names no commits", () => {
+  const own = /^run-name: "(.+)"$/m.exec(
+    readFileSync(new URL(`../${CALLER}`, import.meta.url), "utf8"),
+  );
+  for (const template of [CALLER_TITLE, own[1]]) {
+    assert.ok(!/inputs\.(head|base)/.test(template));
+    assert.ok(template.endsWith(" claim=${{ inputs.claim }}"));
+  }
+  assert.equal(
+    titleOf(),
+    `factory-security #${input().issue} attempt 1 head=${HEAD} base=${BASE} claim=${NONCE}`,
+  );
+  assert.equal(titleToday(), `factory-security #${input().issue} attempt 1 claim=${NONCE}`);
 });
 
 test("a run that has not ended is found, not completed, at its last update, and its jobs are not read", () => {
@@ -200,17 +237,49 @@ test("a repeated Dispatcher's run keeps the record of its first attempt", () => 
   );
 });
 
-test("the record job's own end does not count, because its name is the record", () => {
-  for (const over of [
-    { conclusion: "failure" },
-    { conclusion: "cancelled" },
-    { status: "queued", conclusion: null, completed_at: null },
-  ]) {
-    assertFound(
-      after((s) => Object.assign(s.dispatcher.jobs[1].at(-1), over)),
-      {},
-      JSON.stringify(over),
-    );
+test("an entry with the record's name that is no record changes nothing beside the genuine one", () => {
+  const later = String(RUN + 1);
+  for (const values of [{}, { run: later }, { head: BASE, base: HEAD }]) {
+    const name = recordName(values);
+    for (const [what, entry] of [
+      ["added", () => unrun(name)],
+      ["added and red", () => unrun(name, { conclusion: "failure" })],
+      ["without a runner", () => job(name, { runner_id: null })],
+      ["without steps", () => job(name, { steps: [] })],
+      ["red", () => job(name, { conclusion: "failure" })],
+      ["skipped", () => unrun(name, { conclusion: "skipped" })],
+      ["unfinished", () => job(name, { status: "queued", conclusion: null, completed_at: null })],
+    ]) {
+      for (const add of ["push", "unshift"]) {
+        const read = after((s) => s.dispatcher.jobs[1][add](entry()));
+        assertFound(read, {}, `${what} ${add} ${name}`);
+        assert.deepEqual(read.waits, []);
+      }
+    }
+  }
+});
+
+test("one successful step is enough, whatever stands beside it", () => {
+  const steps = [null, "x", [], {}, step("Set up job", 1, "failure"), step("Run true", 2)];
+  assertFound(
+    after((s) => {
+      s.dispatcher.jobs[1].at(-1).steps = steps;
+      for (const name of JOBS) auditJob(s, name).steps = steps.toReversed();
+    }),
+  );
+  assertFound(after((s) => (s.dispatcher.jobs[1].at(-1).runner_id = 1)));
+});
+
+test("green entries that no machine ran change nothing beside the genuine four", () => {
+  const late = { completed_at: iso(ENDED + 60_000) };
+  for (const by of [AUDITS_BY, "other"]) {
+    for (const names of [...JOBS.map((name) => [name]), JOBS]) {
+      for (const add of ["push", "unshift"]) {
+        const added = names.map((name) => unrun(`${by} / ${name}`, late));
+        const read = after((s) => s.run.jobs[1][add](...added));
+        assertFound(read, {}, `${by} ${names} ${add}`);
+      }
+    }
   }
 });
 

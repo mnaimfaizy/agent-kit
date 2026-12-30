@@ -18,7 +18,8 @@ const DISPATCHER_REUSABLE = `${KIT_WORKFLOWS}/factory-dispatcher-reusable.yml`;
 const SECURITY_REUSABLE = `${KIT_WORKFLOWS}/security-confidential-reusable.yml`;
 const WAKES = ["issues", "schedule", "workflow_dispatch"];
 const JOBS = ["start", "audit", "publish", "result"];
-// Every conclusion GitHub documents but `cancelled`: one it adds later is no completed run.
+// The documented conclusions of a run that can have executed the audit: `cancelled` and
+// `startup_failure` are none, and neither is one GitHub adds later.
 const ENDINGS = [
   "success",
   "failure",
@@ -27,7 +28,6 @@ const ENDINGS = [
   "timed_out",
   "action_required",
   "stale",
-  "startup_failure",
 ];
 
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -189,6 +189,11 @@ const calledJob = (name) => {
 };
 const latest = (jobs) => Math.max(...jobs.map((job) => Date.parse(job.completed_at)));
 const succeeded = (job) => job.conclusion === "success";
+// Apart from `LISTED_JOB`, so that an entry without these makes no list unread.
+const ran = shaped({
+  runner_id: positiveId,
+  steps: (v) => Array.isArray(v) && v.some(shaped({ conclusion: (end) => end === "success" })),
+});
 
 function found(deps, input) {
   const { repository, source, branch, issue, claim, revision, approved } = input;
@@ -237,6 +242,7 @@ function found(deps, input) {
   need(recorded !== MISSING, "start-record");
   need(recorded.whole, "unread");
   const records = recorded.entries
+    .filter((job) => job.status === "completed" && succeeded(job) && ran(job))
     .map((job) => START_RECORD.exec(calledJob(job.name)?.name ?? ""))
     .filter((record) => record?.[1] === claim.claim);
   need(records.length === 1, "start-record");
@@ -256,7 +262,7 @@ function found(deps, input) {
       fileOf(run.path) === CALLER &&
       run.event === "workflow_dispatch" &&
       run.display_title ===
-        `factory-security #${issue} attempt ${claim.attempt} claim=${claim.claim}` &&
+        `factory-security #${issue} attempt ${claim.attempt} head=${revision.head} base=${revision.base} claim=${claim.claim}` &&
       run.head_branch === branch &&
       inHistory(run.head_sha),
     "caller",
@@ -301,7 +307,9 @@ function found(deps, input) {
     need(listed !== MISSING, "unread");
     const own = listed.entries
       .map((job) => ({ job, called: calledJob(job.name) }))
-      .filter(({ called }) => JOBS.includes(called?.name));
+      .filter(({ called }) => JOBS.includes(called?.name))
+      // Only a success needs a machine: `publish` can be skipped in a genuine run.
+      .filter(({ job }) => ran(job) || !succeeded(job));
     const byName = new Map(own.map(({ job, called }) => [called.name, job]));
     need(
       listed.whole &&
@@ -313,7 +321,7 @@ function found(deps, input) {
     );
     const good = (...names) => names.every((name) => succeeded(byName.get(name)));
     completed = ENDINGS.includes(run.conclusion) && good("start", "audit");
-    if (completed && good("publish", "result")) result = "pass";
+    if (completed && succeeded(run) && good("publish", "result")) result = "pass";
     at = latest([...byName.values()]);
   }
 

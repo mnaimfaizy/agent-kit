@@ -22,6 +22,7 @@ import {
   iso,
   ISSUE,
   job,
+  JOBS,
   NONCE,
   otherRun,
   reading,
@@ -29,8 +30,11 @@ import {
   RUN,
   SECURITY_REUSABLE,
   SOURCE,
+  step,
   SWEEPS_BY,
   titleOf,
+  titleToday,
+  unrun,
   WORKFLOW_AT,
   world,
 } from "./workflow-run-fixtures.mjs";
@@ -41,6 +45,46 @@ const records = (s) => s.dispatcher.jobs[1];
 const renamed = (name) => (s) => (records(s).at(-1).name = name);
 const bare = recordName().slice(`${SWEEPS_BY} / `.length);
 const TAG_OUTSIDE = { head_branch: "main", head_sha: ELSEWHERE };
+const titled = (title) => (s) => (s.run.display_title = title);
+const ENDS_BUT_SUCCESS = [
+  "failure",
+  "cancelled",
+  "skipped",
+  "neutral",
+  "timed_out",
+  "action_required",
+  "stale",
+  "startup_failure",
+  "a-new-word",
+  "SUCCESS",
+  "",
+];
+/** What an entry holds that no machine ran, one thing at a time: `undefined` is a missing key. */
+const NOT_RUN = [
+  ["no runner and no steps", { runner_id: null, steps: [] }],
+  ...[undefined, null, 0, -1, 1.5, 2 ** 53, "1000000417", true, {}, [1]].map((runner_id) => [
+    `a runner of ${JSON.stringify(runner_id)}`,
+    { runner_id },
+  ]),
+  ...[
+    undefined,
+    null,
+    [],
+    "success",
+    1,
+    { conclusion: "success" },
+    { 0: step("Run true", 1), length: 1 },
+    [step("Run true", 1, "skipped")],
+    [step("Set up job", 1, "failure"), step("Run true", 2, "skipped")],
+    [step("Run true", 1, null)],
+    [step("Run true", 1, ["success"])],
+    [null],
+    ["success"],
+    [["success"]],
+    [{ name: "Run true", status: "completed", number: 1 }],
+    [null, "success", ["success"], {}],
+  ].map((steps) => [`steps of ${JSON.stringify(steps)}`, { steps }]),
+];
 const repeated = (again) => (s) => {
   s.run.run_attempt = 2;
   s.run.jobs[2] = again(s.run.jobs[1]);
@@ -95,6 +139,22 @@ const CASES = {
         records(s).splice(1);
       },
     ],
+    [
+      "an added entry with the record's name alone, for a genuine run",
+      (s) => records(s).splice(-1, 1, unrun(recordName())),
+    ],
+    ...NOT_RUN.map(([what, over]) => [
+      `a record job with ${what}`,
+      (s) => Object.assign(records(s).at(-1), over),
+    ]),
+    ...["queued", "in_progress", "waiting", "a-new-word"].map((status) => [
+      `a record job that is ${status}`,
+      (s) => (records(s).at(-1).status = status),
+    ]),
+    ...[null, ...ENDS_BUT_SUCCESS].map((conclusion) => [
+      `a record job that ended in ${JSON.stringify(conclusion)}`,
+      (s) => (records(s).at(-1).conclusion = conclusion),
+    ]),
     ["two equal records", (s) => records(s).push(job(recordName()))],
     ["two records of two runs", (s) => records(s).push(job(recordName({ run: String(RUN + 1) })))],
     ["two records under two calling jobs", (s) => records(s).push(job(`other / ${bare}`))],
@@ -131,6 +191,35 @@ const CASES = {
     ["another attempt's title", (s) => (s.run.display_title = titleOf({ attempt: "2" }))],
     ["another Claim's title", (s) => (s.run.display_title = titleOf({ claim: "x-1" }))],
     ["a title with more in it", (s) => (s.run.display_title += " x")],
+    [
+      "a run of another head, whose record names the wanted one",
+      titled(titleOf({ head: ELSEWHERE })),
+    ],
+    [
+      "a run of another base, whose record names the wanted one",
+      titled(titleOf({ base: ELSEWHERE })),
+    ],
+    [
+      "a title with the head and the base changed over",
+      titled(titleOf({ head: BASE, base: HEAD })),
+    ],
+    ["a title with the head in capitals", titled(titleOf({ head: HEAD.toUpperCase() }))],
+    ["a title with the base in capitals", titled(titleOf({ base: BASE.toUpperCase() }))],
+    ["a title in capitals", titled(titleOf().toUpperCase())],
+    [
+      "a title with the head cut off by one character",
+      titled(titleOf({ head: HEAD.slice(0, -1) })),
+    ],
+    [
+      "a title with the base cut off by one character",
+      titled(titleOf({ base: BASE.slice(0, -1) })),
+    ],
+    ["a title cut off by one character", titled(titleOf().slice(0, -1))],
+    ["a title in today's form, without commits", titled(titleToday())],
+    [
+      "a title with the Claim before the commits",
+      titled(`${titleToday()} head=${HEAD} base=${BASE}`),
+    ],
     ["a Claim of another attempt", null, claimed({ attempt: 2 })],
     ["the Caller's file from another branch", (s) => (s.run.head_branch = "topic")],
     [
@@ -174,6 +263,31 @@ const CASES = {
   ],
   "second-run": [
     ["a second run a workflow started for the Claim", (s) => s.runs.push(otherRun(RUN + 1, {}))],
+    [
+      "a second run for the Claim with a title in today's form",
+      (s) =>
+        s.runs.push(
+          otherRun(RUN + 1, {}, { display_title: titleToday({ issue: "1", attempt: "9" }) }),
+        ),
+    ],
+    [
+      "a run before it for the Claim with a title in today's form",
+      (s) => s.runs.push(otherRun(RUN - 1, {}, { display_title: titleToday({ issue: "1" }) })),
+    ],
+    [
+      "a later run for the issue with a title in today's form",
+      (s) =>
+        s.runs.push(
+          otherRun(RUN + 1, {}, { display_title: titleToday({ attempt: "2", claim: "newer-1" }) }),
+        ),
+    ],
+    [
+      "a later run for the issue at other commits",
+      (s) =>
+        s.runs.push(
+          otherRun(RUN + 1, { attempt: "2", claim: "newer-1", head: ELSEWHERE, base: ELSEWHERE }),
+        ),
+    ],
     [
       "a second run a person started for the Claim, under a title of their own",
       (s) =>
@@ -233,13 +347,44 @@ const CASES = {
       },
     ],
     ["no job at all", (s) => (s.run.jobs[1] = [])],
+    ...["startup_failure", "success"].map((conclusion) => [
+      `four added green entries alone, on a run that ended in ${conclusion}`,
+      (s) => {
+        s.run.conclusion = conclusion;
+        s.run.jobs[1] = JOBS.map((name) => unrun(`${AUDITS_BY} / ${name}`));
+      },
+    ]),
+    ...JOBS.flatMap((name) => [
+      ...[...ENDS_BUT_SUCCESS, null].map((conclusion) => [
+        `the genuine four and an added ${name} that ended in ${JSON.stringify(conclusion)}`,
+        (s) => s.run.jobs[1].push(unrun(`${AUDITS_BY} / ${name}`, { conclusion })),
+      ]),
+      [
+        `the genuine four and an added ${name} that has not ended`,
+        (s) =>
+          s.run.jobs[1].push(
+            unrun(`${AUDITS_BY} / ${name}`, {
+              status: "in_progress",
+              conclusion: null,
+              completed_at: null,
+            }),
+          ),
+      ],
+      [`a green ${name} without steps yet`, (s) => (auditJob(s, name).steps = [])],
+    ]),
+    ...NOT_RUN.map(([what, over]) => [
+      `a green audit with ${what}`,
+      (s) => Object.assign(auditJob(s, "audit"), over),
+    ]),
   ],
 };
 
 for (const [reason, cases] of Object.entries(CASES)) {
   for (const [name, change, options] of cases) {
     test(`${reason}: ${name}`, () => {
-      assertHeld(change ? after(change, options) : reading(world(), options), reason);
+      const read = change ? after(change, options) : reading(world(), options);
+      assertHeld(read, reason);
+      assert.deepEqual(read.waits, [], "GitHub's answer is clear, so nothing is asked again");
     });
   }
 }
