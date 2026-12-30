@@ -18,8 +18,8 @@ const DISPATCHER_REUSABLE = `${KIT_WORKFLOWS}/factory-dispatcher-reusable.yml`;
 const SECURITY_REUSABLE = `${KIT_WORKFLOWS}/security-confidential-reusable.yml`;
 const WAKES = ["issues", "schedule", "workflow_dispatch"];
 const JOBS = ["start", "audit", "publish", "result"];
-// The documented conclusions of a run that can have executed the audit: `cancelled` and
-// `startup_failure` are none, and neither is one GitHub adds later.
+// Every documented conclusion but `cancelled` and `startup_failure`: one GitHub adds later is
+// none either.
 const ENDINGS = [
   "success",
   "failure",

@@ -1,6 +1,7 @@
 // The run reader, positive evidence: a genuine run of the security Stage is
-// found, with the item and the result its jobs give, and nothing that only
-// looks unusual holds it. Unit: over the GitHub stand-in, it starts nothing.
+// found, with the item and the result its jobs and its own end give, and
+// nothing that only looks unusual holds it. Unit: over the GitHub stand-in, it
+// starts nothing.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
