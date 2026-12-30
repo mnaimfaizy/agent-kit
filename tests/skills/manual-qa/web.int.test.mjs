@@ -1,15 +1,10 @@
 /**
- * Contract suite for `web.mjs`, the `web` surface's driver (SKILL.md steps 4
- * and 6, ADAPTER.md "The web driver", ADR 0008): it carries out a step
- * sequence the runner wrote, in one browser context per Session, and records a
- * still, the element the step is about, its visible text, the Session and the
- * time at each step, plus a video per Session with `--video`. It asserts
- * nothing: its exit status says only whether every action completed.
+ * Contract suite for `web.mjs`, the `web` surface's driver (ADAPTER.md "The
+ * web driver").
+ * See ADR 0008.
  *
- * The sequence checks, the record shape and the missing-Playwright exit run
- * everywhere. The tests that drive a browser need Playwright with Chromium in
- * this repository; they skip without it, and fail instead when
- * `AGENT_KIT_REQUIRE_CHROMIUM=1` says it must be there.
+ * The tests that drive a browser skip without Playwright and Chromium in this
+ * repository, and fail instead when `AGENT_KIT_REQUIRE_CHROMIUM=1`.
  */
 
 import assert from "node:assert/strict";
@@ -325,8 +320,6 @@ const allText = (out) =>
         .join("\n")
     : "";
 
-// ── The sequence is checked before anything runs ───────────────────────────
-
 /** Gives each action Session A unless it names one: the tests below are about other fields. */
 const inA = (actions) =>
   actions.map((a) => (isObject(a) && !("session" in a) ? { session: "A", ...a } : a));
@@ -614,8 +607,6 @@ test("the step record's keys are the documented ones", () => {
   ]);
   for (const key of STEP_KEYS) assert.ok(adapterDoc.includes(`| \`${key}\``), key);
 });
-
-// ── Driving Chromium ────────────────────────────────────────────────────────
 
 test(
   "Chromium is here when AGENT_KIT_REQUIRE_CHROMIUM says it must be",
@@ -972,8 +963,6 @@ test(
   },
 );
 
-// ── With --video, it looks like a person working ───────────────────────────
-
 const TYPED = "Ada Lovelace";
 const TYPING = [
   { session: "A", goto: "/keys" },
@@ -1158,8 +1147,6 @@ test("the driver adds no Chromium switch, so Playwright's own `--disable-feature
   assert.doesNotMatch(source, /--disable-features|--enable-features/);
 });
 
-// ── The docs ────────────────────────────────────────────────────────────────
-
 test("ADAPTER.md documents the CLI, and words the readiness notes as readiness does", () => {
   const flat = adapterDoc.replace(/\s+/g, " ");
   assert.match(
@@ -1189,8 +1176,6 @@ test("a long literal types faster, so its pauses stay within the budget", () => 
   const long = "x".repeat(10_000);
   assert.ok(keyDelay(long) * long.length <= TYPING_BUDGET_MS);
 });
-
-// ── `run.playwright` and loopback-spelling notes (#533) ──────────────────────
 
 /** A stub Playwright module that records its launches and fires route handlers and response events. */
 function stubPlaywrightModule(
@@ -1568,8 +1553,6 @@ for (const [signal, timing] of [
   });
 }
 
-// ── Rate-limit recording (#538) ────────────────────────────────────────────
-
 test("runSequence records 429 and 503-with-Retry-After in steps.json, never the body or other statuses (#538)", async () => {
   const out = mkdtempSync(join(tmpdir(), "web-rate-limit-"));
   try {
@@ -1769,8 +1752,6 @@ test("runSequence keeps host on rateLimits so third-party 429s stay distinct fro
     rmSync(out, { recursive: true, force: true });
   }
 });
-
-// ── A still that shows a sign-in value is redacted, not withheld (#568) ─────
 
 const MAGENTA = "rgb(255, 0, 255)";
 const GREEN = "rgb(0, 128, 0)";

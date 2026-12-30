@@ -294,8 +294,6 @@ function run(sequence, { env = ENV, args = [] } = {}) {
   );
 }
 
-// ── Sessions ────────────────────────────────────────────────────────────────
-
 test("a cookie set in one Session is sent by its next request, and never by another Session's", async () => {
   const start = seen.length;
   const result = await run({
@@ -375,8 +373,6 @@ test("{{cookie:<name>}} sends the Session's own cookie value, redacted in the lo
   assert.equal(JSON.parse(missing.stdout).completed, false);
   assert.match(missing.log, /did not complete: the Session has no cookie sid/);
 });
-
-// ── The evidence log ────────────────────────────────────────────────────────
 
 test("an HttpOnly cookie's attributes appear in the log, and its value is redacted", async () => {
   const result = await run({
@@ -667,8 +663,6 @@ test("{{cookie:<name>}} takes the cookie the jar would send to that path", () =>
   assert.equal(jar.value("only", "/me"), undefined);
 });
 
-// ── Inline secrets ──────────────────────────────────────────────────────────
-
 const INLINE = {
   "a literal password in a JSON body": {
     method: "POST",
@@ -762,8 +756,6 @@ test("a refused sequence sends no request at all", async () => {
   assert.match(result.stdout, /request 2: .*Cookie/);
 });
 
-// ── Shape ───────────────────────────────────────────────────────────────────
-
 test("every request stays on the checked address: a path is relative, never a URL", () => {
   for (const path of ["http://evil.example/", "//evil.example/x", "me", ""])
     assert.ok(
@@ -826,8 +818,6 @@ test("a redirect is recorded, not followed", async () => {
   assert.match(result.log, /^location: \/elsewhere$/m);
 });
 
-// ── Exit status ─────────────────────────────────────────────────────────────
-
 test("the exit status says whether every request completed, not whether the scenario passed", async () => {
   const failing = await run({ requests: [{ session: "A", method: "GET", path: "/me" }] });
   assert.equal(failing.code, 0, "a 401 is a completed request");
@@ -865,8 +855,6 @@ test("usage errors exit 2, and sign-in values are never taken from the command l
   assert.equal(withPath.code, 2);
   assert.match(withPath.out, /no path/);
 });
-
-// ── The skill names the driver and its log ─────────────────────────────────
 
 test("step 4 names http.mjs first for api, with curl as the fallback without Node", () => {
   const step4 = /### 4\. Find a driver([\s\S]*?)### 5\./.exec(skill)[1];
@@ -909,8 +897,6 @@ test("ADAPTER.md documents the sequence format and the redaction rule", () => {
   assert.match(adapterDoc, /\[redacted:request <n> <path>\]/);
   assert.match(adapterDoc, /by `\{\{json:<n>:<path>\}\}` reference only/);
 });
-
-// ── {{json:<n>:<path>}} references ──────────────────────────────────────────
 
 test("{{json:<n>:<path>}} fills a CSRF header from an earlier JSON body and redacts it by body rules", async () => {
   const start = seen.length;
