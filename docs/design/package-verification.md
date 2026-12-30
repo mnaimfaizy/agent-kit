@@ -1,6 +1,6 @@
 # The CLI package verifier
 
-**Built, not wired.** `scripts/verify-cli-package.mjs` checks one CLI archive against one approved expected identity, installs it into an empty isolated prefix with install scripts off, and checks the installed files against the same expected identity. Its exit status is the gate before any secret: a caller makes a model key, a reporting credential, or a publish or write token reachable only after it exits 0 ([ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 6). **Nothing runs it yet.** No workflow, Caller, install site or Consumer command changes. The [CLI resolver](cli-resolver.md) can write a call to it into one install site in approved snapshot mode, output that is never merged. The schema of a published release's expected identity is `scripts/cli-package-expected.schema.json`. The terms are in the [glossary](../../GLOSSARY.md#what-ships).
+**Built, not in use.** `scripts/verify-cli-package.mjs` checks one CLI archive against one approved expected identity, installs it into an empty isolated prefix with install scripts off, and checks the installed files against the same expected identity. Its exit status is the gate before any secret: a caller makes a model key, a reporting credential, or a publish or write token reachable only after it exits 0 ([ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 6). **One workflow runs it, the [confidential audit](workflow-publication.md#the-checks-of-the-cli), which no Caller uses.** There the [CLI resolver](cli-resolver.md#an-approved-release) writes its `install` at two sites and its `check` at four places, from the approval set in the Consumer's repository, and none exists yet. No other Caller, install site or Consumer command uses it. In approved snapshot mode the resolver can also write a call to it for a candidate, output that is never merged. The schema of a published release's expected identity is `scripts/cli-package-expected.schema.json`. The terms are in the [glossary](../../GLOSSARY.md#what-ships).
 
 ## The commands
 
@@ -21,7 +21,7 @@ The issue lets the verifier import only `readArchive`, `compareArchive`, `manife
 
 ## The expected identity
 
-The caller passes the file with `--expected`, and `--expected-sha256` is the SHA-256 of that file's exact bytes. The caller takes that digest from the approval of the file. How the approval reaches the caller is outside this verifier, and stays open in ADR 0076. The file is read once, and the bytes that matched the digest are the bytes parsed.
+The caller passes the file with `--expected`, and `--expected-sha256` is the SHA-256 of that file's exact bytes. The caller takes that digest from the approval of the file. How the approval reaches the caller is outside this verifier. The confidential audit workflow takes it from a [Release approval](release-approval.md) at its trusted commit; for any other caller it stays open in ADR 0076. The file is read once, and the bytes that matched the digest are the bytes parsed.
 
 - **A candidate:** a **Candidate manifest** as `scripts/candidate-manifest.mjs build` writes it. It must pass `manifestProblem` and equal its own canonical bytes. The archive digests are `build.archive.sha256` and `build.archive.sha512`. The expected contents are `subject.archive_expected` with `subject.archive_transformations`.
 - **A published release:** a file of `scripts/cli-package-expected.schema.json` version `1`, `kind: "release"`. It holds:
@@ -203,7 +203,7 @@ Each refusal test checks the exit, the reason, that the prefix holds no package 
 
 ## What stays unproven
 
-- **The caller's part.** How an approved digest reaches a caller is open in ADR 0076. So is what protects the prefix between `check` and use, and `PATH` after verification: the command link starts `node` from `PATH` at run time. [Binding a local run](cli-package-binding.md) takes up both for local qualification and recovery: it checks the prefix right before and after use, which detects a change but does not prevent one, and says what it cannot show.
+- **The caller's part.** How an approved digest reaches a caller is open in ADR 0076, but for the workflow named above. Open for every caller is what protects the prefix between `check` and use, and `PATH` after verification: the command link starts `node` from `PATH` at run time. [Binding a local run](cli-package-binding.md) takes up both for local qualification and recovery: it checks the prefix right before and after use, which detects a change but does not prevent one, and says what it cannot show.
 - **Published bytes.** The verifier checks the file it is given. That the registry serves those bytes is the caller's fetch.
 - **Platforms and credentials.** Whether each platform keeps credentials apart from installers and caches, and other platforms than Linux.
 - **Other npm versions.** The recorded run used npm 10.9.9, and the suites run on the npm of the test image. Another npm may lay out an install differently, which is a refusal to bring back, never a rule to widen.
