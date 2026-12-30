@@ -827,7 +827,8 @@ export function planReadiness({ path, config, problems }) {
     needs.push("plan.base_ref: the ref this pull request merges into, such as `origin/main`");
   if (!plan.suites.length)
     needs.push(
-      "plan.suites: each test suite CI runs, with its `name`, the `command` that runs it, " +
+      "plan.suites: each test suite CI runs, with its `name`, the `command` that runs it " +
+        "(a `command` that also installs its dependencies, even when CI installs in a separate step), " +
         "the `junit` XML path it writes, the `surfaces` globs it covers, " +
         "and the `services` it runs against for real",
     );

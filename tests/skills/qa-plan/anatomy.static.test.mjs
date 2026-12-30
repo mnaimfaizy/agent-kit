@@ -793,3 +793,18 @@ test("the plan check accepts ANATOMY.md's own Setup example (#1196)", () => {
   assert.ok(text.includes(example));
   assert.deepEqual(validatePlan(text).problems, []);
 });
+
+test("ADAPTER.md says what a suite's command must do that CI may do elsewhere", () => {
+  const text = readFileSync(join(SKILL, "ADAPTER.md"), "utf8");
+  const section = text.slice(text.indexOf("#### What `command` must do itself"));
+  assert.match(section, /\*\*Install its dependencies\.\*\*/);
+  assert.match(section, /\*\*Select the runtime version\.\*\*/);
+  assert.match(section, /\*\*Turn a task runner's cache off\.\*\*/);
+});
+
+test("step 4 says how to name new tests when a suite has one row", () => {
+  assert.match(
+    skill,
+    /one row for the whole suite[^\n]*git diff <merge-base> HEAD[^\n]*\[reconstructed\]/,
+  );
+});
