@@ -258,7 +258,7 @@ export const LAND_REFUSALS = /** @type {const} */ ([
   "moved",
 ]);
 
-/** `regate` as a mapping: the commands, and the tests that fail on the default branch too. */
+/** `regate` as a mapping: the commands, and the tests that fail on the base branch too. */
 export const REGATE_KEYS = /** @type {const} */ (["commands", "allowed_failures"]);
 export const ALLOWED_FAILURE_KEYS = /** @type {const} */ (["test", "reason"]);
 export const VERIFICATION_KEYS = /** @type {const} */ (["route"]);

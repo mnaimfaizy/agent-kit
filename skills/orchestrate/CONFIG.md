@@ -111,10 +111,10 @@ The roles are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`
 
 A list of commands, or a mapping when some tests are known to fail:
 
-| Key                | Meaning                                                                                                                                                              |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `commands`         | The commands, as the list above. Required in the mapping form.                                                                                                       |
-| `allowed_failures` | Optional. Tests that fail on the default branch too, each `test` (its name as the runner prints it) with the `reason` it may fail. A name listed twice is a problem. |
+| Key                | Meaning                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands`         | The commands, as the list above. Required in the mapping form.                                                                                                    |
+| `allowed_failures` | Optional. Tests that fail on the base branch too, each `test` (its name as the runner prints it) with the `reason` it may fail. A name listed twice is a problem. |
 
 ```yaml
 regate:
