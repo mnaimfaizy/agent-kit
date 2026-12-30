@@ -6,7 +6,16 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter, once } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -14,11 +23,12 @@ import { after, describe, it } from "node:test";
 import { SEALED_LINES, sealedRun, usageForm } from "../cli/src/security/sealed-run.mjs";
 import { fixture } from "./audit-payload-fixtures.mjs";
 import { fakeSpawn } from "./audit-transfer-fakes.mjs";
-import { DESTINATION, KEYS, NAME, SOURCE } from "./reporting-eligibility-fixtures.mjs";
+import { ACTIVE_KEY, DESTINATION, KEYS, NAME, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "agent-kit-sealed-run-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 const MARK = "PLANTED-MARK";
+const KEY = `workflow:${SOURCE}:81`;
 const ROOT = join(import.meta.dirname, "..");
 
 const torn = { clocks: { stopped: () => null } };
@@ -33,7 +43,9 @@ async function alone(work, change = {}) {
   const code = await sealedRun(
     {
       admitted: { destination: DESTINATION, keys: KEYS },
-      proof: { source: SOURCE, repository: NAME, run: "81" },
+      source: SOURCE,
+      repository: NAME,
+      key: KEY,
       head: "1".repeat(40),
       base: "2".repeat(40),
       credential: "api-key",
@@ -51,8 +63,9 @@ async function alone(work, change = {}) {
   );
   const path = join(folder, "handover.json");
   const handover = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
-  const subject = calls[0] ? JSON.parse(calls[0].stdin.toString("utf8").trimEnd()).subject : null;
-  return { code, lines, handover, subject, files: readdirSync(folder).sort(), signals };
+  const transfer = calls[0] ? JSON.parse(calls[0].stdin.toString("utf8").trimEnd()) : null;
+  const { subject = null, record = null } = transfer ?? {};
+  return { code, lines, handover, subject, record, files: readdirSync(folder).sort(), signals };
 }
 /** A `work` whose sandboxed body is `body`, and whose tear-down gives `code`. */
 const audit =
@@ -197,7 +210,7 @@ describe("an error nobody catches, by when it falls due", () => {
       }
       process.exitCode = await sealedRun({
         admitted: { destination: DESTINATION, keys: KEYS },
-        proof: { source: SOURCE, repository: NAME, run: "81" },
+        source: SOURCE, repository: NAME, key: ${JSON.stringify(KEY)},
         head: "1".repeat(40), base: "2".repeat(40), credential: "api-key",
         agePath: at("age"), sealedPath: at("sealed"), handoverPath: at("handover.json"),
         signals: process, now: Date.now,
@@ -246,6 +259,101 @@ describe("an error nobody catches, by when it falls due", () => {
   }
 });
 
+describe("a run whose facts are stored", () => {
+  const plainPath = () => join(mkdtempSync(join(root, "plain-")), "plain");
+  // `sealedRun` keeps what the work throws to itself, so a call is counted.
+  const counted = () => {
+    const work = async () => {
+      work.calls += 1;
+      return 0;
+    };
+    return Object.assign(work, { calls: 0 });
+  };
+  const ADMITTED = { type: "admitted", destination: DESTINATION, key: ACTIVE_KEY.id };
+
+  it("stores the admission before its work starts, and works in the folder it was given", async () => {
+    const order = [];
+    const path = plainPath();
+    const work = async (given) => {
+      order.push("work");
+      assert.equal(given.folder, path);
+      assert.equal(statSync(path).mode & 0o777, 0o700);
+      return completes(given);
+    };
+    const onFact = async (fact) => {
+      order.push(fact);
+      assert.ok(!existsSync(path), "nothing is made before the answer");
+      await new Promise((resolve) => setImmediate(resolve));
+      order.push("stored");
+      return true;
+    };
+    const res = await alone(work, { onFact, plainPath: path });
+    assert.deepEqual(order, [ADMITTED, "stored", "work"]);
+    assert.deepEqual([res.code, res.lines, res.handover.word], [0, PRINTED, "clean"]);
+    assert.ok(!existsSync(path));
+  });
+
+  it("does not start, and hands nothing over, when the admission is not stored", async () => {
+    for (const onFact of [
+      async () => false,
+      async () => undefined,
+      async () => "stored",
+      async () => {
+        throw new Error(MARK);
+      },
+      () => {
+        throw new Error(MARK);
+      },
+    ]) {
+      const path = plainPath();
+      const work = counted();
+      const res = await alone(work, { onFact, plainPath: path });
+      assert.equal(work.calls, 0);
+      assert.deepEqual(
+        [res.code, res.lines, res.files],
+        [143, [SEALED_LINES.started, SEALED_LINES.interrupted], []],
+      );
+      assert.ok(!existsSync(path));
+    }
+  });
+
+  it("does not start when a signal came during the wait, though the admission is stored", async () => {
+    for (const [signal, code] of [
+      ["SIGINT", 130],
+      ["SIGTERM", 143],
+    ]) {
+      const signals = new EventEmitter();
+      const onFact = async () => {
+        signals.emit(signal);
+        return true;
+      };
+      const work = counted();
+      const res = await alone(work, { onFact, signals, plainPath: plainPath() });
+      assert.equal(work.calls, 0);
+      assert.deepEqual([res.code, res.files], [code, []]);
+    }
+  });
+
+  it("never takes a private folder that is there: the run fails and the folder stays", async () => {
+    const path = plainPath();
+    mkdirSync(path);
+    writeFileSync(join(path, "other"), "x");
+    const work = counted();
+    const res = await alone(work, { onFact: async () => true, plainPath: path });
+    assert.equal(work.calls, 0);
+    assert.deepEqual([res.code, res.lines, res.handover.word], [0, PRINTED, "incomplete"]);
+    assert.deepEqual(readdirSync(path), ["other"]);
+  });
+
+  it("seals the caller's key, source and name", async () => {
+    const key = `orchestrate:${SOURCE}:a-claim`;
+    const res = await alone(completes, { key });
+    assert.equal(res.record.execution.execution, key);
+    assert.equal(res.record.execution.source, SOURCE);
+    assert.deepEqual(res.subject.envelope.source, { id: SOURCE, repository: NAME });
+  });
+});
+
 describe("the usage form", () => {
   const nulls = { input: null, cache_write: null, cache_read: null, output: null };
   it("keeps every key, and gives null for what nobody counted", () => {
@@ -278,7 +386,7 @@ describe("in a process of its own", () => {
       import { sealedRun } from ${JSON.stringify(module)};
       const at = (name) => ${JSON.stringify(folder)} + "/" + name;
       process.exitCode = await sealedRun({
-        admitted: {}, proof: {}, credential: "api-key", signals: process, now: Date.now,
+        admitted: {}, credential: "api-key", signals: process, now: Date.now,
         sealedPath: at("sealed"), handoverPath: at("handover.json"),
         out: (line) => process.stdout.write(line + "\\n"),
         err: (line) => process.stderr.write(line + "\\n"),

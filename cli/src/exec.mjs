@@ -49,14 +49,15 @@ const ALLOWLISTS = Object.freeze({
  * @typedef {{ status: number | null, signal: string | null, aborted: boolean, truncated?: boolean, stdout: Buffer, stderr: string }} StartResult
  *   `aborted` is true when `opts.signal` stopped the command; `truncated`
  *   when its output passed `opts.maxOutput`, and it was killed for it.
- * @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, stdin?: Buffer | string, signal?: AbortSignal, maxOutput?: number }) => Promise<StartResult>} Start
+ * @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, stdin?: Buffer | string, signal?: AbortSignal, killSignal?: "SIGKILL", maxOutput?: number }) => Promise<StartResult>} Start
  * @typedef {((cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, encoding?: "utf8" | "buffer", maxBuffer?: number, timeout?: number }) => RunResult) & { start: Start }} Runner
  *   With `encoding: "buffer"`, stdout is the raw bytes (a Buffer): use it for
  *   file contents, which need not be UTF-8. stderr is always text. With a
  *   finite `timeout` (milliseconds) a call that outlives it is killed with
  *   SIGKILL and returns `status: null`; without one the call has no limit. `start`
  *   runs a command without blocking, feeds it `stdin`, and kills it when
- *   `signal` aborts.
+ *   `signal` aborts: with SIGTERM, or with `killSignal`, which also stops
+ *   reading, since a process the command left could hold its output open.
  */
 
 /** The commands a subcommand's runner may run. */
@@ -174,7 +175,10 @@ function makeRunner(list, who, spawn, spawnAsync = spawnChild, onlyArgs = null) 
       let child;
       const onAbort = () => {
         aborted = true;
-        child?.kill("SIGTERM");
+        child?.kill(opts.killSignal ?? "SIGTERM");
+        if (opts.killSignal === undefined) return;
+        child?.stdout.destroy();
+        child?.stderr.destroy();
       };
       try {
         child = spawnAsync(cmd, args, {

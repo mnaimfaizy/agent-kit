@@ -10,6 +10,7 @@ import { callerKeyFor } from "./credential.mjs";
 import { dockerDriver, LABEL, removeExpired } from "./docker-driver.mjs";
 import { LimitReached, STOPPED_EXIT, stoppedStatus, TOKENS, WALL_CLOCK } from "./limits.mjs";
 import { startModelProxy } from "./model-proxy.mjs";
+import { askTeardown, dockerId, isClosed, limitedCommands, readVolumes } from "./sandbox-left.mjs";
 import { sbxDriver } from "./sbx-driver.mjs";
 import { ENDS_HERE, Interrupted, StepFailed } from "./steps.mjs";
 
@@ -24,6 +25,12 @@ import { ENDS_HERE, Interrupted, StepFailed } from "./steps.mjs";
  *   signal: () => AbortSignal,
  *   reason: () => Error,
  * }} Clocks
+ */
+
+/**
+ * Stores one fact of a run, and answers true once it is stored. Any other
+ * answer stops the run as an interruption does.
+ * @typedef {(fact: { type: string, [field: string]: unknown }) => Promise<boolean>} OnFact
  */
 
 /**
@@ -42,14 +49,20 @@ import { ENDS_HERE, Interrupted, StepFailed } from "./steps.mjs";
  *   out: (s: string) => void,
  *   err: (s: string) => void,
  *   lifetimeMinutes?: number,
+ *   onFact?: OnFact,
+ *   hostFolder?: string,
  * }} opts  `plan`'s install layer goes on the sandbox's image. `lifetimeMinutes`
  *   is the run's setup and scan limits together: on Docker Engine, the
  *   sandbox's entrypoint exits that long (plus a margin) after it starts.
+ *   `onFact` gets, each before the run goes on: `sandbox` before the first
+ *   resource, `template` or `volumes` from the driver, and at the end
+ *   `teardown`, whether the runtime confirmed that nothing is left. No line and
+ *   no exit code tells that answer. `hostFolder` is the sbx driver's.
  * @param {(sandbox: { driver: import("./lifecycle.mjs").Driver, clocks: Clocks }) => Promise<number>} body
  * @returns {Promise<number>}
  */
 export async function runInSandbox(
-  { runner, runtime, plan, signals, timers, out, err, lifetimeMinutes },
+  { runner, runtime, plan, signals, timers, out, err, lifetimeMinutes, onFact, hostFolder },
   body,
 ) {
   const controller = new AbortController();
@@ -122,14 +135,16 @@ export async function runInSandbox(
       out(`Removed ${removed.length} expired sandbox resources a killed run left behind.`);
     }
   }
+  const facts = onFact === undefined ? null : sandboxFacts();
   const driver =
     runtime.id === "sbx"
-      ? sbxDriver({ id, call, plan })
-      : dockerDriver({ runtime, id, call, plan, lifetimeMinutes });
+      ? sbxDriver({ id, call, plan, hostFolder, onFact: facts?.store })
+      : dockerDriver({ runtime, id, call, plan, lifetimeMinutes, onFact: facts?.store });
 
   let code;
   let thrown = null;
   try {
+    await facts?.begin();
     code = await body({ driver, clocks });
   } catch (e) {
     if (e instanceof LimitReached) {
@@ -147,11 +162,67 @@ export async function runInSandbox(
   }
   clocks.end();
   await driver.close();
+  await facts?.beforeTeardown();
   const tornDown = teardown(runner, driver.teardown(), out, err);
-  driver.cleanup?.();
+  try {
+    driver.cleanup?.();
+  } catch (e) {
+    // The question that follows finds the folder.
+    if (facts === null) throw e;
+  }
+  await facts?.afterTeardown();
   for (const [sig, handler] of Object.entries(handlers)) signals.off(sig, handler);
   if (thrown) throw thrown;
   return (code === 0 || code === STOPPED_EXIT) && !tornDown ? 1 : code;
+
+  /** What the caller stores of this sandbox, and the answer that nothing of it is left. */
+  function sandboxFacts() {
+    const sandbox = { runtime: runtime.id, id, folder: hostFolder };
+    // An interrupt ends the first question; those after the run are always asked.
+    const ask = limitedCommands({ runner, timers });
+    let proxyClosed = false;
+    const tell = async (fact) => {
+      try {
+        return (await onFact(fact)) === true;
+      } catch {
+        return false;
+      }
+    };
+    const store = async (fact) => {
+      if (fact.type === "volumes") sandbox.volumes = fact.names;
+      if (fact.type === "template") sandbox.template = fact.image;
+      if (await tell(fact)) return;
+      throw signal.aborted ? interrupted() : new Interrupted("SIGTERM");
+    };
+    return {
+      store,
+      async begin() {
+        const docker = await dockerId(limitedCommands({ runner, timers, signal }));
+        if (signal.aborted) throw interrupted();
+        if (docker === null) {
+          throw new StepFailed(["FAILED  Docker's own id could not be read.", ENDS_HERE]);
+        }
+        sandbox.docker = docker;
+        await store({ type: "sandbox", runtime: runtime.id, id, docker });
+      },
+      async beforeTeardown() {
+        // Asked while the address is still there: on Docker it goes with the host network.
+        const at = driver.modelProxyAt();
+        proxyClosed = at === null || (await isClosed(at, timers));
+        if (runtime.id === "sbx" || sandbox.docker === undefined || sandbox.volumes) return;
+        // A `docker run` that failed or was stopped can leave a container all the same.
+        const names = driver.containerAsked() ? await readVolumes(ask, id) : [];
+        if (names === null) return;
+        sandbox.volumes = names;
+        await tell({ type: "volumes", names });
+      },
+      async afterTeardown() {
+        // Before its id was given to be stored, nothing of the sandbox was made.
+        const gone = sandbox.docker === undefined ? "confirmed" : await askTeardown(ask, sandbox);
+        await tell({ type: "teardown", answer: proxyClosed ? gone : "unconfirmed" });
+      },
+    };
+  }
 }
 
 /** Cut the sandbox's network, and check from the host that it is cut. */
