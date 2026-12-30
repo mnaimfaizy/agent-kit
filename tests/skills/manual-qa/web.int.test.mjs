@@ -1510,6 +1510,8 @@ function popupAfterClickModule(signal) {
               },
               send: async () => {},
             }),
+            addInitScript: async () => {},
+            routeWebSocket: async () => {},
             route: async () => {},
             on: (event, handler) => {
               if (event === "page") pageListeners.push(handler);

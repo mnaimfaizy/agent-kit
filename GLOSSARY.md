@@ -349,6 +349,10 @@ _Avoid_: configured host, saved host
 A `manual-qa` run on a `url` target that uses a production address: it only reads, and it goes ahead only when a person types the host for that run and says it is production, signs in themselves, and is there, never in an autonomous run. Its evidence stays on their machine.
 _Avoid_: live run, prod mode
 
+**Sign-in service**:
+A hosted service an app signs in through, such as Firebase or Auth0, whose address carries no test-environment label. A `web` sign-in may go there only when a person types its host for that run and says it is a test project, in chat or in an approved-QA run's Dispatch Plan; it never covers the app's own API.
+_Avoid_: identity provider, auth host
+
 **Service**:
 A named hosted service of a `url` target, such as `billing`, that has an address of its own; a scenario picks it with **Service:**, and without one it uses the entry for its surface. Not a QA Stack service, which is what `plan.suites[].services` names (a `postgres` a suite runs against).
 _Avoid_: backend, microservice, a suite's `services`

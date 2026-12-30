@@ -900,6 +900,14 @@ describe("hosted targets typed in the Dispatch Plan (#421)", () => {
     assert.match(QA_BRIEF, /never carries a production host/);
   });
 
+  it("takes a hosted sign-in service the human offers, and never asks for one (#1209)", () => {
+    const service = bullet(STEP4, "- **A hosted sign-in service, never asked for.**");
+    assert.match(service, /typing its host and saying that it is a test project/);
+    assert.match(service, /It is not a question/);
+    assert.match(service, /only `sign-in-service` goes ahead/);
+    assert.match(QA_BRIEF, /verdict sign-in-service/);
+  });
+
   it("holds a `stop` or unconfirmed entry before go, and only its scenarios", () => {
     assert.match(hosts, /`stop`/);
     assert.match(hosts, /unconfirmed/);

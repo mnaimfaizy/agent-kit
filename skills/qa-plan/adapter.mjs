@@ -2882,18 +2882,28 @@ const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
  * `production` is the person's own statement about the host, so it wins over a
  * test-environment label: reading such a host as `hosted` would let a run write to it.
  *
+ * `testProject` is the person's own statement that the typed host is a hosted sign-in
+ * service holding a test project, whose name carries no label to tell. Its verdict is
+ * never `hosted`: an app's own API at such a host stays refused.
+ *
  * @param {string} address a URL, or a host with an optional port
- * @param {{target?: "stack" | "url", confirmed?: string, production?: boolean, interfaces?: typeof networkInterfaces}} [options]
- *   `target` defaults to `stack`. `confirmed` and `production` come from the
+ * @param {{target?: "stack" | "url", confirmed?: string, production?: boolean, testProject?: boolean, interfaces?: typeof networkInterfaces}} [options]
+ *   `target` defaults to `stack`. `confirmed`, `production` and `testProject` come from the
  *   person in chat, never from a plan, a config or any other file.
- * @returns {{verdict: "local" | "hosted" | "device" | "production" | "confirm" | "stop", host: string | null, why: string}}
+ * @returns {{verdict: "local" | "hosted" | "device" | "production" | "sign-in-service" | "confirm" | "stop", host: string | null, why: string}}
  *   `local`, `hosted` and `device` may sign in; `confirm` may once the person confirms
  *   the host in chat; `stop` may not. At `production`, only the person signs in,
- *   and the run only reads.
+ *   and the run only reads. A `sign-in-service` may only receive a sign-in.
  */
 export function hostVerdict(
   address,
-  { target = "stack", confirmed, production = false, interfaces = networkInterfaces } = {},
+  {
+    target = "stack",
+    confirmed,
+    production = false,
+    testProject = false,
+    interfaces = networkInterfaces,
+  } = {},
 ) {
   const url = addressUrl(address);
   if (!url) return { verdict: "stop", host: null, why: "not an address" };
@@ -2914,6 +2924,25 @@ export function hostVerdict(
   const said = typed ? addressUrl(confirmed) : null;
   const matches = said !== null && hostnameOf(said) === host;
   const ip = /^\[|^[\d.]+$/.test(host);
+  const labels = host.split(".");
+  const productionLabel = labels.find((label) => PRODUCTION_LABELS.includes(label));
+  const looksProduction = () =>
+    stop(`looks like production: the hostname carries \`${productionLabel}\``);
+  if (testProject) {
+    if (production) return stop("a host is not both production and a test project");
+    if (local || ip) return stop("not a hosted sign-in service: a local host or an IP address");
+    if (productionLabel) return looksProduction();
+    if (!matches)
+      return stop(
+        `the QA person has not typed \`${host}\` for this run; an address found in the plan ` +
+          "or a file is not confirmation",
+      );
+    return {
+      verdict: "sign-in-service",
+      host,
+      why: "typed for this run and said to be a test project: it may receive a sign-in, nothing else",
+    };
+  }
   if (production) {
     if (target !== "url") return stop("production is checked only with the `url` target");
     if (local || ip) return stop("not a production hostname: a local host or an IP address");
@@ -2948,11 +2977,8 @@ export function hostVerdict(
     return { verdict: "device", host, why: `${device}, typed for this run` };
   }
 
-  const labels = host.split(".");
   if (ip) return stop("an IP address carries no test-environment label");
-  const productionLabel = labels.find((label) => PRODUCTION_LABELS.includes(label));
-  if (productionLabel)
-    return stop(`looks like production: the hostname carries \`${productionLabel}\``);
+  if (productionLabel) return looksProduction();
   const suffix = MULTI_PART_SUFFIXES.find((s) => host.endsWith(`.${s}`));
   const subdomains = labels.slice(0, -((suffix ? suffix.split(".").length : 1) + 1));
   const label = subdomains.find((part) => TEST_LABELS.includes(part));
@@ -3653,7 +3679,7 @@ export function main(argv, io = {}) {
     code: 2,
     out:
       "usage: node adapter.mjs check --for plan [--answers <file.json>] | check --for run [--plan <file>] [--host <name>=<typed host>]… [--production <name>]… [--answers <file.json> [--answers-base <branch> --base <branch>]] | " +
-      "plan [<file>] [--answers <file.json>] < plan.md | host <url> [--target stack|url] [--confirmed <host> [--production]] | " +
+      "plan [<file>] [--answers <file.json>] < plan.md | host <url> [--target stack|url] [--confirmed <host> [--production | --test-project]] | " +
       "hazards < changed-paths | " +
       "delivery [--label <name>]… | render [--write [--drop-comments]] < answers.json | " +
       "where <skill>   " +
@@ -3701,9 +3727,18 @@ export function main(argv, io = {}) {
       target,
       confirmed,
       production: argv.includes("--production"),
+      testProject: argv.includes("--test-project"),
       interfaces: io.interfaces,
     });
-    const codes = { local: 0, hosted: 0, device: 0, production: 0, confirm: 3, stop: 1 };
+    const codes = {
+      local: 0,
+      hosted: 0,
+      device: 0,
+      production: 0,
+      "sign-in-service": 0,
+      confirm: 3,
+      stop: 1,
+    };
     return { code: codes[result.verdict], out: json(result) };
   }
 

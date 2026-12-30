@@ -89,21 +89,24 @@ On either target, if any step hits a `429` (or a `503` with `Retry-After`) — u
 
 In an approved-QA `go autonomous` [`orchestrate`](orchestrate.md) run, a `url` target runs with no one at the keyboard: each host is typed in the Dispatch Plan, where `host` checks it and only `hosted` goes ahead, and reaches the QA session only through its brief, with a provenance line ("typed by the human in this run's Dispatch Plan, verdict hosted"). The rule is then "typed in this chat, or in this run's Dispatch Plan as the brief records"; no config key confirms a host, and the session runs `host` again before any sign-in. A refused, missing or unconfirmed host holds only the scenarios that use it, and a seeder answered "no" holds the scenarios that sign in there; nothing is typed mid-run.
 
+_Where a `web` page sends the sign-in_ is checked too, since an app on `localhost` may call a hosted API. A sign-in value goes only to a local host, to a hosted host you confirmed on a `url` run, or to a hosted sign-in service you allowed. `web.mjs` blocks any other request that carries one, and records its host and the variable's name in `steps.json`. With another browser tool, the run submits made-up values first and reads where they go. A block that stops the sign-in leaves those scenarios for a person, never a FAIL. When your app signs in through a service such as Firebase or Auth0, allow it for the run by typing its host and saying it is a test project ([ADR 0082](adr/0082-a-web-sign-in-goes-only-to-a-checked-host.md)). Signing in with `web.mjs` needs Playwright 1.48 or newer.
+
 _The host rule_ is enforced before any sign-in, by the skill's own check:
 
 ```bash
 node "<skill>/adapter.mjs" host "<address>" --target url --confirmed "<host as typed in chat>"
 ```
 
-For production, add `--production`, only when the person also said the host is production.
+For production, add `--production`, only when the person also said the host is production. For a hosted sign-in service, add `--test-project`, only when the person also said it is a test project.
 
-| Verdict      | Exit | When                                                                                                         |
-| ------------ | ---- | ------------------------------------------------------------------------------------------------------------ |
-| `local`      | 0    | `localhost`, `127.0.0.1`, `[::1]`, `*.localhost` or `*.test`. The only verdict a `stack` run accepts.        |
-| `confirm`    | 3    | `--target url`, and a hostname with a test-environment label left of the site's own name, not yet confirmed. |
-| `hosted`     | 0    | The same, with `--confirmed` naming this host as the QA person typed it in chat.                             |
-| `production` | 0    | `--target url`, with `--confirmed` naming this host and `--production`. Read only, and the person signs in.  |
-| `stop`       | 1    | Anything else, confirmed or not. Exit 2 is a usage error.                                                    |
+| Verdict           | Exit | When                                                                                                          |
+| ----------------- | ---- | ------------------------------------------------------------------------------------------------------------- |
+| `local`           | 0    | `localhost`, `127.0.0.1`, `[::1]`, `*.localhost` or `*.test`. The only verdict a `stack` run accepts.         |
+| `confirm`         | 3    | `--target url`, and a hostname with a test-environment label left of the site's own name, not yet confirmed.  |
+| `hosted`          | 0    | The same, with `--confirmed` naming this host as the QA person typed it in chat.                              |
+| `production`      | 0    | `--target url`, with `--confirmed` naming this host and `--production`. Read only, and the person signs in.   |
+| `sign-in-service` | 0    | Either target, with `--confirmed` naming this host and `--test-project`. It may receive a `web` sign-in only. |
+| `stop`            | 1    | Anything else, confirmed or not. Exit 2 is a usage error.                                                     |
 
 - **A test-environment label** is a whole hostname label: `staging`, `dev`, `test`, `qa`, `sandbox`, `preview` or `uat`. `qa.example.com` and `api.staging.example.com` carry one. A TLD does not count (`example.dev`), nor does the site's own name (`dev.to`, or `staging.vercel.app` under a multi-part suffix), nor part of a label (`mystaging.example.com`).
 - **Looks like production**, a stop unless `--production` is given with the typed host: a hosted name with no such label, one with a `prod`, `production` or `live` label (`staging.prod.example.com`). Always a stop: any IP address other than `127.0.0.1` or `[::1]`, an address carrying a user name or password, and anything that is not `http` or `https`.
