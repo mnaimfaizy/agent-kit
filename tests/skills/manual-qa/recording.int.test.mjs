@@ -612,6 +612,36 @@ test(
 );
 
 test(
+  "a phone recording that repeats a frame's time still shows each step's own screen",
+  { skip: NEEDS_FFMPEG },
+  async () => {
+    const dir = tempDir();
+    stepFile(dir, "s1-mobile", [["A", 2500]], { A: { startedAtMs: 0, video: "video-a.mov" } });
+    // Red, then blue 3 s in. As `simctl` can write it: two frames share a time, and decode times run behind.
+    ffmpeg(
+      ...["-f", "lavfi", "-i", "color=c=red:s=590x1278:r=25:d=3"],
+      ...["-f", "lavfi", "-i", "color=c=blue:s=590x1278:r=25:d=1"],
+      ...["-filter_complex", "[0][1]concat", "-c:v", "mpeg4", "-q:v", "4"],
+      ...["-bsf:v", "setts=pts=if(eq(N\\,26)\\,PREV_OUTPTS\\,PTS):dts=DTS-1/TB"],
+      join(dir, "s1-mobile", "video-a.mov"),
+    );
+    const { code, out } = await mp4(["build", scenarioFile(dir, "mobile")], {
+      env: { ...ENV, PATH: process.env.PATH },
+      renderer: white,
+    });
+    assert.equal(code, 0, out);
+    const { seconds } = JSON.parse(out);
+    const held = row(
+      join(dir, "s1.mp4"),
+      seconds - HOLD_SECONDS / 2,
+      60 + TALL_SIDE.height / 2,
+      TALL_SIDE.width,
+    );
+    assert.match(held.replaceAll("w", ""), /^r+$/, "the step is before the screen changed");
+  },
+);
+
+test(
   "a desktop recording shorter than the scenario makes no MP4, and one that lasts does",
   { skip: NEEDS_FFMPEG },
   async () => {

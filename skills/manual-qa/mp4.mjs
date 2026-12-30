@@ -715,13 +715,16 @@ function probeSeconds(run, file) {
  * A phone's or a desktop's recording, as the timeline reads one: a frame at
  * every tick, and up to `seconds` at least, since a device records none while
  * its screen is still; and fitted in its side with its own proportions.
+ * Decode times are ignored: `simctl` can give two frames the same time, and
+ * ffmpeg then takes the decode times, which can be seconds off, for the rest.
  */
 function steadyArgs(file, { width, height }, seconds, out) {
   const fit =
     `fps=${FPS}:start_time=0,tpad=stop_mode=clone:stop_duration=${seconds.toFixed(3)},scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
     `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:white,setsar=1,format=yuv420p`;
   return [
-    ...["-hide_banner", "-loglevel", "error", "-y", "-i", file, "-map", "0:v:0", "-vf", fit],
+    ...["-hide_banner", "-loglevel", "error", "-y", "-fflags", "+igndts", "-i", file],
+    ...["-map", "0:v:0", "-vf", fit],
     ...["-an", "-c:v", "mpeg4", "-q:v", "2", "-f", "matroska", out],
   ];
 }
