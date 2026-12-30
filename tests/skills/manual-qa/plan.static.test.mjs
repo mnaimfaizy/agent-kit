@@ -85,6 +85,7 @@ test("the good plan reads with no problems, and its parts are read out", () => {
     target: "stack",
     surface: "web",
     versionEndpoint: "/version",
+    app: null,
     roles: ["admin", "member"],
   });
   assert.deepEqual(plan.scenarios, [

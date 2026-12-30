@@ -1521,6 +1521,25 @@ export const BRIEF_LABELS = /** @type {const} */ ([
   "Credentials",
   "Capture rules",
 ]);
+/**
+ * The Run brief's fields (format=5) for the app a `mobile` scenario drives, each with its
+ * key in `brief.app`: required once any scenario drives `mobile`.
+ */
+export const APP_LABELS = /** @type {const} */ ({
+  Platform: "platform",
+  Device: "device",
+  "OS version": "osVersion",
+  "App build": "build",
+});
+/** The values **Platform:** takes, from ANATOMY.md "The app under test". */
+export const PLATFORMS = /** @type {const} */ (["ios", "android"]);
+/**
+ * The Run brief's field (format=5) naming the parts of the app a Before pass needs at the
+ * merge-base: required once a `mobile` scenario is a fix scenario.
+ */
+export const APP_MOVES = "Moves to the merge-base";
+/** The values **Moves to the merge-base:** takes. */
+export const APP_PARTS = /** @type {const} */ (["native", "bundle", "api"]);
 /** Each scenario's fields, in order; the optional rule-out list comes last. */
 export const SCENARIO_LABELS = /** @type {const} */ ([
   "Why only a human can prove it",
@@ -1618,7 +1637,8 @@ function plainStory(sentence) {
 /**
  * The plan formats this copy reads. A format=1 plan carries no per-scenario field; a
  * format=2 plan no **Capture:** or **Expected before:**; a format=3 plan no **Story:**; a
- * format=4 plan no Setup step sent as an API request.
+ * format=4 plan no Setup step sent as an API request, and its Run brief's app labels, if
+ * any, are prose.
  */
 export const FORMATS = /** @type {const} */ ([1, 2, 3, 4, 5]);
 /** The format the composer writes. */
@@ -1701,6 +1721,9 @@ const COMMAND_START = new RegExp(`^(?:\\$\\s|(${COMMAND_WORDS.join("|")})\\s+(\\
 const NOT_RUN_HERE =
   "a plan carries product actions only, and `manual-qa` will not run it: " +
   "write the product action that shows the same thing, or leave the promise out of the Residue";
+const NO_BUILD_COMMAND =
+  "`manual-qa` runs no command from a plan: say in prose where the build comes from, " +
+  "such as the config's `run.stack.up`, a CI artifact's name or a test track";
 const NO_CODE_BLOCK =
   "a plan gives product actions, and any data to enter, as prose, never as a code block, " +
   "and `manual-qa` runs nothing from one: quote data to type or paste in a backticked span";
@@ -1835,7 +1858,8 @@ export function credentialProblems(lines) {
  * (format=3) as `expectedBefore` (`null` with none), and the sentences of its **Story:**
  * (format=4), one per Scene, as `story` (`[]` with none). Each `Review:` box in the
  * Sign-off checklist is in `reviews`, as `{text, ticked}`: never a scenario's box,
- * and a plan whose Scenarios says `None.` reads when it has one. `hasSetup` says
+ * and a plan whose Scenarios says `None.` reads when it has one. The Run brief's app
+ * fields (format=5) are in `brief.app`, `null` when it has none. `hasSetup` says
  * whether Setup holds any step (`false` for `None.`).
  * `manual-qa` runs nothing from a plan with a problem.
  *
@@ -1852,7 +1876,7 @@ export function validatePlan(text, { places } = {}) {
     pr: null,
     title: null,
     anchors: { subjectIssue: null, pullRequest: null, mergeBase: null, head: null },
-    brief: { target: null, surface: null, versionEndpoint: null, roles: [] },
+    brief: { target: null, surface: null, versionEndpoint: null, roles: [], app: null },
     hasSetup: false,
     scenarios: [],
     reviews: [],
@@ -2070,9 +2094,14 @@ export function validatePlan(text, { places } = {}) {
    * names the numbered step it is in; `first` stands in for line `from`'s text.
    * @param {number} from
    * @param {number} to
-   * @param {{where: string, section: string, steps?: boolean, first?: string}} options
+   * `why` says what to write in the command's place.
+   * @param {{where: string, section: string, steps?: boolean, first?: string, why?: string}} options
    */
-  const commandProblems = (from, to, { where, section, steps = false, first }) => {
+  const commandProblems = (
+    from,
+    to,
+    { where, section, steps = false, first, why = NOT_RUN_HERE },
+  ) => {
     const cite = `(ANATOMY.md, "${section}")`;
     let step = null;
     let column = null;
@@ -2114,7 +2143,7 @@ export function validatePlan(text, { places } = {}) {
           ? `${where}: **Steps:**`
           : `${where}: step ${step}`;
       const named = word === "$ " ? "a `$ ` prompt" : `\`${word}\``;
-      at(n, `${what} reads as a shell command (${named}); ${NOT_RUN_HERE} ${cite}`);
+      at(n, `${what} reads as a shell command (${named}); ${why} ${cite}`);
     }
   };
 
@@ -2205,6 +2234,61 @@ export function validatePlan(text, { places } = {}) {
         ...new Set([...roles.text.matchAll(/`([A-Za-z0-9][A-Za-z0-9_-]*)`\s*:/g)].map((m) => m[1])),
       ];
       if (!plan.brief.roles.length) at(roles.n, "**Roles:** name each role as `id`: its purpose");
+    }
+  }
+
+  /** The Run brief's own app fields, by label: a label nested in an inlined Capture rule is not one. */
+  const appFields = new Map();
+  if (sections["Run brief"] && plan.format >= 5) {
+    const { from, to } = sections["Run brief"];
+    const found = labelsIn(from, to);
+    for (const [k, entry] of found.entries()) {
+      const known = Object.hasOwn(APP_LABELS, entry.label) || entry.label === APP_MOVES;
+      if (!known || /^\s/.test(lines[entry.n])) continue;
+      const what = `**${entry.label}:**`;
+      if (appFields.has(entry.label)) {
+        at(entry.n, `a second ${what}: a plan names one app under test`);
+        continue;
+      }
+      appFields.set(entry.label, entry);
+      plan.brief.app ??= {
+        platform: null,
+        device: null,
+        osVersion: null,
+        build: null,
+        movesToMergeBase: [],
+      };
+      if (entry.text === "") at(entry.n, `${what} is empty`);
+      else if (entry.label === "Platform") {
+        const word = plainWord(entry.inline);
+        const stuck = stuckMark(word, (candidate) => PLATFORMS.includes(candidate));
+        if (stuck) at(entry.n, `${what} read ${stuck}`);
+        else if (!PLATFORMS.includes(word))
+          at(entry.n, `${what} expected one of: ${PLATFORMS.join(", ")}`);
+        else plan.brief.app.platform = word;
+      } else if (entry.label === APP_MOVES) {
+        const parts = idList(entry.inline);
+        if (!parts.length) at(entry.n, `${what} expected one or more of: ${APP_PARTS.join(", ")}`);
+        for (const part of parts) {
+          const stuck = stuckMark(part, (candidate) => APP_PARTS.includes(candidate));
+          if (part === "") at(entry.n, `${what} has an empty value: a comma with nothing after it`);
+          else if (stuck) at(entry.n, `${what} read ${stuck}`);
+          else if (!APP_PARTS.includes(part))
+            at(entry.n, `${what} \`${part}\`: expected one of: ${APP_PARTS.join(", ")}`);
+          else if (plan.brief.app.movesToMergeBase.includes(part))
+            at(entry.n, `${what} \`${part}\` is named twice`);
+          else plan.brief.app.movesToMergeBase.push(part);
+        }
+      } else {
+        plan.brief.app[APP_LABELS[entry.label]] = entry.text;
+        if (entry.label === "App build")
+          commandProblems(entry.n, found[k + 1]?.n ?? to, {
+            where: what,
+            section: "The app under test",
+            first: entry.inline,
+            why: NO_BUILD_COMMAND,
+          });
+      }
     }
   }
 
@@ -2624,6 +2708,25 @@ export function validatePlan(text, { places } = {}) {
       });
       accountLines.push({ signs: (named ?? signs)?.n, creates: creates?.n, made });
     });
+
+    // The app a `mobile` scenario drives (ANATOMY.md, "The app under test").
+    const onMobile = plan.scenarios.find((scenario) => scenario.surface === "mobile");
+    if (onMobile && plan.format >= 5 && sections["Run brief"])
+      for (const label of Object.keys(APP_LABELS))
+        if (!appFields.has(label))
+          at(
+            sections["Run brief"].n,
+            `Run brief lacks **${label}:**, which a plan with a \`mobile\` scenario (${onMobile.id}) needs`,
+          );
+
+    const mobileFix = plan.scenarios.find(
+      (scenario) => scenario.surface === "mobile" && scenario.expectedBefore !== null,
+    );
+    if (mobileFix && plan.format >= 5 && sections["Run brief"] && !appFields.has(APP_MOVES))
+      at(
+        sections["Run brief"].n,
+        `Run brief lacks **${APP_MOVES}:**, which a plan with a \`mobile\` fix scenario (${mobileFix.id}) needs`,
+      );
 
     // Scenario accounts (ANATOMY.md): each id has one creator, and only a later scenario
     // signs in as it. Read after every scenario, so a reference forward can name its creator.

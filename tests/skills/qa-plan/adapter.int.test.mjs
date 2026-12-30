@@ -1497,3 +1497,127 @@ test("run readiness validates a plan with separate readiness answers", () => {
   assert.equal(run([]).code, 1);
   assert.equal(run(["--readiness-answers", "tmp/qa/readiness.json"]).code, 0);
 });
+
+const APP_FIELDS = [
+  "- **Platform:** `ios`, in the simulator",
+  "- **Device:** iPhone 17 Pro",
+  "- **OS version:** iOS 26.1",
+  "- **App build:** the config's `run.stack.up` builds the development app and installs it",
+];
+const MOVES = "- **Moves to the merge-base:** `bundle`, `api` (no native code changes)";
+/** The example plan at `format`, its Run brief on `mobile` and ending with `fields`. S1 is a fix scenario. */
+const mobilePlan = (fields, format = 5) =>
+  GOOD4.replace("format=4", `format=${format}`)
+    .replace("- **Surface:** `web`", "- **Surface:** `mobile`")
+    .replace("\n\n## Setup", `\n${fields.join("\n")}\n\n## Setup`);
+const RUN_BRIEF_LINE = GOOD4.split("\n").indexOf("## Run brief") + 1;
+
+test("a plan with a `mobile` scenario names its platform, device, OS version and app build", () => {
+  const { plan, problems } = validatePlan(mobilePlan([...APP_FIELDS, MOVES]));
+  assert.deepEqual(problems, []);
+  assert.deepEqual(plan.brief.app, {
+    platform: "ios",
+    device: "iPhone 17 Pro",
+    osVersion: "iOS 26.1",
+    build: "the config's `run.stack.up` builds the development app and installs it",
+    movesToMergeBase: ["bundle", "api"],
+  });
+});
+
+test("each app field a `mobile` plan lacks is a problem, naming the first scenario that needs it", () => {
+  for (const [i, label] of ["Platform", "Device", "OS version", "App build"].entries()) {
+    const fields = [...APP_FIELDS.filter((_, k) => k !== i), MOVES];
+    assert.deepEqual(problems4(mobilePlan(fields)), [
+      `line ${RUN_BRIEF_LINE}: Run brief lacks **${label}:**, which a plan with a \`mobile\` scenario (S1) needs`,
+    ]);
+    const emptied = [...APP_FIELDS.map((f, k) => (k === i ? `- **${label}:**` : f)), MOVES];
+    assert.match(
+      problems4(mobilePlan(emptied)).join("\n"),
+      new RegExp(`\\*\\*${label}:\\*\\* is empty`),
+    );
+  }
+});
+
+test("a scenario's own `mobile` Surface needs the app fields, and a plan with none does not", () => {
+  const own = GOOD4.replace("format=4", "format=5").replace(
+    "- **Signs in as:** nobody\n",
+    "- **Signs in as:** nobody\n- **Surface:** `mobile`\n",
+  );
+  const found = problems4(own);
+  assert.equal(found.length, 4, found.join("\n"));
+  assert.match(found[0], /\*\*Platform:\*\*, which a plan with a `mobile` scenario \(S2\) needs/);
+  assert.deepEqual(problems4(GOOD4.replace("format=4", "format=5")), []);
+});
+
+test("the `plan` command reports a `mobile` plan's missing app field and exits 1", () => {
+  const run = (text) => main(["plan", "--repo", answersRepo({})], { stdin: () => text });
+  assert.equal(run(mobilePlan([...APP_FIELDS, MOVES])).code, 0);
+  const missing = run(mobilePlan([...APP_FIELDS.slice(1), MOVES]));
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /Run brief lacks \*\*Platform:\*\*/);
+});
+
+test("a `mobile` fix scenario needs the parts of the app that move to the merge-base", () => {
+  assert.deepEqual(problems4(mobilePlan(APP_FIELDS)), [
+    `line ${RUN_BRIEF_LINE}: Run brief lacks **Moves to the merge-base:**, which a plan with a \`mobile\` fix scenario (S1) needs`,
+  ]);
+  const noFix = mobilePlan(APP_FIELDS).replace(/^- \*\*Expected before:\*\*.*\n/m, "");
+  assert.deepEqual(problems4(noFix), []);
+});
+
+test("the parts that move are one or more of `native`, `bundle` and `api`, each once", () => {
+  const found = (value) =>
+    problems4(mobilePlan([...APP_FIELDS, `- **Moves to the merge-base:** ${value}`])).join("\n");
+  assert.equal(found("native, bundle, api"), "");
+  assert.match(found("none"), /`none`: expected one of: native, bundle, api$/);
+  assert.match(found("bundle, bundle"), /`bundle` is named twice$/);
+  assert.match(found("bundle,, api"), /has an empty value: a comma with nothing after it$/);
+  assert.match(found("api."), /read `api\.`: a `\.` is stuck to the value/);
+  assert.match(found("(the bundle)"), /expected one or more of: native, bundle, api$/);
+  assert.match(found(""), /\*\*Moves to the merge-base:\*\* is empty$/);
+});
+
+test("a Platform outside the set, or a second app field, is refused", () => {
+  const [, ...rest] = APP_FIELDS;
+  assert.match(
+    problems4(mobilePlan(["- **Platform:** Expo", ...rest, MOVES])).join("\n"),
+    /\*\*Platform:\*\* expected one of: ios, android$/,
+  );
+  assert.match(
+    problems4(mobilePlan([...APP_FIELDS, "- **Device:** Pixel 9", MOVES])).join("\n"),
+    /a second \*\*Device:\*\*/,
+  );
+});
+
+test("an install command in **App build:** is refused, since `manual-qa` runs none from a plan", () => {
+  const fields = [...APP_FIELDS.slice(0, 3), "- **App build:** run `npx expo run:ios`", MOVES];
+  const found = problems4(mobilePlan(fields));
+  assert.equal(found.length, 1, found.join("\n"));
+  assert.match(found[0], /\*\*App build:\*\*: a line reads as a shell command \(`npx`\)/);
+  assert.match(found[0], /say in prose where the build comes from/);
+});
+
+test("an app label inside an inlined Capture rule is that rule's prose, not the plan's field", () => {
+  const rule = "  - **Device:** capture the whole screen.";
+  const found = problems4(
+    mobilePlan([rule, ...APP_FIELDS.filter((f) => !f.includes("Device")), MOVES]),
+  );
+  assert.equal(found.length, 1, found.join("\n"));
+  assert.match(found[0], /Run brief lacks \*\*Device:\*\*/);
+});
+
+test("a `mobile` plan in formats 1 to 4 still reads, with or without the app labels", () => {
+  const older = (format, fields) => {
+    let text = mobilePlan(fields, format);
+    if (format < 4) text = text.replace(/^- \*\*Story:\*\*\n(?: {2}\d\. .*\n)+/gm, "");
+    if (format < 3) text = text.replace(/^- \*\*(?:Capture|Expected before):\*\*.*\n/gm, "");
+    if (format < 2) text = text.replace(/^- \*\*(?:Surface:\*\* `api`|Observes:\*\*.*)\n/gm, "");
+    return validatePlan(text);
+  };
+  for (const format of [1, 2, 3, 4])
+    for (const fields of [[], ["- **Platform:** Expo on iOS"]]) {
+      const { plan, problems } = older(format, fields);
+      assert.deepEqual(problems, [], `format=${format}`);
+      assert.equal(plan.brief.app, null);
+    }
+});
