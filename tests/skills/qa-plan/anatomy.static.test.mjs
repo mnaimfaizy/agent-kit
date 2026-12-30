@@ -11,6 +11,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { validatePlan } from "../../../skills/qa-plan/adapter.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The skill this suite checks, beside tests/ in the repository or in a copy. */
 const SKILL = join(HERE, "..", "..", "..", "skills", "qa-plan");
@@ -672,4 +674,35 @@ test("SKILL.md step 6 writes **Expected before:** for a fix and **Capture:** by 
     /`video` for a multi-session or timing-dependent scenario with a screen, `transcript` on `api`, `none` where an image would show nothing the written result does not, and otherwise `screenshot`, or leave it out/,
   );
   assert.match(flat, /\[ANATOMY\.md\]\(ANATOMY\.md#fix-scenarios\)/);
+});
+
+const composeStep = () =>
+  (skill.split(/^### /m).find((part) => part.startsWith("6. Compose the Residue")) ?? "").replace(
+    /\s+/g,
+    " ",
+  );
+
+test("a Setup step that creates data says how to tell it is already done (#1196)", () => {
+  const setup = section("Setup");
+  assert.match(setup, /A step that creates data ends with `Already done when:`/);
+  assert.match(setup, /how to put it back/);
+  assert.match(composeStep(), /`Already done when:`/);
+});
+
+test("an API request is a Setup step only with no screen for it, and names its role and surface (#1196)", () => {
+  const setup = section("Setup");
+  assert.match(setup, /A request to the product's own API is a product action too/);
+  assert.match(setup, /only when no screen of the product/);
+  assert.match(setup, /``As `<role id>`, on `api`:``/);
+  assert.match(setup, /never the host/);
+  assert.match(composeStep(), /\[ANATOMY\.md\]\(ANATOMY\.md#setup\)/);
+});
+
+test("the plan check accepts ANATOMY.md's own Setup example (#1196)", () => {
+  const example = /```markdown\n(1\. As `admin`, on `api`:[\s\S]*?)```/.exec(section("Setup"))?.[1];
+  assert.ok(example, "ANATOMY.md's Setup has no example");
+  const plan = readFileSync(join(HERE, "fixtures", "plans", "good-format-4.md"), "utf8");
+  const text = plan.replace(/(## Setup\n\n)[\s\S]*?(?=\n## )/, (_, head) => head + example);
+  assert.ok(text.includes(example));
+  assert.deepEqual(validatePlan(text).problems, []);
 });

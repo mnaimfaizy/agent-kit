@@ -84,9 +84,23 @@ Not even a public QA Account's values, which are fixtures anyone with the reposi
 
 ## Setup
 
-What the tester does once before the first scenario, in order: data to put in place, flags to set, the account state to restore (`accounts.restore` for a role, when a scenario changes it). Steps only; the Run brief already says how to reach the build.
+What the tester does before the first scenario, in order: data to put in place, flags to set, the account state to restore (`accounts.restore` for a role, when a scenario changes it). Steps only; the Run brief already says how to reach the build.
 
 Each line is a product action, never a shell command or a code block: `manual-qa` runs no command from a plan, so the plan check reports a fenced code block here, and a line or backticked span that starts with a `$ ` prompt, or with a command word and an argument (`docker`, `docker-compose`, `kubectl`, `redis-cli`, `psql`, `mysql`, `python`, `python3`, `node`, `npm`, `npx`, `curl`, `wget`, `env`, `export`, `bash`, `sh`). `export`, `node`, `env`, `python` and `sh` also name things in a product, so they count only before a flag (`-c`), a path that starts with `/`, `./`, `../` or `~/`, a script file (`.py`, `.js`, `.mjs`, `.cjs`, `.ts`, `.sh`), or one of `=`, `|`, `$`, `;`, `&`, `<`, `>`: `` `export FOO=1` `` is a command, `` `export` ``, `` `export started` ``, `` `export to CSV/PDF` `` and `` `node v20.x` `` are copy. Give data to type or paste as prose, in a backticked span, not in a code block. A promise that only a command can observe (a setting, a cache entry, internal state) is either observable through the product surface, or it is not Residue.
+
+On a `stack` target with a [fix scenario](#fix-scenarios), `manual-qa` goes through Setup twice, at the merge-base and at the head, and the database may keep its data in between. So write each step to be safe the second time:
+
+- **A step that creates data ends with `Already done when:`** and what the product shows once the data is there, where to look and how many: the tester looks there first, and skips the step when it is so. Give the data a name of its own, so nothing else matches.
+- **When a fix scenario changes that data,** the line also says how to put it back, since the head needs it as it was. Data a scenario deletes is simply created again.
+- **A step that sets a state** (a flag turned on, a role restored) needs no such line: doing it again changes nothing. Write the state to reach, never a toggle.
+- **Every step must work at both commits.** A screen or an endpoint the change adds is not there at the merge-base.
+
+**A request to the product's own API is a product action too,** but only when no screen of the product can do the step. It is written as prose, never as a `curl` command, and `manual-qa` sends it with its `api` driver. Open the line with the role that sends it and the surface, ``As `<role id>`, on `api`:``, with a role the Run brief's **Roles:** names, or `nobody`; then the method and path, never the host; the body; and the status to expect. The body carries no credential ([No credentials travel with a plan](#no-credentials-travel-with-a-plan)). A step with no such opening is done on a screen, on the Run brief's **Surface:**.
+
+```markdown
+1. As `admin`, on `api`: send `POST /api/books` with the JSON body `{"title": "QA book without a year"}`, and expect status 201, since no screen saves a book without a year. Already done when: **Books** lists **QA book without a year** exactly once, with no year. If it has a year, clear **Year** on its page.
+2. Turn **Show drafts** on in **Settings**.
+```
 
 ## Scenarios
 

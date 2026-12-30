@@ -232,6 +232,8 @@ export function parseSummary(body, { places } = {}) {
 const DEVIATIONS_LABEL = "- **Run deviations:**";
 /** The QA Report header line naming the app build and the API address each `mobile` pass used. */
 const APP_LABEL = "- **App:**";
+/** The QA Report header line saying which Setup steps the head reused from the Before pass. */
+const SETUP_LABEL = "- **Setup:**";
 /** The optional QA Report header line saying the run took its run needs from an `--answers` file. */
 const REUSED_LABEL = "- Run answers reused from";
 /** The optional QA Report header line naming which scenarios came from scoped QA Delegations. */
@@ -449,7 +451,7 @@ const cells = (row) =>
  *   subject: number | null, pr: number | null, head: string | null,
  *   target: "stack" | "url" | null, results: {id: string, scenario: string, result: string,
  *   before: string, evidence: string[], notes: string}[], failed: boolean, stopped: boolean,
- *   record: string | null, deviations: string | null, app: string | null,
+ *   record: string | null, deviations: string | null, app: string | null, setup: string | null,
  *   runAnswers: string | null, reviews: string[]},
  *   problems: string[]}}
  */
@@ -475,6 +477,8 @@ export function readReport(text) {
     deviations: null,
     // The **App:** line's text, or `null`: a `mobile` report with rows must have one, a `desktop` one may.
     app: null,
+    // The **Setup:** line's text, or `null`: only the plan says whether one is owed.
+    setup: null,
     // What the `Run answers reused from` line says after its label (`<file>: <values>`), or `null`.
     runAnswers: null,
     // Scoped QA Delegations merged into this head's report (`{ delegation, scenarios }[]`).
@@ -582,6 +586,27 @@ export function readReport(text) {
       problems.push(
         "the **App:** line still carries the template's placeholder: name the app build and the " +
           "API address each pass used",
+      );
+  }
+
+  const setupLines = lines
+    .slice(0, headerEnd)
+    .filter((line, n) => !fenced[n] && line.startsWith(SETUP_LABEL));
+  if (setupLines.length > 1)
+    problems.push(
+      `the header has ${setupLines.length} **Setup:** lines: put every step on one line, separated by semicolons`,
+    );
+  if (setupLines.length) {
+    report.setup = setupLines[0].slice(SETUP_LABEL.length).trim();
+    if (!report.setup)
+      problems.push(
+        "the **Setup:** line is empty: say which steps the head reused from the Before pass, or " +
+          "leave the line out when no Before pass ran",
+      );
+    else if (report.setup.startsWith("<") || report.setup.includes("←"))
+      problems.push(
+        "the **Setup:** line still carries the template's placeholder: say which steps the head " +
+          "reused from the Before pass, or leave the line out when no Before pass ran",
       );
   }
 
@@ -912,6 +937,15 @@ export function reportPlanProblems(report, planText) {
         );
     }
   }
+  // `not observed` may mean the Before stack never started, so it owes no **Setup:** line.
+  const beforeRan = report.results.some(
+    ({ before }) => before && !/^_?not (?:run|observed):/.test(before),
+  );
+  if (plan.hasSetup && beforeRan && report.setup === null)
+    problems.push(
+      "the plan has Setup steps and the Before pass ran, but there is no `- **Setup:**` line: say " +
+        "which steps the head reused from the Before pass, or that it reused none",
+    );
   for (const { id, sessions } of plan.scenarios) {
     // Every session whose Scenario account's creator did not pass: a note naming any one is the reason.
     const blocked = sessions.filter((session) => {
@@ -1509,6 +1543,7 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
     if (
       line.startsWith(DEVIATIONS_LABEL) ||
       line.startsWith(APP_LABEL) ||
+      line.startsWith(SETUP_LABEL) ||
       line.startsWith(REUSED_LABEL) ||
       line.startsWith(SCOPED_RUNS_LABEL)
     )
@@ -1534,6 +1569,8 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
   }
   const app = [...new Set([base.report.app, scoped.report.app])].filter(Boolean).join("; ");
   if (app) mergedHeader.push(`${APP_LABEL} ${app}`);
+  const setup = [...new Set([base.report.setup, scoped.report.setup])].filter(Boolean).join("; ");
+  if (setup) mergedHeader.push(`${SETUP_LABEL} ${setup}`);
   const deviations = [base.report.deviations, scoped.report.deviations].filter(Boolean).join("; ");
   if (deviations) mergedHeader.push(`${DEVIATIONS_LABEL} ${deviations}`);
   const reused = base.report.runAnswers ?? scoped.report.runAnswers;

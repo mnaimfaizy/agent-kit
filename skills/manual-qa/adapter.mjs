@@ -1813,7 +1813,8 @@ export function credentialProblems(lines) {
  * (format=3) as `expectedBefore` (`null` with none), and the sentences of its **Story:**
  * (format=4), one per Scene, as `story` (`[]` with none). Each `Review:` box in the
  * Sign-off checklist is in `reviews`, as `{text, ticked}`: never a scenario's box,
- * and a plan whose Scenarios says `None.` reads when it has one.
+ * and a plan whose Scenarios says `None.` reads when it has one. `hasSetup` says
+ * whether Setup holds any step (`false` for `None.`).
  * `manual-qa` runs nothing from a plan with a problem.
  *
  * @param {string} text
@@ -1830,6 +1831,7 @@ export function validatePlan(text, { places } = {}) {
     title: null,
     anchors: { subjectIssue: null, pullRequest: null, mergeBase: null, head: null },
     brief: { target: null, surface: null, versionEndpoint: null, roles: [] },
+    hasSetup: false,
     scenarios: [],
     reviews: [],
     executed: false,
@@ -2187,6 +2189,7 @@ export function validatePlan(text, { places } = {}) {
   if (sections.Setup) {
     const { from, to } = sections.Setup;
     commandProblems(from, to, { where: "Setup", section: "Setup" });
+    plan.hasSetup = !["", "None."].includes(textOf("Setup"));
   }
 
   // Each `Review:` box: a promise only reading can check (ANATOMY.md, "Sign-off checklist").

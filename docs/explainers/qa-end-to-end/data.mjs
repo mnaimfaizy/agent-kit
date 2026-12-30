@@ -135,13 +135,13 @@ export const DATA = {
       id: "evidence",
       label: "working_dir evidence",
       role: "local",
-      refs: [MQ + ":286", MQ + ":287", MQ + ":288", MQ + ":289"],
+      refs: [MQ + ":300", MQ + ":301", MQ + ":302", MQ + ":303"],
     },
     {
       id: "pr",
       label: "Pull request",
       role: "comments",
-      refs: [QP + ":194-209", REP + ":17"],
+      refs: [QP + ":196-211", REP + ":17"],
     },
     {
       id: "factory",
@@ -272,7 +272,7 @@ export const DATA = {
           actor: "compose",
           caption: "Surface comes from what the result observes, not from config.",
           delta: [{ zone: "compose", key: "residue", value: "S1 api · S2 web" }],
-          refs: [QP + ":159", QP + ":163"],
+          refs: [QP + ":161", QP + ":165"],
           detail: {
             shape:
               "headers, cookies, httponly-cookies, status  → api\nbody                                        → api, and some web drivers\nscreen                                      → web, desktop or mobile\nlocal-file                                  → a surface whose driver opens file://",
@@ -285,7 +285,7 @@ export const DATA = {
           actor: "compose",
           caption: "Status plus screen needs two scenarios, one per Surface.",
           delta: [],
-          refs: [A45 + ":7", QP + ":163"],
+          refs: [A45 + ":7", QP + ":165"],
           detail: {
             note: "A scenario drives exactly one Surface with one driver. adapter.mjs plan refuses one scenario whose Observes: no single Surface can see, and says to split it.",
           },
@@ -296,7 +296,7 @@ export const DATA = {
           actor: "compose",
           caption: "Reading-only promise becomes a Review: [local] box, not a scenario.",
           delta: [{ zone: "compose", key: "residue", value: "S1 api · S2 web · 1 Review box" }],
-          refs: [QP + ":157"],
+          refs: [QP + ":159"],
           detail: {
             shape:
               "## Sign-off checklist\n- [ ] Review: [local] docs/x.html says the token lasts 30 days",
@@ -317,7 +317,7 @@ export const DATA = {
             { zone: "plan", key: "review", value: "[ ] Review: [local] docs/x.html …" },
             { zone: "compose", key: "check", value: "✓ adapter.mjs plan: exit 0" },
           ],
-          refs: [QP + ":187", QAD + ":1603", QAD + ":1686"],
+          refs: [QP + ":189", QAD + ":1603", QAD + ":1686"],
           detail: {
             shape:
               MARKER +
@@ -341,7 +341,7 @@ export const DATA = {
           msg: "plan → pull request",
           caption: "Delivery rule picks working copy, tracker issue or PR comment.",
           delta: [{ zone: "pr", key: "plan", value: "plan comment, or a link to it" }],
-          refs: [QP + ":194-209", QAD + ":38-40"],
+          refs: [QP + ":196-211", QAD + ":38-40"],
           detail: {
             shape:
               "node <skill>/adapter.mjs delivery --label <label> …   → to:\n  working-copy   the file is the plan; its path is handed on\n  tracker-issue  one issue per subject; the pull request gets a <!-- qa-plan-link --> comment\n  pr-comment     one comment on the pull request, its first line the marker",
@@ -354,7 +354,7 @@ export const DATA = {
           actor: "compose",
           caption: "A revision edits the plan found by marker; never a second.",
           delta: [],
-          refs: [QP + ":200-209"],
+          refs: [QP + ":202-211"],
           detail: {
             note: "A comment or issue is found by its first line, the marker with any format from 1 to 4, and edited; a new one is posted only when none is found.",
           },
@@ -588,7 +588,7 @@ export const DATA = {
           msg: "s1-http.log",
           caption: "Log keeps status, named headers, Set-Cookie; sign-in values redacted.",
           delta: [{ zone: "evidence", key: "http", value: "s1-http.log" }],
-          refs: [HTTP + ":913-925", MQ + ":286"],
+          refs: [HTTP + ":913-925", MQ + ":300"],
           detail: {
             shape:
               "per request: method, path, filled {{json:…}} sources, status,\neach header the sequence names (Set-Cookie always), response body\nredacted: sign-in values, cookie values, secret copied fields, tokens",
@@ -602,7 +602,7 @@ export const DATA = {
           msg: "s2-web.json",
           caption: "Runner writes S2's step sequence at run time; never committed.",
           delta: [{ zone: "drivers", key: "web", value: "S2 · s2-web.json · A, B" }],
-          refs: [MQ + ":300", A8 + ":16"],
+          refs: [MQ + ":314", A8 + ":16"],
           detail: {
             shape: SEQUENCE,
             note: "Example sequence; the paths and labels follow ANATOMY.md's S3, which this S2 is.",
@@ -688,7 +688,7 @@ export const DATA = {
           msg: "storyboard.mjs · mp4.mjs",
           caption: "Storyboard and MP4 built; privacy check over every caption first.",
           delta: [{ zone: "evidence", key: "built", value: "s2-storyboard.png · s2.mp4" }],
-          refs: [MQ + ":288", MQ + ":289", MQ + ":319", MQ + ":327"],
+          refs: [MQ + ":302", MQ + ":303", MQ + ":333", MQ + ":341"],
           detail: {
             shape:
               'node "<skill>/storyboard.mjs" render s2-storyboard.json   → s2-storyboard.png\nnode "<skill>/mp4.mjs" build s2-storyboard.json          → s2.mp4\nexit 1 with refused: a field holds a sign-in value, a secret or token-shaped text;\n  it names the field, never the value, and the field becomes [withheld]',
@@ -742,7 +742,7 @@ export const DATA = {
             { zone: "runner", key: "s1", value: "✓ PASS" },
             { zone: "runner", key: "s2", value: "✓ PASS" },
           ],
-          refs: [REP + ":255-261", MQ + ":261-267"],
+          refs: [REP + ":257-263", MQ + ":275-281"],
           detail: {
             shape: "PASS · FAIL: regression · FAIL: pre-existing · Not proven · left for a person",
           },
@@ -753,7 +753,7 @@ export const DATA = {
           actor: "runner",
           caption: "Open Review box goes under Follow-ups; all PASS rows mean QA passed.",
           delta: [{ zone: "runner", key: "headline", value: "QA passed · Follow-ups: 1 Review" }],
-          refs: [REP + ":296-301", MQ + ":464-468", MQ + ":351"],
+          refs: [REP + ":298-303", MQ + ":479-483", MQ + ":365"],
           detail: {
             shape:
               "QA failed                     any FAIL: regression, or the run stopped on a blocking outcome\nQA passed, with items listed: no regression, but a FAIL: pre-existing, Not proven or\n                              left for a person row; or Results is None.\nQA passed                     every row is PASS\n\n## Follow-ups\n- Review, for a person: [local] docs/x.html says the token lasts 30 days",
@@ -766,7 +766,7 @@ export const DATA = {
           actor: "runner",
           caption: "report.mjs read checks the report against the plan before posting.",
           delta: [],
-          refs: [MQ + ":351-359"],
+          refs: [MQ + ":365-373"],
           detail: {
             shape:
               'node "<skill>/report.mjs" read "<report file>" --plan "<plan file>"\nexit 1 names what is out of shape, or what the report owes the plan',
@@ -783,7 +783,7 @@ export const DATA = {
             { zone: "pr", key: "report", value: "<!-- qa-report --> · S1, S2 PASS" },
             { zone: "pr", key: "header", value: HEADER_SHORT },
           ],
-          refs: [MQ + ":408", REP + ":1151-1153", A33 + ":13-19"],
+          refs: [MQ + ":422", REP + ":1185-1187", A33 + ":13-19"],
           detail: {
             shape: COMMENT,
             note: "left-for-person counts items in a Place that holds a merge (local); deferred counts the others. The full report stays local.",
@@ -795,7 +795,7 @@ export const DATA = {
           actor: "runner",
           caption: "A re-run edits that comment; it never posts a second.",
           delta: [],
-          refs: [MQ + ":378", A33 + ":27"],
+          refs: [MQ + ":392", A33 + ":27"],
           detail: {
             shape:
               'report.mjs find --login <login>   → report: "update" (the person\'s own comment) or "create"',
@@ -938,7 +938,7 @@ export const DATA = {
       before: "deliver-1",
       waitsOn: "The developer reads the draft, with each Review box named to them.",
       gate: "Confirm the draft",
-      refs: [QP + ":187-189"],
+      refs: [QP + ":189-191"],
     },
     {
       id: "halt-post",
@@ -946,7 +946,7 @@ export const DATA = {
       waitsOn:
         "A person says yes to posting, and to each upload one by one. A failed run's media is never offered.",
       gate: "Post the report",
-      refs: [MQ + ":363", MQ + ":382-402", MQ + ":389"],
+      refs: [MQ + ":377", MQ + ":396-416", MQ + ":403"],
     },
     {
       id: "halt-merge",
@@ -972,12 +972,12 @@ export const DATA = {
       title: "The Residue",
       shape:
         "what a passing CI run would not establish:\n  scenarios, each on one Surface\n  Review boxes, for what only reading can check",
-      refs: [QP + ":12", QP + ":157", QP + ":159"],
+      refs: [QP + ":12", QP + ":159", QP + ":161"],
     },
     "compose:check": {
       title: "The plan check",
       shape: 'node "<skill>/adapter.mjs" plan <file>   must exit 0',
-      refs: [QP + ":187"],
+      refs: [QP + ":189"],
     },
     "plan:marker": {
       title: "The plan marker",
@@ -994,12 +994,12 @@ export const DATA = {
     "plan:scenarios": {
       title: "A scenario's labels, and S1 and S2",
       shape: LABELS + "\n\n" + S1 + "\n\n" + S2,
-      refs: [QAN + ":95-108", QAN + ":174-193"],
+      refs: [QAN + ":109-122", QAN + ":188-207"],
     },
     "plan:review": {
       title: "A Review box",
       shape: "- [ ] Review: [local] docs/x.html says the token lasts 30 days",
-      refs: [QP + ":157"],
+      refs: [QP + ":159"],
     },
     "runner:plan": {
       title: "The plan manual-qa read",
@@ -1025,7 +1025,7 @@ export const DATA = {
       title: "The headline",
       shape:
         "QA failed · QA passed, with items listed: · QA passed\nimplied by the Results rows alone",
-      refs: [REP + ":266-270", REP + ":296-301"],
+      refs: [REP + ":268-272", REP + ":298-303"],
     },
     "drivers:http": {
       title: "http.mjs (api)",
@@ -1066,13 +1066,13 @@ export const DATA = {
     "evidence:http": {
       title: "s1-http.log",
       shape: "qa-report-pr-130/s1-http.log: one per api scenario, every Session in it",
-      refs: [MQ + ":286", HTTP + ":913-925"],
+      refs: [MQ + ":300", HTTP + ":913-925"],
     },
     "evidence:steps": {
       title: "s2-web/ and its step records",
       shape: "qa-report-pr-130/s2-web/steps.json, step-<NN>-<session>.png\n\n" + RECORD,
       refs: [
-        MQ + ":287",
+        MQ + ":301",
         WEB + ":62-71",
         WEB + ":1427",
         WEB + ":655",
@@ -1086,30 +1086,30 @@ export const DATA = {
     "evidence:video": {
       title: "Raw recordings",
       shape: "s2-web/video-a.webm, s2-web/video-b.webm   (with --video; never a row's evidence)",
-      refs: [WEB + ":1478", MQ + ":289"],
+      refs: [WEB + ":1478", MQ + ":303"],
     },
     "evidence:built": {
       title: "Storyboard and MP4",
       shape:
         "s2-storyboard.png: the row's main evidence, linked first\ns2.mp4: linked right after it (Capture: video only)",
-      refs: [MQ + ":288", MQ + ":289"],
+      refs: [MQ + ":302", MQ + ":303"],
     },
     "evidence:left": {
       title: "What has left working_dir",
       shape:
         "nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:<tag>)",
-      refs: [MQ + ":384-389"],
+      refs: [MQ + ":398-403"],
     },
     "pr:plan": {
       title: "The delivered plan",
       shape:
         "pr-comment: a comment whose first line is the plan marker\ntracker-issue: a <!-- qa-plan-link --> comment naming the plan's issue",
-      refs: [QP + ":194-209"],
+      refs: [QP + ":196-211"],
     },
     "pr:report": {
       title: "The person's QA Report comment",
       shape: COMMENT,
-      refs: [REP + ":17", MQ + ":408"],
+      refs: [REP + ":17", MQ + ":422"],
     },
     "pr:header": {
       title: "Its header (contract 2)",

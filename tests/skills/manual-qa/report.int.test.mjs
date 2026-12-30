@@ -329,9 +329,13 @@ const BEFORE_HEADER = [
 const S1_BEFORE = "matched: the dialog closed, and the list did not show `new@example.test`";
 const row3 = (id, result, before, note = "ok") =>
   `| ${id}: scenario ${id} | ${result} | ${before} | \`qa-report-pr-57/${id.toLowerCase()}.png\` | ${note} |`;
+const SETUP = "reused from the Before pass: none; carried out again: step 1, a restore";
 /** A report for PLAN3, its headline worked out from its rows unless one is given. */
-const graded = (rows, options = {}) =>
-  reportFor(rows, "- S1: PASS\n- S2: PASS\n- S3: PASS", { header: BEFORE_HEADER, ...options });
+const graded = (rows, { setup = `- **Setup:** ${SETUP}\n`, ...options } = {}) =>
+  reportFor(rows, "- S1: PASS\n- S2: PASS\n- S3: PASS", {
+    header: BEFORE_HEADER,
+    ...options,
+  }).replace("- **Accounts:**", `${setup}- **Accounts:**`);
 const ALL_PASS = [row3("S1", "PASS", S1_BEFORE), row3("S2", "PASS", ""), row3("S3", "PASS", "")];
 const gradeAgainst = (report, plan = PLAN3) =>
   main(["read", "report.md", "--plan", "plan.md"], {
@@ -2993,4 +2997,56 @@ test("mergeReports keeps the app each run used", () => {
   });
   assert.deepEqual(both.problems, []);
   assert.equal(readReport(both.body).report.app, `at the head, build \`ccc3333\`; ${APP}`);
+});
+
+test("a run whose Before pass ran says which Setup steps the head reused", () => {
+  const read = readReport(graded(ALL_PASS));
+  assert.deepEqual(read.problems, []);
+  assert.equal(read.report.setup, SETUP);
+  assert.deepEqual(problemsOf(graded(ALL_PASS)), []);
+
+  const missing = graded(ALL_PASS, { setup: "" });
+  assert.equal(readReport(missing).report.setup, null);
+  assert.match(problemsOf(missing).join("\n"), /no `- \*\*Setup:\*\*` line/);
+});
+
+test("the **Setup:** line is not owed when there was no Setup, or no Before pass", () => {
+  const noSetup = PLAN3.replace("1. Restore the `admin` account with `accounts.restore`.", "None.");
+  assert.notEqual(noSetup, PLAN3);
+  assert.deepEqual(problemsOf(graded(ALL_PASS, { setup: "" }), noSetup), []);
+
+  const hosted = graded(
+    [row3("S1", "PASS", "not run: the target is hosted"), ...ALL_PASS.slice(1)],
+    { setup: "", run: "`url` at `staging.example.test`" },
+  );
+  assert.deepEqual(problemsOf(hosted), []);
+
+  const neverStarted = graded(
+    [
+      row3("S1", "PASS", "not observed: the plan's merge-base is not the pull request's"),
+      ...ALL_PASS.slice(1),
+    ],
+    { setup: "" },
+  );
+  assert.deepEqual(problemsOf(neverStarted), []);
+});
+
+test("an empty, copied or repeated **Setup:** line is a problem", () => {
+  const withSetup = (setup) => readReport(graded(ALL_PASS, { setup })).problems.join("\n");
+  assert.match(withSetup("- **Setup:**\n"), /Setup:\*\* line is empty/);
+  assert.match(withSetup("- **Setup:** <each step>\n"), /Setup:\*\* line still carries/);
+  assert.match(
+    withSetup(`- **Setup:** ${SETUP}\n- **Setup:** ${SETUP}\n`),
+    /header has 2 \*\*Setup:\*\* lines/,
+  );
+});
+
+test("mergeReports keeps what each run said of Setup", () => {
+  const left = row3("S2", "left for a person", "", "no driver").replace(/`[^`]*s2\.png`/, "none");
+  const base = graded([ALL_PASS[0], left, ALL_PASS[2]]);
+  const other = "reused from the Before pass: step 1";
+  const scoped = graded([ALL_PASS[1]], { setup: `- **Setup:** ${other}\n` });
+  const merged = mergeReports(base, scoped, { delegation: "d42-qa2", planText: PLAN3 });
+  assert.deepEqual(merged.problems, []);
+  assert.equal(readReport(merged.body).report.setup, `${SETUP}; ${other}`);
 });
