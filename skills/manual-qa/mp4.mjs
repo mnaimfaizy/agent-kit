@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { onPath, resolvePlaywright } from "./adapter.mjs";
+import { NO_VIDEO } from "./recording.mjs";
 import {
   NO_CHROMIUM,
   STEP_FILE,
@@ -35,13 +36,19 @@ export const FPS = 25;
 /** The size each side's recording is scaled to: the 1280×720 viewport at three quarters. */
 export const SIDE = Object.freeze({ width: 960, height: 540 });
 
+/** The same for a side whose screen is taller than wide, a phone's: each recording is fitted inside. */
+export const TALL_SIDE = Object.freeze({ width: 540, height: 960 });
+
+/** What a Title card adds where the sign-in is never recorded, on a Session's first Scene. */
+export const SIGNED_IN = "The person is already signed in: the sign-in is not recorded";
+
 export const NO_FFMPEG = "no MP4: no ffmpeg with ffprobe on PATH; the row keeps its Storyboard";
 export const NO_CHROMIUM_MP4 =
   "no MP4: no Playwright with Chromium in this repository, so no band or captions to overlay";
 
 const SCENARIO = /^S\d+$/;
-/** The recording names `web.mjs` writes: a plain file name, so nothing outside its folder is read. */
-const VIDEO_NAME = /^video-[a-z]\.webm$/;
+/** The recording names `web.mjs` and `recorder.mjs` write: a plain file name, so nothing outside its folder is read. */
+const VIDEO_NAME = /^video-[a-z]\.(?:webm|mp4|mov)$/;
 /** A start time with its zone: ISO 8601, to the millisecond at most, `Z` or an offset. */
 const STARTED_AT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
@@ -132,13 +139,48 @@ function beforePlays(meta, raw, sessions, recorded) {
   );
 }
 
+/** The surface a side ran on, from its step file's folder. */
+const surfaceOf = (meta, side) => STEP_FILE.exec(meta?.[side]?.steps)?.[1] ?? "web";
+
+/** When a side started: the runner's note for `web.mjs`; the recorder keeps its own. */
+const startedAtOf = (meta, raw, side) =>
+  meta[side]?.startedAt ?? (surfaceOf(meta, side) === "web" ? undefined : raw[side]?.startedAt);
+
+/** The size of each side: a phone's or a desktop's by its own stills, all scaled into one box. */
+function sideSize(records, meta) {
+  if (surfaceOf(meta, "after") === "web") return SIDE;
+  const size = [...records.after, ...(records.before ?? [])].find((r) => r.size)?.size;
+  const tall = size ? size.height > size.width : surfaceOf(meta, "after") === "mobile";
+  return tall ? TALL_SIDE : SIDE;
+}
+
 /** The Sessions After's steps show, in the order they first appear. */
 const sessionsOf = (records) => [...new Set(records.after.map((r) => r.session))];
 
-function opensAtStart(meta, session) {
+function kindOf(meta, session) {
   const sessions = isObject(meta.context) ? meta.context.sessions : null;
   const entry = Array.isArray(sessions) ? sessions.find((s) => s?.session === session) : null;
-  return entry?.kind === "role" || entry?.kind === "nobody";
+  return entry?.kind;
+}
+
+const opensAtStart = (meta, session) => ["role", "nobody"].includes(kindOf(meta, session));
+
+/**
+ * Why a `mobile` or `desktop` scenario has no MP4, from its step files, or null.
+ * Either side's reason is the MP4's: the scenario's steps are the same on both.
+ */
+function noVideoReason(meta, raw) {
+  for (const [name, side] of [
+    ["After", "after"],
+    ["Before", "before"],
+  ]) {
+    if (surfaceOf(meta, side) === "web" || BEFORE_UNSEEN.includes(meta[side]?.state)) continue;
+    const code = raw[side]?.noVideo;
+    if (code) return `${name}: ${NO_VIDEO[code] ?? "its recording was dropped"}`;
+    if (raw[side]?.recordings)
+      return `${name}: its recording was never stopped (run recorder.mjs stop, then build again)`;
+  }
+  return null;
 }
 
 /**
@@ -154,7 +196,9 @@ function opensAtStart(meta, session) {
  * lasts as long as the longer side's, the shorter side waiting on its step's
  * frame. A Session's first Scene starts at its recording's start for a role
  * or a signed-out Session (a role's sign-in plays), and at its first step for
- * a Scenario account or one whose `kind` is not given; a later
+ * a Scenario account or one whose `kind` is not given. A `mobile` or `desktop`
+ * recording begins after the sign-in, so a first Scene opens at its start, or
+ * at the previous step's time when another Session acted first; a later
  * Scene starts at the previous step's time, so the Session's idle time while
  * another acted is not replayed. Nothing of a Session plays before its first
  * Scene. `proves` only says which step is highlighted. Each Scene opens on its
@@ -167,13 +211,15 @@ function opensAtStart(meta, session) {
  *   whether a side's recording is on disk (`main` looks; every recording counts as there by default)
  * @returns {{sessions: string[], scenes: Scene[], sides: Side[], beforeNote: string | null,
  *   pieces: {kind: "title" | "hold" | "between", index: number, session: string, scene: number, seconds: number}[],
- *   seconds: number}}
+ *   seconds: number, side: {width: number, height: number}}}
+ *   `side`: the size each side's recording is shown in;
  *   `pieces`: each Scene's Title card (`TITLE_SECONDS`, its `index` the Scene's first step), then
  *   each of its steps' stretch and hold; `seconds` is their sum, the cards included
  *
- * @typedef {{number: number, session: string, steps: number[], title: string, beforeNote: string | null}} Scene
+ * @typedef {{number: number, session: string, steps: number[], title: string, signedIn?: string, beforeNote: string | null}} Scene
  *   `title`: its Title card's sentence, the scenario file's `story` sentence for it, or, with
  *   none, `Scene <n> of <N>, Session <X>`;
+ *   `signedIn`: its card's second line, where the sign-in is never recorded;
  *   `beforeNote`: why Before shows the no-recording frame in this Scene, or null
  * @typedef {{side: "Before" | "After", startedAt: string, videos: Record<string, string>,
  *   steps: {index: number, session: string, scene: number, recorded: boolean, caption: string,
@@ -188,8 +234,14 @@ export function timeline(records, meta, raw, { recorded = () => true } = {}) {
   const sessions = sessionsOf(records);
   const plays = beforePlays(meta, raw, sessions, recorded);
   const story = storyOf(meta);
-  const scenes = scenesOf(afterSteps).map((scene, _, all) => ({
+  const offCamera = surfaceOf(meta, "after") !== "web";
+  const scenes = scenesOf(afterSteps).map((scene, i, all) => ({
     ...scene,
+    ...(offCamera &&
+    kindOf(meta, scene.session) !== "nobody" &&
+    all.findIndex((s) => s.session === scene.session) === i
+      ? { signedIn: SIGNED_IN }
+      : {}),
     // The Scene's Story sentence; a scenario file with none names the Scene and its Session.
     title: story[scene.number - 1] ?? sceneName(scene, all.length),
     beforeNote:
@@ -227,9 +279,10 @@ export function timeline(records, meta, raw, { recorded = () => true } = {}) {
           .map((index) => pick(afterBy.get(`${a.session}:${index}`)))
           .find(Boolean);
         const start = startOf(file, a.session);
-        from = opensAtStart(meta, a.session)
-          ? 0
-          : Math.max(reached ? time(reached) : ((reachedLast?.atMs ?? start) - start) / 1000, 0);
+        const idle = ((reachedLast?.atMs ?? start) - start) / 1000;
+        if (offCamera) from = Math.max(idle, 0);
+        else if (opensAtStart(meta, a.session)) from = 0;
+        else from = Math.max(reached ? time(reached) : idle, 0);
       } else {
         from = /** @type {number} */ (place.get(a.session));
         // A later Scene from the previous step's time, never back past where the Session was.
@@ -252,7 +305,7 @@ export function timeline(records, meta, raw, { recorded = () => true } = {}) {
         from,
         // Where its stretch starts, for its line: the recording's start, or the last step
         // reached. A first step that does not open at the start has no stretch, so no line.
-        fromStart: first && opensAtStart(meta, a.session),
+        fromStart: first && (offCamera ? from === 0 : opensAtStart(meta, a.session)),
         prev,
       };
     });
@@ -268,7 +321,7 @@ export function timeline(records, meta, raw, { recorded = () => true } = {}) {
           side(
             "Before",
             raw.before,
-            before.startedAt,
+            startedAtOf(meta, raw, "before"),
             (a) => beforeBy.get(key(a)),
             (s) => !plays.missing.has(s),
           ),
@@ -277,7 +330,7 @@ export function timeline(records, meta, raw, { recorded = () => true } = {}) {
     side(
       "After",
       raw.after,
-      meta.after.startedAt,
+      startedAtOf(meta, raw, "after"),
       (a) => a,
       () => true,
     ),
@@ -364,7 +417,15 @@ export function timeline(records, meta, raw, { recorded = () => true } = {}) {
     };
   });
   const seconds = frames(pieces.reduce((sum, p) => sum + p.seconds, 0));
-  return { sessions, scenes, sides, beforeNote: plays.note, pieces, seconds };
+  return {
+    sessions,
+    scenes,
+    sides,
+    beforeNote: plays.note,
+    pieces,
+    seconds,
+    side: sideSize(records, meta),
+  };
 }
 
 /**
@@ -381,8 +442,14 @@ export function overlayFields(laid) {
       { field: o.field, text: o.timing },
     ]),
   );
-  for (const scene of laid.scenes)
+  for (const scene of laid.scenes) {
     fields.push({ field: `MP4 Title card, Scene ${scene.number}`, text: scene.title });
+    if (scene.signedIn)
+      fields.push({
+        field: `MP4 Title card, Scene ${scene.number}: signed in`,
+        text: scene.signedIn,
+      });
+  }
   if (laid.beforeNote) fields.push({ field: "MP4 Before note", text: laid.beforeNote });
   for (const scene of laid.scenes)
     if (scene.beforeNote)
@@ -408,9 +475,10 @@ function notesOf(laid) {
  * @returns {{kind: "band" | "caption" | "frame" | "title", scene?: number, html: string, width: number, height: number}[]}
  */
 export function overlayPages(laid, meta, records) {
-  const width = SIDE.width * laid.sides.length;
+  const size = laid.side;
+  const width = size.width * laid.sides.length;
   const failed = meta.result.startsWith("FAIL");
-  const style = { cellWidth: SIDE.width - 32, failed };
+  const style = { cellWidth: size.width - 32, failed };
   const band = layout(records, meta).band;
   const noteHtml = (note) =>
     note
@@ -430,7 +498,7 @@ export function overlayPages(laid, meta, records) {
     for (const o of s.overlays)
       pages.push({
         kind: "caption",
-        width: SIDE.width,
+        width: size.width,
         height: 1,
         html: pageHtml(
           `<div${o.proves ? ' class="row proves"' : ""} style="display:block;padding:8px 16px 12px">` +
@@ -439,7 +507,7 @@ export function overlayPages(laid, meta, records) {
             `<div class="meta" style="margin-top:2px">${escapeHtml(o.timing)}</div>` +
             (o.proves ? `<div class="proves-label">Proves the result</div>` : "") +
             `</div>`,
-          { pageWidth: SIDE.width, ...style },
+          { pageWidth: size.width, ...style },
         ),
       });
   for (const scene of laid.scenes)
@@ -447,11 +515,11 @@ export function overlayPages(laid, meta, records) {
       pages.push({
         kind: "frame",
         scene: scene.number,
-        width: SIDE.width,
-        height: SIDE.height,
+        width: size.width,
+        height: size.height,
         html: pageHtml(
-          `<div class="frame empty" style="width:${SIDE.width}px;height:${SIDE.height}px">${escapeHtml(scene.beforeNote)}</div>`,
-          { pageWidth: SIDE.width, ...style },
+          `<div class="frame empty" style="width:${size.width}px;height:${size.height}px">${escapeHtml(scene.beforeNote)}</div>`,
+          { pageWidth: size.width, ...style },
         ),
       });
   for (const scene of laid.scenes)
@@ -459,14 +527,20 @@ export function overlayPages(laid, meta, records) {
       kind: "title",
       scene: scene.number,
       width,
-      height: SIDE.height,
+      height: size.height,
       html: pageHtml(
-        `<div class="title-card" style="width:${width}px;height:${SIDE.height}px">${escapeHtml(scene.title)}</div>`,
+        `<div class="title-card" style="width:${width}px;height:${size.height}px">${cardText(scene)}</div>`,
         { pageWidth: width, ...style },
       ),
     });
   return pages;
 }
+
+/** A card's sentence, with the line on the sign-in under it when it has one. */
+const cardText = (scene) =>
+  scene.signedIn
+    ? `<div>${escapeHtml(scene.title)}<div class="meta" style="margin-top:16px;font-weight:400">${escapeHtml(scene.signedIn)}</div></div>`
+    : escapeHtml(scene.title);
 
 const even = (n) => Math.ceil(n / 2) * 2;
 
@@ -487,10 +561,11 @@ export function ffmpegArgs(
   laid,
   { videos, durations, bands, captions, titles, frames: shown, encoder, out },
 ) {
-  const width = SIDE.width * laid.sides.length;
+  const size = laid.side;
+  const width = size.width * laid.sides.length;
   const captionHeight = even(Math.max(...captions.flat().map((c) => c.height)));
   const bandHeight = even(Math.max(...bands.map((b) => b.height)));
-  const sidesHeight = SIDE.height + captionHeight;
+  const sidesHeight = size.height + captionHeight;
   const args = ["-hide_banner", "-loglevel", "error", "-y"];
   const filters = [];
   let input = 0;
@@ -544,8 +619,8 @@ export function ffmpegArgs(
         const seconds = sceneSeconds(scene.number);
         const at = image(shown[scene.number].file, seconds);
         filters.push(
-          `[${at}:v]fps=${FPS},scale=${SIDE.width}:${SIDE.height}:force_original_aspect_ratio=decrease,` +
-            `pad=${SIDE.width}:${SIDE.height}:0:0:white,setsar=1,format=yuv420p,` +
+          `[${at}:v]fps=${FPS},scale=${size.width}:${size.height}:force_original_aspect_ratio=decrease,` +
+            `pad=${size.width}:${size.height}:0:0:white,setsar=1,format=yuv420p,` +
             `trim=duration=${seconds},setpts=PTS-STARTPTS[${tag}f${scene.number}]`,
         );
         chunks.push(`[${tag}f${scene.number}]`);
@@ -566,7 +641,7 @@ export function ffmpegArgs(
           const at = input++;
           filters.push(
             `[${at}:v]setpts=(PTS-STARTPTS)/${BETWEEN_SPEED},fps=${FPS},` +
-              `scale=${SIDE.width}:${SIDE.height},setsar=1,format=yuv420p,` +
+              `scale=${size.width}:${size.height},setsar=1,format=yuv420p,` +
               `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS[${tag}r${k}]`,
           );
           chunks.push(`[${tag}r${k}]`);
@@ -579,7 +654,7 @@ export function ffmpegArgs(
         if (piece.scene !== scene.number) return;
         const at = image(captions[i][m].file, piece.seconds);
         filters.push(
-          `[${at}:v]${still(SIDE.width, captionHeight)},trim=duration=${piece.seconds},setpts=PTS-STARTPTS[${tag}c${m}]`,
+          `[${at}:v]${still(size.width, captionHeight)},trim=duration=${piece.seconds},setpts=PTS-STARTPTS[${tag}c${m}]`,
         );
         captionParts.push(`[${tag}c${m}]`);
       });
@@ -636,6 +711,31 @@ function probeSeconds(run, file) {
   return Math.max(...times);
 }
 
+/**
+ * A phone's or a desktop's recording, as the timeline reads one: a frame at
+ * every tick, and up to `seconds` at least, since a device records none while
+ * its screen is still; and fitted in its side with its own proportions.
+ * Decode times are ignored: `simctl` can give two frames the same time, and
+ * ffmpeg then takes the decode times, which can be seconds off, for the rest.
+ */
+function steadyArgs(file, { width, height }, seconds, out) {
+  const fit =
+    `fps=${FPS}:start_time=0,tpad=stop_mode=clone:stop_duration=${seconds.toFixed(3)},scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
+    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:white,setsar=1,format=yuv420p`;
+  return [
+    ...["-hide_banner", "-loglevel", "error", "-y", "-fflags", "+igndts", "-i", file],
+    ...["-map", "0:v:0", "-vf", fit],
+    ...["-an", "-c:v", "mpeg4", "-q:v", "2", "-f", "matroska", out],
+  ];
+}
+
+/** How far a desktop tool's recording may fall short of the last step: its start time may be in whole seconds. */
+const SHORT_SECONDS = 1;
+
+/** When a side reaches its last step in a Session, in that recording's seconds. */
+const lastStepAt = (side, session) =>
+  Math.max(0, ...side.steps.filter((s) => s.session === session).map((s) => s.at));
+
 const spawn = (command, args) => {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return {
@@ -646,7 +746,7 @@ const spawn = (command, args) => {
 };
 
 /** Problems with the start times the timing line reads, each naming its field. */
-function checkStartTimes(meta, two) {
+function checkStartTimes(meta, raw, two) {
   const problems = [];
   const check = (value, where) => {
     if (typeof value !== "string" || !STARTED_AT.test(value) || Number.isNaN(Date.parse(value)))
@@ -655,8 +755,8 @@ function checkStartTimes(meta, two) {
           "(2026-11-16T10:04:12.000+11:00, or Z): the MP4's timing line needs it",
       );
   };
-  check(meta.after?.startedAt, "after.startedAt");
-  if (two) check(meta.before?.startedAt, "before.startedAt");
+  check(startedAtOf(meta, raw, "after"), "after.startedAt");
+  if (two) check(startedAtOf(meta, raw, "before"), "before.startedAt");
   return problems;
 }
 
@@ -706,13 +806,9 @@ export async function main(argv, io = {}) {
     if (mp4) rmSync(mp4, { force: true });
     return { code, out: json({ written: false, ...body }) };
   };
-  const surface = STEP_FILE.exec(meta?.after?.steps)?.[1] ?? "web";
-  if (surface !== "web")
-    return none(2, {
-      reason:
-        `no MP4: there is no video for the \`${surface}\` surface; ` +
-        "the row keeps its Storyboard",
-    });
+  const surface = surfaceOf(meta, "after");
+  const dropped = isObject(meta) ? noVideoReason(meta, loaded.raw) : null;
+  if (dropped) return none(2, { reason: `no MP4: ${dropped}; the row keeps its Storyboard` });
   // Without ffmpeg there is no MP4 to check or refuse: the row keeps its Storyboard.
   if (!onPath("ffmpeg", env) || !onPath("ffprobe", env)) return none(2, { reason: NO_FFMPEG });
   if (loaded.problems.length) return none(1, { problems: loaded.problems });
@@ -727,7 +823,15 @@ export async function main(argv, io = {}) {
   const dirs = { Before: loaded.records.beforeDir, After: loaded.records.afterDir };
   const recorded = (side, name) => Boolean(dirs[side]) && existsSync(join(dirs[side], name));
   const { two } = beforePlays(meta, loaded.raw, sessionsOf(records), recorded);
-  const times = checkStartTimes(meta, two);
+  const times = checkStartTimes(meta, loaded.raw, two);
+  // The Title card says whether the person is signed in, so it must be known.
+  if (surface !== "web")
+    for (const session of sessionsOf(records))
+      if (!kindOf(meta, session))
+        times.push(
+          `context.sessions gives no kind for Session ${session}: the Title card says whether ` +
+            "its person is already signed in",
+        );
   if (times.length) return none(1, { problems: times });
   let laid;
   try {
@@ -757,7 +861,10 @@ export async function main(argv, io = {}) {
     return none(2, {
       reason:
         `no MP4: no recording of Session ${lacking} on After ` +
-        "(web.mjs ran without --video, or its file is gone); the row keeps its Storyboard",
+        (surface === "web"
+          ? "(web.mjs ran without --video, or its file is gone)"
+          : "(recorder.mjs record was not run for it, or its file is gone)") +
+        "; the row keeps its Storyboard",
     });
   const videos = laid.sides.map((s) =>
     Object.fromEntries(
@@ -785,6 +892,20 @@ export async function main(argv, io = {}) {
     return none(2, { reason: `no MP4: ${why}; the row keeps its Storyboard` });
   };
   try {
+    if (surface !== "web")
+      for (const [i, bySession] of videos.entries())
+        for (const [session, file] of Object.entries(bySession)) {
+          const side = laid.sides[i];
+          const lastAt = lastStepAt(side, session);
+          // On a phone the recorder saw it run until `stop`; here its length is all there is.
+          if (surface === "desktop" && probeSeconds(run, file) + SHORT_SECONDS < lastAt)
+            return failed(`${side.side}: ${NO_VIDEO["too-short"]}`);
+          const steady = join(work, `side-${i}-${session}.mkv`);
+          const made = run("ffmpeg", steadyArgs(file, laid.side, lastAt + 1, steady));
+          if (made.status !== 0)
+            return failed(`ffmpeg could not read ${basename(file)} (${firstLine(made.stderr)})`);
+          bySession[session] = steady;
+        }
     const durations = videos.map((bySession) =>
       Object.fromEntries(
         Object.entries(bySession).map(([session, file]) => [session, probeSeconds(run, file)]),

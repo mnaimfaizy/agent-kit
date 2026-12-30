@@ -321,8 +321,11 @@ export const NO_EVIDENCE = /^none:\s*\S/;
 const STORYBOARD = /(?:^|\/)s(\d+)-storyboard\.png$/;
 /** A scenario's annotated MP4, `s<n>.mp4`: its number is the scenario's. */
 const MP4 = /(?:^|\/)s(\d+)\.mp4$/;
-/** A raw recording `web.mjs --video` keeps in its folder: never a row's evidence. */
-const RAW_RECORDING = /(?:^|\/)s\d+(?:-before)?-web\/video-[a-z]\.webm$/;
+/** A raw recording in a driver's or the recorder's folder, by any name: never a row's evidence. */
+const RAW_RECORDING = new RegExp(
+  `(?:^|/)s\\d+(?:-before)?-(web|mobile|desktop)/.*\\.(?:${RECORDING_TYPES})$`,
+  "i",
+);
 /** Before evidence, `s<n>-before…`, a file or a folder: never uploaded on its own. */
 const BEFORE = /(?:^|\/)s\d+-before(?:[-./]|$)/;
 
@@ -353,13 +356,26 @@ const SIGN_IN_CAVEAT =
   "masking is best-effort, and any value the page itself shows, such as an email in a " +
   "header, is visible; whether it goes is still your call";
 
-function signInWarning(mp4, scenarioPath, read) {
+/** A step file of a surface whose sign-in is never recorded. */
+const OFF_CAMERA = /^s\d+-(mobile|desktop)\/steps\.json$/;
+
+/** What an MP4 may show that the person must weigh before it is uploaded, or null. */
+function videoWarning(mp4, scenarioPath, read) {
   let sessions;
+  let surface;
   try {
-    sessions = JSON.parse(read(scenarioPath))?.context?.sessions;
+    const scenario = JSON.parse(read(scenarioPath));
+    sessions = scenario?.context?.sessions;
+    surface = OFF_CAMERA.exec(scenario?.after?.steps)?.[1];
   } catch {
     sessions = undefined;
   }
+  if (surface)
+    return (
+      `\`${mp4}\` is a recording of a \`${surface}\` app: its sign-in is not on camera (ADR 0083), ` +
+      "but any account detail the app itself shows, such as an email, is visible; whether it " +
+      "goes is still your call"
+    );
   if (!Array.isArray(sessions))
     return (
       `\`${mp4}\`: its scenario file \`${scenarioPath}\` could not be read, so it may play a ` +
@@ -828,9 +844,11 @@ export function readReport(text) {
       // Its MP4 (`s<n>.mp4`) is its own too, and comes right after it.
       const hasBoard = paths.some((path) => STORYBOARD.test(path));
       paths.forEach((path, i) => {
-        if (RAW_RECORDING.test(path))
+        const raw = RAW_RECORDING.exec(path.replace(/\\/g, "/"));
+        if (raw)
           problems.push(
-            `${at} links \`${path}\`, a raw recording of web.mjs: it is never evidence; ` +
+            `${at} links \`${path}\`, a raw recording of ` +
+              `${raw[1] === "web" ? "web.mjs" : `the \`${raw[1]}\` surface`}: it is never evidence; ` +
               "link the scenario's MP4 or its stills",
           );
         const video = MP4.exec(path);
@@ -1886,6 +1904,7 @@ export function evidenceUpload({
   // `read` has already refused another scenario's Storyboard or MP4 in a row.
   const unfinishedWhy = (path, row) => {
     const own = STORYBOARD.exec(path) ?? MP4.exec(path);
+    if (RAW_RECORDING.test(path)) return RAW_UPLOAD;
     if (own && `S${own[1]}` === row.id) return null;
     if (!STILL.test(path)) return RAW_UPLOAD;
     if (BEFORE.test(path)) return BEFORE_UPLOAD;
@@ -1925,7 +1944,7 @@ export function evidenceUpload({
         const own = MP4.exec(normal);
         if (own) {
           const scenario = posix.join(posix.dirname(normal), `s${own[1]}-storyboard.json`);
-          const warning = signInWarning(file, scenario, read);
+          const warning = videoWarning(file, scenario, read);
           if (warning) out.warnings.push(warning);
         }
       }

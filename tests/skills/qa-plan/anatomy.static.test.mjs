@@ -824,10 +824,14 @@ test("the plan check accepts ANATOMY.md's own example of the app under test (#11
   assert.deepEqual(read.brief.app.movesToMergeBase, ["bundle", "api"]);
 });
 
-test("ANATOMY.md says what `Capture: video` gives on `mobile` and `desktop` (#1198)", () => {
+test("ANATOMY.md says what `Capture: video` gives on `mobile` and `desktop` (#1198, #1206)", () => {
   const capture = /^- \*\*Capture:\*\* what evidence.*$/m.exec(section("Scenarios"))?.[0] ?? "";
   assert.match(capture, /On `web`, `video` gives a Storyboard and an MP4/);
-  assert.match(capture, /On `mobile` and `desktop`, `video` gives a Storyboard and no MP4/);
+  assert.match(
+    capture,
+    /On `mobile` and `desktop`, `video` gives a Storyboard, and an MP4 whose recording starts after the sign-in/,
+  );
+  assert.match(capture, /There is no MP4, and the QA Report notes why, when the scenario signs in/);
 });
 
 test("step 6 fills in the app under test for a plan with a `mobile` scenario (#1198)", () => {

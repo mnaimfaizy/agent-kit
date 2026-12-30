@@ -841,6 +841,15 @@ test("an MP4 sits right after its own Storyboard, and a raw web.mjs recording is
     assert.equal(read.problems.length, 1, raw);
     assert.match(read.problems[0], /a raw recording of web\.mjs: it is never evidence/);
   }
+  // The recorder's surfaces too, under any name a tool may have given the file.
+  for (const raw of [
+    "s1-mobile/video-a.mov",
+    "s1-before-mobile/video-a.mp4",
+    "s1-desktop/s1.mp4",
+  ]) {
+    const read = row(`\`qa-report-pr-57/s1-storyboard.png\` \`qa-report-pr-57/${raw}\``);
+    assert.match(read.problems[0], /a raw recording of the `(mobile|desktop)` surface/, raw);
+  }
   // Without a Storyboard (no Chromium) there is no MP4 either; the row keeps its stills.
   const plain = row("`qa-report-pr-57/s1-web/step-02-a.png`");
   assert.deepEqual(plain.problems, []);
@@ -2474,6 +2483,41 @@ test("an MP4 whose scenario file cannot be read is warned about, and still goes 
     );
     assert.match(warning, /it may play a role's sign-in/);
   }
+});
+
+test("an MP4 of a `mobile` or `desktop` app warns of account details, not of a sign-in", () => {
+  for (const surface of ["mobile", "desktop"])
+    for (const kind of ["role", "scenario account", "nobody"]) {
+      const scenario = JSON.stringify({
+        after: { steps: `s1-${surface}/steps.json` },
+        context: { sessions: [{ session: "A", account: "admin", kind }] },
+      });
+      const result = upload(BOARDS, [p57("s1.mp4")], { read: withScenario(scenario) });
+      assert.equal(result.accepted.length, 1);
+      const [warning, ...more] = signInWarnings(result);
+      assert.deepEqual(more, []);
+      assert.match(warning, /its sign-in is not on camera/);
+      assert.match(
+        warning,
+        /any account detail the app itself shows, such as an email, is visible/,
+      );
+    }
+});
+
+test("a recorder's raw recording is refused for upload, even named as the MP4", () => {
+  const report = readReport(BOARDS).report;
+  const picks = [p57("s1-mobile/video-a.mov"), p57("s1-desktop/s1.mp4")];
+  report.results[0].evidence.push(...picks);
+  const { refused, accepted } = evidenceUpload({
+    upload: "gh-release:qa-artifacts",
+    report,
+    picks,
+    exists: () => true,
+    read: everyFile,
+    visibility: "PRIVATE",
+  });
+  assert.deepEqual(accepted, []);
+  for (const { why } of refused) assert.match(why, /^a raw recording is never uploaded/);
 });
 
 test("the CLI prints the sign-in warning and uploads the MP4 with exit 0 (#386)", () => {

@@ -98,7 +98,7 @@ One native build can serve both passes only while its code comes from the pass's
 
 ## A Shared API is an option on the stack
 
-A repository that holds only an app has no database, and its app calls a hosted test API from another repository. The app is still this repository's: the run can start it at the merge-base and at the head, which a `url` run cannot. So this is a `stack` run with one part it does not own, not a third target (ADR 0083). With a third target, every rule about worktrees, ports, teardown and Before would exist twice.
+A repository that holds only an app has no database, and its app calls a hosted test API from another repository. The app is still this repository's: the run can start it at the merge-base and at the head, which a `url` run cannot. So this is a `stack` run with one part it does not own, not a third target (ADR 0084). With a third target, every rule about worktrees, ports, teardown and Before would exist twice.
 
 The run owns nothing on that API. Other people test on it at the same time, so a migration, a seed or a reset there would break their work, and the config may hold those commands for another kind of run. So they are never run, whatever the config says. Without them there is no way to restore an account, and such a scenario goes to a person.
 
@@ -191,6 +191,8 @@ Cuts between people leave a reviewer asking who is acting and why the screen cha
 With `--video`, the driver acts like a person: a literal value is typed key by key, and a pointer moves to each click, since a screen that jumps between states hides what was done. A value from a `{{env:QA_…}}` placeholder is still masked and filled in one go, so no secret shows a key at a time, and the pointer is taken out for every still, so a still is the same with `--video` as without. A run without `--video` does neither and stays fast.
 
 Raw recordings run at the app's speed and spend most of their length on loading. So each side holds on each step's frame and plays the stretch between steps slowed, at two fixed constants rather than settings, and the side that got there sooner waits, so Before's step and After's step are on screen together. A timing line under each caption gives the wall-clock time with its zone, the time since the side started, and After's difference from Before, since "it got slower" is the claim such a video exists to check.
+
+On `mobile` and `desktop`, no sign-in is ever recorded, a role's included (Agent-kit records the decision as ADR 0083, _A phone or desktop video keeps the sign-in off camera_). The harness's tool types on a real keyboard, which can highlight each key and briefly show the last character, and the skill cannot mask it as `web.mjs` masks a field. So the recording starts once the screen's text shows no password field, the Title card says the person is already signed in, and a scenario that signs in part way through has no MP4 rather than one with a gap. A phone records a frame only when its screen changes, so its recording is given a frame at every tick before it is cut, or a step on a still screen would have no picture to hold.
 
 It is built from the saved records and recordings, never by running anything again, and its text is drawn by the Storyboard's renderer, so the same privacy check covers every word it shows and ffmpeg draws none. ffmpeg is optional like Chromium: without it the Storyboard stays, so the run loses the MP4 and nothing else. The raw recordings stay local and are never a row's evidence: they carry no band, no captions and no result.
 

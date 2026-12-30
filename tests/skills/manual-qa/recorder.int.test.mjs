@@ -24,7 +24,6 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 
 import { findPlaywright } from "../../../skills/manual-qa/adapter.mjs";
-import { main as mp4 } from "../../../skills/manual-qa/mp4.mjs";
 import { STEP_KEYS } from "../../../skills/manual-qa/web.mjs";
 import { main as recorder } from "../../../skills/manual-qa/recorder.mjs";
 import {
@@ -706,17 +705,4 @@ test("the Storyboard's caption privacy check covers recorded steps", async () =>
   assert.equal(code, 1);
   assert.match(out, /After step 1 \(A\): caption/);
   assert.equal((out + readFileSync(file, "utf8")).includes(EMAIL), false);
-});
-
-test("a `mobile` or `desktop` scenario has no MP4, and the reason says so", async () => {
-  for (const surface of ["mobile", "desktop"]) {
-    const { path } = recordedScenario(surface, PHONE, PHONE);
-    const { code, out } = await mp4(["build", path], { env: { ...ENV, PATH: "" }, cwd: ROOT });
-    assert.equal(code, 2);
-    const { reason } = JSON.parse(out);
-    assert.equal(
-      reason,
-      `no MP4: there is no video for the \`${surface}\` surface; the row keeps its Storyboard`,
-    );
-  }
 });

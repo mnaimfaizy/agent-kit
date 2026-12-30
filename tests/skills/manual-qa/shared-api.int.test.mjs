@@ -2,7 +2,7 @@
  * Contract suite for a Shared API: a hosted test API a QA Stack's app calls and
  * the run neither starts nor changes. The config lists it as a candidate only, so
  * the run stays unready, and every scenario held, until the person types it.
- * See ADR 0083.
+ * See ADR 0084.
  */
 
 import assert from "node:assert/strict";
