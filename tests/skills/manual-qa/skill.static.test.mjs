@@ -679,12 +679,12 @@ test("step 6 builds an MP4 for each `Capture: video` scenario after its Storyboa
   const flat = skill.replace(/\s+/g, " ");
   assert.match(
     flat,
-    /\*\*For a PASS or FAIL with `Capture: video` whose recordings `web\.mjs` kept,\*\* its \*\*MP4\*\* too: `s<n>\.mp4`/,
+    /\*\*For a PASS or FAIL with `Capture: video` whose recordings `web\.mjs` or `recorder\.mjs` kept,\*\* its \*\*MP4\*\* too: `s<n>\.mp4`/,
   );
   assert.match(flat, /It is linked right after the Storyboard/);
   assert.match(
     flat,
-    /The raw recordings, `video-<session>\.webm`, stay in `working_dir` and are never the row's evidence/,
+    /The raw recordings, `video-<session>\.webm` \(`\.mov` or `\.mp4` from the recorder\), stay in `working_dir` and are never the row's evidence/,
   );
   assert.match(
     flat,
@@ -770,11 +770,10 @@ test("step 6 documents the recorder, its step rules and what its check cannot ca
     flat,
     /`s<n>-<what it shows>\.png`.*`s1-newest-top\.png`.*`s<n>-before-<what it shows>\.png`/,
   );
-  // No video on these surfaces, and the note that says so.
-  assert.match(
-    flat,
-    /gets its Storyboard and no MP4: write _no video for the `<surface>` surface_/,
-  );
+  // Its video: after the sign-in, always stopped, and a reason when there is none.
+  assert.match(flat, /sign in first, then run `start`, then `record` for each Session/);
+  assert.match(flat, /Stop right after the last step, and whenever you leave the scenario/);
+  assert.match(flat, /`no-video --out "<dir>" --why sign-in`, `capture-rules` or `no-tool`/);
 });
 
 test("ADAPTER.md documents every recorder command, flag and password state the script takes", () => {
@@ -783,7 +782,19 @@ test("ADAPTER.md documents every recorder command, flag and password state the s
   const flags = new Set([...source.matchAll(/"(--[a-z-]+)"/g)].map((m) => m[1]));
   assert.ok(flags.size > 8);
   for (const flag of flags) assert.ok(section.includes(flag), `${flag} is not in ADAPTER.md`);
-  for (const word of ["start", "step", "shoot", "after", "none", "empty", "filled", "unknown"])
+  for (const word of [
+    "start",
+    "step",
+    "shoot",
+    "after",
+    "record",
+    "stop",
+    "no-video",
+    "none",
+    "empty",
+    "filled",
+    "unknown",
+  ])
     assert.ok(section.includes(`\`${word}\``), word);
 });
 

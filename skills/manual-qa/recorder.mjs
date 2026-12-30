@@ -6,6 +6,7 @@
 
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -22,6 +23,13 @@ import { fileURLToPath } from "node:url";
 
 import { encodedForms } from "./http.mjs";
 import {
+  NO_VIDEO,
+  beginRecording,
+  endRecording,
+  planRecording,
+  withoutSignIns,
+} from "./recording.mjs";
+import {
   PNG_START,
   TOKEN_SHAPES,
   UNCHECKED,
@@ -34,7 +42,8 @@ import {
 /** The folder of one scenario's steps on one pass: the ones `storyboard.mjs` reads. */
 const FOLDER = /^s\d+(?:-before)?-(?:mobile|desktop)$/;
 /** What the recorder writes there, removed when a run starts again. */
-const OWN_FILE = /^(?:steps\.json|step-\d+-[a-z]\.png|unchecked\.png)$/;
+const OWN_FILE =
+  /^(?:steps\.json|step-\d+-[a-z]\.png|unchecked\.png|video-[a-z]\.(?:mp4|mov|webm)|recording-[a-z]\.(?:log|stop))$/;
 const PASSWORD_STATES = ["none", "empty", "filled", "unknown"];
 /** A screen's text longer than this is cut in its record. */
 const TEXT_LIMIT = 20_000;
@@ -57,13 +66,16 @@ const USAGE = `usage:
   node recorder.mjs step --out <dir> --session <A> --caption <text> --still <file.png> <checks> [<box>]
   node recorder.mjs shoot --out <dir> --session <A> --caption <text> (--ios <simulator udid> | --android <serial>) <checks> [<box>]
   node recorder.mjs after --out <dir> <checks>
+  node recorder.mjs record --out <dir> --session <A> [--ios <simulator udid> | --android <serial>] <checks>
+  node recorder.mjs stop --out <dir> [--session <A> --video <file.mp4|.mov|.webm> --started-at <ISO time with its zone>]
+  node recorder.mjs no-video --out <dir> --why <sign-in|capture-rules|no-tool>
   checks: --variables <QA_NAME,…|none> --password-field <none|empty|filled|unknown>, the screen's text on stdin
   box: --box <x,y,width,height> --box-space <widthxheight|pixels>
 `;
 
 /** A problem the run can fix and call again: nothing was recorded. */
 class Refused extends Error {}
-/** The screenshot could not be taken: nothing was recorded. */
+/** The screenshot could not be taken, or the video not started: nothing was recorded. */
 class NotTaken extends Error {}
 
 /**
@@ -189,6 +201,25 @@ function isReaderMessage(text) {
   );
 }
 
+/** A password field in a tool's text, filled or not; Android marks every element, most of them false. */
+const PASSWORD_FIELD = /secure\s*text|\bpassword"?\s*[=:]\s*"?true/i;
+
+/**
+ * Why a screen may not be in a video, as a `NO_VIDEO` code, or null. Stricter
+ * than a still's check on password fields, since a phone's keyboard shows each
+ * key as it is typed; an account's email is let through, and `report.mjs`
+ * warns of it before an upload.
+ */
+function barsVideo(text, passwordField, known) {
+  const seen = plain(text);
+  if (passwordField === "filled" || passwordField === "empty" || PASSWORD_FIELD.test(seen))
+    return "password-field";
+  if (passwordField !== "none") return "unknown-field";
+  if (!seen.trim() || isReaderMessage(seen)) return "unread";
+  const secrets = known.filter(({ kind }) => kind === "secret");
+  return leaksIn(seen, secrets).length ? "secret" : null;
+}
+
 /** Why one reading of the screen withholds the still, or null. */
 function withholds(text, passwordField, known) {
   const seen = plain(text);
@@ -264,21 +295,29 @@ function readStill(path, out) {
   return { file, bytes, size };
 }
 
-/** The one device `shoot` was given, as the command to run. */
-function screenshotCommand(flags, out) {
-  if (!basename(out).endsWith("-mobile"))
-    throw new Refused("shoot is for a phone: on `desktop`, only the harness's tool takes a still");
+const isPhone = (out) => basename(out).endsWith("-mobile");
+
+/** The one device a command was given: its flag and id. */
+function deviceOf(flags, command) {
   const given = Object.keys(SCREENSHOT).filter((flag) => flags[flag] !== undefined);
   if (given.length !== 1 || !DEVICE_ID.test(flags[given[0]]))
-    throw new Refused("shoot needs one device id: --ios <simulator udid> or --android <serial>");
-  return SCREENSHOT[given[0]](flags[given[0]], join(out, UNCHECKED));
+    throw new Refused(
+      `${command} needs one device id: --ios <simulator udid> or --android <serial>`,
+    );
+  return /** @type {[string, string]} */ ([given[0], flags[given[0]]]);
+}
+
+function screenshotCommand(flags, out) {
+  if (!isPhone(out))
+    throw new Refused("shoot is for a phone: on `desktop`, only the harness's tool takes a still");
+  const [flag, id] = deviceOf(flags, "shoot");
+  return SCREENSHOT[flag](id, join(out, UNCHECKED));
 }
 
 /** Runs it, without the run's sign-in values, and leaves the PNG in `file`; returns its size. */
 function takeScreenshot([command, args], env, file) {
-  const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !/^QA_/i.test(name)));
   const { stdout, stderr, status, error } = spawnSync(command, args, {
-    env: clean,
+    env: withoutSignIns(env),
     timeout: 30_000,
     maxBuffer: 256 * 1024 * 1024,
   });
@@ -325,12 +364,95 @@ function addRecord(run, { flags, text, known, now, subject }) {
   return record;
 }
 
+const pendingOf = (run) => Object.entries(run.recordings ?? {});
+
+/** Ends every recording of the pass and keeps none, for one reason; what stayed on a device, if anything. */
+function dropVideo(out, run, code, env) {
+  const left = [];
+  for (const [session, recording] of pendingOf(run))
+    if (recording.id) left.push(endRecording(out, session, recording, env, { keep: false }).left);
+  delete run.recordings;
+  for (const entry of Object.values(run.sessions ?? {})) {
+    if (entry.video) rmSync(join(out, entry.video), { force: true });
+    entry.video = null;
+  }
+  // The first reason is the one that ended the video.
+  if (!run.noVideo || run.noVideo === "not-started") run.noVideo = code;
+  return videoGone(run, left);
+}
+
+function videoGone(run, left = []) {
+  const stayed = left.filter(Boolean);
+  return { noVideo: NO_VIDEO[run.noVideo], ...(stayed.length ? { leftOnDevice: stayed } : {}) };
+}
+
+/** Drops the pass's video when a step's screen may not be in one. */
+function checkVideo(run, { flags, text, known, out, env }) {
+  // A step after `stop` is one the recording cannot show.
+  const over = run.sessions[flags["--session"]]?.video ? "ended-early" : null;
+  const code = barsVideo(text, flags["--password-field"], known) ?? over;
+  const has = pendingOf(run).length || Object.values(run.sessions).some(({ video }) => video);
+  return code && has ? dropVideo(out, run, code, env) : {};
+}
+
+/** Ends what an earlier run of this folder left recording; a step file that cannot be read has nothing to say. */
+function leftFromBefore(out, env) {
+  let run;
+  try {
+    run = readRun(out);
+  } catch {
+    return undefined;
+  }
+  return run?.recordings ? dropVideo(out, run, "late", env).leftOnDevice : undefined;
+}
+
+const VIDEO_FILE = /\.(mp4|mov|webm)$/i;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** Takes in the recording a desktop tool saved, when it shows only what came after the sign-in. */
+function takeVideo(flags, { out, env, run }) {
+  const session = flags["--session"] ?? "";
+  const startedAt = flags["--started-at"] ?? "";
+  if (!flags["--video"] || !TIME.test(startedAt) || Number.isNaN(Date.parse(startedAt)))
+    throw new Refused(
+      "stop needs --session, --video and --started-at, an ISO 8601 time with its zone; " +
+        "when the tool gives no file or no start time, run stop with none of them",
+    );
+  const file = resolve(flags["--video"]);
+  if (!VIDEO_FILE.test(file) || !existsSync(file) || !lstatSync(file).isFile())
+    throw new Refused("--video is not an .mp4, .mov or .webm file that is there");
+  if (realpathSync(dirname(file)) === realpathSync(out))
+    throw new Refused("--video is in the recorder's own folder: give the file the tool saved");
+  const pending = Object.hasOwn(run.recordings ?? {}, session) ? run.recordings[session] : null;
+  if (!pending && !run.noVideo)
+    throw new Refused(
+      "no recording was announced for this Session: run record before the first step",
+    );
+  const atMs = Date.parse(startedAt) - Date.parse(run.startedAt);
+  let gone = run.noVideo ? videoGone(run) : null;
+  if (!gone && atMs < pending.checkedAtMs) gone = dropVideo(out, run, "before-check", env);
+  if (!gone && run.steps.length && atMs > run.steps[0].atMs)
+    gone = dropVideo(out, run, "late", env);
+  if (!gone) {
+    const video = `video-${session.toLowerCase()}.${VIDEO_FILE.exec(file)[1].toLowerCase()}`;
+    copyFileSync(file, join(out, video));
+    run.sessions[session] = { startedAtMs: atMs, video };
+    delete run.recordings[session];
+  }
+  // Moved, not copied, and not left behind when it may show a sign-in.
+  rmSync(file);
+  writeRun(out, run);
+  return gone ?? { videos: [run.sessions[session].video] };
+}
+
 const stillName = ({ index, session }) =>
   `step-${String(index).padStart(2, "0")}-${session.toLowerCase()}.png`;
 
 const COMMANDS = {
-  start(flags, { out, now }) {
+  start(flags, { out, env, now }) {
     mkdirSync(out, { recursive: true });
+    // A pass that was cut off may have left its recording running.
+    const stayed = leftFromBefore(out, env);
     for (const file of readdirSync(out)) if (OWN_FILE.test(file)) rmSync(join(out, file));
     writeRun(out, {
       startedAt: new Date(now()).toISOString(),
@@ -340,7 +462,7 @@ const COMMANDS = {
       rateLimits: [],
       error: null,
     });
-    return { started: true };
+    return { started: true, leftOnDevice: stayed };
   },
 
   step(flags, { out, env, now, stdin }) {
@@ -359,8 +481,9 @@ const COMMANDS = {
       writeFileSync(join(out, record.still), bytes);
     }
     rmSync(file);
+    const video = checkVideo(run, { flags, text, known, out, env });
     writeRun(out, run);
-    return { step: record.index, still: record.still, withheld: record.withheld, box };
+    return { step: record.index, still: record.still, withheld: record.withheld, box, ...video };
   },
 
   shoot(flags, { out, env, now, stdin }) {
@@ -380,9 +503,10 @@ const COMMANDS = {
     // Withheld until `after`: a run that stops in between leaves no record of a still nobody checked.
     record.withheld = withheld ?? NOT_READ_AGAIN;
     if (size) run.unchecked = known.map(({ name }) => name);
+    const video = checkVideo(run, { flags, text, known, out, env });
     writeRun(out, run);
-    if (!size) return { step: record.index, still: null, withheld };
-    return { step: record.index, next: "after", box };
+    if (!size) return { step: record.index, still: null, withheld, ...video };
+    return { step: record.index, next: "after", box, ...video };
   },
 
   after(flags, { out, env, stdin }) {
@@ -393,6 +517,7 @@ const COMMANDS = {
     const record = run.steps.at(-1);
     const looked = run.unchecked;
     delete run.unchecked;
+    let video;
     try {
       const known = signInValues(flags["--variables"], env);
       const missing = looked.filter((name) => !known.some((value) => value.name === name));
@@ -401,7 +526,9 @@ const COMMANDS = {
           `shoot looked for ${missing.join(", ")}, and this command was not given it`,
         );
       checkPasswordField(flags);
-      record.withheld = withholds(stdin(), flags["--password-field"], known);
+      const text = stdin();
+      record.withheld = withholds(text, flags["--password-field"], known);
+      video = checkVideo(run, { flags, text, known, out, env });
     } catch (error) {
       // An unchecked still is not kept for a retry: its step goes too, so the steps still pair.
       rmSync(unchecked);
@@ -418,9 +545,98 @@ const COMMANDS = {
       renameSync(unchecked, join(out, record.still));
     }
     writeRun(out, run);
-    return { step: record.index, still: record.still, withheld: record.withheld };
+    return { step: record.index, still: record.still, withheld: record.withheld, ...video };
+  },
+
+  record(flags, { out, env, now, stdin }) {
+    const run = readRun(out);
+    const known = signInValues(flags["--variables"], env);
+    checkPasswordField(flags);
+    const session = flags["--session"] ?? "";
+    if (!/^[A-Z]$/.test(session))
+      throw new Refused("--session is not a single capital letter (A, B, …)");
+    if (!isPhone(out) && Object.keys(SCREENSHOT).some((flag) => flag in flags))
+      throw new Refused("a device is for a phone: on `desktop`, the harness's tool records");
+    const device = isPhone(out) ? deviceOf(flags, "record") : null;
+    if (run.steps.length) {
+      const { noVideo } = dropVideo(out, run, "late", env);
+      writeRun(out, run);
+      throw new Refused(`there is no video: ${noVideo}`);
+    }
+    if (run.noVideo && run.noVideo !== "not-started")
+      throw new Refused(`there is no video: ${NO_VIDEO[run.noVideo]}`);
+    const taken = pendingOf(run).some(
+      ([other, { id }]) => other === session || (device && id === device[1]),
+    );
+    if (taken || run.sessions[session]?.video)
+      throw new Refused("this Session, or this device, is already recorded");
+    const text = stdin();
+    const seen = plain(text);
+    if (!seen.trim()) throw new Refused("no screen text was given: record only past the sign-in");
+    if (isReaderMessage(seen)) throw new Refused(`${NOT_READ}: read it again`);
+    const bars = barsVideo(text, flags["--password-field"], known);
+    if (bars) throw new Refused(`record only once past the sign-in: ${NO_VIDEO[bars]}`);
+    delete run.noVideo;
+    run.recordings ??= {};
+    if (!device) {
+      run.recordings[session] = { checkedAtMs: now() - Date.parse(run.startedAt) };
+      writeRun(out, run);
+      return { next: "start the tool's recording, before the first step" };
+    }
+    const recording = planRecording(session, device);
+    run.recordings[session] = recording;
+    writeRun(out, run);
+    const failed = beginRecording(out, session, recording, env);
+    const startedAtMs = now() - Date.parse(run.startedAt);
+    if (failed) {
+      const { leftOnDevice } = dropVideo(out, run, "not-started", env);
+      writeRun(out, run);
+      throw new NotTaken(leftOnDevice ? `${failed}; still on the device: ${leftOnDevice}` : failed);
+    }
+    recording.began = true;
+    run.sessions[session] = { startedAtMs, video: null };
+    writeRun(out, run);
+    return { recording: session, startedAtMs };
+  },
+
+  stop(flags, { out, env }) {
+    const run = readRun(out);
+    if (["--session", "--video", "--started-at"].some((flag) => flag in flags)) {
+      if (isPhone(out)) throw new Refused("on `mobile`, stop takes --out alone");
+      return takeVideo(flags, { out, env, run });
+    }
+    const left = [];
+    for (const [session, recording] of pendingOf(run)) {
+      // One whose `record` was cut off has no start time, so it cannot be used.
+      const keep = Boolean(recording.began);
+      const end = recording.id ? endRecording(out, session, recording, env, { keep }) : null;
+      const code = !end ? "no-tool" : keep ? end.code : "not-started";
+      left.push(end?.left);
+      delete run.recordings[session];
+      if (code) {
+        left.push(...(dropVideo(out, run, code, env).leftOnDevice ?? []));
+        break;
+      }
+      run.sessions[session].video = recording.video;
+    }
+    delete run.recordings;
+    writeRun(out, run);
+    if (run.noVideo) return videoGone(run, left);
+    const videos = Object.values(run.sessions).flatMap(({ video }) => video ?? []);
+    const stayed = left.filter(Boolean);
+    return { videos, ...(stayed.length ? { leftOnDevice: stayed } : {}) };
+  },
+
+  "no-video"(flags, { out, env }) {
+    const run = readRun(out);
+    if (!WHY.includes(flags["--why"])) throw new Refused(`--why is not one of ${WHY.join(", ")}`);
+    const gone = dropVideo(out, run, flags["--why"], env);
+    writeRun(out, run);
+    return gone;
   },
 };
+/** The reasons only the run can know. */
+const WHY = ["sign-in", "capture-rules", "no-tool"];
 const CHECKS = ["--variables", "--password-field"];
 const STEP = ["--session", "--caption", "--box", "--box-space", ...CHECKS];
 const FLAGS = {
@@ -428,7 +644,23 @@ const FLAGS = {
   step: ["--out", "--still", ...STEP],
   shoot: ["--out", ...Object.keys(SCREENSHOT), ...STEP],
   after: ["--out", ...CHECKS],
+  record: ["--out", "--session", ...Object.keys(SCREENSHOT), ...CHECKS],
+  stop: ["--out", "--session", "--video", "--started-at"],
+  "no-video": ["--out", "--why"],
 };
+
+/**
+ * Stops the pass's recordings when a step failed for more than its flags: the
+ * run may never call again. A refused call is run again at once, so it does not.
+ */
+function stopAfterFailure(command, out, env) {
+  if (!["step", "shoot", "after"].includes(command)) return {};
+  const run = readRun(out);
+  if (!pendingOf(run).length) return {};
+  const gone = dropVideo(out, run, "step-failed", env);
+  writeRun(out, run);
+  return gone;
+}
 
 /**
  * @param {string[]} argv the arguments after the script
@@ -449,20 +681,23 @@ export function main(argv, io = {}) {
   const out = resolve(flags["--out"]);
   if (!FOLDER.test(basename(out))) return usage;
   const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+  const env = io.env ?? process.env;
   try {
     const result = COMMANDS[command](flags, {
       out,
-      env: io.env ?? process.env,
+      env,
       now: io.now ?? Date.now,
       // Not `process.stdin.isTTY`: touching `process.stdin` makes a pipe non-blocking, so late text fails with EAGAIN.
       stdin: io.stdin ?? (() => (isatty(0) ? "" : readFileSync(0, "utf8"))),
     });
     return { code: 0, out: json(result) };
   } catch (error) {
-    if (!(error instanceof Refused || error instanceof NotTaken)) throw error;
+    const refused = error instanceof Refused;
+    const video = refused ? {} : stopAfterFailure(command, out, env);
+    if (!refused && !(error instanceof NotTaken)) throw error;
     return {
-      code: error instanceof Refused ? 1 : 2,
-      out: json({ recorded: false, problem: error.message }),
+      code: refused ? 1 : 2,
+      out: json({ recorded: false, problem: error.message, ...video }),
     };
   }
 }

@@ -332,40 +332,40 @@
       "file": "skills/manual-qa/http.mjs",
       "start": "return { code: result.completed ? 0 : 1, out };"
     },
-    "skills/manual-qa/mp4.mjs:138-142": {
+    "skills/manual-qa/mp4.mjs:160-166": {
       "file": "skills/manual-qa/mp4.mjs",
-      "start": "function opensAtStart(meta, session) {",
-      "end": "}"
+      "start": "function kindOf(meta, session) {",
+      "end": "const opensAtStart = (meta, session) => [\"role\", \"nobody\"].includes(kindOf(meta, session));"
     },
-    "skills/manual-qa/mp4.mjs:141": {
+    "skills/manual-qa/mp4.mjs:166": {
       "file": "skills/manual-qa/mp4.mjs",
-      "start": "return entry?.kind === \"role\" || entry?.kind === \"nobody\";"
+      "start": "const opensAtStart = (meta, session) => [\"role\", \"nobody\"].includes(kindOf(meta, session));"
     },
-    "skills/manual-qa/mp4.mjs:230-232": {
+    "skills/manual-qa/mp4.mjs:282-285": {
       "file": "skills/manual-qa/mp4.mjs",
-      "start": "from = opensAtStart(meta, a.session)",
-      "end": ": Math.max(reached ? time(reached) : ((reachedLast?.atMs ?? start) - start) / 1000, 0);"
+      "start": "const idle = ((reachedLast?.atMs ?? start) - start) / 1000;",
+      "end": "else from = Math.max(reached ? time(reached) : idle, 0);"
     },
     "skills/manual-qa/report.mjs:101": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
     },
-    "skills/manual-qa/report.mjs:1157-1175": {
+    "skills/manual-qa/report.mjs:1175-1193": {
       "file": "skills/manual-qa/report.mjs",
       "start": "report.reviewItems.forEach(({ text, ruling }) => {",
       "end": "});"
     },
-    "skills/manual-qa/report.mjs:1181-1187": {
+    "skills/manual-qa/report.mjs:1199-1205": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const holding = items.filter(",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
     },
-    "skills/manual-qa/report.mjs:1184-1187": {
+    "skills/manual-qa/report.mjs:1202-1205": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const failed = report.headline === \"QA failed\";",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
     },
-    "skills/manual-qa/report.mjs:1185-1187": {
+    "skills/manual-qa/report.mjs:1203-1205": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const header =",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
@@ -374,20 +374,20 @@
       "file": "skills/manual-qa/report.mjs",
       "start": "export const REPORT_MARKER = \"<!-- qa-report -->\";"
     },
-    "skills/manual-qa/report.mjs:1844-1845": {
+    "skills/manual-qa/report.mjs:1863-1864": {
       "file": "skills/manual-qa/report.mjs",
-      "start": "const warning = signInWarning(file, scenario, read);",
+      "start": "const warning = videoWarning(file, scenario, read);",
       "end": "if (warning) out.warnings.push(warning);"
     },
-    "skills/manual-qa/report.mjs:1902": {
+    "skills/manual-qa/report.mjs:1921": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (command === \"find\") {"
     },
-    "skills/manual-qa/report.mjs:1911": {
+    "skills/manual-qa/report.mjs:1930": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (command === \"stale\") {"
     },
-    "skills/manual-qa/report.mjs:1919": {
+    "skills/manual-qa/report.mjs:1938": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (![\"read\", \"merge\", \"comment\", \"summary\", \"tracker\", \"evidence\"].includes(command))"
     },
@@ -423,11 +423,11 @@
       "file": "skills/manual-qa/report.mjs",
       "start": "return \"QA passed\";"
     },
-    "skills/manual-qa/report.mjs:351": {
+    "skills/manual-qa/report.mjs:358": {
       "file": "skills/manual-qa/report.mjs",
-      "start": "function signInWarning(mp4, scenarioPath, read) {"
+      "start": "function videoWarning(mp4, scenarioPath, read) {"
     },
-    "skills/manual-qa/report.mjs:380": {
+    "skills/manual-qa/report.mjs:396": {
       "file": "skills/manual-qa/report.mjs",
       "start": "return `\\`${mp4}\\` plays the sign-in of ${who} on camera (ADR 0020): ${SIGN_IN_CAVEAT}`;"
     },
@@ -507,7 +507,7 @@
     },
     "skills/manual-qa/SKILL.md:322": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "- **For a PASS or FAIL with `Capture: video` whose recordings `web.mjs` kept,** its **MP4** too: `s<n>.mp4`, built by `mp4.mjs` from the same scenario file, the step files and the recordings. The MP4 plays the steps in order across Sessions, cutting to each Session at its Cut, each Scene opening on a Title card with its Story sentence, Before beside After (or After alone), holding on each step and slowed between steps, with the Storyboard's band across the top and, under each side, the step's caption and a timing line. It is linked right after the Storyboard. The raw recordings, `video-<session>.webm`, stay in `working_dir` and are never the row's evidence."
+      "start": "- **For a PASS or FAIL with `Capture: video` whose recordings `web.mjs` or `recorder.mjs` kept,** its **MP4** too: `s<n>.mp4`, built by `mp4.mjs` from the same scenario file, the step files and the recordings. The MP4 plays the steps in order across Sessions, cutting to each Session at its Cut, each Scene opening on a Title card with its Story sentence, Before beside After (or After alone), holding on each step and slowed between steps, with the Storyboard's band across the top and, under each side, the step's caption and a timing line. It is linked right after the Storyboard. The raw recordings, `video-<session>.webm` (`.mov` or `.mp4` from the recorder), stay in `working_dir` and are never the row's evidence."
     },
     "skills/manual-qa/SKILL.md:333": {
       "file": "skills/manual-qa/SKILL.md",
@@ -525,70 +525,70 @@
       "file": "skills/manual-qa/SKILL.md",
       "start": "- **Run the plan as written.** Each scenario gets exactly one of five results (step 6): **PASS** (the expected result appeared), **FAIL: regression** or **FAIL: pre-existing** (it did not; say what appeared instead), **Not proven** (a fix scenario whose merge-base already showed the expected result) or **left for a person** (this run could not carry it out; say why). A scenario you think automation should own is still run, and gets a follow-up note. The residue was judged when the plan was composed."
     },
-    "skills/manual-qa/SKILL.md:374": {
+    "skills/manual-qa/SKILL.md:388": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "The caption privacy check runs first: exit 1 with `refused` means a field it would show holds a sign-in value, a value marked secret or token-shaped text, and no Storyboard was written. Each refusal names the field, never the value, and that field is now `[withheld]` in its file: say which fields in the row's note, then run the command again. Never write the value back. Exit 2 means no Storyboard can be made here (no Playwright with Chromium): the row keeps its plain stills, its note carries the `reason` (`no Storyboard: no Playwright with Chromium in this repository`), and the run goes on; nothing fails. A withheld still shows in the Storyboard as a labelled empty frame with its caption. The same command builds a Storyboard again later from the saved files, without running the scenario."
     },
-    "skills/manual-qa/SKILL.md:384": {
+    "skills/manual-qa/SKILL.md:396": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "The caption privacy check runs first here too, over everything the Storyboard shows and every text the MP4 adds: exit 1 with `refused` names each field, never the value, no MP4 was written, and the field is now `[withheld]` in its file, as for the Storyboard. Exit 2 means no MP4 can be made here (no `ffmpeg` with `ffprobe` on `PATH`, no Playwright with Chromium, or no recording of a Session because `web.mjs` ran without `--video`): the row keeps its Storyboard, its note carries the `reason` (`no MP4: no ffmpeg with ffprobe on PATH; the row keeps its Storyboard`), and the run goes on; nothing fails. The same command builds the MP4 again later from the saved files and recordings, without running the scenario."
+      "start": "The caption privacy check runs first here too, over everything the Storyboard shows and every text the MP4 adds: exit 1 with `refused` names each field, never the value, no MP4 was written, and the field is now `[withheld]` in its file, as for the Storyboard. Exit 2 means no MP4 can be made here (no `ffmpeg` with `ffprobe` on `PATH`, no Playwright with Chromium, no recording of a Session because `web.mjs` ran without `--video`, or a recording the recorder did not make or dropped): the row keeps its Storyboard, its note carries the `reason` (`no MP4: no ffmpeg with ffprobe on PATH; the row keeps its Storyboard`), and the run goes on; nothing fails. The same command builds the MP4 again later from the saved files and recordings, without running the scenario."
     },
-    "skills/manual-qa/SKILL.md:408": {
+    "skills/manual-qa/SKILL.md:420": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "Write `<working_dir>/qa-report-pr-<n>.md` in the shape below, and read it back: the headline the rows imply, one row per scenario, no sign-in value anywhere in it or in the evidence folder. When the run departed from the plan as written or from the Rules above in any way the person reading the report must know about to trust its results (one of the plan's commands run before you noticed the rule against running it; a step carried out of order), add the **Run deviations:** line: each departure, and what was done about it, on one line, separated by semicolons. With none, leave the line out. Each open `Review:` box (`plan.reviews` with `ticked: false`) goes under **Follow-ups**, for a person to read, as `- Review, for a person: <its text>`, its text as the plan gives it (with its `[<place>]`, when the plan carries one); `report.mjs read` refuses a Results of `None.` without such a line. Write `None.` in place of the Results table when the plan has no scenarios. When a deviation changes how far one scenario's result can be trusted (screenshots in place of the video its plan asked for; a viewport other than the plan's), end that row's note with `Limits trust: <a few words>` (at most 160 characters): the posted summary shows those words in that scenario's Notes cell, and the rest of the deviation stays in this file. A Review box that a Ruling checked gets `(checked under R<n>)` on its own indented line directly under its Review line, which `report.mjs read` reads; the box stays open, and the summary shows the Ruling beside it. When the plan file is in `working_dir`, replace its Execution record with the report's short record. Show the person the results and the report's path. Nothing is posted in this step."
     },
-    "skills/manual-qa/SKILL.md:408-416": {
+    "skills/manual-qa/SKILL.md:420-428": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "Write `<working_dir>/qa-report-pr-<n>.md` in the shape below, and read it back: the headline the rows imply, one row per scenario, no sign-in value anywhere in it or in the evidence folder. When the run departed from the plan as written or from the Rules above in any way the person reading the report must know about to trust its results (one of the plan's commands run before you noticed the rule against running it; a step carried out of order), add the **Run deviations:** line: each departure, and what was done about it, on one line, separated by semicolons. With none, leave the line out. Each open `Review:` box (`plan.reviews` with `ticked: false`) goes under **Follow-ups**, for a person to read, as `- Review, for a person: <its text>`, its text as the plan gives it (with its `[<place>]`, when the plan carries one); `report.mjs read` refuses a Results of `None.` without such a line. Write `None.` in place of the Results table when the plan has no scenarios. When a deviation changes how far one scenario's result can be trusted (screenshots in place of the video its plan asked for; a viewport other than the plan's), end that row's note with `Limits trust: <a few words>` (at most 160 characters): the posted summary shows those words in that scenario's Notes cell, and the rest of the deviation stays in this file. A Review box that a Ruling checked gets `(checked under R<n>)` on its own indented line directly under its Review line, which `report.mjs read` reads; the box stays open, and the summary shows the Ruling beside it. When the plan file is in `working_dir`, replace its Execution record with the report's short record. Show the person the results and the report's path. Nothing is posted in this step.",
       "end": "**Done when:** the report and its evidence folder are in `working_dir`, `report.mjs read` exits 0, and the person has the results and the path."
     },
-    "skills/manual-qa/SKILL.md:420": {
+    "skills/manual-qa/SKILL.md:432": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), say so and stop: the report file is the result. Run every `gh` command from the repository root, write every file this step needs (`<tmp>` below) in the system's temporary directory, and delete them when done."
     },
-    "skills/manual-qa/SKILL.md:435": {
+    "skills/manual-qa/SKILL.md:447": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "`<login>` is who posts: `gh api user --jq .login`. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `<!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
     },
-    "skills/manual-qa/SKILL.md:439-459": {
+    "skills/manual-qa/SKILL.md:451-471": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "### 10. Upload the QA Artifacts the person picks",
       "end": "**Done when:** each accepted file is uploaded to the prerelease and has its `url`, or nothing is uploaded and the person knows why."
     },
-    "skills/manual-qa/SKILL.md:441-446": {
+    "skills/manual-qa/SKILL.md:453-458": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "Read `run.evidence.upload` from step 2's effective config. With `none` (the default), upload nothing: say the evidence stays in `working_dir`, and go to step 11.",
-      "end": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s<n>-storyboard.png`) and MP4 (`s<n>.mp4`) the run wrote, each `api` scenario's `s<n>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s<n>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-<session>.webm`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
+      "end": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s<n>-storyboard.png`) and MP4 (`s<n>.mp4`) the run wrote, each `api` scenario's `s<n>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s<n>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-<session>.webm`, `.mov` or `.mp4`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
     },
-    "skills/manual-qa/SKILL.md:446": {
+    "skills/manual-qa/SKILL.md:458": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s<n>-storyboard.png`) and MP4 (`s<n>.mp4`) the run wrote, each `api` scenario's `s<n>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s<n>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-<session>.webm`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
+      "start": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s<n>-storyboard.png`) and MP4 (`s<n>.mp4`) the run wrote, each `api` scenario's `s<n>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s<n>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-<session>.webm`, `.mov` or `.mp4`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
     },
-    "skills/manual-qa/SKILL.md:465": {
+    "skills/manual-qa/SKILL.md:477": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "- **`pr-comment`:** one comment, whose first line is exactly `<!-- qa-report -->`. It is a short summary, not the report (ADR 0033): a strict header line (`QA Report: result=passed|failed; commit=<sha>; left-for-person=<n>; deferred=<n>`, which a program reads), one line saying an agent ran it, a Scenario, Result and Notes table, **Failures and how each was resolved**, and **Left for a person**, each item as `- [<place>] <text>` with a Place from the config's `report.places` (`local` holds a merge; `staging` and `production` are deferred; with `report.places: none`, items carry no Place and all hold). Each scenario's Notes cell holds only a `Limits trust:` note and the links to its uploaded files. Run facts, evidence paths, the **Run deviations:** line, the Execution record and side notes stay in the local report."
-    },
-    "skills/manual-qa/SKILL.md:522-526": {
-      "file": "skills/manual-qa/SKILL.md",
-      "start": "The headline:",
-      "end": "- **QA passed** when every row is **PASS**."
-    },
-    "skills/manual-qa/SKILL.md:524": {
-      "file": "skills/manual-qa/SKILL.md",
-      "start": "- **QA failed** when any row is **FAIL: regression**, or the run stopped on a blocking outcome."
-    },
-    "skills/manual-qa/SKILL.md:525": {
-      "file": "skills/manual-qa/SKILL.md",
-      "start": "- **QA passed, with items listed:** when no row is a regression but any is **FAIL: pre-existing**, **Not proven** or **left for a person**, each listed under it; and when Results is `None.`, since nothing ran."
-    },
-    "skills/manual-qa/SKILL.md:526": {
-      "file": "skills/manual-qa/SKILL.md",
-      "start": "- **QA passed** when every row is **PASS**."
     },
     "skills/manual-qa/SKILL.md:53-59": {
       "file": "skills/manual-qa/SKILL.md",
       "start": "| 1 | It asks whether to run again a plan whose Execution record is already filled. | Run it again, and log that: the Dispatch Plan's \"go\" covers QA on the same head again. |",
       "end": "| 10 | It asks about each evidence file, one by one, before uploading it. | Uploads nothing unless the brief says uploads are approved (the Dispatch Plan's one opt-in): without it, whatever `run.evidence.upload` says, every QA Artifact stays local, in `working_dir`. With it, and `gh-release:<tag>`, show the public-repo warning in the report, pick the finished files by step 10's own rules, run `report.mjs evidence` on them, and upload exactly what it accepts: no per-file question, never a failed run's screenshots or recordings (Storyboards and MP4s included), and the refusals still apply. |"
+    },
+    "skills/manual-qa/SKILL.md:534-538": {
+      "file": "skills/manual-qa/SKILL.md",
+      "start": "The headline:",
+      "end": "- **QA passed** when every row is **PASS**."
+    },
+    "skills/manual-qa/SKILL.md:536": {
+      "file": "skills/manual-qa/SKILL.md",
+      "start": "- **QA failed** when any row is **FAIL: regression**, or the run stopped on a blocking outcome."
+    },
+    "skills/manual-qa/SKILL.md:537": {
+      "file": "skills/manual-qa/SKILL.md",
+      "start": "- **QA passed, with items listed:** when no row is a regression but any is **FAIL: pre-existing**, **Not proven** or **left for a person**, each listed under it; and when Results is `None.`, since nothing ran."
+    },
+    "skills/manual-qa/SKILL.md:538": {
+      "file": "skills/manual-qa/SKILL.md",
+      "start": "- **QA passed** when every row is **PASS**."
     },
     "skills/manual-qa/SKILL.md:63-75": {
       "file": "skills/manual-qa/SKILL.md",

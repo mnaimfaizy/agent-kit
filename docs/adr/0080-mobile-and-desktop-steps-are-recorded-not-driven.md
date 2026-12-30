@@ -25,4 +25,4 @@ Recorded in [#1197](https://github.com/mnaimfaizy/agent-kit/issues/1197).
 - **The check is only as good as the tool's text.** A value drawn inside a picture, left out of the text, or split across elements is not caught. The skill says so, and the runner looks at each still.
 - **More stills are withheld than on `web`.** A screen that shows the account's email has no still. The step can be recorded again once the screen no longer shows it.
 - **`desktop` has no fallback.** Taking a screenshot of a person's own desktop could show their other windows, so a tool that cannot save one leaves the scenario with no screenshots, and the report says why.
-- **There is no video on these surfaces.** A `Capture: video` scenario gets its Storyboard and a note.
+- **There is no video on these surfaces.** A `Capture: video` scenario gets its Storyboard and a note. [ADR 0081](0081-a-phone-or-desktop-video-keeps-the-sign-in-off-camera.md) has since added one.
