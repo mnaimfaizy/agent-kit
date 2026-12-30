@@ -106,8 +106,11 @@ describe("the lock", () => {
   }
 });
 
+// A process that waits for good fails its own test.
+const LIMITED = { timeout: 30_000 };
+
 describe("two calls that find the lock of a dead one", () => {
-  it("both started at once: one goes on, and one ends `busy`", async (t) => {
+  it("both started at once: one goes on, and one ends `busy`", LIMITED, async (t) => {
     const host = hostWith(t);
     writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
     const calls = ["a", "b"].map((name) => ({
@@ -124,7 +127,7 @@ describe("two calls that find the lock of a dead one", () => {
     assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
-  it("one whose lock is gone when it wants to take it ends `busy`", async (t) => {
+  it("one whose lock is gone when it wants to take it ends `busy`", LIMITED, async (t) => {
     const host = hostWith(t);
     writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
     const late = callProcess(t, host, "late", { stops: ["take"] });
@@ -136,7 +139,7 @@ describe("two calls that find the lock of a dead one", () => {
     assert.deepEqual(readdirSync(host.at("working")), []);
   });
 
-  it("one takes the other's new lock by mistake, and puts it back", async (t) => {
+  it("one takes the other's new lock by mistake, and puts it back", LIMITED, async (t) => {
     const host = hostWith(t);
     writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
     const late = callProcess(t, host, "late", { stops: ["take"] });
@@ -153,38 +156,42 @@ describe("two calls that find the lock of a dead one", () => {
     assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
-  it("a third takes the name before it is put back: the first one stops before its next request", async (t) => {
-    const claims = inOrder("claim-1", "claim-2");
-    const host = hostWith(t, claims);
-    writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
-    const late = callProcess(t, host, "late", { stops: ["take", "put-back"] });
-    await late.reached("take");
-    const first = callProcess(t, host, "first", { stops: ["deliver-1", "deliver-2"] });
-    await first.reached("deliver-1");
-    late.go("take");
-    await late.reached("put-back");
-    const third = callProcess(t, host, "third", {
-      stops: ["deliver-1", "deliver-2"],
-      now: LATER,
-    });
-    await third.reached("deliver-1");
-    late.go("put-back");
-    assert.deepEqual((await late.ended).lines, [BUSY]);
-    const thirds = readFileSync(lockOf(host));
-    assert.deepEqual(json(lockOf(host)), identityOf(third.pid), "never replaced");
+  it(
+    "a third takes the name before it is put back: the first one stops before its next request",
+    LIMITED,
+    async (t) => {
+      const claims = inOrder("claim-1", "claim-2");
+      const host = hostWith(t, claims);
+      writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
+      const late = callProcess(t, host, "late", { stops: ["take", "put-back"] });
+      await late.reached("take");
+      const first = callProcess(t, host, "first", { stops: ["deliver-1", "deliver-2"] });
+      await first.reached("deliver-1");
+      late.go("take");
+      await late.reached("put-back");
+      const third = callProcess(t, host, "third", {
+        stops: ["deliver-1", "deliver-2"],
+        now: LATER,
+      });
+      await third.reached("deliver-1");
+      late.go("put-back");
+      assert.deepEqual((await late.ended).lines, [BUSY]);
+      const thirds = readFileSync(lockOf(host));
+      assert.deepEqual(json(lockOf(host)), identityOf(third.pid), "never replaced");
 
-    // The third has its own copies, and the first one's are still there.
-    const folders = readdirSync(host.at("working")).filter((name) => name.startsWith("call-"));
-    assert.equal(folders.length, 2);
-    first.go("deliver-1");
-    const lost = await first.ended;
-    assert.deepEqual([lost.exit, lost.lines], [1, [pending(claims[0]), BUSY]]);
-    assert.ok(thirds.equals(readFileSync(lockOf(host))), "the lock of another is left alone");
+      // The third has its own copies, and the first one's are still there.
+      const folders = readdirSync(host.at("working")).filter((name) => name.startsWith("call-"));
+      assert.equal(folders.length, 2);
+      first.go("deliver-1");
+      const lost = await first.ended;
+      assert.deepEqual([lost.exit, lost.lines], [1, [pending(claims[0]), BUSY]]);
+      assert.ok(thirds.equals(readFileSync(lockOf(host))), "the lock of another is left alone");
 
-    third.go("deliver-1");
-    third.go("deliver-2");
-    const { exit, lines } = await third.ended;
-    assert.deepEqual([exit, lines], [3, claims.map(pending)]);
-    assert.deepEqual(readdirSync(host.at("working")).sort(), claims.map(noteName));
-  });
+      third.go("deliver-1");
+      third.go("deliver-2");
+      const { exit, lines } = await third.ended;
+      assert.deepEqual([exit, lines], [3, claims.map(pending)]);
+      assert.deepEqual(readdirSync(host.at("working")).sort(), claims.map(noteName));
+    },
+  );
 });

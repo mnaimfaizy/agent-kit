@@ -502,6 +502,8 @@ describe("an unexpected error once a publisher runs", () => {
 });
 
 describe("a real process", () => {
+  // A process that does not end fails its own test.
+  const LIMITED = { timeout: 30_000 };
   const isGone = (pid) => {
     try {
       return /\) [ZX] /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
@@ -515,9 +517,10 @@ describe("a real process", () => {
     writeFileSync(host.at("script.json"), JSON.stringify(script));
     const pids = [];
     t.after(() => {
-      for (const pid of pids) {
+      const helper = existsSync(host.at("seen.json")) ? json(host.at("seen.json")).helper : null;
+      for (const target of [...pids.map((pid) => -pid), ...(helper ? [helper] : [])]) {
         try {
-          process.kill(-pid, "SIGKILL");
+          process.kill(target, "SIGKILL");
         } catch {}
       }
     });
@@ -534,57 +537,79 @@ describe("a real process", () => {
     return { ...run, host, seen };
   }
 
-  it("gets the options, exactly two variables, its own group, and no other stream", async (t) => {
-    const { exit, lines, seen, host } = await callReal(t, PENDING);
-    assert.deepEqual([exit, lines], [3, [answered("pending", "claim-1")]]);
-    assert.deepEqual(seen.args.slice(0, 2), ["security", "publish"]);
-    assert.deepEqual(
-      seen.args.slice(2).filter((_, i) => i % 2 === 0),
-      [
-        "--policy-file",
-        "--execution-file",
-        "--transfer",
-        "--not-after",
-        "--tool",
-        "--checkpoints",
-        "--receipt",
-      ],
-    );
-    assert.deepEqual(Object.keys(seen.env).sort(), [
-      "AGENT_KIT_REPORTING_TOKEN",
-      "AGENT_KIT_TRANSFER_IDENTITIES",
-    ]);
-    assert.ok(
-      !host.canaries.concat(tokensOf(host)).some((text) => seen.args.join().includes(text)),
-    );
-    assert.equal(seen.group, seen.pid);
-    assert.deepEqual(seen.streams, ["/dev/null", "/dev/null"]);
-  });
+  it(
+    "gets the options, exactly two variables, its own group, and no other stream",
+    LIMITED,
+    async (t) => {
+      const { exit, lines, seen, host } = await callReal(t, PENDING);
+      assert.deepEqual([exit, lines], [3, [answered("pending", "claim-1")]]);
+      assert.deepEqual(seen.args.slice(0, 2), ["security", "publish"]);
+      assert.deepEqual(
+        seen.args.slice(2).filter((_, i) => i % 2 === 0),
+        [
+          "--policy-file",
+          "--execution-file",
+          "--transfer",
+          "--not-after",
+          "--tool",
+          "--checkpoints",
+          "--receipt",
+        ],
+      );
+      assert.deepEqual(Object.keys(seen.env).sort(), [
+        "AGENT_KIT_REPORTING_TOKEN",
+        "AGENT_KIT_TRANSFER_IDENTITIES",
+      ]);
+      assert.ok(
+        !host.canaries.concat(tokensOf(host)).some((text) => seen.args.join().includes(text)),
+      );
+      assert.equal(seen.group, seen.pid);
+      assert.deepEqual(seen.streams, ["/dev/null", "/dev/null"]);
+    },
+  );
 
-  it("that a signal ended gave no answer, whatever it wrote", async (t) => {
+  it(
+    "that ended leaves no timer behind that would hold the call for 30 minutes",
+    LIMITED,
+    async (t) => {
+      const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout");
+      const before = timers().length;
+      await callReal(t, PENDING, { limit: 5000 });
+      assert.equal(timers().length, before);
+    },
+  );
+
+  it("that a signal ended gave no answer, whatever it wrote", LIMITED, async (t) => {
     const { exit, lines } = await callReal(t, { ...DELIVERED, signal: "SIGKILL" });
     assert.deepEqual([exit, lines], [3, [said("no-answer", "claim-1")]]);
   });
 
-  it("over the time limit is ended with all that it started, and gave no answer", async (t) => {
-    // `and stay` does not end itself, `yes` leaves a helper that holds its stdout.
-    for (const helper of ["and stay", "yes"]) {
-      const { exit, lines, seen } = await callReal(t, { ...PENDING, helper }, { limit: 1500 });
-      assert.deepEqual([exit, lines], [3, [said("no-answer", "claim-1")]]);
-      assert.ok(seen.helper > 0);
-      await until(() => isGone(seen.pid) && isGone(seen.helper), "both are gone");
-    }
-  });
+  it(
+    "over the time limit is ended with all that it started, and gave no answer",
+    LIMITED,
+    async (t) => {
+      // `and stay` does not end itself, `yes` leaves a helper that holds its stdout.
+      for (const helper of ["and stay", "yes"]) {
+        const { exit, lines, seen } = await callReal(t, { ...PENDING, helper }, { limit: 1500 });
+        assert.deepEqual([exit, lines], [3, [said("no-answer", "claim-1")]]);
+        assert.ok(seen.helper > 0);
+        await until(() => isGone(seen.pid) && isGone(seen.helper), "both are gone");
+      }
+    },
+  );
 
-  it("over the time limit whose helper left its group holds the call no longer", async (t) => {
-    const script = { ...PENDING, helper: "and leave the group" };
-    const { lines, seen } = await callReal(t, script, { limit: 1500 });
-    t.after(() => process.kill(seen.helper, "SIGKILL"));
-    assert.deepEqual(lines, [said("no-answer", "claim-1")]);
-    assert.ok(!isGone(seen.helper), "it runs for a minute, and the call did not wait for it");
-  });
+  it(
+    "over the time limit whose helper left its group holds the call no longer",
+    LIMITED,
+    async (t) => {
+      const script = { ...PENDING, helper: "and leave the group" };
+      const { lines, seen } = await callReal(t, script, { limit: 1500 });
+      assert.deepEqual(lines, [said("no-answer", "claim-1")]);
+      assert.ok(!isGone(seen.helper), "it runs for a minute, and the call did not wait for it");
+    },
+  );
 
-  it("that cannot be started leaves its request open, and its token ended", async (t) => {
+  it("that cannot be started leaves its request open, and its token ended", LIMITED, async (t) => {
     const { exit, lines, seen, host } = await callReal(t, PENDING, {
       start: (given) => startLocalPublisher({ ...given, cwd: join(given.cwd, "none") }, CHILD),
     });
