@@ -310,8 +310,12 @@ The tool a run uses to drive a Surface. It can observe some things and not other
 _Avoid_: runner, harness (the agent product the run happens in)
 
 **QA Stack**:
-A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands; teardown touches only what `up` started.
+A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands, or with `up` and `down` alone when its app calls a **Shared API**; teardown touches only what `up` started.
 _Avoid_: test environment, local env
+
+**Shared API**:
+A hosted test API that a QA Stack's app calls and the run neither starts nor changes: it is never migrated, seeded or reset. A person types its host for each run.
+_Avoid_: staging backend, remote API, external service
 
 **Hazard pack**:
 A repository-owned Markdown file naming one area where QA is easily fooled: `when:` globs, a _Rule out first_ list `qa-plan` copies into matching scenarios, and _Capture rules_ `manual-qa` obeys.
@@ -342,7 +346,7 @@ _Avoid_: environment, stage
 How a `url` QA target names more than one address, and who confirms each: the terms [`manual-qa`](skills/manual-qa/SKILL.md) and the `orchestrate` Dispatch Plan share. `manual-qa` alone carries them, in its [`DESIGN.md`](skills/manual-qa/DESIGN.md#glossary), word for word, since it uses them; `scripts/qa-glossary-contract.test.py` keeps the two the same.
 
 **Host candidate**:
-A hosted address that a QA config lists under `run.hosts`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`, or `production` in a **Production run**.
+A hosted address that a QA config lists under `run.hosts`, or as a **Shared API** under `run.stack.shared_api`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`, or `production` in a **Production run**.
 _Avoid_: configured host, saved host
 
 **Production run**:

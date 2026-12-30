@@ -53,8 +53,10 @@ export const RUN_KEYS = /** @type {const} */ ([
 /** What each `run.hosts` entry may hold: the candidate's name, address and optional surface. */
 export const HOST_KEYS = /** @type {const} */ (["name", "url", "surface"]);
 export const STACK_KEYS = /** @type {const} */ (["up", "migrate", "seed", "down"]);
-/** What `run.stack` may hold: the four commands, and the optional local address. */
-export const STACK_CONFIG_KEYS = /** @type {const} */ ([...STACK_KEYS, "address"]);
+/** What `run.stack` may hold: the four commands, the optional local address, and the Shared API candidate. */
+export const STACK_CONFIG_KEYS = /** @type {const} */ ([...STACK_KEYS, "address", "shared_api"]);
+/** The commands a stack whose app calls a Shared API needs: the others act on a database it lacks. */
+const SHARED_API_STACK_KEYS = ["up", "down"];
 export const ACCOUNT_KEYS = /** @type {const} */ (["print", "restore", "roles"]);
 export const ROLE_KEYS = /** @type {const} */ (["id", "purpose"]);
 export const EVIDENCE_KEYS = /** @type {const} */ (["upload"]);
@@ -548,6 +550,16 @@ const ROLE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const ENDPOINT_PATH = /^\/(?![/\\])[^\s\\]*$/;
 const UPLOAD = /^(?:none|gh-release:[A-Za-z0-9][A-Za-z0-9._/-]*)$/;
 
+/** Why a config's Shared API candidate cannot be read as one, or null. The host rule judges the rest. */
+function sharedApiProblem(value) {
+  const url = nonEmpty(value) && /^https?:\/\//i.test(value) ? addressUrl(value) : null;
+  if (!url) return "expected a web address, such as `https://api.staging.example.com`";
+  if (url.username || url.password) return "expected a web address with no sign-in values in it";
+  if (isLocalAddress(value))
+    return "expected a hosted address: an API `up` starts is part of the QA Stack, not a Shared API";
+  return null;
+}
+
 /**
  * Every problem `manual-qa` stops on: the keys both skills read, and the
  * `run:` section it owns. Kept apart from `configProblems`, so a mistake in
@@ -607,7 +619,10 @@ export function runProblems(config, lines, options = {}) {
 
   if (present(run.stack)) {
     if (!isMapping(run.stack))
-      sink.add("run.stack", "expected a mapping of `up`, `migrate`, `seed`, `down`, `address`");
+      sink.add(
+        "run.stack",
+        "expected a mapping of `up`, `migrate`, `seed`, `down`, `address`, `shared_api`",
+      );
     else {
       unknownKeys(sink, run.stack, "run.stack", STACK_CONFIG_KEYS);
       for (const key of STACK_KEYS)
@@ -623,6 +638,10 @@ export function runProblems(config, lines, options = {}) {
           "run.stack.address",
           "expected a local address, one `adapter.mjs host` calls `local`, such as `http://localhost:3000`",
         );
+      if (present(run.stack.shared_api)) {
+        const problem = sharedApiProblem(run.stack.shared_api);
+        if (problem) sink.add("run.stack.shared_api", problem);
+      }
     }
   }
 
@@ -843,6 +862,16 @@ export function planReadiness({ path, config, problems }) {
         "no suite lists `services`: each suite is taken to run against doubles, so a promise " +
           "that depends on a QA Stack service stays in the Residue unless a CI job against the real services covers it",
       );
+  if (
+    isMapping(config.run) &&
+    config.run.target !== "url" &&
+    isMapping(config.run.stack) &&
+    present(config.run.stack.shared_api)
+  )
+    notes.push(
+      "`run.stack.shared_api` is set: a `stack` plan says in prose after its **Target:** value that " +
+        "the app uses a Shared API, and never gives its address",
+    );
   return { ready: needs.length === 0, needs, notes };
 }
 
@@ -1120,6 +1149,12 @@ const detectWebTools =
     };
   };
 
+const seederQuestion = (host) =>
+  `At \`${host}\`, did the environment's owner run this repo's seeder there?`;
+const roleValuesNote = (question) =>
+  `${question} Role values come from \`run.accounts.print\` only if so; ` +
+  "otherwise the QA person types them into chat";
+
 /**
  * What `manual-qa` still needs before it runs a plan, from the config and,
  * when one is given, the plan's Run brief. `needs` are asked for; a `note` is
@@ -1134,7 +1169,8 @@ const detectWebTools =
  *   driver's tools, called only when a scenario drives `web`; without it, no tool notes
  * @param {Record<string, string>} [typed] each `run.hosts` entry's host, as the QA person typed it, by name
  * @param {string[]} [productionNames] the entries the QA person said are production, by name
- * @returns {{ready: boolean, needs: string[], notes: string[], run: {target: string | null, surface: string | null, roles: string[]}, surfaceQuestion?: {question: string, choices: string[], moving: string[], unaffected: string[]}, hosts?: HostState[], held?: {id: string, why: string}[], scenarioHosts?: {id: string, entry: string, host: string | null}[], environments?: {host: string, entries: string[], question: string}[]}}
+ * @param {string} [typedSharedApi] the Shared API's host or whole address, as the QA person typed it
+ * @returns {{ready: boolean, needs: string[], notes: string[], run: {target: string | null, surface: string | null, roles: string[]}, sharedApi?: SharedApiState, surfaceQuestion?: {question: string, choices: string[], moving: string[], unaffected: string[]}, hosts?: HostState[], held?: {id: string, why: string}[], scenarioHosts?: {id: string, entry: string, host: string | null}[], environments?: {host: string, entries: string[], question: string}[]}}
  */
 export function runReadiness(
   { path, config, runProblems: problems = [] },
@@ -1142,6 +1178,7 @@ export function runReadiness(
   tools = null,
   typed = {},
   productionNames = [],
+  typedSharedApi = undefined,
 ) {
   const brief = plan?.brief ?? null;
   const run = isMapping(config.run) ? config.run : {};
@@ -1235,15 +1272,65 @@ export function runReadiness(
     );
 
   const target = needs.some((n) => n.startsWith("run.target:")) ? null : effective.target;
+  const stack = isMapping(run.stack) ? run.stack : {};
+  const sharedApi =
+    target === "stack" && (present(stack.shared_api) || typedSharedApi !== undefined)
+      ? sharedApiState(stack.shared_api, typedSharedApi)
+      : null;
   if (target === "stack") {
-    const stack = isMapping(run.stack) ? run.stack : {};
-    for (const key of STACK_KEYS)
+    for (const key of sharedApi ? SHARED_API_STACK_KEYS : STACK_KEYS)
       if (!present(stack[key])) needs.push(`run.stack.${key}: ${STACK_NEEDS[key]}`);
-    if (!present(run.accounts?.print))
+    if (!sharedApi && !present(run.accounts?.print))
       needs.push("run.accounts.print: the command that prints each role's sign-in values");
-  }
-  /** @type {Pick<ReturnType<typeof runReadiness>, "hosts" | "held" | "scenarioHosts" | "environments">} */
+  } else if (target && (present(stack.shared_api) || typedSharedApi !== undefined))
+    notes.push("`run.stack.shared_api` is read only for target `stack`; this run's target is not");
+  /** @type {Pick<ReturnType<typeof runReadiness>, "sharedApi" | "hosts" | "held" | "scenarioHosts" | "environments">} */
   let hostsOut = {};
+  if (sharedApi) {
+    const refused = sharedApi.verdict === "stop";
+    if (!sharedApi.confirmed)
+      needs.push(
+        refused
+          ? `run.stack.shared_api: \`${sharedApi.host ?? sharedApi.url}\` is refused (${sharedApi.why}); ` +
+              "ask the QA person to type the whole address of a test host"
+          : `run.stack.shared_api: \`${sharedApi.host}\` is a candidate, never a confirmation: ask the ` +
+              "QA person to type its host for this run",
+      );
+    const environments =
+      refused || !sharedApi.host
+        ? []
+        : [
+            {
+              host: sharedApi.host,
+              entries: ["shared_api"],
+              question: seederQuestion(sharedApi.host),
+            },
+          ];
+    hostsOut = {
+      sharedApi,
+      held: sharedApi.confirmed
+        ? []
+        : (plan?.scenarios ?? []).map(({ id }) => ({
+            id,
+            why: refused
+              ? `the Shared API is refused: ${sharedApi.why}`
+              : "the Shared API is not confirmed: the QA person has not typed its host",
+          })),
+      environments,
+    };
+    const unused = [
+      ...["migrate", "seed"].filter((key) => present(stack[key])).map((key) => `run.stack.${key}`),
+      ...(present(run.accounts?.restore) ? ["run.accounts.restore"] : []),
+    ];
+    notes.push(
+      "a Shared API is never migrated, seeded or reset" +
+        (unused.length
+          ? `, so ${listed(unused.map((key) => `\`${key}\``))} ${unused.length === 1 ? "is" : "are"} never run`
+          : "") +
+        ": a scenario that needs an account restored is left for a person",
+    );
+    for (const { question } of environments) notes.push(roleValuesNote(question));
+  }
   if (target === "url") {
     const resolved = resolveHosts(run.hosts, plan?.scenarios ?? [], typed, productionNames);
     hostsOut = {
@@ -1274,10 +1361,7 @@ export function runReadiness(
           "scenarios that change no data run there, and its evidence is never uploaded",
       );
     for (const environment of resolved.environments)
-      notes.push(
-        `${environment.question} Role values come from \`run.accounts.print\` only if so; ` +
-          "otherwise the QA person types them into chat",
-      );
+      notes.push(roleValuesNote(environment.question));
     if (!resolved.environments.length && !productionHosts.length)
       notes.push(
         present(run.accounts?.print)
@@ -1287,7 +1371,7 @@ export function runReadiness(
       );
   } else if (Array.isArray(run.hosts) && run.hosts.length)
     notes.push("`run.hosts` is read only for target `url`; this run's target is not");
-  if (!present(run.accounts?.restore))
+  if (!sharedApi && !present(run.accounts?.restore))
     notes.push(
       "no `run.accounts.restore`: a scenario that needs a role's account restored is left for a person",
     );
@@ -2840,7 +2924,7 @@ const MULTI_PART_SUFFIXES = [
 function addressUrl(address) {
   const text = String(address ?? "").trim();
   try {
-    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`);
+    return new URL(HAS_SCHEME.test(text) ? text : `http://${text}`);
   } catch {
     return null;
   }
@@ -3005,6 +3089,47 @@ export function isLocalAddress(address) {
   return hostVerdict(address, { target: "stack" }).verdict === "local";
 }
 
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/**
+ * @typedef {{url: string, host: string | null, verdict: "hosted" | "confirm" | "stop", why: string, confirmed: boolean}} SharedApiState
+ */
+
+/**
+ * The Shared API a `stack` run's app may call, by the host rule a hosted target gets.
+ * A bare host the person typed confirms the candidate, and one with another port or a
+ * path stops: it names an address that is not the candidate. A whole address is the one they
+ * chose for this run, except that the candidate's own origin means the candidate, whose
+ * path they had no need to repeat.
+ *
+ * @param {string | undefined} candidate `run.stack.shared_api`: never a confirmation
+ * @param {string} [typed] as the person typed it, never from a plan, a config or a file
+ * @returns {SharedApiState}
+ */
+export function sharedApiState(candidate, typed) {
+  const said = typed !== undefined && HAS_SCHEME.test(typed.trim()) ? addressUrl(typed) : null;
+  const listedUrl = present(candidate) ? addressUrl(candidate) : null;
+  const same = said && listedUrl && said.origin === listedUrl.origin && said.pathname === "/";
+  const url = String(said && !same ? typed.trim() : (candidate ?? typed));
+  const { verdict, host, why } = hostVerdict(url, { target: "url", confirmed: typed });
+  const refuse = (reason) => ({ url, host, verdict: "stop", why: reason, confirmed: false });
+  if (verdict === "local") return refuse("a local host: a Shared API is a hosted test API");
+  if (verdict === "hosted" && !HAS_SCHEME.test(url))
+    return refuse("no candidate for a bare host to confirm: it does not say which address to call");
+  const bare =
+    said || typed === undefined
+      ? null
+      : typed
+          .trim()
+          .toLowerCase()
+          .replace(/\.?\/?$/, "");
+  if (verdict === "hosted" && bare !== null && ![host, listedUrl?.host].includes(bare))
+    return refuse(
+      `\`${typed}\` is not the candidate's address: a port or a path needs a whole address`,
+    );
+  return { url, host, verdict, why, confirmed: verdict === "hosted" };
+}
+
 /**
  * @typedef {{name: string, url: string, surface: string | null, verdict: "local" | "hosted" | "production" | "confirm" | "stop", host: string | null, why: string, confirmed: boolean}} HostState
  */
@@ -3082,7 +3207,7 @@ export function resolveHosts(entries, scenarios, typed = {}, productionNames = [
   const environments = [...byHost].map(([host, names]) => ({
     host,
     entries: names,
-    question: `At \`${host}\`, did the environment's owner run this repo's seeder there?`,
+    question: seederQuestion(host),
   }));
   return { hosts, held, scenarioHosts, environments };
 }
@@ -3556,14 +3681,14 @@ const baseName = (ref) => ref.replace(/^refs\/heads\//, "").replace(/^origin\//,
  * @param {string[]} argv
  * @param {string} repo
  * @param {{path: string | null, config: Record<string, any>, runProblems: string[]}} loaded
- * @param {{plan: {plan: any, problems: string[]} | null, tools?: () => {chromium: boolean, ffmpeg: boolean}, typedPairs: [string, string][], productionNames: string[], read?: (path: string) => string | null | undefined}} given
+ * @param {{plan: {plan: any, problems: string[]} | null, tools?: () => {chromium: boolean, ffmpeg: boolean}, typedPairs: [string, string][], productionNames: string[], typedSharedApi?: string, read?: (path: string) => string | null | undefined}} given
  * @returns {{code: number, out: string} | null} null on bad usage
  */
 function checkRunAnswers(
   argv,
   repo,
   loaded,
-  { plan: planned, tools: ioTools, typedPairs, productionNames, read: readFile },
+  { plan: planned, tools: ioTools, typedPairs, productionNames, typedSharedApi, read: readFile },
 ) {
   const file = option(argv, "--answers")[0];
   if (file === undefined || file.startsWith("--")) return null;
@@ -3583,6 +3708,7 @@ function checkRunAnswers(
       ioTools ?? detectWebTools(repo, config),
       typed,
       productionNames,
+      typedSharedApi,
     );
   const planFailed = (planned?.problems.length ?? 0) > 0;
   if (loaded.runProblems.length)
@@ -3678,7 +3804,7 @@ export function main(argv, io = {}) {
   const usage = {
     code: 2,
     out:
-      "usage: node adapter.mjs check --for plan [--answers <file.json>] | check --for run [--plan <file>] [--host <name>=<typed host>]… [--production <name>]… [--answers <file.json> [--answers-base <branch> --base <branch>]] | " +
+      "usage: node adapter.mjs check --for plan [--answers <file.json>] | check --for run [--plan <file>] [--host <name>=<typed host>]… [--production <name>]… [--shared-api <typed host or address>] [--answers <file.json> [--answers-base <branch> --base <branch>]] | " +
       "plan [<file>] [--answers <file.json>] < plan.md | host <url> [--target stack|url] [--confirmed <host> [--production | --test-project]] | " +
       "hazards < changed-paths | " +
       "delivery [--label <name>]… | render [--write [--drop-comments]] < answers.json | " +
@@ -3686,6 +3812,8 @@ export function main(argv, io = {}) {
       "[--repo <dir>]\n",
   };
   if (productionNames === null) return usage;
+  const [typedSharedApi] = option(argv, "--shared-api");
+  if (argv.includes("--shared-api") && (typedSharedApi ?? "--").startsWith("--")) return usage;
   // A plan is the person's file, wherever they keep it: read from the working
   // directory, not from the repository root.
   const readFile =
@@ -3784,6 +3912,7 @@ export function main(argv, io = {}) {
             tools: io.tools,
             typedPairs,
             productionNames,
+            typedSharedApi,
             read,
           }) ?? usage
         );
@@ -3793,6 +3922,7 @@ export function main(argv, io = {}) {
         io.tools ?? detectWebTools(repo, loaded.config),
         typed,
         productionNames,
+        typedSharedApi,
       );
       const failed = loaded.runProblems.length > 0 || (planned?.problems.length ?? 0) > 0;
       return {

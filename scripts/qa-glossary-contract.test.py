@@ -27,6 +27,7 @@ TERMS = [
     "Surface",
     "Driver",
     "QA Stack",
+    "Shared API",
     "Hazard pack",
     "Execution record",
     "QA Artifact",

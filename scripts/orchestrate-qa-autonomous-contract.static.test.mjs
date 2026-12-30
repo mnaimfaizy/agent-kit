@@ -908,6 +908,24 @@ describe("hosted targets typed in the Dispatch Plan (#421)", () => {
     assert.match(QA_BRIEF, /verdict sign-in-service/);
   });
 
+  it("asks for a Shared API's host in the plan, and hands it on only through the brief (#1204)", () => {
+    const shared = bullet(STEP4, "- **A Shared API, typed in the Dispatch Plan.**");
+    assert.match(shared, /in the same message as the QA yes/);
+    assert.match(shared, /--shared-api "<the host or address as typed>"/);
+    assert.match(shared, /only `hosted` goes ahead/);
+    assert.match(shared, /a production host is never accepted/);
+    assert.match(shared, /never to `qa-run\.json` or a config/);
+    assert.match(shared, /never a mid-run Decision Request or a Ruling/);
+    assert.match(
+      QA_BRIEF,
+      /\*\*The Shared API, on a `stack` target:\*\*[^\n]*every scenario is held, never asked about/,
+    );
+    assert.match(
+      RUN.split("\n").find((l) => /^\s*qa-hosts\.json/.test(l)),
+      /Shared API/,
+    );
+  });
+
   it("holds a `stop` or unconfirmed entry before go, and only its scenarios", () => {
     assert.match(hosts, /`stop`/);
     assert.match(hosts, /unconfirmed/);

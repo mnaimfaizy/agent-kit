@@ -32,7 +32,9 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Driver**: The tool a run uses to drive a Surface. It can observe some things and not others.
 
-**QA Stack**: A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands; teardown touches only what `up` started.
+**QA Stack**: A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands, or with `up` and `down` alone when its app calls a **Shared API**; teardown touches only what `up` started.
+
+**Shared API**: A hosted test API that a QA Stack's app calls and the run neither starts nor changes: it is never migrated, seeded or reset. A person types its host for each run.
 
 **Hazard pack**: A repository-owned Markdown file naming one area where QA is easily fooled: `when:` globs, a _Rule out first_ list `qa-plan` copies into matching scenarios, and _Capture rules_ `manual-qa` obeys.
 
@@ -46,7 +48,7 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Place**: Where a person checks an item left for a person: `local`, `staging` and `production` by default, or the names a repository configures. A Place that holds a merge counts as left for a person in the posted summary; any other is deferred and never holds.
 
-**Host candidate**: A hosted address that a QA config lists under `run.hosts`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`, or `production` in a **Production run**.
+**Host candidate**: A hosted address that a QA config lists under `run.hosts`, or as a **Shared API** under `run.stack.shared_api`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`, or `production` in a **Production run**.
 
 **Production run**: A `manual-qa` run on a `url` target that uses a production address: it only reads, and it goes ahead only when a person types the host for that run and says it is production, signs in themselves, and is there, never in an autonomous run. Its evidence stays on their machine.
 
@@ -93,6 +95,16 @@ Before never stops the run. A Before stack that fails to start, or a step the me
 A browser loads the page the stack serves, so checking the stack's address checks what the scenarios drive. A mobile or desktop app is a second thing under test: it holds the code it loaded at launch, its own API address and its own session, and none of them change when the stack does. An app left open across the switch from Before to the head shows the merge-base's code under the head's name. An app whose local API override is missing can sign in to a hosted system, and change it. So each pass relaunches the app, and reads the API address from the running app's traffic rather than from the source, which gives only what the address should be.
 
 One native build can serve both passes only while its code comes from the pass's own development server. A native change, or a build with its code inside, puts the code under test in the build, so each pass needs its own; without the merge-base's, Before is _not observed_ rather than a guess. A session that survived from before the pass is signed out even when it is the right role, because its token may belong to another stack or commit; the API address is checked first, since signing out is a request too. The app's data is erased to get there only when the person says so: it may be the developer's. A desktop app makes that likelier, since the person may use the same app every day, so a separate profile comes first and their own copy is never quit or signed out unasked.
+
+## A Shared API is an option on the stack
+
+A repository that holds only an app has no database, and its app calls a hosted test API from another repository. The app is still this repository's: the run can start it at the merge-base and at the head, which a `url` run cannot. So this is a `stack` run with one part it does not own, not a third target (ADR 0084). With a third target, every rule about worktrees, ports, teardown and Before would exist twice.
+
+The run owns nothing on that API. Other people test on it at the same time, so a migration, a seed or a reset there would break their work, and the config may hold those commands for another kind of run. So they are never run, whatever the config says. Without them there is no way to restore an account, and such a scenario goes to a person.
+
+The host rule is the one for a hosted target: the danger is the same, fixture passwords sent to a host nobody confirmed. A confirmed host is still not proof that the app calls it, since `up` may ignore `QA_API_URL`. The page may also call its own `localhost` server, which passes the request on, and the driver's block cannot see past that. So the run looks at the traffic on each pass, with values that belong to no account, before a real one is typed.
+
+Two things stay out of the run's control, and the report says so. The API may change between the passes, so a difference between Before and After is not always this change's. And it may lack an API change the pull request needs. Then the failure says nothing about the app, so it is left for a person, but only on evidence: without that, every failure on a Shared API could be explained away.
 
 ## The best build check available
 

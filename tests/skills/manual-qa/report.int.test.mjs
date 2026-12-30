@@ -3180,3 +3180,58 @@ test("mergeReports keeps what each run said of Setup", () => {
   assert.deepEqual(merged.problems, []);
   assert.equal(readReport(merged.body).report.setup, `${SETUP}; ${other}`);
 });
+
+const SHARED_API =
+  "`api.staging.example.com`, used by both passes; the run did not control its version, so a change to it between them could affect a result";
+/** A `stack` report whose app called a Shared API, with its header line when one is given. */
+const sharedReport = (line, rows = [APP_PASS, APP_LEFT]) => {
+  const text = reportFor(rows).replace(
+    "- **Run:** `stack`",
+    "- **Run:** `stack` with a Shared API",
+  );
+  assert.match(text, /with a Shared API/);
+  return line === undefined
+    ? text
+    : text.replace("- **Accounts:**", `- **Shared API:**${line}\n- **Accounts:**`);
+};
+
+test("a run on a Shared API names it, and one line holds it", () => {
+  const { report, problems } = readReport(sharedReport(` ${SHARED_API}`));
+  assert.deepEqual(problems, []);
+  assert.equal(report.sharedApi, SHARED_API);
+  assert.equal(readReport(PASSED).report.sharedApi, null);
+  // The posted summary says so too, and leaves the address in the local report.
+  const { body } = reportComment(sharedReport(` ${SHARED_API}`));
+  assert.match(body, /\(QA Stack with a Shared API, /);
+  assert.doesNotMatch(body, /staging\.example\.com/);
+
+  assert.match(readReport(sharedReport()).problems.join("\n"), /no `- \*\*Shared API:\*\*` line/);
+  for (const line of ["", " a staging API", " `<host>`, used by both passes"])
+    assert.match(
+      readReport(sharedReport(line)).problems.join("\n"),
+      /does not start with the host/,
+    );
+  assert.match(
+    readReport(sharedReport(" `api.staging.example.com`")).problems.join("\n"),
+    /did not control the API's version/,
+  );
+  const twice = sharedReport(` ${SHARED_API}\n- **Shared API:** ${SHARED_API}`);
+  assert.match(readReport(twice).problems.join("\n"), /header has 2 \*\*Shared API:\*\* lines/);
+});
+
+test("mergeReports keeps the Shared API each run used", () => {
+  const passed = [APP_LEFT.replace("left for a person | none", "PASS | `qa-report-pr-57/s2.png`")];
+  const other = SHARED_API.replace("api.staging", "api.qa");
+  const merged = (line) =>
+    mergeReports(sharedReport(` ${SHARED_API}`), sharedReport(` ${line}`, passed), {
+      delegation: "d42-qa2",
+    });
+  for (const [line, want] of [
+    [SHARED_API, SHARED_API],
+    [other, `${SHARED_API}; ${other}`],
+  ]) {
+    const { body, problems } = merged(line);
+    assert.deepEqual(problems, []);
+    assert.equal(readReport(body).report.sharedApi, want);
+  }
+});

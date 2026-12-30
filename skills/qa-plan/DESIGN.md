@@ -32,7 +32,9 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Driver**: The tool a run uses to drive a Surface. It can observe some things and not others.
 
-**QA Stack**: A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands; teardown touches only what `up` started.
+**QA Stack**: A local copy of the application a tester starts and stops with the repository's `up`, `migrate`, `seed` and `down` commands, or with `up` and `down` alone when its app calls a **Shared API**; teardown touches only what `up` started.
+
+**Shared API**: A hosted test API that a QA Stack's app calls and the run neither starts nor changes: it is never migrated, seeded or reset. A person types its host for each run.
 
 **Hazard pack**: A repository-owned Markdown file naming one area where QA is easily fooled: `when:` globs, a _Rule out first_ list `qa-plan` copies into matching scenarios, and _Capture rules_ `manual-qa` obeys.
 
