@@ -1598,11 +1598,14 @@ function plainStory(sentence) {
 
 /**
  * The plan formats this copy reads. A format=1 plan carries no per-scenario field; a
- * format=2 plan no **Capture:** or **Expected before:**; a format=3 plan no **Story:**.
+ * format=2 plan no **Capture:** or **Expected before:**; a format=3 plan no **Story:**; a
+ * format=4 plan no Setup step sent as an API request.
  */
-export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);
+export const FORMATS = /** @type {const} */ ([1, 2, 3, 4, 5]);
 /** The format the composer writes. */
 export const FORMAT = FORMATS.at(-1);
+/** A Setup line that opens with the role that sends an API request: ``As `<role id>`, on `api`:``. */
+const API_STEP = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?As\s+`?[A-Za-z0-9_-]+`?\s*,\s+on\s+`?api`?\s*:/i;
 const RULE_OUT = "If this fails, first rule out";
 /** A Sign-off box for a promise only reading can check: `- [ ] Review: <what to read, and what it must say>`, a space after the colon. */
 const REVIEW_BOX = /^\s*[-*]\s+\[(?<tick>[ xX])\]\s+Review:(?<text>(?:\s.*)?)$/;
@@ -2189,6 +2192,13 @@ export function validatePlan(text, { places } = {}) {
   if (sections.Setup) {
     const { from, to } = sections.Setup;
     commandProblems(from, to, { where: "Setup", section: "Setup" });
+    if (plan.format < 5)
+      for (let n = from; n < to; n += 1)
+        if (API_STEP.test(lines[n]))
+          at(
+            n,
+            "Setup: a step sent as an API request is a format=5 step: mark the plan `format=5`, or do the step on a screen",
+          );
     plan.hasSetup = !["", "None."].includes(textOf("Setup"));
   }
 

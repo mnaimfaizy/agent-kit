@@ -67,8 +67,8 @@ export const P = {
 // Example values, written in full where an entry's real shape needs them.
 export const HEAD = "c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b";
 export const BASE = "4f1c0e2b7a9d3c5e8f6a1b2c3d4e5f6071829304";
-export const MARKER = "<!-- qa-plan format=4 subject=#118 pr=#130 -->";
-export const MARKER_SHORT = "format=4 subject=#118 pr=#130";
+export const MARKER = "<!-- qa-plan format=5 subject=#118 pr=#130 -->";
+export const MARKER_SHORT = "format=5 subject=#118 pr=#130";
 export const HEADER = `QA Report: result=passed; commit=${HEAD}; left-for-person=1; deferred=0`;
 // The header as a zone shows it: the same on both sides of the handoff, the commit cut to 7.
 export const HEADER_SHORT = "result=passed; commit=c0ffee1…; left-for-person=1; deferred=0";
@@ -309,7 +309,7 @@ export const DATA = {
           to: "plan",
           actor: "compose",
           msg: "qa-plan-pr-130.md",
-          caption: "Write the draft with marker format=4; adapter.mjs plan must exit 0.",
+          caption: "Write the draft with marker format=5; adapter.mjs plan must exit 0.",
           delta: [
             { zone: "plan", key: "marker", value: MARKER_SHORT },
             { zone: "plan", key: "sections", value: "nine, in order" },
@@ -317,7 +317,7 @@ export const DATA = {
             { zone: "plan", key: "review", value: "[ ] Review: [local] docs/x.html …" },
             { zone: "compose", key: "check", value: "✓ adapter.mjs plan: exit 0" },
           ],
-          refs: [QP + ":189", QAD + ":1603", QAD + ":1686"],
+          refs: [QP + ":189", QAD + ":1604", QAD + ":1689"],
           detail: {
             shape:
               MARKER +
@@ -419,12 +419,12 @@ export const DATA = {
           id: "take-2",
           in: "runner",
           actor: "runner",
-          caption: "Reads formats 1–4; refuses any other, and a field newer than its format.",
+          caption: "Reads formats 1–5; refuses any other, and a field newer than its format.",
           delta: [],
-          refs: [QAD + ":1603", QAN + ":31"],
+          refs: [QAD + ":1604", QAN + ":31"],
           detail: {
             shape:
-              "FORMATS = [1, 2, 3, 4]\nSurface:, Observes:          format=2 or later\nCapture:, Expected before:   format=3 or later\nStory:                       format=4 or later",
+              "FORMATS = [1, 2, 3, 4, 5]\nSurface:, Observes:          format=2 or later\nCapture:, Expected before:   format=3 or later\nStory:                       format=4 or later\nSetup step on api:           format=5 or later",
           },
         },
         {
@@ -433,7 +433,7 @@ export const DATA = {
           actor: "runner",
           caption: "A credential-shaped value in the plan stops the run.",
           delta: [],
-          refs: [QAD + ":1764", MQ + ":75"],
+          refs: [QAD + ":1767", MQ + ":75"],
           detail: {
             shape: "line <n>: looks like <kind>; <the no-credentials rule>",
           },
@@ -983,8 +983,8 @@ export const DATA = {
       title: "The plan marker",
       shape:
         MARKER +
-        "\nregex: /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/\nformats read: [1, 2, 3, 4]; the composer writes the last\nSurface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4",
-      refs: [QAD + ":1686", QAD + ":1603", QAN + ":31"],
+        "\nregex: /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/\nformats read: [1, 2, 3, 4, 5]; the composer writes the last\nSurface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4; a Setup step on api: format=5",
+      refs: [QAD + ":1689", QAD + ":1604", QAN + ":31"],
     },
     "plan:sections": {
       title: "The nine sections, in order",
@@ -1145,8 +1145,8 @@ export const DATA = {
 };
 
 export const MANIFEST = {
-  planFormatsRead: [1, 2, 3, 4],
-  planFormatWritten: 4,
+  planFormatsRead: [1, 2, 3, 4, 5],
+  planFormatWritten: 5,
   planSharedFiles: ["ANATOMY.md", "adapter.mjs"],
   planSurfaces: ["web", "desktop", "mobile", "api"],
   planObservesValues: [

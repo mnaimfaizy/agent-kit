@@ -737,19 +737,19 @@
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
     },
-    "skills/qa-plan/adapter.mjs:1603": {
+    "skills/qa-plan/adapter.mjs:1604": {
       "file": "skills/qa-plan/adapter.mjs",
-      "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);"
+      "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4, 5]);"
     },
-    "skills/qa-plan/adapter.mjs:1605": {
+    "skills/qa-plan/adapter.mjs:1606": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const FORMAT = FORMATS.at(-1);"
     },
-    "skills/qa-plan/adapter.mjs:1686": {
+    "skills/qa-plan/adapter.mjs:1689": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const MARKER = /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
     },
-    "skills/qa-plan/adapter.mjs:1764": {
+    "skills/qa-plan/adapter.mjs:1767": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
     },
@@ -757,7 +757,7 @@
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const DEFAULT_PLACES = Object.freeze([\"local\", \"staging\", \"production\"]);"
     },
-    "skills/qa-plan/adapter.mjs:2386": {
+    "skills/qa-plan/adapter.mjs:2396": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
     },
@@ -808,11 +808,11 @@
     },
     "skills/qa-plan/ANATOMY.md:24": {
       "file": "skills/qa-plan/ANATOMY.md",
-      "start": "<!-- qa-plan format=4 subject=#118 pr=#130 -->"
+      "start": "<!-- qa-plan format=5 subject=#118 pr=#130 -->"
     },
     "skills/qa-plan/ANATOMY.md:31": {
       "file": "skills/qa-plan/ANATOMY.md",
-      "start": "The composer writes `format=4`. This copy reads `format=1`, `format=2`, `format=3` and `format=4`, and refuses any other `format`, so a stale copy stops on a newer plan rather than ignoring a field it does not know. A `format=1` plan carries no per-scenario field: a scenario's [**Surface:**](#scenarios) and **Observes:** are `format=2` or later. A `format=2` plan carries no **Capture:** or **Expected before:**: they are `format=3` or later. A `format=3` plan carries no **Story:**: it is `format=4` or later. The plan check refuses a field in a plan whose format is older than the field, naming the field and the format it needs."
+      "start": "The composer writes `format=5`. This copy reads `format=1`, `format=2`, `format=3`, `format=4` and `format=5`, and refuses any other `format`, so a stale copy stops on a newer plan rather than ignoring a field it does not know. A `format=1` plan carries no per-scenario field: a scenario's [**Surface:**](#scenarios) and **Observes:** are `format=2` or later. A `format=2` plan carries no **Capture:** or **Expected before:**: they are `format=3` or later. A `format=3` plan carries no **Story:**: it is `format=4` or later. A `format=4` plan carries no Setup step sent as an API request ([Setup](#setup)): it is `format=5` or later. The plan check refuses a field in a plan whose format is older than the field, naming the field and the format it needs."
     },
     "skills/qa-plan/ANATOMY.md:74": {
       "file": "skills/qa-plan/ANATOMY.md",
@@ -855,11 +855,11 @@
     },
     "skills/qa-plan/SKILL.md:189": {
       "file": "skills/qa-plan/SKILL.md",
-      "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=4`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
+      "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
     },
     "skills/qa-plan/SKILL.md:189-191": {
       "file": "skills/qa-plan/SKILL.md",
-      "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=4`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
+      "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
       "end": "**Done when:** the person has confirmed the draft, as written or after the corrections they asked for."
     },
     "skills/qa-plan/SKILL.md:196-211": {
@@ -869,7 +869,7 @@
     },
     "skills/qa-plan/SKILL.md:202-211": {
       "file": "skills/qa-plan/SKILL.md",
-      "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> ` or `<!-- qa-plan format=4 subject=#<n> ` (a plan written in an older format is still the one to replace):",
+      "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> `, `<!-- qa-plan format=4 subject=#<n> ` or `<!-- qa-plan format=5 subject=#<n> ` (a plan written in an older format is still the one to replace):",
       "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
     },
     "skills/qa-plan/SKILL.md:35": {
