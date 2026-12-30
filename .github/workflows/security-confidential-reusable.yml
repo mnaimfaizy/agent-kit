@@ -333,6 +333,7 @@ jobs:
       ciphertext_sha256: ${{ steps.launch.outputs.ciphertext_sha256 }}
       expires_at: ${{ steps.launch.outputs.expires_at }}
       word: ${{ steps.launch.outputs.word }}
+      package_checked: ${{ steps.after.outputs.checked }}
     steps:
       - name: Mark the audit as preparing
         id: preparing
@@ -1115,6 +1116,7 @@ jobs:
     outputs:
       delivered: ${{ steps.publish.outputs.delivered }}
       no_execution: ${{ steps.facts.outputs.no_execution }}
+      package_checked: ${{ steps.after.outputs.checked }}
     steps:
       - name: Check out the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1635,15 +1637,23 @@ jobs:
           AUDIT: ${{ needs.audit.result }}
           PUBLISH: ${{ needs.publish.result }}
           WORD: ${{ needs.audit.outputs.word }}
+          AUDIT_PACKAGE: ${{ needs.audit.outputs.package_checked }}
+          PUBLISH_PACKAGE: ${{ needs.publish.outputs.package_checked }}
         shell: bash
         run: |
           set -euo pipefail
+          # Whatever is not known to be otherwise stays this.
           result=incomplete
-          if [ "$AUDIT" = success ]; then
-            case "$WORD" in clean | held) result="$WORD" ;; esac
+          if [ "$AUDIT" = success ] && [ "$AUDIT_PACKAGE" = true ]; then
+            if [ "$WORD" = held ]; then
+              result=held
+            elif [ "$WORD" = clean ] && [ "$PUBLISH" = success ] &&
+              [ "$PUBLISH_PACKAGE" = true ] && [ "$ATTEMPT" = 1 ]; then
+              result=clean
+            fi
           fi
           echo "result=$result" >> "$GITHUB_OUTPUT"
-          if [ "$result" != clean ] || [ "$PUBLISH" != success ] || [ "$ATTEMPT" != 1 ]; then
+          if [ "$result" != clean ]; then
             echo "::error title=Not clean::The audit's report is delivered, and this run does not pass."
             exit 1
           fi

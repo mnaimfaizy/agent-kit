@@ -113,7 +113,7 @@ const STEPS = {
   ],
   result: [
     ["Judge the delivery", { run: "result=undelivered" }],
-    ["Read the word of a delivered audit", { run: 'case "$WORD" in' }],
+    ["Read the word of a delivered audit", { run: 'if [ "$WORD" = held ]; then' }],
   ],
 };
 
@@ -156,6 +156,14 @@ const HOLDERS = {
   "needs.start.outputs.locked_token": [`${UNLOCK}: env.LOCKED_TOKEN`],
   "steps.launch.outputs.word": ["audit: outputs.word"],
   "needs.audit.outputs.word": [`${READ}: env.WORD`],
+  // Whether the last check of each job passed, which only the word's step may
+  // read: before the delivery it must change nothing that a log shows.
+  "steps.after.outputs.checked": [
+    "audit: outputs.package_checked",
+    "publish: outputs.package_checked",
+  ],
+  "needs.audit.outputs.package_checked": [`${READ}: env.AUDIT_PACKAGE`],
+  "needs.publish.outputs.package_checked": [`${READ}: env.PUBLISH_PACKAGE`],
   // It says what the word says.
   "steps.word.outputs.result": ["result: outputs.result"],
   "secrets.agent_kit_reporting_app_private_key": [`${MINT}: with.private-key`],
@@ -415,6 +423,7 @@ describe("the confidential audit workflow", () => {
     assert.deepEqual(WF.jobs.publish.outputs, {
       delivered: "${{ steps.publish.outputs.delivered }}",
       no_execution: "${{ steps.facts.outputs.no_execution }}",
+      package_checked: "${{ steps.after.outputs.checked }}",
     });
   });
 

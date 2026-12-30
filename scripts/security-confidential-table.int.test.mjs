@@ -128,6 +128,11 @@ const PLACES = {
     facts: true,
     delivered: "without a file",
   },
+  "a changed CLI before the delivery": {
+    fails: "Check the CLI before the delivery",
+    facts: true,
+    delivered: false,
+  },
   "no token": { fails: "Mint the reporting token", facts: true, delivered: false },
   "cancelled before the call": {
     fails: "Mint the reporting token",
@@ -218,8 +223,12 @@ const context = (needs, attempt) => ({
   secrets: SECRETS,
 });
 
+/** What the last step of `audit` and of `publish` does. */
+const lastCheck = (passes) =>
+  passes ? { outputs: { checked: "true" } } : { outcome: "failure", log: "refused: installed\n" };
+
 /** `publish` after `start` and `audit` ended as given: its result, outputs, trace and facts. */
-function runPublish({ ended, attempt, policy, place }) {
+function runPublish({ ended, attempt, policy, place, checked = true }) {
   const how = PLACES[place];
   const at = context(needsOf(WF, "publish", ended), attempt);
   at.github.sha = checkoutOf(policy).sha;
@@ -238,7 +247,7 @@ function runPublish({ ended, attempt, policy, place }) {
     }
     if (step.id === "cli") return { outputs: { bin: "<bin>" } };
     if (step.id === "before") return {};
-    if (step.id === "after") return { outputs: { checked: "true" } };
+    if (step.id === "after") return lastCheck(checked);
     if (step.id === "age") return { outputs: { file: "<age>" } };
     if (step.id === "app") return { outputs: { token: APP_TOKEN } };
     if (step.id === "facts") {
@@ -280,7 +289,9 @@ function runResult({ ended, attempt, cancelled }) {
 }
 
 // The rules, written by hand and not taken from the workflow.
-function rules({ start, audit, refused, phase, handover, policy, place, attempt }) {
+function rules(row) {
+  const { start, audit, refused, phase, handover, policy, place, attempt } = row;
+  const { auditChecked, publishChecked } = row;
   const executed = start === "success" && audit !== "skipped" && !refused && phase !== "preparing";
   const runs = executed && attempt !== "2";
   const how = PLACES[place];
@@ -293,9 +304,11 @@ function rules({ start, audit, refused, phase, handover, policy, place, attempt 
   let result;
   if (!executed || noExecution) result = "";
   else if (!delivered) result = "undelivered";
-  else if (audit !== "success") result = "incomplete";
+  else if (audit !== "success" || !auditChecked) result = "incomplete";
+  else if (handover.word === "held") result = "held";
+  else if (how.fails || how.lost || !publishChecked || attempt !== "1") result = "incomplete";
   else result = handover.word ?? "incomplete";
-  const passes = attempt === "1" && delivered && !how.lost && result === "clean";
+  const passes = result === "clean";
   let says;
   if (attempt !== "1" && (start === "skipped" || audit === "skipped"))
     says = "Not the first attempt";
@@ -320,24 +333,39 @@ const titlesOf = (trace) =>
     .flatMap(({ log = "" }) => [...log.matchAll(/^::error title=([^:]*)::/gm)].map((m) => m[1]))
     .join();
 
-const product = (lists) =>
-  lists.reduce((rows, list) => rows.flatMap((row) => list.map((x) => [...row, x])), [[]]);
+/** Every combination of the lists' values, one at a time. */
+function* product([list, ...others]) {
+  if (list === undefined) yield [];
+  else for (const x of list) for (const rest of product(others)) yield [x, ...rest];
+}
 const RESULTS = ["success", "failure", "cancelled", "skipped"];
 // A third attempt stands for a repeat of `result` alone, which finds what the
 // first attempt of the other jobs left.
 const ATTEMPTS = ["1", "2", "2, of `result` alone"];
 
 /** The whole run after `start` and `audit` ended as `row` says. */
-function runAll({ start, audit, refused, phase, handover, policy, place, attempt }) {
+function runAll(row) {
+  const { start, audit, refused, phase, handover, policy, place, attempt } = row;
   const ended = {
     start: { result: start, outputs: start === "success" ? STARTED : {} },
     audit: {
       result: audit,
-      outputs: { phase, refused: refused ? "reporting-eligibility" : "", ...handover.outputs },
+      outputs: {
+        phase,
+        refused: refused ? "reporting-eligibility" : "",
+        ...handover.outputs,
+        package_checked: row.auditChecked ? "true" : "",
+      },
     },
   };
   const number = attempt === "1" ? "1" : "2";
-  const publish = runPublish({ ended, policy, place, attempt: attempt === "2" ? "2" : "1" });
+  const publish = runPublish({
+    ended,
+    policy,
+    place,
+    attempt: attempt === "2" ? "2" : "1",
+    checked: row.publishChecked,
+  });
   ended.publish = { result: publish.result, outputs: publish.outputs };
   return { publish, result: runResult({ ended, attempt: number }) };
 }
@@ -347,7 +375,7 @@ describe("every combination", () => {
     const passing = new Set();
     const seen = new Set();
     let rows = 0;
-    for (const [start, audit, refused, phase, handover, policy, place, attempt] of product([
+    for (const values of product([
       RESULTS,
       RESULTS,
       [false, true],
@@ -356,8 +384,15 @@ describe("every combination", () => {
       Object.keys(POLICIES),
       Object.keys(PLACES),
       ATTEMPTS,
+      [true, false],
+      [true, false],
     ])) {
-      const row = { start, audit, refused, phase, handover, policy, place, attempt };
+      const [start, audit, refused, phase, handover, policy, place, attempt] = values;
+      const [auditChecked, publishChecked] = values.slice(8);
+      const row = {
+        ...{ start, audit, refused, phase, handover, policy, place, attempt },
+        ...{ auditChecked, publishChecked },
+      };
       const want = rules(row);
       const { publish, result } = runAll(row);
       const got = {
@@ -393,24 +428,32 @@ describe("every combination", () => {
       assert.ok(result.given.stage_code === (handover.outputs.stage_code ?? ""));
       if (got.passes) {
         passing.add(
-          [start, audit, publish.result, got.delivered, handover.word, attempt].join(", "),
+          [
+            ...[start, audit, publish.result, got.delivered, handover.word, attempt],
+            ...[auditChecked, publishChecked],
+          ].join(", "),
         );
       }
       seen.add(got.result);
       rows += 1;
     }
-    assert.deepEqual([...passing], ["success, success, success, true, clean, 1"]);
+    assert.deepEqual([...passing], ["success, success, success, true, clean, 1, true, true"]);
     assert.deepEqual([...seen].sort(), ["", "clean", "held", "incomplete", "undelivered"]);
-    assert.ok(rows > 100_000);
+    assert.ok(rows > 800_000);
   });
 
   // No `publish` gives these: the word's step does not rest on that.
   it("never succeeds once the first step failed, also with a report said to be delivered", () => {
-    const outputs = { phase: "launching", refused: "", ...handed("clean", 1) };
+    const outputs = {
+      phase: "launching",
+      refused: "",
+      ...handed("clean", 1),
+      package_checked: "true",
+    };
     const good = {
       start: { result: "success", outputs: STARTED },
       audit: { result: "success", outputs },
-      publish: { result: "success", outputs: { delivered: "true" } },
+      publish: { result: "success", outputs: { delivered: "true", package_checked: "true" } },
     };
     assert.equal(runResult({ ended: good, attempt: "1" }).result, "success");
     for (const wrong of [
@@ -419,7 +462,9 @@ describe("every combination", () => {
       { audit: { result: "skipped", outputs } },
       { audit: { result: "success", outputs: { ...outputs, refused: "reporting-eligibility" } } },
       { audit: { result: "success", outputs: { ...outputs, phase: "preparing" } } },
-      { publish: { result: "success", outputs: { delivered: "true", no_execution: "true" } } },
+      {
+        publish: { result: "success", outputs: { ...good.publish.outputs, no_execution: "true" } },
+      },
     ]) {
       const { trace, result } = runResult({ ended: { ...good, ...wrong }, attempt: "1" });
       const label = Object.keys(wrong)[0];
@@ -427,18 +472,55 @@ describe("every combination", () => {
     }
   });
 
-  it("says after a cancel what it says without one", () => {
-    for (const { word, outputs } of HANDOVERS.filter((h) => h.word)) {
-      for (const delivered of ["true", ""]) {
-        const ended = {
-          start: { result: "success", outputs: STARTED },
-          audit: { result: "success", outputs: { phase: "launching", ...outputs } },
-          publish: { result: delivered ? "success" : "cancelled", outputs: { delivered } },
-        };
-        const { given } = runResult({ ended, attempt: "1", cancelled: true });
-        assert.equal(given.result, delivered ? word : "undelivered");
+  // Also what no `publish` gives, such as one that ended well without its
+  // last check: the word's step does not rest on that.
+  it("gives `clean` for one combination of the jobs' answers, and the same after a cancel", () => {
+    const clean = [];
+    let rows = 0;
+    for (const [start, audit, publish, attempt, delivered, word, ...checks] of product([
+      RESULTS,
+      RESULTS,
+      RESULTS,
+      ["1", "2"],
+      ["true", ""],
+      ["clean", "held", "incomplete", "", "Clean"],
+      ["true", ""],
+      ["true", ""],
+    ])) {
+      const ended = {
+        start: { result: start, outputs: STARTED },
+        audit: {
+          result: audit,
+          outputs: { phase: "launching", word, package_checked: checks[0] },
+        },
+        publish: { result: publish, outputs: { delivered, package_checked: checks[1] } },
+      };
+      let want;
+      if (delivered !== "true") {
+        want = start === "success" && audit !== "skipped" ? "undelivered" : "";
+      } else if (audit !== "success" || checks[0] !== "true") want = "incomplete";
+      else if (word === "held") want = "held";
+      else if (publish !== "success" || checks[1] !== "true" || attempt !== "1")
+        want = "incomplete";
+      else want = word === "clean" ? "clean" : "incomplete";
+      const label = () =>
+        JSON.stringify({ start, audit, publish, attempt, delivered, word, checks });
+      for (const cancelled of [false, true]) {
+        const { given, result } = runResult({ ended, attempt, cancelled });
+        assert.ok(given.result === want, `${given.result} at ${label()}`);
+        const passes = want === "clean" && start === "success";
+        assert.ok((result === "success") === passes, `${result} at ${label()}`);
       }
+      if (want === "clean" && start === "success") clean.push(label());
+      rows += 1;
     }
+    assert.equal(rows, 4 ** 3 * 2 * 2 * 5 * 4);
+    assert.deepEqual(clean, [
+      JSON.stringify({
+        ...{ start: "success", audit: "success", publish: "success", attempt: "1" },
+        ...{ delivered: "true", word: "clean", checks: ["true", "true"] },
+      }),
+    ]);
   });
 
   it("shows no secret in any script's answer", () => {
@@ -452,9 +534,10 @@ describe("every combination", () => {
 
 /**
  * `audit` as a whole, its own scripts run as written: `check` is the exit code
- * of `security start-check`, `exit` the Launcher's, which hands over `word`.
+ * of `security start-check`, `exit` the Launcher's, which hands over `word`,
+ * and `before` and `after` whether the two checks of the CLI pass.
  */
-function runAudit({ word = "clean", exit = 0, check = 0 }) {
+function runAudit({ word = "clean", exit = 0, check = 0, before = true, after = true }) {
   const start = { result: "success", outputs: { ...STARTED, limit_flags: LIMITS } };
   const at = context(needsOf(WF, "audit", { start }), "1");
   at.github.sha = HEAD;
@@ -478,6 +561,8 @@ echo "a line"
 exit ${exit}`,
   };
   const act = (step, { env }) => {
+    if (step.id === "before") return before ? {} : { outcome: "failure" };
+    if (step.id === "after") return lastCheck(after);
     if (!["preparing", "check", "launching", "launch"].includes(step.id)) return {};
     return onceFor(["audit", step.id, env, CLI[step.id]], () => {
       const one = runner();
@@ -496,11 +581,13 @@ describe("the job `audit` as a whole", () => {
       [{ check: 1 }, "preparing", "", false],
       [{ check: 2 }, "preparing", "", false],
       [{ check: 20 }, "preparing", refused, false],
+      [{ before: false }, "preparing", "", false],
       [{ exit: 1 }, "preparing", "", false],
       [{ exit: 2 }, "preparing", "", false],
       [{ exit: 20 }, "preparing", refused, false],
       [{ exit: 3 }, "launching", "", true],
       [{ exit: 143 }, "launching", "", true],
+      [{ after: false }, "launching", "", true],
       [{}, "launching", "", true],
     ]) {
       const label = JSON.stringify(ends);
@@ -509,7 +596,9 @@ describe("the job `audit` as a whole", () => {
       assert.equal(result, passed ? "success" : "failure", label);
       assert.deepEqual([outputs.phase, outputs.refused], [phase, refusal], label);
       const launched = trace.find((s) => s.name.startsWith("Run the sealed security audit"));
-      assert.equal(launched.outcome === "skipped", ends.check !== undefined, label);
+      const reached = ends.check === undefined && ends.before === undefined;
+      assert.equal(launched.outcome === "skipped", !reached, label);
+      assert.equal(outputs.package_checked, ends.after === false ? "" : "true", label);
       const ended = {
         start: { result: "success", outputs: STARTED },
         audit: { result, outputs },
@@ -523,14 +612,14 @@ describe("the job `audit` as a whole", () => {
 describe("two runs of one group with another word", () => {
   /** All a log can show of a run, and the outputs of its workflow. It holds the
    * made-up secrets, so no assertion may print it. */
-  const shown = (word, policy, place, exit) => {
-    const audit = runAudit({ word, exit });
+  const shown = (word, policy, place, exit, { after = true, checked = true } = {}) => {
+    const audit = runAudit({ word, exit, after });
     if (exit === 0) assert.equal(audit.outputs.word, word);
     const ended = {
       start: { result: "success", outputs: STARTED },
       audit: { result: audit.result, outputs: audit.outputs },
     };
-    const publish = runPublish({ ended, attempt: "1", policy, place });
+    const publish = runPublish({ ended, attempt: "1", policy, place, checked });
     ended.publish = { result: publish.result, outputs: publish.outputs };
     const result = runResult({ ended, attempt: "1" });
     // The one output that is the word itself, which no later step reads yet.
@@ -550,9 +639,13 @@ describe("two runs of one group with another word", () => {
     let undelivered = 0;
     for (const place of Object.keys(PLACES)) {
       for (const policy of Object.keys(POLICIES)) {
-        for (const exit of [0, 130]) {
+        for (const [exit, after, checked] of product([
+          [0, 130],
+          [true, false],
+          [true, false],
+        ])) {
           const [first, ...others] = ["clean", "held", "incomplete"].map((word) =>
-            shown(word, policy, place, exit),
+            shown(word, policy, place, exit, { after, checked }),
           );
           for (const other of others) {
             assert.equal(first.delivered, other.delivered);
@@ -575,15 +668,18 @@ describe("two runs of one group with another word", () => {
   });
 
   it("differ once it is delivered, in the step that reads the word", () => {
-    const ends = ["clean", "held", "incomplete"].map((word) => {
-      const { given, ends: all } = shown(word, "valid", "delivered", 0);
-      return [given.result, all.at(-1)];
-    });
-    assert.deepEqual(ends, [
-      ["clean", "success"],
-      ["held", "failure"],
-      ["incomplete", "failure"],
-    ]);
+    for (const [checks, said] of [
+      [{}, ["clean", "held", "incomplete"]],
+      [{ after: false }, ["incomplete", "incomplete", "incomplete"]],
+      [{ checked: false }, ["incomplete", "held", "incomplete"]],
+      [{ after: false, checked: false }, ["incomplete", "incomplete", "incomplete"]],
+    ]) {
+      ["clean", "held", "incomplete"].forEach((word, i) => {
+        const { given, ends } = shown(word, "valid", "delivered", 0, checks);
+        const end = said[i] === "clean" ? "success" : "failure";
+        assert.deepEqual([given.result, ends.at(-1)], [said[i], end]);
+      });
+    }
   });
 });
 

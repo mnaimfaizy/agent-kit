@@ -567,9 +567,7 @@
         "step": "cli"
       },
       "profile": "execution",
-      "condition": {
-        "job": "${{ github.run_attempt == '1' }}"
-      },
+      "condition": { "job": "${{ github.run_attempt == '1' }}" },
       "forms": [
         {
           "form": "approved-fetch",
