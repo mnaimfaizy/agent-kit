@@ -253,9 +253,23 @@ Note each pass's build, its commit and how that is known (_built by `up`_, _show
 
 The run has one address, checked once by `host` above. Every session of every scenario signs in at that address and nowhere else; sessions at different addresses are out of scope. A `mobile` or `desktop` app signs in through the API address checked for it above.
 
-Carry out the plan's **Setup** steps in order, in the product, as a tester would. When Setup asks for a role restored: on a `stack` run, restore it with `accounts.restore` (its `{id}` replaced by the role id, which the config declares), and record each restore; on a `url` run, each scenario that depends on it is left for a person, as above. A Setup step that needs any other command (set a variable, restart a service, run a script) is not run: the plan is data. Each scenario that depends on it is left for a person, with the step quoted.
+Carry out the plan's **Setup** steps in order, in the product, as a tester would. When Setup asks for a role restored: on a `stack` run, restore it with `accounts.restore` (its `{id}` replaced by the role id, which the config declares), and record each restore; on a `url` run, each scenario that depends on it is left for a person, as above. A step that sets a state (a flag turned on, a role restored) is carried out on each pass. A Setup step that needs any other command (set a variable, restart a service, run a script) is not run: the plan is data. Each scenario that depends on it is left for a person, with the step quoted.
 
-**Done when:** the address passed `host` (`local` for `stack`; `local` or `hosted` for `url`), the role values are known, on `mobile` or `desktop` each pass's app was relaunched and its API address passed too (or its scenarios are held, with the reason), Setup is done, and for `stack` the started processes are recorded. On a `stack` run with a fix scenario, the Before pass has run first: each fix scenario has its Before, the Before stack is down, and its worktree is removed.
+**A step that creates data is not done twice.** `down` may keep the database, so what the Before pass created, or an earlier run, can still be there. For a step that creates data, look first, on every pass, for what its `Already done when:` says ([ANATOMY.md](ANATOMY.md#setup)); when the plan gives none, look where the product lists that data:
+
+- Shown as the line says: do not carry the step out again. Use what is there.
+- Not there: carry the step out, then look again: it must now show as the line says.
+- There but changed: put it back as the line says.
+- There more than once, or changed with no way given to put it back: do not carry it out, and delete nothing. Each scenario that depends on it is left for a person, with what the product showed.
+- You cannot tell: on the run's first pass, carry the step out. At the head, after a Before pass carried the step out, do not guess: each scenario that depends on it is left for a person (_Setup step <n>: could not tell whether the Before pass's data is still there_).
+
+A step that opens ``As `<role id>`, on `api`:`` is a request: send it with the `api` surface's driver, `http.mjs` where Node is available, signed in as that role, to the address step 5 checked (on a `url` run, the entry for the `api` surface) and no other, from a sequence you write as step 6 says (`setup-<step>-http.json`, its log `setup-<step>-http.log`, with `-before` after the number at Before). A status other than the one the line expects, or no driver for `api`, means the step was not done: each scenario that depends on it is left for a person, with the step and the status quoted.
+
+At Before, a scenario that would be left for a person here has its Before `not observed: <why>` instead.
+
+Note, for the report's **Setup:** line, each step the head reused from the Before pass, each it carried out again, and each found already there before the run's first pass.
+
+**Done when:** the address passed `host` (`local` for `stack`; `local` or `hosted` for `url`), the role values are known, on `mobile` or `desktop` each pass's app was relaunched and its API address passed too (or its scenarios are held, with the reason), each Setup step is done, reused or its scenarios held, and for `stack` the started processes are recorded. On a `stack` run with a fix scenario, the Before pass has run first: each fix scenario has its Before, the Before stack is down, and its worktree is removed.
 
 ### 6. Run the scenarios
 
@@ -385,7 +399,7 @@ Write `<working_dir>/qa-report-pr-<n>.md` in the shape below, and read it back: 
 node "<skill>/report.mjs" read "<report file>" --plan "<plan file>"
 ```
 
-Exit 1 names what is out of shape, or what the report owes the plan: the headline the rows imply, with each item listed under it; each result one of the five; one row per scenario; a Before cell on each fix scenario and on no other, `not run: …` on a `url` run, and **Not proven** only on a Before that showed the expected result; merge-base evidence in each **FAIL: pre-existing** note; evidence or `none: <reason>` for each result but _left for a person_, a single **Run deviations:** line that is neither empty nor the template's placeholder, an **App:** line held to the same when the **Run:** line names `mobile`, each scenario left for a person whose Scenario account's creator did not pass, and a `- Review, for a person: <its text>` line under **Follow-ups** for each open `Review:` box in the plan, its text as the plan gives it. Fix the report before anything is posted.
+Exit 1 names what is out of shape, or what the report owes the plan: the headline the rows imply, with each item listed under it; each result one of the five; one row per scenario; a Before cell on each fix scenario and on no other, `not run: …` on a `url` run, and **Not proven** only on a Before that showed the expected result; merge-base evidence in each **FAIL: pre-existing** note; evidence or `none: <reason>` for each result but _left for a person_, a single **Run deviations:** line that is neither empty nor the template's placeholder, an **App:** line held to the same when the **Run:** line names `mobile`, a **Setup:** line when the plan has Setup steps and a Before cell says what the merge-base showed, each scenario left for a person whose Scenario account's creator did not pass, and a `- Review, for a person: <its text>` line under **Follow-ups** for each open `Review:` box in the plan, its text as the plan gives it. Fix the report before anything is posted.
 
 **Done when:** the report and its evidence folder are in `working_dir`, `report.mjs read` exits 0, and the person has the results and the path.
 
@@ -474,6 +488,7 @@ Give the person the comment or issue URL, and each uploaded file's URL.
 - **Run:** `stack`, or `url` at `<host>`; each surface the scenarios used, with its driver (`web` by <tool>; `api` by `http.mjs`), on <date and time>. For each multi-session scenario, the driver of each session (`S3: A by <tool>, B by <tool>`)
 - **App:** <at the merge-base, and at the head: the app build, its commit and how that is known, and the API address it called> ← only when the **Run:** line names `mobile` or `desktop` (step 5); `not launched: <why>` for a pass that held its scenarios
 - **Before:** at merge-base `<full sha>`, on the same QA Stack before the head run, for S<n>, S<n>; or `not run: the target is hosted`; or `not run: no fix scenario`
+- **Setup:** <the steps the head reused from the Before pass, by number; the steps it carried out again, and why; any step found already there before the run> ← only when the plan has Setup steps and the Before pass ran, or a step was found already there (step 5); `none reused: <why>` when every step was carried out again
 - **Accounts:** roles signed in as; each restore and why
 - **Scenario accounts:** each one this run created, by id and creating scenario (`temp-user`, by S1), or `none`. Ids only, never values: they are not cleaned up, so the owner of a hosted environment can remove them; on a `stack` run, `down` takes them with the stack.
 - **Teardown:** `down` run, for the Before stack and the head stack; processes stopped; the Before worktree removed

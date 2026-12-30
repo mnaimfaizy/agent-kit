@@ -1051,3 +1051,27 @@ test("a person's own app and data are touched only on a yes, and never in an aut
   assert.match(text, /autonomous brief\)?[^:]*nothing here is asked/);
   assert.match(skill, /only `device` goes on; with none recorded/);
 });
+
+const bothTargets = () =>
+  (/#### Both targets\n([\s\S]*)$/.exec(step5())?.[1] ?? "").replace(/\s+/g, " ");
+
+test("a Setup step that creates data is checked first, and reused when it is already done", () => {
+  const text = bothTargets();
+  assert.match(text, /creates data[^.]*look first, on every pass/);
+  assert.match(text, /Already done when:/);
+  assert.match(text, /Shown as the line says: do not carry the step out again/);
+  assert.match(text, /more than once[^.]*do not carry it out/);
+  assert.match(text, /At the head, after a Before pass carried the step out[^.]*do not guess/);
+  assert.match(text, /A step that sets a state \([^)]*\) is carried out on each pass/);
+});
+
+test("a Setup request goes through the api driver, at the checked address", () => {
+  const text = bothTargets();
+  assert.match(text, /on `api`[^.]*`http\.mjs`/);
+  assert.match(text, /address step 5 checked/);
+  assert.match(text, /A status other than the one the line expects/);
+});
+
+test("the report template says which Setup steps the head reused", () => {
+  assert.match(skill, /^- \*\*Setup:\*\* <[^\n]*reused from the Before pass[^\n]*$/m);
+});
