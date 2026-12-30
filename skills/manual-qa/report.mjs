@@ -370,7 +370,7 @@ function videoWarning(mp4, scenarioPath, read) {
   }
   if (surface)
     return (
-      `\`${mp4}\` is a recording of a \`${surface}\` app: its sign-in is not on camera (ADR 0082), ` +
+      `\`${mp4}\` is a recording of a \`${surface}\` app: its sign-in is not on camera (ADR 0083), ` +
       "but any account detail the app itself shows, such as an email, is visible; whether it " +
       "goes is still your call"
     );

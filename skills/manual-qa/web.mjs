@@ -1,53 +1,15 @@
-// The `web` surface's driver (SKILL.md steps 4 and 6, ADAPTER.md "The web
-// driver", DESIGN.md "A driver for the web surface"; Agent-kit's ADR 0008).
-//
-// WHAT IT DOES
-//   Carries out a step sequence the runner wrote from one scenario's steps, in
-//   Playwright's Chromium, and records what each step showed. It makes no
-//   assertions: the runner compares the stills and text with the scenario's
-//   **Expected result:**, as on every other surface.
-//
-//   - The sequence is a JSON file under `working_dir`, never code and never
-//     committed. A plan is never run: the runner reads its steps and writes
-//     the sequence.
-//   - Every navigation stays on the one address the run checked (`--base`); a
-//     path is relative to it, and a page that leaves it stops the run.
-//   - Each Session (`A`, `B`, …) gets its own browser context, with its own
-//     cookies and storage.
-//   - Sign-in values come only from `QA_*` environment variables, named in a
-//     fill as `{{env:QA_NAME}}`. A sequence that carries one inline is
-//     refused, and nothing runs.
-//   - At each `step` it saves a still, the caption, the element the step is
-//     about (its box), that element's visible text, the Session and the time.
-//     A still is withheld while a password field, or any field holding a
-//     sign-in value, has a value. A sign-in value the page shows as text is
-//     redacted from the still (the page is paused with the debugger, the value's
-//     rectangles read, the still taken into memory and covered on a copy), and
-//     the still is withheld when that cannot be done safely.
-//   - With `--video`, a video per Session, Playwright's own `webm`, made to look
-//     like a person working: a literal value is typed key by key, and a pointer
-//     marker moves to each click target before the click. A `{{env:QA_…}}` value
-//     is still filled in one go, masked first, and the pointer is taken out of
-//     the page for every still, so no still and no crop changes.
-//
-//   Playwright is the repository's own, loaded from `run.playwright` (or
-//   `--playwright-dir`), else its root `node_modules`; this driver never installs
-//   it, and Agent-kit takes no dependency on it.
-//
-// CLI (run from the repository root)
-//   node web.mjs run <sequence.json> --base <address> --out <dir> [--video] [--playwright-dir <dir>]
-//
-//   Exit 0: every action completed. Exit 1: the sequence was refused (nothing
-//   run), or an action did not complete (the step file holds every step up to
-//   it). Exit 2: usage, a Playwright folder that does not resolve, no Playwright
-//   with Chromium here, or Chromium did not start. Stdout is a JSON summary.
+// The `web` surface's driver: carries out a step sequence in Playwright's Chromium and
+// records what each step showed, asserting nothing. ADAPTER.md "The web driver" has its
+// CLI, sequence and records; DESIGN.md "A driver for the web surface" has its reasons.
+// See ADR 0008.
 
 import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolvePlaywright } from "./adapter.mjs";
+import { hostnameOf, resolvePlaywright } from "./adapter.mjs";
 import { Redactor, encodedForms } from "./http.mjs";
+import { checkedHost, signInGuard } from "./sign-in-hosts.mjs";
 
 /** The actions a sequence can hold, each with the other keys it may carry. */
 export const ACTIONS = /** @type {const} */ ({
@@ -514,8 +476,65 @@ const onAddress = (url, origin) => {
   }
 };
 
+/** What a paused request sends, or null when it has a body the browser does not hand over. */
+function pausedBody({ hasPostData, postData, postDataEntries }) {
+  if (!hasPostData) return "";
+  const entries = postDataEntries ?? [];
+  if (entries.length && entries.every(({ bytes }) => typeof bytes === "string"))
+    return Buffer.concat(entries.map(({ bytes }) => Buffer.from(bytes, "base64")));
+  return postData || null;
+}
+
+/** The command that lets a paused response go on, with `policy` added to a script that loaded. */
+function withPolicy({ requestId, responseStatusCode, responseHeaders = [] }, policy) {
+  if (responseStatusCode !== 200) return ["Fetch.continueRequest", { requestId }];
+  return [
+    "Fetch.continueResponse",
+    {
+      requestId,
+      responseCode: responseStatusCode,
+      responseHeaders: [...responseHeaders, { name: "content-security-policy", value: policy }],
+    },
+  ];
+}
+
+/**
+ * Covers or closes what no request interception sees. A page's WebSocket to an unchecked
+ * host is read message by message. What cannot be read is taken away, as in a browser that
+ * lacks it: a shared worker's requests reach no page's session, and the others are no
+ * requests at all.
+ */
+async function closeUnread(context, guard, holdBack) {
+  if (typeof context.routeWebSocket !== "function")
+    throw new Error(
+      "this Playwright cannot read what a WebSocket sends, so nobody signs in; " +
+        "use Playwright 1.48 or newer, or drive the scenario with a browser tool",
+    );
+  await context.addInitScript(() => {
+    for (const name of ["SharedWorker", "WebTransport", "RTCPeerConnection"])
+      delete globalThis[name];
+    delete globalThis.webkitRTCPeerConnection;
+  });
+  await context.routeWebSocket(
+    (url) => !guard.allows(String(url)),
+    (socket) => {
+      const url = socket.url();
+      const refuse = () => socket.close({ code: 1008, reason: "blocked by the QA driver" });
+      // An older Playwright does not say which subprotocols the page named.
+      const protocols = socket.protocols?.();
+      const headers = { "sec-websocket-protocol": protocols?.join(", ") ?? "" };
+      if (holdBack({ url, headers, body: protocols ? "" : null })) return refuse();
+      const server = socket.connectToServer();
+      socket.onMessage((message) => {
+        if (!holdBack({ url, body: message })) return server.send(message);
+        server.close();
+        refuse();
+      });
+    },
+  );
+}
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
 
 /**
  * Returns the trimmed `Retry-After` header value from a Playwright Response, or
@@ -1118,14 +1137,14 @@ async function paintBoxes(painter, png, boxes) {
  * Runs a checked sequence. Stops at the first action that does not complete.
  * @param {any} sequence a sequence `checkSequence` accepted
  * @param {{base: string, env: Record<string, string | undefined>, out: string,
- *   video: boolean, playwright: any, now?: () => number,
+ *   signInHosts?: string[], video: boolean, playwright: any, now?: () => number,
  *   screenshot?: (page: any, cdp?: any) => Promise<Buffer>}} options
  *   `screenshot` takes the still, into memory (a seam for tests; `stillShot` by default); it
  *   gets the CDP session when the page is paused
  */
 export async function runSequence(
   sequence,
-  { base, env, out, video, playwright, now, screenshot },
+  { base, env, out, signInHosts = [], video, playwright, now, screenshot },
 ) {
   const clock = now ?? (() => performance.now());
   const shoot = screenshot ?? stillShot;
@@ -1146,11 +1165,20 @@ export async function runSequence(
           if (!known.names.includes(name)) known.names.push(name);
         } else if (value) values.push({ value, exact: usernameOnly(name), names: [name] });
       }
+  /** @type {Held[]} */
+  const unfilled = [];
   for (const name of Object.keys(env)) {
     if (!ENV_NAME.test(name) || !SECRET_VARIABLE.test(name)) continue;
     const value = envValue(env, name);
-    if (value && value.length >= MIN_SECRET_LENGTH) redact.add(value, `[redacted:${name}]`);
+    if (value && value.length >= MIN_SECRET_LENGTH) {
+      redact.add(value, `[redacted:${name}]`);
+      unfilled.push({ value, exact: false, names: [name] });
+    }
   }
+  /** With no value filled there is none to hold back, so the page runs as it is. */
+  const guard = values.length
+    ? signInGuard({ base, hosts: signInHosts, held: [...values, ...unfilled] })
+    : null;
 
   const start = clock();
   const steps = [];
@@ -1161,6 +1189,21 @@ export async function runSequence(
   const notes = [];
   /** @type {{session: string, step: number | null, method: string, host: string, path: string, status: number, retryAfter: string | null}[]} */
   const rateLimits = [];
+  /** @type {{session: string, step: number | null, host: string, variables: string[]}[]} */
+  const blocked = [];
+  /** Whether a request must not leave; one that must not is recorded, once per action. */
+  const holdBack = (request, session, step) => {
+    const variables = guard?.carried(request) ?? null;
+    if (!variables) return false;
+    const host = redactAnyCase(redact.text(new URL(request.url).host), [
+      ...labelled,
+      ...unfilled.map(({ value, names }) => [value, `[redacted:${names[0]}]`]),
+    ]);
+    const entry = { session, step, host, variables };
+    if (!blocked.some((known) => JSON.stringify(known) === JSON.stringify(entry)))
+      blocked.push(entry);
+    return true;
+  };
   const recordLoopback = (url) => {
     const note = loopbackNote(base, url);
     if (!note) return;
@@ -1174,7 +1217,7 @@ export async function runSequence(
   const writeSteps = () =>
     writeFileSync(
       join(out, "steps.json"),
-      `${JSON.stringify({ steps, sessions: sessionInfo, notes, rateLimits, error }, null, 2)}\n`,
+      `${JSON.stringify({ steps, sessions: sessionInfo, notes, rateLimits, blocked, error }, null, 2)}\n`,
     );
   writeSteps();
 
@@ -1196,11 +1239,14 @@ export async function runSequence(
     const context = await browser.newContext({
       viewport: VIEWPORT,
       acceptDownloads: false,
+      ...(guard ? { serviceWorkers: "block" } : {}),
       ...(video ? { recordVideo: { dir: join(out, `.video-${letter}`), size: VIEWPORT } } : {}),
     });
     context.setDefaultTimeout(ACTION_TIMEOUT_MS);
     context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
     const state = { left: false, popup: false, action: null };
+    if (guard)
+      await closeUnread(context, guard, (request) => holdBack(request, session, state.action));
     const page = await context.newPage();
     if (typeof page.on === "function")
       page.on("response", (response) => {
@@ -1234,26 +1280,54 @@ export async function runSequence(
       state.popup = true;
     });
     cdp.on("Fetch.requestPaused", (paused) => {
-      const leaves = !subframes.has(paused.frameId) && !onAddress(paused.request.url, origin);
+      const { request, resourceType } = paused;
+      if (paused.responseStatusCode !== undefined || paused.responseErrorReason) {
+        cdp.send(...withPolicy(paused, guard.workerPolicy)).catch(() => {});
+        return;
+      }
+      const leaves =
+        resourceType === "Document" &&
+        !subframes.has(paused.frameId) &&
+        !onAddress(request.url, origin);
       if (leaves) state.left = true;
+      const { url, headers } = request;
+      const held = holdBack({ url, headers, body: pausedBody(request) }, session, state.action);
       cdp
         .send(
-          leaves ? "Fetch.failRequest" : "Fetch.continueRequest",
-          leaves
+          leaves || held ? "Fetch.failRequest" : "Fetch.continueRequest",
+          leaves || held
             ? { requestId: paused.requestId, errorReason: "BlockedByClient" }
             : { requestId: paused.requestId },
         )
         .catch(() => {});
     });
     await cdp.send("Fetch.enable", {
-      patterns: [{ urlPattern: "*", resourceType: "Document", requestStage: "Request" }],
+      patterns: [
+        {
+          urlPattern: "*",
+          requestStage: "Request",
+          ...(guard ? {} : { resourceType: "Document" }),
+        },
+        // A worker's own script is an `Other` resource, and its response sets the policy
+        // for the worker.
+        ...(guard ? [{ urlPattern: "*", resourceType: "Other", requestStage: "Response" }] : []),
+      ],
     });
     // A tab or window a click opens is closed, not followed. Its first request is
     // stopped before it is sent: a route sees every page's first request, popups'
     // included (a `target="_blank"` sign-in form would carry its password out).
     await context.route("**/*", (route) => {
       const request = route.request();
+      // The page's own requests were read above. This one may be another page's: a popup's.
+      const held =
+        guard &&
+        holdBack(
+          { url: request.url(), headers: request.headers(), body: request.postDataBuffer() ?? "" },
+          session,
+          state.action,
+        );
       if (!request.isNavigationRequest()) {
+        if (held) return route.abort("blockedbyclient");
         recordLoopback(request.url());
         return route.continue();
       }
@@ -1266,6 +1340,7 @@ export async function runSequence(
         // no frame yet
       }
       if (ours) {
+        if (held) return route.abort("blockedbyclient");
         if (request.frame().parentFrame?.()) recordLoopback(request.url());
         return route.continue();
       }
@@ -1290,8 +1365,8 @@ export async function runSequence(
     return opened;
   };
   /** A sign-in value in any case (`text-transform`), replaced by its variable's name. */
-  const redactAnyCase = (text) =>
-    labelled.reduce(
+  const redactAnyCase = (text, pairs = labelled) =>
+    pairs.reduce(
       (out, [value, label]) =>
         out.replace(new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), label),
       text,
@@ -1501,6 +1576,7 @@ export async function runSequence(
     videos,
     notes,
     rateLimits,
+    blocked,
     ...(error ? { error } : {}),
   };
 }
@@ -1508,7 +1584,12 @@ export async function runSequence(
 // ── CLI ─────────────────────────────────────────────────────────────────────
 
 const USAGE =
-  "usage: node web.mjs run <sequence.json> --base <address> --out <dir> [--video] [--playwright-dir <dir>]\n";
+  "usage: node web.mjs run <sequence.json> --base <address> --out <dir> [--sign-in-host <host>]… [--sign-in-service <host>]… [--video] [--playwright-dir <dir>]\n";
+/** The flags that name a host the person confirmed, each with the verdict it must get, unless the host is local. */
+const SIGN_IN_FLAGS = /** @type {const} */ ({
+  "--sign-in-host": "hosted",
+  "--sign-in-service": "sign-in-service",
+});
 const INSTALL =
   "web.mjs needs Playwright with Chromium in this repository, and never installs it. " +
   "To use it, run `npm install --save-dev playwright` and `npx playwright install chromium` here; " +
@@ -1527,9 +1608,17 @@ export async function main(argv, io = {}) {
   const [command, target, ...rest] = argv;
   if (command !== "run" || target === undefined || target.startsWith("--")) return usage;
   const options = {};
+  /** @type {[string, string][]} */
+  const given = [];
   for (let i = 0; i < rest.length; i += 1) {
     const flag = rest[i];
     if (flag === "--video" && !("--video" in options)) options[flag] = true;
+    else if (
+      Object.hasOwn(SIGN_IN_FLAGS, flag) &&
+      rest[i + 1] !== undefined &&
+      !rest[i + 1].startsWith("--")
+    )
+      given.push([flag, rest[++i]]);
     else if (
       ["--base", "--out", "--playwright-dir"].includes(flag) &&
       rest[i + 1] !== undefined &&
@@ -1551,6 +1640,13 @@ export async function main(argv, io = {}) {
       code: 2,
       out: `${USAGE}--base is an address with no path; put the path in each goto\n`,
     };
+
+  const signInHosts = [];
+  for (const [flag, address] of given) {
+    const checked = checkedHost(address, SIGN_IN_FLAGS[flag]);
+    if ("refused" in checked) return { code: 2, out: `${flag}: ${checked.refused}\n` };
+    signInHosts.push(checked.host);
+  }
 
   const env = io.env ?? process.env;
   const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -1595,6 +1691,7 @@ export async function main(argv, io = {}) {
       base: base.href,
       env,
       out,
+      signInHosts,
       video: options["--video"] === true,
       playwright: found.module,
     });
@@ -1612,6 +1709,7 @@ export async function main(argv, io = {}) {
     videos: result.videos,
     ...(result.notes.length ? { notes: result.notes } : {}),
     ...(result.rateLimits.length ? { rateLimits: result.rateLimits } : {}),
+    ...(result.blocked.length ? { blocked: result.blocked } : {}),
     ...(result.error ? { error: result.error } : {}),
   };
   return { code: result.completed ? 0 : 1, out: json(summary) };

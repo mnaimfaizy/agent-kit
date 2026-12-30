@@ -17,5 +17,5 @@ This is a real trade-off against the rule for stills. `web.mjs` keeps a sign-in 
 - **A still and a video follow different rules.** A Storyboard row can still be a redacted still (labelled "Masked") or a withheld frame while the MP4 shows the same moment. Nobody should "fix" one to match the other without revisiting this ADR.
 - **An uploaded MP4 can't be taken back.** A video already attached to a ticket or release keeps its sign-in, so tightening this later only protects future runs.
 - **A Scenario account's sign-in is never on camera.** Its values stay out of the evidence, so a scenario that signs in as one (S2 in ANATOMY.md, `temp-user`) still opens after the sign-in. The upload warning names roles only, because only a role's sign-in plays.
-- **This rule is for `web`.** On `mobile` and `desktop`, no account's sign-in is on camera ([ADR 0082](0082-a-phone-or-desktop-video-keeps-the-sign-in-off-camera.md)).
+- **This rule is for `web`.** On `mobile` and `desktop`, no account's sign-in is on camera ([ADR 0083](0083-a-phone-or-desktop-video-keeps-the-sign-in-off-camera.md)).
 - **A `url` target raises the stakes.** Its accounts may not be fixture QA Accounts, which is why the upload warning names the roles the video signs in as.

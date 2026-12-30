@@ -1,7 +1,7 @@
 // Starts and stops a phone's own screen recorder for `recorder.mjs`. The
 // recorder's commands end at once, so a small process of this file holds each
 // recording: it stops it when asked, when its folder goes, or at a time limit.
-// See ADR 0082.
+// See ADR 0083.
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";

@@ -330,9 +330,11 @@ test("a `url` run's role values come from the owner's seeder, else the QA person
 test("ADAPTER.md's host-rule exit codes are the ones `host` returns", () => {
   const io = { read: () => null };
   const rows = [
-    ...adapter.matchAll(/^\| `(local|confirm|hosted|device|production|stop)` +\| (\d) /gm),
+    ...adapter.matchAll(
+      /^\| `(local|confirm|hosted|device|production|sign-in-service|stop)` +\| (\d) /gm,
+    ),
   ];
-  assert.equal(rows.length, 6);
+  assert.equal(rows.length, 7);
   const example = {
     local: ["http://localhost:3000"],
     confirm: ["https://qa.example.com", "--target", "url"],
@@ -346,6 +348,12 @@ test("ADAPTER.md's host-rule exit codes are the ones `host` returns", () => {
       "app.example.com",
       "--production",
     ],
+    "sign-in-service": [
+      "https://acme.auth0.com",
+      "--confirmed",
+      "acme.auth0.com",
+      "--test-project",
+    ],
     stop: ["https://example.dev", "--target", "url"],
   };
   for (const [, verdict, code] of rows) {
@@ -353,6 +361,42 @@ test("ADAPTER.md's host-rule exit codes are the ones `host` returns", () => {
     assert.equal(JSON.parse(result.out).verdict, verdict);
     assert.equal(result.code, Number(code), verdict);
   }
+});
+
+test("a `web` sign-in goes only to a checked host, whatever drives the browser (#1209)", () => {
+  const section = /\n#### Where a `web` sign-in goes\n([\s\S]*?)\n#### /.exec(skill)?.[1] ?? "";
+  const flat = section.replace(/\s+/g, " ");
+  assert.match(
+    flat,
+    /`--sign-in-service <host>`, and, on a `url` run only, .*`--sign-in-host <host>`/,
+  );
+  assert.match(flat, /submit made-up values that belong to no account/);
+  assert.match(
+    flat,
+    /cannot be established, or is refused, nobody signs in: each scenario that needs a sign-in is left for a person/,
+  );
+  assert.match(
+    flat,
+    /typing its host in this chat and saying that it is a test project\. Both are needed/,
+  );
+  assert.match(flat, /Never add `--test-project` on your own judgement/);
+  assert.match(flat, /the app's own API at a hosted address is not one/);
+});
+
+test("a blocked sign-in is left for a person, and another blocked request only noted (#1209)", () => {
+  const flat = skill.replace(/\s+/g, " ");
+  assert.match(flat, /\*\*It stopped the sign-in:\*\* .*left for a person, never graded FAIL/);
+  assert.match(flat, /\*\*It stopped something else,\*\* .*go on, .*say so in the row's note/);
+  assert.match(skill, /^- \*\*Sign-in services:\*\* `<host>`/m);
+  assert.match(skill, /^- \*\*Blocked hosts:\*\* `<host>`/m);
+});
+
+test("an autonomous run takes a sign-in service from the brief, and asks nothing (#1209)", () => {
+  const section = /\n## Run from an autonomous brief\n([\s\S]*?)\n## /.exec(skill)?.[1] ?? "";
+  assert.match(
+    section,
+    /only when the brief records it with its provenance line: re-run `adapter\.mjs host [^`]*--test-project`, and only `sign-in-service` goes on\. With none recorded, or a refused one, ask nothing/,
+  );
 });
 
 /** The production section, and each numbered condition in it with its outcome. */
