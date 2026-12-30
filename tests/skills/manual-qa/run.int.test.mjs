@@ -266,6 +266,35 @@ test("the tool notes come only when a scenario drives `web`", () => {
   assert.equal(runReadiness(STACK_READ(), null, tools(false, true)).notes.length, 2);
 });
 
+test("a `mobile` or `desktop` run notes a missing Chromium, and asks for nothing", () => {
+  for (const surface of ["mobile", "desktop"]) {
+    const plan = validatePlan(
+      GOOD_PLAN.replace("- **Surface:** `web`", `- **Surface:** \`${surface}\``),
+    ).plan;
+    const read = readQaConfig(
+      reader({
+        "qa.config.yml": STACK_RUN.join("\n").replace("surface: web", `surface: ${surface}`),
+      }),
+    );
+    const without = runReadiness(read, plan, tools(false, false));
+    assert.equal(without.ready, true);
+    assert.deepEqual(without.needs, []);
+    assert.equal(without.notes.length, 1);
+    assert.match(
+      without.notes[0],
+      new RegExp(
+        `^\`${surface}\`: no Playwright with Chromium in this repository.*no Storyboards.*plain stills`,
+      ),
+    );
+    assert.deepEqual(runReadiness(read, plan, tools(true, false)).notes, []);
+    const elsewhere = () => ({ chromium: false, ffmpeg: false, playwrightDirs: ["web"] });
+    assert.match(
+      runReadiness(read, plan, elsewhere).notes[0],
+      new RegExp(`^\`${surface}\`: .*set \`run\\.playwright: web\`.*plain stills`),
+    );
+  }
+});
+
 test("check --for run reports the tool notes it detects", () => {
   const io = {
     read: reader({ "qa.config.yml": STACK_RUN.join("\n") }),
@@ -454,16 +483,16 @@ test("the surface question names a scenario that keeps its own Surface", () => {
   );
   assert.ok(readiness.notes.some((note) => note.includes("neither answer moves one")));
   assert.equal(readiness.ready, true);
-  let toolsChecked = false;
-  runReadiness(
+  // The config's `web` moves nobody here, so only the scenarios' own surfaces get tool notes.
+  const { notes } = runReadiness(
     readQaConfig(reader({ "qa.config.yml": STACK_RUN.join("\n") })),
     validatePlan(allOwn).plan,
-    () => {
-      toolsChecked = true;
-      return { chromium: false, ffmpeg: false };
-    },
+    tools(false, false),
   );
-  assert.equal(toolsChecked, false);
+  assert.deepEqual(
+    notes.filter((note) => /Chromium|ffmpeg/.test(note)).map((note) => note.split(":")[0]),
+    ["`mobile`", "`desktop`"],
+  );
 });
 
 test("no surface question when the config agrees with the plan or gives no surface", () => {
@@ -573,19 +602,15 @@ test("check --for run with no plan and a `run.surface` list raises no surface ne
   assert.deepEqual(withWeb.readiness.notes, [WEB_NOTES.noChromium, WEB_NOTES.ffmpeg]);
 
   const noWebConfig = STACK_RUN.join("\n").replace("surface: web", "surface: [api, desktop]");
-  let probed = false;
   const withoutWeb = JSON.parse(
     main(["check", "--for", "run"], {
       read: reader({ "qa.config.yml": noWebConfig }),
-      tools: () => {
-        probed = true;
-        return { chromium: false, ffmpeg: false };
-      },
+      tools: tools(false, false),
     }).out,
   );
   assert.deepEqual(withoutWeb.readiness.needs, []);
-  assert.deepEqual(withoutWeb.readiness.notes, []);
-  assert.equal(probed, false);
+  assert.equal(withoutWeb.readiness.notes.length, 1);
+  assert.match(withoutWeb.readiness.notes[0], /^`desktop`: no Playwright with Chromium/);
 });
 
 test("a malformed role entry is a problem, not a crash", () => {

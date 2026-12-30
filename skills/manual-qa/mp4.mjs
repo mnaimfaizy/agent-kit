@@ -7,12 +7,14 @@ import { fileURLToPath } from "node:url";
 import { onPath, resolvePlaywright } from "./adapter.mjs";
 import {
   NO_CHROMIUM,
+  STEP_FILE,
   bandHtml,
   escapeHtml,
   knownFromEnv,
   layout,
   loadScenario,
   pageHtml,
+  pngSize,
   privacyCheck,
   renderPages,
   sceneName,
@@ -466,12 +468,6 @@ export function overlayPages(laid, meta, records) {
   return pages;
 }
 
-/** A PNG's width and height, from its IHDR chunk. @param {Buffer} png */
-function pngSize(png) {
-  if (png.subarray(1, 4).toString() !== "PNG") throw new Error("an overlay is not a PNG");
-  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
-}
-
 const even = (n) => Math.ceil(n / 2) * 2;
 
 /**
@@ -710,6 +706,13 @@ export async function main(argv, io = {}) {
     if (mp4) rmSync(mp4, { force: true });
     return { code, out: json({ written: false, ...body }) };
   };
+  const surface = STEP_FILE.exec(meta?.after?.steps)?.[1] ?? "web";
+  if (surface !== "web")
+    return none(2, {
+      reason:
+        `no MP4: there is no video for the \`${surface}\` surface; ` +
+        "the row keeps its Storyboard",
+    });
   // Without ffmpeg there is no MP4 to check or refuse: the row keeps its Storyboard.
   if (!onPath("ffmpeg", env) || !onPath("ffprobe", env)) return none(2, { reason: NO_FFMPEG });
   if (loaded.problems.length) return none(1, { problems: loaded.problems });
@@ -797,7 +800,11 @@ export async function main(argv, io = {}) {
     const files = pngs.map((png, i) => {
       const file = join(work, `overlay-${i}.png`);
       writeFileSync(file, png);
-      return { file, height: pngSize(png).height, page: pages[i] };
+      return {
+        file,
+        height: /** @type {{height: number}} */ (pngSize(png)).height,
+        page: pages[i],
+      };
     });
     const bands = files.filter((f) => f.page.kind === "band");
     const rest = files.filter((f) => f.page.kind === "caption");

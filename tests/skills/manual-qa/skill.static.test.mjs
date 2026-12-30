@@ -520,7 +520,7 @@ test("SURFACE_OBSERVES in adapter.mjs matches SKILL.md's driver table (#378)", (
         observes: [...cells[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]),
       };
     });
-  assert.equal(rows.length, 7);
+  assert.equal(rows.length, 9);
 
   // Which Surfaces each row in SKILL.md's driver table can drive.
   const driverSurfaces = [
@@ -528,6 +528,8 @@ test("SURFACE_OBSERVES in adapter.mjs matches SKILL.md's driver table (#378)", (
     ["The host's built-in browser, by its network reader", ["web"]],
     ["Claude in Chrome", ["web"]],
     ["`http.mjs`, and `curl`", ["api"]],
+    ["An iOS simulator tool", ["mobile"]],
+    ["An Android emulator tool", ["mobile"]],
     ["Desktop control", ["desktop", "mobile"]],
     ["Any other browser tool", ["web"]],
     ["A driver that can open a `file://` address", [...SURFACES]],
@@ -633,7 +635,7 @@ test("step 6 builds a Storyboard for each PASS or FAIL `web.mjs` recorded, after
   const flat = skill.replace(/\s+/g, " ");
   assert.match(
     flat,
-    /\*\*For a PASS or FAIL whose steps `web\.mjs` recorded,\*\* with `Capture:` `screenshot` or `video`, its \*\*Storyboard\*\* too: `s<n>-storyboard\.png`/,
+    /\*\*For a PASS or FAIL whose steps `web\.mjs` or `recorder\.mjs` recorded,\*\* with `Capture:` `screenshot` or `video`, its \*\*Storyboard\*\* too: `s<n>-storyboard\.png`/,
   );
   assert.match(flat, /It is the row's main evidence, linked first, before the stills/);
   assert.match(
@@ -734,6 +736,51 @@ test("step 6 copies the plan's Story into the scenario file, and both builders t
   assert.match(adapterFlat, /\*\*Scene headings:\*\*/);
   assert.match(adapterFlat, /\*\*Title cards:\*\*/);
   assert.match(adapterFlat, /each Story sentence/);
+});
+
+test("step 4 lists the simulator and emulator tools, and prefers one that reads the screen as text", () => {
+  const flat = skill.replace(/\s+/g, " ");
+  assert.match(flat, /- `mobile`: the harness's iOS simulator or Android emulator tool/);
+  assert.match(flat, /prefer a tool that also reads the screen as text/);
+  assert.match(flat, /\| An iOS simulator tool \| `screen` \|/);
+  assert.match(flat, /\| An Android emulator tool \| `screen` \| .*Not yet tried/);
+});
+
+test("step 6 documents the recorder, its step rules and what its check cannot catch", () => {
+  const flat = skill.replace(/\s+/g, " ");
+  for (const command of ["start", "step"])
+    assert.ok(flat.includes(`node "<skill>/recorder.mjs" ${command} --out`));
+  assert.match(
+    flat,
+    /Each screenshot is its own captioned step\.\*\* Record the step that sets a filter, a sort or a search before the result/,
+  );
+  assert.match(flat, /A list longer than the screen gets one step for each scroll position/);
+  assert.match(flat, /cannot catch a value drawn inside a picture, one the tool's text leaves out/);
+  assert.match(flat, /no line of it can end the input and run as a command/);
+  assert.match(
+    flat,
+    /The recorder has no questions for the person, in an autonomous run or any other/,
+  );
+  // Several plain screenshots of one scenario, at the head and at Before.
+  assert.match(
+    flat,
+    /`s<n>-<what it shows>\.png`.*`s1-newest-top\.png`.*`s<n>-before-<what it shows>\.png`/,
+  );
+  // No video on these surfaces, and the note that says so.
+  assert.match(
+    flat,
+    /gets its Storyboard and no MP4: write _no video for the `<surface>` surface_/,
+  );
+});
+
+test("ADAPTER.md documents every recorder command, flag and password state the script takes", () => {
+  const section = adapter.split("\n## The recorder\n")[1].split("\n## ")[0];
+  const source = readFileSync(join(SKILL, "recorder.mjs"), "utf8");
+  const flags = new Set([...source.matchAll(/"(--[a-z-]+)"/g)].map((m) => m[1]));
+  assert.ok(flags.size > 8);
+  for (const flag of flags) assert.ok(section.includes(flag), `${flag} is not in ADAPTER.md`);
+  for (const word of ["start", "step", "shoot", "after", "none", "empty", "filled", "unknown"])
+    assert.ok(section.includes(`\`${word}\``), word);
 });
 
 test("finding a driver notes whether it can save images and record", () => {
