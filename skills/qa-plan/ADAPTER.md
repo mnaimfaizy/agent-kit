@@ -63,6 +63,14 @@ Tabs, anchors, aliases, multi-line scalars, flow collections that span lines, es
 | `surfaces` | no       | Globs of the paths it covers, so a changed path can be matched to the suites that test it.                                                                                                                                                                                                                                                                                                                     |
 | `services` | no       | The QA Stack services it runs against for real, such as `["postgres", "redis"]`. Without it, the suite is taken to replace every such service with a double (SQLite, a mocked cache), so its claims never cover, alone, a promise that depends on one ([SKILL.md](SKILL.md#4-establish-what-automation-already-proves)). With a QA Stack in `run.stack` and no suite listing any, `check --for plan` notes it. |
 
+#### What `command` must do itself
+
+CI often does these in steps of their own, or leaves them to the runner's image. Here `command` does all three:
+
+- **Install its dependencies.** `npm ci && npm test`, even when CI runs `npm ci` in an earlier step: the merge-base's worktree starts with none.
+- **Select the runtime version.** Your shell may have Node 26 where the repository needs 22, and the suite then fails, or passes, for a reason CI never sees. Run each program in the chain through a version manager that is itself a program, such as `mise exec node@22 -- npm ci && mise exec node@22 -- npm test`, or `uv run --python 3.12 pytest`. `nvm` is a shell function, which `/bin/sh` does not have.
+- **Turn a task runner's cache off.** Nx and Turborepo can replay a stored result instead of running the tests, so a row would report an earlier run. Pass the runner's own flag: `npx nx test api --skip-nx-cache`, `npx turbo run test --force`.
+
 #### Which shell runs `command`
 
 `two-point.mjs` runs `command` in the platform's default shell, the one Node's `spawn` with `shell: true` picks: **`cmd.exe`** (`%ComSpec%`) on Windows, and **`/bin/sh`** on Linux and macOS. It never looks for `bash`, even where Git for Windows or WSL puts one on `PATH`. The command runs from the repository root at the head, and from the worktree's root at the merge-base.

@@ -173,7 +173,7 @@ A `url` run signs in to an environment this run did not seed. Its role values co
 1. **The environment's owner ran the same seeder inside it.** Its database is then local to the seeder, the contract holds there too, and the values are the fixtures `accounts.print` prints from the repository. The skill asks the QA person whether that is so, and runs `print` only on a yes.
 2. **Otherwise, the QA person types each role's test values into chat** for that environment. A QA team with no repository asks the developer: for each role id in the plan's Roles, the developer runs `print` (or reads the values the environment was seeded with) and sends them to the QA person directly, never in the plan, a tracker comment or a file.
 
-Values are never read from an env file, and never production credentials. An account is registered by hand only when registration is the scenario under test, or when a scenario's **Creates:** says so.
+On a `url` run, values are never read from an env file; on any run, they are never production credentials. An account is registered by hand only when registration is the scenario under test, or when a scenario's **Creates:** says so.
 
 ### Scenario accounts
 
