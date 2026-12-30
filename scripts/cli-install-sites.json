@@ -1013,6 +1013,16 @@
       "reason": "puts the lychee link checker, a tool the repository's own checks use, on $GITHUB_PATH; not the CLI"
     },
     {
+      "file": "scripts/security-confidential-package-fixtures.mjs",
+      "text": "const COMMAND = \"bin/agent-kit.mjs\";",
+      "reason": "the path of the command in a made-up package that the suites pack; it runs nothing here"
+    },
+    {
+      "file": "scripts/security-confidential-package-fixtures.mjs",
+      "text": "const bin = `${prefix}/bin/agent-kit`;",
+      "reason": "the path that a test expects of the install step; it runs nothing here"
+    },
+    {
       "file": "scripts/release-approval-fixtures.mjs",
       "text": "export const NAME = \"@mnaimfaizy/agent-kit\";",
       "reason": "the package name in the made-up approval sets of the tests; it runs nothing here"

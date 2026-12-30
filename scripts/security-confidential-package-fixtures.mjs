@@ -32,6 +32,11 @@ export const JOBS = ["audit", "publish"];
 /** The name and the version that the workflow pins. */
 export const [, NAME, PIN] = /^ *pinned="(@[^@"]+)@([^"]+)"$/m.exec(readFile(WORKFLOW));
 
+// The made-up package's one command.
+const COMMAND = "bin/agent-kit.mjs";
+/** The files of the package that npm may make executable. */
+export const BINS = [`package/${COMMAND}`];
+
 /** A made-up package of the pinned name and version, whose command prints its version. */
 export const packageFiles = (version = PIN) => ({
   "package/package.json": {
@@ -39,11 +44,11 @@ export const packageFiles = (version = PIN) => ({
       name: NAME,
       version,
       type: "module",
-      bin: { "agent-kit": "bin/agent-kit.mjs" },
+      bin: { "agent-kit": COMMAND },
       engines: { node: ">=22" },
     }),
   },
-  "package/bin/agent-kit.mjs": {
+  [BINS[0]]: {
     text: `#!/usr/bin/env node\nconsole.log(${JSON.stringify(version)});\n`,
     mode: 0o755,
   },
@@ -53,7 +58,7 @@ export const packageFiles = (version = PIN) => ({
 /** A clone with a made-up release in it, whose approval set `setWith` gives. */
 export function madeUpRelease() {
   const clone = makeClone();
-  const made = craftedRelease(clone.root, packageFiles(), { bins: ["package/bin/agent-kit.mjs"] });
+  const made = craftedRelease(clone.root, packageFiles(), { bins: BINS });
   /** The set's files, changed as `setOf` does. */
   const setWith = ({ identity, approval, files } = {}) =>
     setOf(clone, {

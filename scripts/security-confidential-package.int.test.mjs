@@ -21,6 +21,7 @@ import { describe, it } from "node:test";
 import { sha256 } from "./release-approval-fixtures.mjs";
 import { kept, runStep, parseWorkflow } from "./security-confidential-fixtures.mjs";
 import {
+  BINS,
   JOBS,
   NAME,
   PIN,
@@ -82,10 +83,10 @@ describe("the fetch and the install", { skip: SKIP }, () => {
   it("refuse another archive, whatever the registry and the package say of it", () => {
     const files = packageFiles();
     files["package/src/one.mjs"].text = "export const one = 2;\n";
-    const other = craftedRelease(clone.root, files, { bins: ["package/bin/agent-kit.mjs"] });
+    const other = craftedRelease(clone.root, files, { bins: BINS });
     files["package/expected.json"] = { text: other.bytes.toString("base64").slice(0, 9) };
     files["package/approval.json"] = { text: setWith()["approval.json"].toString() };
-    const claiming = craftedRelease(clone.root, files, { bins: ["package/bin/agent-kit.mjs"] });
+    const claiming = craftedRelease(clone.root, files, { bins: BINS });
     for (const [i, made] of [other, claiming].entries()) {
       const { sha512 } = made.release.archive;
       const where = place(setWith(), {
