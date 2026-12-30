@@ -2859,7 +2859,7 @@ function deviceHost(host, interfaces) {
 }
 
 /** A URL's hostname, lower-cased, without a trailing root dot. */
-const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
+export const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
 
 /**
  * Whether a run may sign in at an address.

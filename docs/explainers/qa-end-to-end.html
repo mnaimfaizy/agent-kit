@@ -1242,7 +1242,7 @@ loaded from the repository under test's own node_modules; never installed</pre>
                 <pre>exit 2 when: usage; no Playwright; Playwright without its Chromium;
              a --playwright-dir that cannot be used; Chromium did not start</pre>
                 <p>A rule, not this run's case. The script's header names only usage and no Playwright with Chromium; the code also exits 2 for the other two, and step 4 sends any exit 2 to a harness browser.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:152</code>, <code>skills/manual-qa/web.mjs:1674</code>, <code>skills/manual-qa/web.mjs:1697</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:152</code>, <code>skills/manual-qa/web.mjs:1677</code>, <code>skills/manual-qa/web.mjs:1700</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="drivers-5">
@@ -1252,7 +1252,7 @@ loaded from the repository under test's own node_modules; never installed</pre>
 or a different browser per Session
 or, on api, http.mjs with a cookie jar per Session</pre>
                 <p>A second sign-in in a tab of the same profile overwrites the first's cookies.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:187-193</code>, <code>skills/manual-qa/web.mjs:1234-1236</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:187-193</code>, <code>skills/manual-qa/web.mjs:1237-1239</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="drivers-6">
@@ -1317,7 +1317,7 @@ only key of the file: &quot;actions&quot;; a placeholder goes only in a fill's v
 await field.evaluate(maskField)   // the field shows dots
 await field.fill(fill(action.value))   // in one go, never key by key</pre>
 
-                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:79</code>, <code>skills/manual-qa/web.mjs:1423-1426</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:79</code>, <code>skills/manual-qa/web.mjs:1426-1429</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-5">
@@ -1337,7 +1337,7 @@ A subset: further reasons exist when a value on screen cannot be redacted, each 
   &quot;a sign-in value is on the screen, and it could not be redacted: …&quot;,
 and one when the pointer cannot be taken out of the page.</pre>
                 <p>Its exit says whether every action completed, not whether the scenario passed: the runner judges the stills and text against Expected result.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:24-33</code>, <code>skills/manual-qa/web.mjs:1502-1513</code>, <code>docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:7</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:24-33</code>, <code>skills/manual-qa/web.mjs:1505-1516</code>, <code>docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:7</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-6">
@@ -1354,7 +1354,7 @@ still: null, withheld: &quot;a field holds a sign-in value&quot;</pre>
               <div class="detail">
                 <pre>still: &quot;step-04-b.png&quot;, masked: [&quot;QA_B_EMAIL&quot;]</pre>
                 <p>Opaque boxes are painted on a copy of the still in a browser context of the driver's own; the Storyboard labels such a still Masked.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:1487-1491</code>, <code>docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:23</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:1490-1494</code>, <code>docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:23</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-8">
@@ -1363,7 +1363,7 @@ still: null, withheld: &quot;a field holds a sign-in value&quot;</pre>
                 <pre>s2-web/video-a.webm, s2-web/video-b.webm
 raw recordings: they stay in working_dir and are never a row's evidence</pre>
 
-                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:1240</code>, <code>skills/manual-qa/web.mjs:1550</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/web.mjs:1243</code>, <code>skills/manual-qa/web.mjs:1553</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-9">
@@ -1613,10 +1613,10 @@ result=passed, left-for-person=n → success passed; held n</pre>
           </table></div>
           <ul>
             <li><code>http.mjs</code>: <code>node http.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --log &lt;path&gt;</code>. Exit 0: every request completed. Exit 1: refused, or a request did not complete. Exit 2: usage. <span class="refs">(<code>skills/manual-qa/http.mjs:932</code>, <code>skills/manual-qa/http.mjs:941</code>, <code>skills/manual-qa/http.mjs:987</code>, <code>skills/manual-qa/http.mjs:999</code>)</span></li>
-            <li><code>web.mjs</code>: <code>node web.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --out &lt;dir&gt; [--sign-in-host &lt;host&gt;]… [--sign-in-service &lt;host&gt;]… [--video] [--playwright-dir &lt;dir&gt;]</code>. <span class="refs">(<code>skills/manual-qa/web.mjs:1584</code>)</span></li>
-            <li><code>web.mjs</code> exit 0: every action completed. Exit 1: the sequence was refused, or an action did not complete. <span class="refs">(<code>skills/manual-qa/web.mjs:1669</code>, <code>skills/manual-qa/web.mjs:1712</code>)</span></li>
-            <li><code>web.mjs</code> exit 2: usage, a refused sign-in host, no Playwright with Chromium, a bad Playwright dir, or Chromium did not start. <span class="refs">(<code>skills/manual-qa/web.mjs:1604</code>, <code>skills/manual-qa/web.mjs:1672</code>, <code>skills/manual-qa/web.mjs:1674-1675</code>, <code>skills/manual-qa/web.mjs:1697</code>)</span></li>
-            <li>Playwright is loaded from the repository under test, and never installed. <span class="refs">(<code>skills/manual-qa/adapter.mjs:961</code>, <code>skills/manual-qa/adapter.mjs:971</code>, <code>skills/manual-qa/adapter.mjs:1077</code>, <code>skills/manual-qa/web.mjs:1591</code>)</span></li>
+            <li><code>web.mjs</code>: <code>node web.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --out &lt;dir&gt; [--sign-in-host &lt;host&gt;]… [--sign-in-service &lt;host&gt;]… [--video] [--playwright-dir &lt;dir&gt;]</code>. <span class="refs">(<code>skills/manual-qa/web.mjs:1587</code>)</span></li>
+            <li><code>web.mjs</code> exit 0: every action completed. Exit 1: the sequence was refused, or an action did not complete. <span class="refs">(<code>skills/manual-qa/web.mjs:1672</code>, <code>skills/manual-qa/web.mjs:1715</code>)</span></li>
+            <li><code>web.mjs</code> exit 2: usage, a refused sign-in host, no Playwright with Chromium, a bad Playwright dir, or Chromium did not start. <span class="refs">(<code>skills/manual-qa/web.mjs:1607</code>, <code>skills/manual-qa/web.mjs:1675</code>, <code>skills/manual-qa/web.mjs:1677-1678</code>, <code>skills/manual-qa/web.mjs:1700</code>)</span></li>
+            <li>Playwright is loaded from the repository under test, and never installed. <span class="refs">(<code>skills/manual-qa/adapter.mjs:961</code>, <code>skills/manual-qa/adapter.mjs:971</code>, <code>skills/manual-qa/adapter.mjs:1077</code>, <code>skills/manual-qa/web.mjs:1594</code>)</span></li>
             <li>Its exit says whether the actions completed, not whether the scenario passed: <code>web.mjs</code> makes no assertions. <span class="refs">(<code>skills/manual-qa/SKILL.md:382</code>, <code>docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:7</code>)</span></li>
             <li>A request that carries a sign-in value to a host the run has not checked is blocked, and recorded by host and variable name; a sign-in it stops is left for a person, never a FAIL. <span class="refs">(<code>skills/manual-qa/SKILL.md:272</code>, <code>skills/manual-qa/SKILL.md:386</code>)</span></li>
             <li>Its actions are <code>goto</code>, <code>click</code>, <code>fill</code>, <code>press</code>, <code>wait</code>, <code>step</code>. <span class="refs">(<code>skills/manual-qa/web.mjs:15-21</code>)</span></li>
@@ -1630,10 +1630,10 @@ result=passed, left-for-person=n → success passed; held n</pre>
         <div class="ref-body" id="ref-stills">
           <p class="settles">Settles: why the two differ: do not “fix” one to match the other.</p>
           <ul>
-            <li>A still is withheld while a password field holds a value or a field holds a sign-in value, and redacted on a copy when a sign-in value shows as page text. <span class="refs">(<code>skills/manual-qa/web.mjs:679</code>, <code>skills/manual-qa/web.mjs:681</code>, <code>skills/manual-qa/web.mjs:1487-1491</code>)</span></li>
+            <li>A still is withheld while a password field holds a value or a field holds a sign-in value, and redacted on a copy when a sign-in value shows as page text. <span class="refs">(<code>skills/manual-qa/web.mjs:679</code>, <code>skills/manual-qa/web.mjs:681</code>, <code>skills/manual-qa/web.mjs:1490-1494</code>)</span></li>
             <li>A step record has the keys <code>session</code>, <code>index</code>, <code>caption</code>, <code>still</code>, <code>subject</code>, <code>text</code>, <code>atMs</code>, <code>withheld</code>, <code>masked</code>. <span class="refs">(<code>skills/manual-qa/web.mjs:24-33</code>)</span></li>
             <li>A video cannot withhold a moment, so a role's sign-in plays on camera. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:13</code>)</span></li>
-            <li>A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. <span class="refs">(<code>skills/manual-qa/web.mjs:1420-1426</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>)</span></li>
+            <li>A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. <span class="refs">(<code>skills/manual-qa/web.mjs:1423-1429</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>)</span></li>
             <li>A Scenario account's sign-in is never on camera: its Scene opens on its first step. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
             <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:27</code>, <code>skills/manual-qa/mp4.mjs:138-142</code>)</span></li>
             <li>Scenes split at each change of Session. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:221-226</code>)</span></li>
@@ -1815,7 +1815,7 @@ implied by the Results rows alone</pre><p class="refs">Refs: <code>skills/manual
 exit 0 every request completed · 1 refused or a request did not complete · 2 usage</pre><p class="refs">Refs: <code>skills/manual-qa/http.mjs:932</code>, <code>skills/manual-qa/http.mjs:941</code>, <code>skills/manual-qa/http.mjs:987</code>, <code>skills/manual-qa/http.mjs:999</code></p></dd>
             <dd><strong>web.mjs (web)</strong> <span class="muted">(web.mjs)</span><pre class="shape">node web.mjs run &lt;sequence.json&gt; --base &lt;address&gt; --out &lt;dir&gt; [--sign-in-host &lt;host&gt;]… [--sign-in-service &lt;host&gt;]… [--video] [--playwright-dir &lt;dir&gt;]
 exit 0 every action completed · 1 refused, or an action did not complete
-exit 2 usage, a refused sign-in host, no Playwright with Chromium, a bad Playwright dir, Chromium did not start</pre><p class="refs">Refs: <code>skills/manual-qa/web.mjs:1584</code>, <code>skills/manual-qa/web.mjs:1604</code>, <code>skills/manual-qa/web.mjs:1669</code>, <code>skills/manual-qa/web.mjs:1672</code>, <code>skills/manual-qa/web.mjs:1674-1675</code>, <code>skills/manual-qa/web.mjs:1697</code>, <code>skills/manual-qa/web.mjs:1712</code></p></dd>
+exit 2 usage, a refused sign-in host, no Playwright with Chromium, a bad Playwright dir, Chromium did not start</pre><p class="refs">Refs: <code>skills/manual-qa/web.mjs:1587</code>, <code>skills/manual-qa/web.mjs:1607</code>, <code>skills/manual-qa/web.mjs:1672</code>, <code>skills/manual-qa/web.mjs:1675</code>, <code>skills/manual-qa/web.mjs:1677-1678</code>, <code>skills/manual-qa/web.mjs:1700</code>, <code>skills/manual-qa/web.mjs:1715</code></p></dd>
             <dd><strong>A harness browser</strong> <span class="muted">(harness browser)</span><pre class="shape">web.mjs                          screen
 host's built-in browser          screen, body          (not headers)
 Claude in Chrome                 screen                (headers not promised)
@@ -1847,8 +1847,8 @@ withheld, the three field reasons (verbatim):
   &quot;a field holds a sign-in value&quot;
 A subset: further reasons exist when a value on screen cannot be redacted, each starting
   &quot;a sign-in value is on the screen, and it could not be redacted: …&quot;,
-and one when the pointer cannot be taken out of the page.</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:361</code>, <code>skills/manual-qa/web.mjs:24-33</code>, <code>skills/manual-qa/web.mjs:1499</code>, <code>skills/manual-qa/web.mjs:674</code>, <code>skills/manual-qa/web.mjs:679</code>, <code>skills/manual-qa/web.mjs:681</code>, <code>skills/manual-qa/web.mjs:695</code>, <code>skills/manual-qa/web.mjs:1471</code>, <code>skills/manual-qa/web.mjs:944</code></p></dd>
-            <dd><strong>Raw recordings</strong> <span class="muted">(recordings)</span><pre class="shape">s2-web/video-a.webm, s2-web/video-b.webm   (with --video; never a row's evidence)</pre><p class="refs">Refs: <code>skills/manual-qa/web.mjs:1550</code>, <code>skills/manual-qa/SKILL.md:365</code></p></dd>
+and one when the pointer cannot be taken out of the page.</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:361</code>, <code>skills/manual-qa/web.mjs:24-33</code>, <code>skills/manual-qa/web.mjs:1502</code>, <code>skills/manual-qa/web.mjs:674</code>, <code>skills/manual-qa/web.mjs:679</code>, <code>skills/manual-qa/web.mjs:681</code>, <code>skills/manual-qa/web.mjs:695</code>, <code>skills/manual-qa/web.mjs:1474</code>, <code>skills/manual-qa/web.mjs:944</code></p></dd>
+            <dd><strong>Raw recordings</strong> <span class="muted">(recordings)</span><pre class="shape">s2-web/video-a.webm, s2-web/video-b.webm   (with --video; never a row's evidence)</pre><p class="refs">Refs: <code>skills/manual-qa/web.mjs:1553</code>, <code>skills/manual-qa/SKILL.md:365</code></p></dd>
             <dd><strong>Storyboard and MP4</strong> <span class="muted">(built)</span><pre class="shape">s2-storyboard.png: the row's main evidence, linked first
 s2.mp4: linked right after it (Capture: video only)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:364</code>, <code>skills/manual-qa/SKILL.md:365</code></p></dd>
             <dd><strong>What has left working_dir</strong> <span class="muted">(left working_dir)</span><pre class="shape">nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:&lt;tag&gt;)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:493-498</code></p></dd>
@@ -2661,8 +2661,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "delta": [],
      "refs": [
       "skills/manual-qa/SKILL.md:152",
-      "skills/manual-qa/web.mjs:1674",
-      "skills/manual-qa/web.mjs:1697"
+      "skills/manual-qa/web.mjs:1677",
+      "skills/manual-qa/web.mjs:1700"
      ],
      "detail": {
       "shape": "exit 2 when: usage; no Playwright; Playwright without its Chromium;\n             a --playwright-dir that cannot be used; Chromium did not start",
@@ -2683,7 +2683,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/manual-qa/SKILL.md:187-193",
-      "skills/manual-qa/web.mjs:1234-1236"
+      "skills/manual-qa/web.mjs:1237-1239"
      ],
      "detail": {
       "shape": "one isolated browser context per Session (web.mjs opens one each)\nor a different browser per Session\nor, on api, http.mjs with a cookie jar per Session",
@@ -2796,7 +2796,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/manual-qa/web.mjs:79",
-      "skills/manual-qa/web.mjs:1423-1426"
+      "skills/manual-qa/web.mjs:1426-1429"
      ],
      "detail": {
       "shape": "ENV_NAME = /^QA_[A-Z0-9_]+$/\nawait field.evaluate(maskField)   // the field shows dots\nawait field.fill(fill(action.value))   // in one go, never key by key"
@@ -2818,7 +2818,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/manual-qa/web.mjs:24-33",
-      "skills/manual-qa/web.mjs:1502-1513",
+      "skills/manual-qa/web.mjs:1505-1516",
       "docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:7"
      ],
      "detail": {
@@ -2859,7 +2859,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/manual-qa/web.mjs:1487-1491",
+      "skills/manual-qa/web.mjs:1490-1494",
       "docs/adr/0008-manual-qa-ships-a-playwright-driver-for-the-web-surface.md:23"
      ],
      "detail": {
@@ -2880,8 +2880,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/manual-qa/web.mjs:1240",
-      "skills/manual-qa/web.mjs:1550"
+      "skills/manual-qa/web.mjs:1243",
+      "skills/manual-qa/web.mjs:1553"
      ],
      "detail": {
       "shape": "s2-web/video-a.webm, s2-web/video-b.webm\nraw recordings: they stay in working_dir and are never a row's evidence"
@@ -3384,13 +3384,13 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "web.mjs (web)",
    "shape": "node web.mjs run \u003csequence.json> --base \u003caddress> --out \u003cdir> [--sign-in-host \u003chost>]… [--sign-in-service \u003chost>]… [--video] [--playwright-dir \u003cdir>]\nexit 0 every action completed · 1 refused, or an action did not complete\nexit 2 usage, a refused sign-in host, no Playwright with Chromium, a bad Playwright dir, Chromium did not start",
    "refs": [
-    "skills/manual-qa/web.mjs:1584",
-    "skills/manual-qa/web.mjs:1604",
-    "skills/manual-qa/web.mjs:1669",
+    "skills/manual-qa/web.mjs:1587",
+    "skills/manual-qa/web.mjs:1607",
     "skills/manual-qa/web.mjs:1672",
-    "skills/manual-qa/web.mjs:1674-1675",
-    "skills/manual-qa/web.mjs:1697",
-    "skills/manual-qa/web.mjs:1712"
+    "skills/manual-qa/web.mjs:1675",
+    "skills/manual-qa/web.mjs:1677-1678",
+    "skills/manual-qa/web.mjs:1700",
+    "skills/manual-qa/web.mjs:1715"
    ]
   },
   "drivers:fallback": {
@@ -3430,12 +3430,12 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "refs": [
     "skills/manual-qa/SKILL.md:361",
     "skills/manual-qa/web.mjs:24-33",
-    "skills/manual-qa/web.mjs:1499",
+    "skills/manual-qa/web.mjs:1502",
     "skills/manual-qa/web.mjs:674",
     "skills/manual-qa/web.mjs:679",
     "skills/manual-qa/web.mjs:681",
     "skills/manual-qa/web.mjs:695",
-    "skills/manual-qa/web.mjs:1471",
+    "skills/manual-qa/web.mjs:1474",
     "skills/manual-qa/web.mjs:944"
    ]
   },
@@ -3443,7 +3443,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "Raw recordings",
    "shape": "s2-web/video-a.webm, s2-web/video-b.webm   (with --video; never a row's evidence)",
    "refs": [
-    "skills/manual-qa/web.mjs:1550",
+    "skills/manual-qa/web.mjs:1553",
     "skills/manual-qa/SKILL.md:365"
    ]
   },
@@ -4144,7 +4144,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "skills/manual-qa/SKILL.md:382": {
    "file": "skills/manual-qa/SKILL.md",
-   "start": "Its exit status says whether every action completed, not whether the scenario passed: read `steps.json`, look at each still, and judge them against **Expected result**. Carry any entry in `steps.json`'s `notes` (such as a page calling a differently spelled loopback host) into that row's **Notes** cell, and check `steps.json`'s `rateLimits` for any `429` or `503` with `Retry-After`; `web.mjs` never retries. Check its `blocked` too (**Blocked requests**, below). A still is withheld while a password field holds a value or a field holds a sign-in value, and when a sign-in value shown as page text cannot be redacted safely (an animation running, an ink-overflow style, a frame it cannot read); its record says why, so take the `step` once the page no longer shows it. A sign-in value shown as page text is otherwise redacted from the still, the step's `masked` names the variables, and the Storyboard labels it **Masked**: say so in that row's **Notes** cell, and know that a value drawn in a canvas, an image, a closed shadow root or generated content is not seen, so look at the still before you rely on it. Exit 1 with `problems` means the sequence was refused: fix it, never by writing a value in. Exit 1 with `completed: false` names the action that did not complete, and the step file holds every step up to it: a step the product does not match leaves the scenario for a person, as below. Exit 2 means `web.mjs` cannot drive here (no Playwright with Chromium, a Playwright folder that does not resolve, or Chromium did not start): drive the scenario with a browser tool instead (step 4). The one other exit 2 names a `--sign-in-host` or `--sign-in-service` the host rule refuses: leave that host out. A step the format cannot carry (a drag, a file upload, a value read from the screen and typed later) means the scenario runs on a browser tool instead, or, with none, is left for a person, with that step quoted."
+   "start": "Its exit status says whether every action completed, not whether the scenario passed: read `steps.json`, look at each still, and judge them against **Expected result**. Carry any entry in `steps.json`'s `notes` (such as a page calling a differently spelled loopback host) into that row's **Notes** cell, and check `steps.json`'s `rateLimits` for any `429` or `503` with `Retry-After`; `web.mjs` never retries. Check its `blocked` too (**Blocked requests**, below). A still is withheld while a password field holds a value or a field holds a sign-in value, and when a sign-in value shown as page text cannot be redacted safely (an animation running, an ink-overflow style, a frame it cannot read); its record says why, so take the `step` once the page no longer shows it. A sign-in value shown as page text is otherwise redacted from the still, the step's `masked` names the variables, and the Storyboard labels it **Masked**: say so in that row's **Notes** cell, and know that a value drawn in a canvas, an image, a closed shadow root or generated content is not seen, so look at the still before you rely on it. Exit 1 with `problems` means the sequence was refused: fix it, never by writing a value in. Exit 1 with `completed: false` names the action that did not complete, and the step file holds every step up to it: a step the product does not match leaves the scenario for a person, as below. When its `why` says that this Playwright cannot read a WebSocket (older than 1.48), drive the scenario with a browser tool instead (step 4). Exit 2 means `web.mjs` cannot drive here (no Playwright with Chromium, a Playwright folder that does not resolve, or Chromium did not start): drive the scenario with a browser tool instead (step 4). Exit 2 also refuses the command: a usage line means to correct it, and a named `--sign-in-host` or `--sign-in-service` is one the host rule refuses, so leave that host out. A step the format cannot carry (a drag, a file upload, a value read from the screen and typed later) means the scenario runs on a browser tool instead, or, with none, is left for a person, with that step quoted."
   },
   "skills/manual-qa/SKILL.md:386": {
    "file": "skills/manual-qa/SKILL.md",
@@ -4233,86 +4233,86 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/storyboard.mjs",
    "start": "export const SESSION_KINDS = Object.freeze([\"role\", \"scenario account\", \"nobody\"]);"
   },
-  "skills/manual-qa/web.mjs:1234-1236": {
+  "skills/manual-qa/web.mjs:1237-1239": {
    "file": "skills/manual-qa/web.mjs",
    "start": "if (sessions.has(session)) return sessions.get(session);",
    "end": "const context = await browser.newContext({"
   },
-  "skills/manual-qa/web.mjs:1240": {
+  "skills/manual-qa/web.mjs:1243": {
    "file": "skills/manual-qa/web.mjs",
    "start": "...(video ? { recordVideo: { dir: join(out, `.video-${letter}`), size: VIEWPORT } } : {}),"
   },
-  "skills/manual-qa/web.mjs:1420-1426": {
+  "skills/manual-qa/web.mjs:1423-1429": {
    "file": "skills/manual-qa/web.mjs",
    "start": "// A field filled from a sign-in value shows dots, as a password field does,",
    "end": "await field.fill(fill(action.value));"
   },
-  "skills/manual-qa/web.mjs:1423-1426": {
+  "skills/manual-qa/web.mjs:1426-1429": {
    "file": "skills/manual-qa/web.mjs",
    "start": "await field.evaluate(maskField);",
    "end": "await field.fill(fill(action.value));"
   },
-  "skills/manual-qa/web.mjs:1471": {
+  "skills/manual-qa/web.mjs:1474": {
    "file": "skills/manual-qa/web.mjs",
    "start": ": \"the pointer could not be taken out of the page, so the still is withheld\";"
   },
-  "skills/manual-qa/web.mjs:1487-1491": {
+  "skills/manual-qa/web.mjs:1490-1494": {
    "file": "skills/manual-qa/web.mjs",
    "start": "const redacted = await redactedStill({ page, cdp, values, shoot, paint, worlds });",
    "end": "masked = redacted.names;"
-  },
-  "skills/manual-qa/web.mjs:1499": {
-   "file": "skills/manual-qa/web.mjs",
-   "start": ": `step-${String(index).padStart(2, \"0\")}-${session.toLowerCase()}.png`;"
   },
   "skills/manual-qa/web.mjs:15-21": {
    "file": "skills/manual-qa/web.mjs",
    "start": "export const ACTIONS = /** @type {const} */ ({",
    "end": "step: [\"subject\", \"timeoutMs\"],"
   },
-  "skills/manual-qa/web.mjs:1502-1513": {
+  "skills/manual-qa/web.mjs:1502": {
+   "file": "skills/manual-qa/web.mjs",
+   "start": ": `step-${String(index).padStart(2, \"0\")}-${session.toLowerCase()}.png`;"
+  },
+  "skills/manual-qa/web.mjs:1505-1516": {
    "file": "skills/manual-qa/web.mjs",
    "start": "steps.push({",
    "end": "writeSteps();"
   },
-  "skills/manual-qa/web.mjs:1550": {
+  "skills/manual-qa/web.mjs:1553": {
    "file": "skills/manual-qa/web.mjs",
    "start": "const name = `video-${session.toLowerCase()}.webm`;"
   },
-  "skills/manual-qa/web.mjs:1584": {
+  "skills/manual-qa/web.mjs:1587": {
    "file": "skills/manual-qa/web.mjs",
    "start": "\"usage: node web.mjs run \u003csequence.json> --base \u003caddress> --out \u003cdir> [--sign-in-host \u003chost>]… [--sign-in-service \u003chost>]… [--video] [--playwright-dir \u003cdir>]\\n\";"
   },
-  "skills/manual-qa/web.mjs:1591": {
+  "skills/manual-qa/web.mjs:1594": {
    "file": "skills/manual-qa/web.mjs",
    "start": "\"web.mjs needs Playwright with Chromium in this repository, and never installs it. \" +"
   },
-  "skills/manual-qa/web.mjs:1604": {
+  "skills/manual-qa/web.mjs:1607": {
    "file": "skills/manual-qa/web.mjs",
    "start": "const usage = { code: 2, out: USAGE };"
   },
-  "skills/manual-qa/web.mjs:1669": {
+  "skills/manual-qa/web.mjs:1672": {
    "file": "skills/manual-qa/web.mjs",
    "start": "if (problems.length) return { code: 1, out: json({ completed: false, problems }) };"
   },
-  "skills/manual-qa/web.mjs:1672": {
+  "skills/manual-qa/web.mjs:1675": {
    "file": "skills/manual-qa/web.mjs",
    "start": "if (resolved.error) return { code: 2, out: `${resolved.error}\\n` };"
   },
-  "skills/manual-qa/web.mjs:1674": {
+  "skills/manual-qa/web.mjs:1677": {
    "file": "skills/manual-qa/web.mjs",
    "start": "if (!found.module) return { code: 2, out: INSTALL };"
   },
-  "skills/manual-qa/web.mjs:1674-1675": {
+  "skills/manual-qa/web.mjs:1677-1678": {
    "file": "skills/manual-qa/web.mjs",
    "start": "if (!found.module) return { code: 2, out: INSTALL };",
    "end": "if (!found.chromium)"
   },
-  "skills/manual-qa/web.mjs:1697": {
+  "skills/manual-qa/web.mjs:1700": {
    "file": "skills/manual-qa/web.mjs",
    "start": "return { code: 2, out: `Chromium did not start: ${why(error)}\\n${INSTALL}` };"
   },
-  "skills/manual-qa/web.mjs:1712": {
+  "skills/manual-qa/web.mjs:1715": {
    "file": "skills/manual-qa/web.mjs",
    "start": "return { code: result.completed ? 0 : 1, out: json(summary) };"
   },

@@ -2,7 +2,7 @@
 // carries one (ADAPTER.md "Where a sign-in value may go"; DESIGN.md "A sign-in
 // value goes only to a checked host").
 
-import { hostVerdict } from "./adapter.mjs";
+import { hostnameOf, hostVerdict } from "./adapter.mjs";
 import { encodedForms } from "./http.mjs";
 
 /** A shorter value is looked for only as a whole value: `123` is in half of all timestamps. */
@@ -11,7 +11,6 @@ const MIN_PART_LENGTH = 4;
 const LAYERS = 3;
 const NETWORK = ["http:", "https:", "ws:", "wss:"];
 
-const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
 const isLocal = (host) => hostVerdict(host).verdict === "local";
 
 /**
@@ -64,8 +63,8 @@ function holds(texts, { value, exact }) {
     return texts.some((text) => lowered.some((form) => text.toLowerCase().includes(form)));
   }
   const whole = new RegExp(
-    `(?:^|[=:,;>"'\\s])(?:${forms.map(escapeRegExp).join("|")})(?:$|[&:,;<"'\\s\\]}])`,
-    exact ? "" : "i",
+    `(?:^|[=:,;>"'\\s/?#])(?:${forms.map(escapeRegExp).join("|")})(?:$|[&:,;<"'\\s\\]}/?#@])`,
+    "i",
   );
   return texts.some((text) => whole.test(text));
 }
@@ -79,7 +78,6 @@ function holds(texts, { value, exact }) {
 export function signInGuard({ base, hosts = [], held }) {
   const own = checkedHost(new URL(base).hostname, "hosted");
   const allowed = new Set([...hosts, ...("host" in own ? [own.host] : [])]);
-  /** @param {string} address */
   const allows = (address) => {
     let url;
     try {
@@ -95,10 +93,8 @@ export function signInGuard({ base, hosts = [], held }) {
     allows,
     /**
      * The variables whose value a request to a host this run has not checked carries, or
-     * null when it may go. An empty list: its body could not be read, so it may not.
-     * @param {{url: string, headers?: Record<string, string>, body?: Buffer | string | null}} request
-     *   `body` is null when the request has one that could not be read
-     * @returns {string[] | null}
+     * null when it may go. An empty list: part of it could not be read, so it may not.
+     * `body` is null when the request has a part that could not be read.
      */
     carried({ url, headers = {}, body = "" }) {
       if (allows(url)) return null;

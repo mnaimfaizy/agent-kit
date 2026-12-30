@@ -527,7 +527,7 @@
     },
     "skills/manual-qa/SKILL.md:382": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "Its exit status says whether every action completed, not whether the scenario passed: read `steps.json`, look at each still, and judge them against **Expected result**. Carry any entry in `steps.json`'s `notes` (such as a page calling a differently spelled loopback host) into that row's **Notes** cell, and check `steps.json`'s `rateLimits` for any `429` or `503` with `Retry-After`; `web.mjs` never retries. Check its `blocked` too (**Blocked requests**, below). A still is withheld while a password field holds a value or a field holds a sign-in value, and when a sign-in value shown as page text cannot be redacted safely (an animation running, an ink-overflow style, a frame it cannot read); its record says why, so take the `step` once the page no longer shows it. A sign-in value shown as page text is otherwise redacted from the still, the step's `masked` names the variables, and the Storyboard labels it **Masked**: say so in that row's **Notes** cell, and know that a value drawn in a canvas, an image, a closed shadow root or generated content is not seen, so look at the still before you rely on it. Exit 1 with `problems` means the sequence was refused: fix it, never by writing a value in. Exit 1 with `completed: false` names the action that did not complete, and the step file holds every step up to it: a step the product does not match leaves the scenario for a person, as below. Exit 2 means `web.mjs` cannot drive here (no Playwright with Chromium, a Playwright folder that does not resolve, or Chromium did not start): drive the scenario with a browser tool instead (step 4). The one other exit 2 names a `--sign-in-host` or `--sign-in-service` the host rule refuses: leave that host out. A step the format cannot carry (a drag, a file upload, a value read from the screen and typed later) means the scenario runs on a browser tool instead, or, with none, is left for a person, with that step quoted."
+      "start": "Its exit status says whether every action completed, not whether the scenario passed: read `steps.json`, look at each still, and judge them against **Expected result**. Carry any entry in `steps.json`'s `notes` (such as a page calling a differently spelled loopback host) into that row's **Notes** cell, and check `steps.json`'s `rateLimits` for any `429` or `503` with `Retry-After`; `web.mjs` never retries. Check its `blocked` too (**Blocked requests**, below). A still is withheld while a password field holds a value or a field holds a sign-in value, and when a sign-in value shown as page text cannot be redacted safely (an animation running, an ink-overflow style, a frame it cannot read); its record says why, so take the `step` once the page no longer shows it. A sign-in value shown as page text is otherwise redacted from the still, the step's `masked` names the variables, and the Storyboard labels it **Masked**: say so in that row's **Notes** cell, and know that a value drawn in a canvas, an image, a closed shadow root or generated content is not seen, so look at the still before you rely on it. Exit 1 with `problems` means the sequence was refused: fix it, never by writing a value in. Exit 1 with `completed: false` names the action that did not complete, and the step file holds every step up to it: a step the product does not match leaves the scenario for a person, as below. When its `why` says that this Playwright cannot read a WebSocket (older than 1.48), drive the scenario with a browser tool instead (step 4). Exit 2 means `web.mjs` cannot drive here (no Playwright with Chromium, a Playwright folder that does not resolve, or Chromium did not start): drive the scenario with a browser tool instead (step 4). Exit 2 also refuses the command: a usage line means to correct it, and a named `--sign-in-host` or `--sign-in-service` is one the host rule refuses, so leave that host out. A step the format cannot carry (a drag, a file upload, a value read from the screen and typed later) means the scenario runs on a browser tool instead, or, with none, is left for a person, with that step quoted."
     },
     "skills/manual-qa/SKILL.md:386": {
       "file": "skills/manual-qa/SKILL.md",
@@ -616,86 +616,86 @@
       "file": "skills/manual-qa/storyboard.mjs",
       "start": "export const SESSION_KINDS = Object.freeze([\"role\", \"scenario account\", \"nobody\"]);"
     },
-    "skills/manual-qa/web.mjs:1234-1236": {
+    "skills/manual-qa/web.mjs:1237-1239": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (sessions.has(session)) return sessions.get(session);",
       "end": "const context = await browser.newContext({"
     },
-    "skills/manual-qa/web.mjs:1240": {
+    "skills/manual-qa/web.mjs:1243": {
       "file": "skills/manual-qa/web.mjs",
       "start": "...(video ? { recordVideo: { dir: join(out, `.video-${letter}`), size: VIEWPORT } } : {}),"
     },
-    "skills/manual-qa/web.mjs:1420-1426": {
+    "skills/manual-qa/web.mjs:1423-1429": {
       "file": "skills/manual-qa/web.mjs",
       "start": "// A field filled from a sign-in value shows dots, as a password field does,",
       "end": "await field.fill(fill(action.value));"
     },
-    "skills/manual-qa/web.mjs:1423-1426": {
+    "skills/manual-qa/web.mjs:1426-1429": {
       "file": "skills/manual-qa/web.mjs",
       "start": "await field.evaluate(maskField);",
       "end": "await field.fill(fill(action.value));"
     },
-    "skills/manual-qa/web.mjs:1471": {
+    "skills/manual-qa/web.mjs:1474": {
       "file": "skills/manual-qa/web.mjs",
       "start": ": \"the pointer could not be taken out of the page, so the still is withheld\";"
     },
-    "skills/manual-qa/web.mjs:1487-1491": {
+    "skills/manual-qa/web.mjs:1490-1494": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const redacted = await redactedStill({ page, cdp, values, shoot, paint, worlds });",
       "end": "masked = redacted.names;"
-    },
-    "skills/manual-qa/web.mjs:1499": {
-      "file": "skills/manual-qa/web.mjs",
-      "start": ": `step-${String(index).padStart(2, \"0\")}-${session.toLowerCase()}.png`;"
     },
     "skills/manual-qa/web.mjs:15-21": {
       "file": "skills/manual-qa/web.mjs",
       "start": "export const ACTIONS = /** @type {const} */ ({",
       "end": "step: [\"subject\", \"timeoutMs\"],"
     },
-    "skills/manual-qa/web.mjs:1502-1513": {
+    "skills/manual-qa/web.mjs:1502": {
+      "file": "skills/manual-qa/web.mjs",
+      "start": ": `step-${String(index).padStart(2, \"0\")}-${session.toLowerCase()}.png`;"
+    },
+    "skills/manual-qa/web.mjs:1505-1516": {
       "file": "skills/manual-qa/web.mjs",
       "start": "steps.push({",
       "end": "writeSteps();"
     },
-    "skills/manual-qa/web.mjs:1550": {
+    "skills/manual-qa/web.mjs:1553": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const name = `video-${session.toLowerCase()}.webm`;"
     },
-    "skills/manual-qa/web.mjs:1584": {
+    "skills/manual-qa/web.mjs:1587": {
       "file": "skills/manual-qa/web.mjs",
       "start": "\"usage: node web.mjs run <sequence.json> --base <address> --out <dir> [--sign-in-host <host>]… [--sign-in-service <host>]… [--video] [--playwright-dir <dir>]\\n\";"
     },
-    "skills/manual-qa/web.mjs:1591": {
+    "skills/manual-qa/web.mjs:1594": {
       "file": "skills/manual-qa/web.mjs",
       "start": "\"web.mjs needs Playwright with Chromium in this repository, and never installs it. \" +"
     },
-    "skills/manual-qa/web.mjs:1604": {
+    "skills/manual-qa/web.mjs:1607": {
       "file": "skills/manual-qa/web.mjs",
       "start": "const usage = { code: 2, out: USAGE };"
     },
-    "skills/manual-qa/web.mjs:1669": {
+    "skills/manual-qa/web.mjs:1672": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (problems.length) return { code: 1, out: json({ completed: false, problems }) };"
     },
-    "skills/manual-qa/web.mjs:1672": {
+    "skills/manual-qa/web.mjs:1675": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (resolved.error) return { code: 2, out: `${resolved.error}\\n` };"
     },
-    "skills/manual-qa/web.mjs:1674": {
+    "skills/manual-qa/web.mjs:1677": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (!found.module) return { code: 2, out: INSTALL };"
     },
-    "skills/manual-qa/web.mjs:1674-1675": {
+    "skills/manual-qa/web.mjs:1677-1678": {
       "file": "skills/manual-qa/web.mjs",
       "start": "if (!found.module) return { code: 2, out: INSTALL };",
       "end": "if (!found.chromium)"
     },
-    "skills/manual-qa/web.mjs:1697": {
+    "skills/manual-qa/web.mjs:1700": {
       "file": "skills/manual-qa/web.mjs",
       "start": "return { code: 2, out: `Chromium did not start: ${why(error)}\\n${INSTALL}` };"
     },
-    "skills/manual-qa/web.mjs:1712": {
+    "skills/manual-qa/web.mjs:1715": {
       "file": "skills/manual-qa/web.mjs",
       "start": "return { code: result.completed ? 0 : 1, out: json(summary) };"
     },

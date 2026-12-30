@@ -393,10 +393,10 @@ ${list([
 ${driverTable}
 ${list([
   `${c("http.mjs")}: ${c("node http.mjs run <sequence.json> --base <address> --log <path>")}. Exit 0: every request completed. Exit 1: refused, or a request did not complete. Exit 2: usage. ${r([HTTP + ":932", HTTP + ":941", HTTP + ":987", HTTP + ":999"])}`,
-  `${c("web.mjs")}: ${c("node web.mjs run <sequence.json> --base <address> --out <dir> [--sign-in-host <host>]… [--sign-in-service <host>]… [--video] [--playwright-dir <dir>]")}. ${r([WEB + ":1584"])}`,
-  `${c("web.mjs")} exit 0: every action completed. Exit 1: the sequence was refused, or an action did not complete. ${r([WEB + ":1669", WEB + ":1712"])}`,
-  `${c("web.mjs")} exit 2: usage, a refused sign-in host, no Playwright with Chromium, a bad Playwright dir, or Chromium did not start. ${r([WEB + ":1604", WEB + ":1672", WEB + ":1674-1675", WEB + ":1697"])}`,
-  `Playwright is loaded from the repository under test, and never installed. ${r([P.MAD + ":961", P.MAD + ":971", P.MAD + ":1077", WEB + ":1591"])}`,
+  `${c("web.mjs")}: ${c("node web.mjs run <sequence.json> --base <address> --out <dir> [--sign-in-host <host>]… [--sign-in-service <host>]… [--video] [--playwright-dir <dir>]")}. ${r([WEB + ":1587"])}`,
+  `${c("web.mjs")} exit 0: every action completed. Exit 1: the sequence was refused, or an action did not complete. ${r([WEB + ":1672", WEB + ":1715"])}`,
+  `${c("web.mjs")} exit 2: usage, a refused sign-in host, no Playwright with Chromium, a bad Playwright dir, or Chromium did not start. ${r([WEB + ":1607", WEB + ":1675", WEB + ":1677-1678", WEB + ":1700"])}`,
+  `Playwright is loaded from the repository under test, and never installed. ${r([P.MAD + ":961", P.MAD + ":971", P.MAD + ":1077", WEB + ":1594"])}`,
   `Its exit says whether the actions completed, not whether the scenario passed: ${c("web.mjs")} makes no assertions. ${r([MQ + ":382", P.A8 + ":7"])}`,
   `A request that carries a sign-in value to a host the run has not checked is blocked, and recorded by host and variable name; a sign-in it stops is left for a person, never a FAIL. ${r([MQ + ":272", MQ + ":386"])}`,
   `Its actions are ${cs(M.webDriverActions)}. ${r([WEB + ":15-21"])}`,
@@ -409,10 +409,10 @@ ${list([
     "Stills versus video (ADR 0020)",
     "why the two differ: do not “fix” one to match the other.",
     `${list([
-      `A still is withheld while a password field holds a value or a field holds a sign-in value, and redacted on a copy when a sign-in value shows as page text. ${r([WEB + ":679", WEB + ":681", WEB + ":1487-1491"])}`,
+      `A still is withheld while a password field holds a value or a field holds a sign-in value, and redacted on a copy when a sign-in value shows as page text. ${r([WEB + ":679", WEB + ":681", WEB + ":1490-1494"])}`,
       `A step record has the keys ${cs(M.webStepRecordKeys)}. ${r([WEB + ":24-33"])}`,
       `A video cannot withhold a moment, so a role's sign-in plays on camera. ${r([A20 + ":7", A20 + ":13"])}`,
-      `A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. ${r([WEB + ":1420-1426", A20 + ":7"])}`,
+      `A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. ${r([WEB + ":1423-1429", A20 + ":7"])}`,
       `A Scenario account's sign-in is never on camera: its Scene opens on its first step. ${r([A20 + ":9", A20 + ":19"])}`,
       `The Session kinds are ${cs(M.videoSessionKinds)}; a ${c("role")} or ${c("nobody")} Session opens at its recording's start. ${r([SBD + ":27", MP4 + ":138-142"])}`,
       `Scenes split at each change of Session. ${r([SBD + ":221-226"])}`,

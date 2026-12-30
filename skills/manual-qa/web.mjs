@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSy
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolvePlaywright } from "./adapter.mjs";
+import { hostnameOf, resolvePlaywright } from "./adapter.mjs";
 import { Redactor, encodedForms } from "./http.mjs";
 import { checkedHost, signInGuard } from "./sign-in-hosts.mjs";
 
@@ -503,8 +503,6 @@ function withPolicy({ requestId, responseStatusCode, responseHeaders = [] }, pol
  * host is read message by message. What cannot be read is taken away, as in a browser that
  * lacks it: a shared worker's requests reach no page's session, and the others are no
  * requests at all.
- * @param {any} context @param {ReturnType<typeof signInGuard>} guard
- * @param {(request: {url: string, body?: Buffer | string}) => boolean} holdBack
  */
 async function closeUnread(context, guard, holdBack) {
   if (typeof context.routeWebSocket !== "function")
@@ -522,7 +520,10 @@ async function closeUnread(context, guard, holdBack) {
     (socket) => {
       const url = socket.url();
       const refuse = () => socket.close({ code: 1008, reason: "blocked by the QA driver" });
-      if (holdBack({ url })) return refuse();
+      // An older Playwright does not say which subprotocols the page named.
+      const protocols = socket.protocols?.();
+      const headers = { "sec-websocket-protocol": protocols?.join(", ") ?? "" };
+      if (holdBack({ url, headers, body: protocols ? "" : null })) return refuse();
       const server = socket.connectToServer();
       socket.onMessage((message) => {
         if (!holdBack({ url, body: message })) return server.send(message);
@@ -534,7 +535,6 @@ async function closeUnread(context, guard, holdBack) {
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
 
 /**
  * Returns the trimmed `Retry-After` header value from a Playwright Response, or
@@ -1195,7 +1195,10 @@ export async function runSequence(
   const holdBack = (request, session, step) => {
     const variables = guard?.carried(request) ?? null;
     if (!variables) return false;
-    const host = redactAnyCase(redact.text(new URL(request.url).host));
+    const host = redactAnyCase(redact.text(new URL(request.url).host), [
+      ...labelled,
+      ...unfilled.map(({ value, names }) => [value, `[redacted:${names[0]}]`]),
+    ]);
     const entry = { session, step, host, variables };
     if (!blocked.some((known) => JSON.stringify(known) === JSON.stringify(entry)))
       blocked.push(entry);
@@ -1362,8 +1365,8 @@ export async function runSequence(
     return opened;
   };
   /** A sign-in value in any case (`text-transform`), replaced by its variable's name. */
-  const redactAnyCase = (text) =>
-    labelled.reduce(
+  const redactAnyCase = (text, pairs = labelled) =>
+    pairs.reduce(
       (out, [value, label]) =>
         out.replace(new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), label),
       text,
@@ -1582,7 +1585,7 @@ export async function runSequence(
 
 const USAGE =
   "usage: node web.mjs run <sequence.json> --base <address> --out <dir> [--sign-in-host <host>]… [--sign-in-service <host>]… [--video] [--playwright-dir <dir>]\n";
-/** The flags that name a host the person confirmed, each with the verdict it must get. */
+/** The flags that name a host the person confirmed, each with the verdict it must get, unless the host is local. */
 const SIGN_IN_FLAGS = /** @type {const} */ ({
   "--sign-in-host": "hosted",
   "--sign-in-service": "sign-in-service",

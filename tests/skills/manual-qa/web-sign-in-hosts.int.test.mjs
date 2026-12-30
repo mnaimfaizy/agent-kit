@@ -64,6 +64,8 @@ function send(how, to, email, password) {
         worker.postMessage({ to, body: json });
       }),
     host: () => fetch(to.replace("tracker", email)),
+    builtHost: () =>
+      fetch(to.replace("tracker", ["horse", "battery"].join("")), { body: json, method: "POST" }),
     stream: () => {
       const body = new Blob(["no value here"]).stream();
       return fetch(to, { method: "POST", body, duplex: "half" });
@@ -90,6 +92,13 @@ function send(how, to, email, password) {
         socket.onmessage = () => done();
         socket.onclose = () => failed();
       }),
+    protocol: () =>
+      new Promise((done, failed) => {
+        const socket = new WebSocket(to.replace("http:", "ws:"), [encodeURIComponent(password)]);
+        socket.onclose = () => failed();
+      }),
+    path: () => fetch(`${to}/users/${email}`),
+    upper: () => post(JSON.stringify({ user: email.toUpperCase() })),
     workerSocket: () =>
       new Promise((done, failed) => {
         const worker = new Worker("/worker.js");
@@ -169,6 +178,8 @@ before(async () => {
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
         `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
     );
+    const protocol = req.headers["sec-websocket-protocol"];
+    if (protocol) received.push({ url: req.url, protocol });
     socket.on("error", () => {});
     socket.unref();
     socket.on("data", (frame) => {
@@ -196,7 +207,19 @@ before(async () => {
 const args = ["--host-resolver-rules=MAP *.example.com 127.0.0.1, MAP *.example.org 127.0.0.1"];
 module.exports = { chromium: {
   executablePath: () => chromium.executablePath(),
-  launch: (options) => chromium.launch({ ...options, args }),
+  launch: async (options) => {
+    const browser = await chromium.launch({ ...options, args });
+    if (!process.env.TEST_NO_SOCKET_PROTOCOLS) return browser;
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (given) => {
+      const context = await newContext(given);
+      const route = context.routeWebSocket.bind(context);
+      context.routeWebSocket = (match, handler) =>
+        route(match, (socket) => handler(Object.assign(socket, { protocols: undefined })));
+      return context;
+    };
+    return browser;
+  },
 } };`,
   );
 });
@@ -406,6 +429,32 @@ test(
   },
 );
 
+test("a WebSocket whose subprotocol carries a value is not opened", { skip }, async () => {
+  const { blocked, said } = await signIn("protocol", at(UNCHECKED));
+  assert.equal(said, "done: failed");
+  assert.deepEqual(received, []);
+  assert.deepEqual(blocked, [
+    { session: "A", host: `${UNCHECKED}:${apiPort}`, variables: ["QA_A_PASSWORD"] },
+  ]);
+});
+
+test(
+  "a Playwright that does not say a WebSocket's subprotocols opens none to an unchecked host",
+  { skip },
+  async () => {
+    process.env.TEST_NO_SOCKET_PROTOCOLS = "1";
+    try {
+      const { blocked, said } = await signIn("protocol", at(UNCHECKED));
+      assert.equal(said, "done: failed");
+      assert.deepEqual(received, []);
+      assert.deepEqual(blocked, [{ session: "A", host: `${UNCHECKED}:${apiPort}`, variables: [] }]);
+      assert.equal((await signIn("socket", at("localhost"))).said, "done: sent");
+    } finally {
+      delete process.env.TEST_NO_SOCKET_PROTOCOLS;
+    }
+  },
+);
+
 test("a worker's WebSocket reaches a checked host only", { skip }, async () => {
   assert.equal((await signIn("workerSocket", at(UNCHECKED))).said, "done: failed");
   assert.deepEqual(received, []);
@@ -432,9 +481,9 @@ test(
 
 test("a username is held back as a whole value, not as part of a word", { skip }, async () => {
   const env = { QA_A_EMAIL: EMAIL, QA_A_PASSWORD: PASSWORD, QA_A_USERNAME: "clicked" };
-  const fill = async (value) => {
+  const fill = async (value, how = "nothing") => {
     received.length = 0;
-    const query = new URLSearchParams({ how: "nothing", to: at(UNCHECKED) });
+    const query = new URLSearchParams({ how, to: at(UNCHECKED) });
     const { folder } = await runDriver(
       {
         actions: [
@@ -450,6 +499,10 @@ test("a username is held back as a whole value, not as part of a word", { skip }
   };
   assert.deepEqual((await fill("clicked"))[0].variables, ["QA_A_USERNAME"]);
   assert.deepEqual(received, []);
+  for (const how of ["path", "upper"]) {
+    assert.deepEqual((await fill("qa-buyer", how))[0]?.variables, ["QA_A_USERNAME"], how);
+    assert.deepEqual(received, [], how);
+  }
   assert.deepEqual(await fill("click"), []);
   assert.equal(received.length, 1);
 });
@@ -458,6 +511,9 @@ test("a host that holds the value itself is redacted in the record", { skip }, a
   const env = { ...ENV, QA_A_EMAIL: "horsebattery" };
   const { blocked } = await signIn("host", at(UNCHECKED), { env });
   assert.equal(blocked[0].host, `[redacted:QA_A_EMAIL].example.com:${apiPort}`);
+  const unfilled = { ...ENV, QA_B_SECRET: "HorseBattery" };
+  const second = await signIn("builtHost", at(UNCHECKED), { env: unfilled });
+  assert.equal(second.blocked[0].host, `[redacted:QA_B_SECRET].example.com:${apiPort}`);
 });
 
 test("a body the driver cannot read is blocked, and names no variable", { skip }, async () => {
