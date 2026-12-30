@@ -356,7 +356,7 @@ export const DATA = {
           delta: [],
           refs: [QP + ":202-211"],
           detail: {
-            note: "A comment or issue is found by its first line, the marker with any format from 1 to 4, and edited; a new one is posted only when none is found.",
+            note: "A comment or issue is found by its first line, the marker with any format from 1 to 5, and edited; a new one is posted only when none is found.",
           },
         },
         {
