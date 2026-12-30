@@ -290,7 +290,7 @@ test("a `mobile` or `desktop` run notes a missing Chromium, and asks for nothing
     const elsewhere = () => ({ chromium: false, ffmpeg: false, playwrightDirs: ["web"] });
     assert.match(
       runReadiness(read, plan, elsewhere).notes[0],
-      new RegExp(`^\`${surface}\`: .*set \`run\\.playwright: web\``),
+      new RegExp(`^\`${surface}\`: .*set \`run\\.playwright: web\`.*plain stills`),
     );
   }
 });

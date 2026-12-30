@@ -332,16 +332,16 @@
       "file": "skills/manual-qa/http.mjs",
       "start": "return { code: result.completed ? 0 : 1, out };"
     },
-    "skills/manual-qa/mp4.mjs:136-140": {
+    "skills/manual-qa/mp4.mjs:138-142": {
       "file": "skills/manual-qa/mp4.mjs",
       "start": "function opensAtStart(meta, session) {",
       "end": "}"
     },
-    "skills/manual-qa/mp4.mjs:139": {
+    "skills/manual-qa/mp4.mjs:141": {
       "file": "skills/manual-qa/mp4.mjs",
       "start": "return entry?.kind === \"role\" || entry?.kind === \"nobody\";"
     },
-    "skills/manual-qa/mp4.mjs:228-230": {
+    "skills/manual-qa/mp4.mjs:230-232": {
       "file": "skills/manual-qa/mp4.mjs",
       "start": "from = opensAtStart(meta, a.session)",
       "end": ": Math.max(reached ? time(reached) : ((reachedLast?.atMs ?? start) - start) / 1000, 0);"
@@ -729,28 +729,28 @@
       "start": "/** Lookup order: the first file present is the config (ADAPTER.md). */",
       "end": "export const TOP_KEYS = /** @type {const} */ ([\"working_dir\", \"plan\", \"hazards\", \"run\", \"report\"]);"
     },
-    "skills/qa-plan/adapter.mjs:1558-1566": {
+    "skills/qa-plan/adapter.mjs:1559-1567": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const OBSERVES = /** @type {const} */ ([",
       "end": "]);"
     },
-    "skills/qa-plan/adapter.mjs:1580": {
+    "skills/qa-plan/adapter.mjs:1581": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
     },
-    "skills/qa-plan/adapter.mjs:1620": {
+    "skills/qa-plan/adapter.mjs:1621": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);"
     },
-    "skills/qa-plan/adapter.mjs:1622": {
+    "skills/qa-plan/adapter.mjs:1623": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const FORMAT = FORMATS.at(-1);"
     },
-    "skills/qa-plan/adapter.mjs:1703": {
+    "skills/qa-plan/adapter.mjs:1704": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const MARKER = /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
     },
-    "skills/qa-plan/adapter.mjs:1781": {
+    "skills/qa-plan/adapter.mjs:1782": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
     },
@@ -762,7 +762,7 @@
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const DEFAULT_HOLDS = Object.freeze([\"local\"]);"
     },
-    "skills/qa-plan/adapter.mjs:2400": {
+    "skills/qa-plan/adapter.mjs:2401": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
     },

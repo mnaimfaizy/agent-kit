@@ -20,20 +20,27 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { encodedForms } from "./http.mjs";
-import { TOKEN_SHAPES, escapeRegExp, knownFromEnv, pngSize, privacyCheck } from "./storyboard.mjs";
+import {
+  PNG_START,
+  TOKEN_SHAPES,
+  UNCHECKED,
+  escapeRegExp,
+  knownFromEnv,
+  pngSize,
+  privacyCheck,
+} from "./storyboard.mjs";
 
 /** The folder of one scenario's steps on one pass: the ones `storyboard.mjs` reads. */
 const FOLDER = /^s\d+(?:-before)?-(?:mobile|desktop)$/;
 /** What the recorder writes there, removed when a run starts again. */
 const OWN_FILE = /^(?:steps\.json|step-\d+-[a-z]\.png|unchecked\.png)$/;
-/** A screenshot `shoot` took, until `after` has checked the second reading. */
-const UNCHECKED = "unchecked.png";
 const PASSWORD_STATES = ["none", "empty", "filled", "unknown"];
-const PNG_START = Buffer.from("89504e470d0a1a0a", "hex");
 /** A screen's text longer than this is cut in its record. */
 const TEXT_LIMIT = 20_000;
 /** A value shorter than this is looked for only as a word of its own: inside words it would match common text. */
 const MIN_INSIDE_WORDS = 4;
+/** A value at least this long is also looked for across line breaks and spaces. */
+const MIN_ACROSS_LINES = 8;
 /** A tool's screen and the still are the same shape when their scales differ by less than this. */
 const SHAPE_TOLERANCE = 0.02;
 
@@ -69,13 +76,22 @@ const SCREENSHOT = {
 const DEVICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
 /** Text as it is compared: invisible characters out, and one form for each look-alike character. */
-const plain = (text) => text.normalize("NFKC").replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, "");
+const plain = (text) => text.normalize("NFKC").replace(/\p{Cf}/gu, "");
 
-/**
- * The run's sign-in values, each with the pattern that finds and redacts it.
- * @param {string} names the `--variables` flag
- * @param {Record<string, string | undefined>} env
- */
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const character = (code) => (code <= 0x10ffff ? String.fromCodePoint(code) : "");
+/** A text with its XML and JSON escapes read, as a tool may write any one character escaped. */
+const unescaped = (text) =>
+  plain(
+    text
+      .replace(/\\u([0-9a-f]{4})/gi, (_, hex) => character(parseInt(hex, 16)))
+      .replace(/\\(["'\\/])/g, "$1")
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => character(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (_, digits) => character(Number(digits)))
+      .replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => ENTITIES[name]),
+  );
+const joined = (text) => text.replace(/\s+/g, "").toLowerCase();
+/** The run's sign-in values, each with the pattern that finds and redacts it. */
 function signInValues(names, env) {
   const used = names === "none" ? [] : (names ?? "").split(",");
   if (!used.length && names !== "none")
@@ -110,12 +126,20 @@ function signInValues(names, env) {
 
 /** Why a text may not be kept, each naming a variable or a shape, never a value. */
 function leaksIn(text, known) {
-  const checked = privacyCheck([{ field: "text", text }], known).map(({ why }) => why);
-  const short = known
-    .filter(({ pattern }) => text.search(pattern) >= 0)
-    .map(({ name }) => `holds a sign-in value (${name})`);
-  return checked.length ? checked : short;
+  const read = unescaped(text);
+  const whys = [text, read].flatMap((form) => [
+    ...privacyCheck([{ field: "text", text: form }], known).map(({ why }) => why),
+    ...known.filter(({ pattern }) => form.search(pattern) >= 0).map(holds),
+  ]);
+  const across = joined(read);
+  const wrapped = known.filter(
+    ({ value, exact }) =>
+      !exact && value.length >= MIN_ACROSS_LINES && across.includes(joined(value)),
+  );
+  return [...new Set([...whys, ...wrapped.map(holds)])];
 }
+const holds = ({ name, kind }) =>
+  kind === "secret" ? `holds a value marked secret (${name})` : `holds a sign-in value (${name})`;
 
 /** The screen's text as its record keeps it, with every sign-in value redacted. */
 function recordText(text, known) {
@@ -129,17 +153,22 @@ function recordText(text, known) {
     : kept;
 }
 
+const SECURE_FIELD = /secure\s*text|password(?!"?\s*[=:]\s*"?false)/i;
+const DOTS = "[•●∙⦁*]{3}";
+/** How far apart a tool's JSON may put a field's kind and its value. */
+const APART = "[^<]{0,200}?";
+const SPLIT_FIELD = new RegExp(
+  `(?:${SECURE_FIELD.source})${APART}${DOTS}|${DOTS}${APART}(?:${SECURE_FIELD.source})`,
+  "i",
+);
+
 /**
- * Whether the text itself shows a filled password field: one element (a line, or
- * an XML tag) that is a secure field and shows dots.
+ * Whether the text itself shows a filled password field: dots in the same line or
+ * XML tag as a secure field, or a run of them in the lines around it.
  */
 const showsPassword = (text) =>
-  text
-    .split(/[\n<]/)
-    .some(
-      (element) =>
-        /secure\s*text|password(?!="false")/i.test(element) && /[•●∙⦁]|\*{3}/.test(element),
-    );
+  SPLIT_FIELD.test(text) ||
+  text.split(/[\n<]/).some((element) => SECURE_FIELD.test(element) && /[•●∙⦁]/.test(element));
 
 /** Why one reading of the screen withholds the still, or null. */
 function withholds(text, passwordField, known) {
@@ -153,9 +182,6 @@ function withholds(text, passwordField, known) {
 /**
  * The step's box in the still's pixels, or why it is left out. A tool's own
  * coordinates are converted only when its screen has the still's shape.
- * @param {string | undefined} box
- * @param {string | undefined} space
- * @param {{width: number, height: number}} size
  */
 function subjectFor(box, space, size) {
   if (box === undefined) return { subject: null };
@@ -259,8 +285,8 @@ const readRun = (out) => {
 const writeRun = (out, run) =>
   writeFileSync(join(out, "steps.json"), `${JSON.stringify(run, null, 2)}\n`);
 
-/** Adds one step's record to the run, in the drivers' format. */
 function addRecord(run, { flags, text, known, now, subject }) {
+  delete run.unchecked;
   const atMs = Math.max(now - Date.parse(run.startedAt), (run.steps.at(-1)?.atMs ?? -1) + 1);
   const session = flags["--session"];
   const record = {
@@ -333,6 +359,7 @@ const COMMANDS = {
     const record = addRecord(run, { flags, text, known, now: now(), subject });
     // Withheld until `after`: a run that stops in between leaves no record of a still nobody checked.
     record.withheld = withheld ?? NOT_READ_AGAIN;
+    if (size) run.unchecked = known.map(({ name }) => name);
     writeRun(out, run);
     if (!size) return { step: record.index, still: null, withheld };
     return { step: record.index, next: "after", box };
@@ -340,13 +367,31 @@ const COMMANDS = {
 
   after(flags, { out, env, stdin }) {
     const run = readRun(out);
-    const known = signInValues(flags["--variables"], env);
-    checkPasswordField(flags);
-    const record = run.steps.at(-1);
     const unchecked = join(out, UNCHECKED);
-    if (record?.withheld !== NOT_READ_AGAIN || !existsSync(unchecked))
+    if (!run.unchecked || !existsSync(unchecked))
       throw new Refused("no screenshot is waiting for its second reading: run shoot first");
-    record.withheld = withholds(stdin(), flags["--password-field"], known);
+    const record = run.steps.at(-1);
+    const looked = run.unchecked;
+    delete run.unchecked;
+    try {
+      const known = signInValues(flags["--variables"], env);
+      const missing = looked.filter((name) => !known.some((value) => value.name === name));
+      if (missing.length)
+        throw new Refused(
+          `shoot looked for ${missing.join(", ")}, and this command was not given it`,
+        );
+      checkPasswordField(flags);
+      record.withheld = withholds(stdin(), flags["--password-field"], known);
+    } catch (error) {
+      // An unchecked still is not kept for a retry: its step goes too, so the steps still pair.
+      rmSync(unchecked);
+      run.steps.pop();
+      writeRun(out, run);
+      if (!(error instanceof Refused)) throw error;
+      throw new Refused(
+        `${error.message}; the screenshot was removed and its step dropped: shoot again`,
+      );
+    }
     if (record.withheld) rmSync(unchecked);
     else {
       record.still = stillName(record);

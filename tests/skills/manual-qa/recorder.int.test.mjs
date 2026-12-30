@@ -74,7 +74,6 @@ function pngOf({ width, height }) {
   ]);
 }
 
-/** Writes the scenario file for a run folder. */
 function scenarioFile(dir, surface, edit = {}) {
   const side = (steps, text) => ({ steps, expected: text, observed: text, judged: "expected" });
   const path = join(dir, "s1-storyboard.json");
@@ -132,8 +131,6 @@ test("a Storyboard keeps each still's own proportions, and Before and After may 
     near(drawn[1], 1179 / 2556, "After");
   }
 });
-
-// A run of the recorder.
 
 const VARIABLES = "QA_A_EMAIL,QA_A_PASSWORD";
 
@@ -238,8 +235,6 @@ test("a folder the Storyboard would not read is refused", () => {
     assert.equal(run.call(["start", "--out", join(run.dir, name)]).code, 2);
 });
 
-// What withholds a still.
-
 const allText = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
@@ -313,6 +308,35 @@ test("Android's text marks each element as a password or not, and only a filled 
   assert.match(run.record().withheld, /password field/);
 });
 
+const ESCAPED = [
+  ["O'Neil&Sons1", `text="O'Neil&amp;Sons1"`],
+  ["O'Neil&Sons1", "O&apos;Neil&#x26;Sons1"],
+  [EMAIL, "admin&#64;example.test"],
+  ["Zoé-pass-1", '"value": "Zo\\u00e9-pass-1"'],
+  [EMAIL, "admin@\nexample.test"],
+  [EMAIL, "admin\u2068@example.test"],
+];
+for (const [value, text] of ESCAPED)
+  test(`a sign-in value the tool wrote as ${JSON.stringify(text)} withholds the still and is not recorded`, () => {
+    const run = recording("s1-mobile", { env: { QA_A_PASSWORD: value } });
+    run.step({ text: `Inbox\n${text}`, flags: { "--variables": "QA_A_PASSWORD" } });
+    assert.match(run.record().withheld, /sign-in value/);
+    assert.equal(run.record().text.includes(text), false);
+  });
+
+test("a filled password field is seen across the lines of a tool's JSON, in either order", () => {
+  const run = recording();
+  for (const text of [
+    '{\n "type": "SecureTextField",\n "value": "••••••"\n}',
+    '{\n "value": "••••••",\n "type": "SecureTextField"\n}',
+  ]) {
+    run.step({ text });
+    assert.match(run.record().withheld, /password field/);
+  }
+  run.step({ text: "Forgot password?\n• Use 8 characters" });
+  assert.equal(run.record().withheld, null);
+});
+
 test("no sign-in value reaches the step record or the recorder's output", () => {
   const run = recording();
   const text = `${EMAIL}\n${encodeURIComponent(EMAIL)}\n${PASSWORD.toLowerCase()}\nInbox`;
@@ -357,8 +381,6 @@ test("a screenshot that is not a PNG is refused", () => {
   assert.match(out, /not a PNG/);
   assert.equal(run.record(), undefined);
 });
-
-// The fallback: the recorder takes the screenshot itself.
 
 const DEVICE = "89428F78-69C8-4078-AFC2-B24DAE896E09";
 const NO_SHELL_SCRIPTS = process.platform === "win32" && "the stand-ins are shell scripts";
@@ -469,6 +491,34 @@ test(
 );
 
 test(
+  "a refused `after` drops the screenshot and its step, so nothing unchecked is left",
+  { skip: NO_SHELL_SCRIPTS },
+  () => {
+    const run = fallback();
+    run.shoot("Notes");
+    const fewer = ["after", "--out", run.out, "--variables", "none", "--password-field", "none"];
+    const { code, out } = run.call(fewer, { stdin: EMAIL, env: {} });
+    assert.equal(code, 1);
+    assert.match(out, /looked for .*QA_A_EMAIL.*shoot again/);
+    assert.deepEqual(run.files(), ["steps.json"]);
+    assert.equal(run.record(), undefined);
+  },
+);
+
+test(
+  "a screenshot still unchecked when the Storyboard is built is removed",
+  { skip: NO_SHELL_SCRIPTS },
+  async () => {
+    const run = fallback();
+    run.shoot("Notes");
+    const path = scenarioFile(run.dir, "mobile", { before: null });
+    const renderer = async () => pngOf(PHONE);
+    assert.equal((await storyboard(["render", path], { env: ENV, cwd: ROOT, renderer })).code, 0);
+    assert.deepEqual(run.files(), ["steps.json"]);
+  },
+);
+
+test(
   "a screenshot whose second reading never came is removed by the next command",
   { skip: NO_SHELL_SCRIPTS },
   () => {
@@ -519,8 +569,6 @@ test("the fallback needs one device, by its id, and there is none for `desktop`"
   assert.equal(code, 1);
   assert.match(out, /desktop/);
 });
-
-// From the recorder to one Storyboard.
 
 /** Records Before and After as the skill does, and returns the scenario file. */
 function recordedScenario(surface, beforeSize, afterSize) {

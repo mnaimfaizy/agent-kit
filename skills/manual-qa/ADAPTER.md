@@ -325,7 +325,7 @@ node "<skill>/recorder.mjs" after --out <dir> <checks>
 - **`start`** begins a pass: it creates the folder and removes what an earlier run recorded there (`steps.json`, `step-*.png`, `unchecked.png`), and nothing else. `<dir>` is `s<n>-mobile`, `s<n>-desktop`, `s<n>-before-mobile` or `s<n>-before-desktop`; any other name is refused.
 - **`step`** records one step from a PNG the tool saved. The recorder **moves** that file in: it is removed from where the tool saved it, whether the still is kept or withheld.
 - **`shoot`** is for a tool that can show a screenshot but not save one, on `mobile` only. The recorder takes the screenshot itself, from the one device named: `xcrun simctl io <udid> screenshot` for an iOS simulator, `adb -s <serial> exec-out screencap -p` for Android. The text it is given is the screen just before; when that fails its check, no screenshot is taken. The command it runs is not given the `QA_*` variables.
-- **`after`** gives the text of the screen just after `shoot`, and the still is kept only when both readings pass. Until then the step's record is withheld (_the screen's text was not read again after the screenshot_), and the unchecked screenshot is removed by the next `start`, `step` or `shoot`, or by `after` itself when it fails its check. On `desktop` there is no such fallback.
+- **`after`** gives the text of the screen just after `shoot`, and the still is kept only when both readings pass. Until then the step's record is withheld (_the screen's text was not read again after the screenshot_), and the unchecked screenshot is removed by the next `start`, `step` or `shoot`, or when the Storyboard is built. `after` must be given every variable `shoot` looked for. When it is refused, the screenshot is removed and its step dropped, so `shoot` that step again. On `desktop` there is no such fallback.
 
 **The checks**, on `step`, `shoot` and `after`:
 
@@ -335,7 +335,7 @@ node "<skill>/recorder.mjs" after --out <dir> <checks>
 | `--variables <names>`  | Required: the `QA_*` variables the run used, separated by commas, or `none`. Each must be given as this command's own.                     |
 | `--password-field <s>` | What the screen shows: `none`, `empty` or `filled` (a password field with a value), or `unknown`, which is also what leaving it out means. |
 
-**A still is withheld, and not left on disk, when** no screen text was given; a sign-in value is in the text (in either reading, for `shoot`); or a password field holds a value, or its state is unknown. Text that itself shows dots in a password field counts as filled, whatever `--password-field` says. The sign-in values are the ones the Storyboard's privacy check looks for ([below](#the-caption-privacy-check)), token-shaped text included; a value shorter than four characters is looked for as a whole word. A withheld step keeps its record, with the reason in `withheld`. Nothing is masked: `masked` is always `[]`.
+**A still is withheld, and not left on disk, when** no screen text was given; a sign-in value is in the text (in either reading, for `shoot`); or a password field holds a value, or its state is unknown. Text that itself shows dots in a password field counts as filled, whatever `--password-field` says. The sign-in values are the ones the Storyboard's privacy check looks for ([below](#the-caption-privacy-check)), token-shaped text included; a value shorter than four characters is looked for as a whole word. The text is also read with its XML and JSON escapes decoded, and a value of eight characters or more is looked for across line breaks; when only such a reading holds the value, the record's text is `[withheld]`. A withheld step keeps its record, with the reason in `withheld`. Nothing is masked: `masked` is always `[]`.
 
 **What stays undetected.** The recorder reads the text it is given, not the picture. A value drawn inside a picture, one the tool's text leaves out, one split across elements (a one-time code with a box for each digit) and one the app shows in another form (a phone number with spaces) are in the still. `--password-field` is the run's word, except where the text shows otherwise.
 
@@ -345,11 +345,11 @@ node "<skill>/recorder.mjs" after --out <dir> <checks>
 
 Stdout is a JSON summary: the `step`'s number, its `still` or why it was `withheld`, why a `box` was left out, and `next: "after"` when `shoot` waits for the second reading.
 
-| Exit | Meaning                                                                                                                                                                                      |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | The step was recorded, its still kept or withheld.                                                                                                                                           |
-| 1    | Refused (`problem`), and nothing recorded: a caption that holds a sign-in value (naming the variable, never the value), a variable not given, a file that is not a PNG, a flag out of shape. |
-| 2    | Usage, or `simctl` or `adb` did not take the screenshot (`problem`): nothing recorded.                                                                                                       |
+| Exit | Meaning                                                                                                                                                                                                                                                                                              |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The step was recorded, its still kept or withheld.                                                                                                                                                                                                                                                   |
+| 1    | Refused (`problem`), and nothing recorded: a caption that holds a sign-in value (naming the variable, never the value), a variable not given, a file that is not a PNG, a flag out of shape. A refused `step` leaves the tool's screenshot where it was, for a retry: delete it if you do not retry. |
+| 2    | Usage, or `simctl` or `adb` did not take the screenshot (`problem`): nothing recorded.                                                                                                                                                                                                               |
 
 ## The Storyboard
 

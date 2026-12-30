@@ -317,7 +317,7 @@ export const DATA = {
             { zone: "plan", key: "review", value: "[ ] Review: [local] docs/x.html …" },
             { zone: "compose", key: "check", value: "✓ adapter.mjs plan: exit 0" },
           ],
-          refs: [QP + ":199", QAD + ":1620", QAD + ":1703"],
+          refs: [QP + ":199", QAD + ":1621", QAD + ":1704"],
           detail: {
             shape:
               MARKER +
@@ -421,7 +421,7 @@ export const DATA = {
           actor: "runner",
           caption: "Reads formats 1–4; refuses any other, and a field newer than its format.",
           delta: [],
-          refs: [QAD + ":1620", QAN + ":31"],
+          refs: [QAD + ":1621", QAN + ":31"],
           detail: {
             shape:
               "FORMATS = [1, 2, 3, 4]\nSurface:, Observes:          format=2 or later\nCapture:, Expected before:   format=3 or later\nStory:                       format=4 or later",
@@ -433,7 +433,7 @@ export const DATA = {
           actor: "runner",
           caption: "A credential-shaped value in the plan stops the run.",
           delta: [],
-          refs: [QAD + ":1781", MQ + ":75"],
+          refs: [QAD + ":1782", MQ + ":75"],
           detail: {
             shape: "line <n>: looks like <kind>; <the no-credentials rule>",
           },
@@ -701,7 +701,7 @@ export const DATA = {
           actor: "runner",
           caption: "A role's Scene plays from recording start: the sign-in is on camera.",
           delta: [],
-          refs: [MP4 + ":136-140", MP4 + ":228-230", SBD + ":221-226", A20 + ":7"],
+          refs: [MP4 + ":138-142", MP4 + ":230-232", SBD + ":221-226", A20 + ":7"],
           detail: {
             shape:
               'opensAtStart = kind === "role" || kind === "nobody"\nScenes split at each change of Session: here A, B, A',
@@ -714,7 +714,7 @@ export const DATA = {
           actor: "runner",
           caption: "A Scenario account's Scene opens after sign-in, on a Title card.",
           delta: [],
-          refs: [MP4 + ":136-140", A20 + ":9"],
+          refs: [MP4 + ":138-142", A20 + ":9"],
           detail: {
             note: "A rule, not this run's case: both Sessions here sign in as roles. A Scenario account's values are chosen during the run and never go into the evidence.",
           },
@@ -915,7 +915,7 @@ export const DATA = {
       ],
       correct: 0,
       why: "A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.",
-      refs: [MP4 + ":139", A20 + ":7"],
+      refs: [MP4 + ":141", A20 + ":7"],
     },
     {
       id: "cp-held",
@@ -984,7 +984,7 @@ export const DATA = {
       shape:
         MARKER +
         "\nregex: /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/\nformats read: [1, 2, 3, 4]; the composer writes the last\nSurface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4",
-      refs: [QAD + ":1703", QAD + ":1620", QAN + ":31"],
+      refs: [QAD + ":1704", QAD + ":1621", QAN + ":31"],
     },
     "plan:sections": {
       title: "The nine sections, in order",

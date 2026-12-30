@@ -86,7 +86,7 @@ const STILL_NAME = /^step-\d+-[a-z]\.png$/;
 const SCENARIO = /^S\d+$/;
 const SESSION = /^[A-Z]$/;
 /** A step file's path in the scenario file: a driver's or the recorder's own folder beside it, so nothing outside is read or written. */
-const STEP_FILE = /^s\d+(?:-before)?-(web|mobile|desktop)\/steps\.json$/;
+export const STEP_FILE = /^s\d+(?:-before)?-(web|mobile|desktop)\/steps\.json$/;
 /** The Before states with no step records to show. */
 const BEFORE_UNSEEN = ["not run", "not observed"];
 const COMMIT = /^[0-9a-f]{7,40}$/;
@@ -253,7 +253,7 @@ export const sceneName = (scene, count) =>
 
 /** @typedef {{width: number, height: number}} Size a still's size, in its own pixels */
 
-/** A box clipped to its still, or null when none of it is on screen. @param {Box} box @param {Size} size */
+/** A box clipped to its still, or null when none of it is on screen. */
 function onScreen(box, size) {
   const x = Math.max(0, box.x);
   const y = Math.max(0, box.y);
@@ -714,13 +714,18 @@ export async function renderPages(pages, { playwright }) {
   }
 }
 
+/** What every PNG starts with. */
+export const PNG_START = Buffer.from("89504e470d0a1a0a", "hex");
+/** The recorder's screenshot whose second reading has not been checked, in its folder. */
+export const UNCHECKED = "unchecked.png";
+
 /**
  * A PNG's size in pixels, or null when the bytes are not one whole PNG.
  * @param {Buffer} bytes
  * @returns {Size | null}
  */
 export function pngSize(bytes) {
-  const signed = bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+  const signed = bytes.subarray(0, 8).equals(PNG_START);
   if (!signed || bytes.toString("latin1", 12, 16) !== "IHDR" || !bytes.includes("IEND"))
     return null;
   const size = { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
@@ -1005,6 +1010,9 @@ export async function main(argv, io = {}) {
 
   const loaded = loadScenario(target);
   const { meta, records } = loaded;
+  // The run is over, so a screenshot the recorder never got to check goes.
+  for (const file of [loaded.files.after, loaded.files.before])
+    if (file) rmSync(join(dirname(file), UNCHECKED), { force: true });
   // The Storyboard's path, known before any check, so every refusal removes an older one:
   // a Storyboard left from an earlier run would show what this run no longer says.
   const scenario = typeof meta?.scenario === "string" && SCENARIO.test(meta.scenario);

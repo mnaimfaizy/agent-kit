@@ -951,7 +951,7 @@ export const WEB_NOTES = /** @type {const} */ ({
 /** The surfaces whose steps `recorder.mjs` records. */
 const RECORDED_SURFACES = ["mobile", "desktop"];
 
-/** What a `mobile` or `desktop` run loses without Chromium. @param {string} surface */
+/** What a `mobile` or `desktop` run loses without Chromium. */
 const noStoryboardNote = (surface) =>
   `\`${surface}\`: no Playwright with Chromium in this repository, so no Storyboards: ` +
   `the \`${surface}\` scenarios keep their plain stills`;
@@ -1310,7 +1310,8 @@ export function runReadiness(
     for (const surface of recorded)
       notes.push(
         found.playwrightDirs?.length
-          ? hintedNoChromiumNote(found.playwrightDirs, surface)
+          ? `${hintedNoChromiumNote(found.playwrightDirs, surface)}; without it, no Storyboards: ` +
+              `the \`${surface}\` scenarios keep their plain stills`
           : noStoryboardNote(surface),
       );
   return {

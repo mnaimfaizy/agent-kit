@@ -1101,7 +1101,7 @@ local-file                                  → a surface whose driver opens fil
 
 node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → must exit 0</pre>
                 <p>It is the same check manual-qa runs before it accepts a plan.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:199</code>, <code>skills/qa-plan/adapter.mjs:1620</code>, <code>skills/qa-plan/adapter.mjs:1703</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:199</code>, <code>skills/qa-plan/adapter.mjs:1621</code>, <code>skills/qa-plan/adapter.mjs:1704</code></p>
               </div>
             </li>
           </ol>
@@ -1171,7 +1171,7 @@ Surface:, Observes:          format=2 or later
 Capture:, Expected before:   format=3 or later
 Story:                       format=4 or later</pre>
 
-                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1620</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1621</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="take-3">
@@ -1179,7 +1179,7 @@ Story:                       format=4 or later</pre>
               <div class="detail">
                 <pre>line &lt;n&gt;: looks like &lt;kind&gt;; &lt;the no-credentials rule&gt;</pre>
 
-                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1781</code>, <code>skills/manual-qa/SKILL.md:75</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1782</code>, <code>skills/manual-qa/SKILL.md:75</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="take-4">
@@ -1376,7 +1376,7 @@ exit 1 with refused: a field holds a sign-in value, a secret or token-shaped tex
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> Session A signs in as the role user. The still at that step withholds the password. What does the MP4 show? Choices: The sign-in, with the password field as dots · Nothing: the Scene opens after sign-in · A blurred sign-in.
-              <div class="detail"><p>Answer: The sign-in, with the password field as dots. A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.</p><p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:139</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p></div>
+              <div class="detail"><p>Answer: The sign-in, with the password field as dots. A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.</p><p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:141</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p></div>
             </li>
             <li class="log-beat" data-beat="evidence-10">
               <a class="log-go" href="#story" data-go-beat="evidence-10"><span class="n">5.10</span> <span class="actor" title="manual-qa (the runner)"><span aria-hidden="true">●</span><span class="sr-only">manual-qa (the runner):</span></span> <span class="route">in working_dir evidence</span> <span class="cap">A role's Scene plays from recording start: the sign-in is on camera.</span></a>
@@ -1384,7 +1384,7 @@ exit 1 with refused: a field holds a sign-in value, a secret or token-shaped tex
                 <pre>opensAtStart = kind === &quot;role&quot; || kind === &quot;nobody&quot;
 Scenes split at each change of Session: here A, B, A</pre>
                 <p>Session A signs in as the role user, so the MP4 plays A's sign-in: the password field as dots (best-effort), any value the page shows by itself visible.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:136-140</code>, <code>skills/manual-qa/mp4.mjs:228-230</code>, <code>skills/manual-qa/storyboard.mjs:221-226</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:138-142</code>, <code>skills/manual-qa/mp4.mjs:230-232</code>, <code>skills/manual-qa/storyboard.mjs:221-226</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-11">
@@ -1392,7 +1392,7 @@ Scenes split at each change of Session: here A, B, A</pre>
               <div class="detail">
 
                 <p>A rule, not this run's case: both Sessions here sign in as roles. A Scenario account's values are chosen during the run and never go into the evidence.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:136-140</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:138-142</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code></p>
               </div>
             </li>
           </ol>
@@ -1560,8 +1560,8 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <p class="settles">Settles: what must you change together?</p>
           <h4>Contract 1: the plan file</h4>
           <ul>
-            <li>A plan's first line is its marker, such as <code>&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;</code>. It matches <code>/^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1703</code>)</span></li>
-            <li>The formats read are <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>; the composer writes <code>format=4</code>, the last of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1620</code>, <code>skills/qa-plan/adapter.mjs:1622</code>)</span></li>
+            <li>A plan's first line is its marker, such as <code>&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;</code>. It matches <code>/^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1704</code>)</span></li>
+            <li>The formats read are <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>; the composer writes <code>format=4</code>, the last of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1621</code>, <code>skills/qa-plan/adapter.mjs:1623</code>)</span></li>
             <li>A copy refuses any other <code>format</code>, and a field in a plan older than the field. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:31</code>)</span></li>
             <li>The plan has nine <code>##</code> sections, in a fixed order, and no other. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:9-21</code>)</span></li>
             <li><code>ANATOMY.md</code>, <code>adapter.mjs</code> are owned by <code>qa-plan</code>; <code>manual-qa</code> carries byte-identical copies, and a contract test fails when either pair differs. <span class="refs">(<code>scripts/qa-shared-files-contract.static.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code>)</span></li>
@@ -1590,9 +1590,9 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <ul>
             <li>The Surfaces are <code>web</code>, <code>desktop</code>, <code>mobile</code>, <code>api</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:62</code>)</span></li>
             <li><code>run.surface</code> in the config may be one Surface or a list of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:575</code>, <code>skills/qa-plan/adapter.mjs:578</code>)</span></li>
-            <li>The <code>Observes:</code> values are <code>headers</code>, <code>cookies</code>, <code>httponly-cookies</code>, <code>status</code>, <code>body</code>, <code>screen</code>, <code>local-file</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1558-1566</code>)</span></li>
-            <li>The <code>Capture:</code> values are <code>screenshot</code>, <code>video</code>, <code>transcript</code>, <code>none</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1580</code>)</span></li>
-            <li>With no <code>Capture:</code>, a scenario keeps <code>transcript</code> on <code>api</code> and <code>screenshot</code> elsewhere. <span class="refs">(<code>skills/qa-plan/adapter.mjs:2400</code>)</span></li>
+            <li>The <code>Observes:</code> values are <code>headers</code>, <code>cookies</code>, <code>httponly-cookies</code>, <code>status</code>, <code>body</code>, <code>screen</code>, <code>local-file</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1559-1567</code>)</span></li>
+            <li>The <code>Capture:</code> values are <code>screenshot</code>, <code>video</code>, <code>transcript</code>, <code>none</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1581</code>)</span></li>
+            <li>With no <code>Capture:</code>, a scenario keeps <code>transcript</code> on <code>api</code> and <code>screenshot</code> elsewhere. <span class="refs">(<code>skills/qa-plan/adapter.mjs:2401</code>)</span></li>
             <li>A scenario drives its effective surface: its own <code>Surface:</code>, else the Run brief's. <span class="refs">(<code>skills/manual-qa/SKILL.md:126</code>)</span></li>
             <li>One driver runs a whole scenario; with no driver that observes every value it lists, the scenario is left for a person before the stack starts. <span class="refs">(<code>skills/manual-qa/SKILL.md:143</code>)</span></li>
           </ul>
@@ -1632,7 +1632,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li>A video cannot withhold a moment, so a role's sign-in plays on camera. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:13</code>)</span></li>
             <li>A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. <span class="refs">(<code>skills/manual-qa/web.mjs:1348-1354</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>)</span></li>
             <li>A Scenario account's sign-in is never on camera: its Scene opens on its first step. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
-            <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:27</code>, <code>skills/manual-qa/mp4.mjs:136-140</code>)</span></li>
+            <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:27</code>, <code>skills/manual-qa/mp4.mjs:138-142</code>)</span></li>
             <li>Scenes split at each change of Session. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:221-226</code>)</span></li>
             <li>Every still and caption the Storyboard and the MP4 show goes through a privacy check first. <span class="refs">(<code>skills/manual-qa/SKILL.md:348</code>, <code>skills/manual-qa/SKILL.md:358</code>)</span></li>
             <li><code>report.mjs evidence</code> warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. <span class="refs">(<code>skills/manual-qa/report.mjs:349</code>, <code>skills/manual-qa/report.mjs:378</code>, <code>skills/manual-qa/report.mjs:1807-1808</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
@@ -1740,7 +1740,7 @@ merge-base 4f1c0e2b7a9d3c5e8f6a1b2c3d4e5f6071829304</pre><p class="refs">Refs: <
             <dd><strong>The plan marker</strong> <span class="muted">(marker ▣ contract)</span><pre class="shape">&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;
 regex: /^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/
 formats read: [1, 2, 3, 4]; the composer writes the last
-Surface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4</pre><p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1703</code>, <code>skills/qa-plan/adapter.mjs:1620</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p></dd>
+Surface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4</pre><p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1704</code>, <code>skills/qa-plan/adapter.mjs:1621</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p></dd>
             <dd><strong>The nine sections, in order</strong> <span class="muted">(sections)</span><pre class="shape">1. ## Anchors
 2. ## What automation already proves
 3. ## Expected red herrings
@@ -2384,8 +2384,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/qa-plan/SKILL.md:199",
-      "skills/qa-plan/adapter.mjs:1620",
-      "skills/qa-plan/adapter.mjs:1703"
+      "skills/qa-plan/adapter.mjs:1621",
+      "skills/qa-plan/adapter.mjs:1704"
      ],
      "detail": {
       "shape": "\u003c!-- qa-plan format=4 subject=#118 pr=#130 -->   ← line 1\n# \u003ctitle>\n…nine sections…\n\nnode \u003cskill>/adapter.mjs plan \u003cworking_dir>/qa-plan-pr-130.md   → must exit 0",
@@ -2523,7 +2523,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "Reads formats 1–4; refuses any other, and a field newer than its format.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/adapter.mjs:1620",
+      "skills/qa-plan/adapter.mjs:1621",
       "skills/qa-plan/ANATOMY.md:31"
      ],
      "detail": {
@@ -2537,7 +2537,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A credential-shaped value in the plan stops the run.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/adapter.mjs:1781",
+      "skills/qa-plan/adapter.mjs:1782",
       "skills/manual-qa/SKILL.md:75"
      ],
      "detail": {
@@ -2916,8 +2916,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A role's Scene plays from recording start: the sign-in is on camera.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/mp4.mjs:136-140",
-      "skills/manual-qa/mp4.mjs:228-230",
+      "skills/manual-qa/mp4.mjs:138-142",
+      "skills/manual-qa/mp4.mjs:230-232",
       "skills/manual-qa/storyboard.mjs:221-226",
       "docs/adr/0020-a-qa-video-shows-the-sign-in.md:7"
      ],
@@ -2933,7 +2933,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A Scenario account's Scene opens after sign-in, on a Title card.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/mp4.mjs:136-140",
+      "skills/manual-qa/mp4.mjs:138-142",
       "docs/adr/0020-a-qa-video-shows-the-sign-in.md:9"
      ],
      "detail": {
@@ -3212,7 +3212,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "correct": 0,
    "why": "A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.",
    "refs": [
-    "skills/manual-qa/mp4.mjs:139",
+    "skills/manual-qa/mp4.mjs:141",
     "docs/adr/0020-a-qa-video-shows-the-sign-in.md:7"
    ]
   },
@@ -3300,8 +3300,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The plan marker",
    "shape": "\u003c!-- qa-plan format=4 subject=#118 pr=#130 -->\nregex: /^\u003c!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/\nformats read: [1, 2, 3, 4]; the composer writes the last\nSurface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4",
    "refs": [
-    "skills/qa-plan/adapter.mjs:1703",
-    "skills/qa-plan/adapter.mjs:1620",
+    "skills/qa-plan/adapter.mjs:1704",
+    "skills/qa-plan/adapter.mjs:1621",
     "skills/qa-plan/ANATOMY.md:31"
    ]
   },
@@ -3945,16 +3945,16 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/http.mjs",
    "start": "return { code: result.completed ? 0 : 1, out };"
   },
-  "skills/manual-qa/mp4.mjs:136-140": {
+  "skills/manual-qa/mp4.mjs:138-142": {
    "file": "skills/manual-qa/mp4.mjs",
    "start": "function opensAtStart(meta, session) {",
    "end": "}"
   },
-  "skills/manual-qa/mp4.mjs:139": {
+  "skills/manual-qa/mp4.mjs:141": {
    "file": "skills/manual-qa/mp4.mjs",
    "start": "return entry?.kind === \"role\" || entry?.kind === \"nobody\";"
   },
-  "skills/manual-qa/mp4.mjs:228-230": {
+  "skills/manual-qa/mp4.mjs:230-232": {
    "file": "skills/manual-qa/mp4.mjs",
    "start": "from = opensAtStart(meta, a.session)",
    "end": ": Math.max(reached ? time(reached) : ((reachedLast?.atMs ?? start) - start) / 1000, 0);"
@@ -4342,28 +4342,28 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "start": "/** Lookup order: the first file present is the config (ADAPTER.md). */",
    "end": "export const TOP_KEYS = /** @type {const} */ ([\"working_dir\", \"plan\", \"hazards\", \"run\", \"report\"]);"
   },
-  "skills/qa-plan/adapter.mjs:1558-1566": {
+  "skills/qa-plan/adapter.mjs:1559-1567": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const OBSERVES = /** @type {const} */ ([",
    "end": "]);"
   },
-  "skills/qa-plan/adapter.mjs:1580": {
+  "skills/qa-plan/adapter.mjs:1581": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
   },
-  "skills/qa-plan/adapter.mjs:1620": {
+  "skills/qa-plan/adapter.mjs:1621": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4]);"
   },
-  "skills/qa-plan/adapter.mjs:1622": {
+  "skills/qa-plan/adapter.mjs:1623": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const FORMAT = FORMATS.at(-1);"
   },
-  "skills/qa-plan/adapter.mjs:1703": {
+  "skills/qa-plan/adapter.mjs:1704": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "const MARKER = /^\u003c!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
   },
-  "skills/qa-plan/adapter.mjs:1781": {
+  "skills/qa-plan/adapter.mjs:1782": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
   },
@@ -4375,7 +4375,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const DEFAULT_HOLDS = Object.freeze([\"local\"]);"
   },
-  "skills/qa-plan/adapter.mjs:2400": {
+  "skills/qa-plan/adapter.mjs:2401": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
   },

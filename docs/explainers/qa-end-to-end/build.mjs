@@ -354,8 +354,8 @@ const reference = [
     "what must you change together?",
     `          <h4>Contract 1: the plan file</h4>
 ${list([
-  `A plan's first line is its marker, such as ${c(MARKER)}. It matches ${c("/^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/")}. ${r([QAD + ":1703"])}`,
-  `The formats read are ${cs(M.planFormatsRead.map(String))}; the composer writes ${c("format=" + M.planFormatWritten)}, the last of them. ${r([QAD + ":1620", QAD + ":1622"])}`,
+  `A plan's first line is its marker, such as ${c(MARKER)}. It matches ${c("/^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/")}. ${r([QAD + ":1704"])}`,
+  `The formats read are ${cs(M.planFormatsRead.map(String))}; the composer writes ${c("format=" + M.planFormatWritten)}, the last of them. ${r([QAD + ":1621", QAD + ":1623"])}`,
   `A copy refuses any other ${c("format")}, and a field in a plan older than the field. ${r([QAN + ":31"])}`,
   `The plan has nine ${c("##")} sections, in a fixed order, and no other. ${r([QAN + ":9-21"])}`,
   `${cs(M.planSharedFiles)} are owned by ${c("qa-plan")}; ${c("manual-qa")} carries byte-identical copies, and a contract test fails when either pair differs. ${r([SHT + ":16", A3 + ":7"])}`,
@@ -383,9 +383,9 @@ ${list([
     `${list([
       `The Surfaces are ${cs(M.planSurfaces)}. ${r([QAD + ":62"])}`,
       `${c("run.surface")} in the config may be one Surface or a list of them. ${r([QAD + ":575", QAD + ":578"])}`,
-      `The ${c("Observes:")} values are ${cs(M.planObservesValues)}. ${r([QAD + ":1558-1566"])}`,
-      `The ${c("Capture:")} values are ${cs(M.planCaptureValues)}. ${r([QAD + ":1580"])}`,
-      `With no ${c("Capture:")}, a scenario keeps ${c("transcript")} on ${c("api")} and ${c("screenshot")} elsewhere. ${r([QAD + ":2400"])}`,
+      `The ${c("Observes:")} values are ${cs(M.planObservesValues)}. ${r([QAD + ":1559-1567"])}`,
+      `The ${c("Capture:")} values are ${cs(M.planCaptureValues)}. ${r([QAD + ":1581"])}`,
+      `With no ${c("Capture:")}, a scenario keeps ${c("transcript")} on ${c("api")} and ${c("screenshot")} elsewhere. ${r([QAD + ":2401"])}`,
       `A scenario drives its effective surface: its own ${c("Surface:")}, else the Run brief's. ${r([MQ + ":126"])}`,
       `One driver runs a whole scenario; with no driver that observes every value it lists, the scenario is left for a person before the stack starts. ${r([MQ + ":143"])}`,
     ])}
@@ -413,7 +413,7 @@ ${list([
       `A video cannot withhold a moment, so a role's sign-in plays on camera. ${r([A20 + ":7", A20 + ":13"])}`,
       `A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. ${r([WEB + ":1348-1354", A20 + ":7"])}`,
       `A Scenario account's sign-in is never on camera: its Scene opens on its first step. ${r([A20 + ":9", A20 + ":19"])}`,
-      `The Session kinds are ${cs(M.videoSessionKinds)}; a ${c("role")} or ${c("nobody")} Session opens at its recording's start. ${r([SBD + ":27", MP4 + ":136-140"])}`,
+      `The Session kinds are ${cs(M.videoSessionKinds)}; a ${c("role")} or ${c("nobody")} Session opens at its recording's start. ${r([SBD + ":27", MP4 + ":138-142"])}`,
       `Scenes split at each change of Session. ${r([SBD + ":221-226"])}`,
       `Every still and caption the Storyboard and the MP4 show goes through a privacy check first. ${r([MQ + ":348", MQ + ":358"])}`,
       `${c("report.mjs evidence")} warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. ${r([REP + ":349", REP + ":378", REP + ":1807-1808", A20 + ":19"])}`,
