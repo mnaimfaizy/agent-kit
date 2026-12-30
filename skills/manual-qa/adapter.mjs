@@ -948,6 +948,14 @@ export const WEB_NOTES = /** @type {const} */ ({
     "scenario keeps its Storyboard",
 });
 
+/** The surfaces whose steps `recorder.mjs` records. */
+const RECORDED_SURFACES = ["mobile", "desktop"];
+
+/** What a `mobile` or `desktop` run loses without Chromium. @param {string} surface */
+const noStoryboardNote = (surface) =>
+  `\`${surface}\`: no Playwright with Chromium in this repository, so no Storyboards: ` +
+  `the \`${surface}\` scenarios keep their plain stills`;
+
 /** The packages that carry Playwright's `chromium`, in the order they are tried. */
 const PLAYWRIGHT_PACKAGES = ["playwright", "@playwright/test", "playwright-core"];
 
@@ -1013,16 +1021,17 @@ export function findPlaywrightSubdirs(repo) {
 
 /**
  * @param {string[]} dirs
+ * @param {string} [surface]
  */
-export function hintedNoChromiumNote(dirs) {
+export function hintedNoChromiumNote(dirs, surface = "web") {
   if (dirs.length === 1)
     return (
-      `\`web\`: no Playwright with Chromium at the repository root; \`${dirs[0]}\` has it: ` +
+      `\`${surface}\`: no Playwright with Chromium at the repository root; \`${dirs[0]}\` has it: ` +
       `set \`run.playwright: ${dirs[0]}\``
     );
   const names = listed(dirs.map((dir) => `\`${dir}\``));
   const settings = orListed(dirs.map((dir) => `\`run.playwright: ${dir}\``));
-  return `\`web\`: no Playwright with Chromium at the repository root; ${names} have it: set ${settings}`;
+  return `\`${surface}\`: no Playwright with Chromium at the repository root; ${names} have it: set ${settings}`;
 }
 
 /**
@@ -1277,7 +1286,8 @@ export function runReadiness(
     notes.push(
       "no `run.version_endpoint`: without `gh` access the build cannot be checked against the plan's head",
     );
-  // The `web` driver's tools are optional: each note says what the run loses without one.
+  // The `web` driver's tools, and the Storyboard's Chromium on every screen surface, are
+  // optional: each note says what the run loses without one.
   // With a plan, the scenarios' surfaces, and the config's when the surface question
   // could move scenarios onto it; with none, the configured list (or effective surface).
   const surfaces = plan?.scenarios?.length
@@ -1285,8 +1295,9 @@ export function runReadiness(
     : configured.length
       ? configured
       : [effective.surface];
-  if (tools && surfaces.includes("web")) {
-    const found = tools();
+  const recorded = RECORDED_SURFACES.filter((surface) => surfaces.includes(surface));
+  const found = tools && (surfaces.includes("web") || recorded.length) ? tools() : null;
+  if (found && surfaces.includes("web"))
     notes.push(
       found.chromium
         ? WEB_NOTES.chromium
@@ -1295,7 +1306,13 @@ export function runReadiness(
           : WEB_NOTES.noChromium,
       found.ffmpeg ? WEB_NOTES.ffmpeg : WEB_NOTES.noFfmpeg,
     );
-  }
+  if (found && !found.chromium)
+    for (const surface of recorded)
+      notes.push(
+        found.playwrightDirs?.length
+          ? hintedNoChromiumNote(found.playwrightDirs, surface)
+          : noStoryboardNote(surface),
+      );
   return {
     ready: needs.length === 0,
     needs,

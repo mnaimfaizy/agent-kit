@@ -1,49 +1,10 @@
-// The Storyboard: one PNG per PASS or FAIL scenario on a screen surface that
-// stands alone (SKILL.md step 6, ADAPTER.md "The Storyboard", DESIGN.md "One
-// file that stands alone").
-//
-// WHAT IT DOES
-//   Builds `s<n>-storyboard.png` from what a run saved: the scenario file the
-//   runner writes (`s<n>-storyboard.json`) and the step files `web.mjs` wrote,
-//   After's and, for a fix scenario, Before's. Nothing is run again, so a
-//   Storyboard can be built again at any time from the same files.
-//
-//   - A band across the top: the scenario id and title, the result, each
-//     side's expected and observed text marked ✓ (as expected), ✗ (not as
-//     expected) or – (not judged), the merge-base and head commits, and the
-//     run context (role or Scenario account ids and Sessions, ids only).
-//   - Numbered steps below, Before's still beside After's for the same step
-//     and Session. One column, with a Before note on each row, when Before was
-//     not run or not observed, or when its expected text equals After's and
-//     both sides showed it.
-//   - Each still is cropped around its step's subject, with padding, at the
-//     viewport's aspect and a minimum width; an outline is drawn just outside
-//     the subject, never over it. A step with no subject shows the full frame,
-//     unoutlined. A withheld still is a labelled empty frame with its caption.
-//     A still the driver redacted (its record names `masked` variables) carries
-//     a "Masked" label; older records have no such key and show none.
-//     The step that proves the result is highlighted.
-//   - The caption privacy check runs first: on any sign-in value, any value
-//     marked secret, or token-shaped text in what the Storyboard would show,
-//     nothing is written, each field is named (never its value), and that
-//     field's text is kept as `[withheld]` in the files it came from.
-//
-//   It renders HTML to PNG in the repository's own Playwright Chromium (from
-//   `run.playwright` or `--playwright-dir`, else the root), with a fixed,
-//   neutral palette built in: the repository configures nothing, and Agent-kit
-//   takes no dependency on Playwright.
-//
-// CLI (run from the repository root)
-//   node storyboard.mjs render <s<n>-storyboard.json> [--out <file.png>] [--playwright-dir <dir>]
-//
-//   Exit 0: the Storyboard was written. Exit 1: refused (the privacy check, a
-//   problem in the files, a variable not given, a result that is not PASS or
-//   FAIL); no Storyboard written.
-//   Exit 2: usage, no Playwright with Chromium here, or Chromium did not render
-//   it: the row keeps its plain
-//   stills, and `reason` is what its note says. Stdout is a JSON summary.
+// The Storyboard: one PNG per PASS or FAIL scenario on a screen surface, built
+// from the scenario file and the step files `web.mjs` or `recorder.mjs` wrote.
+// Nothing is run again, so it can be built again at any time. The caption
+// privacy check runs before anything is drawn. What it shows, the files it
+// reads, the command and its exit codes: ADAPTER.md, "The Storyboard".
 
-import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,8 +13,9 @@ import { encodedForms } from "./http.mjs";
 import { BEFORE_STATES } from "./report.mjs";
 
 /**
- * The `web` driver's viewport (web.mjs's `VIEWPORT`, which it does not export): every
- * still is this size, and every subject box is in it. Change the two together.
+ * The `web` driver's viewport (web.mjs's `VIEWPORT`, which it does not export): each of
+ * its stills is this size, and each subject box is in it. Change the two together.
+ * The recorder's stills are any size, read from the file.
  */
 export const VIEWPORT = Object.freeze({ width: 1280, height: 720 });
 /**
@@ -63,6 +25,10 @@ export const VIEWPORT = Object.freeze({ width: 1280, height: 720 });
  * Scenario account's, or one that does not say, on its first step (ADR 0020).
  */
 export const SESSION_KINDS = Object.freeze(["role", "scenario account", "nobody"]);
+/** A frame is never drawn taller than this, in CSS pixels, so a phone's still fits a row. */
+const MAX_FRAME_HEIGHT = 800;
+/** What a frame's 1 px border takes from its width, in CSS pixels. */
+const FRAME_BORDER = 2;
 /** Space kept around a subject's outline inside its crop, in still pixels. */
 export const CROP_PADDING = 48;
 /** A crop is never narrower than this, in still pixels, so a small subject keeps its context. */
@@ -99,7 +65,7 @@ const CELL_WIDTH = { 1: 880, 2: 600 };
  * Text that is a secret by its shape alone: a copy of web.mjs's `SECRET_SHAPES`, which it
  * does not export. Change the two together.
  */
-const TOKEN_SHAPES = [
+export const TOKEN_SHAPES = [
   ["a JWT", /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/],
   ["a bearer or basic credential", /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}/],
   ["a GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/],
@@ -115,18 +81,18 @@ const SECRET_VARIABLE =
 /** A `QA_*` variable that holds only a username: looked for as written, as a whole word. */
 const USER_VARIABLE = /(?:^|_)(?:USER(?:NAME)?|LOGIN)(?:_|$)/;
 const EMAIL_VARIABLE = /(?:^|_)EMAIL(?:_|$)/;
-/** The still names `web.mjs` writes: a plain file name, so no path leaves the step file's folder. */
+/** The still names `web.mjs` and `recorder.mjs` write: a plain file name, so no path leaves the step file's folder. */
 const STILL_NAME = /^step-\d+-[a-z]\.png$/;
 const SCENARIO = /^S\d+$/;
 const SESSION = /^[A-Z]$/;
-/** A step file's path in the scenario file: `web.mjs`'s own folder beside it, so nothing outside is read or written. */
-const STEP_FILE = /^s\d+(?:-before)?-web\/steps\.json$/;
+/** A step file's path in the scenario file: a driver's or the recorder's own folder beside it, so nothing outside is read or written. */
+const STEP_FILE = /^s\d+(?:-before)?-(web|mobile|desktop)\/steps\.json$/;
 /** The Before states with no step records to show. */
 const BEFORE_UNSEEN = ["not run", "not observed"];
 const COMMIT = /^[0-9a-f]{7,40}$/;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // ── The caption privacy check ───────────────────────────────────────────────
 
@@ -285,49 +251,74 @@ export const sceneName = (scene, count) =>
 
 /** @typedef {{x: number, y: number, width: number, height: number}} Box */
 
-/** A box clipped to the viewport, or null when none of it is on screen. @param {Box} box */
-function onScreen(box) {
+/** @typedef {{width: number, height: number}} Size a still's size, in its own pixels */
+
+/** A box clipped to its still, or null when none of it is on screen. @param {Box} box @param {Size} size */
+function onScreen(box, size) {
   const x = Math.max(0, box.x);
   const y = Math.max(0, box.y);
-  const right = Math.min(VIEWPORT.width, box.x + box.width);
-  const bottom = Math.min(VIEWPORT.height, box.y + box.height);
+  const right = Math.min(size.width, box.x + box.width);
+  const bottom = Math.min(size.height, box.y + box.height);
   return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
 }
 
 /** The outline's stroke, drawn outward from its inner edge: the crop keeps room for it. */
 export const OUTLINE_STROKE = 3;
-const FULL_FRAME = () => ({ x: 0, y: 0, width: VIEWPORT.width, height: VIEWPORT.height });
+const fullFrame = ({ width, height }) => ({ x: 0, y: 0, width, height });
+
+/**
+ * A still's frame on the page, at the still's own proportions: as wide as its
+ * column, or narrower when that would make it taller than `MAX_FRAME_HEIGHT`.
+ * @param {Size} size
+ * @param {number} column
+ * @returns {Size}
+ */
+export function frameSize({ width, height }, column) {
+  const fitted = Math.min(column, (MAX_FRAME_HEIGHT * width) / height);
+  return { width: Math.round(fitted), height: Math.round((fitted * height) / width) };
+}
 
 /**
  * The crop and outline for one still: around the subject's on-screen part,
- * with padding, at the viewport's aspect and at least `MIN_CROP_WIDTH` wide,
+ * with padding, at the still's aspect and at least `MIN_CROP_WIDTH` wide,
  * inside the still. The outline's inner edge is `OUTLINE_GAP` outside the
  * subject; its stroke is drawn outward from there, never over the subject.
  * When the outline and its stroke reach past the still (a subject at its edge),
  * the crop reaches past it too, by just that much, so all four sides show.
+ * The padding and the minimum width are the viewport's, scaled to the still. A
+ * still taller than it is wide is shown whole: a phone's screen is small, and a
+ * list's order is read from all of it.
  * @param {Box | null} subject
+ * @param {Size} [size] the still's size
+ * @param {number} [pixel] how many of the still's pixels one drawn pixel of its
+ *   full frame covers, so the outline is as thick on a dense screen
+ * @param {number} [border] drawn pixels the frame's border hides, kept clear of the outline
  * @returns {{crop: Box, outline: Box | null, subject: Box | null}}
  */
-export function cropFor(subject) {
-  const visible = subject && onScreen(subject);
-  if (!visible) return { crop: FULL_FRAME(), outline: null, subject: null };
+export function cropFor(subject, size = VIEWPORT, pixel = 1, border = 0) {
+  const visible = subject && onScreen(subject, size);
+  if (!visible) return { crop: fullFrame(size), outline: null, subject: null };
+  const gap = OUTLINE_GAP * pixel;
+  const stroke = (OUTLINE_STROKE + border) * pixel;
+  const scale = size.width / VIEWPORT.width;
   const outline = {
-    x: visible.x - OUTLINE_GAP,
-    y: visible.y - OUTLINE_GAP,
-    width: visible.width + 2 * OUTLINE_GAP,
-    height: visible.height + 2 * OUTLINE_GAP,
+    x: visible.x - gap,
+    y: visible.y - gap,
+    width: visible.width + 2 * gap,
+    height: visible.height + 2 * gap,
   };
-  const aspect = VIEWPORT.width / VIEWPORT.height;
-  const needWidth = outline.width + 2 * CROP_PADDING;
-  const needHeight = outline.height + 2 * CROP_PADDING;
+  const aspect = size.width / size.height;
+  const least = size.height > size.width ? size.width : MIN_CROP_WIDTH * scale;
+  const needWidth = outline.width + 2 * CROP_PADDING * scale;
+  const needHeight = outline.height + 2 * CROP_PADDING * scale;
   // Where a crop may reach: the still, and as far past it as the outline's stroke does.
-  const x0 = Math.min(0, outline.x - OUTLINE_STROKE);
-  const y0 = Math.min(0, outline.y - OUTLINE_STROKE);
-  const x1 = Math.max(VIEWPORT.width, outline.x + outline.width + OUTLINE_STROKE);
-  const y1 = Math.max(VIEWPORT.height, outline.y + outline.height + OUTLINE_STROKE);
-  const width = Math.ceil(Math.max(needWidth, needHeight * aspect, MIN_CROP_WIDTH));
-  if (width >= VIEWPORT.width) {
-    // The full frame, widened or heightened to the viewport's aspect around any overhang.
+  const x0 = Math.min(0, outline.x - stroke);
+  const y0 = Math.min(0, outline.y - stroke);
+  const x1 = Math.max(size.width, outline.x + outline.width + stroke);
+  const y1 = Math.max(size.height, outline.y + outline.height + stroke);
+  const width = Math.ceil(Math.max(needWidth, needHeight * aspect, least));
+  if (width >= size.width) {
+    // The full frame, widened or heightened to the still's aspect around any overhang.
     const w = Math.max(x1 - x0, (y1 - y0) * aspect);
     const h = w / aspect;
     return {
@@ -348,25 +339,34 @@ export function cropFor(subject) {
   return { crop, outline, subject: visible };
 }
 
-/** One still's cell: its crop, or why there is no still. */
-function cell(record) {
+/**
+ * One still's cell: its crop, or why there is no still. A record with no `size`
+ * is the `web` driver's, whose stills are all the viewport.
+ */
+function cell(record, column, emptySize) {
+  const size = record.still ? (record.size ?? VIEWPORT) : emptySize;
+  const [pixel, border] = record.size
+    ? [size.width / frameSize(size, column).width, FRAME_BORDER]
+    : [1, 0];
   return {
+    size,
     caption: record.caption,
     masked: Boolean(record.still) && Array.isArray(record.masked) && record.masked.length > 0,
     still: record.still,
     withheld: record.still ? null : (record.withheld ?? "no still was taken"),
     missing: null,
-    ...cropFor(record.still ? record.subject : null),
+    ...cropFor(record.still ? record.subject : null, size, pixel, border),
   };
 }
 
-const missingCell = (why) => ({
+const missingCell = (why, size) => ({
+  size,
   caption: null,
   masked: false,
   still: null,
   withheld: null,
   missing: why,
-  crop: FULL_FRAME(),
+  crop: fullFrame(size),
   outline: null,
   subject: null,
 });
@@ -403,6 +403,11 @@ export function layout(records, meta) {
   if (before?.note && beforeNote) beforeNote = `${beforeNote}; ${before.note}`;
   const columns = beforeNote ? 1 : 2;
 
+  const column = CELL_WIDTH[columns];
+  // A frame with no still takes the shape of the scenario's other stills.
+  const emptySize =
+    [...records.after, ...(records.before ?? [])].find((r) => r.size)?.size ?? VIEWPORT;
+
   const key = (r) => `${r.session}:${r.index}`;
   const beforeBy = new Map((columns === 2 ? records.before : []).map((r) => [key(r), r]));
   const afterKeys = new Set(records.after.map(key));
@@ -430,8 +435,13 @@ export function layout(records, meta) {
       session: record.session,
       scene: /** @type {number} */ (sceneOf.get(key(record))),
       proves: Boolean(proves) && key(record) === `${proves.session}:${proves.index}`,
-      before: columns === 2 ? (paired ? cell(paired) : missingCell("no Before step")) : null,
-      after: cell(record),
+      before:
+        columns === 2
+          ? paired
+            ? cell(paired, column, emptySize)
+            : missingCell("no Before step", emptySize)
+          : null,
+      after: cell(record, column, emptySize),
       beforeNote,
     };
   });
@@ -444,8 +454,8 @@ export function layout(records, meta) {
           session: record.session,
           scene: null,
           proves: false,
-          before: cell(record),
-          after: missingCell("no After step"),
+          before: cell(record, column, emptySize),
+          after: missingCell("no After step", emptySize),
           beforeNote: null,
         });
 
@@ -490,11 +500,11 @@ export const escapeHtml = (text) =>
   );
 
 /**
- * One still's frame: the crop scaled to the column's width, the outline drawn
+ * One still's frame: the crop scaled to the frame's width, the outline drawn
  * outward from its inner edge, or a labelled empty frame.
  */
-function frameHtml(c, width, png) {
-  const height = Math.round((width * VIEWPORT.height) / VIEWPORT.width);
+function frameHtml(c, column, png) {
+  const { width, height } = frameSize(c.size, column);
   const box = `width:${width}px;height:${height}px`;
   const caption = c.caption ? `<div class="caption">${escapeHtml(c.caption)}</div>` : "";
   const empty = (label) =>
@@ -506,7 +516,7 @@ function frameHtml(c, width, png) {
   const image =
     `<img alt="" src="data:image/png;base64,${png.toString("base64")}" style="` +
     `left:${-c.crop.x * scale}px;top:${-c.crop.y * scale}px;` +
-    `width:${VIEWPORT.width * scale}px;height:${VIEWPORT.height * scale}px">`;
+    `width:${c.size.width * scale}px;height:${c.size.height * scale}px">`;
   const outline = c.outline
     ? `<div class="outline" style="left:${(c.outline.x - c.crop.x) * scale}px;` +
       `top:${(c.outline.y - c.crop.y) * scale}px;width:${c.outline.width * scale}px;` +
@@ -622,7 +632,7 @@ export function storyboardHtml(laid, stillOf) {
         frameHtml(row.after, width, row.after.still && stillOf("after", row.after.still)),
       ]
         .filter((c) => c !== null)
-        .map((c) => `<div class="cell">${c}</div>`)
+        .map((c) => `<div class="cell" style="width:${width}px">${c}</div>`)
         .join("");
       const note = row.beforeNote ? `<div class="note">${escapeHtml(row.beforeNote)}</div>` : "";
       const proves = row.proves ? `<div class="proves-label">Proves the result</div>` : "";
@@ -704,6 +714,19 @@ export async function renderPages(pages, { playwright }) {
   }
 }
 
+/**
+ * A PNG's size in pixels, or null when the bytes are not one whole PNG.
+ * @param {Buffer} bytes
+ * @returns {Size | null}
+ */
+export function pngSize(bytes) {
+  const signed = bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+  if (!signed || bytes.toString("latin1", 12, 16) !== "IHDR" || !bytes.includes("IEND"))
+    return null;
+  const size = { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  return size.width && size.height ? size : null;
+}
+
 // ── The scenario file ───────────────────────────────────────────────────────
 
 /** Problems with one side's step records, each naming the record and field. */
@@ -718,7 +741,9 @@ function recordProblems(steps, where) {
     if (!Number.isInteger(r.index) || r.index < 1) problems.push(`${at}: index is not 1 or more`);
     if (typeof r.caption !== "string") problems.push(`${at}: caption is not text`);
     if (r.still !== null && (typeof r.still !== "string" || !STILL_NAME.test(r.still)))
-      problems.push(`${at}: still is not a still name web.mjs writes (step-<NN>-<session>.png)`);
+      problems.push(
+        `${at}: still is not a still name a driver or the recorder writes (step-<NN>-<session>.png)`,
+      );
     if (r.withheld !== null && r.withheld !== undefined && typeof r.withheld !== "string")
       problems.push(`${at}: withheld is not text`);
     if (
@@ -762,7 +787,7 @@ export function checkScenario(meta) {
   const stepFile = (value, where) => {
     if (typeof value !== "string" || !STEP_FILE.test(value))
       problems.push(
-        `${where} is not a step file beside the scenario file (s<n>-web/steps.json, s<n>-before-web/steps.json)`,
+        `${where} is not a step file beside the scenario file (s<n>-<surface>/steps.json or s<n>-before-<surface>/steps.json, the surface web, mobile or desktop)`,
       );
   };
   const judged = (value, where) => {
@@ -875,6 +900,19 @@ export function loadScenario(metaPath) {
     else if (raw) problems.push(...recordProblems(raw.steps, `${what} (${path})`));
     return { file, raw };
   };
+  // The recorder's stills are any size, so each one's own is read from its file;
+  // it goes on a copy, never into the step file.
+  const sized = (path, { file, raw }) => {
+    const steps = raw?.steps ?? [];
+    if (STEP_FILE.exec(path)?.[1] === "web" || problems.length) return steps;
+    return steps.map((step) => {
+      const still = join(dirname(file), step.still ?? "");
+      if (!step.still || !existsSync(still)) return step;
+      const size = pngSize(readFileSync(still));
+      if (!size) problems.push(`${path}: ${step.still} is not a PNG`);
+      return size ? { ...step, size } : step;
+    });
+  };
   const after = side(meta.after.steps, "after.steps");
   const before =
     typeof meta.before?.steps === "string" ? side(meta.before.steps, "before.steps") : null;
@@ -893,8 +931,8 @@ export function loadScenario(metaPath) {
   return {
     meta,
     records: {
-      after: after.raw?.steps ?? [],
-      before: before ? (before.raw?.steps ?? []) : null,
+      after: sized(meta.after.steps, after),
+      before: before ? sized(meta.before.steps, before) : null,
       afterDir: dirname(after.file),
       beforeDir: before ? dirname(before.file) : null,
     },

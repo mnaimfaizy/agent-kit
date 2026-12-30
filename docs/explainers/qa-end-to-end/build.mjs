@@ -354,8 +354,8 @@ const reference = [
     "what must you change together?",
     `          <h4>Contract 1: the plan file</h4>
 ${list([
-  `A plan's first line is its marker, such as ${c(MARKER)}. It matches ${c("/^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/")}. ${r([QAD + ":1686"])}`,
-  `The formats read are ${cs(M.planFormatsRead.map(String))}; the composer writes ${c("format=" + M.planFormatWritten)}, the last of them. ${r([QAD + ":1603", QAD + ":1605"])}`,
+  `A plan's first line is its marker, such as ${c(MARKER)}. It matches ${c("/^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/")}. ${r([QAD + ":1703"])}`,
+  `The formats read are ${cs(M.planFormatsRead.map(String))}; the composer writes ${c("format=" + M.planFormatWritten)}, the last of them. ${r([QAD + ":1620", QAD + ":1622"])}`,
   `A copy refuses any other ${c("format")}, and a field in a plan older than the field. ${r([QAN + ":31"])}`,
   `The plan has nine ${c("##")} sections, in a fixed order, and no other. ${r([QAN + ":9-21"])}`,
   `${cs(M.planSharedFiles)} are owned by ${c("qa-plan")}; ${c("manual-qa")} carries byte-identical copies, and a contract test fails when either pair differs. ${r([SHT + ":16", A3 + ":7"])}`,
@@ -383,24 +383,24 @@ ${list([
     `${list([
       `The Surfaces are ${cs(M.planSurfaces)}. ${r([QAD + ":62"])}`,
       `${c("run.surface")} in the config may be one Surface or a list of them. ${r([QAD + ":575", QAD + ":578"])}`,
-      `The ${c("Observes:")} values are ${cs(M.planObservesValues)}. ${r([QAD + ":1541-1549"])}`,
-      `The ${c("Capture:")} values are ${cs(M.planCaptureValues)}. ${r([QAD + ":1563"])}`,
-      `With no ${c("Capture:")}, a scenario keeps ${c("transcript")} on ${c("api")} and ${c("screenshot")} elsewhere. ${r([QAD + ":2383"])}`,
+      `The ${c("Observes:")} values are ${cs(M.planObservesValues)}. ${r([QAD + ":1558-1566"])}`,
+      `The ${c("Capture:")} values are ${cs(M.planCaptureValues)}. ${r([QAD + ":1580"])}`,
+      `With no ${c("Capture:")}, a scenario keeps ${c("transcript")} on ${c("api")} and ${c("screenshot")} elsewhere. ${r([QAD + ":2400"])}`,
       `A scenario drives its effective surface: its own ${c("Surface:")}, else the Run brief's. ${r([MQ + ":126"])}`,
-      `One driver runs a whole scenario; with no driver that observes every value it lists, the scenario is left for a person before the stack starts. ${r([MQ + ":140"])}`,
+      `One driver runs a whole scenario; with no driver that observes every value it lists, the scenario is left for a person before the stack starts. ${r([MQ + ":143"])}`,
     ])}
-          <p>What each driver observes, as the source dates it (2026-11-16). ${r([MQ + ":142", MQ + ":144-152"])}</p>
+          <p>What each driver observes, as the source dates it (2026-12-30). ${r([MQ + ":145", MQ + ":147-157"])}</p>
 ${driverTable}
 ${list([
   `${c("http.mjs")}: ${c("node http.mjs run <sequence.json> --base <address> --log <path>")}. Exit 0: every request completed. Exit 1: refused, or a request did not complete. Exit 2: usage. ${r([HTTP + ":932", HTTP + ":941", HTTP + ":987", HTTP + ":999"])}`,
   `${c("web.mjs")}: ${c("node web.mjs run <sequence.json> --base <address> --out <dir> [--video] [--playwright-dir <dir>]")}. ${r([WEB + ":38"])}`,
   `${c("web.mjs")} exit 0: every action completed. Exit 1: the sequence was refused, or an action did not complete. ${r([WEB + ":1576", WEB + ":1617"])}`,
   `${c("web.mjs")} exit 2: usage, no Playwright with Chromium, a bad Playwright dir, or Chromium did not start. ${r([WEB + ":1526", WEB + ":1579", WEB + ":1581-1582", WEB + ":1603"])}`,
-  `Playwright is loaded from the repository under test, and never installed. ${r([P.MAD + ":952", P.MAD + ":962", P.MAD + ":1067", WEB + ":1513"])}`,
-  `Its exit says whether the actions completed, not whether the scenario passed: ${c("web.mjs")} makes no assertions. ${r([MQ + ":306", P.A8 + ":7"])}`,
+  `Playwright is loaded from the repository under test, and never installed. ${r([P.MAD + ":960", P.MAD + ":970", P.MAD + ":1076", WEB + ":1513"])}`,
+  `Its exit says whether the actions completed, not whether the scenario passed: ${c("web.mjs")} makes no assertions. ${r([MQ + ":313", P.A8 + ":7"])}`,
   `Its actions are ${cs(M.webDriverActions)}. ${r([WEB + ":53-59"])}`,
   `A placeholder name matches ${c("^QA_[A-Z0-9_]+$")}, and a placeholder goes only in a ${c("fill")}'s value. ${r([WEB + ":117", WEB + ":285"])}`,
-  `The ${c("desktop")} and ${c("mobile")} Surfaces are driven by desktop control; this page does not stage them. ${r([MQ + ":129"])}`,
+  `The ${c("desktop")} and ${c("mobile")} Surfaces are driven by the harness's simulator, emulator or desktop tool, and ${c("recorder.mjs")} records their steps; this page does not stage them. ${r([MQ + ":129-130"])}`,
 ])}`,
   ),
   panel(
@@ -413,9 +413,9 @@ ${list([
       `A video cannot withhold a moment, so a role's sign-in plays on camera. ${r([A20 + ":7", A20 + ":13"])}`,
       `A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. ${r([WEB + ":1348-1354", A20 + ":7"])}`,
       `A Scenario account's sign-in is never on camera: its Scene opens on its first step. ${r([A20 + ":9", A20 + ":19"])}`,
-      `The Session kinds are ${cs(M.videoSessionKinds)}; a ${c("role")} or ${c("nobody")} Session opens at its recording's start. ${r([SBD + ":65", MP4 + ":136-140"])}`,
-      `Scenes split at each change of Session. ${r([SBD + ":255-260"])}`,
-      `Every still and caption the Storyboard and the MP4 show goes through a privacy check first. ${r([MQ + ":319", MQ + ":327"])}`,
+      `The Session kinds are ${cs(M.videoSessionKinds)}; a ${c("role")} or ${c("nobody")} Session opens at its recording's start. ${r([SBD + ":27", MP4 + ":136-140"])}`,
+      `Scenes split at each change of Session. ${r([SBD + ":221-226"])}`,
+      `Every still and caption the Storyboard and the MP4 show goes through a privacy check first. ${r([MQ + ":348", MQ + ":358"])}`,
       `${c("report.mjs evidence")} warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. ${r([REP + ":349", REP + ":378", REP + ":1807-1808", A20 + ":19"])}`,
       `A still and a video follow different rules on purpose: nobody should change one to match the other without revisiting ADR 0020. ${r([A20 + ":17", "GLOSSARY.md (Storyboard)"])}`,
     ])}`,
@@ -427,13 +427,13 @@ ${list([
     `${list([
       `Every scenario gets exactly one of five results: ${cs(M.reportResults)}. ${r([REP + ":255-261", MQ + ":35"])}`,
       `A report opens with one of three headlines: ${cs(M.reportHeadlines)}. ${r([REP + ":266-270"])}`,
-      `${c("QA failed")}: any row is ${c("FAIL: regression")}, or the run stopped on a blocking outcome. ${r([MQ + ":466", REP + ":297"])}`,
-      `${c("QA passed, with items listed")}: no regression, but a row is ${c("FAIL: pre-existing")}, ${c("Not proven")} or ${c("left for a person")}; or Results is ${c("None.")}. ${r([MQ + ":467", REP + ":298-299"])}`,
-      `${c("QA passed")}: every row is ${c("PASS")}. ${r([MQ + ":468", REP + ":300"])}`,
-      `An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. ${r([MQ + ":351", REP + ":1123-1141", "GLOSSARY.md (Review box)"])}`,
+      `${c("QA failed")}: any row is ${c("FAIL: regression")}, or the run stopped on a blocking outcome. ${r([MQ + ":497", REP + ":297"])}`,
+      `${c("QA passed, with items listed")}: no regression, but a row is ${c("FAIL: pre-existing")}, ${c("Not proven")} or ${c("left for a person")}; or Results is ${c("None.")}. ${r([MQ + ":498", REP + ":298-299"])}`,
+      `${c("QA passed")}: every row is ${c("PASS")}. ${r([MQ + ":499", REP + ":300"])}`,
+      `An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. ${r([MQ + ":382", REP + ":1123-1141", "GLOSSARY.md (Review box)"])}`,
       `The posted header says ${c("failed")} only when the headline is ${c("QA failed")}. ${r([REP + ":1150-1153"])}`,
       `${c("report.mjs")} has the subcommands ${cs(["read", "merge", "find", "stale", "comment", "summary", "tracker", "evidence"])}. ${r([REP + ":1865", REP + ":1874", REP + ":1882"])}`,
-      `A person's report comment is one per pull request, edited on a re-run; a comment someone else wrote is never edited. ${r([MQ + ":378", A33 + ":27", "GLOSSARY.md (QA Report)"])}`,
+      `A person's report comment is one per pull request, edited on a re-run; a comment someone else wrote is never edited. ${r([MQ + ":409", A33 + ":27", "GLOSSARY.md (QA Report)"])}`,
     ])}`,
   ),
   panel(
@@ -442,8 +442,8 @@ ${list([
     "which left-for-a-person items hold a merge?",
     `${list([
       `The default Places are ${cs(M.reportDefaultPlaces)}. ${r([QAD + ":23"])}`,
-      `Only ${cs(M.reportDefaultHoldingPlaces)} holds a merge; the others are deferred. ${r([QAD + ":24", MQ + ":408", "GLOSSARY.md (Place)"])}`,
-      `${c("report.places: none")} turns Places off: items carry no Place, and all hold. ${r([QAD + ":459", MQ + ":408"])}`,
+      `Only ${cs(M.reportDefaultHoldingPlaces)} holds a merge; the others are deferred. ${r([QAD + ":24", MQ + ":439", "GLOSSARY.md (Place)"])}`,
+      `${c("report.places: none")} turns Places off: items carry no Place, and all hold. ${r([QAD + ":459", MQ + ":439"])}`,
       `${c("left-for-person=")} counts the items in a Place that holds; ${c("deferred=")} counts the rest. ${r([REP + ":1147-1153"])}`,
       `The Factory's held item uses the Place ${c(M.factoryHeldPlace)}. It is its own constant, not imported from ${c("manual-qa")}'s config, with the same value. ${r([DEC + ":23"])}`,
     ])}`,

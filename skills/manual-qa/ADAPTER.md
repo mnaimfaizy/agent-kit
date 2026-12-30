@@ -64,6 +64,8 @@ When a scenario drives `web` (or when no plan is given and `web` is in `run.surf
 - `` `web`: Playwright with Chromium is installed in this repository, so `web.mjs` drives the `web` scenarios ``, or `` `web`: no Playwright with Chromium in this repository, so no `web.mjs`: the `web` scenarios run on the harness's browsers, with no Storyboards (and so no MP4s) ``. When `run.playwright` is unset and the root has no Playwright with Chromium, each first-level folder that holds a `package.json` and Playwright with Chromium is named instead (`` `web`: no Playwright with Chromium at the repository root; `react-frontend` has it: set `run.playwright: react-frontend` ``), never picked on its own.
 - `` `web`: `ffmpeg` with `ffprobe` is on `PATH`, so `mp4.mjs` builds an MP4 for each `Capture: video` scenario ``, or `` `web`: no `ffmpeg` with `ffprobe` on `PATH`, so no MP4s: each `Capture: video` scenario keeps its Storyboard ``.
 
+When a scenario drives `mobile` or `desktop` (or, with no plan, one of them is in `run.surface`), one more note per surface says when Chromium is missing, since the Storyboard is rendered in it: `` `mobile`: no Playwright with Chromium in this repository, so no Storyboards: the `mobile` scenarios keep their plain stills ``, or the first-level folder that has it, as for `web`. With Chromium here, there is no note.
+
 Answers can also come in up front as a file, which is how an orchestrate run hands each QA session the run needs it asked once: `check --for run [--plan <file>] --answers <file>` reads the same JSON object `render` takes (`run` key by key, so give a whole `stack` or `accounts` mapping), from inside the effective `working_dir` after the merge, merged over the config the lookup found or over none, and prints the readiness of the merged config, so `readiness.needs` lists only what the file does not answer. It is `qa-plan`'s rule for `check --for plan --answers`: the file is copied into `working_dir` by whoever gives it, writes no config, and a missing, non-JSON or non-object file or one outside `working_dir` exits 2; answers whose merged `run:` has problems exit 1, each as `the answers: <problem>`. The answers hold only for the base branch they were given for: with `--answers-base <branch>` and `--base <branch>` that name different branches (`origin/main` and `main` are one), the file is not used, `answers.used` is `false` with a `why`, and the readiness is the config's alone. When it is used, `answers.reused` is the line the report carries, `Run answers reused from <file>: <values>`, each answer as `key=value`, one level down for `run`. The save offer is left out, since whoever gave the file was offered it.
 
 The skill asks for what is missing, runs on the answers given in chat, and saves them only when the person says yes. `adapter.mjs render < answers.json` prints the new body of the config the lookup found, in its own dialect, or of a new `qa.config.yml` when there is none, with the answers merged in (`run` key by key, so give a whole `stack` or `accounts` mapping) and every other key kept. YAML comments are not kept. It refuses over a problem in `run:`, a YAML syntax problem, or one in the keys both skills read; a problem in `qa-plan`'s `plan:` is carried over as it is, for `qa-plan` to report. `render --write` writes it. Over a YAML config that has comments, `--write` writes nothing and exits 3, naming the comment lines; `--write --drop-comments` writes it anyway, once the person agrees to lose them. Nothing is assumed.
@@ -309,9 +311,49 @@ Stdout is a JSON summary: `out`, the step file's path, `completed`, how many act
 | 1    | The sequence was refused (`problems`; nothing run, nothing written), or an action did not complete (`completed: false`; the step file holds every step up to it).                                                  |
 | 2    | Usage; a `run.playwright` or `--playwright-dir` that does not resolve; no Playwright with Chromium in this repository; or Chromium did not start. SKILL.md step 4 falls back to a harness browser on any of these. |
 
+## The recorder
+
+`recorder.mjs` records the steps of a `mobile` or `desktop` scenario (SKILL.md step 6; its reasons are in DESIGN.md, "A recorder for the mobile and desktop surfaces"). The harness's own simulator, emulator or desktop tool drives the app; after each step the run gives the recorder the screenshot, the caption, the Session and the screen's text, and it saves the still and adds a record to `steps.json`. It drives nothing, judges nothing and installs nothing. It has been tried on an iOS simulator; Android is not yet tried.
+
+```bash
+node "<skill>/recorder.mjs" start --out <dir>
+node "<skill>/recorder.mjs" step --out <dir> --session <A> --caption <text> --still <file.png> <checks> [<box>]
+node "<skill>/recorder.mjs" shoot --out <dir> --session <A> --caption <text> (--ios <udid> | --android <serial>) <checks> [<box>]
+node "<skill>/recorder.mjs" after --out <dir> <checks>
+```
+
+- **`start`** begins a pass: it creates the folder and removes what an earlier run recorded there (`steps.json`, `step-*.png`, `unchecked.png`), and nothing else. `<dir>` is `s<n>-mobile`, `s<n>-desktop`, `s<n>-before-mobile` or `s<n>-before-desktop`; any other name is refused.
+- **`step`** records one step from a PNG the tool saved. The recorder **moves** that file in: it is removed from where the tool saved it, whether the still is kept or withheld.
+- **`shoot`** is for a tool that can show a screenshot but not save one, on `mobile` only. The recorder takes the screenshot itself, from the one device named: `xcrun simctl io <udid> screenshot` for an iOS simulator, `adb -s <serial> exec-out screencap -p` for Android. The text it is given is the screen just before; when that fails its check, no screenshot is taken. The command it runs is not given the `QA_*` variables.
+- **`after`** gives the text of the screen just after `shoot`, and the still is kept only when both readings pass. Until then the step's record is withheld (_the screen's text was not read again after the screenshot_), and the unchecked screenshot is removed by the next `start`, `step` or `shoot`, or by `after` itself when it fails its check. On `desktop` there is no such fallback.
+
+**The checks**, on `step`, `shoot` and `after`:
+
+| Given                  | Meaning                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| standard input         | The screen's text, as the tool gave it: an accessibility tree, or plain text. Never in a file, since it may hold a sign-in value.          |
+| `--variables <names>`  | Required: the `QA_*` variables the run used, separated by commas, or `none`. Each must be given as this command's own.                     |
+| `--password-field <s>` | What the screen shows: `none`, `empty` or `filled` (a password field with a value), or `unknown`, which is also what leaving it out means. |
+
+**A still is withheld, and not left on disk, when** no screen text was given; a sign-in value is in the text (in either reading, for `shoot`); or a password field holds a value, or its state is unknown. Text that itself shows dots in a password field counts as filled, whatever `--password-field` says. The sign-in values are the ones the Storyboard's privacy check looks for ([below](#the-caption-privacy-check)), token-shaped text included; a value shorter than four characters is looked for as a whole word. A withheld step keeps its record, with the reason in `withheld`. Nothing is masked: `masked` is always `[]`.
+
+**What stays undetected.** The recorder reads the text it is given, not the picture. A value drawn inside a picture, one the tool's text leaves out, one split across elements (a one-time code with a box for each digit) and one the app shows in another form (a phone number with spaces) are in the still. `--password-field` is the run's word, except where the text shows otherwise.
+
+**The box.** `--box <x,y,width,height>` is the element the step is about, in the tool's own coordinates. `--box-space <width>x<height>` is the size of the tool's screen in those coordinates (`393x852`), or `pixels` when they are the screenshot's own. The recorder converts the box to the still's pixels, and leaves it out, saying why in its output, when no space was given or the tool's screen and the still are not the same shape. The step is kept without it.
+
+**The record** is the web driver's ([The step file](#the-step-file)), with these differences: `subject` is in the still's own pixels; `text` is the whole screen's, cut at 20,000 characters, each sign-in value replaced by `[redacted:<VARIABLE>]`; and `atMs` counts from `start`. `steps.json` also holds `startedAt`, and its `sessions` hold no `video`.
+
+Stdout is a JSON summary: the `step`'s number, its `still` or why it was `withheld`, why a `box` was left out, and `next: "after"` when `shoot` waits for the second reading.
+
+| Exit | Meaning                                                                                                                                                                                      |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The step was recorded, its still kept or withheld.                                                                                                                                           |
+| 1    | Refused (`problem`), and nothing recorded: a caption that holds a sign-in value (naming the variable, never the value), a variable not given, a file that is not a PNG, a flag out of shape. |
+| 2    | Usage, or `simctl` or `adb` did not take the screenshot (`problem`): nothing recorded.                                                                                                       |
+
 ## The Storyboard
 
-`storyboard.mjs` builds a scenario's **Storyboard**, `s<n>-storyboard.png`: one PNG that stands alone, linked first in its row's Evidence cell (SKILL.md step 6; its reasons are in DESIGN.md, "One file that stands alone"). It is made for every PASS or FAIL (of either kind) whose steps `web.mjs` recorded, when its `Capture:` is `screenshot` or `video`. It is built from saved files alone, the scenario file and the step files, so the same command builds it again at any time without running the scenario:
+`storyboard.mjs` builds a scenario's **Storyboard**, `s<n>-storyboard.png`: one PNG that stands alone, linked first in its row's Evidence cell (SKILL.md step 6; its reasons are in DESIGN.md, "One file that stands alone"). It is made for every PASS or FAIL (of either kind) whose steps `web.mjs` or `recorder.mjs` recorded, when its `Capture:` is `screenshot` or `video`. It is built from saved files alone, the scenario file and the step files, so the same command builds it again at any time without running the scenario:
 
 ```bash
 node "<skill>/storyboard.mjs" render <s<n>-storyboard.json> [--out <file.png>] [--playwright-dir <dir>]
@@ -323,7 +365,7 @@ Give it the same `QA_*` variables the drivers were given, as that one command's 
 
 ### The scenario file
 
-The runner writes `<working_dir>/qa-report-pr-<n>/s<n>-storyboard.json` once the scenario is graded. Paths are relative to it, and each step file is `web.mjs`'s folder beside it: `s<n>-web/steps.json`, or `s<n>-before-web/steps.json`.
+The runner writes `<working_dir>/qa-report-pr-<n>/s<n>-storyboard.json` once the scenario is graded. Paths are relative to it, and each step file is in `web.mjs`'s or the recorder's folder beside it: `s<n>-<surface>/steps.json`, or `s<n>-before-<surface>/steps.json`, with `<surface>` one of `web`, `mobile` and `desktop`.
 
 ```json
 {
@@ -372,7 +414,7 @@ The runner writes `<working_dir>/qa-report-pr-<n>/s<n>-storyboard.json` once the
 - **The band**, across the top: the scenario's id and title; the result; for each side, its expected and observed text, marked ✓ (as expected), ✗ (not as expected) or – (not judged); the merge-base and head commits, short; and the run context, ids only.
 - **Numbered steps** below, Before's still beside After's, paired by step index and Session. A step one side has and the other lacks keeps its row, the other side an empty frame saying so.
 - **One column** when Before was not run or not observed, or when Before's expected text equals After's and both sides showed it. Each row then carries a short Before note: why Before was not run or not observed, that Before showed the same, or, for a feature scenario, that it runs After only.
-- **Each still** is cropped around its step's subject, with padding, at the 16:9 viewport's aspect and at least 480 pixels of the still wide. An outline is drawn just outside the subject, never over it; for a subject at the still's edge, the crop reaches past the still by the outline's width, so all four sides show. A step with no subject, or a subject wholly off screen, shows the full frame, unoutlined.
+- **Each still** is cropped around its step's subject, with padding, at the still's own proportions (16:9 for `web`) and at least 480 pixels of the still wide. An outline is drawn just outside the subject, never over it; for a subject at the still's edge, the crop reaches past the still by the outline's width, so all four sides show. A step with no subject, or a subject wholly off screen, shows the full frame, unoutlined. A recorded still can be any size, and Before's and After's may differ: each keeps its own proportions, in a frame at most 800 pixels tall, its padding and least width scaled from the 1280-pixel viewport's to its own. One taller than it is wide, such as a phone's, is shown whole. A frame with no still takes the shape of the scenario's others.
 - **A withheld still** is a labelled empty frame (`Still withheld: <why>`) above its caption. `web.mjs` withholds a still whenever a sign-in value is on the screen and cannot be redacted from it (an animation running, an ink-overflow style, a frame it cannot read), so such a row shows the caption and the empty frame, and the band still carries the result. A still the driver redacted (its record's `masked` names variables) is drawn as taken, with a **Masked** label above its caption, naming no variable; an older record has no `masked` and shows no label.
 - **The step that proves the result** is highlighted.
 - **Scene headings:** with a `story`, each Scene's sentence is a heading row above that Scene's steps, in order, naming the Scene and its Session: the same words the MP4's Title cards say. Each step stays its own numbered row, so the actor's confirming step and the affected person's landing step each have one, and a withheld still keeps its row, caption and labelled frame under its Scene's heading. A Before step with no After step keeps its row after the others, under no heading.
@@ -387,7 +429,7 @@ Before any Storyboard is written, `privacyCheck(fields, knownSecrets)` reads eve
 - every value marked secret: a variable whose name says so (`PASSWORD`, `SECRET`, `TOKEN`, `API_KEY`, `OTP`, `PIN` and the like);
 - token-shaped text: a JWT, a bearer or basic credential, a GitHub token, an API key.
 
-On any match, no Storyboard is written (an earlier one at that path is removed), the command exits 1, and `refused` names each field and why, never the value: `{"field": "After step 2 (A): caption", "why": "holds a sign-in value (QA_A_EMAIL)"}`. That field's text is kept as `[withheld]` in the file it came from, the step file or the scenario file, so a later run builds the Storyboard without it. A value shorter than four characters is not looked for. A still's pixels are not read: `web.mjs`'s capture rules cover them.
+On any match, no Storyboard is written (an earlier one at that path is removed), the command exits 1, and `refused` names each field and why, never the value: `{"field": "After step 2 (A): caption", "why": "holds a sign-in value (QA_A_EMAIL)"}`. That field's text is kept as `[withheld]` in the file it came from, the step file or the scenario file, so a later run builds the Storyboard without it. A value shorter than four characters is not looked for. A still's pixels are not read: `web.mjs`'s capture rules and the recorder's checks cover them.
 
 Stdout is a JSON summary: `written`, and the `storyboard` path, its `columns` and `rows`; or `refused`, `problems` or `reason`.
 
@@ -407,7 +449,7 @@ node "<skill>/mp4.mjs" build <s<n>-storyboard.json> [--out <file.mp4>] [--playwr
 
 Give it the same `QA_*` variables the drivers were given, as that one command's own: the privacy check looks for their values. Without `--out`, it writes `s<n>.mp4` beside the scenario file.
 
-**ffmpeg and ffprobe are found on `PATH`,** and Playwright is the repository's own, loaded as `storyboard.mjs` loads it; nothing is installed, and Agent-kit takes no dependency on either. Without ffmpeg or ffprobe, without Playwright and its Chromium, or without After's recording of a Session shown, no MP4 is made: the command exits 2 with a `reason` (`no MP4: no ffmpeg with ffprobe on PATH; the row keeps its Storyboard`), the row keeps its Storyboard, and its note carries that reason. Nothing fails.
+**ffmpeg and ffprobe are found on `PATH`,** and Playwright is the repository's own, loaded as `storyboard.mjs` loads it; nothing is installed, and Agent-kit takes no dependency on either. Without ffmpeg or ffprobe, without Playwright and its Chromium, or without After's recording of a Session shown, no MP4 is made: the command exits 2 with a `reason` (`no MP4: no ffmpeg with ffprobe on PATH; the row keeps its Storyboard`), the row keeps its Storyboard, and its note carries that reason. Nothing fails. A `mobile` or `desktop` scenario has no recordings, so it exits 2 as well: ``no MP4: there is no video for the `mobile` surface; the row keeps its Storyboard``.
 
 ### What it reads
 

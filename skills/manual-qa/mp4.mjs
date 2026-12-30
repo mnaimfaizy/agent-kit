@@ -710,6 +710,13 @@ export async function main(argv, io = {}) {
     if (mp4) rmSync(mp4, { force: true });
     return { code, out: json({ written: false, ...body }) };
   };
+  const unfilmed = /-(mobile|desktop)\/steps\.json$/.exec(meta?.after?.steps)?.[1];
+  if (unfilmed)
+    return none(2, {
+      reason:
+        `no MP4: there is no video for the \`${unfilmed}\` surface; ` +
+        "the row keeps its Storyboard",
+    });
   // Without ffmpeg there is no MP4 to check or refuse: the row keeps its Storyboard.
   if (!onPath("ffmpeg", env) || !onPath("ffprobe", env)) return none(2, { reason: NO_FFMPEG });
   if (loaded.problems.length) return none(1, { problems: loaded.problems });
