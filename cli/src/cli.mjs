@@ -38,6 +38,9 @@ import { runUpgrade } from "./upgrade.mjs";
 
 export const VERSION = CLI_VERSION;
 
+/** What stops `security publish-local` between two steps, and never in one. */
+const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"];
+
 /** Wrap `text` to `width` columns; lines after the first start with `indent` spaces. */
 function wrapHelp(text, indent, width) {
   const lines = [];
@@ -653,7 +656,18 @@ export async function main(argv, io) {
       const fetch = io.fetch ?? globalThis.fetch;
       return runStartCheck(options, { env: io.env ?? process.env, stdout, fetch });
     }
-    if (isLocal) return runPublishLocal(options, { env: io.env ?? process.env, stdout });
+    if (isLocal) {
+      const signals = io.signals ?? process;
+      const stop = new AbortController();
+      const onStop = () => stop.abort();
+      for (const name of STOP_SIGNALS) signals.on(name, onStop);
+      try {
+        const { signal } = stop;
+        return await runPublishLocal(options, { env: io.env ?? process.env, stdout, signal });
+      } finally {
+        for (const name of STOP_SIGNALS) signals.off(name, onStop);
+      }
+    }
     return runSecurityPublish(options, { env: io.env ?? process.env, stdout });
   }
   let parsed;

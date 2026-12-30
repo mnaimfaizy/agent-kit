@@ -1,7 +1,7 @@
-// Numbers every point at which a process of the confidential audit writes,
-// renames, removes or sends, in the order it reaches them, and can end the
-// process with SIGKILL right before one. Only the suites use it: it replaces
-// functions of node:fs for the whole process.
+// Numbers every point at which a process of the confidential audit or its local
+// publication writes, links, renames, removes or sends, in the order it reaches
+// them, and can end the process with SIGKILL right before one. Only the suites
+// use it: it replaces functions of node:fs for the whole process.
 
 import fs, { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -28,11 +28,19 @@ export function watchPoints({ under, names, trace, killAt }) {
     if (last === killAt) process.kill(process.pid, "SIGKILL");
   };
   const isWatched = (path) => typeof path === "string" && under.some((at) => path.startsWith(at));
+  // Node's own `rmSync` calls `unlinkSync`: one call of the code is one point.
+  let isInside = false;
   const wrap = (name, watched, label) => {
     const real = fs[name];
     fs[name] = (...args) => {
+      if (isInside) return real(...args);
       if (watched(args)) point(label(args));
-      return real(...args);
+      isInside = true;
+      try {
+        return real(...args);
+      } finally {
+        isInside = false;
+      }
     };
   };
   const { openSync } = fs;
@@ -55,6 +63,7 @@ export function watchPoints({ under, names, trace, killAt }) {
     ["mkdirSync", "mkdir"],
     ["chmodSync", "chmod"],
     ["rmSync", "rm"],
+    ["unlinkSync", "unlink"],
   ]) {
     wrap(
       name,
@@ -62,11 +71,16 @@ export function watchPoints({ under, names, trace, killAt }) {
       ([path]) => `${verb} ${path}`,
     );
   }
-  wrap(
-    "renameSync",
-    ([path]) => isWatched(path),
-    ([from, to]) => `rename ${from} ${to}`,
-  );
+  for (const [name, verb] of [
+    ["renameSync", "rename"],
+    ["linkSync", "link"],
+  ]) {
+    wrap(
+      name,
+      ([path]) => isWatched(path),
+      ([from, to]) => `${verb} ${from} ${to}`,
+    );
+  }
   syncBuiltinESMExports();
   return point;
 }

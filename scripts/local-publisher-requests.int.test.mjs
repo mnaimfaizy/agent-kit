@@ -42,6 +42,8 @@ import {
 import { OTHER, policyText } from "./reporting-eligibility-fixtures.mjs";
 
 const said = (text, claim) => `security publish-local: ${text} ${nameOf(claim).slice(0, 8)}`;
+const pending = (claim) => `security publish: pending ${nameOf(claim).slice(0, 8)}`;
+const notesOf = (...claims) => claims.map((claim) => `${nameOf(claim)}.json`).sort();
 const MISMATCH = "security publish-local: refused policy-mismatch";
 const noteAt = (host, claim) => host.at("working", `${nameOf(claim)}.json`);
 const doneAt = (host, claim) => host.at("receipts", `${nameOf(claim)}.done`);
@@ -95,6 +97,28 @@ describe("a request with a receipt", () => {
     writeFileSync(host.at("receipts", `.${name}.done`), "half");
     assert.equal((await call(host)).exit, 0);
     assert.deepEqual(readdirSync(host.at("receipts")).sort(), [name, `${name}.done`]);
+  });
+
+  it("loses the dot names that a kill left beside whole files, and no other file goes", async (t) => {
+    const host = makeHost(t);
+    const name = addRequest(host, "claim-1");
+    putReceipt(host, name, receiptOf("claim-1"));
+    putReceipt(host, `${name}.done`, "");
+    const gone = nameOf("claim-2");
+    for (const left of [
+      `.${name}`,
+      `.${name}.done`,
+      `.${gone}.done`,
+      ".another",
+      `.${name}.more`,
+    ]) {
+      writeFileSync(host.at("receipts", left), "");
+    }
+    assert.equal((await call(host)).exit, 0);
+    assert.deepEqual(
+      readdirSync(host.at("receipts")).sort(),
+      [".another", `.${name}.more`, name, `${name}.done`].sort(),
+    );
   });
 
   it("stays open when `done` did not get its group or mode, or its name is taken", async (t) => {
@@ -366,10 +390,13 @@ describe("a request that is not valid", () => {
       assert.deepEqual(triedNames(first), [other]);
       assert.deepEqual(
         first.lines.toSorted(),
-        [said("refused request-invalid", "claim-1"), said("not-started", "claim-9")].toSorted(),
+        [said("refused request-invalid", "claim-1"), pending("claim-9")].toSorted(),
       );
-      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ waiting: true }));
-      assert.deepEqual(readdirSync(host.at("working")), [`${nameOf("claim-1")}.json`]);
+      assert.deepEqual(
+        json(noteAt(host, "claim-1")),
+        noteOf({ calls: 1, last: NOW, waiting: true }),
+      );
+      assert.deepEqual(readdirSync(host.at("working")).sort(), notesOf("claim-1", "claim-9"));
       assert.deepEqual(
         treeOf(host).filter((line) => line.startsWith("spool")),
         before,
@@ -395,7 +422,7 @@ describe("the copies", () => {
     const { tried } = await call(host, {
       deliver(copy) {
         const folder = join(copy.facts, "..");
-        assert.deepEqual(readdirSync(folder).sort(), ["facts.json", "transfer.age"]);
+        assert.deepEqual(readdirSync(folder).sort(), ["facts.json", "receipt", "transfer.age"]);
         assert.ok(readFileSync(copy.facts).equals(spool("facts.json")));
         assert.ok(readFileSync(copy.transfer).equals(spool("transfer.age")));
         assert.equal(readFileSync(copy.policy, "utf8"), policyText("orchestrate"));
@@ -409,7 +436,7 @@ describe("the copies", () => {
     });
     assert.deepEqual([tried[0].name, tried[0].notAfter], [name, NOW + 60 * MINUTE]);
     assert.ok(!existsSync(seen));
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual(readdirSync(host.at("working")), notesOf("claim-1"));
   });
 
   it("of one request are gone before the next is tried", async (t) => {
@@ -464,7 +491,7 @@ describe("the copies", () => {
       lines.toSorted(),
       [said("not-started", "claim-1"), said("not-started", "claim-2")].toSorted(),
     );
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual(readdirSync(host.at("working")).sort(), notesOf("claim-1", "claim-2"));
   });
 
   it("on a full disk a request stays open, the others go on, and no `done` is half made", async (t) => {
@@ -487,19 +514,23 @@ describe("the copies", () => {
     };
     const host = makeHost(t);
     const names = ["claim-1", "claim-2"].map((claim) => addRequest(host, claim)).sort();
+    let time = NOW;
+    const now = () => time;
     for (const file of ["facts.json", "transfer.age"]) {
-      const { exit, lines, tried } = await full(`${names[0]}/${file}`, () => call(host));
+      time += 15 * MINUTE;
+      const { exit, lines, tried } = await full(`${names[0]}/${file}`, () => call(host, { now }));
       assert.deepEqual([exit, lines.length], [3, 2]);
       assert.deepEqual(
         tried.map(({ name }) => name),
         [names[1]],
       );
-      assert.deepEqual(readdirSync(host.at("working")), []);
+      assert.deepEqual(readdirSync(host.at("working")).sort(), notesOf("claim-1", "claim-2"));
     }
+    time += 15 * MINUTE;
     for (const what of [".lock-", "policy.json"]) {
-      const { exit, lines } = await full(what, () => call(host));
+      const { exit, lines } = await full(what, () => call(host, { now }));
       assert.deepEqual([exit, lines], [1, ["security publish-local: refused internal"]]);
-      assert.deepEqual(readdirSync(host.at("working")), []);
+      assert.deepEqual(readdirSync(host.at("working")).sort(), notesOf("claim-1", "claim-2"));
     }
     putReceipt(host, nameOf("claim-1"), receiptOf("claim-1"));
     const { exit } = await full(".done", () => call(host));

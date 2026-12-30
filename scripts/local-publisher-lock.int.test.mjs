@@ -14,13 +14,17 @@ import {
   goneProcess,
   json,
   makeHost,
+  MINUTE,
   nameOf,
+  NOW,
   treeOf,
 } from "./local-publisher-fixtures.mjs";
 
+const LATER = NOW + 15 * MINUTE;
 const BUSY = "security publish-local: refused busy";
 const short = (claim) => nameOf(claim).slice(0, 8);
-const notStarted = (claim) => `security publish-local: not-started ${short(claim)}`;
+const pending = (claim) => `security publish: pending ${short(claim)}`;
+const noteName = (claim) => `${nameOf(claim)}.json`;
 const lockOf = (host) => host.at("working", "lock");
 
 function hostWith(t, claims = ["claim-1"]) {
@@ -35,13 +39,13 @@ describe("the lock", () => {
   it("names the call's process, and is gone at every end", async (t) => {
     const host = hostWith(t);
     const seen = [];
-    await call(host, { deliver: () => seen.push(json(lockOf(host))) });
+    await call(host, { deliver: () => void seen.push(json(lockOf(host))) });
     assert.deepEqual(seen, [identityOf(process.pid)]);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
 
     writeFileSync(host.at("spool", "policy.json"), "{}");
-    assert.equal((await call(host)).exit, 1);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.equal((await call(host, { now: () => LATER })).exit, 1);
+    assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
   it("holds a second call off, which changes nothing", async (t) => {
@@ -55,8 +59,8 @@ describe("the lock", () => {
     assert.deepEqual(treeOf(host), before);
     first.go("deliver-1");
     const { exit, lines } = await first.ended;
-    assert.deepEqual([exit, lines], [3, [notStarted("claim-1")]]);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual([exit, lines], [3, [pending("claim-1")]]);
+    assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
   it("of a killed call is taken over, and what it left is removed", async (t) => {
@@ -67,9 +71,9 @@ describe("the lock", () => {
     killed.kill();
     assert.equal((await killed.ended).signal, "SIGKILL");
     assert.ok(existsSync(lockOf(host)));
-    const { exit, tried } = await call(host);
+    const { exit, tried } = await call(host, { now: () => LATER });
     assert.deepEqual([exit, tried.length], [3, 1]);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
   it("of another boot of the computer is taken over", async (t) => {
@@ -117,7 +121,7 @@ describe("two calls that find the lock of a dead one", () => {
     for (const c of calls) c.go("deliver-1");
     const all = await Promise.all(calls.map((c) => c.ended));
     assert.deepEqual(all.map(({ exit }) => exit).sort(), [1, 3]);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
   it("one whose lock is gone when it wants to take it ends `busy`", async (t) => {
@@ -146,7 +150,7 @@ describe("two calls that find the lock of a dead one", () => {
     assert.ok(bytes.equals(readFileSync(lockOf(host))), "the same lock is there again");
     first.go("deliver-1");
     assert.equal((await first.ended).exit, 3);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
   it("a third takes the name before it is put back: the first one stops before its next request", async (t) => {
@@ -159,7 +163,10 @@ describe("two calls that find the lock of a dead one", () => {
     await first.reached("deliver-1");
     late.go("take");
     await late.reached("put-back");
-    const third = callProcess(t, host, "third", { stops: ["deliver-1", "deliver-2"] });
+    const third = callProcess(t, host, "third", {
+      stops: ["deliver-1", "deliver-2"],
+      now: LATER,
+    });
     await third.reached("deliver-1");
     late.go("put-back");
     assert.deepEqual((await late.ended).lines, [BUSY]);
@@ -171,13 +178,13 @@ describe("two calls that find the lock of a dead one", () => {
     assert.equal(folders.length, 2);
     first.go("deliver-1");
     const lost = await first.ended;
-    assert.deepEqual([lost.exit, lost.lines], [1, [notStarted(claims[0]), BUSY]]);
+    assert.deepEqual([lost.exit, lost.lines], [1, [pending(claims[0]), BUSY]]);
     assert.ok(thirds.equals(readFileSync(lockOf(host))), "the lock of another is left alone");
 
     third.go("deliver-1");
     third.go("deliver-2");
     const { exit, lines } = await third.ended;
-    assert.deepEqual([exit, lines], [3, claims.map(notStarted)]);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual([exit, lines], [3, claims.map(pending)]);
+    assert.deepEqual(readdirSync(host.at("working")).sort(), claims.map(noteName));
   });
 });

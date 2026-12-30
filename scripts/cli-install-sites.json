@@ -907,6 +907,11 @@
       "reason": "guidance the CLI prints"
     },
     {
+      "file": "cli/src/exec.mjs",
+      "text": "const PACKAGE_BIN = fileURLToPath(new URL(\"../bin/agent-kit.mjs\", import.meta.url));",
+      "reason": "the path of this package's own bin, which `security publish-local` starts; it installs nothing"
+    },
+    {
       "file": "cli/src/factory/bundle.mjs",
       "text": "process.stderr.write(`${path} is stale: run node cli/src/factory/bundle.mjs\\n`);",
       "reason": "guidance the CLI prints"

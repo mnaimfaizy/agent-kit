@@ -14,6 +14,8 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 const code = (path) => read(path).replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "");
 const COMMAND = "cli/src/security/local-publisher.mjs";
+const TOKEN = "cli/src/security/app-token.mjs";
+const EXEC = "cli/src/exec.mjs";
 const SHARED = "cli/src/security/local-request.mjs";
 const HANDOVER = "cli/src/factory/run/confidential-handover.mjs";
 const SHIPPED = ["cli", "skills", ".github", "examples"].flatMap((dir) =>
@@ -43,10 +45,10 @@ const ENGINE = reached([
 ]);
 
 test("nothing the engine or the Launcher loads leads to the publisher's side", () => {
-  for (const path of [HANDOVER, SHARED, "cli/src/exec.mjs", "cli/src/security/sealed-run.mjs"]) {
+  for (const path of [HANDOVER, SHARED, EXEC, "cli/src/security/sealed-run.mjs"]) {
     assert.ok(ENGINE.includes(path), `${path} is found`);
   }
-  for (const path of [COMMAND, "cli/src/security/publisher.mjs", "cli/src/cli.mjs"]) {
+  for (const path of [COMMAND, TOKEN, "cli/src/security/publisher.mjs", "cli/src/cli.mjs"]) {
     assert.ok(!ENGINE.includes(path), path);
   }
 });
@@ -55,6 +57,8 @@ test("nothing the engine or the Launcher loads leads to the publisher's side", (
 const ONLY_THE_PUBLISHERS = [
   /publish-local/,
   /local-publisher/,
+  /\/app-token\.mjs/,
+  /access_tokens/,
   /\bengine_account\b/,
   /AGENT_KIT_TRANSFER_IDENTITIES/,
   /AGENT_KIT_REPORTING_TOKEN/,
@@ -75,6 +79,7 @@ test("no module of theirs names the publisher's settings, its secrets or its com
 
 test("only the CLI's dispatch imports the command, and only the two accounts' modules what they share", () => {
   assert.deepEqual(naming(/from "[^"]*\/local-publisher\.mjs"/), ["cli/src/cli.mjs"]);
+  assert.deepEqual(naming(/from "[^"]*\/app-token\.mjs"/), [COMMAND]);
   assert.deepEqual(naming(/from "[^"]*\/local-request\.mjs"/), [HANDOVER, COMMAND]);
 });
 
@@ -101,8 +106,16 @@ test("the shipped command takes the build's stage and no seam from its caller", 
   assert.equal(
     text.slice(at).trim(),
     [
-      "export async function runPublishLocal(options, { env, stdout }) {",
-      "  return bind({ stage: BUILD_STAGE, env, now: Date.now })(options, { stdout });",
+      "export async function runPublishLocal(options, { env, stdout, signal }) {",
+      "  const run = bind({",
+      "    stage: BUILD_STAGE,",
+      "    env,",
+      "    now: Date.now,",
+      "    fetch: globalThis.fetch,",
+      "    start: startLocalPublisher,",
+      "    limit: PUBLISHER_LIMIT_MS,",
+      "  });",
+      "  return run(options, { stdout, signal });",
       "}",
     ].join("\n"),
   );
@@ -110,8 +123,43 @@ test("the shipped command takes the build's stage and no seam from its caller", 
   assert.doesNotMatch(text, /process\.env\b/);
   assert.match(
     read("cli/src/cli.mjs"),
-    /if \(isLocal\) return runPublishLocal\(options, \{ env: io\.env \?\? process\.env, stdout \}\);/,
+    /return await runPublishLocal\(options, \{ env: io\.env \?\? process\.env, stdout, signal \}\);/,
   );
+});
+
+test("the publisher is this package's own command, with no shell and the environment it is given", () => {
+  assert.deepEqual(naming(/\bpublisherModule\b/), [EXEC]);
+  assert.deepEqual(naming(/\bstartLocalPublisher\b/), [EXEC, COMMAND]);
+  const text = code(EXEC);
+  assert.match(
+    text,
+    /const PACKAGE_BIN = fileURLToPath\(new URL\("\.\.\/bin\/agent-kit\.mjs", import\.meta\.url\)\);/,
+  );
+  assert.equal(text.match(/\bPACKAGE_BIN\b/g).length, 2);
+  const at = text.indexOf("export function startLocalPublisher(");
+  const body = text.slice(at, text.indexOf("\n}\n", at));
+  assert.match(body, /\(\{ args, env, cwd \}, publisherModule = PACKAGE_BIN\) \{/);
+  assert.match(
+    body,
+    /spawnChild\(process\.execPath, \[publisherModule, "security", "publish", \.\.\.args\], \{\s*cwd,\s*env,\s*shell: false,\s*detached: true,/,
+  );
+  assert.match(body, /stdio: \["ignore", "pipe", "ignore"\]/);
+  assert.doesNotMatch(body, /process\.env/);
+});
+
+test("the publisher gets two variables, and only this command ends its group", () => {
+  const text = code(COMMAND);
+  assert.match(text, /env: \{ \[TOKEN_VAR\]: token, \[IDENTITIES_VAR\]: secrets\.identities \},/);
+  assert.deepEqual(text.match(/process\.kill\(.*/g), ['process.kill(-child.pid, "SIGKILL");']);
+  assert.match(text, /const PUBLISHER_LIMIT_MS = 30 \* 60 \* 1000;/);
+});
+
+test("the token's module writes, prints and starts nothing", () => {
+  const imports = [...read(TOKEN).matchAll(/^import .* from "([^"]+)";$/gm)].map(
+    ([, from]) => from,
+  );
+  assert.deepEqual(imports, ["node:crypto", "./publisher.mjs"]);
+  assert.doesNotMatch(code(TOKEN), /\bprocess\b|\bconsole\b|\bimport\(|\bcause\b/);
 });
 
 test("the shared modes and checks are written once", () => {

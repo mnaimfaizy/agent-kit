@@ -1,11 +1,12 @@
 // The publisher's account on the Orchestrate engine's computer, `agent-kit
 // security publish-local`: it takes the engine's requests from the spool, one
-// after the other, checks each before anything secret is opened, and works on
-// its own copies. Dormant: the build's stage refuses every call. Its rules and
-// order are in docs/design/local-publication.md.
+// after the other, checks each before anything secret is opened, and has the
+// publisher deliver its own copy. Dormant: the build's stage refuses every call.
+// Its rules and order are in docs/design/local-publication.md.
 // See ADR 0075
 
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   accessSync,
   closeSync,
@@ -23,9 +24,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
-import { TRANSFER_OUTPUT_CAP } from "../exec.mjs";
+import { startLocalPublisher, TRANSFER_OUTPUT_CAP } from "../exec.mjs";
 import {
   childGone,
   flushFolder,
@@ -34,6 +35,7 @@ import {
   readPlainFile,
 } from "../factory/run/confidential-record.mjs";
 import { problems } from "../harness/custom/schema.mjs";
+import { requestToken, revokeToken } from "./app-token.mjs";
 import { executionFactsFault } from "./audit-delivery.mjs";
 import { BUILD_STAGE, readReportingPolicy } from "./eligibility.mjs";
 import {
@@ -45,7 +47,12 @@ import {
   requestName,
   sharedFolder,
 } from "./local-request.mjs";
-import { checkpointFolderSafe, holdsFactoryCredential } from "./publisher.mjs";
+import {
+  checkpointFolderSafe,
+  holdsFactoryCredential,
+  IDENTITIES_VAR,
+  TOKEN_VAR,
+} from "./publisher.mjs";
 
 const schemaOf = (name) =>
   JSON.parse(readFileSync(new URL(`../../${name}.schema.json`, import.meta.url), "utf8"));
@@ -93,7 +100,15 @@ const LEFTOVER = /^(?:\.lock|\.taken|\.note|call)-([0-9a-f-]{36})\.([1-9][0-9]*)
 
 const MAX_CALLS = 5;
 const CALL_GAP_MS = 15 * 60 * 1000;
+const PUBLISHER_LIMIT_MS = 30 * 60 * 1000;
 
+// The publisher's one line, and the exit code that its page gives for each status.
+const ANSWER = /^security publish: (([a-z-]+)(?: [a-z-]+){0,2})$/;
+const ANSWER_LIMIT = 200;
+const ANSWER_EXITS = { delivered: 0, refused: 1, pending: 3, "in-progress": 3, suspended: 4 };
+const USAGE_EXIT = 2;
+
+const OWN_LINE = "security publish-local: ";
 const EXITS = { delivered: 0, refused: 1, open: 3 };
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -210,10 +225,10 @@ function reachesDocker(env, socket) {
   });
 }
 
+const isPrivate = (seen, uid) => [uid, 0].includes(seen.uid) && (seen.mode & FOR_OTHERS) === 0;
+
 /** The group of the two shared folders, or null when a file or folder is not safe to use. */
 function groupOfSafe({ settings, file }, { uid, look }) {
-  const isPrivate = (seen) =>
-    !seen.isLink && [uid, 0].includes(seen.uid) && (seen.mode & FOR_OTHERS) === 0;
   const stat = (path) => {
     const info = lstatSync(path);
     const { uid: owner, mode } = look(path, info);
@@ -221,7 +236,8 @@ function groupOfSafe({ settings, file }, { uid, look }) {
   };
   const isPrivateFile = (path) => {
     try {
-      return isPrivate(stat(path));
+      const seen = stat(path);
+      return !seen.isLink && isPrivate(seen, uid);
     } catch {
       return false;
     }
@@ -230,7 +246,7 @@ function groupOfSafe({ settings, file }, { uid, look }) {
     checkpointFolderSafe(path, stat) && (stat(path).mode & FOR_OTHERS) === 0;
 
   const { key, identities, working, checkpoints } = settings;
-  if (!isPrivate(file) || ![key, identities].every(isPrivateFile)) return null;
+  if (file.isLink || !isPrivate(file, uid) || ![key, identities].every(isPrivateFile)) return null;
   if (![working, checkpoints].every(isPrivateFolder)) return null;
   const spool = sharedFolder(settings.spool, settings.engine_account, look);
   const receipts = sharedFolder(settings.receipts, uid, look);
@@ -329,8 +345,53 @@ function dueOf({ calls, last, waiting }, now) {
   return last === null || last > now || now - last >= CALL_GAP_MS ? "now" : "later";
 }
 
+/** The publisher's answer, or null for output that is not exactly one line of its own. */
+function answerOf(output, exit) {
+  const text = output.toString("latin1");
+  const line = text.slice(0, -1);
+  const [, said, status] = ANSWER.exec(line) ?? [];
+  if (text !== `${line}\n`) return null;
+  const expected = said === "refused usage" ? USAGE_EXIT : ANSWER_EXITS[status];
+  return exit === expected ? { status, line } : null;
+}
+
+/**
+ * Waits for the publisher to end, and ends it with everything it started after
+ * `limit` milliseconds. It rejects when there never was a process.
+ * @returns {Promise<{ status: string, line: string } | null>}
+ */
+function answerFrom(child, limit) {
+  // Such a child has no streams either, and says why in an event.
+  if (child.pid === undefined) return once(child, "error").then(([error]) => Promise.reject(error));
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    let isCut = false;
+    const timer = setTimeout(() => {
+      isCut = true;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {}
+      // A process that left the group could hold the stream open for good.
+      child.stdout.destroy();
+    }, limit);
+    // Once it runs, only its end counts.
+    child.on("error", () => {});
+    child.stdout.on("error", () => {});
+    child.stdout.on("data", (chunk) => {
+      if (size <= ANSWER_LIMIT) chunks.push(chunk);
+      size += chunk.length;
+    });
+    child.once("close", (exit) => {
+      clearTimeout(timer);
+      resolve(isCut || size > ANSWER_LIMIT + 1 ? null : answerOf(Buffer.concat(chunks), exit));
+    });
+  });
+}
+
 /** One call that holds the lock. */
-function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
+function openCall({ settings, group, lock, deps }) {
+  const { uid, look, now, say, print, fetch, start, limit, isStopped } = deps;
   const { spool, receipts, working, source, destination, engine_account: engine } = settings;
   const folder = join(working, `call-${lock.id}`);
   const notePath = (name) => join(working, `${name}.json`);
@@ -468,17 +529,18 @@ function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
         if (bytes === null || sha256(bytes) !== request.files[file]) return null;
         files[file] = bytes;
       }
-      return isOwnRequest(name, files) ? { files, notAfter: request.not_after } : null;
+      const facts = parsed(files[FACTS]);
+      return isOwnRequest(name, facts, files[TRANSFER])
+        ? { files, execution: facts.execution, notAfter: request.not_after }
+        : null;
     } finally {
       closeSync(fd);
     }
   }
 
-  function isOwnRequest(name, files) {
-    const facts = parsed(files[FACTS]);
+  function isOwnRequest(name, facts, transfer) {
     if (executionFactsFault(facts) !== null) return false;
     const { execution, handover } = facts;
-    const transfer = files[TRANSFER];
     const isWhole =
       handover.state === "transfer"
         ? transfer?.length === handover.size && sha256(transfer) === handover.sha256
@@ -491,29 +553,130 @@ function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
     );
   }
 
-  /** Tries one request on a copy of its own, which is gone when this returns. */
-  async function attempt(name) {
-    const request = readRequest(name);
-    if (request === null) {
-      setWaiting(name);
-      say("refused request-invalid", name);
-      return;
+  /** The two secrets, or null when one cannot be read. They were only looked at by name before. */
+  function readSecrets() {
+    const read = (path) =>
+      readPlainFile(path, JSON_LIMIT, (info) => isPrivate(look(path, info), uid));
+    const [identities, key] = [settings.identities, settings.key].map(read);
+    if (identities === null || key === null) return null;
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(identities);
+      // No environment can hold a NUL.
+      return text.includes("\0") ? null : { identities: text, key };
+    } catch {
+      return null;
     }
-    mustHoldLock();
+  }
+
+  /** Has the publisher deliver one checked copy, with a token that ends with it. */
+  async function publish(request, { copy, receipt, onStart }) {
+    const secrets = readSecrets();
+    if (secrets === null) return { text: "no-token" };
+    if (isStopped()) return { text: "not-started" };
+    const { app, installation } = settings;
+    const { token, isGood } = await requestToken({
+      app,
+      installation,
+      destination,
+      key: secrets.key,
+      now: now(),
+      fetch,
+    });
+    if (token === null) return { text: "no-token" };
+    try {
+      if (!isGood) return { text: "no-token" };
+      if (isStopped()) return { text: "not-started" };
+      const options = {
+        "policy-file": join(folder, POLICY),
+        "execution-file": join(copy, FACTS),
+        ...(request.files[TRANSFER] ? { transfer: join(copy, TRANSFER) } : {}),
+        "not-after": String(request.notAfter),
+        tool: settings.age,
+        checkpoints: settings.checkpoints,
+        receipt,
+      };
+      const child = start({
+        args: Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),
+        env: { [TOKEN_VAR]: token, [IDENTITIES_VAR]: secrets.identities },
+        cwd: working,
+      });
+      if (child.pid !== undefined) onStart();
+      return (await answerFrom(child, limit)) ?? { text: "no-answer" };
+    } finally {
+      if (!(await revokeToken({ token, fetch }))) print("token not revoked");
+    }
+  }
+
+  /** Puts the publisher's receipt where the engine reads it, and never over another one. */
+  function storeReceipt(name, bytes) {
+    try {
+      if (receiptOf(name) !== "fits") putShared(name, bytes);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** One call of the publisher for a request, up to its stored receipt. */
+  async function deliver(name, onStart) {
+    const request = readRequest(name);
+    if (request === null) return { text: "refused request-invalid", isFinal: true };
     const copy = join(folder, name);
+    const receipt = join(copy, "receipt", "receipt.json");
     try {
       mkdirSync(copy, { mode: OWN_FOLDER });
+      mkdirSync(dirname(receipt), { mode: OWN_FOLDER });
       for (const [file, bytes] of Object.entries(request.files)) writeOwn(join(copy, file), bytes);
-      await deliver({
-        name,
-        policy: join(folder, POLICY),
-        facts: join(copy, FACTS),
-        ...(request.files[TRANSFER] ? { transfer: join(copy, TRANSFER) } : {}),
-        notAfter: request.notAfter,
-      });
-      say("not-started", name);
+      const answer = await publish(request, { copy, receipt, onStart });
+      if (answer.status !== "delivered") {
+        return { ...answer, isFinal: ["refused", "suspended"].includes(answer.status) };
+      }
+      const bytes = readPlainFile(receipt, JSON_LIMIT, (info) => info.uid === uid);
+      if (!receiptFits(parsed(bytes), request.execution, destination)) {
+        return { text: "waiting", isFinal: true };
+      }
+      return storeReceipt(name, bytes) ? answer : { text: "not-stored" };
     } finally {
       tidy(copy);
+    }
+  }
+
+  /** Tries one request once, and gives what then holds for it. */
+  async function attempt(name) {
+    const note = readNote(name);
+    const calls = note.calls + 1;
+    writeNote(name, { ...note, calls, last: now() });
+    let isStarted = false;
+    let answer;
+    try {
+      answer = await deliver(name, () => {
+        isStarted = true;
+      });
+    } catch {
+      answer = { text: isStarted ? "no-answer" : "not-started" };
+    }
+    if (answer.status === "delivered" && lock.isMine()) {
+      try {
+        finish(name);
+      } catch (error) {
+        if (error instanceof Refusal) throw error;
+        answer = { text: "no-answer" };
+      }
+    }
+    say(answer.line ?? `${OWN_LINE}${answer.text}`, name);
+    mustHoldLock();
+    if (answer.isFinal || (answer.status !== "delivered" && calls >= MAX_CALLS)) {
+      try {
+        setWaiting(name);
+      } catch (error) {
+        // The count is stored, so the request comes to rest without this note too.
+        if (error instanceof Refusal) throw error;
+      }
+    }
+    try {
+      return receiptOf(name) === "fits" && isDone(name) ? "delivered" : "open";
+    } catch {
+      return "open";
     }
   }
 
@@ -523,7 +686,7 @@ function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
       return await step();
     } catch (error) {
       if (error instanceof Refusal) throw error;
-      say("not-started", name);
+      say(`${OWN_LINE}not-started`, name);
       return "open";
     }
   }
@@ -538,7 +701,7 @@ function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
     if (receipt === "wrong") setWaiting(name);
     const due = receipt === "wrong" ? "never" : isAsked ? "now" : dueOf(readNote(name), now());
     if (due === "now") return "try";
-    if (due === "never") say("waiting", name);
+    if (due === "never") say(`${OWN_LINE}waiting`, name);
     return "open";
   }
 
@@ -551,13 +714,23 @@ function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
     }
   }
 
+  /** The dot names of `putShared` that a kill left, also beside a file that got its name. */
+  function removeHalfMade() {
+    for (const file of readdirSync(receipts)) {
+      if (file.startsWith(".") && isRequestName(file.slice(1).replace(/\.done$/, ""))) {
+        tidy(join(receipts, file));
+      }
+    }
+  }
+
   /** @returns {Promise<"delivered" | "open">} whether every request it looked at is delivered */
   async function handle(asked) {
     removeLeftovers(working);
+    removeHalfMade();
     const inSpool = readdirSync(spool).filter(isRequestName).sort();
     if (asked !== undefined && !inSpool.includes(asked)) {
       if (receiptOf(asked) === "fits" && isDone(asked)) return "delivered";
-      say("refused request-invalid", asked);
+      say(`${OWN_LINE}refused request-invalid`, asked);
       return "open";
     }
     if (asked === undefined) removeOldNotes(inSpool);
@@ -573,7 +746,10 @@ function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
       try {
         mkdirSync(folder, { mode: OWN_FOLDER });
         writeOwn(join(folder, POLICY), policy);
-        for (const name of open) await alone(name, () => attempt(name));
+        for (const name of open) {
+          if (isStopped()) break;
+          found.set(name, await alone(name, () => attempt(name)));
+        }
       } finally {
         tidy(folder);
       }
@@ -585,7 +761,7 @@ function openCall({ settings, group, lock, uid, look, now, say, deliver }) {
 }
 
 async function publishLocal(options, deps) {
-  const { stage, env, now, say, deliver, platform, uid, look, socket } = deps;
+  const { stage, env, platform, uid, look, socket } = deps;
   const args = argsOf(options);
   if (platform !== "linux") refuse("usage");
   const read = readSettings(args.settings, look) ?? refuse("usage");
@@ -598,32 +774,32 @@ async function publishLocal(options, deps) {
   const group = groupOfSafe(read, { uid, look }) ?? refuse("settings-unsafe");
   const lock = takeLock(settings.working, uid) ?? refuse("busy");
   try {
-    const call = openCall({ settings, group, lock, uid, look, now, say, deliver });
+    const call = openCall({ settings, group, lock, deps });
     return await call.handle(args.request);
   } finally {
     lock.release();
   }
 }
 
-// No token is asked for and no publisher is started yet, so a request stays open.
-const deliverNothing = async () => {};
-
-function bind({ stage, env, now, deliver = deliverNothing, accounts = {} }) {
+function bind({ stage, env, now, fetch, start, limit, accounts = {} }) {
   const {
     platform = process.platform,
     uid = process.getuid?.(),
     look = (_, info) => info,
     socket = DOCKER_SOCKET,
   } = accounts;
-  return async (options, { stdout }) => {
+  return async (options, { stdout, signal }) => {
     // A failing stdout changes neither a file nor the exit.
-    const print = (text) => {
+    const write = (line) => {
       try {
-        stdout(`security publish-local: ${text}`);
+        stdout(line);
       } catch {}
     };
-    const say = (text, name) => print(`${text} ${name.slice(0, 8)}`);
-    const deps = { stage, env, now, say, deliver, platform, uid, look, socket };
+    const print = (text) => write(`${OWN_LINE}${text}`);
+    const say = (line, name) => write(`${line} ${name.slice(0, 8)}`);
+    const isStopped = () => signal?.aborted === true;
+    const seams = { stage, env, now, fetch, start, limit, platform, uid, look, socket };
+    const deps = { ...seams, print, say, isStopped };
     try {
       return EXITS[await publishLocal(options, deps)];
     } catch (error) {
@@ -634,15 +810,17 @@ function bind({ stage, env, now, deliver = deliverNothing, accounts = {} }) {
 }
 
 /**
- * Test only: the command at another stage, with another environment, clock and
- * step after the copy, and `accounts` for what a suite cannot have: another
- * system, account, owner of a file or Docker socket. Only suites under scripts/
- * may call it; a static test fails on any other caller.
+ * Test only: the command at another stage, with another environment, clock,
+ * `fetch`, publisher process and time limit for it, and `accounts` for what a
+ * suite cannot have: another system, account, owner of a file or Docker socket.
+ * Only suites under scripts/ may call it; a static test fails on any other caller.
  * @param {{
  *   stage: { kind: string },
  *   env: Record<string, string | undefined>,
  *   now?: () => number,
- *   deliver?: (copy: { name: string, policy: string, facts: string, transfer?: string, notAfter: number }) => Promise<void>,
+ *   fetch: typeof globalThis.fetch,
+ *   start: (call: { args: string[], env: Record<string, string>, cwd: string }) => import("node:child_process").ChildProcess,
+ *   limit?: number,
  *   accounts?: {
  *     platform?: string,
  *     uid?: number,
@@ -650,19 +828,31 @@ function bind({ stage, env, now, deliver = deliverNothing, accounts = {} }) {
  *     socket?: string,
  *   },
  * }} options
- * @returns {{ run: (options: object | null, io: { stdout: (line: string) => void }) => Promise<number> }}
+ * @returns {{ run: (options: object | null, io: { stdout: (line: string) => void, signal?: AbortSignal }) => Promise<number> }}
  */
-export function createLocalPublisher({ stage, env, now = Date.now, deliver, accounts }) {
-  return Object.freeze({ run: bind({ stage, env, now, deliver, accounts }) });
+export function createLocalPublisher(options) {
+  const { stage, env, now = Date.now, fetch, start, limit = PUBLISHER_LIMIT_MS } = options;
+  return Object.freeze({
+    run: bind({ stage, env, now, fetch, start, limit, accounts: options.accounts }),
+  });
 }
 
 /**
  * `agent-kit security publish-local`, at the build's stage: its lines on stdout,
- * and its exit code.
+ * and its exit code. Once `signal` is aborted it starts nothing new, and a
+ * publisher that runs ends by itself.
  * @param {object | null} options `parseArgs` over `PUBLISH_LOCAL_OPTIONS`, or null when it threw
- * @param {{ env: Record<string, string | undefined>, stdout: (line: string) => void }} io
+ * @param {{ env: Record<string, string | undefined>, stdout: (line: string) => void, signal: AbortSignal }} io
  * @returns {Promise<number>}
  */
-export async function runPublishLocal(options, { env, stdout }) {
-  return bind({ stage: BUILD_STAGE, env, now: Date.now })(options, { stdout });
+export async function runPublishLocal(options, { env, stdout, signal }) {
+  const run = bind({
+    stage: BUILD_STAGE,
+    env,
+    now: Date.now,
+    fetch: globalThis.fetch,
+    start: startLocalPublisher,
+    limit: PUBLISHER_LIMIT_MS,
+  });
+  return run(options, { stdout, signal });
 }

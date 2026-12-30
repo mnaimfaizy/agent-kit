@@ -4,9 +4,10 @@
 
 import assert, { AssertionError } from "node:assert/strict";
 import { fork, spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { once } from "node:events";
+import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import fs, {
+  appendFileSync,
   chmodSync,
   existsSync,
   lstatSync,
@@ -21,7 +22,7 @@ import fs, {
 } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -45,6 +46,8 @@ export const NOW = 1_800_000_000_000;
 export const MINUTE = 60_000;
 export const ME = process.getuid();
 export const ENGINE = ME + 1;
+const APP = 7340011;
+const INSTALLATION = 7340012;
 const PROCESS = fileURLToPath(new URL("local-publisher-process.mjs", import.meta.url));
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -61,6 +64,20 @@ export const lookIn =
     ...over[path],
   });
 
+let made;
+/** The App's key pair, made once in each process that asks for it. */
+function appKey() {
+  made ??= generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  return { pem: made.privateKey, pub: made.publicKey };
+}
+/** A text in the form of an age identity, which opens nothing. */
+const newIdentity = () =>
+  `AGE-SECRET-KEY-PQ-1${randomBytes(29).toString("hex").toUpperCase().replaceAll("1", "Q").replaceAll("B", "Z")}`;
+
 /** A new computer with valid settings, safe folders and the engine's policy. */
 export function makeHost(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "publish-local-")));
@@ -75,14 +92,16 @@ export function makeHost(t) {
     mkdirSync(at(name));
     chmodSync(at(name), mode);
   }
-  const canaries = [randomBytes(24).toString("hex"), randomBytes(24).toString("hex")];
-  writeFileSync(at("app-key"), canaries[0], { mode: 0o600 });
-  writeFileSync(at("identities"), canaries[1], { mode: 0o600 });
+  const identity = newIdentity();
+  writeFileSync(at("app-key"), appKey().pem, { mode: 0o600 });
+  writeFileSync(at("app-key.pub"), appKey().pub);
+  writeFileSync(at("identities"), JSON.stringify({ [ACTIVE_KEY.id]: identity }), { mode: 0o600 });
   writeFileSync(at("spool", "policy.json"), policyText("orchestrate"), { mode: 0o640 });
   const host = {
     root,
     at,
-    canaries,
+    /** Texts that may stand in their own files alone, and in the publisher's environment. */
+    canaries: [...appKey().pem.split("\n").slice(1, -2), identity],
     settings(over = {}) {
       const all = {
         version: 1,
@@ -90,8 +109,8 @@ export function makeHost(t) {
         destination: DESTINATION,
         owner: OWNER,
         publisher: PUBLISHER,
-        app: 7340011,
-        installation: 7340012,
+        app: APP,
+        installation: INSTALLATION,
         engine_account: ENGINE,
         key: at("app-key"),
         identities: at("identities"),
@@ -205,10 +224,93 @@ export function parse(args) {
   }
 }
 
+const deskPath = (host) => host.at("desk.jsonl");
+/** What the token's side of the stand-in for GitHub was asked, in order. */
+export const deskOf = (host) =>
+  existsSync(deskPath(host))
+    ? readFileSync(deskPath(host), "utf8")
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+    : [];
+export const tokensOf = (host) => deskOf(host).flatMap(({ token }) => token ?? []);
+
+/** The claims of the App's proof when it is signed and dated right, or a fault. */
+function proofOf(host, authorization, now) {
+  const [, header, claims, signature] = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(authorization);
+  const said = Buffer.from(`${header}.${claims}`);
+  const pub = readFileSync(host.at("app-key.pub"));
+  assert.ok(verify("sha256", said, pub, Buffer.from(signature, "base64url")), "signed by the App");
+  const read = (part) => JSON.parse(Buffer.from(part, "base64url"));
+  assert.deepEqual(read(header), { alg: "RS256", typ: "JWT" });
+  const at = Math.floor(now / 1000);
+  assert.deepEqual(read(claims), { iat: at - 60, exp: at + 540, iss: APP });
+}
+
 /**
- * One call in this process, at a stage that lets it go on.
- * @returns {Promise<{ exit: number, lines: string[], tried: object[] }>} `tried` is what reached
- *   the step after the copy
+ * A `fetch` that gives and ends tokens as GitHub does, and fails on any other
+ * address. `behave` may answer a request in its own way, with `real` for the honest answer.
+ */
+export function deskFetch(host, { now = () => NOW, behave, onSend = () => {} } = {}) {
+  const note = (value) => appendFileSync(deskPath(host), `${JSON.stringify(value)}\n`);
+  const reply = (status, body = null) =>
+    new Response(body === null ? null : JSON.stringify(body), { status });
+  return async (href, init) => {
+    const asked = `${init.method} ${href}`;
+    onSend(asked);
+    assert.equal(init.redirect, "manual");
+    const real = () => {
+      if (asked === `POST https://api.github.com/app/installations/${INSTALLATION}/access_tokens`) {
+        proofOf(host, init.headers.Authorization, now());
+        const token = `ghs_${randomBytes(20).toString("hex")}`;
+        note({ asked: "token", token, body: JSON.parse(init.body) });
+        return reply(201, { token, expires_at: new Date(now() + 60 * MINUTE).toISOString() });
+      }
+      if (asked === "DELETE https://api.github.com/installation/token") {
+        note({ asked: "revoke", revoked: init.headers.Authorization.replace("Bearer ", "") });
+        return reply(204);
+      }
+      note({ asked: "unexpected", address: asked });
+      throw new Error("no such address");
+    };
+    return behave ? behave(asked, real, { note, reply, init }) : real();
+  };
+}
+
+export const PENDING = { text: "security publish: pending\n", exit: 3 };
+/** Stands in for the publisher's process: it says `text`, or its parts, and ends with `exit`. */
+export function fakePublisher({ text, exit }) {
+  const child = Object.assign(new EventEmitter(), { pid: 2 ** 30, stdout: new EventEmitter() });
+  setImmediate(() => {
+    for (const part of [text].flat()) child.stdout.emit("data", Buffer.from(part));
+    child.emit("close", exit, null);
+  });
+  return child;
+}
+
+/** What the publisher was started with, by the names that the suites use. */
+function copyIn(args) {
+  const given = {};
+  assert.equal(args.length % 2, 0);
+  for (let i = 0; i < args.length; i += 2) given[args[i].slice(2)] = args[i + 1];
+  return {
+    name: basename(dirname(given["execution-file"])),
+    policy: given["policy-file"],
+    facts: given["execution-file"],
+    ...(given.transfer === undefined ? {} : { transfer: given.transfer }),
+    notAfter: Number(given["not-after"]),
+    receipt: given.receipt,
+    tool: given.tool,
+    checkpoints: given.checkpoints,
+  };
+}
+
+/**
+ * One call in this process, at a stage that lets it go on. Unless `start` gives
+ * a process, `deliver` stands in for the publisher: it gets the copy, and may
+ * give an answer in place of `pending`.
+ * @returns {Promise<{ exit: number, lines: string[], tried: object[] }>} `tried` holds what each
+ *   publisher was started with
  */
 export async function call(host, over = {}) {
   const {
@@ -218,6 +320,11 @@ export async function call(host, over = {}) {
     env = {},
     now = () => NOW,
     deliver = () => {},
+    start,
+    behave,
+    onSend,
+    limit,
+    signal,
     look = {},
     accounts = {},
   } = over;
@@ -228,10 +335,13 @@ export async function call(host, over = {}) {
     stage,
     env,
     now,
-    deliver: async (copy) => {
-      tried.push(copy);
+    limit,
+    fetch: deskFetch(host, { now, behave, onSend }),
+    start(given) {
+      tried.push(copyIn(given.args));
+      if (start !== undefined) return start(given);
       try {
-        await deliver(copy);
+        return fakePublisher(deliver(tried.at(-1), given) ?? PENDING);
       } catch (error) {
         // The command keeps every error of a request to itself, a suite's assertion too.
         if (error instanceof AssertionError) failed.push(error);
@@ -241,8 +351,12 @@ export async function call(host, over = {}) {
     accounts: { look: lookIn(host.root, look), socket: host.at("docker.sock"), ...accounts },
   });
   const options = parse(request === undefined ? args : [...args, "--request", request]);
-  const exit = await publisher.run(options, { stdout: (line) => lines.push(line) });
+  const exit = await publisher.run(options, { stdout: (line) => lines.push(line), signal });
   if (failed.length > 0) throw failed[0];
+  assert.deepEqual(
+    deskOf(host).filter(({ asked }) => asked === "unexpected"),
+    [],
+  );
   return { exit, lines, tried };
 }
 
@@ -306,8 +420,8 @@ export async function until(test, what) {
  * One call in a process of its own. It stops at each point named in `stops`,
  * `deliver` among them, until `go` lets it on.
  */
-export function callProcess(t, host, name, { stops = [], request } = {}) {
-  const given = { root: host.root, name, stops, request };
+export function callProcess(t, host, name, { stops = [], ...rest } = {}) {
+  const given = { root: host.root, name, stops, ...rest };
   const child = fork(PROCESS, [JSON.stringify(given)], {
     env: {},
     execArgv: [],

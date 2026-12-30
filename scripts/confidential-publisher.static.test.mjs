@@ -42,8 +42,11 @@ test("finds the code it searches", () => {
 
 // The other account's command on the Orchestrate engine, which starts the publisher there.
 const LOCAL = "cli/src/security/local-publisher.mjs";
+const TOKEN = "cli/src/security/app-token.mjs";
+// The publisher as that command's child, over a stand-in for GitHub.
+const CHILD = "scripts/confidential-destination-process.mjs";
 
-test("nothing but cli/src/cli.mjs, the local publisher and the publisher's suites imports the module", () => {
+test("nothing but cli/src/cli.mjs, the local publisher, its token and the publisher's suites imports the module", () => {
   const naming = FILES.filter((f) => f !== MODULE).filter((f) =>
     /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)["'`][^"'`]*\/publisher\.mjs["'`]/.test(
       read(f),
@@ -51,14 +54,17 @@ test("nothing but cli/src/cli.mjs, the local publisher and the publisher's suite
   );
   assert.deepEqual(
     naming.filter((f) => f !== "cli/src/cli.mjs" && !SUITES.test(f)),
-    [LOCAL],
+    [TOKEN, LOCAL, CHILD],
   );
   assert.ok(naming.includes("cli/src/cli.mjs"));
-  assert.match(
-    read(LOCAL),
-    /^import \{ checkpointFolderSafe, holdsFactoryCredential \} from "\.\/publisher\.mjs";$/m,
-    "two checks, and nothing that delivers",
+  const taken = (f) =>
+    /^import \{([^}]*)\} from "\.\/publisher\.mjs";$/m.exec(read(f))[1].match(/\w+/g);
+  assert.deepEqual(
+    taken(LOCAL),
+    ["checkpointFolderSafe", "holdsFactoryCredential", "IDENTITIES_VAR", "TOKEN_VAR"],
+    "two checks and two names, and nothing that delivers",
   );
+  assert.deepEqual(taken(TOKEN), ["githubApi"], "the one way to GitHub");
 });
 
 test("it imports Node built-ins, the security modules, the credential names and the CLI's version only, nothing under factory/", () => {
@@ -128,9 +134,12 @@ test("one workflow job alone invokes it, and no Caller or example; the local pub
   );
   const workflow = ".github/workflows/security-confidential-reusable.yml";
   assert.deepEqual(naming, [workflow]);
-  // Its own name is all of it that the local publisher's code holds.
+  // Its own name is all of it that the local publisher's code holds, beside the
+  // one form of an answer that it takes from the publisher.
   const code = read(LOCAL).replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "");
-  assert.doesNotMatch(code, /security publish(?!-local)|runSecurityPublish/);
+  const answer = "\nconst ANSWER = /^security publish: (([a-z-]+)(?: [a-z-]+){0,2})$/;\n";
+  assert.equal(code.split(answer).length, 2);
+  assert.doesNotMatch(code.replace(answer, ""), /security publish(?!-local)|runSecurityPublish/);
   const { jobs } = parseYamlSubset(read(workflow));
   const calls = Object.entries(jobs).flatMap(([id, job]) =>
     job.steps

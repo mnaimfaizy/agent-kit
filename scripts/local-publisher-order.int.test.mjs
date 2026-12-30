@@ -286,15 +286,16 @@ function hostWith(t) {
 }
 
 describe("a computer where nothing is wrong", () => {
-  it("lets the request through, and still opens neither secret", async (t) => {
+  it("lets the request through, and opens each secret once", async (t) => {
     const host = hostWith(t);
     const { answer, calls } = await recorded(host.root, () => call(host));
     assert.equal(answer.tried.length, 1);
-    assert.deepEqual(answer.lines, [
-      `security publish-local: not-started ${nameOf("claim-1").slice(0, 8)}`,
-    ]);
+    assert.deepEqual(answer.lines, [`security publish: pending ${nameOf("claim-1").slice(0, 8)}`]);
     assert.equal(answer.exit, 3);
-    assert.ok(!calls.some((c) => /(?:app-key|identities)$/.test(c) && !c.startsWith("lstatSync ")));
+    assert.deepEqual(
+      calls.filter((c) => /(?:app-key|identities)$/.test(c) && !c.startsWith("lstatSync ")),
+      ["openSync identities", "openSync app-key"],
+    );
   });
 
   it("takes files of root, and a Docker socket that it cannot write", async (t) => {
