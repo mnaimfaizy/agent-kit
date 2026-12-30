@@ -101,7 +101,7 @@ on:
         required: false
     outputs:
       result:
-        description: "Empty when no audit was executed; `undelivered` when one was and its report is not confirmed as delivered; else `clean`, `held` or `incomplete`. Read it also when the call failed: only `clean` succeeds."
+        description: "Empty when no audit was executed, and in a repeated attempt that skips a job: the first attempt's answer counts. `undelivered` when an audit was executed and its report is not confirmed as delivered; else `clean`, `held` or `incomplete`. Read it also when the call failed: only `clean` succeeds."
         value: ${{ jobs.result.outputs.result }}
       refused:
         description: "`reporting-eligibility` when the run was refused before any audit was executed; else empty."
@@ -1595,7 +1595,8 @@ jobs:
     steps:
       # Without the hand-over's word: the log shows a step's environment, and
       # an audit that is not delivered must not show how it ended. Also after a
-      # cancel, so that an audit that ran is never without a result.
+      # cancel, so that in the first attempt an audit that ran is never without a
+      # result.
       - name: Judge the delivery
         id: judge
         if: ${{ always() }}
