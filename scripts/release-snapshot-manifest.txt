@@ -123,3 +123,4 @@ cli/delivery-report-marker.schema.json
 cli/delivery-transfer.schema.json
 cli/transfer-key-set.schema.json
 cli/reporting-policy.schema.json
+cli/host-run-record.schema.json

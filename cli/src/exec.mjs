@@ -1,14 +1,15 @@
 // Runs commands as argument arrays, never through a shell, so no string from a
 // Consumer file or a GitHub response is parsed as shell syntax. Each subcommand's
 // runner runs only its own allowlist, and nothing here runs a command around it.
-// The `transfer` runner runs only the one file it is given, which its one caller
-// checks against age's pin right before each run, in two argument shapes and a
-// fixed environment. Modules take a runner as a parameter, so tests inject a fake.
+// The `transfer` runner runs only the one file it is given, checked against age's
+// pin right before each run, in two argument shapes and a fixed environment, and
+// `startConfidentialChild` one module of this package. Tests inject a fake runner.
 // A runner's `start` runs a command without blocking, so an interrupt can stop a
 // long sandbox step and the sandbox still be torn down.
 
 import { spawn as spawnChild, spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The sandbox runtimes' command-line tools, which only `deep-scan` and `factory-run` may run. */
 export const RUNTIME_CLIS = Object.freeze([
@@ -377,6 +378,30 @@ export function transferRunner(path, { spawn = spawnSync, spawnAsync = spawnChil
     });
   };
   return run;
+}
+
+const CONFIDENTIAL_CHILD = fileURLToPath(
+  new URL("./factory/run/confidential-child.mjs", import.meta.url),
+);
+
+/**
+ * Starts the process that runs a confidential audit of the Orchestrate engine,
+ * and nothing else. Its streams go nowhere, so that no text of Node or a library
+ * reaches the engine's log; it talks over its channel alone. It has a process
+ * group of its own, so a Ctrl-C in the terminal does not reach it.
+ * @param {Record<string, string>} env its whole environment: unlike a runner,
+ *   this adds nothing of the engine's
+ * @param {string} [childModule] only tests pass another module
+ * @returns {import("node:child_process").ChildProcess}
+ */
+export function startConfidentialChild(env, childModule = CONFIDENTIAL_CHILD) {
+  return spawnChild(process.execPath, [childModule], {
+    env,
+    shell: false,
+    detached: true,
+    windowsHide: true,
+    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
 }
 
 /**

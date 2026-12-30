@@ -65,6 +65,8 @@ const LAUNCHERS = {
 // Rule 1's in-process sites: the modules that name a Launcher, the defining one aside.
 const IN_PROCESS = {
   "cli/src/cli.mjs": ["runDeepScan", "runStage"],
+  // The process of the engine's confidential audit, which no module imports.
+  "cli/src/factory/run/confidential-child.mjs": ["runStage"],
   "cli/src/factory/run/launch.mjs": ["runStage"],
 };
 
