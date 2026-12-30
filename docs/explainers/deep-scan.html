@@ -1148,7 +1148,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
 
                 <p>The check runs from the host, never from inside the sandbox. If anything is left open, the run fails here.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:228-235</code>, <code>cli/src/deep-scan/lifecycle.mjs:345-347</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:235-242</code>, <code>cli/src/deep-scan/lifecycle.mjs:345-347</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="seal-6">
@@ -1156,7 +1156,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
 
                 <p>The host checks again that nothing but the model route is open; if more is, the run fails.</p>
-                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:238-288</code>, <code>cli/src/deep-scan/lifecycle.mjs:349-364</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:245-295</code>, <code>cli/src/deep-scan/lifecycle.mjs:349-364</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="seal-7">
@@ -1164,7 +1164,7 @@ each recipe command runs before any agent exists</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:13-14</code>, <code>cli/src/deep-scan/sandbox-run.mjs:238-242</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:13-14</code>, <code>cli/src/deep-scan/sandbox-run.mjs:245-249</code></p>
               </div>
             </li>
           </ol>
@@ -1237,7 +1237,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
                 <pre>see the Model call record: Model proxy › caller key</pre>
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:268-277</code>, <code>cli/src/deep-scan/limits.mjs:1-5</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:275-284</code>, <code>cli/src/deep-scan/limits.mjs:1-5</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="walk-5">
@@ -1245,7 +1245,7 @@ its example attack paths: Injection, Authorization, Secrets, Supply chain</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:238-242</code>, <code>cli/src/deep-scan/model-proxy.mjs:27-37</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:245-249</code>, <code>cli/src/deep-scan/model-proxy.mjs:27-37</code></p>
               </div>
             </li>
           </ol>
@@ -1381,7 +1381,7 @@ a stopped run exits 3</pre>
               <div class="detail">
 
 
-                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:12-13</code>, <code>cli/src/deep-scan/sandbox-run.mjs:290-316</code></p>
+                <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:12-13</code>, <code>cli/src/deep-scan/sandbox-run.mjs:297-323</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="out-5">
@@ -1505,7 +1505,7 @@ a stopped run exits 3</pre>
           <div class="table-wrap"><table>
             <thead><tr><th scope="col">In, through the copy-in door</th><th scope="col">Out</th></tr></thead>
             <tbody>
-              <tr><td>A git archive of the trusted ref, at <code>/workspace</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code></p></td><td>Model calls, through the model proxy on your machine. <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:238-288</code></p></td></tr>
+              <tr><td>A git archive of the trusted ref, at <code>/workspace</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code></p></td><td>Model calls, through the model proxy on your machine. <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:245-295</code></p></td></tr>
               <tr><td>The grounding files, at <code>/agent-kit/grounding</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code></p></td><td>The one report file, copied out from <code>/agent-kit/out/report.md</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:491-492</code></p></td></tr>
               <tr><td>The brief, at <code>/agent-kit/in/brief.md</code>. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:366-407</code></p></td><td></td></tr>
               <tr><td>On a Verification run, the finding file, after setup and the cut. <p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:366-368</code></p></td><td></td></tr>
@@ -1513,7 +1513,7 @@ a stopped run exits 3</pre>
           </table></div>
           <ul>
             <li>Everything else stays and is destroyed with the sandbox: the transcript, shell history, app logs and scratch scripts. <p class="refs">Refs: <code>skills/security-audit/DEEP.md:11</code></p></li>
-            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:228-235</code>, <code>cli/src/deep-scan/sandbox-run.mjs:282-285</code></p></li>
+            <li>The launcher checks from the host that the network is cut, and again that only the model route is open. It does not claim the sandbox cannot be escaped. <p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:235-242</code>, <code>cli/src/deep-scan/sandbox-run.mjs:289-292</code></p></li>
             <li>A Reproduction is recorded as an Observation in prose, never as a runnable recipe. <p class="refs">Refs: <code>GLOSSARY.md (Reproduction)</code>, <code>skills/security-audit/DEEP.md:10</code></p></li>
           </ul>
         </div>
@@ -1605,21 +1605,21 @@ either missing: no scan</pre><p class="refs">Refs: <code>cli/src/deep-scan/agent
 SKILL.md
 report-format.md</pre><p class="refs">Refs: <code>cli/src/deep-scan/agent.mjs:22-23</code>, <code>cli/src/deep-scan/agent.mjs:114-136</code></p></dd>
             <dd><strong>The real model credential</strong> <span class="muted">(credential)</span><pre class="shape">kept in the launcher's process memory; it reaches only the model proxy
-the sandbox gets a placeholder: the run's caller key</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:13-14</code>, <code>cli/src/deep-scan/sandbox-run.mjs:238-242</code></p></dd>
+the sandbox gets a placeholder: the run's caller key</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:13-14</code>, <code>cli/src/deep-scan/sandbox-run.mjs:245-249</code></p></dd>
             <dd><strong>Limits</strong> <span class="muted">(limits)</span><pre class="shape">setup 20 min · scan 60 min · 200 turns · 5,000,000 tokens
 from launcher flags only (in CI, workflow inputs); the recipe never sets one</pre><p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:11-16</code>, <code>cli/src/deep-scan/limits.mjs:1-5</code>, <code>cli/src/deep-scan/recipe.mjs:45-48</code></p></dd>
             <dd><strong>Report on the host</strong> <span class="muted">(report)</span><pre class="shape">the one file copied out of /agent-kit/out/report.md
 the launcher adds Stopped: when a limit ended the run</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:491-492</code>, <code>cli/src/deep-scan/lifecycle.mjs:515-517</code></p></dd>
             <dt>Model proxy <span class="muted">(your machine)</span></dt>
-            <dd><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:238-288</code>, <code>cli/src/deep-scan/model-proxy.mjs:1-7</code></p></dd>
+            <dd><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:245-295</code>, <code>cli/src/deep-scan/model-proxy.mjs:1-7</code></p></dd>
             <dd><strong>Model call</strong> <span class="muted">(caller key)</span><pre class="shape">what the proxy checks:
   the request carries the run's caller key, the only caller key it accepts
   the real credential is swapped in here, on the host, never in the sandbox
-per-provider routes: see docs/security-audit.md (Credentials)</pre><p>More: <a href="../security-audit.md#credentials">docs/security-audit.md (Credentials)</a></p><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:238-242</code>, <code>cli/src/deep-scan/model-proxy.mjs:27-37</code></p></dd>
+per-provider routes: see docs/security-audit.md (Credentials)</pre><p>More: <a href="../security-audit.md#credentials">docs/security-audit.md (Credentials)</a></p><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:245-249</code>, <code>cli/src/deep-scan/model-proxy.mjs:27-37</code></p></dd>
             <dd><strong>Token cap</strong> <span class="muted">(tokens)</span><pre class="shape">the proxy counts the model API's returned usage
-past 5,000,000 tokens it refuses, and the run stops: Stopped: tokens</pre><p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:1-5</code>, <code>cli/src/deep-scan/sandbox-run.mjs:268-277</code></p></dd>
+past 5,000,000 tokens it refuses, and the run stops: Stopped: tokens</pre><p class="refs">Refs: <code>cli/src/deep-scan/limits.mjs:1-5</code>, <code>cli/src/deep-scan/sandbox-run.mjs:275-284</code></p></dd>
             <dd><strong>Refused requests</strong> <span class="muted">(refused)</span><pre class="shape">requests the proxy does not forward are counted in its summary
-a public log gets none of it</pre><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:238-288</code>, <code>cli/src/deep-scan/lifecycle.mjs:444-450</code></p></dd>
+a public log gets none of it</pre><p class="refs">Refs: <code>cli/src/deep-scan/sandbox-run.mjs:245-295</code>, <code>cli/src/deep-scan/lifecycle.mjs:444-450</code></p></dd>
             <dt>Model API <span class="muted">(outside)</span></dt>
             <dd><p class="refs">Refs: <code>docs/security-audit.md:339</code></p></dd>
 
@@ -1640,11 +1640,11 @@ never a workflow artifact; nothing in the public log</pre><p class="refs">Refs: 
             <dt>Sandbox <span class="muted">(sealed)</span></dt>
             <dd><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:53-56</code>, <code>cli/src/deep-scan/lifecycle.mjs:242-364</code></p></dd>
             <dd><strong>Sandbox status</strong> <span class="muted">(status)</span><pre class="shape">started with no mount, no host environment, no Docker socket
-torn down on every exit path, an interrupt included</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:245-248</code>, <code>cli/src/deep-scan/lifecycle.mjs:12-13</code>, <code>cli/src/deep-scan/sandbox-run.mjs:290-316</code></p></dd>
+torn down on every exit path, an interrupt included</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:245-248</code>, <code>cli/src/deep-scan/lifecycle.mjs:12-13</code>, <code>cli/src/deep-scan/sandbox-run.mjs:297-323</code></p></dd>
             <dd><strong>Sandbox network</strong> <span class="muted">(network)</span><pre class="shape">⇡ setup egress: registries only   setup steps only
 ✕ cut                             checked from the host
 ⇄ model route only                the proxy on your machine
-■ closed                          before the report comes out</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:301-303</code>, <code>cli/src/deep-scan/sandbox-run.mjs:228-235</code>, <code>cli/src/deep-scan/sandbox-run.mjs:238-288</code>, <code>cli/src/deep-scan/lifecycle.mjs:442-443</code></p></dd>
+■ closed                          before the report comes out</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:301-303</code>, <code>cli/src/deep-scan/sandbox-run.mjs:235-242</code>, <code>cli/src/deep-scan/sandbox-run.mjs:245-295</code>, <code>cli/src/deep-scan/lifecycle.mjs:442-443</code></p></dd>
             <dd><strong>Workspace</strong> <span class="muted">(/workspace)</span><pre class="shape">/workspace: a git archive of the trusted ref
 never the working tree, uncommitted files or a pull request head</pre><p class="refs">Refs: <code>cli/src/deep-scan/lifecycle.mjs:251-297</code>, <code>cli/src/deep-scan/lifecycle.mjs:53-56</code></p></dd>
             <dd><strong>Grounding</strong> <span class="muted">(grounding)</span><pre class="shape">/agent-kit/grounding: the recipe's grounding sources,
@@ -1734,7 +1734,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "label": "Model proxy",
    "role": "your machine",
    "refs": [
-    "cli/src/deep-scan/sandbox-run.mjs:238-288",
+    "cli/src/deep-scan/sandbox-run.mjs:245-295",
     "cli/src/deep-scan/model-proxy.mjs:1-7"
    ]
   },
@@ -2247,7 +2247,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/sandbox-run.mjs:228-235",
+      "cli/src/deep-scan/sandbox-run.mjs:235-242",
       "cli/src/deep-scan/lifecycle.mjs:345-347"
      ],
      "detail": {
@@ -2274,7 +2274,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/sandbox-run.mjs:238-288",
+      "cli/src/deep-scan/sandbox-run.mjs:245-295",
       "cli/src/deep-scan/lifecycle.mjs:349-364"
      ],
      "detail": {
@@ -2295,7 +2295,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "cli/src/deep-scan/lifecycle.mjs:13-14",
-      "cli/src/deep-scan/sandbox-run.mjs:238-242"
+      "cli/src/deep-scan/sandbox-run.mjs:245-249"
      ]
     }
    ]
@@ -2472,7 +2472,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
       }
      ],
      "refs": [
-      "cli/src/deep-scan/sandbox-run.mjs:268-277",
+      "cli/src/deep-scan/sandbox-run.mjs:275-284",
       "cli/src/deep-scan/limits.mjs:1-5"
      ],
      "detail": {
@@ -2488,7 +2488,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      "caption": "Forwarded only with the run's caller key; the real key swapped in.",
      "delta": [],
      "refs": [
-      "cli/src/deep-scan/sandbox-run.mjs:238-242",
+      "cli/src/deep-scan/sandbox-run.mjs:245-249",
       "cli/src/deep-scan/model-proxy.mjs:27-37"
      ]
     }
@@ -2796,7 +2796,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
      ],
      "refs": [
       "cli/src/deep-scan/lifecycle.mjs:12-13",
-      "cli/src/deep-scan/sandbox-run.mjs:290-316"
+      "cli/src/deep-scan/sandbox-run.mjs:297-323"
      ]
     },
     {
@@ -3053,7 +3053,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "kept in the launcher's process memory; it reaches only the model proxy\nthe sandbox gets a placeholder: the run's caller key",
    "refs": [
     "cli/src/deep-scan/lifecycle.mjs:13-14",
-    "cli/src/deep-scan/sandbox-run.mjs:238-242"
+    "cli/src/deep-scan/sandbox-run.mjs:245-249"
    ]
   },
   "launcher:limits": {
@@ -3077,7 +3077,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "title": "Model call",
    "shape": "what the proxy checks:\n  the request carries the run's caller key, the only caller key it accepts\n  the real credential is swapped in here, on the host, never in the sandbox\nper-provider routes: see docs/security-audit.md (Credentials)",
    "refs": [
-    "cli/src/deep-scan/sandbox-run.mjs:238-242",
+    "cli/src/deep-scan/sandbox-run.mjs:245-249",
     "cli/src/deep-scan/model-proxy.mjs:27-37"
    ],
    "link": {
@@ -3090,14 +3090,14 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "the proxy counts the model API's returned usage\npast 5,000,000 tokens it refuses, and the run stops: Stopped: tokens",
    "refs": [
     "cli/src/deep-scan/limits.mjs:1-5",
-    "cli/src/deep-scan/sandbox-run.mjs:268-277"
+    "cli/src/deep-scan/sandbox-run.mjs:275-284"
    ]
   },
   "proxy:refused": {
    "title": "Refused requests",
    "shape": "requests the proxy does not forward are counted in its summary\na public log gets none of it",
    "refs": [
-    "cli/src/deep-scan/sandbox-run.mjs:238-288",
+    "cli/src/deep-scan/sandbox-run.mjs:245-295",
     "cli/src/deep-scan/lifecycle.mjs:444-450"
    ]
   },
@@ -3141,7 +3141,7 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "refs": [
     "cli/src/deep-scan/lifecycle.mjs:245-248",
     "cli/src/deep-scan/lifecycle.mjs:12-13",
-    "cli/src/deep-scan/sandbox-run.mjs:290-316"
+    "cli/src/deep-scan/sandbox-run.mjs:297-323"
    ]
   },
   "sandbox:network": {
@@ -3149,8 +3149,8 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "shape": "⇡ setup egress: registries only   setup steps only\n✕ cut                             checked from the host\n⇄ model route only                the proxy on your machine\n■ closed                          before the report comes out",
    "refs": [
     "cli/src/deep-scan/lifecycle.mjs:301-303",
-    "cli/src/deep-scan/sandbox-run.mjs:228-235",
-    "cli/src/deep-scan/sandbox-run.mjs:238-288",
+    "cli/src/deep-scan/sandbox-run.mjs:235-242",
+    "cli/src/deep-scan/sandbox-run.mjs:245-295",
     "cli/src/deep-scan/lifecycle.mjs:442-443"
    ]
   },
@@ -3594,32 +3594,32 @@ then the findings, then ### Open questions, then ### Notes</pre><p class="refs">
    "start": "// Keys that would set a limit. Limits come from launcher flags or workflow",
    "end": "/(?:^|_)(?:limits?|timeouts?|turns|max_turns|tokens?|token_cap|budget|spend|wall_clock|minutes|seconds|duration)(?:$|_)/i;"
   },
-  "cli/src/deep-scan/sandbox-run.mjs:228-235": {
+  "cli/src/deep-scan/sandbox-run.mjs:235-242": {
    "file": "cli/src/deep-scan/sandbox-run.mjs",
    "start": "/** Cut the sandbox's network, and check from the host that it is cut. */",
    "end": "out(\"Network: cut (checked from the host); the agent step has no network.\");"
   },
-  "cli/src/deep-scan/sandbox-run.mjs:238-242": {
+  "cli/src/deep-scan/sandbox-run.mjs:245-249": {
    "file": "cli/src/deep-scan/sandbox-run.mjs",
    "start": "/**",
    "end": "* forwards only a request that carries it."
   },
-  "cli/src/deep-scan/sandbox-run.mjs:238-288": {
+  "cli/src/deep-scan/sandbox-run.mjs:245-295": {
    "file": "cli/src/deep-scan/sandbox-run.mjs",
    "start": "/**",
    "end": "}"
   },
-  "cli/src/deep-scan/sandbox-run.mjs:268-277": {
+  "cli/src/deep-scan/sandbox-run.mjs:275-284": {
    "file": "cli/src/deep-scan/sandbox-run.mjs",
    "start": "const route = await driver.openModelRoute(async (bind) => {",
    "end": "onCap: () => clocks.stop(TOKENS, `the run's ${maxTokens}-token cap`),"
   },
-  "cli/src/deep-scan/sandbox-run.mjs:282-285": {
+  "cli/src/deep-scan/sandbox-run.mjs:289-292": {
    "file": "cli/src/deep-scan/sandbox-run.mjs",
    "start": "const extra = await driver.egressLeft();",
    "end": "}"
   },
-  "cli/src/deep-scan/sandbox-run.mjs:290-316": {
+  "cli/src/deep-scan/sandbox-run.mjs:297-323": {
    "file": "cli/src/deep-scan/sandbox-run.mjs",
    "start": "/**",
    "end": "}"

@@ -131,55 +131,55 @@
       "start": "export function callerKeyFor(kind, harness, model) {",
       "end": "}"
     },
-    "cli/src/deep-scan/docker-driver.mjs:470-471": {
+    "cli/src/deep-scan/docker-driver.mjs:474-475": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/** The harness is already in the image. */",
       "end": "async installAgent() {},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:473-490": {
+    "cli/src/deep-scan/docker-driver.mjs:477-494": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:478-482": {
+    "cli/src/deep-scan/docker-driver.mjs:482-486": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async carryOut(script, { maxBytes }) {",
       "end": ");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:481-483": {
+    "cli/src/deep-scan/docker-driver.mjs:485-487": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "{ maxOutput: maxBytes },",
       "end": "if (r.truncated) return { error: `it is larger than ${maxBytes / 1024 ** 3} GiB` };"
     },
-    "cli/src/deep-scan/docker-driver.mjs:492-498": {
+    "cli/src/deep-scan/docker-driver.mjs:496-502": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "must(await docker([\"rm\", \"--force\", name]), \"removing the setup container\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:492-499": {
+    "cli/src/deep-scan/docker-driver.mjs:496-503": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "await runSandbox(\"starting the agent's container\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:492-501": {
+    "cli/src/deep-scan/docker-driver.mjs:496-505": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "/**",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:498": {
+    "cli/src/deep-scan/docker-driver.mjs:502": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "must(await docker([\"rm\", \"--force\", name]), \"removing the setup container\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:500": {
+    "cli/src/deep-scan/docker-driver.mjs:504": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "await onAlone(network, \"its network\");"
     },
-    "cli/src/deep-scan/docker-driver.mjs:504-511": {
+    "cli/src/deep-scan/docker-driver.mjs:508-515": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async openSetupEgress(registries) {",
       "end": "},"
     },
-    "cli/src/deep-scan/docker-driver.mjs:610-617": {
+    "cli/src/deep-scan/docker-driver.mjs:614-621": {
       "file": "cli/src/deep-scan/docker-driver.mjs",
       "start": "async close() {",
       "end": "},"
@@ -199,12 +199,12 @@
       "start": "* tests pass another. `callerKey`, when given, is the only value accepted",
       "end": "* on the list)."
     },
-    "cli/src/deep-scan/sandbox-run.mjs:229-236": {
+    "cli/src/deep-scan/sandbox-run.mjs:236-243": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "export async function cutNetwork(driver, out) {",
       "end": "}"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:256-287": {
+    "cli/src/deep-scan/sandbox-run.mjs:263-294": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "export async function openModelRoute({",
       "end": "return { callerKey, route, proxy };"
@@ -436,15 +436,15 @@
       "start": "const stray = strayTokenRefusal(env);",
       "end": "if (stray) return refuse(stray);"
     },
-    "cli/src/stage.mjs:597-693": {
-      "file": "cli/src/stage.mjs",
-      "start": "const repository = openRepository({ runner, cwd });",
-      "end": "if (definition.WRITES_BUNDLE || fixPass) seed = await seedPack(copy);"
-    },
     "cli/src/stage.mjs:582-586": {
       "file": "cli/src/stage.mjs",
       "start": "const runner = withoutCredentials(",
       "end": ");"
+    },
+    "cli/src/stage.mjs:597-693": {
+      "file": "cli/src/stage.mjs",
+      "start": "const repository = openRepository({ runner, cwd });",
+      "end": "if (definition.WRITES_BUNDLE || fixPass) seed = await seedPack(copy);"
     },
     "cli/src/stage.mjs:832-841": {
       "file": "cli/src/stage.mjs",

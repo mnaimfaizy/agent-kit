@@ -94,7 +94,7 @@ export const DATA = {
       id: "proxy",
       label: "Model proxy",
       role: "your machine",
-      refs: [SR + ":238-288", MP + ":1-7"],
+      refs: [SR + ":245-295", MP + ":1-7"],
     },
     {
       id: "model",
@@ -344,7 +344,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Network cut; the host checks that it is cut.",
           delta: [{ zone: "sandbox", key: "network", value: "cut" }],
-          refs: [SR + ":228-235", LC + ":345-347"],
+          refs: [SR + ":235-242", LC + ":345-347"],
           detail: {
             note: "The check runs from the host, never from inside the sandbox. If anything is left open, the run fails here.",
           },
@@ -360,7 +360,7 @@ export const DATA = {
             { zone: "sandbox", key: "network", value: "model route only" },
             { zone: "proxy", key: "key", value: "per-run caller key" },
           ],
-          refs: [SR + ":238-288", LC + ":349-364"],
+          refs: [SR + ":245-295", LC + ":349-364"],
           detail: {
             note: "The host checks again that nothing but the model route is open; if more is, the run fails.",
           },
@@ -371,7 +371,7 @@ export const DATA = {
           actor: "launcher",
           caption: "Real credential stays here; the sandbox holds a placeholder caller key.",
           delta: [{ zone: "launcher", key: "credential", value: "in memory only" }],
-          refs: [LC + ":13-14", SR + ":238-242"],
+          refs: [LC + ":13-14", SR + ":245-249"],
         },
       ],
     },
@@ -480,7 +480,7 @@ export const DATA = {
           msg: "model call",
           caption: "Each model call goes out through the proxy, which counts tokens.",
           delta: [{ zone: "proxy", key: "tokens", value: `counting, under ${n(L.tokens)}` }],
-          refs: [SR + ":268-277", LI + ":1-5"],
+          refs: [SR + ":275-284", LI + ":1-5"],
           detail: {
             shape: "see the Model call record: Model proxy › caller key",
           },
@@ -493,7 +493,7 @@ export const DATA = {
           msg: "forwarded call",
           caption: "Forwarded only with the run's caller key; the real key swapped in.",
           delta: [],
-          refs: [SR + ":238-242", MP + ":27-37"],
+          refs: [SR + ":245-249", MP + ":27-37"],
         },
       ],
     },
@@ -686,7 +686,7 @@ export const DATA = {
             { zone: "sandbox", key: "status", value: "removed" },
             { zone: "launcher", key: "phase", value: "teardown done" },
           ],
-          refs: [LC + ":12-13", SR + ":290-316"],
+          refs: [LC + ":12-13", SR + ":297-323"],
         },
         {
           id: "out-5",
@@ -860,7 +860,7 @@ export const DATA = {
       title: "The real model credential",
       shape:
         "kept in the launcher's process memory; it reaches only the model proxy\nthe sandbox gets a placeholder: the run's caller key",
-      refs: [LC + ":13-14", SR + ":238-242"],
+      refs: [LC + ":13-14", SR + ":245-249"],
     },
     "launcher:limits": {
       title: "Limits",
@@ -876,7 +876,7 @@ export const DATA = {
       title: "Model call",
       shape:
         "what the proxy checks:\n  the request carries the run's caller key, the only caller key it accepts\n  the real credential is swapped in here, on the host, never in the sandbox\nper-provider routes: see docs/security-audit.md (Credentials)",
-      refs: [SR + ":238-242", MP + ":27-37"],
+      refs: [SR + ":245-249", MP + ":27-37"],
       link: {
         href: "../security-audit.md#credentials",
         text: "docs/security-audit.md (Credentials)",
@@ -885,13 +885,13 @@ export const DATA = {
     "proxy:tokens": {
       title: "Token cap",
       shape: `the proxy counts the model API's returned usage\npast ${n(L.tokens)} tokens it refuses, and the run stops: Stopped: tokens`,
-      refs: [LI + ":1-5", SR + ":268-277"],
+      refs: [LI + ":1-5", SR + ":275-284"],
     },
     "proxy:refused": {
       title: "Refused requests",
       shape:
         "requests the proxy does not forward are counted in its summary\na public log gets none of it",
-      refs: [SR + ":238-288", LC + ":444-450"],
+      refs: [SR + ":245-295", LC + ":444-450"],
     },
     "response:board": {
       title: "Security Response Run board",
@@ -921,13 +921,13 @@ export const DATA = {
       title: "Sandbox status",
       shape:
         "started with no mount, no host environment, no Docker socket\ntorn down on every exit path, an interrupt included",
-      refs: [LC + ":245-248", LC + ":12-13", SR + ":290-316"],
+      refs: [LC + ":245-248", LC + ":12-13", SR + ":297-323"],
     },
     "sandbox:network": {
       title: "Sandbox network",
       shape:
         "⇡ setup egress: registries only   setup steps only\n✕ cut                             checked from the host\n⇄ model route only                the proxy on your machine\n■ closed                          before the report comes out",
-      refs: [LC + ":301-303", SR + ":228-235", SR + ":238-288", LC + ":442-443"],
+      refs: [LC + ":301-303", SR + ":235-242", SR + ":245-295", LC + ":442-443"],
     },
     "sandbox:workspace": {
       title: "Workspace",
