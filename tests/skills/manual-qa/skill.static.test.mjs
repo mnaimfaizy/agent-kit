@@ -743,7 +743,7 @@ test("step 4 lists the simulator and emulator tools, and prefers one that reads 
   assert.match(flat, /- `mobile`: the harness's iOS simulator or Android emulator tool/);
   assert.match(flat, /prefer a tool that also reads the screen as text/);
   assert.match(flat, /\| An iOS simulator tool \| `screen` \|/);
-  assert.match(flat, /\| An Android emulator tool \| `screen` \| .*Not yet tried/);
+  assert.match(flat, /\| An Android emulator tool \| `screen` \| As for iOS/);
 });
 
 test("step 6 documents the recorder, its step rules and what its check cannot catch", () => {
@@ -757,6 +757,10 @@ test("step 6 documents the recorder, its step rules and what its check cannot ca
   assert.match(flat, /A list longer than the screen gets one step for each scroll position/);
   assert.match(flat, /cannot catch a value drawn inside a picture, one the tool's text leaves out/);
   assert.match(flat, /no line of it can end the input and run as a command/);
+  assert.match(
+    flat,
+    /When `shoot` says why it withheld the still, there is no screenshot and no `after`/,
+  );
   assert.match(
     flat,
     /The recorder has no questions for the person, in an autonomous run or any other/,
