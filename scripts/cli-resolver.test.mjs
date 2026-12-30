@@ -1,18 +1,22 @@
 // The resolver's pure parts: `render` with each template rule and its hostile
 // template, the templates of each profile, `rewrite`, and the marker rules of
 // `regionsOf`. The expected region texts are written by hand here, never
-// taken from the templates.
+// taken from the templates, but for the two texts of an approved release: the
+// suites security-confidential-* run those as written.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  APPROVED_FETCH,
   PROFILE_TEMPLATES,
   Refusal,
   TEMPLATES,
+  isCheckText,
   regionsOf,
   render,
   rewrite,
+  templatesOf,
 } from "./cli-resolver.mjs";
 
 const PIN = { mode: "pin", name: "@mnaimfaizy/agent-kit", version: "9.8.7-beta.3" };
@@ -57,10 +61,10 @@ describe("render", () => {
     assert.equal(
       render(TEMPLATES.candidate, CANDIDATE),
       [
-        '          manifest="$RUNNER_TEMP/agent-kit-manifest"',
-        '          archive="$RUNNER_TEMP/agent-kit-archive"',
-        '          verifier="$RUNNER_TEMP/agent-kit-verifier"',
-        '          mkdir -m 755 "$prefix" "$manifest" "$archive" "$verifier"',
+        '          manifest="$RUNNER_TEMP/package-manifest"',
+        '          tarball="$RUNNER_TEMP/package-archive"',
+        '          verifier="$RUNNER_TEMP/package-verifier"',
+        '          mkdir -m 755 "$prefix" "$manifest" "$tarball" "$verifier"',
         '          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"',
         ...read("scripts/verify-cli-package.mjs", "1".repeat(40)),
         ...read("scripts/cli-package-expected.schema.json", "2".repeat(40)),
@@ -68,10 +72,10 @@ describe("render", () => {
         ...read("scripts/candidate-manifest.schema.json", "4".repeat(40)),
         ...read("cli/src/harness/custom/schema.mjs", "5".repeat(40)),
         `          git cat-file blob "$TRUSTED_SHA:${d}/manifest.json" > "$manifest/manifest.json"`,
-        `          git cat-file blob "$TRUSTED_SHA:${d}/cli.tgz" > "$archive/cli.tgz"`,
+        `          git cat-file blob "$TRUSTED_SHA:${d}/cli.tgz" > "$tarball/cli.tgz"`,
         '          cd "$RUNNER_TEMP"',
         '          node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json" \\',
-        `            --expected-sha256 "${"a".repeat(64)}" --archive "$archive/cli.tgz" --prefix "$prefix"`,
+        `            --expected-sha256 "${"a".repeat(64)}" --archive "$tarball/cli.tgz" --prefix "$prefix"`,
         "",
       ].join("\n"),
     );
@@ -138,6 +142,8 @@ describe("render", () => {
     ["candidate", CANDIDATE],
     ["records", PIN],
     ["held", HELD],
+    ["release", PIN],
+    ["candidate-check", CANDIDATE],
   ]) {
     for (const [name, line] of Object.entries(HOSTILE)) {
       it(`refuses ${name} in the ${mode} template`, () => {
@@ -167,6 +173,8 @@ describe("render", () => {
         records: { ...PIN, version: "{{version}}" },
         candidate: { ...CANDIDATE, candidate: "{{x}}" },
         held: { ...HELD, region: "{{x}}" },
+        release: { ...PIN, version: "{{version}}" },
+        "candidate-check": { ...CANDIDATE, candidate: "{{x}}" },
       }[mode];
       refusedWith("template-invalid", () => render(t, values));
     });
@@ -192,6 +200,122 @@ describe("PROFILE_TEMPLATES", () => {
     });
     for (const profile of ["publisher", "internal"]) {
       assert.ok(!Object.hasOwn(PROFILE_TEMPLATES, profile), profile);
+    }
+  });
+});
+
+describe("templatesOf", () => {
+  const names = (...of) => {
+    const t = templatesOf(...of);
+    return t && [t.pin.name, t.candidate?.name ?? null];
+  };
+
+  it("gives an approved install and its checks their own texts, at the two profiles that have them", () => {
+    for (const profile of ["execution", "confidential publisher"]) {
+      assert.deepEqual(names(profile, "registry-pin"), ["pin", "candidate"]);
+      assert.deepEqual(names(profile, APPROVED_FETCH), ["release", "candidate"]);
+      assert.deepEqual(names(profile, APPROVED_FETCH, true), ["release-check", "candidate-check"]);
+    }
+    assert.deepEqual(names("operational records", "registry-pin"), ["records", null]);
+  });
+
+  it("gives none to a record site's approved install, to a check of an ordinary pin, or to no profile", () => {
+    for (const of of [
+      ["operational records", APPROVED_FETCH],
+      ["operational records", APPROVED_FETCH, true],
+      ["execution", "registry-pin", true],
+      ["execution", undefined, true],
+      ["internal", APPROVED_FETCH],
+      ["toString", APPROVED_FETCH],
+      [undefined, undefined, true],
+      [["execution"], APPROVED_FETCH],
+    ]) {
+      assert.equal(names(...of), null, JSON.stringify(of));
+    }
+  });
+});
+
+describe("isCheckText", () => {
+  const NAME = "some-check";
+  const RELEASE = render(TEMPLATES["release-check"], PIN);
+  const CHECK = render(TEMPLATES["candidate-check"], CANDIDATE);
+  const HELD_CHECK = render(TEMPLATES.held, { mode: "held", region: NAME });
+  const other = (change) => render(TEMPLATES["candidate-check"], { ...CANDIDATE, ...change });
+
+  it("knows the release's check, a candidate's with any values, and the region held", () => {
+    for (const text of [
+      RELEASE,
+      CHECK,
+      HELD_CHECK,
+      other({ candidate: "a" }),
+      other({ candidate: "a.b/c_d/e-f" }),
+      other({ manifest_sha256: "0".repeat(64) }),
+      other({ verifier_blobs: { ...BLOBS, "scripts/candidate-manifest.mjs": "9".repeat(64) } }),
+    ]) {
+      assert.equal(isCheckText(NAME, text), true);
+    }
+  });
+
+  it("does not know an install, or another region held", () => {
+    for (const text of [
+      "",
+      render(TEMPLATES.pin, PIN),
+      render(TEMPLATES.release, PIN),
+      render(TEMPLATES.candidate, CANDIDATE),
+      render(TEMPLATES.held, HELD),
+    ]) {
+      assert.equal(isCheckText(NAME, text), false);
+    }
+  });
+
+  it("does not know a text with a byte more, less or different, at any place", () => {
+    for (const text of [RELEASE, HELD_CHECK]) {
+      for (let i = 0; i <= text.length; i += 1) {
+        assert.equal(isCheckText(NAME, `${text.slice(0, i)}~${text.slice(i)}`), false, `+${i}`);
+        if (i === text.length) continue;
+        assert.equal(isCheckText(NAME, `${text.slice(0, i)}~${text.slice(i + 1)}`), false, `=${i}`);
+        assert.equal(isCheckText(NAME, `${text.slice(0, i)}${text.slice(i + 1)}`), false, `-${i}`);
+      }
+    }
+    for (let i = 0; i <= CHECK.length; i += 1) {
+      assert.equal(isCheckText(NAME, `${CHECK.slice(0, i)}~${CHECK.slice(i)}`), false, `+${i}`);
+      if (i < CHECK.length) {
+        assert.equal(
+          isCheckText(NAME, `${CHECK.slice(0, i)}${CHECK.slice(i + 1)}`),
+          false,
+          `-${i}`,
+        );
+      }
+    }
+  });
+
+  it("does not know a candidate's check whose repeated values differ, or have another form", () => {
+    const [folder] = CHECK.match(/candidates\/[a-z-]+/);
+    for (const [from, to] of [
+      [folder, "candidates/other"],
+      ...Object.values(BLOBS).map((id) => [id, "f".repeat(40)]),
+    ]) {
+      const at = CHECK.split(from);
+      assert.ok(at.length > 2);
+      for (let i = 1; i < at.length; i += 1) {
+        const text = at.slice(0, i).join(from) + to + at.slice(i).join(from);
+        assert.equal(isCheckText(NAME, text), false, `${from} ${i}`);
+      }
+    }
+    for (const change of [
+      { candidate: "../x" },
+      { candidate: "a/../b" },
+      { candidate: "/a" },
+      { candidate: "a/" },
+      { candidate: "a//b" },
+      { candidate: "a b" },
+      { candidate: "$(id)" },
+      { manifest_sha256: "a".repeat(63) },
+      { manifest_sha256: "A".repeat(64) },
+      { manifest_sha256: "$x" },
+      { verifier_blobs: { ...BLOBS, "scripts/candidate-manifest.mjs": "9".repeat(41) } },
+    ]) {
+      assert.equal(isCheckText(NAME, other(change)), false, JSON.stringify(change));
     }
   });
 });

@@ -14,8 +14,11 @@ import { sampleManifest } from "./candidate-manifest-fixtures.mjs";
 import { serialise } from "./candidate-manifest.mjs";
 import {
   CANDIDATE,
+  CHECKS,
+  CONFIDENTIAL,
   EXECUTION,
   INVENTORY,
+  PLACES,
   PLAN,
   REGIONS,
   SITES,
@@ -68,10 +71,10 @@ function snapshotLines({ root, repo, at, manifest }) {
     `          git cat-file blob "${id}" > "$verifier/${path}"`,
   ];
   return [
-    '          manifest="$RUNNER_TEMP/agent-kit-manifest"',
-    '          archive="$RUNNER_TEMP/agent-kit-archive"',
-    '          verifier="$RUNNER_TEMP/agent-kit-verifier"',
-    '          mkdir -m 755 "$prefix" "$manifest" "$archive" "$verifier"',
+    '          manifest="$RUNNER_TEMP/package-manifest"',
+    '          tarball="$RUNNER_TEMP/package-archive"',
+    '          verifier="$RUNNER_TEMP/package-verifier"',
+    '          mkdir -m 755 "$prefix" "$manifest" "$tarball" "$verifier"',
     '          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"',
     ...pair("scripts/verify-cli-package.mjs", ids[0]),
     ...pair("scripts/cli-package-expected.schema.json", ids[1]),
@@ -79,10 +82,35 @@ function snapshotLines({ root, repo, at, manifest }) {
     ...pair("scripts/candidate-manifest.schema.json", ids[3]),
     ...pair("cli/src/harness/custom/schema.mjs", ids[4]),
     `          git cat-file blob "$TRUSTED_SHA:${d}/manifest.json" > "$manifest/manifest.json"`,
-    `          git cat-file blob "$TRUSTED_SHA:${d}/cli.tgz" > "$archive/cli.tgz"`,
+    `          git cat-file blob "$TRUSTED_SHA:${d}/cli.tgz" > "$tarball/cli.tgz"`,
     '          cd "$RUNNER_TEMP"',
     '          node "$verifier/scripts/verify-cli-package.mjs" install --expected "$manifest/manifest.json" \\',
-    `            --expected-sha256 "${sha256(manifest)}" --archive "$archive/cli.tgz" --prefix "$prefix"`,
+    `            --expected-sha256 "${sha256(manifest)}" --archive "$tarball/cli.tgz" --prefix "$prefix"`,
+    "",
+  ].join("\n");
+}
+
+/** The text of a check region for the setup's candidate, written by hand. */
+function checkLines({ root, repo, at, manifest }) {
+  const d = CANDIDATE;
+  const pairs = VERIFIER_FILES.flatMap((path) => {
+    const id = blobAt(root, repo, at.verifier, path);
+    return [
+      `          test "$(git --no-replace-objects rev-parse --verify --quiet "$TRUSTED_SHA:${d}/verifier/${path}")" = "${id}" || exit 1`,
+      `          git --no-replace-objects cat-file blob "${id}" > "$verifier/${path}"`,
+    ];
+  });
+  return [
+    '          verifier="$RUNNER_TEMP/package-check/verifier"',
+    '          rm -rf -- "$RUNNER_TEMP/package-check"',
+    '          mkdir -m 700 "$RUNNER_TEMP/package-check"',
+    '          mkdir -p "$verifier/scripts" "$verifier/cli/src/harness/custom"',
+    ...pairs,
+    `          git --no-replace-objects cat-file blob "$TRUSTED_SHA:${d}/manifest.json" > "$RUNNER_TEMP/package-check/manifest.json"`,
+    '          cd "$RUNNER_TEMP"',
+    '          node "$RUNNER_TEMP/package-check/verifier/scripts/verify-cli-package.mjs" check \\',
+    `            --expected "$RUNNER_TEMP/package-check/manifest.json" --expected-sha256 "${sha256(manifest)}" \\`,
+    '            --prefix "$RUNNER_TEMP/agent-kit-cli"',
     "",
   ].join("\n");
 }
@@ -163,7 +191,7 @@ describe(
   "approved snapshot mode holds every region an admission does not name",
   { skip: SKIP },
   () => {
-    const ALL = REGIONS.map((name) => [name, SITES[name].file]);
+    const ALL = REGIONS.map((name) => [name, PLACES[name].file]);
     const marked = (t, regions) => {
       const ctx = setup(t);
       ctx.admission = writeAdmission(ctx.root, { ...ctx.admission.value, regions });
@@ -179,7 +207,8 @@ describe(
         "an admission of the two implement regions",
         ["implement-launch-cli", "implement-verify-cli"],
       ],
-      ["an admission of every execution region", [...EXECUTION].sort()],
+      ["an admission of the six regions of the confidential workflow", [...CONFIDENTIAL].sort()],
+      ["an admission of every region but the records", [...EXECUTION, ...CONFIDENTIAL].sort()],
     ]) {
       it(`${name}: those regions take the candidate and every other one is held`, (t) => {
         const ctx = marked(t, regions);
@@ -199,7 +228,8 @@ describe(
         assert.equal(run.stdout, resultLines("written", regions));
         for (const [region, file] of ALL) {
           const text = regionText(ctx.repo, file, region);
-          assert.equal(text, isHeld(region) ? heldLines(region) : snapshotLines(ctx), region);
+          const admitted = Object.hasOwn(CHECKS, region) ? checkLines : snapshotLines;
+          assert.equal(text, isHeld(region) ? heldLines(region) : admitted(ctx), region);
           assert.doesNotMatch(text, /latest|npm install|@mnaimfaizy|\d+\.\d+\.\d+/, region);
         }
         for (const file of files)
@@ -608,6 +638,38 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
         assert.equal(run.stderr, `refused: admission-scope: ${other}\n`);
       });
     }
+
+    it("one to five of the six regions of the confidential workflow", (t) => {
+      const ctx = setup(t);
+      const before = observe(ctx.repo);
+      assert.equal(CONFIDENTIAL.length, 6);
+      for (let set = 1; set < 63; set += 1) {
+        const some = CONFIDENTIAL.filter((_, i) => set & (1 << i));
+        const admission = writeAdmission(ctx.root, {
+          ...ctx.admission.value,
+          regions: ["plan-cli", ...some].sort(),
+        });
+        const run = runResolver(ctx.repo, snapshotArgs(set % 2 ? "generate" : "check", admission));
+        assert.equal(run.status, 1);
+        const missing = /^refused: admission-scope: (\S+)\n$/.exec(run.stderr)?.[1];
+        assert.ok(CONFIDENTIAL.includes(missing) && !some.includes(missing), run.stderr);
+      }
+      sameValue(observe(ctx.repo), before);
+    });
+
+    for (const [name, fields, reason] of [
+      ["an expired", { expires: "2000-01-01T00:00:00Z" }, "admission-stale"],
+      ["a revoked", { state: "revoked" }, "admission-revoked"],
+    ]) {
+      it(`${name} admission of the six, by generate and by check`, (t) => {
+        const ctx = setup(t, { regions: [...CONFIDENTIAL].sort() });
+        assert.equal(runResolver(ctx.repo, snapshotArgs("generate", ctx.admission)).status, 0);
+        const late = writeAdmission(ctx.root, { ...ctx.admission.value, ...fields });
+        for (const command of ["generate", "check"]) {
+          expectRefusal(ctx.repo, snapshotArgs(command, late), reason);
+        }
+      });
+    }
   });
 
   describe("no-trusted-checkout", () => {
@@ -700,7 +762,7 @@ describe("approved snapshot mode refuses", { skip: SKIP }, () => {
   });
 
   describe("template-invalid, with a hostile template in the copy's resolver", () => {
-    const FIRST = 'text: String.raw`          manifest="$RUNNER_TEMP/agent-kit-manifest"\n';
+    const FIRST = 'text: String.raw`          manifest="$RUNNER_TEMP/package-manifest"\n';
     const HOSTILE = {
       "a line below the marker's indentation": "permissions: write-all",
       "a tab": "          \techo x",

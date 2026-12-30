@@ -36,6 +36,13 @@ import {
   policyText,
 } from "./reporting-eligibility-fixtures.mjs";
 import {
+  SKIP as PACKAGE_SKIP,
+  PIN,
+  inSet,
+  madeUpRelease,
+  place as placeSet,
+} from "./security-confidential-package-fixtures.mjs";
+import {
   holdsAny,
   kept,
   parseWorkflow,
@@ -192,20 +199,22 @@ describe("the Execution facts", () => {
     assert.deepEqual(write(later).outputs, { no_execution: "true" });
   });
 
-  it("have the version the install step kept, which the CLI prints alone", () => {
-    const place = checkout();
-    rmSync(join(place.at.temp, "kit-version"));
-    standIn(
-      place.at,
-      "npm",
-      `mkdir -p "$4/bin"; printf '#!/bin/sh\\nexec "%s" "%s" "$@"\\n' '${process.execPath}' '${BIN}' > "$4/bin/agent-kit"; chmod 755 "$4/bin/agent-kit"`,
-    );
+  it("have the version the install step kept", { skip: PACKAGE_SKIP }, () => {
+    const { archive, setWith } = madeUpRelease();
+    const tree = { ...inSet(setWith()), [POLICY_PATH]: policyText() };
+    const place = placeSet(null, { archive, tree });
     const installed = runStep(place.at, step("Install the CLI (pinned)"), {
       TRUSTED_SHA: place.sha,
     });
-    assert.equal(installed.code, 0);
-    assert.equal(kept(join(place.at.temp, "kit-version")), `${CLI_VERSION}\n`);
+    assert.equal(installed.code, 0, installed.log);
+    assert.equal(kept(join(place.at.temp, "kit-version")), `${PIN}\n`);
     assert.equal(write(place).code, 0);
+    assert.equal(JSON.parse(readFileSync(factsAt(place.at), "utf8")).kit, PIN);
+  });
+
+  it("take a version alone on its line, as this tree's CLI prints it", () => {
+    const own = spawnSync(process.execPath, [BIN, "--version"], { encoding: "utf8" });
+    assert.equal(own.stdout, `${CLI_VERSION}\n`);
     for (const text of ["", "agent-kit 1.2.3\n", "v1.2.3\n", "1.2.3\n1.2.4\n"]) {
       const other = checkout();
       writeFileSync(join(other.at.temp, "kit-version"), text);

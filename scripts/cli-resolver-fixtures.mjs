@@ -105,10 +105,9 @@ const record = (folder, stage) => ({
 });
 
 /**
- * The 27 Resolver regions of this tree, with each site's file, job and
- * profile, in the order `generate` and `check` print them (by file, then by
- * place in the file). Written by hand, so that a region that moves, goes or
- * changes profile fails a case.
+ * The 27 install sites on the resolver, with each site's file, job and
+ * profile, in the order of their regions. Written by hand, so that a region
+ * that moves, goes or changes profile fails a case.
  */
 export const SITES = {
   "implement-launch-cli": { file: IMPLEMENT, job: "launch", profile: "execution" },
@@ -144,11 +143,31 @@ export const SITES = {
   "example-record-review": record("examples/factory", "review"),
   "example-record-security": record("examples/factory", "security"),
 };
-export const REGIONS = Object.keys(SITES);
-export const EXECUTION = REGIONS.filter((name) => SITES[name].profile === "execution");
-/** The publisher's region, which has the text of an execution one. */
-export const PUBLISHER = REGIONS.filter((name) => SITES[name].profile === "confidential publisher");
-export const RECORDS = REGIONS.filter((name) => SITES[name].profile === "operational records");
+export const PINS = Object.keys(SITES);
+/** The two sites that install only what an approval set names. */
+export const APPROVED = ["security-confidential-audit-cli", "security-confidential-publish-cli"];
+export const EXECUTION = PINS.filter(
+  (name) => SITES[name].profile === "execution" && !APPROVED.includes(name),
+);
+export const RECORDS = PINS.filter((name) => SITES[name].profile === "operational records");
+const check = (job) => ({ file: ".github/workflows/security-confidential-reusable.yml", job });
+/** The four regions that check what the two sites above installed. */
+export const CHECKS = {
+  "security-confidential-audit-before": check("audit"),
+  "security-confidential-audit-after": check("audit"),
+  "security-confidential-publish-before": check("publish"),
+  "security-confidential-publish-after": check("publish"),
+};
+export const PLACES = { ...SITES, ...CHECKS };
+/** Every region of this tree, in the order `generate` and `check` print them. */
+export const REGIONS = PINS.flatMap((name) => [
+  name,
+  ...(APPROVED.includes(name)
+    ? Object.keys(CHECKS).filter((c) => CHECKS[c].job === SITES[name].job)
+    : []),
+]);
+/** The six regions of the confidential workflow, which an admission names together. */
+export const CONFIDENTIAL = REGIONS.filter((name) => name.startsWith("security-confidential-"));
 
 /**
  * What `generate` or `check` prints for this tree: one line per region with

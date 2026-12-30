@@ -1,6 +1,6 @@
 # The Release approval
 
-**Built, not wired.** A [Release approval](../../GLOSSARY.md#what-ships) is the file by which the maintainer approves one published release for confidential use. `scripts/release-approval.mjs` is maintainer tooling that writes one, with the files it names, and checks one. **No workflow reads an approval yet, nothing compares one before a merge by itself, and none exists.** The first use of one, in the workflow, and the comparison before a merge are later work of [#1210](https://github.com/mnaimfaizy/agent-kit/issues/1210).
+**Built, not in use.** A [Release approval](../../GLOSSARY.md#what-ships) is the file by which the maintainer approves one published release for confidential use. `scripts/release-approval.mjs` is maintainer tooling that writes one, with the files it names, and checks one. **One workflow reads an approval, the [confidential audit](workflow-publication.md#the-checks-of-the-cli). No Caller uses that workflow, nothing compares an approval before a merge by itself, and none exists.** The comparison before a merge is later work of [#1210](https://github.com/mnaimfaizy/agent-kit/issues/1210).
 
 An ordinary release needs none of this, and a Consumer without a confidential policy sees none of it.
 
@@ -63,7 +63,7 @@ node scripts/release-approval.mjs check-all
 
 Each option is given once, as `--name value` or `--name=value`. A pass exits 0. A refusal prints one line on stderr, `refused: <reason>: <detail>`, and exits 1; `usage` exits 2. A detail names an option, a key or a path, never what a file holds, with control characters written as `\u{…}`. Any other error prints `failed: unexpected error` and exits 1.
 
-**The repository is the tool's own clone,** the one that `scripts/release-approval.mjs` lies in. No option names another. It has to be able to answer: a clone that is shallow or partial, that has a ref under `refs/replace/` or a grafts file, is refused `history`, because Git could then fetch from the network or show another history. So is one that lacks a commit between the two it compares.
+**The repository is the tool's own clone,** the one that `scripts/release-approval.mjs` lies in. No option names another. It has to be able to answer: a clone that is shallow or partial, that has a ref under `refs/replace/` or a grafts file, is refused `history`, because Git could then fetch from the network or show another history. So is one where Git cannot read a commit it needs to compare the two.
 
 ### `make`
 
@@ -163,6 +163,14 @@ It must exit 0, and the second path it prints must be the clone's. This runs nei
 
 **A formatter or a hook in the Consumer's repository may rewrite the files,** and Git may convert their line ends. Every such change is refused. Exclude the folder there, for example with `/.github/agent-kit/approved-release/** -text` in `.gitattributes` and an entry in the formatter's ignore file.
 
+## What the workflow does with a set
+
+Both jobs of the confidential audit that run the CLI read the set from the Git objects of the trusted commit, at each install and at each check. What they judge, in which order and with which words is on [the resolver's page](cli-resolver.md#an-approved-release).
+
+**What a run cannot check.** It has no history of this repository: not that the two commits exist, nor their order, nor that the verifier files are those of the verifier's commit. It cannot see that the set is the published one, or that a published approval was withdrawn since. So the comparison above, by a person, is what stands between a forged set and a run.
+
+**Between an update of the Kit and the set that fits it, the confidential path refuses.** An update moves the version that the workflow installs, and the set names one version. Until the matching set is taken in, every run stops with `pin`; without any set it stops with `absent`. Both stop before any secret of the job that installs, although the job `start` has by then used the start key and asked for an identity token. Nothing else of the Kit is affected. The set may come in a later change than the update, or in the same one.
+
 ## What stays unproven
 
 - **That the set is the published one.** A pass without `--published` does not show it. A forged set with the real tag, commit and tree and with other archive digests passes. With `--published`, the tool knows only that two folders are equal, not where the second came from.
@@ -174,27 +182,28 @@ It must exit 0, and the second path it prints must be the clone's. This runs nei
 - **What `--without-history` leaves out.** A made-up commit passes there.
 - **That a damaged clone is named as such.** A damaged schema that the tool reads itself ends in `failed: unexpected error`. A file that a module parses or imports as it loads, such as `scripts/candidate-manifest.schema.json`, ends in Node's own message, before the tool can print anything. Both exit 1, and neither is a pass.
 - **A real release.** No Publication record and no approval exists. Every one in the suites is made up.
-- **A workflow.** How a run reads the set, and what it refuses, is later work.
+- **A run on GitHub.** The workflow's texts ran against made-up releases and a stand-in for the registry only ([what only GitHub can show](workflow-publication.md#what-only-github-can-show)).
 
 ## The tests
 
 Every release, record, approval and commit is made up, and no test reaches a network. The clone is a temporary repository that holds the tool's files.
 
-| Suite                                              | What it shows                                                                                                                                                                 |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/release-approval.static.test.mjs`         | what the tool loads, that `git` is its only program and only reads, its copies of other modules' rules, the five paths, the schema, and that nothing under `cli/` names a set |
-| `scripts/release-approval-check.int.test.mjs`      | the usage of `check`, what a pass prints and what it does not show                                                                                                            |
-| `scripts/release-approval-files.int.test.mjs`      | row 2                                                                                                                                                                         |
-| `scripts/release-approval-form.int.test.mjs`       | rows 3 to 5: each key changed, missing and added alone                                                                                                                        |
-| `scripts/release-approval-identity.int.test.mjs`   | rows 6 and 7                                                                                                                                                                  |
-| `scripts/release-approval-history.int.test.mjs`    | rows 8 and 9, each unfit clone, and `--without-history`                                                                                                                       |
-| `scripts/release-approval-published.int.test.mjs`  | row 10 and the forged sets                                                                                                                                                    |
-| `scripts/release-approval-order.int.test.mjs`      | where two rows fit, the earlier one wins                                                                                                                                      |
-| `scripts/release-approval-make.int.test.mjs`       | `make`: each reason, and that a refusal leaves nothing                                                                                                                        |
-| `scripts/release-approval-check-all.int.test.mjs`  | `check-all`                                                                                                                                                                   |
-| `scripts/release-approval-planted.int.test.mjs`    | planted programs and files that never run, and the fixed words of an unexpected error                                                                                         |
-| `scripts/release-approval-release.int.test.mjs`    | the whole way, from a made-up release through `published`, `record` and `make` to `check`                                                                                     |
-| `scripts/release-approval-consumer.int.test.mjs`   | that `init`, `doctor` and `upgrade` neither name nor write a set                                                                                                              |
-| `scripts/release-approval-exceptions.int.test.mjs` | who leaves the published sets alone, and that the folders beside them are still checked                                                                                       |
+| Suite                                                     | What it shows                                                                                                                                                                 |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/release-approval.static.test.mjs`                | what the tool loads, that `git` is its only program and only reads, its copies of other modules' rules, the five paths, the schema, and that nothing under `cli/` names a set |
+| `scripts/release-approval-check.int.test.mjs`             | the usage of `check`, what a pass prints and what it does not show                                                                                                            |
+| `scripts/release-approval-files.int.test.mjs`             | row 2                                                                                                                                                                         |
+| `scripts/release-approval-form.int.test.mjs`              | rows 3 to 5: each key changed, missing and added alone                                                                                                                        |
+| `scripts/release-approval-identity.int.test.mjs`          | rows 6 and 7                                                                                                                                                                  |
+| `scripts/release-approval-history.int.test.mjs`           | rows 8 and 9, each unfit clone, and `--without-history`                                                                                                                       |
+| `scripts/release-approval-published.int.test.mjs`         | row 10 and the forged sets                                                                                                                                                    |
+| `scripts/release-approval-order.int.test.mjs`             | where two rows fit, the earlier one wins                                                                                                                                      |
+| `scripts/release-approval-make.int.test.mjs`              | `make`: each reason, and that a refusal leaves nothing                                                                                                                        |
+| `scripts/release-approval-check-all.int.test.mjs`         | `check-all`                                                                                                                                                                   |
+| `scripts/release-approval-planted.int.test.mjs`           | planted programs and files that never run, and the fixed words of an unexpected error                                                                                         |
+| `scripts/release-approval-release.int.test.mjs`           | the whole way, from a made-up release through `published`, `record` and `make` to `check`                                                                                     |
+| `scripts/release-approval-consumer.int.test.mjs`          | that `init`, `doctor` and `upgrade` neither name nor write a set or the workflow that reads one, and that no example or Factory Caller names them                             |
+| `scripts/security-confidential-package-sets.int.test.mjs` | good and bad sets, each by the workflow's text and by `check`, and where the two differ                                                                                       |
+| `scripts/release-approval-exceptions.int.test.mjs`        | who leaves the published sets alone, and that the folders beside them are still checked                                                                                       |
 
 `scripts/release-tooling-contract.test.py` runs a release bump over a made-up set and finds every byte unchanged, and holds the CI step in its place.
