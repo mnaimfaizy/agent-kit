@@ -1,4 +1,5 @@
-// The Confidential destination's two record schemas, what it imports, and
+// The Confidential destination's two record schemas, what it imports, the
+// rights its requests need of the reporting token, and
 // that nothing but the dormant publisher imports it.
 // Static: it reads tracked files and starts nothing.
 
@@ -12,6 +13,7 @@ import { executionEntry, reportBody } from "../cli/src/security/confidential-des
 import { deliveryDigest } from "../cli/src/security/audit-delivery.mjs";
 import { FACTS, STOPPED, SUBJECT, executionOf } from "./audit-delivery-fakes.mjs";
 import { ROOT } from "./audit-payload-fixtures.mjs";
+import { parseWorkflow, readFile, stepNamed } from "./security-confidential-fixtures.mjs";
 
 const MODULE = "cli/src/security/confidential-destination.mjs";
 const schema = (name) => JSON.parse(readFileSync(join(ROOT, `cli/${name}.schema.json`), "utf8"));
@@ -107,6 +109,60 @@ test("the module imports only security modules, the schema subset and node: buil
     ["delivery-report-marker", "delivery-execution-entry"],
   );
   assert.ok(!/\bcause\s*[:,}]/.test(source), "no error carries a cause");
+});
+
+// One missing right fails only on GitHub, at the first delivery.
+test("the reporting token has each right that the requests need, and no other", () => {
+  const page = readFile("docs/design/confidential-destination.md");
+  const [, section] = page.split("\n## Reads and permissions\n");
+  const rows = section.split("\n## ")[0].match(/^\| `[A-Z]+ .*$/gm);
+  const inputs = {
+    Administration: "permission-administration",
+    Contents: "permission-contents",
+    Issues: "permission-issues",
+    Webhooks: "permission-repository-hooks",
+  };
+  const needed = {};
+  for (const row of rows) {
+    const cell = row.split("|").at(-2).trim();
+    // Every App token may read metadata, and one request lists no permission.
+    if (cell === "none listed" || cell === "Metadata (read)") continue;
+    const [, name, level] = /^(\w+) \((read|write)\)$/.exec(cell);
+    assert.ok(inputs[name], `no input is known for ${name}`);
+    if (needed[inputs[name]] !== "write") needed[inputs[name]] = level;
+  }
+  const given = Object.entries(
+    stepNamed(parseWorkflow(), "publish", "Mint the reporting token").with,
+  );
+  assert.deepEqual(
+    Object.fromEntries(given.filter(([name]) => name.startsWith("permission-"))),
+    needed,
+  );
+});
+
+test("the table of rights names every request the module makes, and no other", () => {
+  const calls = [
+    ...readFile(MODULE).matchAll(
+      /(?<!function )\b(read|everyPage|send)\(\s*io,\s*(?:"([A-Z]+)",\s*)?([^,)]+)/g,
+    ),
+  ];
+  const passedOn = calls.filter(([, , , path]) => !/^[`"]\//.test(path));
+  // `read` and `everyPage` hand on the path of their caller, which is matched itself.
+  assert.equal(passedOn.length, 2);
+  assert.equal(readFile(MODULE).split("io.request(").length, 2);
+  const made = calls
+    .filter(([, , , path]) => /^[`"]\//.test(path))
+    .map(([, , method = "GET", path]) =>
+      `${method} ${path.slice(1, -1)}`
+        .replace(/\/repos\/\$\{\w+\}/, "/repos/{owner}/{repo}")
+        .replace(/\?.*$/, "")
+        .replace("${path}", "{path}"),
+    );
+  const page = readFile("docs/design/confidential-destination.md");
+  const listed = [...page.matchAll(/^\| `([A-Z]+ [^`?]+)[^`]*` +\|/gm)].map(
+    ([, request]) => request,
+  );
+  assert.deepEqual([...new Set(made)].sort(), [...new Set(listed)].sort());
 });
 
 test("nothing imports the module but the dormant publisher and its suites", () => {
