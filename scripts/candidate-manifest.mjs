@@ -27,6 +27,12 @@ const SCRIPT = fileURLToPath(import.meta.url);
 const SCHEMA = JSON.parse(
   readFileSync(new URL("./candidate-manifest.schema.json", import.meta.url), "utf8"),
 );
+// Every file of the repository that a run loads, this one first.
+const LOADED = ["scripts/candidate-manifest.mjs", "scripts/candidate-manifest.schema.json"];
+// Their bytes as the run starts: the checkout can move before it ends.
+const STARTED = LOADED.map((path, i) =>
+  readFileSync(i === 0 ? SCRIPT : join(dirname(dirname(SCRIPT)), path)),
+);
 const MANIFEST_FILE = "candidate-manifest.json";
 
 // Untrusted sizes: the archive is packed from candidate files, and a manifest
@@ -59,6 +65,9 @@ const ALWAYS_PACKED = /^(?:README|COPYING|LICENSE|LICENCE)(?:\..*)?$/i;
 const DROPPED_NAME =
   /^(?:\.npmignore|\.gitignore|\.npmrc|.*\.orig|\..*\.swp|\._.*|\.DS_Store|npm-debug\.log|node_modules|\.git|\.svn|\.hg|CVS)$/;
 const DROPPED_AT_TOP = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml"]);
+// With such a file beside package.json npm runs `node-gyp rebuild` at install,
+// though no script is declared.
+const BUILT_AT_INSTALL = /^cli\/[^/]*\.gyp$/i;
 const IMAGE_LINE = /^const IMAGE_DIGEST = "(sha256:[0-9a-f]{64})"; \/\/ (inputs-[0-9a-f]{32})$/;
 const FROM_DIGEST = /@sha256:[0-9a-f]{64}(?:\s|$)/;
 
@@ -97,6 +106,8 @@ const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v)
 const byCodePoint = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const utf8 = new TextDecoder("utf-8", { fatal: true });
+// Without ignoreBOM a leading U+FEFF is dropped, and two names could become one.
+const nameText = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const lenient = new TextDecoder("utf-8");
 
 function canonical(value) {
@@ -245,6 +256,17 @@ const gitText = (cwd, args) => {
   return run.ok ? run.stdout.toString("utf8").trim() : null;
 };
 
+// Without `trim`: a folder's name can end in a space.
+function topFolder(folder) {
+  const run = git(folder, ["rev-parse", "--show-toplevel"]);
+  if (!run.ok) return null;
+  try {
+    return realpathSync(run.stdout.toString("utf8").replace(/\n$/, ""));
+  } catch {
+    return null;
+  }
+}
+
 function gitVersion() {
   const text = gitText(process.cwd(), ["--version"]);
   const match = /^git version (\d+)\.(\d+)(?:\.(\d+))?/.exec(text ?? "");
@@ -285,7 +307,7 @@ const isDirectory = (path) => {
 
 const inside = (child, parent) => {
   const rel = relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
 };
 
 // A --repo that is no working tree at all is refused later, as not-a-repository.
@@ -298,8 +320,7 @@ function checkUsage(options) {
   if (isDirectory(options.repo)) {
     checkout = realpathSync(options.repo);
     if (gitText(checkout, ["rev-parse", "--is-inside-work-tree"]) === "true") {
-      const top = gitText(checkout, ["rev-parse", "--show-toplevel"]);
-      if (top === null || realpathSync(top) !== checkout) refuse("usage", "--repo");
+      if (topFolder(checkout) !== checkout) refuse("usage", "--repo");
     }
   }
   if (!isDirectory(options.out)) refuse("usage", "--out");
@@ -420,7 +441,7 @@ function readTree(repo, tree) {
     const entry = { mode: match[1], type: match[2], oid: match[3] };
     let path;
     try {
-      path = utf8.decode(record.subarray(tab + 1));
+      path = nameText.decode(record.subarray(tab + 1));
     } catch {
       // Decoded with replacement, two names could become one key.
       unreadable.push(entry);
@@ -541,7 +562,7 @@ const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 function parseKitOwned(bytes) {
   let text;
   try {
-    text = utf8.decode(bytes);
+    text = nameText.decode(bytes);
   } catch {
     refuse("unsupported-format", "kit-owned-paths.txt");
   }
@@ -632,7 +653,11 @@ function checkPackage(entries, blobs, unreadable) {
   }
   for (const [path] of under(entries, "cli/").sort(([a], [b]) => byCodePoint(a, b))) {
     const name = baseName(path);
-    if (DROPPED_NAME.test(name) || (path === `cli/${name}` && DROPPED_AT_TOP.has(name))) {
+    if (
+      DROPPED_NAME.test(name) ||
+      (path === `cli/${name}` && DROPPED_AT_TOP.has(name)) ||
+      BUILT_AT_INSTALL.test(path)
+    ) {
       refuse("package-rule", path);
     }
   }
@@ -908,6 +933,37 @@ function deriveSubject(repository, entries, blobs, pkg, kitOwned, images) {
   };
 }
 
+/**
+ * What the inventory rules give for one commit, from Git objects alone, so the
+ * commit need not be checked out.
+ * @param {string} repo
+ * @param {{ object_format: string, commit: string, tree: string }} repository
+ * @param {ReturnType<typeof readTree>} [read] the commit's tree, when it is read already
+ * @returns {{ subject: object, blobs: Map<string, Buffer> }} the blobs by object id
+ */
+export function inventory(repo, repository, read = readTree(repo, repository.tree)) {
+  const { entries, unreadable } = read;
+  const blobs = readBlobs(
+    repo,
+    [...entries]
+      .filter(([p, e]) => isFile(e) && (p.startsWith("cli/") || p === "kit-owned-paths.txt"))
+      .map(([, e]) => e.oid),
+  );
+  const listed = entries.get("kit-owned-paths.txt");
+  const kitOwned = isFile(listed) ? parseKitOwned(blobs.get(listed.oid)) : null;
+  const pkg = checkPackage(entries, blobs, unreadable);
+  const paths = readPaths(kitOwned);
+  checkLinks(entries, paths);
+  checkComponents(entries, pkg, kitOwned);
+  const others = [...entries]
+    .filter(([p, e]) => isFile(e) && !blobs.has(e.oid) && reads(paths, p))
+    .map(([, e]) => e.oid);
+  for (const [oid, bytes] of readBlobs(repo, others)) blobs.set(oid, bytes);
+  const images = readImages(entries, blobs);
+  const subject = deriveSubject(repository, entries, blobs, pkg, kitOwned, images);
+  return { subject, blobs };
+}
+
 function findNpm() {
   const path = onPath("npm");
   if (path === null) return null;
@@ -993,7 +1049,7 @@ function octal(header, start, length, what) {
 function cString(bytes, what) {
   const end = bytes.indexOf(0);
   try {
-    return utf8.decode(end < 0 ? bytes : bytes.subarray(0, end));
+    return nameText.decode(end < 0 ? bytes : bytes.subarray(0, end));
   } catch {
     return differs(what);
   }
@@ -1171,13 +1227,31 @@ export function recheck(repo, before) {
 
 function builderCommit() {
   const folder = dirname(SCRIPT);
-  const top = gitText(folder, ["rev-parse", "--show-toplevel"]);
-  if (top === null) return null;
+  const top = topFolder(folder);
+  // A copy in an ignored folder leaves the checkout around it clean.
+  if (top === null || SCRIPT !== join(top, LOADED[0])) return null;
   const drivers = filterDrivers(configEntries(top) ?? []);
   if (drivers.some((d) => d.includes("="))) return null;
   const clean = status(top, drivers);
   if (clean === null || clean.length > 0) return null;
-  return headCommit(top);
+  // `git status` takes a file marked assume-unchanged or skip-worktree as unchanged.
+  const listed = git(top, ["ls-files", "-v", "-z"]);
+  if (!listed.ok) return null;
+  if (
+    listed.stdout
+      .toString("latin1")
+      .split("\0")
+      .some((record) => /^[a-zS] /.test(record))
+  )
+    return null;
+  const commit = headCommit(top);
+  // An ignored file, an attribute or a restored time can hide a difference
+  // from status, so the loaded files are compared byte for byte.
+  const own = LOADED.every((path, i) => {
+    const held = git(top, ["cat-file", "blob", `${commit}:${path}`]);
+    return held.ok && held.stdout.equals(STARTED[i]);
+  });
+  return own ? commit : null;
 }
 
 function firstDifference(a, b, path) {
@@ -1217,30 +1291,13 @@ export function execute(argv, hooks = {}) {
   const cleanStatus = checkClean(repo, commit, entries, drivers);
   const before = { head: commit, status: cleanStatus, replace: "", drivers };
 
-  const blobs = readBlobs(
+  const { subject, blobs } = inventory(
     repo,
-    [...entries]
-      .filter(([p, e]) => isFile(e) && (p.startsWith("cli/") || p === "kit-owned-paths.txt"))
-      .map(([, e]) => e.oid),
-  );
-  const listed = entries.get("kit-owned-paths.txt");
-  const kitOwned = isFile(listed) ? parseKitOwned(blobs.get(listed.oid)) : null;
-  const pkg = checkPackage(entries, blobs, unreadable);
-  const paths = readPaths(kitOwned);
-  checkLinks(entries, paths);
-  checkComponents(entries, pkg, kitOwned);
-  const read = [...entries]
-    .filter(([p, e]) => isFile(e) && !blobs.has(e.oid) && reads(paths, p))
-    .map(([, e]) => e.oid);
-  for (const [oid, bytes] of readBlobs(repo, read)) blobs.set(oid, bytes);
-  const images = readImages(entries, blobs);
-  const subject = deriveSubject(
     { object_format: format, commit, tree },
-    entries,
-    blobs,
-    pkg,
-    kitOwned,
-    images,
+    {
+      entries,
+      unreadable,
+    },
   );
 
   const temp = mkdtempSync(join(tmpdir(), "candidate-manifest-"));

@@ -1,0 +1,530 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit Publication record",
+  "description": "The whole of publication.json, what the verifier printed for two installs, and the digest of the Qualification record. It counts for nothing until a reviewer has verified it and the maintainer has accepted it.",
+  "type": "object",
+  "required": [
+    "version",
+    "tool",
+    "publication",
+    "publication_sha256",
+    "archive_install",
+    "registry_install",
+    "qualification_sha256"
+  ],
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "tool": {
+      "type": "object",
+      "required": ["commit"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "publication": {
+      "type": "object",
+      "required": [
+        "version",
+        "tool",
+        "tag",
+        "candidate",
+        "prepared",
+        "prepared_archive",
+        "published_archive",
+        "digest",
+        "reason",
+        "run_url",
+        "gh",
+        "registry_sha256",
+        "attestations_sha256",
+        "trusted_root_sha256",
+        "preparation_sha256",
+        "prepared_manifest_sha256",
+        "expected_sha256"
+      ],
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "tool": {
+          "type": "object",
+          "required": ["commit"],
+          "properties": {
+            "commit": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "tag": {
+          "type": "object",
+          "required": ["name", "object"],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[^\\s]+$",
+              "maxLength": 255
+            },
+            "object": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "candidate": {
+          "type": "object",
+          "required": ["commit", "tree"],
+          "properties": {
+            "commit": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "tree": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "prepared": {
+          "type": "object",
+          "required": ["commit", "tree"],
+          "properties": {
+            "commit": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "tree": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "prepared_archive": {
+          "type": "object",
+          "required": ["sha256", "sha512"],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "sha512": {
+              "type": "string",
+              "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "published_archive": {
+          "type": "object",
+          "required": ["sha256", "sha512", "modes"],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "sha512": {
+              "type": "string",
+              "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+            },
+            "modes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["path", "mode"],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "pattern": "^package/",
+                    "maxLength": 4096
+                  },
+                  "mode": {
+                    "type": "string",
+                    "pattern": "^0[0-7]{3}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "digest": {
+          "enum": ["same", "differs"]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^(?=.*\\S)[^\\p{C}\\p{Zl}\\p{Zp}]{1,1000}$"
+        },
+        "run_url": {
+          "type": "string",
+          "pattern": "^https://github\\.com/mnaimfaizy/agent-kit/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*$"
+        },
+        "gh": {
+          "type": "object",
+          "required": ["version", "sha256"],
+          "properties": {
+            "version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "registry_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "attestations_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "trusted_root_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "preparation_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "prepared_manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expected_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "publication_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "archive_install": {
+      "type": "object",
+      "required": [
+        "version",
+        "expected_sha256",
+        "kind",
+        "product",
+        "archive",
+        "prefix",
+        "package_root",
+        "commands",
+        "installed",
+        "tools",
+        "verifier"
+      ],
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "expected_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "kind": {
+          "enum": ["candidate", "release"]
+        },
+        "product": {
+          "type": "object",
+          "required": ["name", "version"],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "version": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "additionalProperties": false
+        },
+        "archive": {
+          "type": "object",
+          "required": ["sha256"],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "prefix": {
+          "type": "string",
+          "pattern": "^/",
+          "maxLength": 4096
+        },
+        "package_root": {
+          "type": "string",
+          "pattern": "^/",
+          "maxLength": 4096
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "link", "target"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "link": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "target": {
+                "type": "string",
+                "maxLength": 4096
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "installed": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "tools": {
+          "type": "object",
+          "required": ["node", "npm"],
+          "properties": {
+            "node": {
+              "type": "object",
+              "required": ["path", "version", "sha256"],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "version": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "npm": {
+              "type": "object",
+              "required": ["path", "version"],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "version": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "verifier": {
+          "type": "object",
+          "required": ["commit", "from_expected"],
+          "properties": {
+            "commit": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                }
+              ]
+            },
+            "from_expected": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "registry_install": {
+      "type": "object",
+      "required": [
+        "version",
+        "expected_sha256",
+        "kind",
+        "product",
+        "archive",
+        "prefix",
+        "package_root",
+        "commands",
+        "installed",
+        "tools",
+        "verifier"
+      ],
+      "properties": {
+        "version": {
+          "enum": [1]
+        },
+        "expected_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "kind": {
+          "enum": ["candidate", "release"]
+        },
+        "product": {
+          "type": "object",
+          "required": ["name", "version"],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "version": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "additionalProperties": false
+        },
+        "archive": {
+          "type": "object",
+          "required": ["sha256"],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "prefix": {
+          "type": "string",
+          "pattern": "^/",
+          "maxLength": 4096
+        },
+        "package_root": {
+          "type": "string",
+          "pattern": "^/",
+          "maxLength": 4096
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "link", "target"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "link": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "target": {
+                "type": "string",
+                "maxLength": 4096
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "installed": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "tools": {
+          "type": "object",
+          "required": ["node", "npm"],
+          "properties": {
+            "node": {
+              "type": "object",
+              "required": ["path", "version", "sha256"],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "version": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "npm": {
+              "type": "object",
+              "required": ["path", "version"],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "version": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "verifier": {
+          "type": "object",
+          "required": ["commit", "from_expected"],
+          "properties": {
+            "commit": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                }
+              ]
+            },
+            "from_expected": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "qualification_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "additionalProperties": false
+}

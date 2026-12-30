@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit release publication",
+  "description": "What scripts/reconcile-release.mjs found when it compared a published release with the prepared one. Never approval.",
+  "type": "object",
+  "required": [
+    "version",
+    "tool",
+    "tag",
+    "candidate",
+    "prepared",
+    "prepared_archive",
+    "published_archive",
+    "digest",
+    "reason",
+    "run_url",
+    "gh",
+    "registry_sha256",
+    "attestations_sha256",
+    "trusted_root_sha256",
+    "preparation_sha256",
+    "prepared_manifest_sha256",
+    "expected_sha256"
+  ],
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "tool": {
+      "type": "object",
+      "required": ["commit"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "tag": {
+      "type": "object",
+      "required": ["name", "object"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[^\\s]+$",
+          "maxLength": 255
+        },
+        "object": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["commit", "tree"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "prepared": {
+      "type": "object",
+      "required": ["commit", "tree"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "prepared_archive": {
+      "type": "object",
+      "required": ["sha256", "sha512"],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sha512": {
+          "type": "string",
+          "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "published_archive": {
+      "type": "object",
+      "required": ["sha256", "sha512", "modes"],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sha512": {
+          "type": "string",
+          "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "mode"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^package/",
+                "maxLength": 4096
+              },
+              "mode": {
+                "type": "string",
+                "pattern": "^0[0-7]{3}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "digest": {
+      "enum": ["same", "differs"]
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "^(?=.*\\S)[^\\p{C}\\p{Zl}\\p{Zp}]{1,1000}$"
+    },
+    "run_url": {
+      "type": "string",
+      "pattern": "^https://github\\.com/mnaimfaizy/agent-kit/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*$"
+    },
+    "gh": {
+      "type": "object",
+      "required": ["version", "sha256"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "registry_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "attestations_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "trusted_root_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "preparation_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "prepared_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "expected_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "additionalProperties": false
+}

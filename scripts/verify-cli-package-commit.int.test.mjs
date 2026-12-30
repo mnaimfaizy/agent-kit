@@ -8,6 +8,7 @@ import {
   copyFileSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   symlinkSync,
   utimesSync,
@@ -117,18 +118,120 @@ test("a dirty checkout or no git on PATH records null and still passes", (t) => 
   assert.equal(expectVerified(noGit).verifier.commit, null);
 });
 
+test("a copy in an ignored folder, or an edit hidden from git status, records null", (t) => {
+  const root = scratch(t, "vcp-commit-hidden-");
+  const candidate = buildCandidate(root);
+  const { verifier } = hostileCheckout(root);
+  const checkout = dirname(dirname(verifier));
+  const home = join(root, "home");
+  writeFileSync(join(checkout, ".gitignore"), "tmp/\n");
+  // The checkout's filter programs may run here; only the verifier must not run them.
+  git(checkout, ["add", ".gitignore"], { home });
+  git(checkout, ["commit", "-q", "-m", "ignore"], { home });
+  const commit = git(checkout, ["rev-parse", "HEAD"], { home }).trim();
+  const commitOf = (script) => expectVerified(run(root, script, candidate)).verifier.commit;
+  assert.equal(commitOf(verifier), commit);
+  for (const path of VERIFIER_FILES) {
+    mkdirSync(dirname(join(checkout, "tmp", path)), { recursive: true });
+    copyFileSync(join(REPO, path), join(checkout, "tmp", path));
+  }
+  assert.equal(commitOf(join(checkout, "tmp", VERIFIER_FILES[0])), null);
+  // Another name beside the script, which Git is told to ignore.
+  const renamed = join(checkout, "scripts/verify-local.mjs");
+  copyFileSync(verifier, renamed);
+  writeFileSync(join(checkout, ".git/info/exclude"), "scripts/verify-local.mjs\n");
+  assert.equal(commitOf(renamed), null);
+  assert.equal(commitOf(verifier), commit);
+  // Any file the verifier loads counts, so the edit is in the builder's.
+  const edited = join(checkout, "scripts/candidate-manifest.mjs");
+  writeFileSync(edited, `${readFileSync(edited, "utf8")}// edited\n`);
+  assert.equal(commitOf(verifier), null);
+  copyFileSync(join(REPO, "scripts/candidate-manifest.mjs"), edited);
+  // A file it does not load, so that only the flag can tell.
+  writeFileSync(join(checkout, ".gitignore"), "tmp/\n# edited\n");
+  for (const flag of ["assume-unchanged", "skip-worktree"]) {
+    git(checkout, ["update-index", `--${flag}`, ".gitignore"], { home });
+    assert.equal(git(checkout, ["status", "--porcelain"], { home }), "", flag);
+    assert.equal(commitOf(verifier), null, flag);
+    git(checkout, ["update-index", `--no-${flag}`, ".gitignore"], { home });
+  }
+});
+
+test("a loaded file that is not the commit's own records null, though status is clean", (t) => {
+  const root = scratch(t, "vcp-commit-blob-");
+  const candidate = buildCandidate(root);
+  const { verifier } = hostileCheckout(root);
+  const checkout = dirname(dirname(verifier));
+  const home = join(root, "home");
+  const commitOf = () => expectVerified(run(root, verifier, candidate)).verifier.commit;
+  const commit = commitOf();
+  assert.notEqual(commit, null);
+  const schema = "scripts/candidate-manifest.schema.json";
+
+  // A replace ref shows an edited commit under the approved one's id.
+  const text = readFileSync(join(checkout, schema), "utf8");
+  writeFileSync(join(checkout, schema), `${text}\n`);
+  git(checkout, ["add", schema], { home });
+  git(checkout, ["commit", "-q", "-m", "edited"], { home });
+  const edited = git(checkout, ["rev-parse", "HEAD"], { home }).trim();
+  git(checkout, ["replace", commit, edited], { home });
+  git(checkout, ["update-ref", "HEAD", commit], { home });
+  assert.equal(commitOf(), null);
+  git(checkout, ["replace", "-d", commit], { home });
+  git(checkout, ["reset", "-q", "--hard", commit], { home });
+  assert.equal(commitOf(), commit);
+
+  // The checkout moves to the edited commit after the verifier has started.
+  const moving = join(root, "moving-git");
+  mkdirSync(moving);
+  const real = realTool("git");
+  const lines = [
+    "#!/bin/sh",
+    `if [ ! -e "${moving}/moved" ]; then`,
+    `  : > "${moving}/moved"`,
+    `  "${real}" -C "${checkout}" reset -q --hard ${edited}`,
+    "fi",
+    `exec "${real}" "$@"`,
+  ];
+  writeFileSync(join(moving, "git"), `${lines.join("\n")}\n`, { mode: 0o755 });
+  const moved = expectVerified(run(root, verifier, candidate, { bin: moving }));
+  assert.equal(git(checkout, ["rev-parse", "HEAD"], { home }).trim(), edited);
+  assert.equal(moved.verifier.commit, null);
+  git(checkout, ["reset", "-q", "--hard", commit], { home });
+
+  // The commit does not hold the file, and Git ignores it.
+  git(checkout, ["rm", "-q", "--cached", schema], { home });
+  git(checkout, ["commit", "-q", "-m", "without the schema"], { home });
+  assert.equal(commitOf(), null);
+  writeFileSync(join(checkout, ".git/info/exclude"), `${schema}\n`);
+  assert.equal(git(checkout, ["status", "--porcelain"], { home }), "");
+  assert.equal(commitOf(), null);
+  git(checkout, ["reset", "-q", "--hard", commit], { home });
+  assert.equal(commitOf(), commit);
+
+  // Attributes that turn an edit back into the committed text.
+  writeFileSync(join(checkout, ".git/info/attributes"), `${schema} text eol=crlf -filter\n`);
+  writeFileSync(join(checkout, schema), text.replaceAll("\n", "\r\n"));
+  git(checkout, ["add", schema], { home });
+  assert.equal(git(checkout, ["status", "--porcelain", schema], { home }), "");
+  assert.equal(commitOf(), null);
+});
+
 test("a commit that is not a full object id records null", (t) => {
   const root = scratch(t, "vcp-commit-shape-");
   const candidate = buildCandidate(root);
   const fake = join(root, "fake-git");
   mkdirSync(fake);
-  writeFileSync(
-    join(fake, "git"),
-    '#!/bin/sh\nfor a in "$@"; do [ "$a" = status ] && exit 0; done\necho "not-a-commit $0"\n',
-    { mode: 0o755 },
-  );
-  const result = expectVerified(run(root, undefined, candidate, { bin: fake }));
-  assert.deepEqual(result.verifier, { commit: null, from_expected: false });
+  // The real Git answers all but the question for HEAD.
+  const { verifier } = hostileCheckout(root);
+  const real = realTool("git");
+  const answer = (line) => {
+    const script = `#!/bin/sh\nfor a in "$@"; do [ "$a" = "HEAD^{commit}" ] && { ${line}; exit; }; done\n`;
+    writeFileSync(join(fake, "git"), `${script}exec "${real}" "$@"\n`, { mode: 0o755 });
+    return expectVerified(run(root, verifier, candidate, { bin: fake })).verifier;
+  };
+  assert.notEqual(answer(`"${real}" "$@"`).commit, null);
+  assert.deepEqual(answer("echo HEAD"), { commit: null, from_expected: false });
 });
 
 test("a verifier whose commit is the expected identity's commit records from_expected", (t) => {

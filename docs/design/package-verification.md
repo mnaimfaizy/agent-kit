@@ -31,7 +31,7 @@ The caller passes the file with `--expected`, and `--expected-sha256` is the SHA
   - `archive`: `sha256`, and `sha512` in npm's `integrity` form;
   - `archive_expected` and `archive_transformations`, in the Candidate manifest's shapes.
 
-  A caller takes these from the accepted **Publication record**. The file holds no approval, reviewer, acceptance or result field, and the schema allows no other key at any level. Code checks that `version` is `1`, that every size is a whole number, and that the bytes are canonical.
+  A caller takes these from the accepted **Publication record**. `scripts/reconcile-release.mjs published` writes the file ([Reconciling a release](release-reconciliation.md)). The file holds no approval, reviewer, acceptance or result field, and the schema allows no other key at any level. Code checks that `version` is `1`, that every size is a whole number, and that the bytes are canonical.
 
 - For both, an `archive_expected` path that repeats, or that has an empty, `.` or `..` part, refuses, because `check` maps each path under the package root.
 
@@ -119,11 +119,13 @@ On success, `install` and `check` print one line, the same for both: the canonic
 
 **`verifier` is recorded, not refused.** Its `commit` is read from the verifier's own checkout and is `null` when it cannot be read safely, for example:
 
-- the checkout is not clean;
+- the checkout is not clean, or a file in it has the flag `assume-unchanged` or `skip-worktree`, which hide an edit from `git status`; a sparse checkout sets the second one;
+- the script does not run as `scripts/verify-cli-package.mjs` of that checkout, so also from a copy in an ignored folder;
+- a file that it loads has other bytes than that commit holds, or the commit does not hold it;
 - `git` is absent;
 - a configured filter driver's name holds `=`, which `-c` cannot carry.
 
-`git` runs with an environment of `PATH` and an empty `HOME` folder only, whatever the caller sets, with `-c core.fsmonitor=false`, and with every configured filter driver emptied for `status`. So no program named in that checkout's configuration runs. A verifier commit equal to the expected identity's commit is self-verification: the candidate checks itself. The caller must refuse it (ADR 0076 point 6).
+`git` runs with an environment of `PATH` and an empty `HOME` folder only, whatever the caller sets, with `-c core.fsmonitor=false` and `--no-replace-objects`, and with every configured filter driver emptied for `status`. So no program named in that checkout's configuration runs. A verifier commit equal to the expected identity's commit is self-verification: the candidate checks itself. The caller must refuse it (ADR 0076 point 6).
 
 A refusal prints `refused: <reason>: <detail>` and exits 1. The detail names a path, a key or a digest, never file contents or an environment value. `install` writes only into the prefix and its own temporary folder. On a refusal after the install has started, it leaves the prefix as it is, for the caller to discard.
 

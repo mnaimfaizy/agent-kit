@@ -115,6 +115,10 @@ test("usage: --out not empty, not a folder, or inside the checkout", (t) => {
   symlinkSync(join(repo, "cli", "out"), link);
   expectRefusal(root, repo, "usage", { out: link });
   rmSync(within, { recursive: true });
+  const dots = join(repo, "..out");
+  mkdirSync(dots);
+  expectRefusal(root, repo, "usage", { out: dots });
+  rmSync(dots, { recursive: true });
 });
 
 test("not-a-repository: a plain folder, a bare repository, a missing path", (t) => {

@@ -2,7 +2,15 @@
 // commit, and how the packed archive is checked. Each condition has a case.
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
@@ -12,6 +20,7 @@ import {
   INPUTS,
   PACKAGE,
   baseFiles,
+  expectBuild,
   expectRefusal,
   git,
   makeRepo,
@@ -47,6 +56,8 @@ test("unsupported-format: kit-owned-paths.txt present but outside format 3", (t)
     "format 2": KIT(["format-2: x", ".github/agent-runtime/"]),
     "no format line": KIT([".github/agent-runtime/"]),
     "only comments": KIT(["# nothing"]),
+    "U+FEFF before the format line": KIT(["\uFEFFformat-3: x", ".github/agent-runtime/"]),
+    "U+FEFF before a comment": KIT(["\uFEFF# x", "format-3: x", ".github/agent-runtime/"]),
     "no entries": KIT(["format-3: x"]),
     "a second format line": KIT(["format-3: x", ".github/agent-runtime/", "format-3: y"]),
     "an entry of another shape": KIT(["format-3: x", "docs/", ".github/agent-runtime/"]),
@@ -155,9 +166,20 @@ test("package-rule: a name under cli/ that npm drops or reads as an ignore file"
   );
 });
 
-test("a lock file below the top of cli/ is packed like any file", (t) => {
-  const files = { "cli/src/yarn.lock": "x\n", ".nvmrc": null };
-  refusesEach(t, "missing-component", { nested: files });
+test("package-rule: a file at the top of cli/ for which npm runs a build at install", (t) => {
+  const names = ["cli/binding.gyp", "cli/other.gyp", "cli/Binding.GYP", "cli/.gyp"];
+  refusesEach(
+    t,
+    "package-rule",
+    Object.fromEntries(names.map((name) => [name, { [name]: "{}\n" }])),
+  );
+});
+
+test("a lock file or a build file below the top of cli/ is packed like any file", (t) => {
+  refusesEach(t, "missing-component", {
+    lock: { "cli/src/yarn.lock": "x\n", ".nvmrc": null },
+    build: { "cli/src/binding.gyp": "{}\n", ".nvmrc": null },
+  });
 });
 
 test("package-rule: a prepack script is refused and never runs", (t) => {
@@ -381,4 +403,21 @@ test("unsupported-format comes before a path that is not UTF-8", (t) => {
   git(repo, ["add", "-A"], homeOf(root));
   git(repo, ["commit", "-q", "-m", "name"], homeOf(root));
   expectRefusal(root, repo, "unsupported-format");
+});
+
+test("a path that starts with U+FEFF is another path, never the one after it", (t) => {
+  const root = scratch(t);
+  const other = {
+    "\uFEFFcli/src/a.mjs": "export const a = 2;\n",
+    "\uFEFFcli/package.json": "{}\n",
+    "\uFEFF.nvmrc": "20\n",
+    "\uFEFFkit-owned-paths.txt": "format-2: x\n",
+  };
+  const subjects = [baseFiles(), { ...baseFiles(), ...other }].map((files, i) => {
+    const { out } = expectBuild(root, makeRepo(root, files, `repo-${i}`));
+    const { subject } = JSON.parse(readFileSync(join(out, "candidate-manifest.json"), "utf8"));
+    delete subject.repository;
+    return subject;
+  });
+  assert.deepEqual(subjects[1], subjects[0]);
 });
