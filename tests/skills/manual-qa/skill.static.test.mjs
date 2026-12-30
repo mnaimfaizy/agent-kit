@@ -1272,6 +1272,13 @@ test("both passes give `up` the Shared API, and check what the app calls before 
   );
 });
 
+test("an installed app's Shared API is checked as a hosted host, which the `stack` check would stop", () => {
+  assert.match(
+    installedApp(),
+    /must be the Shared API's host: check it with `--target url --confirmed/,
+  );
+});
+
 test("role values on a Shared API follow the `url` rules, and an autonomous run collects none", () => {
   assert.match(sharedApi(), /`accounts\.print` only when the person says that the API's owner ran/);
   const row = skill.split("\n").find((line) => /^\| 5 /.test(line)) ?? "";

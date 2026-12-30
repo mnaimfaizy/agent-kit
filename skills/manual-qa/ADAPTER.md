@@ -75,7 +75,7 @@ The skill asks for what is missing, runs on the answers given in chat, and saves
 
 ## The QA Stack contract
 
-The repository provides four commands, run from its root:
+The repository provides four commands, run from its root (only `up` and `down` when its app calls [a Shared API](#an-app-that-calls-a-shared-api)):
 
 - **`up`** starts the application and everything it needs, locally. It may return at once (containers started in the background) or keep running; the skill records the processes it starts. Start the QA Stack with sign-in rate limits off or raised (for example via an environment setting in `up`), so scenarios that each sign in on fresh sessions do not hit a sign-in rate limit unless a scenario tests the limit itself; on a `url` target, where no one here controls the limit, only the rate-limit handling rules in `SKILL.md` apply. For a `mobile` or `desktop` app, `up` also starts the app's development server, if it has one, with the app's API address set to the stack's own, and logs the requests it serves, so the run can see which API the app calls. Prefer `localhost`, which an Android device reaches through `adb reverse`: the [host rule](#the-host-rule) lets the Android emulator's `10.0.2.2` or this machine's LAN address through only when a person types it for the run. When a native change needs a build for each commit, `up` makes it from its working folder.
 - **`migrate`** brings the database schema up to date.
@@ -416,7 +416,7 @@ At run time, a literal value filled into a password field does not complete eith
 
 A request that carries a sign-in value leaves only for a host this run may sign in at. Any other is blocked before it is sent, at each hop of a redirect too, and recorded in `blocked`. The page sees a failed request, and the run goes on.
 
-- **The hosts:** any `local` host; `--base`, when the host rule lets a run sign in there; each `--sign-in-host`, a hosted host the QA person confirmed on a `url` run; and each `--sign-in-service`, a service they allowed ([The host rule](#the-host-rule)). The driver runs the host rule on each flag again, and exits 2 on one it refuses. A port is not compared.
+- **The hosts:** any `local` host; `--base`, when the host rule lets a run sign in there; each `--sign-in-host`, a hosted host the QA person confirmed on a `url` run, or as a `stack` run's Shared API; and each `--sign-in-service`, a service they allowed ([The host rule](#the-host-rule)). The driver runs the host rule on each flag again, and exits 2 on one it refuses. A port is not compared.
 - **The values:** each one the sequence fills, and that of any other `QA_*` variable whose name says it is a secret or an email, from four characters. They are looked for in the address, the headers and the body, in any case, as written and as URL-encoded, form-encoded, JSON-escaped or HTML-escaped, and in a `Basic` credential. A username, and a value under four characters, count only as a whole value, so `admin` does not stop a request that says `administrator`; it does stop one whose path has the segment `/admin/`.
 - **A body the browser does not hand over,** such as a stream, is blocked on its way to an unchecked host.
 - **A page's WebSocket** to an unchecked host is read (its address, its subprotocols, then each message) and closed at what carries a value. A Playwright that does not say the subprotocols (no `protocols()` on its `WebSocketRoute`) opens none to an unchecked host. A worker's is closed from the start, since only a page's can be read.

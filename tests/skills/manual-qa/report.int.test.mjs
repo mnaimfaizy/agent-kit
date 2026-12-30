@@ -3167,6 +3167,10 @@ test("a run on a Shared API names it, and one line holds it", () => {
       readReport(sharedReport(line)).problems.join("\n"),
       /does not start with the host/,
     );
+  assert.match(
+    readReport(sharedReport(" `api.staging.example.com`")).problems.join("\n"),
+    /did not control the API's version/,
+  );
   const twice = sharedReport(` ${SHARED_API}\n- **Shared API:** ${SHARED_API}`);
   assert.match(readReport(twice).problems.join("\n"), /header has 2 \*\*Shared API:\*\* lines/);
 });

@@ -48,7 +48,7 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Place**: Where a person checks an item left for a person: `local`, `staging` and `production` by default, or the names a repository configures. A Place that holds a merge counts as left for a person in the posted summary; any other is deferred and never holds.
 
-**Host candidate**: A hosted address that a QA config lists under `run.hosts`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`, or `production` in a **Production run**.
+**Host candidate**: A hosted address that a QA config lists under `run.hosts`, or as a **Shared API** under `run.stack.shared_api`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`, or `production` in a **Production run**.
 
 **Production run**: A `manual-qa` run on a `url` target that uses a production address: it only reads, and it goes ahead only when a person types the host for that run and says it is production, signs in themselves, and is there, never in an autonomous run. Its evidence stays on their machine.
 

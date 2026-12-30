@@ -131,7 +131,7 @@ run:
       - { id: member, purpose: "an ordinary member" }
 ```
 
-- **You type its host for each run.** It passes the host rule below as a hosted target does, and the config only lists it as a candidate. With no confirmed host, or one that looks like production, nothing starts and every scenario is left for a person. The skill passes what you typed to its check, `adapter.mjs check --for run --shared-api <host>`. To use another test host for one run, type its whole address.
+- **You type its host for each run.** It passes the [host rule](#targets-and-the-host-rule) as a hosted target does, and the config only lists it as a candidate. With no confirmed host, or one that looks like production, nothing starts and every scenario is left for a person. The skill passes what you typed to its check, `adapter.mjs check --for run --shared-api <host>`. To use another test host for one run, type its whole address.
 - **Your `up` gets the address as `QA_API_URL`,** in both passes, and decides how the app uses it. Before any sign-in, the run checks which API the app really calls. If it is another one, nobody signs in, and the scenarios are left for a person.
 - **Nothing there is migrated, seeded or reset,** even when the config has the commands. A scenario that needs an account restored is left for a person. What a run creates stays there, under names of its own.
 - **Role values** come [as on any hosted environment](#role-values-on-a-hosted-environment). An autonomous run never collects them, so unless the API's owner ran this repository's own seeder there, its signed-in scenarios are left for a person.

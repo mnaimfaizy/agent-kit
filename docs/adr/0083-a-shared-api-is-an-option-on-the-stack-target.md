@@ -13,6 +13,8 @@ So a `stack` target may have a **Shared API**: a hosted test API that the QA Sta
 3. **`up` gets the address as `QA_API_URL`.** Before any sign-in, on each pass, the run checks which API the app really calls.
 4. **A scenario that fails because the API lacks a change the pull request needs is left for a person,** and only with evidence.
 
+This amends [ADR 0082](0082-a-web-sign-in-goes-only-to-a-checked-host.md): on a `stack` run, a `web` sign-in value may also go to the confirmed Shared API.
+
 Recorded in [#1204](https://github.com/mnaimfaizy/agent-kit/issues/1204).
 
 ## Considered Options

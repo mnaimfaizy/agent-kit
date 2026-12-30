@@ -125,6 +125,10 @@ test("a bare host confirms only the candidate; a whole address is the one the pe
     "https://other.qa.example.com/v2",
     "hosted",
   ]);
+  for (const typed of [`${HOST}:9999`, `${HOST}/v2`]) assert.deepEqual(state(typed), [API, "stop"]);
+  for (const typed of [HOST.toUpperCase(), `${HOST}/`, ` ${HOST} `])
+    assert.deepEqual(state(typed), [API, "hosted"]);
+  assert.equal(sharedApiState(`https://${HOST}:8443`, `${HOST}:8443`).verdict, "hosted");
   // The same address without its path is the candidate, path and all.
   assert.deepEqual(state(`https://${HOST}`), [API, "hosted"]);
   assert.deepEqual(state(`https://${HOST}/v2`), [`https://${HOST}/v2`, "hosted"]);

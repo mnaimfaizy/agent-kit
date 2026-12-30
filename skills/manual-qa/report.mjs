@@ -657,6 +657,11 @@ export function readReport(text) {
         "the **Shared API:** line does not start with the host, in backticks, or still carries the " +
           "template's placeholder: name the host, and say that the run did not control its version",
       );
+    else if (!/\bversion\b/i.test(report.sharedApi))
+      problems.push(
+        "the **Shared API:** line does not say that the run did not control the API's version, so a " +
+          "change to it between the passes could affect a result",
+      );
   } else if (report.target === "stack" && /Shared API/i.test(runLine ?? ""))
     problems.push(
       "the **Run:** line says the stack used a Shared API, but there is no `- **Shared API:**` line: " +

@@ -3097,7 +3097,8 @@ const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 /**
  * The Shared API a `stack` run's app may call, by the host rule a hosted target gets.
- * A bare host the person typed confirms the candidate. A whole address is the one they
+ * A bare host the person typed confirms the candidate, and one with another port or a
+ * path stops: it names an address that is not the candidate. A whole address is the one they
  * chose for this run, except that the candidate's own origin means the candidate, whose
  * path they had no need to repeat.
  *
@@ -3115,6 +3116,17 @@ export function sharedApiState(candidate, typed) {
   if (verdict === "local") return refuse("a local host: a Shared API is a hosted test API");
   if (verdict === "hosted" && !HAS_SCHEME.test(url))
     return refuse("no candidate for a bare host to confirm: it does not say which address to call");
+  const bare =
+    said || typed === undefined
+      ? null
+      : typed
+          .trim()
+          .toLowerCase()
+          .replace(/\.?\/?$/, "");
+  if (verdict === "hosted" && bare !== null && ![host, listedUrl?.host].includes(bare))
+    return refuse(
+      `\`${typed}\` is not the candidate's address: a port or a path needs a whole address`,
+    );
   return { url, host, verdict, why, confirmed: verdict === "hosted" };
 }
 
