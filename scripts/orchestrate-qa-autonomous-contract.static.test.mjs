@@ -372,6 +372,19 @@ describe("the run's needs, asked up front (#419)", () => {
     assert.match(needs, /once/);
   });
 
+  it("asks the optional device address up front, and hands it on only through the brief", () => {
+    const rule =
+      /\*\*The optional device address,\*\*[^\n]*?are held \(step 9\)\./.exec(needs)?.[0] ?? "";
+    assert.match(rule, /The human types it in their reply/);
+    assert.match(rule, /--confirmed "<the address as typed>"/);
+    assert.match(rule, /only `device` goes ahead/);
+    assert.match(rule, /never to `qa-run\.json` or a config/);
+    assert.match(
+      QA_BRIEF,
+      /\*\*The device address, on a `stack` target:\*\*[^\n]*never asked about/,
+    );
+  });
+
   it("asks the optional local address, run.stack.address, and checks it with host", () => {
     assert.match(needs, /`run\.stack\.address`/);
     assert.match(needs, /optional/);

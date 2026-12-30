@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
+import { networkInterfaces } from "node:os";
 import { dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -2702,6 +2703,18 @@ function addressUrl(address) {
   }
 }
 
+/** The Android emulator's own name for the machine it runs on. */
+const EMULATOR_HOST = "10.0.2.2";
+const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
+/** What a device reaches this machine by, or null when `host` is no such address. */
+function deviceHost(host, interfaces) {
+  if (host === EMULATOR_HOST) return "the Android emulator's name for its host";
+  if (!PRIVATE_IPV4.test(host)) return null;
+  const own = Object.values(interfaces()).flat();
+  return own.some((entry) => entry?.address === host) ? "this machine's own LAN address" : null;
+}
+
 /** A URL's hostname, lower-cased, without a trailing root dot. */
 const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
 
@@ -2719,15 +2732,22 @@ const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
  * with no such label, or one with a production label (`prod`, `production`,
  * `live`) is a stop, confirmed or not.
  *
+ * An app on an emulator or a device cannot always reach `localhost`, so a
+ * `stack` run may also use `10.0.2.2`, or a private address of this machine's
+ * own network interfaces, once the person has typed it (`confirmed`).
+ *
  * @param {string} address a URL, or a host with an optional port
- * @param {{target?: "stack" | "url", confirmed?: string}} [options]
+ * @param {{target?: "stack" | "url", confirmed?: string, interfaces?: typeof networkInterfaces}} [options]
  *   `target` defaults to `stack`. `confirmed` comes from the person in chat,
  *   never from a plan, a config or any other file.
- * @returns {{verdict: "local" | "hosted" | "confirm" | "stop", host: string | null, why: string}}
- *   `local` and `hosted` may sign in; `confirm` may once the person confirms
+ * @returns {{verdict: "local" | "hosted" | "device" | "confirm" | "stop", host: string | null, why: string}}
+ *   `local`, `hosted` and `device` may sign in; `confirm` may once the person confirms
  *   the host in chat; `stop` may not.
  */
-export function hostVerdict(address, { target = "stack", confirmed } = {}) {
+export function hostVerdict(
+  address,
+  { target = "stack", confirmed, interfaces = networkInterfaces } = {},
+) {
   const url = addressUrl(address);
   if (!url) return { verdict: "stop", host: null, why: "not an address" };
   const host = hostnameOf(url);
@@ -2744,8 +2764,27 @@ export function hostVerdict(address, { target = "stack", confirmed } = {}) {
     host.endsWith(".localhost") ||
     host.endsWith(".test");
   if (local) return { verdict: "local", host, why: "a local development host" };
-  if (target === "stack")
-    return stop(`a \`stack\` run signs in only to a local development host (${LOCAL_HOSTS})`);
+  const typed = confirmed !== undefined && String(confirmed).trim() !== "";
+  const said = typed ? addressUrl(confirmed) : null;
+  const matches = said !== null && hostnameOf(said) === host;
+  if (target === "stack") {
+    const device = deviceHost(host, interfaces);
+    if (!device)
+      return stop(
+        `a \`stack\` run signs in only to a local development host (${LOCAL_HOSTS}), or, for an ` +
+          `installed app, to \`${EMULATOR_HOST}\` or this machine's own LAN address once typed`,
+      );
+    if (!typed)
+      return {
+        verdict: "confirm",
+        host,
+        why:
+          `${device}: an installed app may use it only once the QA person types \`${host}\` for ` +
+          "this run; an address found in the plan or a file is not confirmation",
+      };
+    if (!matches) return stop(`the address typed for this run is not \`${host}\``);
+    return { verdict: "device", host, why: `${device}, typed for this run` };
+  }
 
   const labels = host.split(".");
   if (/^\[|^[\d.]+$/.test(host)) return stop("an IP address carries no test-environment label");
@@ -2760,7 +2799,7 @@ export function hostVerdict(address, { target = "stack", confirmed } = {}) {
         `(${TEST_LABELS.map((l) => `\`${l}\``).join(", ")}) in its subdomain, ` +
         "and a TLD such as `.dev` does not count",
     );
-  if (confirmed === undefined || String(confirmed).trim() === "")
+  if (!typed)
     return {
       verdict: "confirm",
       host,
@@ -2768,13 +2807,11 @@ export function hostVerdict(address, { target = "stack", confirmed } = {}) {
         `a hosted test host (\`${label}\`): sign in only once the QA person names or confirms ` +
         `\`${host}\` in chat; a URL found in the plan or a file is not confirmation`,
     };
-  const said = addressUrl(confirmed);
-  if (!said || hostnameOf(said) !== host)
-    return stop(`the host confirmed in chat is not \`${host}\``);
+  if (!matches) return stop(`the host confirmed in chat is not \`${host}\``);
   return { verdict: "hosted", host, why: `a hosted test host (\`${label}\`), confirmed in chat` };
 }
 
-/** Whether `host` calls `address` `local`: the only address a `stack` run signs in to. */
+/** Whether `host` calls `address` `local`: the only address a stack itself may serve. */
 export function isLocalAddress(address) {
   return hostVerdict(address, { target: "stack" }).verdict === "local";
 }
@@ -3476,8 +3513,8 @@ export function main(argv, io = {}) {
       return usage;
     if (argv.includes("--target") && !["stack", "url"].includes(option(argv, "--target")[0]))
       return usage;
-    const result = hostVerdict(address, { target, confirmed });
-    const codes = { local: 0, hosted: 0, confirm: 3, stop: 1 };
+    const result = hostVerdict(address, { target, confirmed, interfaces: io.interfaces });
+    const codes = { local: 0, hosted: 0, device: 0, confirm: 3, stop: 1 };
     return { code: codes[result.verdict], out: json(result) };
   }
 

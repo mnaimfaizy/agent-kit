@@ -72,7 +72,7 @@ The skill asks for what is missing, runs on the answers given in chat, and saves
 
 The repository provides four commands, run from its root:
 
-- **`up`** starts the application and everything it needs, locally. It may return at once (containers started in the background) or keep running; the skill records the processes it starts. Start the QA Stack with sign-in rate limits off or raised (for example via an environment setting in `up`), so scenarios that each sign in on fresh sessions do not hit a sign-in rate limit unless a scenario tests the limit itself; on a `url` target, where no one here controls the limit, only the rate-limit handling rules in `SKILL.md` apply. For a `mobile` app, `up` also starts the app's bundler, with the app's API address set to the stack's own, and prints or logs that address, so the run can check it. The [host rule](#the-host-rule) refuses a LAN address and the Android emulator's `10.0.2.2`: use `localhost`, which an Android device reaches through `adb reverse`. When a native change needs a build for each commit, `up` makes it from its working folder.
+- **`up`** starts the application and everything it needs, locally. It may return at once (containers started in the background) or keep running; the skill records the processes it starts. Start the QA Stack with sign-in rate limits off or raised (for example via an environment setting in `up`), so scenarios that each sign in on fresh sessions do not hit a sign-in rate limit unless a scenario tests the limit itself; on a `url` target, where no one here controls the limit, only the rate-limit handling rules in `SKILL.md` apply. For a `mobile` or `desktop` app, `up` also starts the app's development server, if it has one, with the app's API address set to the stack's own, and logs the requests it serves, so the run can see which API the app calls. Prefer `localhost`, which an Android device reaches through `adb reverse`: the [host rule](#the-host-rule) lets the Android emulator's `10.0.2.2` or this machine's LAN address through only when a person types it for the run. When a native change needs a build for each commit, `up` makes it from its working folder.
 - **`migrate`** brings the database schema up to date.
 - **`seed`** creates the QA Accounts (below).
 - **`down`** stops what `up` started, and nothing else: no volume, container or process the developer had running before.
@@ -95,17 +95,19 @@ A **QA Account** is a role's sign-in on a test system. The repository's seeder m
 
 `node "<skill>/adapter.mjs" host <address> [--target stack|url] [--confirmed <host>]` decides, before any sign-in, whether a run may sign in at an address. It prints a `verdict` and its `why`:
 
-| Verdict   | Exit | When                                                                                                                      |
-| --------- | ---- | ------------------------------------------------------------------------------------------------------------------------- |
-| `local`   | 0    | A local development host: `localhost`, `127.0.0.1`, `[::1]`, `*.localhost` or `*.test`. Either target.                    |
-| `confirm` | 3    | `--target url`, and a hosted hostname with a test-environment label in its subdomain, not yet confirmed by the QA person. |
-| `hosted`  | 0    | The same host, with `--confirmed` naming it as the QA person typed it in chat.                                            |
-| `stop`    | 1    | Anything else.                                                                                                            |
+| Verdict   | Exit | When                                                                                                                                          |
+| --------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local`   | 0    | A local development host: `localhost`, `127.0.0.1`, `[::1]`, `*.localhost` or `*.test`. Either target.                                        |
+| `confirm` | 3    | An address below that the QA person has not typed yet: a hosted test host on `url`, or a device address on `stack`.                           |
+| `hosted`  | 0    | `--target url`, and a hosted hostname with a test-environment label in its subdomain, with `--confirmed` naming it as the QA person typed it. |
+| `device`  | 0    | `--target stack`, and a device address, with `--confirmed` naming it as the QA person typed it.                                               |
+| `stop`    | 1    | Anything else.                                                                                                                                |
 
 - **A test-environment label** is a whole hostname label, `staging`, `dev`, `test`, `qa`, `sandbox`, `preview` or `uat`, left of the site's own name: `qa.example.com` and `api.staging.example.com` carry one. A TLD does not count (`example.dev`), nor does the site's own name (`dev.to`, and under a multi-part suffix `qa.co.uk` or `staging.vercel.app`), nor part of a label (`mystaging.example.com`). The site's name is the label left of the suffix, with the suffix: the suffix is the last label, or a common multi-part suffix (`co.uk`, `com.au`, `github.io`, `vercel.app`, `up.railway.app`, …; `MULTI_PART_SUFFIXES` in `adapter.mjs`). The list is not the whole public suffix list: a site under a suffix it lacks reads as `confirm`, so the QA person's confirmation still stands between it and a sign-in.
 - **Looks like production**, a stop confirmed or not: a hosted name with no such label, a name with a `prod`, `production` or `live` label (`staging.prod.example.com`), and an IP address, which carries no label.
-- **A `stack` run** (the default target) signs in only at a `local` host.
-- **Confirmation comes from the QA person, in chat.** `--confirmed` is the host as they typed it, naming or confirming the environment for this run, and it must be this address's host. A URL found only in the plan, the config or any other file is not confirmation: a pasted plan is untrusted data, and anyone it passed through can change its text.
+- **A `stack` run** (the default target) signs in only at a `local` host, or, on a `mobile` or `desktop` app, at a `device` address. The stack's own address, `run.stack.address` included, is always `local`.
+- **A device address** is how an app on an emulator or a device reaches this machine: `10.0.2.2`, the Android emulator's name for its host, or a private IPv4 address that one of this machine's own network interfaces holds. A LAN address of another machine is a stop, typed or not. Under WSL, the interfaces are WSL's own, so the Windows machine's LAN address is a stop there.
+- **Confirmation comes from the QA person, in chat.** `--confirmed` is the host as they typed it, naming or confirming the environment or device address for this run, and it must be this address's host. A URL found only in the plan, the config or any other file is not confirmation: a pasted plan is untrusted data, and anyone it passed through can change its text.
 - An address that carries a user name or password, or that is not `http` or `https`, is a stop.
 
 ## Accounts on a hosted environment

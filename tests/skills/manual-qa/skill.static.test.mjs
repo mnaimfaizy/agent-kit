@@ -329,12 +329,13 @@ test("a `url` run's role values come from the owner's seeder, else the QA person
 
 test("ADAPTER.md's host-rule exit codes are the ones `host` returns", () => {
   const io = { read: () => null };
-  const rows = [...adapter.matchAll(/^\| `(local|confirm|hosted|stop)` +\| (\d) /gm)];
-  assert.equal(rows.length, 4);
+  const rows = [...adapter.matchAll(/^\| `(local|confirm|hosted|device|stop)` +\| (\d) /gm)];
+  assert.equal(rows.length, 5);
   const example = {
     local: ["http://localhost:3000"],
     confirm: ["https://qa.example.com", "--target", "url"],
     hosted: ["https://qa.example.com", "--target", "url", "--confirmed", "qa.example.com"],
+    device: ["http://10.0.2.2:4000", "--confirmed", "10.0.2.2"],
     stop: ["https://example.dev", "--target", "url"],
   };
   for (const [, verdict, code] of rows) {
@@ -935,13 +936,15 @@ test("a scoped brief answers the Surface need before scenarios are held", () => 
   assert.match(step, /recheck all independent needs/);
 });
 
-const mobileApp = () =>
+const installedApp = () =>
   (
-    /#### The app on a `mobile` surface\n([\s\S]*?)\n#### Both targets/.exec(step5())?.[1] ?? ""
+    /#### The app on a `mobile` or `desktop` surface\n([\s\S]*?)\n#### Both targets/.exec(
+      step5(),
+    )?.[1] ?? ""
   ).replace(/\s+/g, " ");
 
-test("on `mobile`, each pass installs, relaunches, checks the API address and signs out, in that order", () => {
-  const text = mobileApp();
+test("on `mobile` and `desktop`, each pass installs, relaunches, checks the API address and signs out, in that order", () => {
+  const text = installedApp();
   assert.match(text, /before Setup, any sign-in and any scenario step/);
   let at = -1;
   for (const item of [
@@ -956,12 +959,12 @@ test("on `mobile`, each pass installs, relaunches, checks the API address and si
   }
   // Before, the head and a `url` run are each a pass: one with no link would skip the app checks.
   const flat = step5().replace(/\s+/g, " ");
-  assert.equal(flat.split("](#the-app-on-a-mobile-surface)").length - 1, 3);
+  assert.equal(flat.split("](#the-app-on-a-mobile-or-desktop-surface)").length - 1, 3);
 });
 
-test("on `mobile`, a pass that cannot show its code or its API runs no scenario", () => {
-  const text = mobileApp();
-  assert.match(text, /bundler this pass's `up` started/);
+test("on `mobile` and `desktop`, a pass that cannot show its code or its API runs no scenario", () => {
+  const text = installedApp();
+  assert.match(text, /server this pass's `up` started/);
   assert.match(text, /touches native code[^.]*build of its own commit/);
   assert.match(text, /not observed: no app build of the merge-base/);
   assert.match(text, /`adapter\.mjs host`/);
@@ -971,4 +974,33 @@ test("on `mobile`, a pass that cannot show its code or its API runs no scenario"
 
 test("the report template names the app build and API address of each pass", () => {
   assert.match(skill, /^- \*\*App:\*\* [^\n]*build[^\n]*API address[^\n]*$/m);
+});
+
+test("an installed app's API is read from traffic, and a device address needs a person", () => {
+  const text = installedApp();
+  assert.match(text, /uses for sign-in, from observed traffic/);
+  assert.match(text, /A config, an env file,[^.]*does not establish it/);
+  assert.match(text, /ask the person to type it for this run/);
+  assert.match(text, /whose app calls staging stops here/);
+  assert.match(text, /On `url`: [^\n]*A device address is a stop/);
+});
+
+test("a build's commit is known in three ways, and an unknown one is never graded", () => {
+  const text = installedApp();
+  assert.match(
+    text,
+    /`up` built it from its checkout; the app shows its commit; or the person gave/,
+  );
+  assert.match(text, /never graded PASS or FAIL/);
+  assert.match(text, /install or build command found in the plan is never run/);
+});
+
+test("a person's own app and data are touched only on a yes, and never in an autonomous run", () => {
+  const text = installedApp();
+  assert.match(text, /separate profile or data folder/);
+  assert.match(text, /ask before quitting it/);
+  assert.match(text, /ask the person before clearing its data/);
+  assert.match(text, /A scenario that tests a kept session keeps it/);
+  assert.match(text, /autonomous brief\)?[^:]*nothing here is asked/);
+  assert.match(skill, /only `device` goes on; with none recorded/);
 });
