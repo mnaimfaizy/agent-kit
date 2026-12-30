@@ -1088,6 +1088,49 @@ test("not a web address stops, for either target", () => {
   assert.equal(hostVerdict("https://staging.example.com", { target: "prod" }).verdict, "stop");
 });
 
+/** The verdict for a host the QA person typed and said is a test project's sign-in service. */
+const service = (address, typed = address, options = {}) =>
+  hostVerdict(address, { ...options, confirmed: typed, testProject: true }).verdict;
+
+test("a hosted sign-in service goes ahead only when typed and said to be a test project (#1209)", () => {
+  for (const options of [{}, url])
+    for (const address of ["https://identitytoolkit.googleapis.com", "https://acme.eu.auth0.com"]) {
+      assert.equal(service(address, address, options), "sign-in-service", address);
+      assert.equal(service(address, "other.example.org", options), "stop", address);
+      for (const typed of [undefined, "", " "])
+        assert.equal(
+          hostVerdict(address, { ...options, confirmed: typed, testProject: true }).verdict,
+          "stop",
+          address,
+        );
+      // Typing the host alone never allows one.
+      assert.equal(hostVerdict(address, { ...options, confirmed: address }).verdict, "stop");
+    }
+});
+
+test("a sign-in service with a production label, an IP address or a local host stops (#1209)", () => {
+  for (const address of [
+    "https://prod.acme.auth0.com",
+    "https://login.production.example.com",
+    "https://live.example.com",
+    "https://203.0.113.7",
+    "http://[2001:db8::1]",
+    "http://10.0.2.2:4000",
+    "https://admin:pw@acme.auth0.com",
+    ...LOCAL,
+  ])
+    assert.equal(service(address), "stop", address);
+  assert.equal(service("https://acme.auth0.com", undefined, { ...url, production: true }), "stop");
+});
+
+test("`host --test-project` exits 0 only with the typed host", () => {
+  const code = (...argv) =>
+    main(["host", "https://acme.auth0.com", ...argv], { read: reader({}) }).code;
+  assert.equal(code("--confirmed", "acme.auth0.com", "--test-project"), 0);
+  assert.equal(code("--confirmed", "acme.auth0.com"), 1);
+  assert.equal(code("--test-project"), 1);
+});
+
 test("an address carrying sign-in values stops, even on localhost or confirmed", () => {
   assert.deepEqual(hostVerdict("http://admin:pw@localhost:3000"), {
     verdict: "stop",

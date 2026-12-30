@@ -50,6 +50,8 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Production run**: A `manual-qa` run on a `url` target that uses a production address: it only reads, and it goes ahead only when a person types the host for that run and says it is production, signs in themselves, and is there, never in an autonomous run. Its evidence stays on their machine.
 
+**Sign-in service**: A hosted service an app signs in through, such as Firebase or Auth0, whose address carries no test-environment label. A `web` sign-in may go there only when a person types its host for that run and says it is a test project, in chat or in an approved-QA run's Dispatch Plan; it never covers the app's own API.
+
 **Service**: A named hosted service of a `url` target, such as `billing`, that has an address of its own; a scenario picks it with **Service:**, and without one it uses the entry for its surface. Not a QA Stack service, which is what `plan.suites[].services` names (a `postgres` a suite runs against).
 
 ## Two skills, one format
@@ -108,6 +110,8 @@ The one way past that stop is a **Production run**, which takes away what made t
 
 An app on an emulator or a device often cannot use `localhost` for the machine it was started from. So a `stack` run has one exception, the device address: the emulator's `10.0.2.2`, or a LAN address this machine's own interfaces hold. The code can tell that much, but not whether the person meant it, and a LAN address in a plan would be a way to send sign-in values to whatever answers there; so a person types it for each run, as for a hosted host. It covers the app's API only: the stack itself still serves a local address.
 
+The other exception is a **Sign-in service** (ADR 0082). The host rule refuses Firebase or Auth0 because nothing in the address tells a test project from a live one, so the person says it: they type the host, and state that it is a test project. The verdict has its own name, because `hosted` would let the app's own API through the same door.
+
 A target may name several addresses (one per surface, plus named services), so the check runs per entry: each entry is checked on its own before any sign-in there, and one that stops, or that the person did not confirm, leaves only the scenarios that use it for a person, while the rest run. A scenario picks its entry by its **Service:**, else by its surface, and one the run has no entry for is left for a person: nothing adds a host mid-run. The seeder question is per environment, since one environment's seeder says nothing of another's.
 
 The role values follow the same line. A hosted environment its owner seeded with the repository's own seeder holds the fixtures `accounts.print` prints; otherwise only the QA person knows them. Never an env file: one on a QA machine is as likely to hold production values as test ones.
@@ -135,6 +139,14 @@ At each step it saves a still, the element the step is about, that element's vis
 The baseline capture rules are the driver's own, not the runner's care: a still is withheld while a password field holds a value, or while a sign-in value is in a field, and its record says so. A sign-in value the page shows as text is redacted from the still instead of withholding it (#568): with the page paused by the debugger (its timers and events are held and then run, none dropped), the driver reads where the value is drawn in an isolated world, takes the still into memory, reads again, and paints opaque boxes on a copy in a context of its own, so the page is never changed and the video is never touched. Anything it cannot cover safely is still withheld: a mutation, a running animation, moved geometry, a frame it cannot read, an ink-overflow style such as `text-shadow`, fonts still loading. Masking in the page was rejected because it changes what the page shows and races with the page's own scripts. A field filled from a sign-in value shows dots; in a video the masking is best-effort. A video cannot withhold a moment, so a value the page itself shows stays in it, and the video stays local like every QA Artifact.
 
 Playwright is optional. Agent-kit takes no runtime dependency, so the driver loads Playwright from the repository under test and never installs it, and readiness says, as a note, whether Chromium and `ffmpeg` are there and what the run loses without each: without Chromium, the Storyboards and so the MP4s; without `ffmpeg` (with `ffprobe`), the MP4s. Without Chromium the run falls back to the harness's browsers, exactly as before, so a repository that has not installed Playwright loses nothing it had.
+
+## A sign-in value goes only to a checked host
+
+The host rule checked where the page is served, and a page can send its sign-in anywhere: an app on `localhost` with a missing override may call a hosted API. So `web.mjs` reads each request on its way out, and blocks one that takes a sign-in value to a host the run has not checked. It asks what a request carries, not only where it goes, since blocking every other host would stop fonts, scripts and analytics, and the page would not be the one under test.
+
+Redirects decide where this is read. Playwright's own routes see only a request's first address, and a `307` sends the body again, so the driver reads each hop through Chromium's Fetch interception, as it already did for a page that leaves. What that cannot see is covered another way or closed: Playwright hands over a page's WebSocket messages, a policy added to a worker's script closes that worker's sockets, and the rest is taken away while a sign-in value is in play. A closed feature can change what the page does, so a sequence that fills no sign-in value runs untouched, and a scenario that needs the feature goes to a browser tool.
+
+Another browser tool cannot block anything, so there the question is answered before the first real value is typed: made-up values go first, and the traffic shows where they went. A block is the run's doing, not the product's, so a sign-in it stopped is left for a person and never a FAIL.
 
 ## A recorder for the mobile and desktop surfaces
 
