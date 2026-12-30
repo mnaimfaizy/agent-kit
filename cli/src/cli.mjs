@@ -4,8 +4,8 @@
 // terminal included), 3 a deep-scan or stage limit stopped the run (after any
 // report is copied out and the sandbox torn down), 20 Reporting eligibility or
 // the Start proof refused before anything ran, 130 or 143 interrupted by SIGINT
-// or SIGTERM (likewise). For `security publish` only: 3 a later call may
-// complete the delivery or it may wait for a person, 4 it waits.
+// or SIGTERM (likewise). For `security publish` and `publish-local` only: 3 a
+// later call may complete the delivery or it may wait for a person, 4 it waits.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -29,6 +29,7 @@ import { PR_OPEN_OPTIONS } from "./pull-request/command.mjs";
 import { runPrOpen } from "./pull-request/local.mjs";
 import { runCommit } from "./commit/command.mjs";
 import { runRecoveryPlan } from "./recovery/command.mjs";
+import { PUBLISH_LOCAL_OPTIONS, runPublishLocal } from "./security/local-publisher.mjs";
 import { PUBLISH_OPTIONS, runSecurityPublish } from "./security/publisher.mjs";
 import { runStartCheck, START_CHECK_OPTIONS } from "./security/start-proof.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
@@ -136,6 +137,7 @@ Commands:
              sandbox under gVisor. The first half of a Proving run. It needs
              no model credential.
   security   security publish: internal and dormant; refuses every call.
+             security publish-local: internal and dormant; refuses every call.
              security start-check: internal, run by a workflow no Caller uses:
              checks the identity token that shows which workflow started an
              audit.
@@ -637,11 +639,12 @@ export async function main(argv, io) {
   // It builds no runner and prints only its own result line, so it is parsed apart.
   if (argv[0] === "security") {
     const starts = argv[1] === "start-check";
+    const isLocal = argv[1] === "publish-local";
     let options = null;
     try {
       options = parseArgs({
         args: argv.slice(1),
-        options: starts ? START_CHECK_OPTIONS : PUBLISH_OPTIONS,
+        options: starts ? START_CHECK_OPTIONS : isLocal ? PUBLISH_LOCAL_OPTIONS : PUBLISH_OPTIONS,
         allowPositionals: true,
         strict: true,
       });
@@ -650,6 +653,7 @@ export async function main(argv, io) {
       const fetch = io.fetch ?? globalThis.fetch;
       return runStartCheck(options, { env: io.env ?? process.env, stdout, fetch });
     }
+    if (isLocal) return runPublishLocal(options, { env: io.env ?? process.env, stdout });
     return runSecurityPublish(options, { env: io.env ?? process.env, stdout });
   }
   let parsed;

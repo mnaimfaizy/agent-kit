@@ -40,7 +40,10 @@ test("finds the code it searches", () => {
   assert.ok(FILES.length > 200);
 });
 
-test("nothing but cli/src/cli.mjs and the publisher's suites imports the module", () => {
+// The other account's command on the Orchestrate engine, which starts the publisher there.
+const LOCAL = "cli/src/security/local-publisher.mjs";
+
+test("nothing but cli/src/cli.mjs, the local publisher and the publisher's suites imports the module", () => {
   const naming = FILES.filter((f) => f !== MODULE).filter((f) =>
     /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)["'`][^"'`]*\/publisher\.mjs["'`]/.test(
       read(f),
@@ -48,9 +51,14 @@ test("nothing but cli/src/cli.mjs and the publisher's suites imports the module"
   );
   assert.deepEqual(
     naming.filter((f) => f !== "cli/src/cli.mjs" && !SUITES.test(f)),
-    [],
+    [LOCAL],
   );
   assert.ok(naming.includes("cli/src/cli.mjs"));
+  assert.match(
+    read(LOCAL),
+    /^import \{ checkpointFolderSafe, holdsFactoryCredential \} from "\.\/publisher\.mjs";$/m,
+    "two checks, and nothing that delivers",
+  );
 });
 
 test("it imports Node built-ins, the security modules, the credential names and the CLI's version only, nothing under factory/", () => {
@@ -91,29 +99,38 @@ test("the command has no process allowlist, and cli.mjs builds no runner for it"
   assert.ok(end < firstRunner, "it returns before any runner is built");
 });
 
-test("USAGE and the CLI README list the command in one line as internal and dormant", () => {
+test("USAGE and the CLI README list the command, and the local one, as internal and dormant", () => {
   const usage = read("cli/src/cli.mjs").match(/^ {2}security {3}.*$/gm);
   assert.equal(usage?.length, 1);
   assert.match(usage[0], /internal/);
   assert.match(usage[0], /dormant/);
+  const local = read("cli/src/cli.mjs").match(/^ {13}security publish-local:.*$/gm);
+  assert.deepEqual(local, [
+    "             security publish-local: internal and dormant; refuses every call.",
+  ]);
   const readme = read("cli/README.md")
     .split("\n")
     .filter((l) => l.includes("security publish"));
   assert.equal(readme.length, 1);
   assert.match(readme[0], /internal/);
   assert.match(readme[0], /dormant/);
+  assert.match(readme[0], /`security publish-local` is internal and dormant too/);
 });
 
-test("one workflow job alone invokes it, and no Caller, example or other command", () => {
+test("one workflow job alone invokes it, and no Caller or example; the local publisher alone names it beside", () => {
   const naming = FILES.filter(
     (f) =>
       !f.startsWith("scripts/") &&
       f !== MODULE &&
       f !== "cli/src/cli.mjs" &&
+      f !== LOCAL &&
       /security publish|runSecurityPublish/.test(read(f)),
   );
   const workflow = ".github/workflows/security-confidential-reusable.yml";
   assert.deepEqual(naming, [workflow]);
+  // Its own name is all of it that the local publisher's code holds.
+  const code = read(LOCAL).replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "");
+  assert.doesNotMatch(code, /security publish(?!-local)|runSecurityPublish/);
   const { jobs } = parseYamlSubset(read(workflow));
   const calls = Object.entries(jobs).flatMap(([id, job]) =>
     job.steps

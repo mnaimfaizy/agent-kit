@@ -169,8 +169,13 @@ function usageOf(parsed) {
   };
 }
 
-// Names only: a value is never read, so a secret's getter does not run here.
-function holdsFactoryCredential(env) {
+/**
+ * Whether the environment holds a Factory credential name, even empty. A value
+ * is never read, so a secret's getter does not run here.
+ * @param {Record<string, string | undefined>} env
+ * @returns {boolean}
+ */
+export function holdsFactoryCredential(env) {
   return Object.keys(env).some(
     (name) => FACTORY_NAMES.has(name) || (KIT_TOKEN.test(name) && name !== TOKEN_VAR),
   );

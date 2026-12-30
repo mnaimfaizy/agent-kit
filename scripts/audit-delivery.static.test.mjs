@@ -214,7 +214,7 @@ test("executionFault gives the reason deliver refuses an execution identity with
   assert.equal(executionFault(noVersion), "input-invalid");
 });
 
-test("nothing in the CLI imports the module but the Confidential destination, Execution authority, the sealed run, the engine's hand-over and the dormant publisher", () => {
+test("nothing in the CLI imports the module but the Confidential destination, Execution authority, the sealed run, the engine's hand-over, what it shares with the local publisher, and the two dormant publishers", () => {
   const src = join(ROOT, "cli/src");
   const own = [
     join("security", "audit-delivery.mjs"),
@@ -223,6 +223,8 @@ test("nothing in the CLI imports the module but the Confidential destination, Ex
     join("security", "publisher.mjs"),
     join("security", "sealed-run.mjs"),
     join("factory", "run", "confidential-handover.mjs"),
+    join("security", "local-publisher.mjs"),
+    join("security", "local-request.mjs"),
   ];
   const users = readdirSync(src, { recursive: true })
     .filter((f) => f.endsWith(".mjs") && !own.includes(f))
@@ -230,13 +232,16 @@ test("nothing in the CLI imports the module but the Confidential destination, Ex
   assert.deepEqual(users, []);
 });
 
-test("the engine's hand-over takes the delivery's identity and the check of the facts from it, and nothing else", () => {
-  const text = readFileSync(join(ROOT, "cli/src/factory/run/confidential-handover.mjs"), "utf8");
-  assert.equal(
-    text.split(
-      'import { deliveryIdentity, executionFactsFault } from "../../security/audit-delivery.mjs";',
-    ).length,
-    2,
-  );
-  assert.equal(text.split("audit-delivery.mjs").length, 2);
+test("the hand-over and the local publisher take the check of the facts from it, what they share the delivery's identity, and nothing else", () => {
+  const taken = {
+    "factory/run/confidential-handover.mjs":
+      'import { executionFactsFault } from "../../security/audit-delivery.mjs";',
+    "security/local-publisher.mjs": 'import { executionFactsFault } from "./audit-delivery.mjs";',
+    "security/local-request.mjs": 'import { deliveryIdentity } from "./audit-delivery.mjs";',
+  };
+  for (const [path, line] of Object.entries(taken)) {
+    const text = readFileSync(join(ROOT, "cli/src", path), "utf8");
+    assert.equal(text.split(line).length, 2, path);
+    assert.equal(text.split("audit-delivery.mjs").length, 2, path);
+  }
 });
