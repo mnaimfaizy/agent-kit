@@ -1100,6 +1100,7 @@ jobs:
           permission-contents: write
           permission-issues: write
           permission-administration: read
+          permission-repository-hooks: read
 
       - name: Deliver the report
         id: publish

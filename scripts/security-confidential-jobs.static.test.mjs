@@ -373,7 +373,7 @@ describe("the confidential audit workflow", () => {
     });
   });
 
-  it("mints a token for the one repository, with three rights", () => {
+  it("mints a token for the one repository, with four rights", () => {
     assert.deepEqual(stepNamed(WF, "publish", "Mint the reporting token").with, {
       "client-id": "${{ needs.start.outputs.reporting_app_client_id }}",
       "private-key": "${{ secrets.AGENT_KIT_REPORTING_APP_PRIVATE_KEY }}",
@@ -382,6 +382,7 @@ describe("the confidential audit workflow", () => {
       "permission-contents": "write",
       "permission-issues": "write",
       "permission-administration": "read",
+      "permission-repository-hooks": "read",
     });
   });
 
