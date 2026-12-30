@@ -510,6 +510,14 @@ describe("step 4 offers a test for the part of a promise that needs no real serv
     );
   });
 
+  test("looks for a part only when no test could prove the whole promise", () => {
+    assert.match(partial, /and that no test could prove as a whole/);
+  });
+
+  test("declining one part declines that part only", () => {
+    assert.match(establish, /Declining a partial test declines that part only/);
+  });
+
   test("gives the example of a screen that sends one field name and compares another", () => {
     assert.match(partial, /sends `publishYear`/);
     assert.match(partial, /compares it with `year`/);

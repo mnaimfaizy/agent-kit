@@ -166,6 +166,26 @@ describe("the tests qa-plan suggests, whole or partial", () => {
     assert.match(STEP9, /one `message`/);
   });
 
+  it("rules on each test on its own, so one can be overturned alone", () => {
+    assert.match(STEP9, /one Ruling for each test/);
+  });
+
+  it("every place that says what a re-QA message carries names the tests already declined", () => {
+    const desktop = read(`${SKILL_DIR}/harnesses/claude-code-desktop.md`);
+    for (const text of [
+      STEP9.split("\n").find((l) => l.startsWith("Each QA run after the first")),
+      bullet(desktop, "- Re-QA in a parked session:"),
+    ])
+      assert.match(text, /the tests already declined/);
+  });
+
+  it("finds the declined tests wherever the answer was recorded", () => {
+    const declined = bullet(QA_BRIEF, "   - **The tests already declined:**");
+    assert.match(declined, /`decisions\.md`/);
+    assert.match(declined, /Ruling Ledger/);
+    assert.match(declined, /Activity Log/);
+  });
+
   it("step 9 says a partial test leaves the live scenario in the plan", () => {
     assert.match(STEP9, /partial test[^.]*live scenario stays/);
   });
