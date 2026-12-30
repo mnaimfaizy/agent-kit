@@ -3040,4 +3040,12 @@ test("baseBranchLines reads the line's plain forms, and no example", () => {
     assert.deepEqual(baseBranchLines(line), ["feature/x"], line);
   assert.deepEqual(baseBranchLines("```text\nBase branch: a\n```\n<!-- Base branch: b -->"), []);
   assert.deepEqual(baseBranchLines("The Base branch: a is old. Base branch policy: b"), []);
+  assert.deepEqual(
+    baseBranchLines("Write it so:\n\n    Base branch: a\n\tBase branch: b\n\nBase branch: c"),
+    ["c"],
+  );
+  assert.deepEqual(baseBranchLines("- Setup\n\n    Base branch: a\n\nDone\n\n    Base branch: b"), [
+    "a",
+  ]);
+  assert.deepEqual(baseBranchLines("Example:\n\n    ```\n\nBase branch: a"), ["a"]);
 });

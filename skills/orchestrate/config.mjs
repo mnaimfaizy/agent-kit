@@ -787,17 +787,22 @@ const safeBranch = (name) => /^(?!#)[\w./@+#-]+$/.test(name) && validBranch(name
 
 /**
  * The branches a spec issue's body names in `Base branch: <branch>` lines,
- * each once. A line in a fenced block or an HTML comment is an example.
+ * each once. A line in a code block or an HTML comment is an example. Inside a
+ * list, an indented line is the item's own text, so it is read.
  */
 export function baseBranchLines(body) {
   const names = new Set();
   let fence = null;
+  let inList = false;
   for (const line of body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").split(/\r?\n/)) {
     const mark = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
     if (fence !== null) {
       if (mark && mark[1].startsWith(fence) && mark[2].trim() === "") fence = null;
       continue;
     }
+    if (/^ {0,3}(?:[-*+]|\d+[.)])\s/.test(line)) inList = true;
+    else if (/^\S/.test(line)) inList = false;
+    if (!inList && /^(?: {4}| {0,3}\t)/.test(line)) continue;
     if (mark) {
       fence = mark[1];
       continue;
