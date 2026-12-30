@@ -363,10 +363,13 @@ function processOf(proc, pid) {
     .split(" ");
   const [state, , group] = fields;
   const start = fields[19];
-  if (!/^[A-Za-z]$/.test(state) || !/^\d+$/.test(group) || !/^\d+$/.test(start ?? "")) {
+  const ended = state === "Z" || state === "X";
+  // Linux shows the group -1 for a process that it is just removing.
+  const hasGroup = /^\d+$/.test(group) || (ended && group === "-1");
+  if (!/^[A-Za-z]$/.test(state) || !hasGroup || !/^\d+$/.test(start ?? "")) {
     throw new Error("a process could not be read");
   }
-  return { ended: state === "Z" || state === "X", group: Number(group), start };
+  return { ended, group: Number(group), start };
 }
 
 /**

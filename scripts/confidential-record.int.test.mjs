@@ -413,6 +413,9 @@ describe("whether the child is gone", () => {
     ["its line has no form", { ...OTHER, 500: "500 (a) S\n" }, false],
     ["another's line has no form", { ...OTHER, 501: "" }, false],
     ["a process ends while it is read", { ...OTHER, 501: null }, true],
+    ["another process is just being removed", { ...OTHER, 501: ["X", -1, 901] }, true],
+    ["its own process is just being removed", { ...OTHER, 500: ["X", -1, 900] }, true],
+    ["a process that runs shows no group", { ...OTHER, 501: ["S", -1, 901] }, false],
   ]) {
     it(`is ${gone} when ${what}`, () => {
       assert.equal(childGone(CHILD, { proc: procOf(processes, boot) }), gone);
