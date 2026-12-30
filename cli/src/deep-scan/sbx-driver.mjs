@@ -40,7 +40,7 @@
 // - Teardown: `sbx rm --force` (449-457, 480).
 // Every call passes `--no-input` (180), so sbx never waits on a prompt.
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstLine } from "../exec.mjs";
@@ -56,6 +56,7 @@ import { copyOutScript, envArgs, LABEL, TAR_OVERHEAD } from "./docker-driver.mjs
 import { allowlistOf } from "./egress.mjs";
 import { refuseMusl } from "./preflight.mjs";
 import { imageDigestNote } from "./recipe.mjs";
+import { sandboxName, sbxTemplate } from "./sandbox-left.mjs";
 import { ENDS_HERE, must, StepFailed } from "./steps.mjs";
 import { singleFileOf } from "./tar.mjs";
 
@@ -218,15 +219,17 @@ export function sbxResources(registries) {
 }
 
 /**
- * @param {{ id: string, call: import("./docker-driver.mjs").Call, plan: import("../harness/claude-code.mjs").LaunchPlan }} opts
+ * @param {{ id: string, call: import("./docker-driver.mjs").Call, plan: import("../harness/claude-code.mjs").LaunchPlan, hostFolder?: string, onFact?: (fact: object) => Promise<void> }} opts
  *   `plan` is the harness's launch plan: its install layer goes on the template.
+ *   `hostFolder` is the private host folder, made new, else one of a random
+ *   name. `onFact` gets the template's image id before the sandbox is created.
  * @returns {import("./lifecycle.mjs").Driver}
  */
-export function sbxDriver({ id, call, plan }) {
+export function sbxDriver({ id, call, plan, hostFolder, onFact }) {
   const { displayName } = plan.identity;
-  const name = `agent-kit-deep-${id}`;
+  const name = sandboxName(id);
   /** The layered image, and the sbx template loaded from it. */
-  const template = `${name}:sbx`;
+  const template = sbxTemplate(id);
   const sbx = (args, opts) => call("sbx", ["--no-input", ...args], opts);
   const docker = (args, opts) => call("docker", args, opts);
   let created = false;
@@ -239,8 +242,14 @@ export function sbxDriver({ id, call, plan }) {
   let host = null; // a private host folder for the files sbx cp moves
   let modelRoute = null; // the one allow rule the scan may have
   let modelProxy = null;
+  let modelProxyAt = null;
 
-  const hostDir = () => (host ??= mkdtempSync(join(tmpdir(), "agent-kit-deep-scan-sbx-")));
+  const makeHostDir = () => {
+    if (hostFolder === undefined) return mkdtempSync(join(tmpdir(), "agent-kit-deep-scan-sbx-"));
+    mkdirSync(hostFolder, { mode: 0o700 });
+    return hostFolder;
+  };
+  const hostDir = () => (host ??= makeHostDir());
 
   const allow = async (resources, what) => {
     const list = resources.join(",");
@@ -294,6 +303,9 @@ export function sbxDriver({ id, call, plan }) {
 
   return {
     container: name,
+
+    /** Where the model proxy listened, also once it is closed; null before it started. */
+    modelProxyAt: () => modelProxyAt,
 
     async prepare(steps, { out, why = "the recipe names no image" }) {
       // A Custom harness has no Harness image: its npm package is installed
@@ -368,7 +380,14 @@ export function sbxDriver({ id, call, plan }) {
           "sbx",
         );
       } finally {
-        rmSync(join(hostDir(), tar), { force: true });
+        if (host) rmSync(join(host, tar), { force: true });
+      }
+      if (onFact) {
+        // A template known by its tag alone could leave the one `sbx create` adds.
+        if (templateId === null) {
+          throw new StepFailed(["FAILED  the template's image id could not be read.", ENDS_HERE]);
+        }
+        await onFact({ type: "template", image: templateId });
       }
     },
 
@@ -491,6 +510,7 @@ export function sbxDriver({ id, call, plan }) {
       const bind = "127.0.0.1";
       try {
         modelProxy = await startProxy(bind);
+        modelProxyAt = { host: bind, port: modelProxy.port };
       } catch (e) {
         throw new StepFailed([
           `FAILED  starting the model proxy on ${bind}: ${e.message}`,

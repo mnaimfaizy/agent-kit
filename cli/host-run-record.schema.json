@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Host run record, version 1",
+  "description": "What the Orchestrate engine knows of one confidential audit, written by the engine alone. A field that is not known yet is absent. Times are epoch milliseconds. Rules between fields, and that numbers are whole, are kept by cli/src/factory/run/confidential-record.mjs.",
+  "type": "object",
+  "required": ["version", "source", "key", "issue", "head", "base", "harness", "kit", "started_at"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "source": {
+      "type": "number",
+      "description": "The audited repository's numeric id: a positive integer."
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^orchestrate:[A-Za-z0-9._:-]{1,116}$",
+      "description": "The execution's key: orchestrate:<source>:<claim>."
+    },
+    "issue": {
+      "type": "number"
+    },
+    "head": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "harness": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9:_-]{0,63}$"
+    },
+    "kit": {
+      "type": "string",
+      "pattern": "^[0-9][0-9A-Za-z.+-]{0,63}$",
+      "description": "The Kit's version."
+    },
+    "started_at": {
+      "type": "number"
+    },
+    "child": {
+      "type": "object",
+      "description": "The child process: a process id counts only with the start time and the boot it was read with.",
+      "required": ["pid", "start", "boot"],
+      "additionalProperties": false,
+      "properties": {
+        "pid": {
+          "type": "number"
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "Field 22 of /proc/<pid>/stat, in clock ticks since the boot."
+        },
+        "boot": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        }
+      }
+    },
+    "destination": {
+      "type": "number",
+      "description": "The Reporting destination's numeric id. With it the run is admitted."
+    },
+    "transfer_key": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "The id of the Transfer key that was active on admission."
+    },
+    "sandbox": {
+      "type": "object",
+      "required": ["runtime", "id", "docker"],
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$"
+        },
+        "docker": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:_-]{7,127}$",
+          "description": "Docker's own id: an answer counts only from the Docker that made the sandbox."
+        },
+        "template": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The image id of the sbx template."
+        },
+        "volumes": {
+          "type": "array",
+          "description": "The names of the container's volumes. An empty list says that there is none; no list, that nobody knows.",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$"
+          }
+        }
+      }
+    },
+    "cancelled": {
+      "enum": [true],
+      "description": "The engine cancelled the run."
+    },
+    "ended_at": {
+      "type": "number"
+    },
+    "state": {
+      "enum": ["ended", "cancelled"]
+    },
+    "word": {
+      "enum": ["clean", "held", "incomplete"],
+      "description": "The word of a hand-over file that is valid and whose ciphertext fits."
+    },
+    "teardown": {
+      "enum": ["confirmed", "unconfirmed"]
+    },
+    "plaintext_gone": {
+      "type": "boolean"
+    },
+    "handed_over": {
+      "enum": [true]
+    }
+  }
+}

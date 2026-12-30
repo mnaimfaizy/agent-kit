@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local publication request, version 1",
+  "description": "What the Orchestrate engine asks the publisher's account to deliver: one confidential audit, in a folder of the spool named by the SHA-256 of its execution key. Rules this schema subset cannot state are kept by cli/src/factory/run/confidential-handover.mjs: `not_after` is a positive integer.",
+  "type": "object",
+  "required": ["version", "not_after", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "not_after": {
+      "type": "number",
+      "description": "When the request ends, in milliseconds since the epoch."
+    },
+    "files": {
+      "type": "object",
+      "description": "The SHA-256 of each other file in the folder, by its name.",
+      "required": ["facts.json"],
+      "additionalProperties": false,
+      "properties": {
+        "facts.json": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The Execution facts."
+        },
+        "transfer.age": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The Sealed transfer, when there is one."
+        }
+      }
+    }
+  }
+}

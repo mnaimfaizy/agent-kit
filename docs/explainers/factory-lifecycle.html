@@ -1887,7 +1887,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
           </dl>
         </div>
       </section>
-      <p class="muted foot">The same twelve states apply on the Orchestrate engine (<code>factory run</code>); this page draws only the Workflow engine. Before its first Claim, <code>factory run</code> refuses to start (exit 2) when a Stage's harness is not wired or its model key is missing (<code>cli/src/factory/run/command.mjs:217-225</code>, <code>cli/src/factory/run/secrets.mjs:107-133</code>). See <a href="../factory/engine.md">docs/factory/engine.md</a>.</p>
+      <p class="muted foot">The same twelve states apply on the Orchestrate engine (<code>factory run</code>); this page draws only the Workflow engine. Before its first Claim, <code>factory run</code> refuses to start (exit 2) when a Stage's harness is not wired or its model key is missing (<code>cli/src/factory/run/command.mjs:222-230</code>, <code>cli/src/factory/run/secrets.mjs:107-133</code>). See <a href="../factory/engine.md">docs/factory/engine.md</a>.</p>
       <p class="muted foot">Source: <code>cli/src/factory/</code>, <code>docs/adr/</code>, <code>.github/factory/config.json</code>, <code>.github/workflows/factory-dispatcher.yml</code> and <code>examples/factory/</code>, at main 18de6f2. Line numbers are as read when this page was built. Factory docs: <a href="../factory/dispatcher.md">dispatcher.md</a>, <a href="../factory/plan.md">plan.md</a>, <a href="../factory/build.md">build.md</a>, <a href="../factory/review.md">review.md</a>, <a href="../factory/qa.md">qa.md</a>, <a href="../factory/security.md">security.md</a>, <a href="../factory/resolve.md">resolve.md</a>, <a href="../factory/decisions.md">decisions.md</a>, <a href="../factory/slots.md">slots.md</a>, <a href="../factory/report.md">report.md</a>, <a href="../factory/budget.md">budget.md</a>.</p>
     </section>
   </main>
@@ -4682,7 +4682,7 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "function stagedBar(tasks, bar = STAGED_BAR) {",
    "end": "];"
   },
-  "cli/src/factory/run/command.mjs:217-225": {
+  "cli/src/factory/run/command.mjs:222-230": {
    "file": "cli/src/factory/run/command.mjs",
    "start": "// Each Stage the engine runs an agent in (plan, build, review, security, resolve) has its harness",
    "end": "}"
@@ -4962,6 +4962,10 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "const failure = planFailureFor(issue.comments, isEngine, current.claim);",
    "end": "});"
   },
+  "cli/src/factory/sweep/sweep-core.mjs:25": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
+  },
   "cli/src/factory/sweep/sweep-core.mjs:2506": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "const attempt = Math.max(failedBuilds, lastBuild) + 1;"
@@ -4975,10 +4979,6 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "actions.push({ type: \"set-state\", issue: issue.number, from: \"planned\", to: \"building\" });",
    "end": "});"
-  },
-  "cli/src/factory/sweep/sweep-core.mjs:25": {
-   "file": "cli/src/factory/sweep/sweep-core.mjs",
-   "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
   },
   "cli/src/factory/sweep/sweep-core.mjs:2522-2530": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -5045,6 +5045,10 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "start": "// A close that failed after the move is retried here, while the task is still in review.",
    "end": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
   },
+  "cli/src/factory/sweep/sweep-core.mjs:279": {
+   "file": "cli/src/factory/sweep/sweep-core.mjs",
+   "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
+  },
   "cli/src/factory/sweep/sweep-core.mjs:2796-2797": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// The head's Stage check, read only when the engine wrote it. A new head",
@@ -5054,10 +5058,6 @@ shadow: &quot;Would merge at &lt;sha&gt;.&quot;  tier only: &quot;Held: tier &lt
    "file": "cli/src/factory/sweep/sweep-core.mjs",
    "start": "// The head's Stage check, read only when the engine wrote it. A new head",
    "end": "const latestCheck = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);"
-  },
-  "cli/src/factory/sweep/sweep-core.mjs:279": {
-   "file": "cli/src/factory/sweep/sweep-core.mjs",
-   "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
   },
   "cli/src/factory/sweep/sweep-core.mjs:2808-2818": {
    "file": "cli/src/factory/sweep/sweep-core.mjs",

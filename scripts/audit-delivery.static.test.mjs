@@ -214,7 +214,7 @@ test("executionFault gives the reason deliver refuses an execution identity with
   assert.equal(executionFault(noVersion), "input-invalid");
 });
 
-test("nothing in the CLI imports the module but the Confidential destination, Execution authority, the sealed run and the dormant publisher", () => {
+test("nothing in the CLI imports the module but the Confidential destination, Execution authority, the sealed run, the engine's hand-over and the dormant publisher", () => {
   const src = join(ROOT, "cli/src");
   const own = [
     join("security", "audit-delivery.mjs"),
@@ -222,9 +222,21 @@ test("nothing in the CLI imports the module but the Confidential destination, Ex
     join("factory", "security", "attribution.mjs"),
     join("security", "publisher.mjs"),
     join("security", "sealed-run.mjs"),
+    join("factory", "run", "confidential-handover.mjs"),
   ];
   const users = readdirSync(src, { recursive: true })
     .filter((f) => f.endsWith(".mjs") && !own.includes(f))
     .filter((f) => readFileSync(join(src, f), "utf8").includes("audit-delivery"));
   assert.deepEqual(users, []);
+});
+
+test("the engine's hand-over takes the delivery's identity and the check of the facts from it, and nothing else", () => {
+  const text = readFileSync(join(ROOT, "cli/src/factory/run/confidential-handover.mjs"), "utf8");
+  assert.equal(
+    text.split(
+      'import { deliveryIdentity, executionFactsFault } from "../../security/audit-delivery.mjs";',
+    ).length,
+    2,
+  );
+  assert.equal(text.split("audit-delivery.mjs").length, 2);
 });

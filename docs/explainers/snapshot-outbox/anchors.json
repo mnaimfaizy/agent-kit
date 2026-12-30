@@ -479,12 +479,12 @@
       "start": "const options = ruling.options;",
       "end": "}"
     },
-    "cli/src/factory/run/command.mjs:49-50": {
+    "cli/src/factory/run/command.mjs:50-51": {
       "file": "cli/src/factory/run/command.mjs",
       "start": "export const DEFAULT_POLL_MS = 60_000;",
       "end": "export const MIN_POLL_MS = 30_000;"
     },
-    "cli/src/factory/run/pipelines.mjs:1064-1069": {
+    "cli/src/factory/run/pipelines.mjs:1107-1112": {
       "file": "cli/src/factory/run/pipelines.mjs",
       "start": "build: createFactoryBuild({",
       "end": "}),"
@@ -569,7 +569,7 @@
       "start": "export function neutralisePullRequestText(text) {",
       "end": "}"
     },
-    "cli/src/stage.mjs:1144-1146": {
+    "cli/src/stage.mjs:1189-1191": {
       "file": "cli/src/stage.mjs",
       "start": "// The Snapshot is read-only only to a user that is not root: check the harness's user",
       "end": "if (link) await requireNonRootHarness(driver);"

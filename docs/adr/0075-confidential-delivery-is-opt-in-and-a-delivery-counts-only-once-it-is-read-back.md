@@ -85,6 +85,8 @@ These stay open. None is claimed as proven or decided, and nothing here claims t
 
 **Noted 2026-12-29 ([#1186](https://github.com/mnaimfaizy/agent-kit/issues/1186)):** for the Workflow engine, [Workflow publication](../design/workflow-publication.md) proposes an answer to two of these, in part. On the platform's isolation: one job of a separate workflow, in an environment limited to the default branch, holds the reporting credential, and no job that touches the pull request does. On confirming who published: a reader takes the result from GitHub's own record of the run and its jobs, though the receipt itself is not handed on yet. Neither has been shown on GitHub. No open mechanism is closed.
 
+**Noted 2026-12-30 ([#1208](https://github.com/mnaimfaizy/agent-kit/issues/1208)):** for the Orchestrate engine, [Local publication](../design/local-publication.md) proposes an answer to the same two, in part. On the platform's isolation: the publisher runs under an account of its own, which alone holds the reporting credential and the identities that open a report, and the engine hands it a sealed report only once nothing of the audit's sandbox is left. On confirming who published: the receipt lies in a folder that only the publisher's account can write. The engine's half is built, dormant; the publisher's is not. Neither has been shown on a real host. No open mechanism is closed.
+
 ## What stays as it is
 
 - Run Records ([ADR 0021](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md)) stay optional. A Sink failure never blocks delivery, and a Run Record carries no confidential reference.

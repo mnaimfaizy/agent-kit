@@ -268,32 +268,32 @@
       "start": "// Keys that would set a limit. Limits come from launcher flags or workflow",
       "end": "/(?:^|_)(?:limits?|timeouts?|turns|max_turns|tokens?|token_cap|budget|spend|wall_clock|minutes|seconds|duration)(?:$|_)/i;"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:157-164": {
+    "cli/src/deep-scan/sandbox-run.mjs:235-242": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/** Cut the sandbox's network, and check from the host that it is cut. */",
       "end": "out(\"Network: cut (checked from the host); the agent step has no network.\");"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:167-171": {
+    "cli/src/deep-scan/sandbox-run.mjs:245-249": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "* forwards only a request that carries it."
     },
-    "cli/src/deep-scan/sandbox-run.mjs:167-217": {
+    "cli/src/deep-scan/sandbox-run.mjs:245-295": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "}"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:197-206": {
+    "cli/src/deep-scan/sandbox-run.mjs:275-284": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "const route = await driver.openModelRoute(async (bind) => {",
       "end": "onCap: () => clocks.stop(TOKENS, `the run's ${maxTokens}-token cap`),"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:211-214": {
+    "cli/src/deep-scan/sandbox-run.mjs:289-292": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "const extra = await driver.egressLeft();",
       "end": "}"
     },
-    "cli/src/deep-scan/sandbox-run.mjs:219-245": {
+    "cli/src/deep-scan/sandbox-run.mjs:297-323": {
       "file": "cli/src/deep-scan/sandbox-run.mjs",
       "start": "/**",
       "end": "}"

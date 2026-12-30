@@ -1,14 +1,15 @@
 // Runs commands as argument arrays, never through a shell, so no string from a
 // Consumer file or a GitHub response is parsed as shell syntax. Each subcommand's
 // runner runs only its own allowlist, and nothing here runs a command around it.
-// The `transfer` runner runs only the one file it is given, which its one caller
-// checks against age's pin right before each run, in two argument shapes and a
-// fixed environment. Modules take a runner as a parameter, so tests inject a fake.
+// The `transfer` runner runs only the one file it is given, checked against age's
+// pin right before each run, in two argument shapes and a fixed environment, and
+// `startConfidentialChild` one module of this package. Tests inject a fake runner.
 // A runner's `start` runs a command without blocking, so an interrupt can stop a
 // long sandbox step and the sandbox still be torn down.
 
 import { spawn as spawnChild, spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The sandbox runtimes' command-line tools, which only `deep-scan` and `factory-run` may run. */
 export const RUNTIME_CLIS = Object.freeze([
@@ -49,14 +50,15 @@ const ALLOWLISTS = Object.freeze({
  * @typedef {{ status: number | null, signal: string | null, aborted: boolean, truncated?: boolean, stdout: Buffer, stderr: string }} StartResult
  *   `aborted` is true when `opts.signal` stopped the command; `truncated`
  *   when its output passed `opts.maxOutput`, and it was killed for it.
- * @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, stdin?: Buffer | string, signal?: AbortSignal, maxOutput?: number }) => Promise<StartResult>} Start
+ * @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, stdin?: Buffer | string, signal?: AbortSignal, killSignal?: "SIGKILL", maxOutput?: number }) => Promise<StartResult>} Start
  * @typedef {((cmd: string, args: string[], opts?: { cwd?: string, env?: NodeJS.ProcessEnv, encoding?: "utf8" | "buffer", maxBuffer?: number, timeout?: number }) => RunResult) & { start: Start }} Runner
  *   With `encoding: "buffer"`, stdout is the raw bytes (a Buffer): use it for
  *   file contents, which need not be UTF-8. stderr is always text. With a
  *   finite `timeout` (milliseconds) a call that outlives it is killed with
  *   SIGKILL and returns `status: null`; without one the call has no limit. `start`
  *   runs a command without blocking, feeds it `stdin`, and kills it when
- *   `signal` aborts.
+ *   `signal` aborts: with SIGTERM, or with `killSignal`, which also stops
+ *   reading, since a process the command left could hold its output open.
  */
 
 /** The commands a subcommand's runner may run. */
@@ -174,7 +176,10 @@ function makeRunner(list, who, spawn, spawnAsync = spawnChild, onlyArgs = null) 
       let child;
       const onAbort = () => {
         aborted = true;
-        child?.kill("SIGTERM");
+        child?.kill(opts.killSignal ?? "SIGTERM");
+        if (opts.killSignal === undefined) return;
+        child?.stdout.destroy();
+        child?.stderr.destroy();
       };
       try {
         child = spawnAsync(cmd, args, {
@@ -373,6 +378,30 @@ export function transferRunner(path, { spawn = spawnSync, spawnAsync = spawnChil
     });
   };
   return run;
+}
+
+const CONFIDENTIAL_CHILD = fileURLToPath(
+  new URL("./factory/run/confidential-child.mjs", import.meta.url),
+);
+
+/**
+ * Starts the process that runs a confidential audit of the Orchestrate engine,
+ * and nothing else. Its streams go nowhere, so that no text of Node or a library
+ * reaches the engine's log; it talks over its channel alone. It has a process
+ * group of its own, so a Ctrl-C in the terminal does not reach it.
+ * @param {Record<string, string>} env its whole environment: unlike a runner,
+ *   this adds nothing of the engine's
+ * @param {string} [childModule] only tests pass another module
+ * @returns {import("node:child_process").ChildProcess}
+ */
+export function startConfidentialChild(env, childModule = CONFIDENTIAL_CHILD) {
+  return spawnChild(process.execPath, [childModule], {
+    env,
+    shell: false,
+    detached: true,
+    windowsHide: true,
+    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
 }
 
 /**

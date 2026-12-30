@@ -36,6 +36,7 @@ import { claimsOf } from "../sweep/sweep-core.mjs";
 import { createS3 } from "./s3.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
+import { createConfidential } from "./confidential-handover.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
@@ -110,7 +111,8 @@ const alivePid = (pid) => {
  *   alive?: (pid: number) => boolean,
  *   uuid?: () => string,
  *   nonce?: (issue: number, attempt: number) => string,
- *   launch?: (opts: object) => Promise<number>,
+ *   launch?: (opts: object) => Promise<number | object>,
+ *   accounts?: import("./confidential-handover.mjs").Accounts,
  *   out: (line: string) => void,
  *   err: (line: string) => void,
  * }} io  Everything past `runner`, `env`, the options and `out`/`err` is a seam for tests.
@@ -123,6 +125,7 @@ export async function runFactoryRun(params) {
   const ctl = {
     stops: 0,
     nap: new AbortController(),
+    stopping: new AbortController(),
     engine: null,
     first: null,
     onFirst: () => {},
@@ -140,6 +143,7 @@ export async function runFactoryRun(params) {
       ctl.onFirst();
     } else params.out("factory run: stopping at once");
     if (ctl.stops >= 2) ctl.engine?.cancelAll();
+    ctl.stopping.abort();
     ctl.nap.abort();
   };
   signals.on("SIGINT", onSignal);
@@ -184,6 +188,7 @@ async function runEngine(
     nonce,
     launch,
     pipelines,
+    accounts,
     out,
     err,
   },
@@ -284,7 +289,8 @@ async function runEngine(
 
   const log = (line) => out(line);
   const awake = createKeepAwake({ runner, platform, log });
-  const realLaunch = launch ?? createLauncher({ runner, env: stageEnv, cwd, platform, log });
+  const realLaunch =
+    launch ?? createLauncher({ runner, env: stageEnv, cwd, stateDir, hostEnv: env, platform, log });
   const stagePipelines = pipelines ?? createPipelines({}, { factory: realLaunch.factory === true });
   const runsDir = join(stateDir, "runs");
   // A teardown never waits on the network for ever, so a stop at once still ends.
@@ -321,6 +327,50 @@ async function runEngine(
     return "cancel";
   };
   const bundleEnv = { GITHUB_REPOSITORY: slug, AGENT_KIT_FACTORY_IDENTITY: identity };
+  /** Fetches the default branch's remote head anew. It throws when it cannot. */
+  const fetchTrusted = () => {
+    // The read that names the branch also gives the repository's id, for the audit's eligibility.
+    const { defaultBranch: branch, id: repositoryId } = tracker.repository();
+    if (!branch) throw new Error("the repository's default branch could not be resolved");
+    // The repository is the tracker's, by URL, never the checkout's `origin` (a fork, or none).
+    // The token rides in the child's environment (`GIT_CONFIG_*`), never in the repository's
+    // config. The fetch adds objects and moves no ref but FETCH_HEAD (`--refmap=` turns off the
+    // remote-tracking update), and never touches the checkout, the index or the working tree.
+    const fetched = runner(
+      "git",
+      [
+        "fetch",
+        "--no-tags",
+        "--quiet",
+        "--refmap=",
+        `https://github.com/${slug}.git`,
+        `refs/heads/${branch}`,
+      ],
+      { cwd, env: gitPushEnv(secrets.token) },
+    );
+    if (fetched.status !== 0) {
+      throw new Error(
+        `could not fetch the default branch ${branch}: ${String(fetched.stderr || "git fetch failed").trim()}`,
+      );
+    }
+    const sha = runner("git", ["rev-parse", "--verify", "FETCH_HEAD^{commit}"], { cwd });
+    const commit = String(sha.stdout ?? "").trim();
+    if (sha.status !== 0 || !commit) {
+      throw new Error(`could not resolve the fetched default branch ${branch}`);
+    }
+    return { branch, commit, repositoryId };
+  };
+  const confidential = createConfidential({
+    runner,
+    env,
+    stateDir,
+    cwd,
+    fetchCommit: () => fetchTrusted().commit,
+    isRunning: (claim) => engine.running().some((run) => run.claim === claim),
+    now: clock,
+    log,
+    ...(accounts ? { accounts } : {}),
+  });
   const engine = createLocalEngine({
     identity,
     pipelines: stagePipelines,
@@ -329,37 +379,7 @@ async function runEngine(
       // remote head, the rest reuse it. A fetch that fails throws before the Launcher is called.
       let trustedCommit;
       const trustedRoot = () => {
-        if (trustedCommit) return trustedCommit;
-        // The read that names the branch also gives the repository's id, for the audit's eligibility.
-        const { defaultBranch: branch, id: repositoryId } = tracker.repository();
-        if (!branch) throw new Error("the repository's default branch could not be resolved");
-        // The repository is the tracker's, by URL, never the checkout's `origin` (a fork, or none).
-        // The token rides in the child's environment (`GIT_CONFIG_*`), never in the repository's
-        // config. The fetch adds objects and moves no ref but FETCH_HEAD (`--refmap=` turns off the
-        // remote-tracking update), and never touches the checkout, the index or the working tree.
-        const fetched = runner(
-          "git",
-          [
-            "fetch",
-            "--no-tags",
-            "--quiet",
-            "--refmap=",
-            `https://github.com/${slug}.git`,
-            `refs/heads/${branch}`,
-          ],
-          { cwd, env: gitPushEnv(secrets.token) },
-        );
-        if (fetched.status !== 0) {
-          throw new Error(
-            `could not fetch the default branch ${branch}: ${String(fetched.stderr || "git fetch failed").trim()}`,
-          );
-        }
-        const sha = runner("git", ["rev-parse", "--verify", "FETCH_HEAD^{commit}"], { cwd });
-        const commit = String(sha.stdout ?? "").trim();
-        if (sha.status !== 0 || !commit) {
-          throw new Error(`could not resolve the fetched default branch ${branch}`);
-        }
-        trustedCommit = { branch, commit, repositoryId };
+        trustedCommit ??= fetchTrusted();
         return trustedCommit;
       };
       return {
@@ -369,6 +389,7 @@ async function runEngine(
         tracker,
         env: stageEnv,
         launch: realLaunch,
+        confidential,
         git: (args, opts = {}) =>
           runner("git", args, { cwd, ...(opts.push ? { env: gitPushEnv(secrets.token) } : {}) }),
         // A detached worktree at one commit, for a Stage that judges a pull request's code.
@@ -446,8 +467,69 @@ async function runEngine(
   ctl.engine = engine;
   const claimEngine = { name: LOCAL_ENGINE_NAME, identity };
 
+  const letGo = () => {
+    awake.release();
+    try {
+      releaseLease({ ...leaseDeps, commentId: lease.commentId });
+    } catch (error) {
+      err(
+        `factory run: the Engine lease could not be let go (it expires in ${(5 * pollMs) / 1000}s): ${error.message}`,
+      );
+    }
+    lock.release();
+  };
+  let lastRenewed = clock();
+  /** Whether the lease has gone unrenewed for so long that the next poll could find it lapsed. */
+  const nearLapse = () => clock() - lastRenewed >= leaseMs(pollMs) - pollMs;
+  /**
+   * Finishes what confidential audits left, and renews the lease meanwhile: its commands can
+   * take longer than a lease. The first stop or a lost lease ends it. Returns why the engine
+   * must stop, or null.
+   */
+  const finishLeft = async (call) => {
+    if (ctl.stops > 0 || !confidential.hasWork()) return null;
+    const ending = new AbortController();
+    const done = new AbortController();
+    const end = () => ending.abort();
+    ctl.stopping.signal.addEventListener("abort", end, { once: true });
+    let lost = null;
+    const keeping = (async () => {
+      while (!done.signal.aborted) {
+        await sleep(pollMs, done.signal);
+        await new Promise((resolve) => setImmediate(resolve));
+        if (done.signal.aborted) return;
+        try {
+          const renewed = renewLease({ ...leaseDeps, commentId: lease.commentId });
+          if (renewed.lost) lost = `is now held by ${renewed.lost.host}`;
+          else lastRenewed = clock();
+        } catch (error) {
+          err(`factory run: the Engine lease could not be renewed: ${error.message}`);
+          if (nearLapse()) lost = "is about to lapse";
+        }
+        if (lost !== null) {
+          end();
+          return;
+        }
+      }
+    })();
+    await call(ending.signal);
+    ctl.stopping.signal.removeEventListener("abort", end);
+    done.abort();
+    await keeping;
+    return lost;
+  };
+
+  const leftAtStart = confidential.hasWork();
+  // Before the general clean-up, which removes a container without its volumes.
+  const lostAtStart = await finishLeft(confidential.atStart);
+  if (lostAtStart !== null || ctl.stops >= 2) {
+    if (lostAtStart !== null) err(`factory run: the Engine lease ${lostAtStart}: stopping`);
+    letGo();
+    return lostAtStart !== null ? 1 : 130;
+  }
+
   // Start-up clean-up: sandboxes a dead run left, and its own open Claims.
-  removeSandboxes({ runner, log });
+  removeSandboxes({ runner, log, keep: confidential.openSandboxes() });
   const left = releaseOwnClaims({ tracker, engine: claimEngine, reason: "engine-restart", log });
   for (const r of left)
     log(`restart: released ${r.stage} Claim ${r.claim} on #${r.issue} (engine-restart)`);
@@ -471,7 +553,8 @@ async function runEngine(
     return variable.status === 0 ? variable.stdout.replace(/\n$/, "") : undefined;
   };
   try {
-    let lastRenewed = clock();
+    // Finishing old audits can take most of a lease, so then its age counts from its last renewal.
+    if (!leftAtStart) lastRenewed = clock();
     while (ctl.stops === 0) {
       try {
         let renewed;
@@ -481,7 +564,7 @@ async function runEngine(
         } catch (error) {
           // No claiming without a lease: skip this sweep, and stop before the lease can lapse.
           err(`factory run: the Engine lease could not be renewed: ${error.message}`);
-          if (clock() - lastRenewed >= leaseMs(pollMs) - pollMs) {
+          if (nearLapse()) {
             err("factory run: the Engine lease is about to lapse: stopping");
             exit = 1;
             break;
@@ -496,6 +579,13 @@ async function runEngine(
           exit = 1;
           break;
         }
+        const lost = await finishLeft(confidential.atSweep);
+        if (lost !== null) {
+          err(`factory run: the Engine lease ${lost}: stopping`);
+          exit = 1;
+          break;
+        }
+        if (ctl.stops > 0) break;
         runFromEnvironment({
           gh,
           env: {
@@ -561,15 +651,7 @@ async function runEngine(
       exit = ctl.stops >= 2 ? 130 : exit;
     }
   } finally {
-    awake.release();
-    try {
-      releaseLease({ ...leaseDeps, commentId: lease.commentId });
-    } catch (error) {
-      err(
-        `factory run: the Engine lease could not be let go (it expires in ${(5 * pollMs) / 1000}s): ${error.message}`,
-      );
-    }
-    lock.release();
+    letGo();
   }
   out("factory run: stopped");
   return exit;

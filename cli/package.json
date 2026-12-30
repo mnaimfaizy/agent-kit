@@ -25,7 +25,9 @@
     "delivery-report-marker.schema.json",
     "delivery-transfer.schema.json",
     "transfer-key-set.schema.json",
-    "reporting-policy.schema.json"
+    "reporting-policy.schema.json",
+    "host-run-record.schema.json",
+    "local-publication-request.schema.json"
   ],
   "engines": {
     "node": ">=22"

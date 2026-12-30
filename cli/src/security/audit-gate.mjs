@@ -17,7 +17,7 @@ const KINDS = ["cli", "orchestrate"];
 // The check behind `checkAuditPath` and the test-only gate, over the
 // eligibility function and the facts each is bound to.
 function check(
-  { runner, root, commit, kind = "cli", repositoryId, deepScan, fixPass, proof },
+  { runner, root, commit, kind = "cli", repositoryId, deepScan, fixPass, proof, handover },
   eligibility,
   facts,
 ) {
@@ -45,7 +45,8 @@ function check(
   });
   if (result.outcome === "not-in-force") return { refused: null };
   if (result.outcome === "refused") return { refused: result.reason };
-  if (proof === undefined) return { refused: "admitted" };
+  const handsOver = kind === "orchestrate" && handover === true;
+  if (proof === undefined && !handsOver) return { refused: "admitted" };
   return {
     refused: null,
     admitted: Object.freeze({ destination: doc.destination.id, keys: doc.transfer_keys }),
@@ -56,11 +57,12 @@ function check(
  * Whether an audit or Deep scan may start: `{ refused: null }` when the
  * policy is not in force, else `{ refused: reason }`, the result's fixed reason
  * id. `proof` is a Start proof that passed, and only it makes the run's kind
- * `workflow`. With one, an admitted run also gives `admitted`, the destination
+ * `workflow`. `handover` says that an engine's run can hand its sealed report
+ * over. With either, an admitted run also gives `admitted`, the destination
  * and the key set of the policy it was admitted under. Without one it is
  * refused, since it can neither deliver confidentially nor fall back to Private
  * delivery.
- * @param {{ runner: import("../exec.mjs").Runner, root: string, commit: string, kind?: "cli" | "orchestrate", repositoryId?: number, deepScan: boolean, fixPass: boolean, proof?: { source: number, commit: string } }} opts
+ * @param {{ runner: import("../exec.mjs").Runner, root: string, commit: string, kind?: "cli" | "orchestrate", repositoryId?: number, deepScan: boolean, fixPass: boolean, proof?: { source: number, commit: string }, handover?: boolean }} opts
  * @returns {{ refused: string | null, admitted?: { destination: number, keys: object } }}
  */
 export function checkAuditPath(opts) {

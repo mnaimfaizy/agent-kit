@@ -39,6 +39,19 @@ NOTES = {
     ),
 }
 
+ENGINE_SETTINGS = [
+    "## Orchestrate engine",
+    "",
+    "**Internal and dormant.** One variable of `agent-kit factory run` has no use yet:"
+    " this release refuses every audit that needs it.",
+    "",
+    "| Variable | Description |",
+    "| -------- | ----------- |",
+    "| `AGENT_KIT_CONFIDENTIAL_HOST` | The absolute path of the host's settings file for a confidential security audit."
+    " It holds no secret: [Local publication](design/local-publication.md#the-hosts-settings). |",
+    "",
+]
+
 RANK = {"none": 0, "read": 1, "write": 2}
 
 
@@ -105,6 +118,7 @@ def render() -> str:
             required = "yes" if spec.get("required") else "no"
             out.append(f"| `{name}` | {required} | {_cell(spec.get('description', ''))} |")
         out.append("")
+    out += ENGINE_SETTINGS
     return "\n".join(out)
 
 

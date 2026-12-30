@@ -52,6 +52,7 @@ import {
   relayOptions,
   relayBuildContext,
 } from "./relay.mjs";
+import { dockerParts, mountsArgs, volumeNames } from "./sandbox-left.mjs";
 import { failed, must, StepFailed, ENDS_HERE } from "./steps.mjs";
 import { singleFileOf } from "./tar.mjs";
 
@@ -271,11 +272,12 @@ export function envArgs(env, secret, flag) {
 }
 
 /**
- * @param {{ runtime: import("./runtime.mjs").Runtime, id: string, call: Call, plan: import("../harness/claude-code.mjs").LaunchPlan, lifetimeMinutes?: number, now?: () => number }} opts
+ * @param {{ runtime: import("./runtime.mjs").Runtime, id: string, call: Call, plan: import("../harness/claude-code.mjs").LaunchPlan, lifetimeMinutes?: number, now?: () => number, onFact?: (fact: object) => Promise<void> }} opts
  *   `plan` is the harness's launch plan: its install layer goes on the image.
  *   `lifetimeMinutes` is the run's setup and scan limits together (default
  *   the Deep scan's defaults): the sandbox's entrypoint exits that long, plus
- *   the margin, after it starts, and every resource expires then.
+ *   the margin, after it starts, and every resource expires then. `onFact`
+ *   gets the volumes of each container before its first step.
  * @returns {import("./lifecycle.mjs").Driver}
  */
 export function dockerDriver({
@@ -285,6 +287,7 @@ export function dockerDriver({
   plan,
   lifetimeMinutes = DEFAULT_LIMITS.setupMinutes + DEFAULT_LIMITS.scanMinutes,
   now = Date.now,
+  onFact,
 }) {
   /** True when every step runs as uid 1000 unless it names a user: the build Stage's sandbox. */
   const asAgent = runtime.agentUser === true;
@@ -302,10 +305,14 @@ export function dockerDriver({
   /** Every resource asked for, in order, whether or not its command finished. */
   const resources = [];
   /** The sandbox's one network, isolated, attached at `docker run`. */
-  const network = name;
+  const parts = dockerParts(id);
+  const { network } = parts;
   let proxy = null;
   let proxyEnv = [];
   let modelProxy = null;
+  let modelProxyAt = null;
+  let volumes = [];
+  let volumesStored = false;
   /**
    * The sandbox network's subnet prefix ("198.18.N"), once created. The
    * relays and probes take fixed addresses in its lower half, each its own
@@ -329,6 +336,15 @@ export function dockerDriver({
 
   return {
     container: name,
+
+    /** Whether the sandbox's container was asked for, so that it may have volumes. */
+    containerAsked: () => resources.some(([kind, n]) => kind === "container" && n === name),
+
+    /** Whether the volumes of the last container asked for are stored, with those of any before it. */
+    volumesStored: () => volumesStored,
+
+    /** Where the model proxy listened, also once it is closed; null before it started. */
+    modelProxyAt: () => modelProxyAt,
 
     /**
      * The image, built on the host's engine under its default runtime, outside the sandbox
@@ -360,7 +376,7 @@ export function dockerDriver({
           `Image: building ${steps.dockerfile} from ${branch} (${short}), with no network: its steps run on this machine's Docker, outside the sandbox, so install dependencies in setup.`,
         );
         const context = archive({}, `export ${branch} as the build context`);
-        base = `${name}-base`;
+        base = parts.baseImage;
         resources.push(["image", base]);
         must(
           await docker(
@@ -392,16 +408,16 @@ export function dockerDriver({
           ? `Image: layering the pinned ${displayName}, auto-updater off, from the Harness image ${harness}.`
           : `Image: preparing ${named ? "that image" : `the kit's base image; ${why}`} for ${displayName}; ${npm} is installed from npm inside the sandbox, with only ${NPM_REGISTRY} reachable, before anything is copied in.`,
       );
-      resources.push(["image", name]);
+      resources.push(["image", parts.image]);
       const offline = layerNeedsNetwork(base, plan.installLayer) ? [] : ["--network", "none"];
-      const layered = await docker(["build", ...labels, "--tag", name, ...offline, "-"], {
+      const layered = await docker(["build", ...labels, "--tag", parts.image, ...offline, "-"], {
         stdin: layerDockerfile(base, plan.installLayer),
       });
       refuseMusl(layered, steps);
       must(layered, `layering ${displayName} on ${base ?? "the kit's base image"}`, {
         showOutput: true,
       });
-      sandboxImage = name;
+      sandboxImage = parts.image;
     },
 
     /**
@@ -510,7 +526,7 @@ export function dockerDriver({
     async cutEgress() {
       await closeProxy();
       if (setupRelay && !setupRelayGone) {
-        must(await docker(["rm", "--force", `${name}-relay-setup`]), "removing the setup relay");
+        must(await docker(["rm", "--force", parts.relays.setup]), "removing the setup relay");
       }
     },
 
@@ -551,6 +567,7 @@ export function dockerDriver({
       const bind = await ensureHostNetwork();
       try {
         modelProxy = await startProxy(bind);
+        modelProxyAt = { host: bind, port: modelProxy.port };
       } catch (e) {
         throw failed(`starting the model proxy on ${bind}`, {
           status: null,
@@ -670,16 +687,14 @@ export function dockerDriver({
       return;
     }
     await closeProxy();
-    must(
-      await docker(["rm", "--force", `${name}-relay-setup`]),
-      `removing the ${NPM_REGISTRY} relay`,
-    );
+    must(await docker(["rm", "--force", parts.relays.setup]), `removing the ${NPM_REGISTRY} relay`);
     setupRelayGone = true;
     proxyEnv = [];
   }
 
   /** `docker run` of the sandbox, on its one network, idle until a step execs. */
   async function runSandbox(what) {
+    volumesStored = false;
     must(
       await docker([
         "run",
@@ -705,6 +720,16 @@ export function dockerDriver({
       ]),
       what,
     );
+    if (onFact) {
+      const mounts = must(await docker(mountsArgs(name)), "reading the container's volumes");
+      const names = volumeNames(mounts);
+      if (names === null) {
+        throw new StepFailed(["FAILED  the container's volumes could not be read.", ENDS_HERE]);
+      }
+      volumes = [...new Set([...volumes, ...names])];
+      await onFact({ type: "volumes", names: volumes });
+      volumesStored = true;
+    }
     if (asAgent) {
       must(
         await docker([
@@ -787,7 +812,7 @@ export function dockerDriver({
    */
   async function ensureHostNetwork() {
     if (hostNetwork) return hostGateway;
-    hostNetwork = `${name}-host`;
+    hostNetwork = parts.hostNetwork;
     resources.push(["network", hostNetwork]);
     must(
       await docker(["network", "create", ...labels, hostNetwork]),
@@ -870,7 +895,7 @@ export function dockerDriver({
   async function ensureRelayImage() {
     if (relayImage) return relayImage;
     const context = relayBuildContext();
-    relayImage = `${name}-relay`;
+    relayImage = parts.relayImage;
     resources.push(["image", relayImage]);
     must(
       await docker(["build", ...labels, "--tag", relayImage, "--network", "none", "-"], {
@@ -889,7 +914,7 @@ export function dockerDriver({
    * port, the proxy's own number.
    */
   async function startRelay(phase, port) {
-    const relay = `${name}-relay-${phase}`;
+    const relay = parts.relays[phase];
     const address = fixedAddress(`relay-${phase}`);
     const image = await ensureRelayImage();
     resources.push(["container", relay]);
@@ -932,7 +957,7 @@ export function dockerDriver({
    * @param {import("./relay.mjs").ProbeTarget[]} targets
    */
   async function probe(phase, targets) {
-    const container = `${name}-probe-${phase}`;
+    const container = parts.probes[phase];
     const image = await ensureRelayImage();
     resources.push(["container", container]);
     const r = must(

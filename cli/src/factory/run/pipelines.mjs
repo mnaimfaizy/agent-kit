@@ -457,6 +457,7 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
   const patchPath = join(dir, "security-fix.bundle");
   let trustedRef;
   let repositoryId;
+  let isConfidential = false;
   try {
     // The Launcher copies the checkout's commit in: it is the audit only when it is the pull request's head.
     const head = co.git(["rev-parse", "HEAD"]);
@@ -490,6 +491,8 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     // from it (the pull request's head must not rewrite the instructions that audit it).
     trustedRef = ctx.trustedCommit();
     if (!trustedRef) throw new Error("the default branch's commit is not known");
+    // A policy that cannot be read is no reason to stop here: the Launcher refuses it.
+    isConfidential = ctx.confidential?.isAsked(trustedRef) === true;
     // From the same read as the trusted commit; with none, a confidential policy is refused.
     repositoryId = ctx.repositoryId();
     const names = co.git(["diff", "--name-only", `${base}...HEAD`]);
@@ -518,8 +521,11 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     return held(undefined, error.threatPack ? THREAT_PACK_REFUSAL : "");
   }
   if (ctx.signal.aborted) return { cancelled: true };
+  const host = isConfidential ? ctx.confidential.prepare(say) : null;
+  if (isConfidential && host === null) return held(undefined, REPORTING_ELIGIBILITY_REFUSAL);
   // The draft advisory is filed with the engine's token: find out it may before the model runs.
-  const probe = probeAdvisoryWrite({ gh: ctx.gh, repo: ctx.repo });
+  // A confidential audit files none, and nothing falls back to one.
+  const probe = isConfidential ? { ok: true } : probeAdvisoryWrite({ gh: ctx.gh, repo: ctx.repo });
   if (!probe.ok) {
     say(`${probe.message}: held before the Launcher started`);
     // A token the advisories endpoint refuses (401, 403, 404) is a maintainer's to fix.
@@ -531,20 +537,32 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
 
   // The verdict on a Fix pass's patch (ADR 0055). With it the Launcher is asked for one,
   // which it runs only on a harness whose proving run is cited.
-  const verdict = await loadFixVerdict((path) => ctx.readTrusted(path), dir);
+  const verdict = isConfidential
+    ? null
+    : await loadFixVerdict((path) => ctx.readTrusted(path), dir);
   // The Launcher writes new files only, and an earlier try's patch is never this one's.
   rmSync(patchPath, { force: true });
-  const code = await ctx.launch({
+  const answer = await ctx.launch({
     stage: "audit",
     cwd: co.cwd,
     harness: settings.harness,
     model: settings.model,
     effort: settings.effort,
     briefPath,
-    resultPath,
-    transcriptPath: sessionPath,
-    errorLogPath: logPath,
-    usagePath,
+    ...(isConfidential
+      ? {
+          confidential: {
+            head: sha,
+            options: {
+              issue: String(ctx.issue),
+              claim: ctx.claim,
+              base,
+              repository: ctx.repo,
+              ...host,
+            },
+          },
+        }
+      : { resultPath, transcriptPath: sessionPath, errorLogPath: logPath, usagePath }),
     ...(verdict ? { bundlePath: patchPath } : {}),
     trustedRef,
     reportingKind: "orchestrate",
@@ -552,6 +570,31 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     limitFlags: limitFlagsOf(limits.outputs.flags),
     signal: ctx.signal,
   });
+  if (isConfidential) {
+    if (ctx.signal.aborted) return { cancelled: true };
+    if (!answer.started) {
+      say("the confidential audit could not be started: held");
+      return held();
+    }
+    // An admitted audit gives 0 for every end, so that no reader of the code learns which it was.
+    launcherCode = answer.admitted ? 0 : answer.code;
+    if (ctx.trace) ctx.trace.launcherCode = launcherCode;
+    if (!answer.admitted) {
+      return held(undefined, launcherCode === REFUSED_EXIT ? REPORTING_ELIGIBILITY_REFUSAL : "");
+    }
+    let written;
+    try {
+      const usage = ctx.confidential.finish(ctx.claim);
+      if (usage !== null) {
+        ctx.writeFile(usagePath, usage);
+        written = usagePath;
+      }
+    } catch {
+      // On a full disk too the check and the release follow. The usage then counts as unknown.
+    }
+    return held(written);
+  }
+  const code = answer;
   if (ctx.trace) ctx.trace.launcherCode = code;
   launcherCode = code;
   // A cancelled run files nothing: its Claim is released by the sweep or the drain.
