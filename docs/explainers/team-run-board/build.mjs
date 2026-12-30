@@ -454,7 +454,7 @@ ${MILESTONES.map((x) => `            <li>${c(x)}</li>`).join("\n")}
           </ul>
           ${refs([TEAM + ":194-204"])}
           <ul>
-            <li>The list keeps the last ${c("team.recent_activity")} milestones, ${MANIFEST.recentActivityDefault} by default, each with its time in UTC; the setting is a whole number of 1 or more. ${refs([TEAM + ":192", CFG + ":343", CFG + ":1204-1207", CONF + ":298"])}</li>
+            <li>The list keeps the last ${c("team.recent_activity")} milestones, ${MANIFEST.recentActivityDefault} by default, each with its time in UTC; the setting is a whole number of 1 or more. ${refs([TEAM + ":192", CFG + ":343", CFG + ":1205-1208", CONF + ":298"])}</li>
           </ul>`,
   ),
   panel(

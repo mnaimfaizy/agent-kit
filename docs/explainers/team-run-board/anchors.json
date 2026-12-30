@@ -45,7 +45,7 @@
       "file": "skills/orchestrate/CONFIG.md",
       "start": "The default labels are `team: planned`, `team: parked`, `team: running`, `team: waiting`, `team: ready to merge` and `team: merged`. In YAML, quote a label that holds `: `:"
     },
-    "skills/orchestrate/config.mjs:1204-1207": {
+    "skills/orchestrate/config.mjs:1205-1208": {
       "file": "skills/orchestrate/config.mjs",
       "start": "given(sink, value, \"recent_activity\", \"team.recent_activity\") &&",
       "end": "sink.add(\"team.recent_activity\", \"expected a whole number of 1 or more\");"

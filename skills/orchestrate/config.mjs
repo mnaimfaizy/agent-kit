@@ -780,9 +780,10 @@ function branchPatternProblem(v) {
 
 /**
  * A Base branch comes from an issue's text and goes into shell commands, so it
- * is held to fewer characters than git allows: git accepts `a;b` and `$(x)`.
+ * is held to less than git allows: git accepts `a;b`, `$(x)` and a leading `#`,
+ * which starts a shell comment.
  */
-const safeBranch = (name) => /^[\w./@+#-]+$/.test(name) && validBranch(name);
+const safeBranch = (name) => /^(?!#)[\w./@+#-]+$/.test(name) && validBranch(name);
 
 /**
  * The branches a spec issue's body names in `Base branch: <branch>` lines,
@@ -2451,7 +2452,7 @@ function baseCommand(rest, io) {
     if (!safeBranch(name))
       problems.push(
         `${JSON.stringify(name)} is not a branch name this skill takes: ` +
-          "letters, digits and `. _ / @ + # -`, as git allows them",
+          "letters, digits and `. _ / @ + # -`, as git allows them, with no `#` first",
       );
   if (lines.length > 1)
     problems.push(`the spec names more than one Base branch: ${lines.join(", ")}`);

@@ -3007,6 +3007,7 @@ test("base: a disagreement, two lines and an unsafe name are problems, never a c
     [[], "Base branch: a;curl${IFS}x", /not a branch name/],
     [[], "Base branch: $(id)", /not a branch name/],
     [[], "Base branch: a..b", /not a branch name/],
+    [[], "Base branch: #feat", /not a branch name/],
   ]) {
     const got = baseOf(["--default", "main", ...args], body);
     assert.equal(got.code, 1, body);
