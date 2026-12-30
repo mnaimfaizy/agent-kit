@@ -21,14 +21,14 @@ A plan is one Markdown file. Its first line is the marker, then the title, then 
 No other `##` section. A section with nothing to say says so in one line (`None.`); it is never dropped.
 
 ```markdown
-<!-- qa-plan format=4 subject=#118 pr=#130 -->
+<!-- qa-plan format=5 subject=#118 pr=#130 -->
 
 # QA Plan: <the subject issue's title>
 ```
 
 The marker is how a revision finds the plan it replaces (on a tracker issue or a PR comment) and how `manual-qa` recognises a plan. `format` is this file's version; `subject` and `pr` are the anchors below.
 
-The composer writes `format=4`. This copy reads `format=1`, `format=2`, `format=3` and `format=4`, and refuses any other `format`, so a stale copy stops on a newer plan rather than ignoring a field it does not know. A `format=1` plan carries no per-scenario field: a scenario's [**Surface:**](#scenarios) and **Observes:** are `format=2` or later. A `format=2` plan carries no **Capture:** or **Expected before:**: they are `format=3` or later. A `format=3` plan carries no **Story:**: it is `format=4` or later. The plan check refuses a field in a plan whose format is older than the field, naming the field and the format it needs.
+The composer writes `format=5`. This copy reads `format=1`, `format=2`, `format=3`, `format=4` and `format=5`, and refuses any other `format`, so a stale copy stops on a newer plan rather than ignoring a field it does not know. A `format=1` plan carries no per-scenario field: a scenario's [**Surface:**](#scenarios) and **Observes:** are `format=2` or later. A `format=2` plan carries no **Capture:** or **Expected before:**: they are `format=3` or later. A `format=3` plan carries no **Story:**: it is `format=4` or later. A `format=4` plan carries no Setup step sent as an API request ([Setup](#setup)): it is `format=5` or later. The plan check refuses a field in a plan whose format is older than the field, naming the field and the format it needs.
 
 ### First-word values
 
@@ -84,9 +84,23 @@ Not even a public QA Account's values, which are fixtures anyone with the reposi
 
 ## Setup
 
-What the tester does once before the first scenario, in order: data to put in place, flags to set, the account state to restore (`accounts.restore` for a role, when a scenario changes it). Steps only; the Run brief already says how to reach the build.
+What the tester does before the first scenario, in order: data to put in place, flags to set, the account state to restore (`accounts.restore` for a role, when a scenario changes it). Steps only; the Run brief already says how to reach the build.
 
 Each line is a product action, never a shell command or a code block: `manual-qa` runs no command from a plan, so the plan check reports a fenced code block here, and a line or backticked span that starts with a `$ ` prompt, or with a command word and an argument (`docker`, `docker-compose`, `kubectl`, `redis-cli`, `psql`, `mysql`, `python`, `python3`, `node`, `npm`, `npx`, `curl`, `wget`, `env`, `export`, `bash`, `sh`). `export`, `node`, `env`, `python` and `sh` also name things in a product, so they count only before a flag (`-c`), a path that starts with `/`, `./`, `../` or `~/`, a script file (`.py`, `.js`, `.mjs`, `.cjs`, `.ts`, `.sh`), or one of `=`, `|`, `$`, `;`, `&`, `<`, `>`: `` `export FOO=1` `` is a command, `` `export` ``, `` `export started` ``, `` `export to CSV/PDF` `` and `` `node v20.x` `` are copy. Give data to type or paste as prose, in a backticked span, not in a code block. A promise that only a command can observe (a setting, a cache entry, internal state) is either observable through the product surface, or it is not Residue.
+
+On a `stack` target with a [fix scenario](#fix-scenarios), `manual-qa` goes through Setup twice, at the merge-base and at the head, and the database may keep its data in between. So write each step to be safe the second time:
+
+- **A step that creates data ends with `Already done when:`** and what the product shows once the data is there, where to look and how many: the tester looks there first, and skips the step when it is so. Give the data a name of its own, so nothing else matches.
+- **When a fix scenario changes that data,** the line also says how to put it back, since the head needs it as it was. Data a scenario deletes is simply created again.
+- **A step that sets a state** (a flag turned on, a role restored) needs no such line: doing it again changes nothing. Write the state to reach, never a toggle.
+- **Every step must work at both commits.** A screen or an endpoint the change adds is not there at the merge-base.
+
+**A request to the product's own API is a product action too,** but only when no screen of the product can do the step. It is written as prose, never as a `curl` command, and `manual-qa` sends it with its `api` driver. Open the line with the role that sends it and the surface, ``As `<role id>`, on `api`:``, with a role the Run brief's **Roles:** names, or `nobody`; then the method and path, never the host; the body; and the status to expect. The body carries no credential ([No credentials travel with a plan](#no-credentials-travel-with-a-plan)). `format=5` or later: an older `manual-qa` has no rule for sending one, so it must refuse the plan. A step with no such opening is done on a screen, on the Run brief's **Surface:**.
+
+```markdown
+1. As `admin`, on `api`: send `POST /api/books` with the JSON body `{"title": "QA book without a year"}`, and expect status 201, since no screen saves a book without a year. Already done when: **Books** lists **QA book without a year** exactly once, with no year. If it has a year, clear **Year** on its page.
+2. Turn **Show drafts** on in **Settings**.
+```
 
 ## Scenarios
 

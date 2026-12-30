@@ -11,6 +11,8 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { validatePlan } from "../../../skills/qa-plan/adapter.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The skill this suite checks, beside tests/ in the repository or in a copy. */
 const SKILL = join(HERE, "..", "..", "..", "skills", "qa-plan");
@@ -199,17 +201,18 @@ test("the execution record is empty after compose", () => {
 });
 
 test("the marker line names the format, the subject and the pull request", () => {
-  assert.match(anatomy, /<!-- qa-plan format=4 subject=#\d+ pr=#\d+ -->/);
-  assert.doesNotMatch(anatomy, /<!-- qa-plan format=[123] subject=/);
+  assert.match(anatomy, /<!-- qa-plan format=5 subject=#\d+ pr=#\d+ -->/);
+  assert.doesNotMatch(anatomy, /<!-- qa-plan format=[1234] subject=/);
 });
 
 test("ANATOMY.md says which formats a copy reads, and which fields each format carries", () => {
   const shape = section("Shape");
-  assert.match(shape, /The composer writes `format=4`/);
-  assert.match(shape, /reads `format=1`, `format=2`, `format=3` and `format=4`/);
+  assert.match(shape, /The composer writes `format=5`/);
+  assert.match(shape, /reads `format=1`, `format=2`, `format=3`, `format=4` and `format=5`/);
   assert.match(shape, /A `format=1` plan carries no per-scenario field/);
   assert.match(shape, /A `format=2` plan carries no \*\*Capture:\*\* or \*\*Expected before:\*\*/);
   assert.match(shape, /A `format=3` plan carries no \*\*Story:\*\*: it is `format=4` or later/);
+  assert.match(shape, /A `format=4` plan carries no Setup step sent as an API request/);
   assert.match(shape, /naming the field and the format it needs/);
   assert.match(shape, /refuses any other `format`/);
 });
@@ -234,11 +237,11 @@ test("a scenario may carry its own Surface, after its sign-in fields and before 
 test("SKILL.md writes plans in this format and delivers by the same marker", () => {
   assert.match(skill, /\[ANATOMY\.md\]\(ANATOMY\.md\)/);
   assert.match(skill, /`_Not run yet\._`/);
-  assert.match(skill, /the marker on line 1 with `format=4`/);
+  assert.match(skill, /the marker on line 1 with `format=5`/);
   // A revision still finds the plan it replaces when that plan was written in an older format.
   assert.match(
     skill,
-    /`<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> ` or `<!-- qa-plan format=4 subject=#<n> `/,
+    /`<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> `, `<!-- qa-plan format=4 subject=#<n> ` or `<!-- qa-plan format=5 subject=#<n> `/,
   );
   assert.match(skill, /the same marker with `format=1`, `format=2` or `format=3`/);
 });
@@ -756,4 +759,37 @@ test("SKILL.md step 6 writes **Expected before:** for a fix and **Capture:** by 
     /`video` for a multi-session or timing-dependent scenario with a screen, `transcript` on `api`, `none` where an image would show nothing the written result does not, and otherwise `screenshot`, or leave it out/,
   );
   assert.match(flat, /\[ANATOMY\.md\]\(ANATOMY\.md#fix-scenarios\)/);
+});
+
+const composeStep = () =>
+  (skill.split(/^### /m).find((part) => part.startsWith("6. Compose the Residue")) ?? "").replace(
+    /\s+/g,
+    " ",
+  );
+
+test("a Setup step that creates data says how to tell it is already done (#1196)", () => {
+  const setup = section("Setup");
+  assert.match(setup, /A step that creates data ends with `Already done when:`/);
+  assert.match(setup, /how to put it back/);
+  assert.match(composeStep(), /`Already done when:`/);
+});
+
+test("an API request is a Setup step only with no screen for it, and names its role and surface (#1196)", () => {
+  const setup = section("Setup");
+  assert.match(setup, /A request to the product's own API is a product action too/);
+  assert.match(setup, /only when no screen of the product/);
+  assert.match(setup, /``As `<role id>`, on `api`:``/);
+  assert.match(setup, /never the host/);
+  assert.match(composeStep(), /\[ANATOMY\.md\]\(ANATOMY\.md#setup\)/);
+});
+
+test("the plan check accepts ANATOMY.md's own Setup example (#1196)", () => {
+  const example = /```markdown\n(1\. As `admin`, on `api`:[\s\S]*?)```/.exec(section("Setup"))?.[1];
+  assert.ok(example, "ANATOMY.md's Setup has no example");
+  const plan = readFileSync(join(HERE, "fixtures", "plans", "good-format-4.md"), "utf8");
+  const text = plan
+    .replace(/(## Setup\n\n)[\s\S]*?(?=\n## )/, (_, head) => head + example)
+    .replace("format=4", "format=5");
+  assert.ok(text.includes(example));
+  assert.deepEqual(validatePlan(text).problems, []);
 });

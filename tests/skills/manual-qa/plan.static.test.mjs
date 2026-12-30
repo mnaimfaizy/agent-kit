@@ -151,11 +151,11 @@ test("a heading inside a fenced block is not a section", () => {
 
 test("something that is not a plan stops at the marker", () => {
   assert.deepEqual(problemsOf("# Notes\n\nNothing here.\n"), [
-    "line 1: expected the marker `<!-- qa-plan format=4 subject=#<n> pr=#<n> -->`: this is not a QA Plan",
+    "line 1: expected the marker `<!-- qa-plan format=5 subject=#<n> pr=#<n> -->`: this is not a QA Plan",
   ]);
 });
 
-test("a format=1 plan with no per-scenario fields still reads; a format=5 plan is refused", () => {
+test("a format=1 plan with no per-scenario fields still reads; a format=6 plan is refused", () => {
   const old = validatePlan(broken("format=2", "format=1"));
   assert.deepEqual(old.problems, []);
   assert.equal(old.plan.format, 1);
@@ -163,8 +163,8 @@ test("a format=1 plan with no per-scenario fields still reads; a format=5 plan i
     old.plan.scenarios.map((s) => s.surface),
     ["web", "web"],
   );
-  assert.deepEqual(problemsOf(broken("format=2", "format=5")), [
-    "line 1: format=5: this copy of ANATOMY.md reads format=1, format=2, format=3 and format=4 only",
+  assert.deepEqual(problemsOf(broken("format=2", "format=6")), [
+    "line 1: format=6: this copy of ANATOMY.md reads format=1, format=2, format=3, format=4 and format=5 only",
   ]);
 });
 
@@ -1883,11 +1883,11 @@ const S4_LAST = "  3. The member reloads **Members** and lands on the sign-in pa
 const STORY_POSITION =
   "**Story:** is out of position: it goes right after the scenario's **Capture:**, or wherever **Capture:** would sit when it has none, before **Steps:**";
 
-test("the composer writes format=4, and the reader takes formats 1 to 4", () => {
-  assert.equal(FORMAT, 4);
-  assert.deepEqual([...FORMATS], [1, 2, 3, 4]);
-  assert.deepEqual(problems4(GOOD4.replace("format=4", "format=5")), [
-    "line 1: format=5: this copy of ANATOMY.md reads format=1, format=2, format=3 and format=4 only",
+test("the composer writes format=5, and the reader takes formats 1 to 5", () => {
+  assert.equal(FORMAT, 5);
+  assert.deepEqual([...FORMATS], [1, 2, 3, 4, 5]);
+  assert.deepEqual(problems4(GOOD4.replace("format=4", "format=6")), [
+    "line 1: format=6: this copy of ANATOMY.md reads format=1, format=2, format=3, format=4 and format=5 only",
   ]);
 });
 
@@ -2173,4 +2173,24 @@ test("a format=1 plan carries no **Service:**", () => {
     text,
     /S2: \*\*Service:\*\* is a format=2 field: mark the plan `format=2`, or leave it out/,
   );
+});
+
+test("a Setup step sent as an API request needs format=5, so an older manual-qa refuses the plan", () => {
+  const restore = "1. Restore the `admin` account with `accounts.restore`.";
+  const withStep = (step, format = "format=4") =>
+    GOOD4.replace(restore, step).replace("format=4", format);
+  for (const step of [
+    "1. As `admin`, on `api`: send `POST /api/books`, and expect status 201.",
+    "- As admin, on api: send `POST /api/books`, and expect status 201.",
+  ]) {
+    const text = withStep(step);
+    assert.ok(text.includes(step));
+    assert.deepEqual(validatePlan(text).problems, [
+      `line ${lineHolding(text, step)}: Setup: a step sent as an API request is a format=5 step: ` +
+        "mark the plan `format=5`, or do the step on a screen",
+    ]);
+    assert.deepEqual(validatePlan(withStep(step, "format=5")).problems, []);
+  }
+  const onScreen = withStep("1. As `admin`, open **Books** and turn on the `api` switch.");
+  assert.deepEqual(validatePlan(onScreen).problems, []);
 });

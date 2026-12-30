@@ -1172,11 +1172,11 @@ const S4_LAST = "  3. The member reloads **Members** and lands on the sign-in pa
 const STORY_POSITION =
   "**Story:** is out of position: it goes right after the scenario's **Capture:**, or wherever **Capture:** would sit when it has none, before **Steps:**";
 
-test("the composer writes format=4, and the reader takes formats 1 to 4", () => {
-  assert.equal(FORMAT, 4);
-  assert.deepEqual([...FORMATS], [1, 2, 3, 4]);
-  assert.deepEqual(problems4(GOOD4.replace("format=4", "format=5")), [
-    "line 1: format=5: this copy of ANATOMY.md reads format=1, format=2, format=3 and format=4 only",
+test("the composer writes format=5, and the reader takes formats 1 to 5", () => {
+  assert.equal(FORMAT, 5);
+  assert.deepEqual([...FORMATS], [1, 2, 3, 4, 5]);
+  assert.deepEqual(problems4(GOOD4.replace("format=4", "format=6")), [
+    "line 1: format=6: this copy of ANATOMY.md reads format=1, format=2, format=3, format=4 and format=5 only",
   ]);
 });
 
