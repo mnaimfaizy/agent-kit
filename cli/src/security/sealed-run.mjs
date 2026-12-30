@@ -7,13 +7,21 @@
 
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
 
 import { Interrupted } from "../deep-scan/steps.mjs";
-import { incompleteRunSubject, subjectDigest } from "./audit-delivery.mjs";
+import { executionFault, incompleteRunSubject, subjectDigest } from "./audit-delivery.mjs";
 import { auditEnvelope, auditPayload } from "./audit-payload.mjs";
 import { sealTransfer, transferKeySet } from "./audit-transfer.mjs";
 
@@ -78,13 +86,13 @@ function completionOf({ code, crashed, seen }) {
 }
 
 /** What is sealed for the ending, or null for nothing, and its word. */
-function subjectOf({ completion, report, proof, head, base }) {
+function subjectOf({ completion, report, source, repository, head, base }) {
   const none = { subject: null, word: "incomplete" };
   if (completion === null) return none;
   const data = report?.data;
   const envelope = auditEnvelope({
     version: 1,
-    source: { id: proof.source, repository: proof.repository },
+    source: { id: source, repository },
     mode: "pr",
     head,
     base,
@@ -108,21 +116,27 @@ function subjectOf({ completion, report, proof, head, base }) {
   return { subject: read.payload, word: clean ? "clean" : "held" };
 }
 
+/** Whether a run's source, head, base and key have the form that a delivery's identity needs. */
+export const executionFits = ({ source, key, head, base }) =>
+  executionFault({ version: 1, source, mode: "pr", head, base, execution: key }) === null;
+
+const activeKeyId = (keys) => transferKeySet(keys).keys.find((k) => k.state === "active")?.id;
+
 /** The ciphertext of `subject`, or null when it cannot be sealed. */
-async function sealed({ admitted, proof, head, base, agePath, seams }, subject, at, expires) {
-  const active = transferKeySet(admitted.keys).keys.find((key) => key.state === "active");
+async function sealed(run, subject, at, expires) {
+  const { admitted, source, key, head, base, agePath, seams } = run;
   const record = {
     version: 1,
     execution: {
       version: 1,
-      source: proof.source,
+      source,
       mode: "pr",
       head,
       base,
-      execution: `workflow:${proof.source}:${proof.run}`,
+      execution: key,
     },
     destination: admitted.destination,
-    key: active?.id,
+    key: activeKeyId(admitted.keys),
     expires_at: expires,
     subject: {
       kind: Object.hasOwn(subject, "refusal") ? "incomplete-run" : "payload",
@@ -178,6 +192,23 @@ function create(path, bytes, made) {
   }
 }
 
+/** Makes a file, or the entries of a folder, outlive a crash of the computer. */
+function flush(path) {
+  const fd = openSync(path, "r");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A new folder of mode 0700; one that is there already is never taken. */
+function privateFolder(path) {
+  if (path === undefined) return mkdtempSync(join(tmpdir(), "agent-kit-sealed-"));
+  mkdirSync(path, { mode: 0o700 });
+  return path;
+}
+
 function remove(path) {
   try {
     rmSync(path, { recursive: true, force: true, maxRetries: 3 });
@@ -196,6 +227,10 @@ async function settle() {
  * but an interruption prints the same lines and gives 0. It leaves its handler
  * for uncaught errors on `run.signals`, for the rest of the process.
  *
+ * With `onFact`, the work starts only once the admission is stored: a run that
+ * nobody recorded could not be told from one that never was. Without that
+ * answer it ends as interrupted.
+ *
  * `work` gets the run's private `folder`, the `out`, `err` and `signals` that
  * the audit must use, `seen`, where it leaves what it saw (`status` the agent's
  * exit code, `report` what `copyOut` gave, `held` when the report holds the
@@ -204,19 +239,24 @@ async function settle() {
  *
  * @param {{
  *   admitted: { destination: number, keys: object },
- *   proof: { source: number, repository: string, run: string },
+ *   source: number,
+ *   repository: string,
+ *   key: string,
  *   head: string,
  *   base: string,
  *   credential: string,
  *   agePath: string,
  *   sealedPath: string,
  *   handoverPath: string,
+ *   plainPath?: string,
+ *   onFact?: import("../deep-scan/sandbox-run.mjs").OnFact,
  *   signals: { on: Function, off: Function },
  *   now: () => number,
  *   out: (s: string) => void,
  *   err: (s: string) => void,
  *   seams?: { qualify?: Function, spawnAsync?: Function },
- * }} run  `seams` are `sealTransfer`'s, for tests only.
+ * }} run  `key` is the execution's key. `plainPath` is the private folder, made
+ *   new, else one of a random name. `seams` are `sealTransfer`'s, for tests only.
  * @param {(audit: object) => Promise<number>} work
  * @returns {Promise<number>} 0, or 130 or 143 when interrupted
  */
@@ -274,8 +314,17 @@ export async function sealedRun(run, work) {
   let code = null;
   const made = [];
   try {
-    folder = mkdtempSync(join(tmpdir(), "agent-kit-sealed-"));
-    code = await work({ folder, out: nowhere, err: nowhere, signals, seen, sandboxed });
+    if (run.onFact !== undefined) {
+      const { destination, keys } = run.admitted;
+      const fact = { type: "admitted", destination, key: activeKeyId(keys) };
+      const stored = await (async () => run.onFact(fact))().catch(() => false);
+      if (stored !== true) interrupted ??= "SIGTERM";
+    }
+    // Without `onFact` an interruption reaches the work, which stops by itself.
+    if (run.onFact === undefined || interrupted === null) {
+      folder = privateFolder(run.plainPath);
+      code = await work({ folder, out: nowhere, err: nowhere, signals, seen, sandboxed });
+    }
   } catch {
     // The error's text stays here: the ending is that of a failed run.
   }
@@ -297,6 +346,8 @@ export async function sealedRun(run, work) {
         continue;
       }
       create(run.handoverPath, files.handover, made);
+      // The caller's record vouches for both files once this ends, and it is flushed itself.
+      if (run.onFact !== undefined) [...made, dirname(run.handoverPath)].forEach(flush);
     } catch {
       made.splice(0).forEach(remove);
     }

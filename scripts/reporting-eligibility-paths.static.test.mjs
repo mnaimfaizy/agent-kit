@@ -65,6 +65,8 @@ const LAUNCHERS = {
 // Rule 1's in-process sites: the modules that name a Launcher, the defining one aside.
 const IN_PROCESS = {
   "cli/src/cli.mjs": ["runDeepScan", "runStage"],
+  // The process of the engine's confidential audit, which no module imports.
+  "cli/src/factory/run/confidential-child.mjs": ["runStage"],
   "cli/src/factory/run/launch.mjs": ["runStage"],
 };
 
@@ -332,6 +334,7 @@ test("runStage calls the gate for the audit, after the trusted commit and before
     "deepScan: false,",
     "fixPass: bundlePath !== undefined,",
     "proof,",
+    'handover: seals && reportingKind === "orchestrate",',
   ]);
   // Only the audit's own condition stands round the call.
   const gate = body.indexOf("const checked = gate({");
@@ -373,15 +376,34 @@ test("runStage's gate is checkAuditPath unless its caller passes one, and no shi
   ]) {
     assert.doesNotMatch(callArgument(read(path), call), /\b(?:gate|sealSeams|fetch|now)\b/, path);
   }
-  // The engine's Launcher passes its options on, so no call of it may name one either.
+  // The engine's Launcher passes its options on, so no call of it may name one either. The
+  // options of a sealed audit go in one group, which `auditOn` alone may give.
   const launches = SOURCE.filter((p) => /\blaunch\(\{/.test(read(p)));
   assert.ok(launches.includes("cli/src/factory/run/pipelines.mjs"));
+  const sealing = [];
   for (const path of launches) {
     for (const [at] of read(path).matchAll(/\blaunch\(\{[\s\S]*?\n\s*\}\);/g)) {
       if (path === "cli/src/stage.mjs") continue;
-      assert.doesNotMatch(at, /\b(?:gate|proof|startTokenPath|sealedPath)\b/, path);
+      assert.doesNotMatch(
+        at,
+        /\b(?:gate|proof|startTokenPath|sealedPath|handover|handoverPath|onFact|agePath)\b/,
+        path,
+      );
+      if (/\bconfidential\b/.test(at)) sealing.push(at);
     }
   }
+  const auditOn = bodyOf(read("cli/src/factory/run/pipelines.mjs"), "async function auditOn(");
+  assert.equal(sealing.length, 1, "one launch may be sealed");
+  assert.ok(auditOn.includes(sealing[0]));
+  assert.deepEqual(
+    [...sealing[0].matchAll(/^.*\bconfidential\b.*$/gim)].map(([line]) => line.trim()),
+    ["confidential: {"],
+  );
+  assert.match(
+    sealing[0],
+    /\.\.\.\(isConfidential\s*\? \{\s*confidential: \{\s*head: sha,\s*options: \{\s*issue: String\(ctx\.issue\),\s*claim: ctx\.claim,\s*base,\s*repository: ctx\.repo,\s*\.\.\.host,\s*\},\s*\},\s*\}\s*: \{ resultPath, transcriptPath: sessionPath, errorLogPath: logPath, usagePath \}\),/,
+    "a sealed audit gets no path of the run's folder but its brief's",
+  );
 });
 
 test("the shipped gate judges by the production eligibility, with no fact", () => {
@@ -400,12 +422,17 @@ test("only a Start proof that passed reaches the gate, and a run with one never 
   const gate = body.indexOf("const checked = gate({");
   assert.deepEqual(
     [...body.matchAll(/\bproof\b[^\n]*/g)].map(([l]) => l),
-    ["proof;", "proof = checked.proof;", "proof,", "proof,"],
+    ["proof;", "proof = checked.proof;", "proof,", "proof, repositoryId, sourceName, claim),"],
   );
   const proving = body.slice(body.indexOf("let proof;"), gate);
   assert.match(
     proving,
-    /^let proof;\s*if \(seals\) \{\s*const checked = await checkStartToken\(\{[^}]*\{[^}]*\}[^}]*\}\);\s*if \(!checked\.ok\) \{\s*err\(refusalLine\("start-unproven"\)\);\s*return REFUSED_EXIT;\s*\}\s*proof = checked\.proof;\s*\}\s*$/,
+    /^let proof;\s*if \(seals && !engine\) \{\s*const checked = await checkStartToken\(\{[^}]*\{[^}]*\}[^}]*\}\);\s*if \(!checked\.ok\) \{\s*err\(refusalLine\("start-unproven"\)\);\s*return REFUSED_EXIT;\s*\}\s*proof = checked\.proof;\s*\}\s*$/,
+  );
+  // An engine's run has no proof, and one that comes with a token stops before any command.
+  assert.match(
+    body,
+    /\n {2}if \(engine \? startTokenPath !== undefined : sourceName !== undefined \|\| onFact !== undefined\) \{\s*throw new TypeError\(/,
   );
   // The token's file goes first, before any command or check.
   assert.match(
@@ -544,6 +571,12 @@ test("runDeepScan calls the gate after the default branch's commit and before an
   );
 });
 
+// Where `runStage` tells the engine's sealed audit from a workflow's, line by line.
+const ENGINE_LINES = [
+  '  const engine = reportingKind === "orchestrate";',
+  '      handover: seals && reportingKind === "orchestrate",',
+];
+
 test("only auditOn passes a kind: cli.mjs, the engine's Launcher and every other module pass none", () => {
   const allowed = new Set([...Object.values(LAUNCHERS), "cli/src/factory/run/pipelines.mjs"]);
   const naming = SOURCE.filter((path) => /\breportingKind\b/.test(read(path)));
@@ -560,11 +593,18 @@ test("only auditOn passes a kind: cli.mjs, the engine's Launcher and every other
     const text = read(path);
     assert.match(text, /\n {2}reportingKind = "cli",\n {2}repositoryId,\n/, name);
     const uses = text.split("\n").filter((line) => /\breportingKind\b/.test(line));
+    const own = name === "runStage" ? ENGINE_LINES : [];
+    assert.deepEqual(
+      uses.filter((line) => own.includes(line)),
+      own,
+      `${name}: each line for the engine's sealed audit, once`,
+    );
     for (const line of uses) {
       assert.ok(
         /^\s*\*/.test(line) ||
           /^ {2}reportingKind = "cli",$/.test(line) ||
-          /^\s+kind: reportingKind,$/.test(line),
+          /^\s+kind: reportingKind,$/.test(line) ||
+          own.includes(line),
         `${name}: ${line.trim()}`,
       );
     }

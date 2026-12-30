@@ -135,6 +135,8 @@ The sweep, the merge gate, carry-over, label reconciliation and the standalone f
 
   **Noted 2026-12-29 ([#1186](https://github.com/mnaimfaizy/agent-kit/issues/1186)):** a mechanism is proposed for the Workflow engine. The Dispatcher leaves a Start record for each security Stage it starts, and a reader follows the Claim to that record and to the run, in GitHub's own records ([design](../design/workflow-publication.md#the-run-reader)). It takes the verdict from the run's own conclusion and its jobs, never from a commit status. It cannot show a second run that somebody deleted, nor a run whose record GitHub no longer keeps, and it trusts the default branch's reviewed code. Nothing calls it, and it has not been shown on GitHub, so the mechanism stays open and no security pass follows from it until it is qualified.
 
+  **Noted 2026-12-30 ([#1208](https://github.com/mnaimfaizy/agent-kit/issues/1208)):** for the Orchestrate engine a mechanism is proposed, and its first half is built. The engine keeps a Host run record of each confidential audit, and hands the sealed report to a publisher under another account of the computer, whose receipt the engine cannot write ([design](../design/local-publication.md)). The publisher's side, and a reader that compares the record with the receipt, are not built. Every admitted audit that was not cancelled writes `failure` `no audit result`, so its task is a Technical hold, although point 5 asks for a Delivery hold while a report is undelivered. This build admits none. The mechanism is unshown and stays open, and no security pass follows from it.
+
 One rule for every reader means each reader that can move or merge a task decides a security result the same way, a carried status included.
 
 ### 10. Standalone authority

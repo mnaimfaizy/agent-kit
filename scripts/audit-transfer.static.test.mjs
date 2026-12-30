@@ -32,7 +32,9 @@ const OWN_SUITES =
 const PUBLISHER =
   /^cli\/src\/security\/publisher\.mjs$|^scripts\/confidential-publisher[^/]*\.test\.mjs$/;
 // The Launcher, its sealed run and that run's suites, by name: this build's stage never lets it seal.
+// The engine's hand-over takes the check of the binary alone, which a test below holds.
 const LAUNCHER = [
+  "cli/src/factory/run/confidential-handover.mjs",
   "cli/src/security/sealed-run.mjs",
   "cli/src/stage.mjs",
   "scripts/audit-sealed-age.int.test.mjs",
@@ -57,6 +59,15 @@ describe("the sealed transfer is dormant", () => {
       [],
     );
     assert.ok(naming.includes("scripts/audit-transfer-fakes.mjs"));
+  });
+
+  it("the engine's hand-over takes the check of the binary from it, and nothing else", () => {
+    const text = read("cli/src/factory/run/confidential-handover.mjs");
+    assert.deepEqual(
+      [...text.matchAll(/^import .*audit-transfer\.mjs";$/gm)].map(([line]) => line),
+      ['import { qualifyTransferTool } from "../../security/audit-transfer.mjs";'],
+    );
+    assert.equal(text.split("audit-transfer.mjs").length, 2);
   });
 
   it("nothing but it and its suites names transferRunner, or takes all of exec.mjs's exports", () => {

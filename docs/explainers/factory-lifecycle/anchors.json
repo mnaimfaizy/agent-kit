@@ -646,7 +646,7 @@
       "start": "function stagedBar(tasks, bar = STAGED_BAR) {",
       "end": "];"
     },
-    "cli/src/factory/run/command.mjs:217-225": {
+    "cli/src/factory/run/command.mjs:222-230": {
       "file": "cli/src/factory/run/command.mjs",
       "start": "// Each Stage the engine runs an agent in (plan, build, review, security, resolve) has its harness",
       "end": "}"
@@ -926,6 +926,10 @@
       "start": "const failure = planFailureFor(issue.comments, isEngine, current.claim);",
       "end": "});"
     },
+    "cli/src/factory/sweep/sweep-core.mjs:25": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
+    },
     "cli/src/factory/sweep/sweep-core.mjs:2506": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "const attempt = Math.max(failedBuilds, lastBuild) + 1;"
@@ -939,10 +943,6 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "actions.push({ type: \"set-state\", issue: issue.number, from: \"planned\", to: \"building\" });",
       "end": "});"
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:25": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "import { latestPlan, planFailureFor } from \"../plan/comment.mjs\";"
     },
     "cli/src/factory/sweep/sweep-core.mjs:2522-2530": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
@@ -1009,6 +1009,10 @@
       "start": "// A close that failed after the move is retried here, while the task is still in review.",
       "end": "actions.push(...supersededClosures(issue, claims, isEngine, pull));"
     },
+    "cli/src/factory/sweep/sweep-core.mjs:279": {
+      "file": "cli/src/factory/sweep/sweep-core.mjs",
+      "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
+    },
     "cli/src/factory/sweep/sweep-core.mjs:2796-2797": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The head's Stage check, read only when the engine wrote it. A new head",
@@ -1018,10 +1022,6 @@
       "file": "cli/src/factory/sweep/sweep-core.mjs",
       "start": "// The head's Stage check, read only when the engine wrote it. A new head",
       "end": "const latestCheck = engineStageCheck(read.statuses?.[pull.head], REVIEW_CONTEXT, isEngine);"
-    },
-    "cli/src/factory/sweep/sweep-core.mjs:279": {
-      "file": "cli/src/factory/sweep/sweep-core.mjs",
-      "start": "const CHECK_STAGES = [\"qa\", \"security\"];"
     },
     "cli/src/factory/sweep/sweep-core.mjs:2808-2818": {
       "file": "cli/src/factory/sweep/sweep-core.mjs",

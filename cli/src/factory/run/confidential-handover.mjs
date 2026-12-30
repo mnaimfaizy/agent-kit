@@ -1,0 +1,517 @@
+// The engine's side of a confidential audit's delivery: the host's settings, the
+// request it leaves in the spool for the publisher's account, the policy beside
+// it, and what a start or a sweep finishes of a run that was cut short. A run is
+// handed over only when nothing of its sandbox and no plaintext is left.
+// See ADR 0075
+
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  closeSync,
+  fchmodSync,
+  fstatSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { isAbsolute, join, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+import {
+  askTeardown,
+  dockerId,
+  limitedCommands,
+  readVolumes,
+  removeLeft,
+} from "../../deep-scan/sandbox-left.mjs";
+import { problems } from "../../harness/custom/schema.mjs";
+import { deliveryIdentity, executionFactsFault } from "../../security/audit-delivery.mjs";
+import { qualifyTransferTool } from "../../security/audit-transfer.mjs";
+import { readPolicyAt } from "../../security/policy-at.mjs";
+import { readReportingPolicy } from "../../security/reporting-policy.mjs";
+import { parseUsage } from "../claims/release.mjs";
+import { runIdOf } from "../records/engine-record.mjs";
+import {
+  childGone,
+  confidentialDir,
+  endOf,
+  flushFolder,
+  isRecord,
+  listRecords,
+  MAX_JSON,
+  parsed,
+  plaintextGone,
+  present,
+  readHandover,
+  readPlainFile,
+  readRecord,
+  removeRecord,
+  removeUnfinished,
+  RUN_FILES,
+  runFolder,
+  storeRecord,
+} from "./confidential-record.mjs";
+
+const schemaOf = (name) =>
+  JSON.parse(readFileSync(new URL(`../../../${name}.schema.json`, import.meta.url), "utf8"));
+const REQUEST_SCHEMA = schemaOf("local-publication-request");
+const RECEIPT_SCHEMA = schemaOf("delivery-receipt");
+
+/** The environment variable that names the host's settings file. */
+export const HOST_SETTING = "AGENT_KIT_CONFIDENTIAL_HOST";
+const SETTINGS = Object.freeze(["version", "publisher", "spool", "receipts", "age"]);
+
+const WINDOW_MS = 72 * 60 * 60 * 1000;
+const FOLDER_MODE = 0o2750;
+const FILE_MODE = 0o640;
+const POLICY = "policy.json";
+const REQUEST = /^[0-9a-f]{64}$/;
+
+/** The engine's fixed lines. None holds a value: the first names a setting, the others a Claim. */
+export const settingsLine = (name) => `Confidential audit: the host setting ${name} is not valid.`;
+export const leftLine = (claim) =>
+  `Confidential audit ${claim}: not handed over, since something of it may be left.`;
+export const waitsLine = (claim) =>
+  `Confidential audit ${claim}: it could not be finished now, and waits for the next sweep.`;
+export const unreadableLine = (claim) =>
+  `Confidential audit ${claim}: its record cannot be read. A person has to look.`;
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const positive = (v) => Number.isSafeInteger(v) && v > 0;
+const permissions = (info) => info.mode & 0o7777;
+const jsonFile = (value) => Buffer.from(`${JSON.stringify(value)}\n`, "utf8");
+const isInside = (path, other) => path === other || path.startsWith(`${other}${sep}`);
+
+/**
+ * How the host's files are seen. Only tests pass one: no test can own a file as
+ * another account, or run the pinned age binary.
+ * @typedef {{
+ *   platform?: string,
+ *   uid?: number,
+ *   look?: (path: string, info: import("node:fs").Stats) => { uid: number, gid: number, mode: number },
+ *   qualify?: (path: string) => { ok: boolean },
+ * }} Accounts
+ * @typedef {{ spool: string, receipts: string, publisher: number, age: string, group: number }} HostSettings
+ *   `group` is the one that the two folders share.
+ */
+
+/**
+ * The host's settings, or the name of the first one that is wrong. The file
+ * itself goes by the name of its variable.
+ * @param {Record<string, string | undefined>} env
+ * @param {Accounts} [accounts]
+ * @returns {{ settings: HostSettings } | { wrong: string }}
+ */
+export function readHostSettings(
+  env,
+  {
+    platform = process.platform,
+    uid = process.getuid?.(),
+    look = (_, info) => info,
+    qualify = qualifyTransferTool,
+  } = {},
+) {
+  const path = env[HOST_SETTING];
+  if (platform !== "linux" || typeof path !== "string" || !isAbsolute(path)) {
+    return { wrong: HOST_SETTING };
+  }
+  const trusted = (info) => {
+    const seen = look(path, info);
+    return (seen.uid === uid || seen.uid === 0) && (seen.mode & 0o022) === 0;
+  };
+  const bytes = readPlainFile(path, MAX_JSON, trusted);
+  const given = bytes === null ? undefined : parsed(bytes);
+  if (!isRecord(given) || Object.keys(given).some((name) => !SETTINGS.includes(name))) {
+    return { wrong: HOST_SETTING };
+  }
+  const { version, publisher, spool, receipts, age } = given;
+  const folders = {};
+  const folderFits = (name, owner) => {
+    try {
+      if (typeof given[name] !== "string" || !isAbsolute(given[name])) return false;
+      const info = lstatSync(given[name]);
+      const seen = look(given[name], info);
+      folders[name] = { real: realpathSync(given[name]), group: seen.gid };
+      return info.isDirectory() && seen.uid === owner && permissions(seen) === FOLDER_MODE;
+    } catch {
+      return false;
+    }
+  };
+  const fits = {
+    version: () => version === 1,
+    publisher: () => positive(publisher) && publisher !== uid,
+    spool: () => folderFits("spool", uid),
+    receipts: () =>
+      folderFits("receipts", publisher) &&
+      folders.receipts.group === folders.spool.group &&
+      !isInside(folders.receipts.real, folders.spool.real) &&
+      !isInside(folders.spool.real, folders.receipts.real),
+    age: () => typeof age === "string" && qualify(age).ok,
+  };
+  const wrong = SETTINGS.find((name) => !fits[name]());
+  if (wrong !== undefined) return { wrong };
+  return { settings: { spool, receipts, publisher, age, group: folders.spool.group } };
+}
+
+/**
+ * What the engine does for confidential audits beside running them.
+ *
+ * @param {{
+ *   runner: import("../../exec.mjs").Runner,
+ *   env: Record<string, string | undefined>,
+ *   stateDir: string,
+ *   cwd: string,
+ *   fetchCommit: () => string,
+ *   isRunning: (claim: string) => boolean,
+ *   now: () => number,
+ *   log: (line: string) => void,
+ *   timers?: { setTimeout: Function, clearTimeout: Function },
+ *   accounts?: Accounts,
+ * }} deps  `env` is the engine's own. `fetchCommit` fetches the default branch
+ *   anew and gives its commit, or throws. `isRunning` tells whether the Claim's
+ *   Stage still runs in this engine. Only tests pass `timers` or `accounts`.
+ */
+export function createConfidential({
+  runner,
+  env,
+  stateDir,
+  cwd,
+  fetchCommit,
+  isRunning,
+  now,
+  log,
+  timers = globalThis,
+  accounts = {},
+}) {
+  const { look = (_, info) => info } = accounts;
+  const said = new Set();
+  /** Prints a line once for each start of the engine: a sweep would repeat it every minute. */
+  const sayOnce = (line) => {
+    if (said.has(line)) return;
+    said.add(line);
+    log(line);
+  };
+
+  /** The exact text of a valid policy that asks for confidential delivery, or null. */
+  function confidentialPolicy(commit) {
+    const policy = readPolicyAt({ runner, root: cwd, commit });
+    if (policy.state !== "present") return null;
+    return readReportingPolicy(policy.text).doc?.delivery === "confidential" ? policy.text : null;
+  }
+
+  /** A new file for the publisher to read. It is empty until its group and mode are right. */
+  function writeShared(path, bytes, { group }) {
+    const fd = openSync(path, "wx", 0o600);
+    try {
+      fchmodSync(fd, FILE_MODE);
+      const seen = look(path, fstatSync(fd));
+      if (seen.gid !== group || permissions(seen) !== FILE_MODE) {
+        throw new Error("a file of the spool did not get its group and mode");
+      }
+      writeFileSync(fd, bytes);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  /**
+   * Writes the default branch's policy into the spool, or removes the one there.
+   * It throws only when an old one could not be removed: its keys would pass for
+   * the current ones.
+   */
+  function refreshPolicy(settings) {
+    const path = join(settings.spool, POLICY);
+    const making = join(settings.spool, `.${POLICY}`);
+    rmSync(making, { force: true });
+    try {
+      const text = confidentialPolicy(fetchCommit());
+      if (text !== null) {
+        writeShared(making, Buffer.from(text, "utf8"), settings);
+        renameSync(making, path);
+        flushFolder(settings.spool);
+        return;
+      }
+    } catch {
+      // Without a policy the request stays open until there is one again.
+    }
+    rmSync(making, { force: true });
+    rmSync(path, { force: true });
+    flushFolder(settings.spool);
+  }
+
+  const executionOf = ({ source, head, base, key }) => ({
+    version: 1,
+    source,
+    mode: "pr",
+    head,
+    base,
+    execution: key,
+  });
+
+  /** Whether the publisher has delivered this run already. */
+  function isDelivered(settings, name, record) {
+    const path = join(settings.receipts, name);
+    const bytes = readPlainFile(
+      path,
+      MAX_JSON,
+      (info) => look(path, info).uid === settings.publisher,
+    );
+    const receipt = bytes === null ? undefined : parsed(bytes);
+    const execution = executionOf(record);
+    return (
+      problems(RECEIPT_SCHEMA, receipt).length === 0 &&
+      Number.isSafeInteger(receipt.confirmed) &&
+      receipt.delivery === deliveryIdentity(execution, record.destination) &&
+      isDeepStrictEqual(receipt.execution, execution) &&
+      receipt.destination === record.destination
+    );
+  }
+
+  /** The request's files, by name. A cancelled run hands nothing over, whatever it left. */
+  function filesOf(claim, record) {
+    const left = record.state === "ended" ? readHandover(runFolder(stateDir, claim)) : null;
+    const tokens = left?.handover.usage.tokens ?? null;
+    const ciphertext = left?.ciphertext ?? null;
+    const facts = {
+      version: 1,
+      execution: executionOf(record),
+      destination: record.destination,
+      key: record.transfer_key,
+      run: { id: runIdOf(claim), attempt: 1 },
+      harness: record.harness,
+      kit: record.kit,
+      usage: tokens === null ? { state: "unknown" } : { state: "known", tokens },
+      handover:
+        ciphertext === null
+          ? { state: "none" }
+          : { state: "transfer", size: ciphertext.length, sha256: sha256(ciphertext) },
+    };
+    if (executionFactsFault(facts) !== null) throw new Error("the facts do not have their form");
+    const files = {
+      "facts.json": jsonFile(facts),
+      ...(ciphertext === null ? {} : { "transfer.age": ciphertext }),
+    };
+    const request = {
+      version: 1,
+      not_after: left?.handover.expires_at ?? now() + WINDOW_MS,
+      files: Object.fromEntries(Object.entries(files).map(([name, data]) => [name, sha256(data)])),
+    };
+    if (problems(REQUEST_SCHEMA, request).length > 0 || !positive(request.not_after)) {
+      throw new Error("the request does not have its form");
+    }
+    return { ...files, "request.json": jsonFile(request) };
+  }
+
+  /** Makes the request under a dot name, which the publisher skips, and then gives it its name. */
+  function writeRequest(settings, name, files) {
+    const making = join(settings.spool, `.${name}`);
+    try {
+      mkdirSync(making, { mode: 0o700 });
+      chmodSync(making, FOLDER_MODE);
+      const seen = look(making, lstatSync(making));
+      if (seen.gid !== settings.group || permissions(seen) !== FOLDER_MODE) {
+        throw new Error("a request did not get its group and mode");
+      }
+      for (const [file, bytes] of Object.entries(files)) {
+        writeShared(join(making, file), bytes, settings);
+      }
+      flushFolder(making);
+      renameSync(making, join(settings.spool, name));
+    } catch (error) {
+      rmSync(making, { recursive: true, force: true });
+      throw error;
+    }
+    flushFolder(settings.spool);
+  }
+
+  /**
+   * Hands a run over when its record allows it. `refresh` writes the policy, which
+   * has to be there before the request.
+   */
+  function handOver(claim, refresh) {
+    const record = readRecord(stateDir, claim);
+    if (record === null || record.handed_over || record.state === undefined) return;
+    // A process that the child left could still write, or hold something of the sandbox.
+    if (!childGone(record.child)) return;
+    const gone = plaintextGone(runFolder(stateDir, claim));
+    // A record that names no sandbox has nothing to remove, so nobody asked.
+    const torn = record.teardown ?? (record.sandbox === undefined ? "confirmed" : "unconfirmed");
+    if (torn !== "confirmed" || !gone) {
+      sayOnce(leftLine(claim));
+      return;
+    }
+    const { settings, wrong } = readHostSettings(env, accounts);
+    if (wrong !== undefined) {
+      sayOnce(settingsLine(wrong));
+      return;
+    }
+    const name = sha256(record.key);
+    rmSync(join(settings.spool, `.${name}`), { recursive: true, force: true });
+    if (!present(join(settings.spool, name)) && !isDelivered(settings, name, record)) {
+      const files = filesOf(claim, record);
+      refresh(settings);
+      writeRequest(settings, name, files);
+    }
+    storeRecord(stateDir, claim, {
+      ...record,
+      teardown: torn,
+      plaintext_gone: gone,
+      handed_over: true,
+    });
+  }
+
+  /** Finishes one run whose child is gone, as far as the host lets it. */
+  async function settle(claim, { ask, signal, refresh }) {
+    let record = readRecord(stateDir, claim);
+    if (record === null || record.handed_over || isRunning(claim)) return;
+    if (!childGone(record.child)) return;
+    if (record.destination === undefined) {
+      removeRecord(stateDir, claim);
+      return;
+    }
+    const folder = runFolder(stateDir, claim);
+    const store = (next) => {
+      if (isDeepStrictEqual(next, record)) return;
+      storeRecord(stateDir, claim, next);
+      record = next;
+    };
+    try {
+      rmSync(join(folder, RUN_FILES.plain), { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      // The look at it below says that it is still there.
+    }
+    if (record.state === undefined) {
+      const ended = readHandover(folder)?.fits === true;
+      store({ ...record, ...endOf(record, folder, { ended, now: now() }) });
+    }
+    let { teardown = "confirmed" } = record;
+    if (record.sandbox !== undefined && record.teardown !== "confirmed") {
+      const { runtime, id, docker } = record.sandbox;
+      if (runtime !== "sbx" && (await dockerId(ask)) === docker) {
+        const names = await readVolumes(ask, id);
+        if (names !== null) {
+          // Before anything is removed: with the container its volumes' names are gone.
+          const volumes = [...new Set([...(record.sandbox.volumes ?? []), ...names])];
+          store({ ...record, sandbox: { ...record.sandbox, volumes } });
+        }
+      }
+      const sandbox = { ...record.sandbox, folder: join(folder, RUN_FILES.sbx) };
+      await removeLeft(ask, sandbox, signal);
+      teardown = await askTeardown(ask, sandbox);
+      // A stop leaves the rest unasked, which is no answer.
+      if (signal.aborted) return;
+    }
+    store({ ...record, teardown, plaintext_gone: plaintextGone(folder) });
+    handOver(claim, refresh);
+  }
+
+  const requestsIn = ({ spool }) => readdirSync(spool).filter((name) => REQUEST.test(name));
+
+  /** Goes through every open record, then renews the policy while a request is in the spool. */
+  async function goThrough(signal) {
+    const ask = limitedCommands({ runner, timers, signal });
+    let refreshed = false;
+    const refresh = (settings) => {
+      if (refreshed) return;
+      refreshPolicy(settings);
+      refreshed = true;
+    };
+    for (const { claim } of listRecords(stateDir)) {
+      if (signal.aborted) return;
+      try {
+        await settle(claim, { ask, signal, refresh });
+      } catch {
+        sayOnce(waitsLine(claim));
+      }
+    }
+    if (signal.aborted) return;
+    const { settings } = readHostSettings(env, accounts);
+    if (settings !== undefined && requestsIn(settings).length > 0) refresh(settings);
+  }
+
+  /** Never throws: what could not be done waits for the next sweep. */
+  async function atSweep(signal) {
+    try {
+      await goThrough(signal);
+    } catch {
+      // The folder of the records or the spool could not be read.
+    }
+  }
+
+  return {
+    /** Whether the policy at the Stage's trusted commit asks for a confidential audit. */
+    isAsked: (commit) => confidentialPolicy(commit) !== null,
+
+    /** What a confidential audit needs of the host, or null after the one line that says why not. */
+    prepare(print) {
+      const { settings, wrong } = readHostSettings(env, accounts);
+      if (wrong === undefined) return { agePath: settings.age };
+      print(settingsLine(wrong));
+      return null;
+    },
+
+    /**
+     * Hands over what an admitted audit left when its Stage ends. It never throws,
+     * and gives the text for the run's usage file, or null when nothing is known.
+     */
+    finish(claim) {
+      try {
+        handOver(claim, refreshPolicy);
+      } catch {
+        sayOnce(waitsLine(claim));
+      }
+      if (readRecord(stateDir, claim)?.state !== "ended") return null;
+      const usage = readHandover(runFolder(stateDir, claim))?.handover.usage;
+      if (usage === undefined) return null;
+      const text = JSON.stringify(usage);
+      if (parseUsage(text) !== null) return text;
+      return usage.tokens === null ? null : JSON.stringify({ stopped: null, tokens: usage.tokens });
+    },
+
+    /** Whether a start or a sweep has anything to look at. It runs no command and prints nothing. */
+    hasWork() {
+      try {
+        if (present(confidentialDir(stateDir))) return true;
+        if (env[HOST_SETTING] === undefined) return false;
+        const { settings } = readHostSettings(env, accounts);
+        return settings !== undefined && requestsIn(settings).length > 0;
+      } catch {
+        return false;
+      }
+    },
+
+    /** Before the engine's own clean-up of sandboxes. Nothing of this engine runs yet. */
+    async atStart(signal) {
+      try {
+        removeUnfinished(stateDir);
+        for (const { claim, record } of listRecords(stateDir)) {
+          if (record === null) sayOnce(unreadableLine(claim));
+        }
+      } catch {
+        // The sweep below looks at the same folder again.
+      }
+      await atSweep(signal);
+    },
+
+    atSweep,
+
+    /** The sandboxes that the engine's general clean-up leaves alone. */
+    openSandboxes() {
+      try {
+        return listRecords(stateDir).flatMap(({ record }) =>
+          record?.sandbox === undefined || record.handed_over ? [] : [record.sandbox.id],
+        );
+      } catch {
+        return [];
+      }
+    },
+  };
+}

@@ -77,7 +77,7 @@ import * as review from "./stage/review.mjs";
 import { seedPack, WorkspaceError, workspaceTar } from "./stage/workspace.mjs";
 import { checkAuditPath, REFUSED_EXIT, refusalLine } from "./security/audit-gate.mjs";
 import { qualifyTransferTool } from "./security/audit-transfer.mjs";
-import { sealedRun } from "./security/sealed-run.mjs";
+import { executionFits, sealedRun } from "./security/sealed-run.mjs";
 import {
   checkStartToken,
   readStartToken,
@@ -182,6 +182,8 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   agePath?: string,
  *   sealedPath?: string,
  *   handoverPath?: string,
+ *   repository?: string,
+ *   onFact?: import("./deep-scan/sandbox-run.mjs").OnFact,
  *   gate?: typeof checkAuditPath,
  *   sealSeams?: { qualify?: typeof qualifyTransferTool, spawnAsync?: Function },
  *   fetch?: typeof globalThis.fetch,
@@ -209,7 +211,9 @@ const either = (words) => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
  *   `base`, `agePath`, `sealedPath` and `handoverPath` go together, on a sealed
  *   audit: the token's file is deleted first, and only a Start proof that holds
  *   lets the audit be checked as a workflow's. An admitted one is run by
- *   `sealedRun` (security/sealed-run.mjs). `platform`, `env`, `signals`,
+ *   `sealedRun` (security/sealed-run.mjs). An engine's sealed audit takes the
+ *   same without the token, and with it `repository`, the source's name,
+ *   `repositoryId`, and `onFact`, which stores each fact of the run. `platform`, `env`, `signals`,
  *   `timers`, `fetch` and `now` are the host's and `modelApi` the real model API;
  *   only tests pass others, or a `gate` or `sealSeams`.
  * @returns {Promise<number>} exit code: 0 the Stage completed with a valid
@@ -254,6 +258,8 @@ export async function runStage({
   agePath,
   sealedPath,
   handoverPath,
+  repository: sourceName,
+  onFact,
   gate = checkAuditPath,
   sealSeams,
   fetch = globalThis.fetch,
@@ -284,8 +290,12 @@ export async function runStage({
   }
   const definition = STAGE_COMMANDS[stage];
   stageDocs = `${DOCS}/${definition.DOCS_PAGE}`;
+  const engine = reportingKind === "orchestrate";
+  if (engine ? startTokenPath !== undefined : sourceName !== undefined || onFact !== undefined) {
+    throw new TypeError("a start token is a workflow's, a repository's name and facts an engine's");
+  }
   const together = Object.entries({
-    "--start-token-file": startTokenPath,
+    ...(engine ? { repository: sourceName } : { "--start-token-file": startTokenPath }),
     "--issue": issue,
     "--claim": claim,
     "--base": base,
@@ -311,6 +321,20 @@ export async function runStage({
       subject: { issue, claim, head: base, base },
     });
     if (unfit !== null) return usage(unfit);
+    if (engine) {
+      if (typeof onFact !== "function") {
+        throw new TypeError("an engine's sealed audit needs a function for its facts");
+      }
+      const key = engineKey(repositoryId, claim);
+      if (
+        !REPOSITORY_NAME.test(sourceName) ||
+        !executionFits({ source: repositoryId, key, head: base, base })
+      ) {
+        return usage("The source's name or id, or the Claim, does not have its form.");
+      }
+    }
+  } else if (onFact !== undefined) {
+    throw new TypeError("only a sealed audit has facts");
   }
   const sandboxGiven = [
     ["--sandbox-image", sandboxImage],
@@ -579,11 +603,13 @@ export async function runStage({
       `The trusted ref ${trustedRef} is not a commit this checkout has: fetch it, or leave --trusted-ref out.`,
     ]);
   }
+  /** A folder of the engine's run beside its sealed file, so that it is known after a kill. */
+  const beside = (name) => (engine ? join(dirname(files["--sealed"]), name) : undefined);
   /** What `sealedRun` takes, for an admitted audit. */
   let sealing = null;
   if (stage === "audit") {
     let proof;
-    if (seals) {
+    if (seals && !engine) {
       const checked = await checkStartToken({
         token: startToken,
         job: startJob(env),
@@ -607,6 +633,7 @@ export async function runStage({
       deepScan: false,
       fixPass: bundlePath !== undefined,
       proof,
+      handover: seals && reportingKind === "orchestrate",
     });
     if (checked.refused !== null) {
       err(refusalLine(checked.refused));
@@ -619,13 +646,15 @@ export async function runStage({
       }
       sealing = {
         admitted: checked.admitted,
-        proof,
+        ...executionOf(proof, repositoryId, sourceName, claim),
         head: commit,
         base,
         credential: chosen.kind,
         agePath: resolve(cwd, agePath),
         sealedPath: files["--sealed"],
         handoverPath: files["--handover"],
+        plainPath: beside("plain"),
+        onFact,
         signals,
         now,
         out,
@@ -704,6 +733,7 @@ export async function runStage({
         signals,
         timers,
         lifetimeMinutes: limits.setupMinutes + limits.scanMinutes,
+        ...(sealed !== null && engine ? { onFact, hostFolder: beside("sbx") } : {}),
         out,
         err: (line) => {
           if (!limitLog.quiet) err(line);
@@ -766,6 +796,21 @@ function takeStartToken(cwd, given) {
     return null;
   }
   return token;
+}
+
+const REPOSITORY_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+
+/** The execution's key: one Claim of the engine has one audit. */
+const engineKey = (source, claim) => `orchestrate:${source}:${claim}`;
+
+/** Whose audit it is: a workflow run's as its proof says, the engine's as its own state does. */
+function executionOf(proof, source, repository, claim) {
+  if (proof === undefined) return { source, repository, key: engineKey(source, claim) };
+  return {
+    source: proof.source,
+    repository: proof.repository,
+    key: `workflow:${proof.source}:${proof.run}`,
+  };
 }
 
 /** Why the options of a sealed audit do not fit together, or null. No message holds a value. */
