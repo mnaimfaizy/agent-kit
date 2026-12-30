@@ -3,6 +3,7 @@
 // answer from a file, and one run of the engine's side over a real child. The
 // folder of the stand-ins is the whole PATH, with git beside them.
 
+import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -113,6 +114,12 @@ const prefix = keys
 const broken = existsSync(at("broken.json")) ? JSON.parse(readFileSync(at("broken.json"), "utf8")) : {};
 const fault = Object.keys(broken).find((k) => joined.includes(k));
 const reply = broken[fault] ?? remembered() ?? answers[joined] ?? answers[sub] ?? answers[prefix] ?? answers["*"] ?? {};
+// What \`wait\` names is held until \`go\` is there, and then goes on as if nothing had been.
+if (existsSync(at("wait")) && joined.includes(readFileSync(at("wait"), "utf8"))) {
+  writeFileSync(at("hanging"), String(process.pid));
+  const cell = new Int32Array(new SharedArrayBuffer(4));
+  for (let i = 0; i < 3000 && !existsSync(at("go")); i += 1) Atomics.wait(cell, 0, 0, 10);
+}
 if (reply.hang) {
   writeFileSync(at("hanging"), String(process.pid));
   setInterval(() => {}, 1000);
@@ -239,22 +246,61 @@ export async function audit(world, { module = CHILD, signal, onChild = () => {},
 const ENGINE = `
 import { confidentialAudit } from ${JSON.stringify(new URL("../cli/src/factory/run/confidential-audit.mjs", import.meta.url).href)};
 import { startConfidentialChild } from ${JSON.stringify(new URL("../cli/src/exec.mjs", import.meta.url).href)};
-const { run, module } = JSON.parse(process.argv[1]);
-await confidentialAudit({
-  ...run,
-  signal: new AbortController().signal,
-  log: () => {},
-  startChild: (env) => startConfidentialChild(env, module),
+import { createLocalEngine } from ${JSON.stringify(new URL("../cli/src/factory/engine/local-engine.mjs", import.meta.url).href)};
+import { writeFileSync } from "node:fs";
+const { run, module, draining } = JSON.parse(process.argv[1]);
+const engine = createLocalEngine({
+  identity: "dev",
+  context: () => ({}),
+  pipelines: {
+    security: ({ signal }) =>
+      confidentialAudit({
+        ...run,
+        env: { ...process.env, ...run.env },
+        signal,
+        log: () => {},
+        startChild: (env) => startConfidentialChild(env, module),
+      }),
+  },
 });
+process.once("SIGINT", () => {
+  writeFileSync(draining, "");
+  engine.drain({ timeoutMs: 0, wait: () => new Promise(() => {}) });
+});
+engine.startStage({ issue: 7, stage: "security", attempt: 1, claim: run.options.claim });
+await engine.idle();
 `;
 
-/** Runs the engine's side in a process of its own, which a test can kill. */
-export function engineProcess(world, module = CHILD) {
-  const given = JSON.stringify({ run: world.run, module });
+/**
+ * Runs the engine's side in a process of its own, with a group of its own, which a test can
+ * signal. A first SIGINT drains it as in `factory run`, once the file `draining` is there.
+ */
+export function engineProcess(world, { env = {} } = {}) {
+  const given = JSON.stringify({ run: world.run, module: CHILD, draining: world.at("draining") });
   return spawn(process.execPath, ["--input-type=module", "--eval", ENGINE, given], {
-    env: {},
+    env,
+    detached: true,
     stdio: "ignore",
   });
+}
+
+/**
+ * Asserts that none of `canaries` is in a file of the engine's folders, in a command for a
+ * runtime, or in `seen`: what the engine printed, sent and wrote elsewhere.
+ */
+export function assertHidden(world, canaries, seen) {
+  const holds = (bytes, where) => {
+    for (const text of canaries) assert.ok(!bytes.includes(text), `${where} holds a canary`);
+  };
+  holds(JSON.stringify(seen), "a line, a call, a comment or a record");
+  holds(JSON.stringify(world.calls()), "a command");
+  for (const folder of ["state", "spool", "receipts", "tmp", "runs"]) {
+    if (!existsSync(world.at(folder))) continue;
+    for (const entry of readdirSync(world.at(folder), { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      holds(readFileSync(join(entry.parentPath, entry.name)), `${folder}: ${entry.name}`);
+    }
+  }
 }
 
 const isUnder = (path, folder) => path === folder || path.startsWith(`${folder}/`);

@@ -229,3 +229,14 @@ test("nothing in the CLI imports the module but the Confidential destination, Ex
     .filter((f) => readFileSync(join(src, f), "utf8").includes("audit-delivery"));
   assert.deepEqual(users, []);
 });
+
+test("the engine's hand-over takes the delivery's identity and the check of the facts from it, and nothing else", () => {
+  const text = readFileSync(join(ROOT, "cli/src/factory/run/confidential-handover.mjs"), "utf8");
+  assert.equal(
+    text.split(
+      'import { deliveryIdentity, executionFactsFault } from "../../security/audit-delivery.mjs";',
+    ).length,
+    2,
+  );
+  assert.equal(text.split("audit-delivery.mjs").length, 2);
+});

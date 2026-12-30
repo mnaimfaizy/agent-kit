@@ -161,8 +161,33 @@ describe("a run whose child died with its sandbox", () => {
     };
     await confidential({ timers }).atStart(none);
     assertHeldBack();
+    assert.ok(commands.some((command) => command.startsWith("docker network rm ")));
     assert.ok(limits.length > 0 && limits.every((ms) => ms === COMMAND_LIMIT_MS));
     assert.ok(!commands.some((command) => command.includes("image rm")), "a stuck tool is left");
+  });
+
+  it("stays while its plaintext cannot be removed, and the next sweep after that hands it over", async () => {
+    // Its files cannot be removed from a folder that nobody can write.
+    const locked = join(folder(), "plain", "locked");
+    mkdirSync(locked);
+    writeFileSync(join(locked, "report"), "");
+    chmodSync(locked, 0o500);
+    const engine = confidential();
+    try {
+      await engine.atStart(none);
+      assert.equal(record().plaintext_gone, false);
+      await engine.atSweep(none);
+      const { teardown, plaintext_gone, handed_over } = record();
+      assert.deepEqual([teardown, plaintext_gone, handed_over], ["confirmed", false, undefined]);
+      assert.deepEqual([spool(), things()], [[], []]);
+      assert.deepEqual(lines, [leftLine(world.claim)]);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
+    await engine.atSweep(none);
+    assert.equal(existsSync(join(folder(), "plain")), false);
+    assert.deepEqual([record().plaintext_gone, record().handed_over], [true, true]);
+    assert.ok(spool().includes(requestOf(world.claim)));
   });
 
   it("stays when its container is gone before its volumes were named", async () => {
@@ -244,10 +269,11 @@ describe("a run on Docker Sandboxes", () => {
 
   it("is removed by its name, and then handed over", async () => {
     onSbx();
-    rmSync(join(folder(), "sbx"), { recursive: true });
+    writeFileSync(join(folder(), "sbx", "left"), "");
     await confidential().atStart(none);
     assert.deepEqual(lines, []);
     assert.equal(record().handed_over, true);
+    assert.equal(existsSync(join(folder(), "sbx")), false);
     const removals = commands.filter(
       (command) => command.startsWith("sbx") && /\brm\b/.test(command),
     );

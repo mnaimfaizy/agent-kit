@@ -29,6 +29,7 @@ import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
 import { fixture, marker, plant } from "./audit-payload-fixtures.mjs";
 import {
   accountsOf,
+  assertHidden,
   CHILD,
   confidentialOf,
   copyOf,
@@ -45,11 +46,13 @@ const COMMIT = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "comm
 const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 
 /** One security Stage of the engine on `world`; `launch` stands for the Launcher when it is given. */
-async function stage(world, { launch, confidential = confidentialOf(world), cancelAt } = {}) {
+async function stage(world, { launch, confidential: given, host = {}, adjust, cancelAt } = {}) {
   const { root, run, claim } = world;
   const seen = { lines: [], gh: [], git: [], commands: [], trusted: [], launches: [] };
   const stopping = new AbortController();
   const log = (line) => seen.lines.push(line);
+  const confidential = given === undefined ? confidentialOf(world, { log, ...host }) : given;
+  adjust?.(confidential);
   const git = (args) => {
     seen.git.push(args.join(" "));
     if (args[0] === "rev-parse") return ok(`${run.head}\n`);
@@ -163,13 +166,18 @@ const own = ({ run, claim, root }, value) =>
 
 describe("the security Stage with a confidential policy", () => {
   const SECRET = "engine";
+  const TITLE = `TITLE-${randomBytes(6).toString("hex")}`;
+  const ERROR = `ERROR-${randomBytes(6).toString("hex")}`;
+  const CANARIES = [marker(SECRET), TITLE, ERROR];
   const ENDS = {
     clean: { report: fixture("pr-clean") },
-    findings: { report: plant(fixture("pr-introduced"), SECRET) },
+    findings: {
+      report: plant(fixture("pr-introduced"), SECRET).replace(/^(### F.*)$/m, `$1 ${TITLE}`),
+    },
     "no report": { report: null },
     "a child that failed": {
       report: fixture("pr-clean"),
-      scenario: { crash: "seal", canary: "x" },
+      scenario: { crash: "seal", canary: ERROR },
     },
     "nothing delivered": { report: fixture("pr-clean"), broken: true },
   };
@@ -182,15 +190,15 @@ describe("the security Stage with a confidential policy", () => {
         const over = broken
           ? { fetchCommit: () => assert.fail("no hand-over"), accounts: accountsOf(world.root) }
           : {};
-        const confidential = confidentialOf(world, over);
-        const finish = confidential.finish;
-        if (broken) {
+        const adjust = (confidential) => {
+          if (!broken) return;
+          const { finish } = confidential;
           confidential.finish = (claim) => {
             rmSync(world.at("spool"), { recursive: true });
             return finish(claim);
           };
-        }
-        ran[name] = { world, got: await stage(world, { confidential }) };
+        };
+        ran[name] = { world, got: await stage(world, { host: over, adjust }) };
       }),
     );
   });
@@ -198,16 +206,26 @@ describe("the security Stage with a confidential policy", () => {
   it("says the same outside for every end of an admitted audit", () => {
     const outside = ({ world, got }) => {
       const { lines, launches: _, usage: __, runFiles: ___, ...rest } = got;
-      const said = lines.filter((line) => !line.includes("launcher")).length;
-      return own(world, { ...rest, said });
+      return own(world, { ...rest, lines });
     };
+    // A host that is not in order is named, by its setting alone.
+    const named = outside(ran["nothing delivered"]).lines.filter(
+      (l) => l === settingsLine("spool"),
+    );
+    assert.equal(named.length, 1);
     const clean = outside(ran.clean);
     assert.deepEqual(clean.outcome, { outcome: "failed", state: "failure" });
     assert.equal(clean.trace.launcherCode, 0);
     const [, job, result, check] = clean.commands.find(([name]) => name === "check");
     assert.deepEqual([job, result], ["failure", "incomplete"]);
     assert.match(check, /no audit result/);
-    for (const [name, end] of Object.entries(ran)) assert.deepEqual(outside(end), clean, name);
+    for (const [name, end] of Object.entries(ran)) {
+      const { lines, ...rest } = outside(end);
+      const said = lines.filter(
+        (line) => name !== "nothing delivered" || line !== settingsLine("spool"),
+      );
+      assert.deepEqual({ ...rest, lines: said }, clean, name);
+    }
   });
 
   it("gives the release the usage when it is known", () => {
@@ -261,22 +279,15 @@ describe("the security Stage with a confidential policy", () => {
   it("hands over the sealed report, which shows nothing of its text", () => {
     const { world, got } = ran.findings;
     assert.ok(existsSync(world.at("spool", requestOf(world.claim), "transfer.age")));
-    const text = marker(SECRET);
-    assert.ok(ENDS.findings.report.includes(text));
-    assert.ok(!JSON.stringify(got).includes(text), "a line, a call or a comment holds it");
-    for (const folder of ["state", "spool", "tmp", "runs"]) {
-      for (const entry of readdirSync(world.at(folder), { recursive: true, withFileTypes: true })) {
-        if (!entry.isFile()) continue;
-        const bytes = readFileSync(join(entry.parentPath, entry.name));
-        assert.ok(!bytes.includes(text), `${folder}: ${entry.name}`);
-      }
-    }
+    for (const text of [marker(SECRET), TITLE]) assert.ok(ENDS.findings.report.includes(text));
+    assertHidden(world, CANARIES, got);
+    assertHidden(ran["a child that failed"].world, CANARIES, ran["a child that failed"].got);
     assert.ok(!existsSync(ran["nothing delivered"].world.at("spool")));
   });
 
   it("starts no Launcher when the host is not ready, and says the refusal outside", async () => {
     const world = hostWith({ report: fixture("pr-clean") });
-    const got = await stage(world, { confidential: confidentialOf(world, { env: {} }) });
+    const got = await stage(world, { host: { env: {} } });
     assert.deepEqual(got.launches, []);
     assert.ok(got.lines.some((line) => line.endsWith(settingsLine(HOST_SETTING))));
     assert.equal(got.trace.launcherCode, undefined);

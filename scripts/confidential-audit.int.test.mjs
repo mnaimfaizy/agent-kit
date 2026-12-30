@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -128,10 +128,15 @@ describe("an admitted audit of the engine in its own process", () => {
         };
       },
     });
-    await world.hanging();
-    assert.ok(existsSync(join(world.folder, "plain")));
-    const before = removals(world);
-    stopping.abort();
+    let before;
+    try {
+      await world.hanging();
+      assert.ok(existsSync(join(world.folder, "plain")));
+      before = removals(world);
+    } finally {
+      stopping.abort();
+      await running;
+    }
     const { answer, lines } = await running;
     assert.deepEqual(stored, ["SIGTERM", true]);
     assert.deepEqual(answer, { started: true, admitted: true, code: 143 });
@@ -149,8 +154,9 @@ describe("an admitted audit of the engine in its own process", () => {
     const world = makeWorld({ report: fixture("pr-clean"), extra: HANG });
     let child;
     const running = audit(world, { onChild: (c) => (child = c) });
-    const command = await world.hanging();
+    let command;
     try {
+      command = await world.hanging();
       child.kill("SIGKILL");
       const { answer, lines } = await running;
       assert.deepEqual(answer, { started: true, admitted: true, code: null });
@@ -164,9 +170,37 @@ describe("an admitted audit of the engine in its own process", () => {
       assert.ok(alive(command));
       assert.equal(childGone(record.child), false);
     } finally {
-      process.kill(command, "SIGKILL");
+      // The child's whole group, which is the command alone once the child is gone.
+      if (child !== undefined && alive(-child.pid)) process.kill(-child.pid, "SIGKILL");
+      await running;
     }
     await until(() => childGone(world.record().child));
+  });
+
+  it("a Ctrl-C reaches the engine alone, and the audit runs to its end", async () => {
+    const world = makeWorld({ report: fixture("pr-clean") });
+    writeFileSync(world.at("bin", "wait"), "set -eu");
+    const engine = engineProcess(world);
+    const ended_ = new Promise((resolve) => engine.once("exit", (...how) => resolve(how)));
+    let pid;
+    try {
+      await world.hanging();
+      pid = world.record().child.pid;
+      process.kill(-engine.pid, "SIGINT");
+      await until(() => existsSync(world.at("draining")));
+      assert.ok(alive(pid));
+      writeFileSync(world.at("bin", "go"), "");
+      assert.deepEqual(await ended_, [0, null]);
+      const { state, word, cancelled, teardown } = world.record();
+      assert.deepEqual(
+        [state, word, cancelled, teardown],
+        ["ended", "clean", undefined, "confirmed"],
+      );
+      assert.ok(readHandover(world.folder).fits);
+    } finally {
+      engine.kill("SIGKILL");
+      if (pid !== undefined && alive(-pid)) process.kill(-pid, "SIGKILL");
+    }
   });
 
   it("when the engine is killed the child removes its sandbox and its plaintext, and ends", async () => {
@@ -185,7 +219,7 @@ describe("an admitted audit of the engine in its own process", () => {
       assert.deepEqual([record.state, record.teardown], [undefined, undefined]);
     } finally {
       engine.kill("SIGKILL");
-      if (pid !== undefined && alive(pid)) process.kill(pid, "SIGKILL");
+      if (pid !== undefined && alive(-pid)) process.kill(-pid, "SIGKILL");
     }
   });
 });

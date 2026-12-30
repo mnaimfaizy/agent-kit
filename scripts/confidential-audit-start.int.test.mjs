@@ -5,11 +5,13 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { CREDENTIAL_VARS } from "../cli/src/deep-scan/credential.mjs";
 import { childEnv, NOT_ADMITTED_LINE } from "../cli/src/factory/run/confidential-audit.mjs";
-import { audit, makeWorld } from "./confidential-audit-fixtures.mjs";
+import { fixture } from "./audit-payload-fixtures.mjs";
+import { alive, audit, engineProcess, makeWorld, until } from "./confidential-audit-fixtures.mjs";
 import { PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
 
 describe("before the admission", () => {
@@ -94,23 +96,58 @@ describe("before the admission", () => {
   });
 });
 
+/** Every name that a credential can have in the engine's environment, and names that are no credential. */
+const PLANTED = Object.fromEntries(
+  [
+    ...CREDENTIAL_VARS,
+    "AGENT_KIT_GITHUB_TOKEN",
+    "AGENT_KIT_REPORTING_TOKEN",
+    "AGENT_KIT_TRANSFER_IDENTITIES",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "AWS_SECRET_ACCESS_KEY",
+    "NODE_DEBUG",
+    "AGENT_KIT_CONFIDENTIAL_HOST",
+    "A_NAME_NOBODY_KNOWS",
+  ].map((name) => [name, randomBytes(8).toString("hex")]),
+);
+
 describe("the child's environment", () => {
+  it("holds nothing else in the process that really runs", async () => {
+    const world = makeWorld({
+      report: fixture("pr-clean"),
+      extra: { "~set -eu": { hang: true } },
+    });
+    const passed = { DOCKER_HOST: "unix:///made/up", LANG: "C" };
+    const engine = engineProcess(world, { env: { ...PLANTED, ...passed } });
+    let pid;
+    try {
+      await world.hanging();
+      pid = world.record().child.pid;
+      const environ = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").filter(Boolean);
+      const got = Object.fromEntries(
+        environ.map((pair) => [
+          pair.slice(0, pair.indexOf("=")),
+          pair.slice(pair.indexOf("=") + 1),
+        ]),
+      );
+      // Node's own two, which name the channel.
+      const channel = Object.keys(got).filter((name) => name.startsWith("NODE_CHANNEL_"));
+      for (const name of channel) delete got[name];
+      assert.deepEqual(got, { ...passed, ...world.run.env, ...world.run.stageEnv });
+      for (const [name, value] of Object.entries(PLANTED)) {
+        assert.ok(!environ.join("\n").includes(value), name);
+      }
+    } finally {
+      engine.kill("SIGKILL");
+      if (pid !== undefined) await until(() => !alive(-pid));
+    }
+  });
+
   it("holds the Stage's own and the named variables, and no credential of the engine", () => {
-    const planted = Object.fromEntries(
-      [
-        ...CREDENTIAL_VARS,
-        "AGENT_KIT_GITHUB_TOKEN",
-        "AGENT_KIT_REPORTING_TOKEN",
-        "AGENT_KIT_TRANSFER_IDENTITIES",
-        "GH_TOKEN",
-        "GITHUB_TOKEN",
-        "GH_ENTERPRISE_TOKEN",
-        "GITHUB_ENTERPRISE_TOKEN",
-        "AWS_SECRET_ACCESS_KEY",
-        "NODE_OPTIONS",
-        "A_NAME_NOBODY_KNOWS",
-      ].map((name) => [name, randomBytes(8).toString("hex")]),
-    );
+    const planted = { ...PLANTED, NODE_OPTIONS: randomBytes(8).toString("hex") };
     const held = { ANTHROPIC_API_KEY: randomBytes(8).toString("hex"), PATH: "/made/up" };
     const passed = { DOCKER_HOST: "unix:///made/up", TMPDIR: "/made/tmp", https_proxy: "http://p" };
     assert.deepEqual(childEnv(held, { ...planted, ...passed, PATH: "/other" }), {

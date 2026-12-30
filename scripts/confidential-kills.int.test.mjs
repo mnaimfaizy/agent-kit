@@ -1,8 +1,9 @@
 // A SIGKILL at every point where the engine or its child writes, renames,
-// removes or sends during a confidential audit, and the start after it: no
-// plaintext, nothing of the sandbox, no second audit, and one request for each
-// admitted run whose teardown is confirmed. Integration: real processes, over
-// stand-ins for every runtime.
+// removes or sends during a confidential audit, the child's own removals in
+// Docker among them, and the start after it: no plaintext, nothing of the
+// sandbox, no second audit, and one request for each admitted run whose
+// teardown is confirmed. Integration: real processes, over stand-ins for every
+// runtime.
 
 import { describe, it } from "node:test";
 
@@ -71,6 +72,11 @@ const CHILD = [
   ["send volumes", none],
   [`open ${RUN}/plain/transcript.log`, none],
   [`open ${RUN}/plain/errors.log`, none],
+  // Its own removals: whatever is left between two of them, the start removes.
+  ...Array.from({ length: 5 }, () => ["docker rm", none]),
+  ["docker image rm", none],
+  ["docker network rm", none],
+  ["docker network rm", none],
   ["send teardown", none],
   [`open ${RUN}/transfer.age`, none],
   [`write ${RUN}/transfer.age`, leaving("transfer.age")],

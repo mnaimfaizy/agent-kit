@@ -11,6 +11,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
+import { runnerFor } from "../cli/src/exec.mjs";
 import {
   CHILD_LINES,
   confidentialAudit,
@@ -248,12 +249,17 @@ function child({
   gate = () => ({ refused: null, admitted: { destination: DESTINATION, keys: KEYS } }),
 } = {}) {
   const world = makeWorld();
-  const { ANTHROPIC_API_KEY } = world.run.stageEnv;
+  const { ANTHROPIC_API_KEY, PATH, HOME } = world.run.stageEnv;
+  const real = runnerFor("deep-scan");
+  // Its commands would get this process's own PATH, so a broken property could reach a real Docker.
+  const own = (opts = {}) => ({ ...opts, env: { ...opts.env, PATH, HOME } });
+  const runner = (cmd, args, opts) => real(cmd, args, own(opts));
+  runner.start = (cmd, args, opts) => real.start(cmd, args, own(opts));
   const sent = [];
   let exits;
   const exited = new Promise((resolve) => (exits = resolve));
   const host = Object.assign(new EventEmitter(), {
-    env: { ANTHROPIC_API_KEY, PATH: process.env.PATH },
+    env: { ANTHROPIC_API_KEY, PATH, HOME },
     connected: true,
     codes: [],
     send(message, done) {
@@ -273,6 +279,8 @@ function child({
     gate: () => gate(host),
     provingRun: true,
     platform: "linux",
+    runner,
+    modelApi: "http://127.0.0.1:9",
     sealSeams: { qualify: () => ({ ok: true }) },
   });
   const begin = () => {

@@ -18,7 +18,7 @@ It ships in the existing CLI package and adds no npm dependency ([ADR 0001](../a
 
 Every option but `--transfer` is required. Each is given at most once and not empty, and every option but `--not-after` is an absolute path. No option names a destination, an owner, a host, a token or a key identity: the destination comes from the policy alone.
 
-The two secrets come only from the environment: `AGENT_KIT_REPORTING_TOKEN`, the dedicated App's installation token, and `AGENT_KIT_TRANSFER_IDENTITIES`, a JSON object from key id to age identity. They are read once, at step 11, and never written, printed, or put in a child's environment or arguments; `openTransfer` gives one identity to age on stdin. The publisher takes only a Sealed transfer, or none when the facts record that nothing was handed over, on both engines; a local plaintext hand-over is left to the local publication work.
+The two secrets come only from the environment: `AGENT_KIT_REPORTING_TOKEN`, the dedicated App's installation token, and `AGENT_KIT_TRANSFER_IDENTITIES`, a JSON object from key id to age identity. They are read once, at step 11, and never written, printed, or put in a child's environment or arguments; `openTransfer` gives one identity to age on stdin. The publisher takes only a Sealed transfer, or none when the facts record that nothing was handed over, on both engines: a hand-over on the engine's own host is sealed too ([Local publication](local-publication.md)).
 
 ## The Execution facts
 

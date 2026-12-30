@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { runnerFor } from "../cli/src/exec.mjs";
 import { confidentialChild } from "../cli/src/factory/run/confidential-child.mjs";
 import { checkAuditPath, createAuditGate } from "../cli/src/security/audit-gate.mjs";
 import { createReportingEligibility } from "../cli/src/security/eligibility.mjs";
@@ -49,6 +50,8 @@ const seals = fakeSpawn((args, stdin) => {
   return { stdout: randomBytes(4000) };
 });
 
+const runner = runnerFor("deep-scan");
+let watched = runner;
 if (points !== null) {
   const point = watchPoints(points);
   const send = process.send.bind(process);
@@ -56,9 +59,17 @@ if (points !== null) {
     point(`send ${message.type}${message.type === "line" ? ` ${message.line}` : ""}`);
     return send(message, ...rest);
   };
+  watched = (cmd, args, opts) => {
+    if (args.slice(0, 2).includes("rm")) {
+      point(`${cmd} ${args.slice(0, args.indexOf("rm") + 1).join(" ")}`);
+    }
+    return runner(cmd, args, opts);
+  };
+  watched.start = runner.start;
 }
 
 confidentialChild(process, {
+  runner: watched,
   gate: (opts) => {
     if (crash === "gate") throw new Error(canary);
     if (reason === "production") return checkAuditPath(opts);
