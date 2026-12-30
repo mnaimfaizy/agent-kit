@@ -19,6 +19,7 @@ import {
   WEB_NOTES,
   findPlaywright,
   hostVerdict,
+  isLocalAddress,
   main,
   onPath,
   parseConfig,
@@ -957,6 +958,53 @@ test("a `stack` run signs in only to a local host, even a confirmed labelled one
       address,
     );
   assert.equal(hostVerdict("https://staging.example.com").verdict, "stop");
+});
+
+const LAN = "192.168.1.20";
+const interfaces = () => ({
+  lo: [{ address: "127.0.0.1", family: "IPv4", internal: true }],
+  eth0: [
+    { address: LAN, family: "IPv4", internal: false },
+    { address: "203.0.113.7", family: "IPv4", internal: false },
+  ],
+});
+
+test("a `stack` run's installed app may use the emulator's host or this machine's LAN address, once typed", () => {
+  for (const host of ["10.0.2.2", LAN]) {
+    const address = `http://${host}:4000/api`;
+    const verdict = (options) => hostVerdict(address, { interfaces, ...options }).verdict;
+    assert.equal(verdict({}), "confirm", host);
+    assert.equal(verdict({ confirmed: " " }), "confirm", host);
+    assert.equal(verdict({ confirmed: host }), "device", host);
+    assert.equal(verdict({ confirmed: address }), "device", host);
+    for (const other of ["192.168.1.99", "localhost", "yes"])
+      assert.equal(verdict({ confirmed: other }), "stop", `${host} typed as ${other}`);
+  }
+});
+
+test("an address that is not this machine's, or is public, stops on `stack` even when typed", () => {
+  for (const host of ["192.168.1.99", "172.16.0.9", "10.0.2.3", "203.0.113.7", "0.0.0.0"])
+    for (const confirmed of [undefined, host])
+      assert.equal(hostVerdict(`http://${host}:4000`, { interfaces, confirmed }).verdict, "stop");
+});
+
+test("a device address stays a stop on `url`, and is never a stack's own address", () => {
+  for (const host of ["10.0.2.2", LAN]) {
+    for (const confirmed of [undefined, host])
+      assert.equal(hostVerdict(host, { target: "url", interfaces, confirmed }).verdict, "stop");
+    assert.equal(isLocalAddress(host), false, host);
+  }
+});
+
+test("`host` exits 3 on an untyped device address, 0 once typed, and 1 on a mismatch", () => {
+  const io = { read: reader({}), interfaces };
+  const code = (...argv) => main(["host", ...argv], io).code;
+  for (const host of ["10.0.2.2", LAN]) {
+    assert.equal(code(`http://${host}:4000`), 3);
+    assert.equal(code(`http://${host}:4000`, "--target", "stack", "--confirmed", host), 0);
+    assert.equal(code(`http://${host}:4000`, "--confirmed", "192.168.1.99"), 1);
+  }
+  assert.equal(code("http://192.168.1.99:4000", "--confirmed", "192.168.1.99"), 1);
 });
 
 test("not a web address stops, for either target", () => {

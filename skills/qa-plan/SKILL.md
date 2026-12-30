@@ -188,6 +188,8 @@ When a promise reads as an `api` one (a status code, a response body) and its pr
 
 A promise step 4 left for the Residue because only doubles covered it becomes a scenario that runs against the real services, even when the in-memory suite is green. A plan has one target for every scenario, so set the Run brief's **Target:** to `stack` ([ANATOMY.md](ANATOMY.md#run-brief)), unless a hosted test environment that runs those services is the target; with neither, say so to the person, since no run can carry the scenario out. Its steps drive the path that reaches them, through the API when no screen calls it.
 
+When a `stack` plan's app runs on an emulator or a device that cannot reach `localhost`, say in prose after the **Target:** value that the run needs an emulator or LAN address. Never write the address: only a person typing it for the run allows it.
+
 **An empty Residue is a valid outcome.** When every promise is covered, write no plan: tell the person the change is proved by automation, name the claims that prove it, and recommend merging without one. For a promise whose path reaches a QA Stack service, name its live check, the suite against the real services that covers it, and say the QA Stack is not started because that suite is the live check. Stop here.
 
 **Done when:** every promise step 4 left for the Residue is a scenario with every field [ANATOMY.md](ANATOMY.md#scenarios) requires, or a `Review:` box, or the Residue is empty and the person has been told.
