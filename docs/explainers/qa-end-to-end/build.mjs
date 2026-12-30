@@ -317,7 +317,11 @@ const driverTable = table(
   ["Driver", "Observes", "Notes"],
   [
     [c("web.mjs"), cs(["screen"]), "Its stills, and each step's subject and visible text."],
-    ["The host's built-in browser, by its network reader", cs(["screen", "body"]), "Not headers."],
+    [
+      "The host's built-in browser, by its network reader",
+      cs(["screen", "body"]),
+      "Not headers. It can miss a request, so an empty list proves nothing.",
+    ],
     ["Claude in Chrome", cs(["screen"]), "Headers are not promised."],
     [
       `${c("http.mjs")}, and ${c("curl")}`,

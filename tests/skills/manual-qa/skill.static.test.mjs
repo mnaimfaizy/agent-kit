@@ -371,6 +371,12 @@ test("a `web` sign-in goes only to a checked host, whatever drives the browser (
     /`--sign-in-service <host>`, and, as `--sign-in-host <host>`, each confirmed host .* on a `url` run, or the Shared API's host .*No other `stack` run passes `--sign-in-host`/,
   );
   assert.match(flat, /submit made-up values that belong to no account/);
+  assert.match(flat, /An empty list does not show that nothing was sent/);
+  assert.match(flat, /performance\.getEntriesByType\("resource"\)/);
+  assert.match(
+    flat,
+    /keeps only a page's first 250, so run `performance\.clearResourceTimings\(\)`/,
+  );
   assert.match(
     flat,
     /cannot be established, or is refused, nobody signs in: each scenario that needs a sign-in is left for a person/,
@@ -617,7 +623,7 @@ test("a scenario's **Observes:** is checked against each driver before the run s
   assert.match(flat, /What each driver observes, as of \d{4}-\d{2}-\d{2}/);
   assert.match(flat, /correct it in this table/);
   for (const row of [
-    /\| The host's built-in browser, by its network reader \| `screen`, `body` \| Not headers\. \|/,
+    /\| The host's built-in browser, by its network reader \| `screen`, `body` \| Not headers\. It can miss a request, so an empty list proves nothing\. \|/,
     /\| Claude in Chrome \| `screen` \| Headers are not promised\. \|/,
     /\| `http\.mjs`, and `curl` \| `headers`, `cookies`, `httponly-cookies`, `status`, `body` \|/,
     /\| Desktop control \| `screen` \| On the app, or its simulator\. \|/,

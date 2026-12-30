@@ -1603,7 +1603,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <thead><tr><th scope="col">Driver</th><th scope="col">Observes</th><th scope="col">Notes</th></tr></thead>
             <tbody>
               <tr><td><code>web.mjs</code></td><td><code>screen</code></td><td>Its stills, and each step's subject and visible text.</td></tr>
-              <tr><td>The host's built-in browser, by its network reader</td><td><code>screen</code>, <code>body</code></td><td>Not headers.</td></tr>
+              <tr><td>The host's built-in browser, by its network reader</td><td><code>screen</code>, <code>body</code></td><td>Not headers. It can miss a request, so an empty list proves nothing.</td></tr>
               <tr><td>Claude in Chrome</td><td><code>screen</code></td><td>Headers are not promised.</td></tr>
               <tr><td><code>http.mjs</code>, and <code>curl</code></td><td><code>headers</code>, <code>cookies</code>, <code>httponly-cookies</code>, <code>status</code>, <code>body</code></td><td>All cookies, including <code>HttpOnly</code>.</td></tr>
               <tr><td>Desktop control</td><td><code>screen</code></td><td>On the app, or its simulator.</td></tr>
