@@ -180,12 +180,12 @@ It checks out the default branch, installs the approved CLI and age before any s
 
 ### The result
 
-| Output        | What it holds                                                                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `result`      | the first that fits: empty when no audit was executed; `undelivered` when there is no receipt; else `clean`, `held` or `incomplete`, by the table below |
-| `refused`     | `reporting-eligibility` when `start` failed, or `start-check` or the Launcher refused; else empty                                                       |
-| `stage_code`  | `0` for each admitted run that ended; else empty                                                                                                        |
-| `stage_usage` | the hand-over's `usage`; else empty                                                                                                                     |
+| Output        | What it holds                                                                                                                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `result`      | the first that fits: empty when no audit was executed, or in a repeat that skips one of the three jobs; `undelivered` when there is no receipt; else `clean`, `held` or `incomplete`, by the table below |
+| `refused`     | `reporting-eligibility` when `start` failed, or `start-check` or the Launcher refused; else empty                                                                                                        |
+| `stage_code`  | `0` for each admitted run that ended; else empty                                                                                                                                                         |
+| `stage_usage` | the hand-over's `usage`; else empty                                                                                                                                                                      |
 
 The call succeeds only when `result` is `clean`: `start`, `audit` and `publish` succeeded, the last check of the CLI passed in both jobs, the report is delivered, the word is `clean`, and it is the first attempt. A delivered `held` fails it on purpose, so whoever calls the workflow reads `result` also when the call failed.
 
