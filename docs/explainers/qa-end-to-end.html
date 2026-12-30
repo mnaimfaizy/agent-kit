@@ -1456,7 +1456,7 @@ None.
 
 - [local] docs/x.html says the token lasts 30 days</pre>
                 <p>left-for-person counts items in a Place that holds a merge (local); deferred counts the others. The full report stays local.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:404</code>, <code>skills/manual-qa/report.mjs:1155-1157</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:404</code>, <code>skills/manual-qa/report.mjs:1151-1153</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="report-5">
@@ -1574,7 +1574,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li><code>&lt;sha&gt;</code> is 40 hex digits, or 64, in both readers. <span class="refs">(<code>skills/manual-qa/report.mjs:22</code>, <code>cli/src/factory/checks/qa.mjs:29</code>)</span></li>
             <li>Both readers accept <code>&lt;n&gt;</code> as <code>0</code>, or one to six digits with no leading zero. <span class="refs">(<code>cli/src/factory/checks/qa.mjs:26</code>, <code>skills/manual-qa/report.mjs:44</code>)</span></li>
             <li><code>report.mjs</code> skips a <code>**Stale:**</code> line before the header; <code>checks/qa.mjs</code> does not, by design, so a report marked stale reads as <code>error</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:101</code>, <code>cli/src/factory/checks/qa.mjs:13-16</code>)</span></li>
-            <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1155-1157</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
+            <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1151-1153</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
             <li>The Factory's <code>factory/qa</code> check reads only the newest report comment its engine's identity wrote. <span class="refs">(<code>cli/src/factory/qa/command.mjs:153-162</code>)</span></li>
             <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.static.test.mjs:98</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
             <li>A malformed header, or counts that disagree with the list, means no report. <span class="refs">(<code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:21</code>)</span></li>
@@ -1633,7 +1633,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:65</code>, <code>skills/manual-qa/mp4.mjs:136-140</code>)</span></li>
             <li>Scenes split at each change of Session. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:255-260</code>)</span></li>
             <li>Every still and caption the Storyboard and the MP4 show goes through a privacy check first. <span class="refs">(<code>skills/manual-qa/SKILL.md:315</code>, <code>skills/manual-qa/SKILL.md:323</code>)</span></li>
-            <li><code>report.mjs evidence</code> warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. <span class="refs">(<code>skills/manual-qa/report.mjs:349</code>, <code>skills/manual-qa/report.mjs:378</code>, <code>skills/manual-qa/report.mjs:1811-1812</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
+            <li><code>report.mjs evidence</code> warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. <span class="refs">(<code>skills/manual-qa/report.mjs:349</code>, <code>skills/manual-qa/report.mjs:378</code>, <code>skills/manual-qa/report.mjs:1807-1808</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
             <li>A still and a video follow different rules on purpose: nobody should change one to match the other without revisiting ADR 0020. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:17</code>, <code>GLOSSARY.md (Storyboard)</code>)</span></li>
           </ul>
         </div>
@@ -1648,9 +1648,9 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li><code>QA failed</code>: any row is <code>FAIL: regression</code>, or the run stopped on a blocking outcome. <span class="refs">(<code>skills/manual-qa/SKILL.md:462</code>, <code>skills/manual-qa/report.mjs:297</code>)</span></li>
             <li><code>QA passed, with items listed</code>: no regression, but a row is <code>FAIL: pre-existing</code>, <code>Not proven</code> or <code>left for a person</code>; or Results is <code>None.</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:463</code>, <code>skills/manual-qa/report.mjs:298-299</code>)</span></li>
             <li><code>QA passed</code>: every row is <code>PASS</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:464</code>, <code>skills/manual-qa/report.mjs:300</code>)</span></li>
-            <li>An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. <span class="refs">(<code>skills/manual-qa/SKILL.md:347</code>, <code>skills/manual-qa/report.mjs:1127-1145</code>, <code>GLOSSARY.md (Review box)</code>)</span></li>
-            <li>The posted header says <code>failed</code> only when the headline is <code>QA failed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1154-1157</code>)</span></li>
-            <li><code>report.mjs</code> has the subcommands <code>read</code>, <code>merge</code>, <code>find</code>, <code>stale</code>, <code>comment</code>, <code>summary</code>, <code>tracker</code>, <code>evidence</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1869</code>, <code>skills/manual-qa/report.mjs:1878</code>, <code>skills/manual-qa/report.mjs:1886</code>)</span></li>
+            <li>An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. <span class="refs">(<code>skills/manual-qa/SKILL.md:347</code>, <code>skills/manual-qa/report.mjs:1123-1141</code>, <code>GLOSSARY.md (Review box)</code>)</span></li>
+            <li>The posted header says <code>failed</code> only when the headline is <code>QA failed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1150-1153</code>)</span></li>
+            <li><code>report.mjs</code> has the subcommands <code>read</code>, <code>merge</code>, <code>find</code>, <code>stale</code>, <code>comment</code>, <code>summary</code>, <code>tracker</code>, <code>evidence</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1865</code>, <code>skills/manual-qa/report.mjs:1874</code>, <code>skills/manual-qa/report.mjs:1882</code>)</span></li>
             <li>A person's report comment is one per pull request, edited on a re-run; a comment someone else wrote is never edited. <span class="refs">(<code>skills/manual-qa/SKILL.md:374</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:27</code>, <code>GLOSSARY.md (QA Report)</code>)</span></li>
           </ul>
         </div>
@@ -1663,7 +1663,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li>The default Places are <code>local</code>, <code>staging</code>, <code>production</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:22</code>)</span></li>
             <li>Only <code>local</code> holds a merge; the others are deferred. <span class="refs">(<code>skills/qa-plan/adapter.mjs:23</code>, <code>skills/manual-qa/SKILL.md:404</code>, <code>GLOSSARY.md (Place)</code>)</span></li>
             <li><code>report.places: none</code> turns Places off: items carry no Place, and all hold. <span class="refs">(<code>skills/qa-plan/adapter.mjs:458</code>, <code>skills/manual-qa/SKILL.md:404</code>)</span></li>
-            <li><code>left-for-person=</code> counts the items in a Place that holds; <code>deferred=</code> counts the rest. <span class="refs">(<code>skills/manual-qa/report.mjs:1151-1157</code>)</span></li>
+            <li><code>left-for-person=</code> counts the items in a Place that holds; <code>deferred=</code> counts the rest. <span class="refs">(<code>skills/manual-qa/report.mjs:1147-1153</code>)</span></li>
             <li>The Factory's held item uses the Place <code>local</code>. It is its own constant, not imported from <code>manual-qa</code>'s config, with the same value. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:23</code>)</span></li>
           </ul>
         </div>
@@ -3031,7 +3031,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/manual-qa/SKILL.md:404",
-      "skills/manual-qa/report.mjs:1155-1157",
+      "skills/manual-qa/report.mjs:1151-1153",
       "docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19"
      ],
      "detail": {
@@ -3959,22 +3959,22 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/report.mjs",
    "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
   },
-  "skills/manual-qa/report.mjs:1127-1145": {
+  "skills/manual-qa/report.mjs:1123-1141": {
    "file": "skills/manual-qa/report.mjs",
    "start": "report.reviewItems.forEach(({ text, ruling }) => {",
    "end": "});"
   },
-  "skills/manual-qa/report.mjs:1151-1157": {
+  "skills/manual-qa/report.mjs:1147-1153": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const holding = items.filter(",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
   },
-  "skills/manual-qa/report.mjs:1154-1157": {
+  "skills/manual-qa/report.mjs:1150-1153": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const failed = report.headline === \"QA failed\";",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
   },
-  "skills/manual-qa/report.mjs:1155-1157": {
+  "skills/manual-qa/report.mjs:1151-1153": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const header =",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
@@ -3983,20 +3983,20 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/report.mjs",
    "start": "export const REPORT_MARKER = \"\u003c!-- qa-report -->\";"
   },
-  "skills/manual-qa/report.mjs:1811-1812": {
+  "skills/manual-qa/report.mjs:1807-1808": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const warning = signInWarning(file, scenario, read);",
    "end": "if (warning) out.warnings.push(warning);"
   },
-  "skills/manual-qa/report.mjs:1869": {
+  "skills/manual-qa/report.mjs:1865": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (command === \"find\") {"
   },
-  "skills/manual-qa/report.mjs:1878": {
+  "skills/manual-qa/report.mjs:1874": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (command === \"stale\") {"
   },
-  "skills/manual-qa/report.mjs:1886": {
+  "skills/manual-qa/report.mjs:1882": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (![\"read\", \"merge\", \"comment\", \"summary\", \"tracker\", \"evidence\"].includes(command))"
   },

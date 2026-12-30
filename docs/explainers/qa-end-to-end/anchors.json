@@ -350,22 +350,22 @@
       "file": "skills/manual-qa/report.mjs",
       "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
     },
-    "skills/manual-qa/report.mjs:1127-1145": {
+    "skills/manual-qa/report.mjs:1123-1141": {
       "file": "skills/manual-qa/report.mjs",
       "start": "report.reviewItems.forEach(({ text, ruling }) => {",
       "end": "});"
     },
-    "skills/manual-qa/report.mjs:1151-1157": {
+    "skills/manual-qa/report.mjs:1147-1153": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const holding = items.filter(",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
     },
-    "skills/manual-qa/report.mjs:1154-1157": {
+    "skills/manual-qa/report.mjs:1150-1153": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const failed = report.headline === \"QA failed\";",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
     },
-    "skills/manual-qa/report.mjs:1155-1157": {
+    "skills/manual-qa/report.mjs:1151-1153": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const header =",
       "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
@@ -374,20 +374,20 @@
       "file": "skills/manual-qa/report.mjs",
       "start": "export const REPORT_MARKER = \"<!-- qa-report -->\";"
     },
-    "skills/manual-qa/report.mjs:1811-1812": {
+    "skills/manual-qa/report.mjs:1807-1808": {
       "file": "skills/manual-qa/report.mjs",
       "start": "const warning = signInWarning(file, scenario, read);",
       "end": "if (warning) out.warnings.push(warning);"
     },
-    "skills/manual-qa/report.mjs:1869": {
+    "skills/manual-qa/report.mjs:1865": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (command === \"find\") {"
     },
-    "skills/manual-qa/report.mjs:1878": {
+    "skills/manual-qa/report.mjs:1874": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (command === \"stale\") {"
     },
-    "skills/manual-qa/report.mjs:1886": {
+    "skills/manual-qa/report.mjs:1882": {
       "file": "skills/manual-qa/report.mjs",
       "start": "if (![\"read\", \"merge\", \"comment\", \"summary\", \"tracker\", \"evidence\"].includes(command))"
     },

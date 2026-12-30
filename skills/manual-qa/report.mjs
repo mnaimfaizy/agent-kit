@@ -826,11 +826,7 @@ export function readReport(text) {
           );
   }
 
-  if (
-    report.app === null &&
-    report.surfaces.includes("mobile") &&
-    report.results.some((row) => row.result !== "left for a person")
-  )
+  if (report.app === null && report.surfaces.includes("mobile") && report.results.length)
     problems.push(
       "the **Run:** line names `mobile`, but there is no `- **App:**` line: name the app build and " +
         "the API address each pass used, or `not launched: <why>`",

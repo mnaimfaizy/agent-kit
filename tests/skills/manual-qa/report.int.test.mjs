@@ -2954,11 +2954,22 @@ test("a `mobile` run's report names the app build and the API address each pass 
   assert.match(readReport(twice).problems.join("\n"), /header has 2 \*\*App:\*\* lines/);
 });
 
-test("a report with no `mobile` surface, or with every scenario left for a person, needs no **App:** line", () => {
+test("every report with rows whose **Run:** line names `mobile` needs an **App:** line, even with every scenario held", () => {
   assert.deepEqual(readReport(PASSED).problems, []);
   assert.equal(readReport(PASSED).report.app, null);
   const left = APP_PASS.replace("PASS | `qa-report-pr-57/s1.png`", "left for a person | none");
-  assert.deepEqual(readReport(mobileReport(undefined, [left, APP_LEFT])).problems, []);
+  assert.match(
+    readReport(mobileReport(undefined, [left, APP_LEFT])).problems.join("\n"),
+    /no `- \*\*App:\*\*` line/,
+  );
+  const held = mobileReport(" not launched: no app build of the head", [left, APP_LEFT]);
+  assert.deepEqual(readReport(held).problems, []);
+
+  // A `web` run then fills in a held row: the merged report still reads clean.
+  const web = reportFor([APP_LEFT.replace("left for a person | none", "PASS | `s2.png`")]);
+  const merged = mergeReports(held, web, { delegation: "d42-qa2" });
+  assert.deepEqual(merged.problems, []);
+  assert.equal(readReport(merged.body).report.app, "not launched: no app build of the head");
 });
 
 test("an **App:** line may say the app was not launched, when only another surface ran", () => {
