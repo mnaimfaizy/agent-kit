@@ -48,6 +48,10 @@ export function sharedFolder(path, owner, look) {
   }
 }
 
+/** Whether a value has the form of a Delivery receipt, whatever run it is of. */
+export const isReceipt = (value) =>
+  problems(RECEIPT_SCHEMA, value).length === 0 && Number.isSafeInteger(value.confirmed);
+
 /**
  * Whether a receipt has its form and is the one of this execution and destination.
  * @param {unknown} receipt
@@ -57,8 +61,7 @@ export function sharedFolder(path, owner, look) {
  */
 export function receiptFits(receipt, execution, destination) {
   return (
-    problems(RECEIPT_SCHEMA, receipt).length === 0 &&
-    Number.isSafeInteger(receipt.confirmed) &&
+    isReceipt(receipt) &&
     receipt.delivery === deliveryIdentity(execution, destination) &&
     isDeepStrictEqual(receipt.execution, execution) &&
     receipt.destination === destination

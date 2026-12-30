@@ -1,7 +1,8 @@
 // The engine's side of a confidential audit's delivery: the host's settings, the
 // request it leaves in the spool for the publisher's account, the policy beside
-// it, and what a start or a sweep finishes of a run that was cut short. A run is
-// handed over only when nothing of its sandbox and no plaintext is left.
+// it, and what a start or a sweep finishes: a run that was cut short, and the
+// removal of a request that is delivered. A run is handed over only when nothing
+// of its sandbox and no plaintext is left.
 // See ADR 0075
 
 import { createHash } from "node:crypto";
@@ -252,14 +253,18 @@ export function createConfidential({
     execution: key,
   });
 
-  /** Whether the publisher has delivered this run already. */
-  function isDelivered(settings, name, record) {
+  /** The bytes of a file of the publisher's account in the receipts folder, or null. */
+  function readReceived(settings, name, fits = () => true) {
     const path = join(settings.receipts, name);
-    const bytes = readPlainFile(
-      path,
-      MAX_JSON,
-      (info) => look(path, info).uid === settings.publisher,
-    );
+    return readPlainFile(path, MAX_JSON, (info) => {
+      const seen = look(path, info);
+      return seen.uid === settings.publisher && fits(seen);
+    });
+  }
+
+  /** Whether the publisher has delivered this run already. */
+  function isDelivered(settings, name, record, fits) {
+    const bytes = readReceived(settings, name, fits);
     const receipt = bytes === null ? undefined : parsed(bytes);
     return receiptFits(receipt, executionOf(record), record.destination);
   }
@@ -402,9 +407,35 @@ export function createConfidential({
     handOver(claim, refresh);
   }
 
+  /**
+   * Removes the request and the sealed file of a run that the publisher is done with. The dot
+   * name is the one of `writeRequest`, which never runs again for a stored `handed_over`.
+   */
+  function removeDelivered(claim, hostNow) {
+    const record = readRecord(stateDir, claim);
+    if (record === null || !record.handed_over || isRunning(claim)) return;
+    const { settings } = hostNow();
+    if (settings === undefined) return;
+    const name = requestName(record.key);
+    const request = join(settings.spool, name);
+    const leaving = join(settings.spool, `.${name}`);
+    const sealed = join(runFolder(stateDir, claim), RUN_FILES.sealed);
+    if (![request, leaving, sealed].some(present)) return;
+    const hasMode = (seen) => permissions(seen) === FILE_MODE;
+    if (readReceived(settings, `${name}.done`, hasMode) === null) return;
+    if (!isDelivered(settings, name, record, hasMode)) return;
+    if (present(request)) {
+      rmSync(leaving, { recursive: true, force: true, maxRetries: 3 });
+      renameSync(request, leaving);
+      flushFolder(settings.spool);
+    }
+    rmSync(leaving, { recursive: true, force: true, maxRetries: 3 });
+    rmSync(sealed, { force: true });
+  }
+
   const requestsIn = ({ spool }) => readdirSync(spool).filter(isRequestName);
 
-  /** Goes through every open record, then renews the policy while a request is in the spool. */
+  /** Goes through every record, then renews the policy while a request is in the spool. */
   async function goThrough(signal) {
     const ask = limitedCommands({ runner, timers, signal });
     let refreshed = false;
@@ -413,10 +444,14 @@ export function createConfidential({
       refreshPolicy(settings);
       refreshed = true;
     };
+    // The check hashes the whole age binary, and every delivered run keeps its record.
+    let host;
+    const hostNow = () => (host ??= readHostSettings(env, accounts));
     for (const { claim } of listRecords(stateDir)) {
       if (signal.aborted) return;
       try {
         await settle(claim, { ask, signal, refresh });
+        removeDelivered(claim, hostNow);
       } catch {
         sayOnce(waitsLine(claim));
       }

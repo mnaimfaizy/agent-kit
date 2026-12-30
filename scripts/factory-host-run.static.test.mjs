@@ -1,0 +1,81 @@
+// The host reader stays dormant and reads only: nothing outside its own suites
+// imports it, it takes its checks from the modules that hold them, and it holds
+// no write, process or network. Static: it reads tracked files and starts nothing.
+
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const MODULE = "cli/src/factory/security/host-run.mjs";
+const CODE = /\.(m?[jt]sx?|c[jt]s|py|sh|ya?ml|json)$/;
+// Untracked trees: dependencies, environments, and other checkouts of this repository.
+const SKIP = new Set([".git", "node_modules", ".venv", ".claude/worktrees"]);
+const read = (path) => readFileSync(join(ROOT, path), "utf8");
+const source = read(MODULE);
+
+function codeFiles(dir = ROOT) {
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    const name = relative(ROOT, path).replaceAll("\\", "/");
+    if (SKIP.has(entry.name) || SKIP.has(name)) continue;
+    if (entry.isDirectory()) found.push(...codeFiles(path));
+    else if (entry.isFile() && CODE.test(entry.name)) found.push(name);
+  }
+  return found;
+}
+
+test("only its suites and their fixtures name the module or its reader, so it stays dormant", () => {
+  const users = codeFiles().filter((f) => {
+    if (f === MODULE) return false;
+    const text = read(f);
+    return /[/"'`]host-run\.mjs/.test(text) || text.includes("readHostRun");
+  });
+  assert.deepEqual(users.sort(), [
+    "scripts/factory-host-run-adverse.int.test.mjs",
+    "scripts/factory-host-run-positive.int.test.mjs",
+    "scripts/factory-host-run.static.test.mjs",
+    "scripts/host-run-fixtures.mjs",
+    "scripts/local-publisher.static.test.mjs",
+  ]);
+});
+
+test("the module exports its reader alone, and takes only what reads and compares", () => {
+  assert.deepEqual(
+    [...source.matchAll(/^export (.+?)[({=]/gm)].map((m) => m[1]),
+    ["function readHostRun"],
+  );
+  const imports = [...source.matchAll(/^import \{([^}]*)\} from "([^"]+)";$/gm)];
+  assert.deepEqual(
+    Object.fromEntries(imports.map(([, names, from]) => [from, names.match(/\w+/g)])),
+    {
+      "node:path": ["isAbsolute", "join"],
+      "../../security/local-request.mjs": [
+        "FILE_MODE",
+        "isReceipt",
+        "permissions",
+        "receiptFits",
+        "requestName",
+        "sharedFolder",
+      ],
+      "../run/confidential-record.mjs": [
+        "isRecord",
+        "MAX_JSON",
+        "parsed",
+        "present",
+        "readPlainFile",
+        "readRecord",
+      ],
+    },
+  );
+  assert.equal(source.match(/^import\b/gm).length, imports.length);
+});
+
+test("the module has no clock, process, network, log or write", () => {
+  for (const banned of ["process.", "fetch(", "console.", "Date.now", "globalThis", "Sync("]) {
+    assert.ok(!source.includes(banned), `${banned} in the module`);
+  }
+});
