@@ -12,6 +12,7 @@ import { isMapping } from "../cli/src/yaml-subset.mjs";
 import {
   AUDIT_WORKFLOW,
   WORKFLOW,
+  checkRun,
   parseWorkflow,
   readFile,
   stepNamed,
@@ -71,7 +72,7 @@ const STEPS = {
     ["Mark the audit as preparing", { run: "# Again, because either setting can change" }],
     ["Check out the trusted commit", { uses: "actions/checkout", ref: "${{ github.sha }}" }],
     ["Set up Node", { uses: "actions/setup-node" }],
-    ["Install the agent-kit CLI (pinned)", { run: "npm install --global" }],
+    ["Install the agent-kit CLI (pinned)", { run: "npm pack --ignore-scripts " }],
     ["Unlock the identity token", { run: "openssl enc -d -aes-256-cbc" }],
     ["Check the Start proof", { run: '"$AGENT_KIT" security start-check ' }],
     ["Check out the head", { uses: "actions/checkout", ref: `\${{ ${START}head }}` }],
@@ -81,10 +82,12 @@ const STEPS = {
     ["Build audit brief", { run: "<untrusted_pr_diff>" }],
     ["Install gVisor (pinned, checksum-verified)", { run: "GVISOR_SHA512=" }],
     ["Install age (pinned, checksum-verified)", { run: "AGE_ARCHIVE_SHA256=" }],
+    ["Check the CLI before the audit", { whole: checkRun("security-confidential-audit-before") }],
     ["Mark the audit as launching", { whole: 'echo "phase=launching" >> "$GITHUB_OUTPUT"' }],
     ["Run the sealed security audit (agent-kit stage audit)", { run: '"$AGENT_KIT" stage audit ' }],
     ["Remove the identity token", { run: 'rm -f -- "$RUNNER_TEMP/start-token"' }],
     ["Upload the ciphertext", { uses: "actions/upload-artifact" }],
+    ["Check the CLI after the audit", { whole: checkRun("security-confidential-audit-after") }],
   ],
   publish: [
     [
@@ -92,17 +95,25 @@ const STEPS = {
       { uses: "actions/checkout", ref: "${{ github.event.repository.default_branch }}" },
     ],
     ["Set up Node", { uses: "actions/setup-node" }],
-    ["Install the CLI (pinned)", { run: "npm install --global" }],
+    ["Install the CLI (pinned)", { run: "npm pack --ignore-scripts " }],
     ["Install age (pinned, checksum-verified)", { run: "AGE_ARCHIVE_SHA256=" }],
     ["Write the Execution facts", { run: "git show " }],
     ["Upload the Execution facts", { uses: "actions/upload-artifact" }],
     ["Download the ciphertext", { uses: "actions/download-artifact" }],
+    [
+      "Check the CLI before the delivery",
+      { whole: checkRun("security-confidential-publish-before") },
+    ],
     ["Mint the reporting token", { uses: "actions/create-github-app-token" }],
     ["Deliver the report", { run: '"$AGENT_KIT" security publish ' }],
+    [
+      "Check the CLI after the delivery",
+      { whole: checkRun("security-confidential-publish-after") },
+    ],
   ],
   result: [
     ["Judge the delivery", { run: "result=undelivered" }],
-    ["Read the word of a delivered audit", { run: 'case "$WORD" in' }],
+    ["Read the word of a delivered audit", { run: 'if [ "$WORD" = held ]; then' }],
   ],
 };
 
@@ -111,6 +122,8 @@ const CONDITIONS = {
   "Remove the identity token": "${{ always() }}",
   "Upload the ciphertext": "${{ steps.launch.outputs.ciphertext_sha256 != '' }}",
   "Download the ciphertext": "${{ steps.facts.outputs.handover == 'transfer' }}",
+  "Check the CLI after the audit": "${{ always() }}",
+  "Check the CLI after the delivery": "${{ always() }}",
   "Judge the delivery": "${{ always() }}",
   "Read the word of a delivered audit":
     "${{ always() && needs.publish.outputs.delivered == 'true' }}",
@@ -143,6 +156,14 @@ const HOLDERS = {
   "needs.start.outputs.locked_token": [`${UNLOCK}: env.LOCKED_TOKEN`],
   "steps.launch.outputs.word": ["audit: outputs.word"],
   "needs.audit.outputs.word": [`${READ}: env.WORD`],
+  // Whether the last check of each job passed, which only the word's step may
+  // read: before the delivery it must change nothing that a log shows.
+  "steps.after.outputs.checked": [
+    "audit: outputs.package_checked",
+    "publish: outputs.package_checked",
+  ],
+  "needs.audit.outputs.package_checked": [`${READ}: env.AUDIT_PACKAGE`],
+  "needs.publish.outputs.package_checked": [`${READ}: env.PUBLISH_PACKAGE`],
   // It says what the word says.
   "steps.word.outputs.result": ["result: outputs.result"],
   "secrets.agent_kit_reporting_app_private_key": [`${MINT}: with.private-key`],
@@ -350,7 +371,8 @@ describe("the confidential audit workflow", () => {
       "fetch-depth": "0",
       "persist-credentials": "false",
     });
-    assert.deepEqual(publisherJobProblems(TEXT, "publish"), []);
+    const checks = ["before", "after"].map((end) => `security-confidential-publish-${end}`);
+    assert.deepEqual(publisherJobProblems(TEXT, "publish", checks), []);
     // The checker of that job reads the CLI's name as a use of it.
     const { steps } = WF.jobs.publish;
     for (const { name, id, with: given } of steps) {
@@ -402,6 +424,7 @@ describe("the confidential audit workflow", () => {
     assert.deepEqual(WF.jobs.publish.outputs, {
       delivered: "${{ steps.publish.outputs.delivered }}",
       no_execution: "${{ steps.facts.outputs.no_execution }}",
+      package_checked: "${{ steps.after.outputs.checked }}",
     });
   });
 

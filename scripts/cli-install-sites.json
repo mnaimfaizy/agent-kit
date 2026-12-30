@@ -570,14 +570,14 @@
       "condition": { "job": "${{ github.run_attempt == '1' }}" },
       "forms": [
         {
-          "form": "registry-pin",
-          "matches": 1,
+          "form": "approved-fetch",
+          "matches": 2,
           "resolver": "security-confidential-audit-cli"
         }
       ],
       "runs": ["check", "launch"],
       "exception": "none",
-      "reason": "its one identity form, the pin, is on the resolver"
+      "reason": "its one identity form, the fetch of an approved release, is on the resolver"
     },
     {
       "key": {
@@ -591,14 +591,14 @@
       },
       "forms": [
         {
-          "form": "registry-pin",
-          "matches": 1,
+          "form": "approved-fetch",
+          "matches": 2,
           "resolver": "security-confidential-publish-cli"
         }
       ],
       "runs": ["publish"],
       "exception": "none",
-      "reason": "its one identity form, the pin, is on the resolver"
+      "reason": "its one identity form, the fetch of an approved release, is on the resolver"
     },
     {
       "key": {
@@ -825,6 +825,40 @@
       "reason": "runs the CLI's source from this checkout; obtains no package identity"
     }
   ],
+  "checks": [
+    {
+      "key": {
+        "file": ".github/workflows/security-confidential-reusable.yml",
+        "job": "audit",
+        "step": "before"
+      },
+      "resolver": "security-confidential-audit-before"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/security-confidential-reusable.yml",
+        "job": "audit",
+        "step": "after"
+      },
+      "resolver": "security-confidential-audit-after"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/security-confidential-reusable.yml",
+        "job": "publish",
+        "step": "before"
+      },
+      "resolver": "security-confidential-publish-before"
+    },
+    {
+      "key": {
+        "file": ".github/workflows/security-confidential-reusable.yml",
+        "job": "publish",
+        "step": "after"
+      },
+      "resolver": "security-confidential-publish-after"
+    }
+  ],
   "notSites": [
     {
       "file": ".agents/permissions.example.json",
@@ -962,6 +996,11 @@
       "reason": "the package name the resolver requires in cli/package.json; it runs nothing here"
     },
     {
+      "file": "scripts/cli-resolver.mjs",
+      "text": "npm pack --ignore-scripts --silent --pack-destination \"$RUNNER_TEMP/package-archive\" \"$pinned\" > /dev/null || refuse fetch",
+      "reason": "the resolver's template of an approved install: text it writes into a workflow"
+    },
+    {
       "file": "scripts/factory-live-run-wizard.sh",
       "text": "note \"Check that $SCRATCH_TAG's npm version exists first: npm view @mnaimfaizy/agent-kit@${SCRATCH_TAG#v} version\"",
       "reason": "guidance the wizard prints"
@@ -970,6 +1009,16 @@
       "file": "scripts/install-lychee.sh",
       "text": "echo \"$dest\" >>\"${GITHUB_PATH:?GITHUB_PATH is not set; run this in GitHub Actions}\"",
       "reason": "puts the lychee link checker, a tool the repository's own checks use, on $GITHUB_PATH; not the CLI"
+    },
+    {
+      "file": "scripts/security-confidential-package-fixtures.mjs",
+      "text": "const COMMAND = \"bin/agent-kit.mjs\";",
+      "reason": "the path of the command in a made-up package that the suites pack; it runs nothing here"
+    },
+    {
+      "file": "scripts/security-confidential-package-fixtures.mjs",
+      "text": "const bin = `${prefix}/bin/agent-kit`;",
+      "reason": "the path that a test expects of the install step; it runs nothing here"
     },
     {
       "file": "scripts/release-approval-fixtures.mjs",

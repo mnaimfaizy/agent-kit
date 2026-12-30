@@ -20,6 +20,7 @@ import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
+import { TEMPLATES, render } from "./cli-resolver.mjs";
 
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const WORKFLOW = ".github/workflows/security-confidential-reusable.yml";
@@ -32,6 +33,21 @@ export function stepNamed(workflow, job, name) {
   const found = workflow.jobs[job].steps.filter((step) => step.name === name);
   assert.equal(found.length, 1, `${job} has one step named ${name}`);
   return found[0];
+}
+
+/**
+ * The whole `run` of the step that holds the check region `region`, as the
+ * reader gives it. The check after a use also says that it passed.
+ */
+export function checkRun(region) {
+  const lines = [
+    "set -euo pipefail",
+    `# generated:cli-resolver:${region}`,
+    render(TEMPLATES["release-check"], { mode: "pin" }).trim(),
+    `# /generated:cli-resolver:${region}`,
+    ...(region.endsWith("-after") ? ['echo "checked=true" >> "$GITHUB_OUTPUT"'] : []),
+  ];
+  return lines.join("\n          ");
 }
 
 const roots = [];

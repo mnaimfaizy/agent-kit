@@ -2,10 +2,10 @@
 // candidate the builder made: it installs with the real verifier, a stand-in
 // for `launch` reads a dummy credential only after it exits 0, and a changed
 // verifier file, manifest.json or cli.tgz each stop it first. Then held
-// regions of this tree's own steps, run under bash with a stand-in `npm`: an
-// execution site stops before its launch stand-in, and a record job says that
-// no Run Record was kept and ends with status 0. Last, each of the 27 pins of
-// this tree, run as its step runs it with a stand-in `npm`, calls it once.
+// regions of this tree's own steps, run with a stand-in `npm`: an execution
+// site stops before its launch stand-in, and a record job says that no Run
+// Record was kept and ends with status 0. Last, each ordinary pin of this
+// tree calls a stand-in `npm` once. The approved installs run elsewhere.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -25,7 +25,9 @@ import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 import { baseFiles, expectBuild, makeRepo } from "./candidate-manifest-fixtures.mjs";
 import {
   CANDIDATE,
+  EXECUTION,
   INVENTORY,
+  RECORDS,
   RESOLVER_FILES,
   ROOT,
   SITES,
@@ -177,7 +179,7 @@ describe("the approved snapshot region under bash", { skip: SKIP }, () => {
     );
     assert.equal(
       lines[19],
-      `            --expected-sha256 "${sha256(ctx.manifest)}" --archive "$archive/cli.tgz" --prefix "$prefix"`,
+      `            --expected-sha256 "${sha256(ctx.manifest)}" --archive "$tarball/cli.tgz" --prefix "$prefix"`,
     );
     const run = runJob(ctx, ctx.snapshot);
     assert.equal(run.status, 0, run.stderr);
@@ -193,13 +195,13 @@ describe("the approved snapshot region under bash", { skip: SKIP }, () => {
       "verifier/scripts/verify-cli-package.mjs",
       appended,
       (run) =>
-        assert.ok(!existsSync(join(run.temp, "agent-kit-verifier/scripts/verify-cli-package.mjs"))),
+        assert.ok(!existsSync(join(run.temp, "package-verifier/scripts/verify-cli-package.mjs"))),
     ],
     "a changed copy of the builder": [
       "verifier/scripts/candidate-manifest.mjs",
       appended,
       (run) =>
-        assert.ok(!existsSync(join(run.temp, "agent-kit-verifier/scripts/candidate-manifest.mjs"))),
+        assert.ok(!existsSync(join(run.temp, "package-verifier/scripts/candidate-manifest.mjs"))),
     ],
     "a changed manifest.json": [
       "manifest.json",
@@ -234,7 +236,7 @@ describe("the approved snapshot region under bash", { skip: SKIP }, () => {
 
 /**
  * A copy of this tree, generated in approved snapshot mode with an admission
- * of plan-cli alone, so that the other 24 regions are held.
+ * of plan-cli alone, so that every other region is held.
  */
 function heldTree(t) {
   const root = scratch(t, "cli-resolver-held-");
@@ -381,9 +383,9 @@ function pinRunner(root, name) {
   return { temp, work, env, calls: read };
 }
 
-describe("each pin of this tree under bash, with a stand-in npm", { skip: SKIP }, () => {
+describe("each ordinary pin of this tree under bash, with a stand-in npm", { skip: SKIP }, () => {
   const v = JSON.parse(read(ROOT, "cli/package.json")).version;
-  for (const name of Object.keys(SITES)) {
+  for (const name of [...EXECUTION, ...RECORDS]) {
     it(`${name} calls npm once, with the pin's own arguments`, (t) => {
       const root = scratch(t, "cli-resolver-pin-run-");
       const { file, job, profile } = SITES[name];
