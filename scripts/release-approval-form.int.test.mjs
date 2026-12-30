@@ -2,12 +2,18 @@
 // changed on its own.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
 import { serialise } from "./candidate-manifest.mjs";
 import {
   SKIP,
   VERSION,
+  copyOf,
+  expectPass,
+  expectRefusal,
   makeClone,
   refused,
   runTool,
@@ -142,4 +148,21 @@ test("withdrawn: a set whose one word a person changed, in bytes that stay canon
   const changed = Buffer.from(text.replace('"state":"approved"', '"state":"withdrawn"'));
   assert.ok(serialise(JSON.parse(changed)).equals(changed));
   refused(clone, "withdrawn: approval.json: state", { files: { "approval.json": changed } });
+});
+
+test("withdrawn: the page's own command, and a line break that an editor adds", () => {
+  const page = readFileSync(new URL("../docs/design/release-approval.md", import.meta.url), "utf8");
+  const commands = [...page.matchAll(/^sed -i (.*)$/gm)].map((match) => match[0]);
+  assert.equal(commands.length, 1);
+  const own = copyOf(clone);
+  const folder = writeSet(own.root, good, join(own.repo, "release-approvals", VERSION));
+  const command = commands[0].replace("<version>", VERSION);
+  const run = spawnSync("sh", ["-c", command], { cwd: own.repo, encoding: "utf8" });
+  assert.deepEqual([run.status, run.stderr], [0, ""]);
+  expectRefusal(own, "withdrawn: approval.json: state", ["check", folder]);
+  const where = `release-approvals/${VERSION}`;
+  assert.equal(expectPass(own, ["check-all"])[0], `${where}: withdrawn`);
+  appendFileSync(join(folder, "approval.json"), "\n");
+  const line = `approval-invalid: ${where}: approval.json: canonical bytes`;
+  expectRefusal(own, line, ["check-all"]);
 });

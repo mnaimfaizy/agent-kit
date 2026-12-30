@@ -32,7 +32,7 @@ Everything CI runs, locally:
 | Shell                    | `shellcheck` on `git ls-files '*.sh'` (pre-commit bundles it)                                                                                |
 | Workflows                | `actionlint` (pre-commit bundles it; CI uses the digest-pinned image)                                                                        |
 | Workflow security        | `uv run zizmor --offline --config .github/zizmor.yml .github/workflows examples/*-caller.yml examples/factory/*.yml` (pre-commit bundles it) |
-| Release approvals        | `node scripts/release-approval.mjs check-all` (every published set; needs Linux and the whole history once there is one)                     |
+| Release approvals        | `node scripts/release-approval.mjs check-all` (needs Linux and, once there is a set, the whole history and `git` 2.41 or later)              |
 | Comments, changed lines  | `node skills/comment-audit/gate.mjs --base origin/main` (rules: `comment-audit.config.yml`)                                                  |
 | All lint hooks at once   | `uv run pre-commit run --all-files`                                                                                                          |
 

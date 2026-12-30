@@ -214,10 +214,10 @@ function openClone(home) {
         cwd: ROOT,
         env: childEnv(home),
         maxBuffer: 2 * MAX_FILE,
-        stdio: ["ignore", "pipe", "ignore"],
+        stdio: ["ignore", "pipe", "pipe"],
       },
     );
-    return { status: run.error ? null : run.status, stdout: run.stdout };
+    return { status: run.error ? null : run.status, stdout: run.stdout, stderr: run.stderr };
   };
   const text = (args) => {
     const run = git(args);
@@ -257,8 +257,10 @@ function openClone(home) {
     format: () => text(["rev-parse", "--show-object-format"]),
     resolved: (commit, kind) => text(["rev-parse", "--verify", "--quiet", `${commit}^{${kind}}`]),
     isAncestor: (older, newer) => {
-      const { status } = git(["merge-base", "--is-ancestor", older, newer]);
-      if (status !== 0 && status !== 1) refuse("history", "merge-base");
+      const { status, stderr } = git(["merge-base", "--is-ancestor", older, newer]);
+      // Git 2.43 also exits 1, the status for no ancestor, when it cannot read
+      // a commit between the two. Only then does it print an error.
+      if (status !== 0 && (status !== 1 || stderr.length > 0)) refuse("history", "merge-base");
       return status === 0;
     },
     /** The bytes of a regular file in one commit, or null. */
@@ -330,6 +332,15 @@ const namesIn = (path) =>
   readdirSync(path, { encoding: "buffer" })
     .sort(Buffer.compare)
     .map((raw) => raw.toString("utf8"));
+
+/** Whether a folder can be listed and holds nothing. */
+function isEmpty(folder) {
+  try {
+    return readdirSync(folder).length === 0;
+  } catch {
+    return false;
+  }
+}
 
 /** Row 2: the bytes of exactly the seven files, by path. */
 function readSet(top) {
@@ -620,7 +631,7 @@ function runMake(options) {
   if (!FULL_COMMIT.test(commit)) refuse("usage", "--verifier-commit");
   if (!LOGIN.test(options.approver)) refuse("usage", "--approver");
   const out = realFolder(options.out);
-  if (out === null || readdirSync(out).length !== 0) refuse("usage", "--out");
+  if (out === null || !isEmpty(out)) refuse("usage", "--out");
 
   return withClone((clone) => {
     clone.checkFit();

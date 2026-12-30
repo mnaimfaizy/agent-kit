@@ -16,6 +16,7 @@ import {
   git,
   makeClone,
   passes,
+  realTool,
   refused,
   setOf,
   sha256,
@@ -146,6 +147,20 @@ test("history: a commit between the two is missing", () => {
   const id = own.commits.candidate;
   rmSync(join(own.repo, ".git/objects", id.slice(0, 2), id.slice(2)));
   refused(own, "history: merge-base", {});
+});
+
+test("history: a git that reports a missing commit with the status for no ancestor", () => {
+  const args = ["check", writeSet(clone.root, setOf(clone))];
+  const judged = (line, body) => {
+    const folder = mkdtempSync(join(clone.root, "bin-"));
+    const text = `case " $* " in *" merge-base "*) ${body} ;; esac\nexec '${realTool("git")}' "$@"`;
+    writeFileSync(join(folder, "git"), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+    expectRefusal(clone, line, args, { path: `${folder}:${process.env.PATH}` });
+  };
+  judged("history: merge-base", "echo 'error: Could not read a commit' >&2; exit 1");
+  judged("history: merge-base", "exit 128");
+  // The control: the same status, and nothing printed.
+  judged("verifier-commit: approval.json: verifier.commit: no ancestor", "exit 1");
 });
 
 test("a linked worktree answers as its clone does, also with the clone's grafts", () => {

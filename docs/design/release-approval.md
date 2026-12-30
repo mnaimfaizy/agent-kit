@@ -63,13 +63,13 @@ node scripts/release-approval.mjs check-all
 
 Each option is given once, as `--name value` or `--name=value`. A pass exits 0. A refusal prints one line on stderr, `refused: <reason>: <detail>`, and exits 1; `usage` exits 2. A detail names an option, a key or a path, never what a file holds, with control characters written as `\u{…}`. Any other error prints `failed: unexpected error` and exits 1.
 
-**The repository is the tool's own clone,** the one that `scripts/release-approval.mjs` lies in. No option names another. It has to be able to answer: a clone that is shallow or partial, that has a ref under `refs/replace/` or a grafts file, is refused `history`, because Git could then fetch from the network or show another history.
+**The repository is the tool's own clone,** the one that `scripts/release-approval.mjs` lies in. No option names another. It has to be able to answer: a clone that is shallow or partial, that has a ref under `refs/replace/` or a grafts file, is refused `history`, because Git could then fetch from the network or show another history. So is one that lacks a commit between the two it compares.
 
 ### `make`
 
 `make` writes a set from an accepted Publication record, its expected identity and a verifier commit. The five files come from Git's objects of `--verifier-commit`, never from working files. `--out` is an existing, empty folder and may lie in this clone. `make` judges the finished set as `check` does and writes it only then, all of it or nothing.
 
-**The person who runs it says that the record is accepted.** The tool cannot know that, and prints so. It also prints which verifier commit each of the record's two installs used, or `none`. They may differ from `--verifier-commit`; compare them.
+**The person who runs it says that the record is accepted.** The tool cannot know that, and prints so. It also prints which verifier commit each of the record's two installs used, or `none`. They may differ from `--verifier-commit`; compare them. A commit there that is the release's own or its candidate's is a reason not to approve: the package was then checked by its own revision.
 
 | Reason              | When, in this order                                                                                                                                                                                                                                                                                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -79,6 +79,7 @@ Each option is given once, as `--name value` or `--name=value`. A pass exits 0. 
 | `expected-identity` | `--expected` does not have the digest that the record names, is no release's identity, or its tag, commit, tree, archive digests or product are not the record's                                                                                                                                                                                    |
 | `verifier-commit`   | the verifier's commit is the record's candidate, or row 8 below refuses it                                                                                                                                                                                                                                                                          |
 | `verifier-file`     | that commit lacks one of the five files                                                                                                                                                                                                                                                                                                             |
+| `approval-invalid`  | the release's version is not in the form of the Release line's                                                                                                                                                                                                                                                                                      |
 
 `check` cannot see that a verifier's commit is the candidate, because the approval does not name the candidate. Only `make` refuses that.
 
@@ -135,14 +136,16 @@ If another release holds `main` at that time, the merge starts that release's qu
 
 ## Withdrawing an approval
 
-The tool has no command for it. In a reviewed pull request, change one word in `release-approvals/<version>/approval.json`:
+The tool has no command for it. `approval.json` is one line without spaces and without a line break at its end. In a reviewed pull request, change the one word of its `state`, from the top folder of the clone:
 
-```diff
--  "state": "approved",
-+  "state": "withdrawn",
+```bash
+sed -i 's/"state":"approved"/"state":"withdrawn"/' release-approvals/<version>/approval.json
+node scripts/release-approval.mjs check-all
 ```
 
-The bytes stay canonical, and nothing else changes. From then on `check` refuses the set `withdrawn`, and so does every comparison with it through `--published`. `check-all` still passes and prints the state.
+`check-all` must print `release-approvals/<version>: withdrawn`. An editor that adds a line break at the end of the file makes it `approval-invalid`, because the bytes are then not the canonical ones. The command adds none.
+
+From then on `check` refuses the set `withdrawn`, and so does every comparison with it through `--published`. `check-all` still passes and prints the state.
 
 **A withdrawal does not reach a Consumer who has taken the set in.** Their copy still says `"approved"`. So the maintainer then also publishes a security advisory, or a note, that asks Consumers to remove `.github/agent-kit/approved-release/`. An end date is later work.
 

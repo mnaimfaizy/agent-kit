@@ -59,7 +59,7 @@ test("git is the only program, started in one place with this environment", () =
     'const program = onPath("git");',
     'spawnSync( program, [ ...["--no-replace-objects", "-c", "core.fsmonitor=false"],',
     '...["-c", "core.commitGraph=false"], ...args ], { cwd: ROOT, env: childEnv(home), ' +
-      'maxBuffer: 2 * MAX_FILE, stdio: ["ignore", "pipe", "ignore"] } );',
+      'maxBuffer: 2 * MAX_FILE, stdio: ["ignore", "pipe", "pipe"] } );',
     "const childEnv = (home) => ({ PATH: SEARCH_PATH, HOME: home, NODE_V8_COVERAGE: undefined });",
     ".filter((folder) => isAbsolute(folder));",
     'const home = join(temp, "home"); mkdirSync(home); return use(openClone(home));',

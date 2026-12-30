@@ -145,7 +145,7 @@ GitHub does not pass on a job output that it takes for a secret ([workflow comma
 
 It checks out the default branch, installs the CLI and age before any step reads a secret, and keeps the [install rules for a publication job](cli-resolver.md#the-install-rules-for-a-publication-job).
 
-**This install is not verified.** In ordinary pin mode there is no accepted Publication record to check the package against, so while the path is dormant it departs from [ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 6. The profile may not be qualified without the verifier's `check` before the first secret and after the call.
+**This install is not verified.** Ordinary pin mode checks the package against nothing: that needs an expected identity whose approval comes from outside the package, the [Release approval](release-approval.md) of the release. None exists, and no region reads one yet. So while the path is dormant it departs from [ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 6. The profile may not be qualified without the verifier's `check` before the first secret and after the call.
 
 **The [Execution facts](confidential-publisher.md#the-execution-facts)** are written once, by one step, and uploaded before the call, kept for 4 days. They hold no finding, word or secret.
 

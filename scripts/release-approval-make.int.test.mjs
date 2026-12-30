@@ -108,6 +108,17 @@ test("usage: the approver, a commit in full, an empty folder, the platform and g
   for (const out of [full, join(full, "own"), join(full, "absent")]) {
     unmade("usage: --out", { options: { out } });
   }
+  // Not a mode without the right to read: a run as root could still list it.
+  const closed = mkdtempSync(join(clone.root, "closed-"));
+  const code = `import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
+    const list = fs.readdirSync;
+    fs.readdirSync = (path, ...rest) => {
+      if (path === ${JSON.stringify(closed)}) throw new Error("made up");
+      return list(path, ...rest);
+    };
+    syncBuiltinESMExports();`;
+  const nodeArgs = ["--import", `data:text/javascript,${encodeURIComponent(code)}`];
+  unmade("usage: --out", { options: { out: closed } }, { nodeArgs });
   assert.deepEqual(readdirSync(full), ["own"]);
   unmade("usage: platform", {}, { nodeArgs: DARWIN });
   unmade("usage: git", {}, { path: full });
