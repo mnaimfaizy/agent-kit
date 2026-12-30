@@ -57,6 +57,15 @@ glab api --paginate --output ndjson projects/:id/issues/<n>/closed_by | jq -c '{
 
 The merge requests that close issue `<n>`, each with its `iid`, its `state` (`opened`, `closed`, `locked` or `merged`) and `merged_at`. The ticket's merge request is merged when one of them has `state` `merged`. Read it here, not from the issue closing: GitLab clears a blocking link when the blocker issue closes, and an issue can be closed by hand, or by a merge into a branch other than the default. A closed ticket with no merged merge request is not merged: it is a question for the human, not a cleared blocker. This also lists each ticket's open merge requests, `state` `opened`, for the check against a teammate's branch ([TEAM.md](../TEAM.md#conflicts-with-a-teammates-branch)).
 
+`closed_by` is for a Base branch that is the default branch: GitLab closes an issue only on a merge there. For any other, read the merge requests into the Base branch, its name URL-encoded, and keep each whose description closes ticket `<n>`:
+
+```bash
+glab api --paginate --output ndjson "projects/:id/merge_requests?target_branch=<base>&state=all" \
+  | jq -c 'select((.description // "") | test("(?i)\\b(clos(e[sd]?|ing)|fix(e[sd]|ing)?|resolv(e[sd]?|ing)):?\\s+#<n>\\b")) | {iid, state, merged_at}'
+```
+
+One merged into another branch is not listed, and does not count. **Check before use** ([below](#check-before-use)).
+
 ### `public`
 
 ```bash
@@ -114,6 +123,17 @@ The first adds the label for the ticket's coarse state and removes each other st
 
 `add_labels` with a label the project does not have creates it, as a project label: a missing state label is never named here, so a label is never made without the human's yes.
 
+### `close-ticket`
+
+```bash
+glab api projects/:id/issues/<n> | jq -r .state
+glab api --paginate --output ndjson projects/:id/issues/<n>/notes | jq -r '.body | select(startswith("Merged into `"))'
+glab api projects/:id/issues/<n>/notes -F body=@<file>
+glab api -X PUT projects/:id/issues/<n> -f state_event=close
+```
+
+Only for a Base branch that is not the default branch ([TEAM.md](../TEAM.md#closing-a-merged-ticket)). The first two read whether ticket `<n>` is still open, and whether the note is there from an interrupted close: post it only when it is not. The note names the merge request as `!<mr>`, as the row does. A refusal is logged as `glab` printed it, and the run goes on.
+
 ### `pull-head`
 
 ```bash
@@ -134,6 +154,7 @@ Nothing here has been run against GitLab. Each item below was not confirmed by t
 - **How a spec lists its tickets.** No run has read a spec's task list on GitLab yet: that GitLab keeps `- [ ] #<n>` as written in the description, and that `iids[]` returns each ticket. Whether an issue can be the parent of another issue on any tier is not confirmed either.
 - **`is_blocked_by` on Free.** Whether a Free instance rejects or silently downgrades a `blocks` link, and so whether `links` can ever return `is_blocked_by` there. The `Blocked by:` line is read either way.
 - **`closed_by` after the merge.** That `closed_by` still lists a merge request once it is merged, with `state` `merged`, and lists only those that close the issue (by "Closes #<n>" or the merge request's own setting), not ones that only mention it.
+- **`merged` and `close-ticket` on another Base branch.** That `closed_by` leaves out a merge request into a branch other than the default one, that `target_branch` filters as named, and that `state_event=close` closes the issue for its assignee's role.
 - **Quick actions on a note's edit.** GitLab's Notes API says it runs and removes quick actions on create and on update; whether a line with spaces before its `/` is run too is not confirmed, which is why `write-row`'s check allows none.
 - **Label names and case.** That GitLab compares label names ignoring case, as GitHub does, so a project label `Team: Planned` is the `team: planned` label. `config.mjs check` and TEAM.md assume it.
 - **A Guest's label change.** Applying labels to an existing issue needs Planner; whether GitLab answers a Guest with an error or drops the change silently. `set-state` reads the labels back either way.

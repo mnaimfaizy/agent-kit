@@ -13,7 +13,7 @@ read_first:
 
 routes:
   commit: "use the commit-change skill (.agents/skills/commit-change/SKILL.md), stage paths by name and run node cli/bin/agent-kit.mjs commit --message-file <path>; preserve the Co-Authored-By trailer the harness adds"
-  pull_request: "with the create-pull-request skill (.agents/skills/create-pull-request/SKILL.md): node cli/bin/agent-kit.mjs pr open --draft --base main --title <title> --body-file <path> --merge-base <sha>; the body has the PR template's sections, with Closes #<n> under Issues and any Ruling under Decisions"
+  pull_request: "with the create-pull-request skill (.agents/skills/create-pull-request/SKILL.md): node cli/bin/agent-kit.mjs pr open --draft --base <base> --title <title> --body-file <path> --merge-base <sha>; the body has the PR template's sections, with Closes #<n> under Issues and any Ruling under Decisions"
   merge: "gh pr merge <n> --merge"
 
 # The suites run in the test image, as CI's Tests job runs them, so a macOS

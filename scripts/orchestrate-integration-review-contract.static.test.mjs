@@ -39,7 +39,7 @@ describe("SPEC.md item 7: an integration review before the pull request", () => 
 
   it("starts one review Delegation on the whole integration diff, after the last ticket lands", () => {
     assert.match(item, /one review Delegation/);
-    assert.match(item, /whole integration diff against the default branch/);
+    assert.match(item, /whole integration diff against the base branch/);
     assert.ok(
       item.indexOf("one review Delegation") < item.indexOf("draft the pull request"),
       "the review comes before the draft",

@@ -56,8 +56,8 @@ describe("SKILL.md: invocations", () => {
 
   it("puts `autonomous` in the argument hint", () => {
     const hint = /^argument-hint: "(.+)"$/m.exec(SKILL)[1];
-    assert.match(hint, /#<n> \[#<n>…\] \[go\] \[autonomous\]/);
-    assert.match(hint, /--spec <n> \[go\] \[autonomous\]/);
+    assert.match(hint, /#<n> \[#<n>…\] \[--base <branch>\] \[go\] \[autonomous\]/);
+    assert.match(hint, /--spec <n> \[--base <branch>\] \[go\] \[autonomous\]/);
   });
 });
 

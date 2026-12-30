@@ -26,7 +26,7 @@ read_first: # documents every Delegation reads before it plans; each must exist;
 
 routes: # how a Delegation commits and opens its pull request, and how you merge
   commit: "Conventional Commits, one logical change per commit: git commit" # convention, then command or skill
-  pull_request: "gh pr create --draft --fill; the body ends with Closes #<n>" # command or skill, and what the body carries
+  pull_request: "gh pr create --draft --fill --base <base>; the body ends with Closes #<n>" # command or skill, and what the body carries
   merge: "gh pr merge <n> --merge" # printed in the close-out, once per pull request, in order; never run
 
 regate: # what re-checks a finished branch from a worktree at its head: a list of commands (alone), or this mapping; [] leaves it to CI

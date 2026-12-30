@@ -73,7 +73,7 @@ function parseChecks(raw) {
       refuse(`check ${i + 1} has no https link`);
     if (typeof check.conclusion !== "string") refuse(`check ${i + 1} has no conclusion`);
     if (check.conclusion === "failure" && !Object.hasOwn(check, "baseConclusion"))
-      refuse(`failed check ${i + 1} has no baseConclusion: look at the default branch first`);
+      refuse(`failed check ${i + 1} has no baseConclusion: look at the base branch first`);
     if (
       Object.hasOwn(check, "baseConclusion") &&
       check.baseConclusion !== null &&
@@ -121,7 +121,7 @@ export function decide(input) {
       ],
     };
 
-  // A cancelled or timed-out job says nothing about the code, and a failure the default branch
+  // A cancelled or timed-out job says nothing about the code, and a failure the base branch
   // shares is not this branch's to fix.
   const relayable = [];
   const reasons = [];
@@ -135,13 +135,11 @@ export function decide(input) {
         `${label}: ${check.conclusion}, not a failure of the code: report it, rerun nothing`,
       );
     else if (check.baseConclusion !== null && !PASSING.has(check.baseConclusion))
-      reasons.push(
-        `${label}: not green on the default branch either: report it, work around nothing`,
-      );
+      reasons.push(`${label}: not green on the base branch either: report it, work around nothing`);
     else {
       if (check.baseConclusion === null)
         reasons.push(
-          `${label}: the default branch has no result for this check, so the failure is relayed unconfirmed`,
+          `${label}: the base branch has no result for this check, so the failure is relayed unconfirmed`,
         );
       relayable.push({ label, link: check.link });
     }
@@ -224,11 +222,11 @@ export function latestRuns(text, what) {
 }
 
 /**
- * The checks of the pull request's head, each with the default branch's result for the same name.
+ * The checks of the pull request's head, each with the base branch's result for the same name.
  * Commit statuses are not check runs and are not read.
  */
 export function checksFrom(headText, baseText) {
-  const base = latestRuns(baseText, "the default branch's check runs");
+  const base = latestRuns(baseText, "the base branch's check runs");
   return [...latestRuns(headText, "the head's check runs").values()].map((run) => {
     const seen = base.get(run.name);
     return {

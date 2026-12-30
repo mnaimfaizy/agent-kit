@@ -43,7 +43,7 @@ export const OPS = {
   merged: {
     kind: "read",
     gives:
-      "Whether a ticket's pull request is merged: the pull request that closes it, and its state.",
+      "Whether a ticket's pull request is merged into the Base branch: the pull request that closes it, and its state.",
     refs: [TRK + ":10"],
   },
   public: {
@@ -66,7 +66,7 @@ export const OPS = {
     kind: "read",
     gives:
       "A ticket's Shared Board row comments: each comment that carries the row's hidden marker, with its id, its author's login, its body and when it was last changed.",
-    refs: [TRK + ":14", GH + ":71-72"],
+    refs: [TRK + ":14", GH + ":80-81"],
     github:
       "gh api --paginate repos/<owner>/<repo>/issues/<n>/comments \\\n  --jq '.[] | select(.body | contains(\"<!-- orchestrate:shared-board-row \")) | {id, author: .user.login, updated_at, body}'",
   },
@@ -74,7 +74,7 @@ export const OPS = {
     kind: "routine write",
     gives:
       "Create a ticket's row comment, or edit it by its comment id, with a body from a file. Approved once at \"go\", for this teammate's own tickets only, and the last write of one handed off.",
-    refs: [TRK + ":15", GH + ":80-81"],
+    refs: [TRK + ":15", GH + ":89-90"],
     github:
       "gh api repos/<owner>/<repo>/issues/<n>/comments -F body=@<file> --jq .id\ngh api -X PATCH repos/<owner>/<repo>/issues/comments/<id> -F body=@<file> --jq .id",
   },
@@ -82,22 +82,28 @@ export const OPS = {
     kind: "routine write",
     gives:
       "Set a ticket's single state label: add the one for its coarse state, remove any other of the six, and read its labels back. Approved with the row.",
-    refs: [TRK + ":16", GH + ":91-94"],
+    refs: [TRK + ":16", GH + ":100-103"],
     github:
       'gh api -X POST repos/<owner>/<repo>/issues/<n>/labels -f "labels[]=<new>"\n(each other state label, encoded with Node) gh api -X DELETE "repos/<owner>/<repo>/issues/<n>/labels/$encoded"\ngh issue view <n> --json labels --jq \'.labels[].name\'',
+  },
+  "close-ticket": {
+    kind: "routine write",
+    gives:
+      'Close a ticket merged into a Base branch that is not the default branch, with a note naming it. Approved once at "go", for this teammate\'s own tickets only.',
+    refs: [TRK + ":17"],
   },
   "pull-head": {
     kind: "read",
     gives:
       "The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's.",
-    refs: [TRK + ":17"],
+    refs: [TRK + ":18"],
   },
 };
 
 // ---- the row comment, as TEAM.md's form gives it, filled for the scenario (illustrative values)
 const HEAD = {
   planned: (l) => `Planned in @${l}'s Team Run, not started yet.`,
-  parked: (b) => `Parked until #${b} is merged, then built on the default branch as it is then.`,
+  parked: (b) => `Parked until #${b} is merged, then built on the base branch as it is then.`,
   running: (pr) => `#${pr} is being worked on.`,
   runningNoPr: (br) => `Being built on \`${br}\`, with no pull request yet.`,
   reported: (l) => `Its work is reported, and @${l}'s Chief of Staff is checking it.`,
@@ -105,7 +111,7 @@ const HEAD = {
     `Waiting on @${l} to answer ${k} question(s); work on it is paused until then.`,
   verified: (pr) => `#${pr} is checked and waits on its QA.`,
   ready: (pr) =>
-    `Ready to merge: #${pr} passed every check and merges cleanly into the default branch.`,
+    `Ready to merge: #${pr} passed every check and merges cleanly into the base branch.`,
   merged: (pr) => `Done: #${pr} was merged on 2026-12-01.`,
   handedOff: (to) => `Handed off to @${to}; @${to}'s Team Run carries it on.`,
 };
@@ -114,6 +120,7 @@ function card(r) {
   if (r.waiting) out.push(`> **Waiting on @${r.login}:** ${r.waiting}`, "");
   out.push(`- **Assignee:** @${r.login}`);
   out.push(`- **Branch:** ${r.branch || "none yet"}`);
+  out.push("- **Base branch:** `main`");
   out.push(`- **Pull request:** ${r.pr || "none yet"}`);
   if (r.parked) out.push(`- **Parked on:** ${r.parked}`);
   out.push("- **Decision authority:** relay");
@@ -446,25 +453,25 @@ export const DATA = {
       id: "alex",
       label: "@alex's machine",
       role: "Chief of Staff + run folder",
-      refs: [TEAM + ":5", TEAM + ":82", TEAM + ":179", RUN + ":5"],
+      refs: [TEAM + ":5", TEAM + ":83", TEAM + ":182", RUN + ":5"],
     },
     {
       id: "sam",
       label: "@sam's machine",
       role: "Chief of Staff + run folder",
-      refs: [TEAM + ":5", TEAM + ":82", TEAM + ":179", RUN + ":5"],
+      refs: [TEAM + ":5", TEAM + ":83", TEAM + ":182", RUN + ":5"],
     },
     {
       id: "priya",
       label: "@priya's machine",
       role: "Chief of Staff + run folder",
-      refs: [TEAM + ":5", TEAM + ":82", TEAM + ":179", RUN + ":5"],
+      refs: [TEAM + ":5", TEAM + ":83", TEAM + ":182", RUN + ":5"],
     },
     {
       id: "tracker",
       label: "Tracker + remote (GitHub)",
       role: "spec #400 and its tickets",
-      refs: [ADR14 + ":7", TEAM + ":82", TRK + ":5-17"],
+      refs: [ADR14 + ":7", TEAM + ":83", TRK + ":5-18"],
     },
     {
       id: "observer",
@@ -664,7 +671,7 @@ export const DATA = {
           ops: ["labels"],
           caption: "Two of six state labels missing; plan asks to create them.",
           delta: [d("alex", "go", "plan shown; asks: create 2 labels?")],
-          refs: [TEAM + ":72"],
+          refs: [TEAM + ":73"],
           note: "Label names are compared ignoring case and spaces at either end. Which two are missing is not part of the scenario.",
         }),
       ],
@@ -688,7 +695,7 @@ export const DATA = {
             d("tracker", "labels", "6 of 6 team: labels"),
             d("alex", "go", "go (relay): row + label on #401 only"),
           ],
-          refs: [TEAM + ":72"],
+          refs: [TEAM + ":73"],
           note: "Creating a label is a write as the human, never routine. A no leaves the labels uncreated and the run goes on.",
         }),
         msgBeat({
@@ -696,7 +703,7 @@ export const DATA = {
           from: "alex",
           ops: ["spec-tickets"],
           caption: "Re-reads #401's assignees just before writing: still only @alex.",
-          refs: [TEAM + ":173", TEAM + ":205"],
+          refs: [TEAM + ":176", TEAM + ":212"],
           same: ["@alex · no state"],
         }),
         msgBeat({
@@ -704,7 +711,7 @@ export const DATA = {
           from: "alex",
           ops: ["row"],
           caption: "Finds no row comment carrying this run's id.",
-          refs: [TEAM + ":175"],
+          refs: [TEAM + ":178"],
         }),
         {
           id: "first-writes-4",
@@ -712,7 +719,7 @@ export const DATA = {
           actor: "local",
           caption: "Renders the row into shared-board/401.md from the local board.",
           delta: [d("alex", "copies", "401.md: planned (not sent)")],
-          refs: [TEAM + ":171"],
+          refs: [TEAM + ":174"],
           detail: {
             shape: C.a401planned,
             note: "The rendered row is compared with the copy last written. There is none yet, so it is written.",
@@ -731,7 +738,7 @@ export const DATA = {
             d("alex", "copies", "401.md = row comment"),
             d("alex", "board", "#401 planned · row: comment <id>"),
           ],
-          refs: [TEAM + ":176", GH + ":77-84"],
+          refs: [TEAM + ":179", GH + ":86-93"],
         }),
         msgBeat({
           id: "first-writes-6",
@@ -739,7 +746,7 @@ export const DATA = {
           ops: ["set-state"],
           caption: "Then the label, after the row; reads labels back.",
           delta: [d("tracker", "t401", tk("@alex · team: planned", "✎ row by @alex: planned"))],
-          refs: [TEAM + ":177", TEAM + ":163-165"],
+          refs: [TEAM + ":180", TEAM + ":166-168"],
           note: "After the row, so a label never runs ahead of the row it mirrors. A read-back that does not show the label is logged once; it is not a Decision Request.",
         }),
       ],
@@ -770,7 +777,7 @@ export const DATA = {
             ),
             d("sam", "copies", "402.md = row comment"),
           ],
-          refs: [TEAM + ":102", TEAM + ":128", TEAM + ":144"],
+          refs: [TEAM + ":104", TEAM + ":131", TEAM + ":147"],
         }),
         {
           id: "others-write-2",
@@ -798,7 +805,7 @@ export const DATA = {
             }),
             d("priya", "copies", "403.md = row comment"),
           ],
-          refs: [TEAM + ":82", TEAM + ":169"],
+          refs: [TEAM + ":83", TEAM + ":172"],
         }),
         {
           id: "others-write-4",
@@ -807,7 +814,7 @@ export const DATA = {
           caption: "#404 and #405 get nothing: no single assignee, no writer.",
           delta: [],
           same: ["unassigned ·", "@alex @sam ·"],
-          refs: [TEAM + ":169"],
+          refs: [TEAM + ":172"],
           detail: {
             shape: "#404 unassigned · no row, no label\n#405 @alex @sam · no row, no label",
             note: "Rows are written only on a teammate's own tickets: never on a teammate's, an unassigned one, or one that needs one assignee.",
@@ -860,7 +867,7 @@ export const DATA = {
             }),
             d("alex", "copies", "401.md = row comment (running)"),
           ],
-          refs: [TEAM + ":171", TEAM + ":191"],
+          refs: [TEAM + ":174", TEAM + ":198"],
           note: "Rendered into shared-board/401.md and compared with the last copy: the pull request, the branch's head and a milestone changed.",
         }),
         {
@@ -870,7 +877,7 @@ export const DATA = {
           caption: "Coarse state still running: no label write.",
           delta: [],
           same: ["team: running"],
-          refs: [TEAM + ":163", TEAM + ":177"],
+          refs: [TEAM + ":166", TEAM + ":180"],
           detail: {
             shape: "coarse state before: running · after: running → set-state not called",
             note: "The state label changes only when the coarse state changes. It became team: running when the Delegation was spawned.",
@@ -884,7 +891,7 @@ export const DATA = {
           delta: [],
           same: ["403.md"],
           derived: true,
-          refs: [TEAM + ":171"],
+          refs: [TEAM + ":174"],
           detail: {
             shape: "render #403's row → compare with shared-board/403.md → equal → no write",
             note: "The Updated time is part of a change, never a reason for one. A quiet row is not a dead run.",
@@ -919,7 +926,7 @@ export const DATA = {
             d("priya", "board", "#403 waiting · 1 question"),
             d("priya", "waits", "Decision Request on #403: waits on @priya"),
           ],
-          refs: [TEAM + ":192", "GLOSSARY.md (Decision Request)"],
+          refs: [TEAM + ":199", "GLOSSARY.md (Decision Request)"],
           detail: { shape: "milestone: stopped on a Decision Request" },
         },
         msgBeat({
@@ -939,7 +946,7 @@ export const DATA = {
             ),
             d("priya", "copies", "403.md = row comment (waiting)"),
           ],
-          refs: [TEAM + ":86", TEAM + ":124", TEAM + ":146"],
+          refs: [TEAM + ":87", TEAM + ":126", TEAM + ":149"],
           note: "The Waiting on line is written by the Chief of Staff for the row, never copied from a brief, a log or command output.",
         }),
         {
@@ -949,7 +956,7 @@ export const DATA = {
           caption: "Full question, options and evidence stay local.",
           delta: [],
           same: ["Decision Request on #403"],
-          refs: [TEAM + ":281"],
+          refs: [TEAM + ":288"],
           detail: {
             shape:
               "stays in Priya's run folder: the full Decision Request, its options, evidence and answer",
@@ -969,7 +976,7 @@ export const DATA = {
             }),
             d("priya", "copies", "403.md = row comment (running)"),
           ],
-          refs: [TEAM + ":192", TEAM + ":145"],
+          refs: [TEAM + ":199", TEAM + ":148"],
         }),
       ],
     },
@@ -997,7 +1004,7 @@ export const DATA = {
           from: "priya",
           ops: ["pull-head"],
           caption: "Reads #411's head to test-merge Priya's verified branch.",
-          refs: [TEAM + ":263"],
+          refs: [TEAM + ":270"],
         }),
         {
           id: "conflict-2",
@@ -1005,7 +1012,7 @@ export const DATA = {
           actor: "local",
           caption: "Test-merge conflicts. Not a Decision Request, not a Ruling.",
           delta: [d("priya", "board", "#403 verified · PR #413\nconflicts with #411 (@alex)")],
-          refs: [TEAM + ":263", TEAM + ":265"],
+          refs: [TEAM + ":270", TEAM + ":272"],
           detail: {
             shape: "test-merge issue-403 against #411's head → conflict",
             note: "A Chief of Staff rules only on its own branches. It never changes, merges or comments on a teammate's branch or pull request, and the merge order is not its to set.",
@@ -1029,7 +1036,7 @@ export const DATA = {
               { card: C.p403conflict },
             ),
           ],
-          refs: [TEAM + ":105", TEAM + ":131"],
+          refs: [TEAM + ":107", TEAM + ":134"],
           note: "The coarse state did not change (verified is running), so no label write.",
         }),
       ],
@@ -1096,7 +1103,7 @@ export const DATA = {
               },
             ),
           ],
-          refs: [TEAM + ":160"],
+          refs: [TEAM + ":163"],
         }),
         msgBeat({
           id: "merge-3",
@@ -1110,14 +1117,14 @@ export const DATA = {
           id: "merge-4",
           in: "sam",
           actor: "local",
-          caption: "Closes the wait; spawns #402 from the default branch as it is now.",
+          caption: "Closes the wait; spawns #402 from the base branch as it is now.",
           delta: [
             d("sam", "waits", "none (wait closed at this wake-up)"),
             d("sam", "board", "#402 running"),
           ],
           refs: [TEAM + ":50"],
           detail: {
-            shape: "wait-closed (same wait-id)\nspawn #402's Delegation from the default branch",
+            shape: "wait-closed (same wait-id)\nspawn #402's Delegation from the base branch",
             note: "The Activity Log says the wait's close time is the wake-up's.",
           },
         },
@@ -1136,7 +1143,7 @@ export const DATA = {
               { card: C.s402running },
             ),
           ],
-          refs: [TEAM + ":188-189"],
+          refs: [TEAM + ":195-196"],
         }),
         msgBeat({
           id: "merge-6",
@@ -1145,7 +1152,7 @@ export const DATA = {
           caption: "Either PR merged: Conflicts with line removed; Priya re-gates.",
           card: C.p403clear,
           delta: [
-            d("priya", "board", "#403 verified · PR #413\nre-gates on the moved default branch"),
+            d("priya", "board", "#403 verified · PR #413\nre-gates on the moved base branch"),
             d(
               "tracker",
               "t403",
@@ -1155,8 +1162,8 @@ export const DATA = {
               },
             ),
           ],
-          refs: [TEAM + ":265"],
-          note: "First merged wins: #411 landed as it was; #413 merges the default branch in and re-gates.",
+          refs: [TEAM + ":272"],
+          note: "First merged wins: #411 landed as it was; #413 merges the base branch in and re-gates.",
         }),
       ],
     },
@@ -1165,7 +1172,7 @@ export const DATA = {
       title: "Reassignment is a hand-off",
       settles: "How does a row change owner?",
       startNote:
-        "Between chapters (derived): to re-gate, #403's Delegation merged the moved default branch into issue-403 and pushed e2a7c55. The push sent #403 back to reported, and its row was written.",
+        "Between chapters (derived): to re-gate, #403's Delegation merged the moved base branch into issue-403 and pushed e2a7c55. The push sent #403 back to reported, and its row was written.",
       start: [
         d("priya", "board", "#403 reported · PR #413"),
         d("priya", "copies", "403.md = row comment (reported)"),
@@ -1198,7 +1205,7 @@ export const DATA = {
           from: "priya",
           ops: ["spec-tickets"],
           caption: "Re-read before writing: #403 is no longer Priya's.",
-          refs: [TEAM + ":205", TEAM + ":207"],
+          refs: [TEAM + ":212", TEAM + ":214"],
           same: ["@sam · team: running\n✎ row by @priya"],
           note: "From here nothing is written on #403, row or label, and the work is not stopped.",
         }),
@@ -1211,7 +1218,7 @@ export const DATA = {
             d("priya", "board", "#403 reported · writes on it paused"),
             d("priya", "waits", "Decision Request: #403 now @sam's"),
           ],
-          refs: [TEAM + ":211-216"],
+          refs: [TEAM + ":218-223"],
           detail: {
             shape:
               "#403 is assigned to @sam now. Branch issue-403 at <head>; what is done and left.\n1. Hand it off (recommended: one assignee)\n2. Ask for it back",
@@ -1227,7 +1234,7 @@ export const DATA = {
           caption: "Branch pushed as it stands; Delegation stopped.",
           shape: "git push <remote> issue-403 (as it stands)\nhead: f00ba12",
           note: "Not a tracker operation: the Delegation pushes its branch and reports its head, then the Chief of Staff stops it. A Delegation that no longer answers is not waited on.",
-          refs: [TEAM + ":224"],
+          refs: [TEAM + ":231"],
         }),
         msgBeat({
           id: "handoff-5",
@@ -1249,7 +1256,7 @@ export const DATA = {
             ),
             d("priya", "copies", "403.md = last row (dropped)"),
           ],
-          refs: [TEAM + ":225", TEAM + ":228"],
+          refs: [TEAM + ":232", TEAM + ":235"],
           note: "Made although #403 is no longer Priya's, on her yes, and never repeated. The state label is left as it is, for the new owner.",
         }),
         {
@@ -1262,7 +1269,7 @@ export const DATA = {
             d("priya", "waits", "none"),
             d("priya", "lists", "not run here: #401 @alex, #402 @sam, #403 @sam\n" + OTHERS),
           ],
-          refs: [TEAM + ":226"],
+          refs: [TEAM + ":233"],
           detail: {
             shape: "local board: #403 dropped · handed off to @sam at `issue-403@f00ba12`",
           },
@@ -1272,22 +1279,22 @@ export const DATA = {
           from: "sam",
           ops: ["row"],
           caption: "Finds Priya's hand-off milestone naming @sam.",
-          refs: [TEAM + ":232"],
+          refs: [TEAM + ":239"],
           same: ["stale: row by @priya"],
         }),
         {
           id: "handoff-8",
           in: "sam",
           actor: "local",
-          caption: "New Delegation from that branch, default branch merged in.",
+          caption: "New Delegation from that branch, base branch merged in.",
           delta: [
             d("sam", "board", "#402 running\n#403 running, picked up from @priya"),
             d("sam", "lists", "not run here: #401 @alex\n" + OTHERS),
           ],
-          refs: [TEAM + ":50", TEAM + ":232"],
+          refs: [TEAM + ":50", TEAM + ":239"],
           detail: {
             shape:
-              "picked up from @priya at `issue-403@f00ba12`\nfetch issue-403 from the remote, work on it from that head; merge the default branch in first",
+              "picked up from @priya at `issue-403@f00ba12`\nfetch issue-403 from the remote, work on it from that head; merge the base branch in first",
           },
         },
         msgBeat({
@@ -1309,7 +1316,7 @@ export const DATA = {
               { card: two(C.s403running, C.p403dropped) },
             ),
           ],
-          refs: [TEAM + ":236", ADR14 + ":21"],
+          refs: [TEAM + ":243", ADR14 + ":21"],
           note: "Editing another person's comment needs write access, and the old row is the previous owner's record.",
         }),
       ],
@@ -1333,7 +1340,7 @@ export const DATA = {
           actor: "local",
           caption: "Takes each ticket's row: the current assignee's newest by updated_at.",
           delta: [d("observer", "tree", "#403: @sam's comment is the row")],
-          refs: [TEAM + ":240"],
+          refs: [TEAM + ":247"],
           detail: {
             shape:
               "a row comment counts only when its marker's author is the comment's own author\nthe row: the current assignee's, newest by updated_at\nnone by the assignee: the newest of all, shown stale",
@@ -1386,7 +1393,7 @@ export const DATA = {
           caption: "A teammate opens spec #400 on GitHub: each ticket's assignee and label.",
           delta: [],
           same: ["· team: "],
-          refs: [ADR14 + ":23", TEAM + ":82"],
+          refs: [ADR14 + ":23", TEAM + ":83"],
           detail: {
             shape:
               "spec #400's sub-issue list (illustrative)\n#401 @alex · team: merged\n#402 @sam · team: running\n#403 @sam · team: running\n#404 unassigned · no label\n#405 @alex @sam · no label",
@@ -1400,7 +1407,7 @@ export const DATA = {
           caption: "Opening a ticket shows its row comment: the full status card.",
           delta: [],
           same: ["✎ row by @sam: running, picked up"],
-          refs: [ADR14 + ":23", TEAM + ":82", TEAM + ":240"],
+          refs: [ADR14 + ":23", TEAM + ":83", TEAM + ":247"],
           detail: {
             shape:
               "#403's page: @sam's row comment (the row: the current assignee's)\nbelow it, @priya's older comment, ending handed off to @sam",
@@ -1435,7 +1442,7 @@ export const DATA = {
           caption: "After runs close and upload, the dashboard's Spec page shows every lane.",
           delta: [],
           derived: true,
-          refs: [RUN + ":437", RUN + ":438", TEAM + ":285", MATES + ":489"],
+          refs: [RUN + ":437", RUN + ":438", TEAM + ":292", MATES + ":489"],
           detail: {
             shape:
               "dashboard Spec page for #400: a lane per uploaded Team Run on one clock\ntickets each teammate built · time parked on a teammate's ticket · takeovers · totals",
@@ -1470,7 +1477,7 @@ export const DATA = {
       ],
       correct: 1,
       why: "A Chief of Staff rules only on its own branches; it never touches a teammate's PR.",
-      refs: [TEAM + ":263-265"],
+      refs: [TEAM + ":270-272"],
     },
     {
       id: "cp-reassign",
@@ -1484,7 +1491,7 @@ export const DATA = {
       ],
       correct: 1,
       why: "Assignee is the human's; work is never stopped unasked; only the Shared Board writes pause.",
-      refs: [TEAM + ":5", TEAM + ":207", TEAM + ":211", TEAM + ":218"],
+      refs: [TEAM + ":5", TEAM + ":214", TEAM + ":218", TEAM + ":225"],
     },
   ],
   halts: [
@@ -1494,21 +1501,21 @@ export const DATA = {
       waitsOn:
         "Alex reads the Dispatch Plan. The go approves the routine write “Shared Board: row comment and state labels on my assigned tickets”, for Alex's own tickets only; the yes creates the labels.",
       gate: "Alex says go (and yes to create the labels)",
-      refs: [TEAM + ":63", TEAM + ":72"],
+      refs: [TEAM + ":64", TEAM + ":73"],
     },
     {
       id: "halt-others-go",
       before: "others-write-1",
       waitsOn: "Sam and Priya each read their own plan. Each teammate's go is their own.",
       gate: "Sam and Priya each say go",
-      refs: [TEAM + ":64"],
+      refs: [TEAM + ":65"],
     },
     {
       id: "halt-answer",
       before: "question-4",
       waitsOn: "Priya answers the Decision Request, in her own run.",
       gate: "Priya answers the question",
-      refs: [TEAM + ":124"],
+      refs: [TEAM + ":126"],
     },
     {
       id: "halt-merge",
@@ -1523,7 +1530,7 @@ export const DATA = {
       waitsOn:
         "Priya chooses. Meanwhile the Delegation keeps working; only the Shared Board writes on #403 pause.",
       gate: "Priya chooses Hand it off",
-      refs: [TEAM + ":211-216", TEAM + ":218"],
+      refs: [TEAM + ":218-223", TEAM + ":225"],
     },
     {
       id: "halt-sam-resume",
@@ -1549,13 +1556,13 @@ const teammateRecords = {
     title: "The go, and Decision authority",
     shape:
       'routine write approved once, at go: "Shared Board: row comment and state labels on my assigned tickets"\n  covers only this teammate\'s own tickets\nDecision authority is per teammate: go (relay) or go autonomous, for this run only\ncreating a missing label: asked in the plan, never routine',
-    refs: [TEAM + ":63", TEAM + ":64", TEAM + ":72"],
+    refs: [TEAM + ":64", TEAM + ":65", TEAM + ":73"],
   },
   board: {
     title: "Local board row",
     shape:
       "fine state (the Delegation's, on the local board) → coarse state → the row's headline\nplanned → planned · parked → parked · running, reported, sent back, verified → running\nwaiting, stalled, crashed, analysed, awaiting Ruling Review → waiting\nready to merge → ready to merge · merged → merged\ndropped → no label · landed, reviewed, passed, failed, void → never shown\nthe board is the record; the row is its projection",
-    refs: [TEAM + ":141-161", RUN + ":100", "GLOSSARY.md (Chief of Staff)"],
+    refs: [TEAM + ":144-164", RUN + ":100", "GLOSSARY.md (Chief of Staff)"],
   },
   lists: {
     title: "The plan's three lists",
@@ -1567,7 +1574,7 @@ const teammateRecords = {
     title: "shared-board/<n>.md",
     shape:
       "the copy of each row as last written, in the run folder\nthe next render is compared with it, never with the comment\nequal → nothing is written",
-    refs: [TEAM + ":171", TEAM + ":179"],
+    refs: [TEAM + ":174", TEAM + ":182"],
   },
   waits: {
     title: "Open waits",
@@ -1582,14 +1589,14 @@ const ticketRecord = {
   title: "Ticket: assignee, state label, row comments",
   shape:
     "state label: exactly one of the six; set only by set-state, after the row\n  team: planned · team: parked · team: running · team: waiting · team: ready to merge · team: merged\n✎ the row: by the current assignee's Chief of Staff, newest by updated_at\n⤳ an older or stale row comment: another author's; nothing deletes it\nmarker: <!-- orchestrate:shared-board-row ticket=<n> run=<run> author=@<login> -->",
-  refs: [TEAM + ":163", CFG + ":298-305", CFG + ":345-347", TEAM + ":115", TEAM + ":240"],
+  refs: [TEAM + ":166", CFG + ":298-305", CFG + ":345-347", TEAM + ":117", TEAM + ":247"],
 };
 for (const n of [401, 402, 403, 404, 405]) DATA.inspect[`tracker:t${n}`] = ticketRecord;
 DATA.inspect["tracker:labels"] = {
   title: "Repository labels",
   shape:
     "the six names in team.labels, compared ignoring case and spaces at either end\nmissing ones: one ask in the plan, made with create-label only on a yes",
-  refs: [TEAM + ":72", TRK + ":13"],
+  refs: [TEAM + ":73", TRK + ":13"],
 };
 DATA.inspect["tracker:prs"] = {
   title: "Pull requests",
@@ -1646,6 +1653,7 @@ export const MANIFEST = {
     row: "read",
     "write-row": "routine write",
     "set-state": "routine write",
+    "close-ticket": "routine write",
     "pull-head": "read",
   },
   rowMarkerPrefix: "<!-- orchestrate:shared-board-row ",
@@ -1684,7 +1692,7 @@ export const FINE_STATE_ROWS = {
   parked: {
     coarse: "`parked`",
     headline:
-      "Parked until #<blocker> is merged, then built on the default branch as it is then, or on the branch it was picked up or restarted from.",
+      "Parked until #<blocker> is merged, then built on the base branch as it is then, or on the branch it was picked up or restarted from.",
   },
   running: {
     coarse: "`running`",
@@ -1746,8 +1754,7 @@ export const FINE_STATE_ROWS = {
   },
   "ready to merge": {
     coarse: "`ready to merge`",
-    headline:
-      "Ready to merge: #<pr> passed every check and merges cleanly into the default branch.",
+    headline: "Ready to merge: #<pr> passed every check and merges cleanly into the base branch.",
   },
   merged: {
     coarse: "`merged`",

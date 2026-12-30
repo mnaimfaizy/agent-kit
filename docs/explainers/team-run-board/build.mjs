@@ -262,26 +262,26 @@ const writers = table(
       "This teammate's own Chief of Staff",
       `the row comment (${c("write-row")}) and the state label (${c("set-state")})`,
       "only its own: the ticket's single assignee is this teammate, re-read just before every write",
-      `a routine write, approved once at go ${m(TEAM + ":63, :169, :205")}`,
+      `a routine write, approved once at go ${m(TEAM + ":64, :172, :212")}`,
     ],
     [
       "A Chief of Staff",
       `a missing state label (${c("create-label")})`,
       "the repository",
-      `a write as the human: asked in the Dispatch Plan, never routine ${m(TEAM + ":72; " + TRK + ":13")}`,
+      `a write as the human: asked in the Dispatch Plan, never routine ${m(TEAM + ":73; " + TRK + ":13")}`,
     ],
     [
       "The old owner's Chief of Staff",
       "the last row write: dropped, handed off to the new owner",
       "the ticket handed off, once",
-      `on the human's yes, and never repeated ${m(TEAM + ":207, :225")}`,
+      `on the human's yes, and never repeated ${m(TEAM + ":214, :225")}`,
     ],
     ["Nobody's Chief of Staff", "the assignee", "any ticket", `a person sets it ${m(TEAM + ":5")}`],
     [
       "Nobody's Chief of Staff",
       "a change, merge or comment",
       "a teammate's ticket, pull request or branch",
-      `never ${m(TEAM + ":263")}`,
+      `never ${m(TEAM + ":270")}`,
     ],
   ],
 );
@@ -310,6 +310,10 @@ const rowParts = table(
     ],
     ["Assignee", "This teammate."],
     ["Branch", `The Delegation's branch and its head's short SHA, or ${c("none yet")}.`],
+    [
+      "Base branch",
+      "The branch the run's pull requests go to: the default branch, or the one the spec issue names.",
+    ],
     ["Pull request", `Its number, or ${c("none yet")}.`],
     [
       "Parked on",
@@ -351,6 +355,7 @@ const ROW_FORM = [
   "",
   "- **Assignee:** @<login>",
   "- **Branch:** `<branch>` at `<head>`",
+  "- **Base branch:** `<base>`",
   "- **Pull request:** #<pr>",
   "- **Parked on:** #<blocker> (@<teammate>) merged",
   "- **Decision authority:** <relay, or autonomous>",
@@ -405,26 +410,26 @@ const reference = [
     `${writers}
           <ul>
             <li>Neither GitHub nor GitLab locks a comment or a label against a second writer: the last write wins, with no error to the one that lost. ${refs([ADR14 + ":7"])}</li>
-            <li>So each ticket's row has one writer: the Chief of Staff of its current assignee. ${refs([TEAM + ":82", "GLOSSARY.md (Shared Board)"])}</li>
+            <li>So each ticket's row has one writer: the Chief of Staff of its current assignee. ${refs([TEAM + ":83", "GLOSSARY.md (Shared Board)"])}</li>
             <li>The tracker's assignee is the human's to set, and the only sign of whose ticket it is. ${refs([TEAM + ":5"])}</li>
           </ul>
           <h4>The tracker operations, and only these</h4>
 ${opsTable}
-          ${refs([TRK + ":5-17"])}`,
+          ${refs([TRK + ":5-18"])}`,
   ),
   panel(
     "row",
     "The row, field by field",
     "what does a row comment say, and what may it never say?",
     `          <pre class="shape">${esc(ROW_FORM)}</pre>
-          ${refs([TEAM + ":92-116"])}
+          ${refs([TEAM + ":93-118"])}
 ${rowParts}
-          ${refs([TEAM + ":120-135"])}
+          ${refs([TEAM + ":122-138"])}
           <ul>
-            <li>Every free-text piece (the headline, each question, each milestone) is written by the Chief of Staff for publication, never copied from a brief, a log or command output. ${refs([TEAM + ":86"])}</li>
-            <li>A row never carries the Handle, the Executor kind, the Model or the Wave. ${refs([TEAM + ":87"])}</li>
-            <li>No line starts with ${c("/")}: GitLab runs such a line of a note as a quick action. ${refs([TEAM + ":88"])}</li>
-            <li>The marker is ${c(MANIFEST.rowMarkerPrefix + "ticket=<n> run=<run> author=@<login> -->")}; the ${c("row")} operation finds rows by its prefix on both trackers. ${refs([TEAM + ":115", GH + ":72", GL + ":87"])}</li>
+            <li>Every free-text piece (the headline, each question, each milestone) is written by the Chief of Staff for publication, never copied from a brief, a log or command output. ${refs([TEAM + ":87"])}</li>
+            <li>A row never carries the Handle, the Executor kind, the Model or the Wave. ${refs([TEAM + ":88"])}</li>
+            <li>No line starts with ${c("/")}: GitLab runs such a line of a note as a quick action. ${refs([TEAM + ":89"])}</li>
+            <li>The marker is ${c(MANIFEST.rowMarkerPrefix + "ticket=<n> run=<run> author=@<login> -->")}; the ${c("row")} operation finds rows by its prefix on both trackers. ${refs([TEAM + ":117", GH + ":81", GL + ":96"])}</li>
           </ul>`,
   ),
   panel(
@@ -432,12 +437,12 @@ ${rowParts}
     "States and labels",
     "what does this ticket's label mean, and which fine state put it there?",
     `${statesTable}
-          ${refs([TEAM + ":141-161"])}
+          ${refs([TEAM + ":144-164"])}
           <ul>
             <li>The six coarse states are ${MANIFEST.teamStates.map(c).join(", ")}. ${refs([CFG + ":298-305", TEAM + ":44"])}</li>
             <li>The default labels are ${Object.values(MANIFEST.defaultTeamLabels).map(c).join(", ")}: ${c("team: <state>")}, with ${c("_")} as a space. ${refs([CFG + ":345-347", CONF + ":300"])}</li>
-            <li>A ticket carries exactly one: ${c("set-state")} adds its coarse state's label and removes any other of the six, after the row, and reads the labels back. ${refs([TEAM + ":163-165"])}</li>
-            <li>On a hand-off the label is left as it is, for the new owner to set. ${refs([TEAM + ":228"])}</li>
+            <li>A ticket carries exactly one: ${c("set-state")} adds its coarse state's label and removes any other of the six, after the row, and reads the labels back. ${refs([TEAM + ":166-168"])}</li>
+            <li>On a hand-off the label is left as it is, for the new owner to set. ${refs([TEAM + ":235"])}</li>
           </ul>`,
   ),
   panel(
@@ -447,9 +452,9 @@ ${rowParts}
     `          <ul class="holds">
 ${MILESTONES.map((x) => `            <li>${c(x)}</li>`).join("\n")}
           </ul>
-          ${refs([TEAM + ":187-197"])}
+          ${refs([TEAM + ":194-204"])}
           <ul>
-            <li>The list keeps the last ${c("team.recent_activity")} milestones, ${MANIFEST.recentActivityDefault} by default, each with its time in UTC; the setting is a whole number of 1 or more. ${refs([TEAM + ":185", CFG + ":343", CFG + ":1183-1186", CONF + ":298"])}</li>
+            <li>The list keeps the last ${c("team.recent_activity")} milestones, ${MANIFEST.recentActivityDefault} by default, each with its time in UTC; the setting is a whole number of 1 or more. ${refs([TEAM + ":192", CFG + ":343", CFG + ":1204-1207", CONF + ":298"])}</li>
           </ul>`,
   ),
   panel(
@@ -457,13 +462,13 @@ ${MILESTONES.map((x) => `            <li>${c(x)}</li>`).join("\n")}
     "Ownership edge cases",
     "what happens when people change things mid-run?",
     `          <ul>
-            <li><strong>A person edits a row:</strong> overwritten on the next write; the render is compared with the run folder's copy, never the comment, so an edit alone causes no write. ${refs([TEAM + ":255"])}</li>
-            <li><strong>A person deletes a row:</strong> re-created on the next write, with a new comment id on the board. ${refs([TEAM + ":256"])}</li>
-            <li><strong>A person removes the label:</strong> restored on the next state change; until then the row is the record. ${refs([TEAM + ":257"])}</li>
-            <li><strong>Two runs of one teammate:</strong> only the marker's run id tells them apart; the run that finds another's id writes nothing there and asks: resume that run, or take the row over. ${refs([TEAM + ":244-249"])}</li>
-            <li><strong>Which comment is the row:</strong> the current assignee's, newest by ${c("updated_at")}; with none, the newest of all, shown as stale. Nothing deletes the older ones. ${refs([TEAM + ":240"])}</li>
+            <li><strong>A person edits a row:</strong> overwritten on the next write; the render is compared with the run folder's copy, never the comment, so an edit alone causes no write. ${refs([TEAM + ":262"])}</li>
+            <li><strong>A person deletes a row:</strong> re-created on the next write, with a new comment id on the board. ${refs([TEAM + ":263"])}</li>
+            <li><strong>A person removes the label:</strong> restored on the next state change; until then the row is the record. ${refs([TEAM + ":264"])}</li>
+            <li><strong>Two runs of one teammate:</strong> only the marker's run id tells them apart; the run that finds another's id writes nothing there and asks: resume that run, or take the row over. ${refs([TEAM + ":251-256"])}</li>
+            <li><strong>Which comment is the row:</strong> the current assignee's, newest by ${c("updated_at")}; with none, the newest of all, shown as stale. Nothing deletes the older ones. ${refs([TEAM + ":247"])}</li>
             <li><strong>A lost machine:</strong> the Shared Board cannot rebuild a run; a new Team Run takes the old rows over and restarts unfinished tickets from their branch heads. ${refs([RUN + ":212-220", ADR15 + ":21"])}</li>
-            <li><strong>A write fails:</strong> it is logged with what the tracker printed, and the run goes on; the Shared Board never holds up the work. ${refs([TEAM + ":181"])}</li>
+            <li><strong>A write fails:</strong> it is logged with what the tracker printed, and the run goes on; the Shared Board never holds up the work. ${refs([TEAM + ":184"])}</li>
           </ul>`,
   ),
   panel(
@@ -471,9 +476,9 @@ ${MILESTONES.map((x) => `            <li>${c(x)}</li>`).join("\n")}
     "What stays local",
     "what does a teammate never see of my run?",
     `          <ul>
-            <li>The Shared Board publishes only the row and the state label. The briefs, reports, full Decision Requests and answers, the Ruling Ledger, evidence, Activity Logs and QA files stay in the run folder. ${refs([TEAM + ":281", "GLOSSARY.md (Decision Request)"])}</li>
-            <li>${c("--resume")} and verification read the run folder, never the row. ${refs([TEAM + ":82"])}</li>
-            <li>The local ${c("board.html")} links to the Shared Board on the spec's issue, ${c("https://<repo>/issues/<spec>")} (${c("/-/issues/")} on GitLab), and never copies a teammate's row. ${refs([TEAM + ":279", REC + ":2543-2548", RUN + ":162"])}</li>
+            <li>The Shared Board publishes only the row and the state label. The briefs, reports, full Decision Requests and answers, the Ruling Ledger, evidence, Activity Logs and QA files stay in the run folder. ${refs([TEAM + ":288", "GLOSSARY.md (Decision Request)"])}</li>
+            <li>${c("--resume")} and verification read the run folder, never the row. ${refs([TEAM + ":83"])}</li>
+            <li>The local ${c("board.html")} links to the Shared Board on the spec's issue, ${c("https://<repo>/issues/<spec>")} (${c("/-/issues/")} on GitLab), and never copies a teammate's row. ${refs([TEAM + ":286", REC + ":2543-2548", RUN + ":162"])}</li>
           </ul>`,
   ),
   panel(

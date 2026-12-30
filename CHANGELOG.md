@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+- **Minor:** an `orchestrate` run can build on another branch than the default one, such as a feature branch a team shares: name it in the spec issue (`Base branch: <branch>`) or with `--base <branch>`. Tickets are cut from it, their pull requests target it, every merge check uses it, and in a Team Run a teammate's ticket unblocks yours once it is merged there. The run closes each ticket itself, since GitHub and GitLab do not for such a branch, and offers one pull request to the default branch at the end ([The base branch](docs/orchestrate.md#the-base-branch), [ADR 0078](docs/adr/0078-a-runs-base-branch-is-named-on-the-spec-issue-and-its-tickets-close-on-merge-into-it.md)). Every Shared Board row now shows its Base branch. With no line and no flag, a run works on the default branch as before. **Consumer action:** `agent-kit upgrade` (or copy `skills/orchestrate/`); to use another branch, put `--base <base>` in `routes.pull_request`.
+
 ## [1.0.0-beta.25] - 2026-12-24
 
 - **Patch:** the implement workflow works in a private repository: its `prepare` job may read pull requests (`pull-requests: read`) and its `publish` job may read the issue's comments (`issues: read`), on the job token also when a GitHub App pushes. Before, `prepare` stopped at "Name the branch" with HTTP 403, and a request for wider paths always asked a person because the plan's earlier revisions could not be read. A public repository behaves as before. **Consumer action:** `agent-kit upgrade`; a Caller that follows the example already grants both scopes.

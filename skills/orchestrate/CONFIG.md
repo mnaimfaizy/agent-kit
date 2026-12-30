@@ -7,7 +7,7 @@ run_dir: tmp/orchestrate # gitignored; the board and both Activity Logs live her
 read_first: [AGENTS.md, CONTRIBUTING.md, GLOSSARY.md]
 routes:
   commit: "Conventional Commits, one logical change each: git commit"
-  pull_request: "gh pr create --draft --fill, body ends with Closes #<n>"
+  pull_request: "gh pr create --draft --fill --base <base>, body ends with Closes #<n>"
   merge: "gh pr merge <n> --merge" # printed, never run
 regate:
   - uv run pytest
@@ -68,7 +68,7 @@ Tabs, anchors, aliases, multi-line scalars, flow collections that span lines, a 
 | `executors`      | this harness        | Another harness, or an ordered list of harnesses, for one kind of Delegation. Not the default. See below.                                                                                                                 |
 | `limits`         | see below           | How many building Delegations run at once, and the shared resources that have one holder at a time.                                                                                                                       |
 | `decisions`      | see below           | Where a human decision is recorded, so a reviewer of the pull request can see it.                                                                                                                                         |
-| `ready_to_merge` | see below           | What Ready to Merge requires beyond green CI and a clean merge into the default branch as it now is.                                                                                                                      |
+| `ready_to_merge` | see below           | What Ready to Merge requires beyond green CI and a clean merge into the base branch as it now is.                                                                                                                         |
 | `spec`           | see below           | How a spec run (`--spec <n>`) lands its work. A run on a set of issues reads none of it.                                                                                                                                  |
 | `tracker`        | `detect`            | The issue tracker a Team Run (`--spec <n> --team`) reads its tickets from. See below.                                                                                                                                     |
 | `team`           | see below           | A Team Run's state labels, and how much a Shared Board row keeps. Only a Team Run reads it.                                                                                                                               |
@@ -79,11 +79,11 @@ A value in any route, command or skill name is free text: the brief carries it a
 
 ### `routes`
 
-| Key            | Default     | Meaning                                                                                                 |
-| -------------- | ----------- | ------------------------------------------------------------------------------------------------------- |
-| `commit`       | none: asked | How a Delegation commits: the message convention, and the command or skill that makes the commit.       |
-| `pull_request` | none: asked | How a Delegation opens its pull request: the command or skill, draft or not, and what the body carries. |
-| `merge`        | none        | The merge command printed in the close-out, once per pull request in the merge order. It is never run.  |
+| Key            | Default     | Meaning                                                                                                                                                                                                                                                                             |
+| -------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commit`       | none: asked | How a Delegation commits: the message convention, and the command or skill that makes the commit.                                                                                                                                                                                   |
+| `pull_request` | none: asked | How a Delegation opens its pull request: the command or skill, draft or not, and what the body carries. A `<base>` in it is filled in with the run's Base branch ([SKILL.md](SKILL.md#the-base-branch)); a run on another branch than the default one asks for a route that has it. |
+| `merge`        | none        | The merge command printed in the close-out, once per pull request in the merge order. It is never run.                                                                                                                                                                              |
 
 ### `skills`
 
@@ -126,7 +126,7 @@ regate:
       reason: fails on main under macOS bash 3.2, tracked in #123
 ```
 
-`node "<skill>/config.mjs" regate <sha> --out <file>` runs the commands and compares what failed to this list ([SKILL.md](SKILL.md#7-verify-each-report)). A failure that is not listed fails the re-gate, and is named. An entry only excuses named test failures: a command that exits with anything but 1 (pytest's 2 to 5 are not test failures), that prints a failure no test name accounts for (a coverage threshold, `--cov-fail-under`), or that counts more failures than it names, fails the re-gate even when every named test is listed. Give each command one test runner, since `cmd1; cmd2` hides a failure of `cmd2` behind the exit and names of `cmd1`; chain with `&&`. An entry is for a test that fails on the default branch as well: it stops a known failure from being read by eye each time, and a fix removes its entry. `check` prints the commands as `regate` and the list as `regate_allowed_failures`, `[]` when there is none.
+`node "<skill>/config.mjs" regate <sha> --out <file>` runs the commands and compares what failed to this list ([SKILL.md](SKILL.md#7-verify-each-report)). A failure that is not listed fails the re-gate, and is named. An entry only excuses named test failures: a command that exits with anything but 1 (pytest's 2 to 5 are not test failures), that prints a failure no test name accounts for (a coverage threshold, `--cov-fail-under`), or that counts more failures than it names, fails the re-gate even when every named test is listed. Give each command one test runner, since `cmd1; cmd2` hides a failure of `cmd2` behind the exit and names of `cmd1`; chain with `&&`. An entry is for a test that fails on the base branch as well: it stops a known failure from being read by eye each time, and a fix removes its entry. `check` prints the commands as `regate` and the list as `regate_allowed_failures`, `[]` when there is none.
 
 #### Re-gate preflight
 
@@ -157,7 +157,7 @@ On both routes the Delegation re-gates its own branch before it reports ([BRIEF.
 - **`full`:** the Chief of Staff also runs the `regate` commands on each reported head, in a detached worktree of its own.
 - **`delegation-and-ci`:** CI on the head stands in for the Chief of Staff's re-gate, and the board's Verification cell says `re-gate: CI (config)`. Choose it where CI runs what `regate` runs: the Chief of Staff does not compare the two, so a command CI leaves out is run by the Delegation alone. A head on which no CI ran is re-gated as under `full`.
 
-The route applies only to a run's pull-request rows: a spec's integration-branch tickets ([SPEC.md](SPEC.md#on-an-integration-branch)) and factory mode ([FACTORY.md](FACTORY.md#the-steps-kept)) keep the full re-gate. The default-branch check's re-gate on the merge result also runs on both routes, because that merge commit is built locally and never pushed, so no CI runs on it ([SKILL.md](SKILL.md#the-default-branch-check)).
+The route applies only to a run's pull-request rows: a spec's integration-branch tickets ([SPEC.md](SPEC.md#on-an-integration-branch)) and factory mode ([FACTORY.md](FACTORY.md#the-steps-kept)) keep the full re-gate. The base-branch check's re-gate on the merge result also runs on both routes, because that merge commit is built locally and never pushed, so no CI runs on it ([SKILL.md](SKILL.md#the-base-branch-check)).
 
 ### `models`
 
@@ -258,7 +258,7 @@ The **QA Stack** is a shared resource whether or not `shared` names it: every QA
 
 ### `ready_to_merge`
 
-A Delegation is Ready to Merge only when every check on its head has passed and its branch merges cleanly into the default branch as it now is, and is not behind it where the repository requires branches to be up to date, unless the human chose to merge it as it is ([SKILL.md](SKILL.md#the-default-branch-check)). These keys add to that; they never take either away.
+A Delegation is Ready to Merge only when every check on its head has passed and its branch merges cleanly into the base branch as it now is, and is not behind it where the repository requires branches to be up to date, unless the human chose to merge it as it is ([SKILL.md](SKILL.md#the-base-branch-check)). These keys add to that; they never take either away.
 
 | Key               | Default   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -271,10 +271,10 @@ A Delegation is Ready to Merge only when every check on its head has passed and 
 
 Read only by a spec run ([SPEC.md](SPEC.md#the-landing)).
 
-| Key                  | Default                | Meaning                                                                                                                                                                                                                                                                                              |
-| -------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `landing`            | `ask`                  | `integration-branch`: each ticket lands on one local branch, which ends in one pull request. `per-ticket`: each ticket opens its own pull request, and a later wave waits for its blockers to be merged. `ask`: the Dispatch Plan asks, with what each costs. Either way, the plan says which it is. |
-| `integration_branch` | `orchestrate/spec-<n>` | The integration branch's name, with `<n>` replaced by the spec's number. `<n>` must be in it, and is its only placeholder; with it filled in, the name must be a valid git branch name. The branch is local: it is pushed only on a yes.                                                             |
+| Key                  | Default                | Meaning                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `landing`            | `ask`                  | `integration-branch`: each ticket lands on one local branch, which ends in one pull request. `per-ticket`: each ticket opens its own pull request, and a later wave waits for its blockers to be merged. `ask`: the Dispatch Plan asks, with what each costs. Either way, the plan says which it is.                                                        |
+| `integration_branch` | `orchestrate/spec-<n>` | The integration branch's name, with `<n>` replaced by the spec's number. `<n>` must be in it, and is its only placeholder; with it filled in, the name must be a valid git branch name. The branch is local: it is pushed only on a yes. It is not the Base branch, which is shared, on the remote, and set per run ([SKILL.md](SKILL.md#the-base-branch)). |
 
 ### `tracker`
 

@@ -44,7 +44,7 @@ const failure = (name, extra = {}) => ({
   ...extra,
 });
 
-/** The two API responses a check list stands for: the head's runs, and the default branch's. */
+/** The two API responses a check list stands for: the head's runs, and the base branch's. */
 function runsOf(checks, firstId = 100) {
   const head = checks.map((c, i) => ({
     id: firstId + i,
@@ -176,7 +176,7 @@ test("a Delegation that is not working relays nothing; one with a live branch do
   assert.equal(w.check({ flags: { state: "sent-back" } }).json.answer, "refused");
 });
 
-test("a failure the default branch shares, or an infrastructure result, is reported and not relayed", (t) => {
+test("a failure the base branch shares, or an infrastructure result, is reported and not relayed", (t) => {
   const w = world(t);
   const mixed = w.check({
     checks: [
@@ -275,7 +275,7 @@ test("a missing argument is a usage error", () => {
   assert.equal(run.stdout, "");
 });
 
-test("a failed check the default branch has no result for is relayed, and says so", (t) => {
+test("a failed check the base branch has no result for is relayed, and says so", (t) => {
   const w = world(t);
   const result = w.check({ checks: [failure("Tests", { baseConclusion: null })] });
   assert.equal(result.json.answer, "relay");

@@ -775,15 +775,36 @@ function branchPatternProblem(v) {
   if (!v.includes("<n>")) return "expected `<n>` in it, for the spec's number";
   const name = v.replaceAll("<n>", "1");
   if (/[<>]/.test(name)) return "`<n>` is the only placeholder";
-  const bad =
-    /[\x00-\x20\x7f~^:?*[\\]/.test(name) ||
-    name.startsWith("-") ||
-    name.includes("..") ||
-    name.includes("@{") ||
-    name === "@" ||
-    name.endsWith(".") ||
-    name.split("/").some((part) => part === "" || part.startsWith(".") || part.endsWith(".lock"));
-  return bad ? "expected a valid git branch name once `<n>` is filled in" : null;
+  return validBranch(name) ? null : "expected a valid git branch name once `<n>` is filled in";
+}
+
+/**
+ * A Base branch comes from an issue's text and goes into shell commands, so it
+ * is held to fewer characters than git allows: git accepts `a;b` and `$(x)`.
+ */
+const safeBranch = (name) => /^[\w./@+#-]+$/.test(name) && validBranch(name);
+
+/**
+ * The branches a spec issue's body names in `Base branch: <branch>` lines,
+ * each once. A line in a fenced block or an HTML comment is an example.
+ */
+export function baseBranchLines(body) {
+  const names = new Set();
+  let fence = null;
+  for (const line of body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").split(/\r?\n/)) {
+    const mark = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (fence !== null) {
+      if (mark && mark[1].startsWith(fence) && mark[2].trim() === "") fence = null;
+      continue;
+    }
+    if (mark) {
+      fence = mark[1];
+      continue;
+    }
+    const named = line.match(/^\s*(?:[-*+]\s+)?(?:\*\*)?Base branch(?::\*\*|\*\*:|:)(.*)$/i);
+    if (named) names.add(named[1].trim().replace(/^`([^`]*)`$/, "$1"));
+  }
+  return [...names];
 }
 
 /**
@@ -2389,9 +2410,78 @@ const inside = (dir, path) => {
   return rel !== "" && !/^\.\.(?:[\\/]|$)/.test(rel) && !isAbsolute(rel);
 };
 
+/**
+ * `base --default <branch> [--base <branch>] [--spec-body <file>]`: null on bad
+ * arguments. A flag and a spec line that disagree are a problem, never a
+ * precedence, since each teammate's run would otherwise settle it alone. Whether
+ * the branch exists is the caller's check: this reads no remote.
+ */
+function baseCommand(rest, io) {
+  const options = {};
+  for (let n = 0; n < rest.length; n += 2) {
+    const [name, value] = [rest[n], rest[n + 1]];
+    if (!["--default", "--base", "--spec-body", "--answers", "--repo"].includes(name)) return null;
+    if (value === undefined || value.startsWith("--") || Object.hasOwn(options, name)) return null;
+    options[name] = value;
+  }
+  if (options["--default"] === undefined) return null;
+  const checked = main(
+    [
+      "check",
+      ...["--answers", "--repo"].flatMap((k) => (options[k] === undefined ? [] : [k, options[k]])),
+    ],
+    io,
+  );
+  if (checked.code === 2) return checked;
+  const { problems: configProblems, effective } = JSON.parse(checked.out);
+
+  let lines = [];
+  if (options["--spec-body"] !== undefined) {
+    const file = resolve(io.cwd ?? process.cwd(), options["--repo"] ?? ".", options["--spec-body"]);
+    try {
+      lines = baseBranchLines(readFileSync(file, "utf8"));
+    } catch (error) {
+      return { code: 2, out: `the spec body cannot be read (${error?.code ?? error})\n` };
+    }
+  }
+  const problems = [...configProblems];
+  const flag = options["--base"] ?? null;
+  const named = [...new Set([...(flag === null ? [] : [flag]), ...lines])];
+  for (const name of [options["--default"], ...named])
+    if (!safeBranch(name))
+      problems.push(
+        `${JSON.stringify(name)} is not a branch name this skill takes: ` +
+          "letters, digits and `. _ / @ + # -`, as git allows them",
+      );
+  if (lines.length > 1)
+    problems.push(`the spec names more than one Base branch: ${lines.join(", ")}`);
+  else if (named.length > 1)
+    problems.push(`\`--base ${flag}\` and the spec's \`Base branch: ${lines[0]}\` disagree`);
+
+  const base = problems.length ? null : (named[0] ?? options["--default"]);
+  const isDefault = base === options["--default"];
+  const route = effective?.routes.pull_request ?? null;
+  const needs = [];
+  if (base !== null && !isDefault && route !== null && !route.includes("<base>"))
+    needs.push(
+      `routes.pull_request: it has no \`<base>\`, so a pull request may not target \`${base}\`; ` +
+        "give the route with `<base>` where the branch goes",
+    );
+  const result = {
+    base,
+    source: base === null ? null : lines.length ? "spec" : flag !== null ? "flag" : "default",
+    is_default: base === null ? null : isDefault,
+    pull_request: base === null ? null : (route?.replaceAll("<base>", () => base) ?? null),
+    problems,
+    needs,
+  };
+  return { code: problems.length ? 1 : 0, out: `${JSON.stringify(result, null, 2)}\n` };
+}
+
 const USAGE =
   "usage: node config.mjs check [--answers <file.json>] [--repo <dir>] | where <skill> [--repo <dir>]\n" +
   "       node config.mjs choose --harness <id> --delegations <file.json> --available <file.json> [--answers <file.json>] [--repo <dir>]\n" +
+  "       node config.mjs base --default <branch> [--base <branch>] [--spec-body <file>] [--answers <file.json>] [--repo <dir>]\n" +
   "       node config.mjs regate <sha> --out <file> [--repo <dir>] [--tools <a,b>]\n" +
   "       node config.mjs preflight [--repo <checkout>] [--tools node,uv,jq]\n" +
   "       node config.mjs land <branch> --cut <sha> --onto <integration> --fence <glob>... [--repo <dir>]\n";
@@ -2409,6 +2499,7 @@ export function main(argv, io = {}) {
   if (command === "preflight") return preflightCommand(rest, io) ?? usage;
   if (command === "land") return landCommand(rest, io) ?? usage;
   if (command === "choose") return chooseCommand(rest, io) ?? usage;
+  if (command === "base") return baseCommand(rest, io) ?? usage;
   if (command !== "check") return usage;
   const options = {};
   for (let n = 0; n < rest.length; n += 2) {

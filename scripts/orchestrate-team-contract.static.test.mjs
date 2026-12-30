@@ -50,8 +50,8 @@ describe("SKILL.md: the `--team` argument", () => {
 
   it("puts `--team` in the argument hint, only after `--spec <n>`", () => {
     const hint = /^argument-hint: "(.+)"$/m.exec(SKILL)[1];
-    assert.match(hint, /--spec <n> --team \[go\] \[autonomous\]/);
-    assert.match(hint, /--spec <n> \[go\] \[autonomous\]/);
+    assert.match(hint, /--spec <n> --team \[--base <branch>\] \[go\] \[autonomous\]/);
+    assert.match(hint, /--spec <n> \[--base <branch>\] \[go\] \[autonomous\]/);
     for (const form of hint.split(" | "))
       if (form.includes("--team")) assert.match(form, /^--spec <n> --team /, form);
     assert.equal(hint.match(/--team/g).length, 1, "`--team` appears in one form only");
@@ -705,9 +705,9 @@ describe("docs/orchestrate.md: the Team Run's facts match the skill", () => {
     assert.match(files, /on GitHub and on GitLab/);
   });
 
-  it("says `--spec` takes `--team` beside `go` and `autonomous`", () => {
+  it("says `--spec` takes `--team` and `--base` beside `go` and `autonomous`", () => {
     const row = DOC.split("\n").find((l) => l.startsWith("| `/orchestrate --spec 50 [go]"));
-    assert.match(row, /nothing else but `--team`, `go` and `autonomous`/);
+    assert.match(row, /nothing else but `--team`, `--base <branch>`, `go` and `autonomous`/);
   });
 
   it("lists `shared-board/<n>.md` in the Run state layout", () => {
@@ -777,10 +777,10 @@ describe("trackers/github.md: `merged` once the pull request is merged", () => {
 });
 
 describe("TEAM.md and RUN.md: a parked ticket picked up or restarted from a branch", () => {
-  it("is unparked from that branch, with the default branch merged in", () => {
+  it("is unparked from that branch, with the base branch merged in", () => {
     const blocking = section(TEAM, "### Blocking across teammates");
     assert.match(blocking, /picked up or restarted from a branch/);
-    assert.match(blocking, /merges the default branch into it/);
+    assert.match(blocking, /merges the base branch into it/);
     const parked = TEAM.split("\n").find((l) => l.startsWith("| `parked` "));
     assert.match(parked, /or on the branch it was picked up or restarted from/);
     assert.match(section(RUN, "## Resume"), /6\. .*picked up or restarted from a branch/);

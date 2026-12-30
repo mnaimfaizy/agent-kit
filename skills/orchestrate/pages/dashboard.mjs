@@ -41,7 +41,7 @@ export const CAUSE_INFO = Object.freeze({
     avoidable: true,
     label: "Human choice",
     meaning:
-      "A decision that was yours to make but could have been approved ahead of time: merging, merging the default branch in, passing QA Review boxes.",
+      "A decision that was yours to make but could have been approved ahead of time: merging, merging the base branch in, passing QA Review boxes.",
     fix: "Approve it ahead of time if you always answer the same way.",
   },
   "harness-limit": {
