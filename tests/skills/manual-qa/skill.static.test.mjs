@@ -954,7 +954,7 @@ test("on `mobile`, each pass installs, relaunches, checks the API address and si
     assert.ok(next > at, `${item} comes in order`);
     at = next;
   }
-  // Every start of a stack leads here.
+  // Before, the head and a `url` run are each a pass: one with no link would skip the app checks.
   const flat = step5().replace(/\s+/g, " ");
   assert.equal(flat.split("](#the-app-on-a-mobile-surface)").length - 1, 3);
 });
