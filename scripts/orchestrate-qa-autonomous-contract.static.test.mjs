@@ -186,6 +186,13 @@ describe("the tests qa-plan suggests, whole or partial", () => {
     assert.match(declined, /Activity Log/);
   });
 
+  it("a test held for the human is carried too, marked held and not declined", () => {
+    const declined = bullet(QA_BRIEF, "   - **The tests already declined:**");
+    assert.match(declined, /`qa-held\.md`/);
+    assert.match(declined, /marked held, not declined/);
+    assert.match(declined, /close-out/);
+  });
+
   it("step 9 says a partial test leaves the live scenario in the plan", () => {
     assert.match(STEP9, /partial test[^.]*live scenario stays/);
   });
