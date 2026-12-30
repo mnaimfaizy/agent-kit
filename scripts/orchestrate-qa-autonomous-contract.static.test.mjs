@@ -894,6 +894,12 @@ describe("hosted targets typed in the Dispatch Plan (#421)", () => {
     assert.match(hosts, /only `hosted` goes ahead/);
   });
 
+  it("never accepts a production host, in the Dispatch Plan or the brief (#1203)", () => {
+    assert.match(hosts, /never accepts a production host/);
+    assert.match(hosts, /never pass `--production`, even when the human says/);
+    assert.match(QA_BRIEF, /never carries a production host/);
+  });
+
   it("holds a `stop` or unconfirmed entry before go, and only its scenarios", () => {
     assert.match(hosts, /`stop`/);
     assert.match(hosts, /unconfirmed/);
