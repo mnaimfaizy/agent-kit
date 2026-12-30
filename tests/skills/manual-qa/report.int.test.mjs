@@ -2924,3 +2924,73 @@ test("report commands show report usage when readiness answers lack a value", ()
     }
   }
 });
+
+const APP =
+  "at the merge-base, build `aaa1111` calling `http://localhost:4000`; " +
+  "at the head, build `bbb2222` calling `http://localhost:4000`";
+const APP_PASS = "| S1: An admin invites a new member | PASS | `qa-report-pr-57/s1.png` | sent |";
+const APP_LEFT =
+  "| S2: A signed-out visitor cannot open the members page | left for a person | none | no driver |";
+/** A `mobile` report, with an **App:** line after **Run:** when one is given. */
+const mobileReport = (app, rows = [APP_PASS, APP_LEFT]) => {
+  const text = reportFor(rows).replace(", `web`, driven by", ", `mobile`, driven by");
+  return app === undefined
+    ? text
+    : text.replace("- **Accounts:**", `- **App:**${app}\n- **Accounts:**`);
+};
+
+test("a `mobile` run's report names the app build and the API address each pass used", () => {
+  const { report, problems } = readReport(mobileReport(` ${APP}`));
+  assert.deepEqual(problems, []);
+  assert.equal(report.app, APP);
+
+  assert.match(readReport(mobileReport()).problems.join("\n"), /no `- \*\*App:\*\*` line/);
+  assert.match(readReport(mobileReport("")).problems.join("\n"), /App:\*\* line is empty/);
+  assert.match(
+    readReport(mobileReport(" <each pass's build>")).problems.join("\n"),
+    /App:\*\* line still carries the template's placeholder/,
+  );
+  const twice = mobileReport(` ${APP}\n- **App:** ${APP}`);
+  assert.match(readReport(twice).problems.join("\n"), /header has 2 \*\*App:\*\* lines/);
+});
+
+test("every report with rows whose **Run:** line names `mobile` needs an **App:** line, even with every scenario held", () => {
+  assert.deepEqual(readReport(PASSED).problems, []);
+  assert.equal(readReport(PASSED).report.app, null);
+  const left = APP_PASS.replace("PASS | `qa-report-pr-57/s1.png`", "left for a person | none");
+  assert.match(
+    readReport(mobileReport(undefined, [left, APP_LEFT])).problems.join("\n"),
+    /no `- \*\*App:\*\*` line/,
+  );
+  const held = mobileReport(" not launched: no app build of the head", [left, APP_LEFT]);
+  assert.deepEqual(readReport(held).problems, []);
+
+  // Neither report broke a rule, so nobody should have to edit one by hand before the merge.
+  const web = reportFor([APP_LEFT.replace("left for a person | none", "PASS | `s2.png`")]);
+  const merged = mergeReports(held, web, { delegation: "d42-qa2" });
+  assert.deepEqual(merged.problems, []);
+  assert.equal(readReport(merged.body).report.app, "not launched: no app build of the head");
+});
+
+test("an **App:** line may say the app was not launched, when only another surface ran", () => {
+  const held = mobileReport().replace("`mobile`, driven by", "`web`, `mobile`, driven by");
+  assert.match(readReport(held).problems.join("\n"), /or `not launched: <why>`/);
+  const app = "- **App:** not launched: no app build of the head\n";
+  const said = held.replace("- **Accounts:**", `${app}- **Accounts:**`);
+  assert.deepEqual(readReport(said).problems, []);
+});
+
+test("mergeReports keeps the app each run used", () => {
+  const scoped = mobileReport(` ${APP}`, [
+    APP_LEFT.replace("left for a person | none", "PASS | `qa-report-pr-57/s2.png`"),
+  ]);
+  const onWeb = mergeReports(reportFor([APP_PASS, APP_LEFT]), scoped, { delegation: "d42-qa2" });
+  assert.deepEqual(onWeb.problems, []);
+  assert.equal(readReport(onWeb.body).report.app, APP);
+
+  const both = mergeReports(mobileReport(" at the head, build `ccc3333`"), scoped, {
+    delegation: "d42-qa2",
+  });
+  assert.deepEqual(both.problems, []);
+  assert.equal(readReport(both.body).report.app, `at the head, build \`ccc3333\`; ${APP}`);
+});

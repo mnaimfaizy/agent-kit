@@ -230,6 +230,8 @@ export function parseSummary(body, { places } = {}) {
 
 /** The optional QA Report header line listing where the run departed from the plan or the rules. */
 const DEVIATIONS_LABEL = "- **Run deviations:**";
+/** The QA Report header line naming the app build and the API address each `mobile` pass used. */
+const APP_LABEL = "- **App:**";
 /** The optional QA Report header line saying the run took its run needs from an `--answers` file. */
 const REUSED_LABEL = "- Run answers reused from";
 /** The optional QA Report header line naming which scenarios came from scoped QA Delegations. */
@@ -447,8 +449,8 @@ const cells = (row) =>
  *   subject: number | null, pr: number | null, head: string | null,
  *   target: "stack" | "url" | null, results: {id: string, scenario: string, result: string,
  *   before: string, evidence: string[], notes: string}[], failed: boolean, stopped: boolean,
- *   record: string | null, deviations: string | null, runAnswers: string | null,
- *   reviews: string[]},
+ *   record: string | null, deviations: string | null, app: string | null,
+ *   runAnswers: string | null, reviews: string[]},
  *   problems: string[]}}
  */
 export function readReport(text) {
@@ -471,6 +473,8 @@ export function readReport(text) {
     record: null,
     // The **Run deviations:** line's text, or `null`: the line is left out when there were none.
     deviations: null,
+    // The **App:** line's text, or `null`: a `mobile` report with rows must have one, a `desktop` one may.
+    app: null,
     // What the `Run answers reused from` line says after its label (`<file>: <values>`), or `null`.
     runAnswers: null,
     // Scoped QA Delegations merged into this head's report (`{ delegation, scenarios }[]`).
@@ -558,6 +562,26 @@ export function readReport(text) {
       problems.push(
         "the **Run deviations:** line still carries the template's placeholder: write each " +
           "departure and what was done about it, or leave the line out",
+      );
+  }
+
+  const appLines = lines
+    .slice(0, headerEnd)
+    .filter((line, n) => !fenced[n] && line.startsWith(APP_LABEL));
+  if (appLines.length > 1)
+    problems.push(
+      `the header has ${appLines.length} **App:** lines: put every pass on one line, separated by semicolons`,
+    );
+  if (appLines.length) {
+    report.app = appLines[0].slice(APP_LABEL.length).trim();
+    if (!report.app)
+      problems.push(
+        "the **App:** line is empty: name the app build and the API address each pass used",
+      );
+    else if (report.app.startsWith("<") || report.app.includes("←"))
+      problems.push(
+        "the **App:** line still carries the template's placeholder: name the app build and the " +
+          "API address each pass used",
       );
   }
 
@@ -801,6 +825,12 @@ export function readReport(text) {
               `${row.result}, <why>\``,
           );
   }
+
+  if (report.app === null && report.surfaces.includes("mobile") && report.results.length)
+    problems.push(
+      "the **Run:** line names `mobile`, but there is no `- **App:**` line: name the app build and " +
+        "the API address each pass used, or `not launched: <why>`",
+    );
 
   const record = found["Execution record"];
   if (!record) problems.push("no `## Execution record` section");
@@ -1478,6 +1508,7 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
   for (const line of baseParts.headerLines) {
     if (
       line.startsWith(DEVIATIONS_LABEL) ||
+      line.startsWith(APP_LABEL) ||
       line.startsWith(REUSED_LABEL) ||
       line.startsWith(SCOPED_RUNS_LABEL)
     )
@@ -1501,6 +1532,8 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
     }
     mergedHeader.push(line);
   }
+  const app = [...new Set([base.report.app, scoped.report.app])].filter(Boolean).join("; ");
+  if (app) mergedHeader.push(`${APP_LABEL} ${app}`);
   const deviations = [base.report.deviations, scoped.report.deviations].filter(Boolean).join("; ");
   if (deviations) mergedHeader.push(`${DEVIATIONS_LABEL} ${deviations}`);
   const reused = base.report.runAnswers ?? scoped.report.runAnswers;
