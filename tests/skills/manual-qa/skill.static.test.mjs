@@ -757,7 +757,10 @@ test("step 6 documents the recorder, its step rules and what its check cannot ca
   assert.match(flat, /A list longer than the screen gets one step for each scroll position/);
   assert.match(flat, /cannot catch a value drawn inside a picture, one the tool's text leaves out/);
   assert.match(flat, /no line of it can end the input and run as a command/);
-  assert.match(flat, /The recorder asks the person nothing, in an autonomous run or any other/);
+  assert.match(
+    flat,
+    /The recorder has no questions for the person, in an autonomous run or any other/,
+  );
   // Several plain screenshots of one scenario, at the head and at Before.
   assert.match(
     flat,
