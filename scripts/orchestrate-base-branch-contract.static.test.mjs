@@ -335,6 +335,8 @@ describe("a Base branch other than the default branch (ADR 0078)", () => {
     assert.match(own, /When there is one, say its link, and offer nothing/);
     assert.match(own, /closes nothing/);
     assert.match(own, /On a yes, look again/);
+    assert.match(own, /Add the Base branch as the head \(`--head <base>`/);
+    assert.match(own, /never `--fill`, and leave out the route's closing lines/);
     assert.match(own, /The run stops there/);
   });
 
