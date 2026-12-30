@@ -1174,3 +1174,15 @@ test("the env file rule names the target it is for", () => {
   assert.match(skill, /Not opening a file is a `url` run's rule/);
   assert.match(adapter, /prints a git-ignored file[^\n]*does not meet this contract/);
 });
+
+test("step 5 readies the app the plan names, and the diff wins over its merge-base parts (#1198)", () => {
+  const text = readFileSync(new URL("../../../skills/manual-qa/SKILL.md", import.meta.url), "utf8");
+  const app = text.split("#### The app on a `mobile` or `desktop` surface")[1].split("\n#### ")[0];
+  assert.match(app, /`plan\.brief\.app` \(\[ANATOMY\.md\]\(ANATOMY\.md#the-app-under-test\)\)/);
+  assert.match(
+    app,
+    /With no device of its `platform` here, each `mobile` scenario is left for a person/,
+  );
+  assert.match(app, /The diff wins over a plan that leaves `native` out/);
+  assert.match(app, /`not observed: <part> is not at the merge-base`/);
+});

@@ -808,3 +808,28 @@ test("step 4 says how to name new tests when a suite has one row", () => {
     /one row for the whole suite[^\n]*git diff <merge-base> HEAD[^\n]*\[reconstructed\]/,
   );
 });
+
+test("the plan check accepts ANATOMY.md's own example of the app under test (#1198)", () => {
+  const app = section("Run brief").split("### The app under test")[1] ?? "";
+  const example = /```markdown\n([\s\S]*?)```/.exec(app)?.[1];
+  assert.ok(example, "ANATOMY.md's Run brief has no example of the app under test");
+  const plan = readFileSync(join(HERE, "fixtures", "plans", "good-format-4.md"), "utf8");
+  const text = plan
+    .replace("format=4", "format=5")
+    .replace("- **Surface:** `web`", "- **Surface:** `mobile`")
+    .replace("\n\n## Setup", `\n${example}\n## Setup`);
+  const { plan: read, problems } = validatePlan(text);
+  assert.deepEqual(problems, []);
+  assert.equal(read.brief.app.platform, "ios");
+  assert.deepEqual(read.brief.app.movesToMergeBase, ["bundle", "api"]);
+});
+
+test("ANATOMY.md says what `Capture: video` gives on `mobile` and `desktop` (#1198)", () => {
+  const capture = /^- \*\*Capture:\*\* what evidence.*$/m.exec(section("Scenarios"))?.[0] ?? "";
+  assert.match(capture, /On `web`, `video` gives a Storyboard and an MP4/);
+  assert.match(capture, /On `mobile` and `desktop`, `video` gives a Storyboard and no MP4/);
+});
+
+test("step 6 fills in the app under test for a plan with a `mobile` scenario (#1198)", () => {
+  assert.match(composeStep(), /\[ANATOMY\.md\]\(ANATOMY\.md#the-app-under-test\)/);
+});
