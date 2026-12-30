@@ -1072,7 +1072,7 @@ body                                        → api, and some web drivers
 screen                                      → web, desktop or mobile
 local-file                                  → a surface whose driver opens file://</pre>
                 <p>S1 must see an HttpOnly cookie, so it is api with Observes: httponly-cookies. S2 must see two screens, so it is web.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:159</code>, <code>skills/qa-plan/SKILL.md:163</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:171</code>, <code>skills/qa-plan/SKILL.md:175</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="compose-5">
@@ -1080,7 +1080,7 @@ local-file                                  → a surface whose driver opens fil
               <div class="detail">
 
                 <p>A scenario drives exactly one Surface with one driver. adapter.mjs plan refuses one scenario whose Observes: no single Surface can see, and says to split it.</p>
-                <p class="refs">Refs: <code>docs/adr/0045-a-promise-that-needs-two-surfaces-is-planned-as-two-scenarios.md:7</code>, <code>skills/qa-plan/SKILL.md:163</code></p>
+                <p class="refs">Refs: <code>docs/adr/0045-a-promise-that-needs-two-surfaces-is-planned-as-two-scenarios.md:7</code>, <code>skills/qa-plan/SKILL.md:175</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="compose-6">
@@ -1089,7 +1089,7 @@ local-file                                  → a surface whose driver opens fil
                 <pre>## Sign-off checklist
 - [ ] Review: [local] docs/x.html says the token lasts 30 days</pre>
                 <p>local is for a promise to read before the merge; a deferred Place is for one that depends on staging or production. No run checks a Review box; only a person ticks it.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:157</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:169</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="compose-7">
@@ -1101,7 +1101,7 @@ local-file                                  → a surface whose driver opens fil
 
 node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → must exit 0</pre>
                 <p>It is the same check manual-qa runs before it accepts a plan.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:185</code>, <code>skills/qa-plan/adapter.mjs:1602</code>, <code>skills/qa-plan/adapter.mjs:1685</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:197</code>, <code>skills/qa-plan/adapter.mjs:1602</code>, <code>skills/qa-plan/adapter.mjs:1685</code></p>
               </div>
             </li>
           </ol>
@@ -1111,7 +1111,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
           <h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="deliver">2. Where does the plan go, and what crosses? <span aria-label="(has a halt)">✋</span></a></h3>
           <p class="settles">Settles: The file is the whole interface.</p>
           <ol class="log-beats">
-            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: The developer reads the draft, with each Review box named to them. Gate action: “Confirm the draft”. <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:185-187</code></p></li>
+            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: The developer reads the draft, with each Review box named to them. Gate action: “Confirm the draft”. <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:197-199</code></p></li>
             <li class="log-beat" data-beat="deliver-1">
               <a class="log-go" href="#story" data-go-beat="deliver-1"><span class="n">2.1</span> <span class="actor" title="qa-plan (the developer's agent)"><span aria-hidden="true">◆</span><span class="sr-only">qa-plan (the developer's agent):</span></span> <span class="route">qa-plan → Pull request</span> <code>plan → pull request</code> <span class="cap">Delivery rule picks working copy, tracker issue or PR comment.</span></a>
               <div class="detail">
@@ -1120,7 +1120,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
   tracker-issue  one issue per subject; the pull request gets a &lt;!-- qa-plan-link --&gt; comment
   pr-comment     one comment on the pull request, its first line the marker</pre>
                 <p>The example takes one of the two that reach the pull request.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code>, <code>skills/qa-plan/adapter.mjs:37-39</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:204-219</code>, <code>skills/qa-plan/adapter.mjs:37-39</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-2">
@@ -1128,7 +1128,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
               <div class="detail">
 
                 <p>A comment or issue is found by its first line, the marker with any format from 1 to 4, and edited; a new one is posted only when none is found.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:198-207</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:210-219</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-3">
@@ -1731,8 +1731,8 @@ merge-base 4f1c0e2b7a9d3c5e8f6a1b2c3d4e5f6071829304</pre><p class="refs">Refs: <
             <dd><strong>Coverage claims</strong> <span class="muted">(claims)</span><pre class="shape">each claim tagged [observed] (two-point.mjs saw it at both points) or [reconstructed]</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:35</code>, <code>skills/qa-plan/two-point.mjs:43-44</code></p></dd>
             <dd><strong>The Residue</strong> <span class="muted">(Residue)</span><pre class="shape">what a passing CI run would not establish:
   scenarios, each on one Surface
-  Review boxes, for what only reading can check</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:12</code>, <code>skills/qa-plan/SKILL.md:157</code>, <code>skills/qa-plan/SKILL.md:159</code></p></dd>
-            <dd><strong>The plan check</strong> <span class="muted">(plan check)</span><pre class="shape">node &quot;&lt;skill&gt;/adapter.mjs&quot; plan &lt;file&gt;   must exit 0</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:185</code></p></dd>
+  Review boxes, for what only reading can check</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:12</code>, <code>skills/qa-plan/SKILL.md:169</code>, <code>skills/qa-plan/SKILL.md:171</code></p></dd>
+            <dd><strong>The plan check</strong> <span class="muted">(plan check)</span><pre class="shape">node &quot;&lt;skill&gt;/adapter.mjs&quot; plan &lt;file&gt;   must exit 0</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:197</code></p></dd>
             <dt>QA Plan file <span class="muted">(contract 1)</span></dt>
             <dd><p class="refs">Refs: <code>skills/qa-plan/ANATOMY.md:9-21</code>, <code>skills/qa-plan/ANATOMY.md:24</code></p></dd>
             <dd><strong>The plan marker</strong> <span class="muted">(marker ▣ contract)</span><pre class="shape">&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;
@@ -1775,7 +1775,7 @@ If this fails, first rule out   (each only where the scenario needs it)
 - **Steps:** …
 - **Expected result:** session A shows **Sign in to continue**; session B shows **Password updated**.
 - **A failure means:** …</pre><p class="refs">Refs: <code>skills/qa-plan/ANATOMY.md:95-108</code>, <code>skills/qa-plan/ANATOMY.md:174-193</code></p></dd>
-            <dd><strong>A Review box</strong> <span class="muted">(Sign-off)</span><pre class="shape">- [ ] Review: [local] docs/x.html says the token lasts 30 days</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:157</code></p></dd>
+            <dd><strong>A Review box</strong> <span class="muted">(Sign-off)</span><pre class="shape">- [ ] Review: [local] docs/x.html says the token lasts 30 days</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:169</code></p></dd>
             <dt>manual-qa <span class="muted">(the runner)</span></dt>
             <dd><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:12</code>, <code>skills/manual-qa/SKILL.md:126</code></p></dd>
             <dd><strong>The plan manual-qa read</strong> <span class="muted">(plan read ▣ contract)</span><pre class="shape">&lt;!-- qa-plan format=4 subject=#118 pr=#130 --&gt;
@@ -1846,9 +1846,9 @@ and one when the pointer cannot be taken out of the page.</pre><p class="refs">R
 s2.mp4: linked right after it (Capture: video only)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:267</code>, <code>skills/manual-qa/SKILL.md:268</code></p></dd>
             <dd><strong>What has left working_dir</strong> <span class="muted">(left working_dir)</span><pre class="shape">nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:&lt;tag&gt;)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:363-368</code></p></dd>
             <dt>Pull request <span class="muted">(comments)</span></dt>
-            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code>, <code>skills/manual-qa/report.mjs:17</code></p></dd>
+            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:204-219</code>, <code>skills/manual-qa/report.mjs:17</code></p></dd>
             <dd><strong>The delivered plan</strong> <span class="muted">(plan)</span><pre class="shape">pr-comment: a comment whose first line is the plan marker
-tracker-issue: a &lt;!-- qa-plan-link --&gt; comment naming the plan's issue</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:192-207</code></p></dd>
+tracker-issue: a &lt;!-- qa-plan-link --&gt; comment naming the plan's issue</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:204-219</code></p></dd>
             <dd><strong>The person's QA Report comment</strong> <span class="muted">(person's report)</span><pre class="shape">&lt;!-- qa-report --&gt;
 
 QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0
@@ -1970,7 +1970,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "label": "Pull request",
    "role": "comments",
    "refs": [
-    "skills/qa-plan/SKILL.md:192-207",
+    "skills/qa-plan/SKILL.md:204-219",
     "skills/manual-qa/report.mjs:17"
    ]
   },
@@ -2302,8 +2302,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/qa-plan/SKILL.md:159",
-      "skills/qa-plan/SKILL.md:163"
+      "skills/qa-plan/SKILL.md:171",
+      "skills/qa-plan/SKILL.md:175"
      ],
      "detail": {
       "shape": "headers, cookies, httponly-cookies, status  → api\nbody                                        → api, and some web drivers\nscreen                                      → web, desktop or mobile\nlocal-file                                  → a surface whose driver opens file://",
@@ -2318,7 +2318,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "delta": [],
      "refs": [
       "docs/adr/0045-a-promise-that-needs-two-surfaces-is-planned-as-two-scenarios.md:7",
-      "skills/qa-plan/SKILL.md:163"
+      "skills/qa-plan/SKILL.md:175"
      ],
      "detail": {
       "note": "A scenario drives exactly one Surface with one driver. adapter.mjs plan refuses one scenario whose Observes: no single Surface can see, and says to split it."
@@ -2337,7 +2337,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/qa-plan/SKILL.md:157"
+      "skills/qa-plan/SKILL.md:169"
      ],
      "detail": {
       "shape": "## Sign-off checklist\n- [ ] Review: [local] docs/x.html says the token lasts 30 days",
@@ -2379,7 +2379,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/qa-plan/SKILL.md:185",
+      "skills/qa-plan/SKILL.md:197",
       "skills/qa-plan/adapter.mjs:1602",
       "skills/qa-plan/adapter.mjs:1685"
      ],
@@ -2413,7 +2413,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/qa-plan/SKILL.md:192-207",
+      "skills/qa-plan/SKILL.md:204-219",
       "skills/qa-plan/adapter.mjs:37-39"
      ],
      "detail": {
@@ -2428,7 +2428,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A revision edits the plan found by marker; never a second.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/SKILL.md:198-207"
+      "skills/qa-plan/SKILL.md:210-219"
      ],
      "detail": {
       "note": "A comment or issue is found by its first line, the marker with any format from 1 to 4, and edited; a new one is posted only when none is found."
@@ -3236,7 +3236,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "waitsOn": "The developer reads the draft, with each Review box named to them.",
    "gate": "Confirm the draft",
    "refs": [
-    "skills/qa-plan/SKILL.md:185-187"
+    "skills/qa-plan/SKILL.md:197-199"
    ]
   },
   {
@@ -3281,15 +3281,15 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "shape": "what a passing CI run would not establish:\n  scenarios, each on one Surface\n  Review boxes, for what only reading can check",
    "refs": [
     "skills/qa-plan/SKILL.md:12",
-    "skills/qa-plan/SKILL.md:157",
-    "skills/qa-plan/SKILL.md:159"
+    "skills/qa-plan/SKILL.md:169",
+    "skills/qa-plan/SKILL.md:171"
    ]
   },
   "compose:check": {
    "title": "The plan check",
    "shape": "node \"\u003cskill>/adapter.mjs\" plan \u003cfile>   must exit 0",
    "refs": [
-    "skills/qa-plan/SKILL.md:185"
+    "skills/qa-plan/SKILL.md:197"
    ]
   },
   "plan:marker": {
@@ -3320,7 +3320,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "A Review box",
    "shape": "- [ ] Review: [local] docs/x.html says the token lasts 30 days",
    "refs": [
-    "skills/qa-plan/SKILL.md:157"
+    "skills/qa-plan/SKILL.md:169"
    ]
   },
   "runner:plan": {
@@ -3459,7 +3459,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The delivered plan",
    "shape": "pr-comment: a comment whose first line is the plan marker\ntracker-issue: a \u003c!-- qa-plan-link --> comment naming the plan's issue",
    "refs": [
-    "skills/qa-plan/SKILL.md:192-207"
+    "skills/qa-plan/SKILL.md:204-219"
    ]
   },
   "pr:report": {
@@ -4450,33 +4450,33 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/qa-plan/SKILL.md",
    "start": "**A double does not prove a live path.** A suite that replaces a service the QA Stack provides (a database, a cache, a queue) with a double, such as SQLite for Postgres or a mocked Redis, proves the code against the double. Its claim does not by itself cover a promise whose code path reaches that service, however green it is. A suite's `services` ([ADAPTER.md](ADAPTER.md#plansuites-entries)) lists the services it runs against for real; a suite without it ran against doubles only. Such a promise is covered only when a suite against the real services covers it too: a configured suite whose `services` names each one, or a CI check on the head whose workflow starts them (a `services:` block, a compose file), read from the workflow and tagged `[reconstructed]`. Name that suite or check as the promise's live check, beside the in-memory claim. With none, the promise stays for the Residue."
   },
-  "skills/qa-plan/SKILL.md:157": {
+  "skills/qa-plan/SKILL.md:169": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "A promise only reading can check (the copy of a doc, a static file the app does not serve, a code comment) has no surface to drive, so it is not a scenario, and it is never dropped: it becomes a `- [ ] Review: \u003cwhat to read, and what it must say>` box in the **Sign-off checklist** ([ANATOMY.md](ANATOMY.md#sign-off-checklist)), such as `- [ ] Review: [local] docs/x.html says the token lasts 30 days`. Write each box as `Review: [\u003cplace>] \u003ctext>`, its Place one of the configured Places (`report.places` in the config, read by `adapter.mjs plan`; `local`, `staging` and `production` by default): `local` for a promise to read before the merge, a deferred Place for one that depends on staging or production. With Places turned off (`report.places: none`), write no Place. Name the file and the words it must carry, so a person can check it without the diff. A Residue of review boxes only is still a plan: its Scenarios says `None.`."
   },
-  "skills/qa-plan/SKILL.md:159": {
+  "skills/qa-plan/SKILL.md:171": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "Pick each scenario's surface from what its **Expected result:** must observe, not from the config ([ANATOMY.md](ANATOMY.md#scenarios)). Response headers, cookies (including `HttpOnly`), status codes and response bodies are seen on `api`. Rendered copy, flows and layout are seen on `web`. The app itself is seen on `desktop` or `mobile`. The Run brief's **Surface:** is the one most scenarios use; give a scenario its own **Surface:** only when it needs another, so a promise no driver on the plan's default could see is still planned where one can. `run.surface` in the config is only the starting default for the Run brief's. When `run.surface` lists several Surfaces, pick the Run brief's **Surface:** as the one most scenarios use, choosing from the list when you can; a scenario needing a Surface outside the list still gets it as its own **Surface:**."
   },
-  "skills/qa-plan/SKILL.md:163": {
+  "skills/qa-plan/SKILL.md:175": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "Give a scenario **Observes:** whenever its **Expected result:** needs something not every driver of its surface can see: in practice response headers, `HttpOnly` cookies or a local file. List each such value from `headers`, `cookies`, `httponly-cookies`, `status`, `body`, `screen`, `local-file`, right after the scenario's **Surface:**, or after its sign-in field when it has none ([ANATOMY.md](ANATOMY.md#scenarios)), so `manual-qa` checks its driver before the run starts instead of finding out mid-scenario. Use the same list to choose the surface: `headers`, `cookies`, `httponly-cookies` and `status` are seen on `api`; `body` on `api`, and by some `web` drivers; `screen` on `web`, `desktop` or `mobile`; `local-file` on a surface whose driver can open a `file://` address, as `manual-qa`'s step 4 table gives it. A promise whose result needs values no single Surface's drivers see (for example, `status` and `screen`) is written as one scenario per Surface, each with its own setup so neither depends on the other's state; `adapter.mjs plan` refuses one scenario whose **Observes:** no single Surface can see."
   },
-  "skills/qa-plan/SKILL.md:185": {
+  "skills/qa-plan/SKILL.md:197": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "Write the plan to `\u003cworking_dir>/qa-plan-pr-\u003cn>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=4`, every claim tagged, no credentials. `node \"\u003cskill>/adapter.mjs\" plan \u003cfile>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers \u003cfile>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from \u003cfile>: \u003cvalues>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
   },
-  "skills/qa-plan/SKILL.md:185-187": {
+  "skills/qa-plan/SKILL.md:197-199": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "Write the plan to `\u003cworking_dir>/qa-plan-pr-\u003cn>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=4`, every claim tagged, no credentials. `node \"\u003cskill>/adapter.mjs\" plan \u003cfile>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers \u003cfile>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from \u003cfile>: \u003cvalues>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
    "end": "**Done when:** the person has confirmed the draft, as written or after the corrections they asked for."
   },
-  "skills/qa-plan/SKILL.md:192-207": {
+  "skills/qa-plan/SKILL.md:204-219": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "node \"\u003cskill>/adapter.mjs\" delivery --label \u003clabel> --label \u003clabel> …",
    "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
   },
-  "skills/qa-plan/SKILL.md:198-207": {
+  "skills/qa-plan/SKILL.md:210-219": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `\u003c!-- qa-plan format=1 subject=#\u003cn> `, `\u003c!-- qa-plan format=2 subject=#\u003cn> `, `\u003c!-- qa-plan format=3 subject=#\u003cn> ` or `\u003c!-- qa-plan format=4 subject=#\u003cn> ` (a plan written in an older format is still the one to replace):",
    "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."

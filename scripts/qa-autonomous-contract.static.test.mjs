@@ -139,6 +139,14 @@ describe("qa-plan: what replaces each wait", () => {
     assert.match(row(4), /commits nothing/);
   });
 
+  it("raises every suggested test, whole or partial, in one Decision Request, and none the brief says was declined", () => {
+    assert.match(row(4), /a part of one/);
+    assert.match(row(4), /one Decision Request for all of them/);
+    assert.match(row(4), /both options for each/);
+    assert.match(row(4), /the live scenario stays/);
+    assert.match(row(4), /the brief names as already declined is not raised again/);
+  });
+
   it("delivers the QA Plan on a Ruling, with the reused-answers line, each Review box naming its file and exact words", () => {
     assert.match(row(7), /Ruling/);
     assert.match(row(7), /answers\.reused/);

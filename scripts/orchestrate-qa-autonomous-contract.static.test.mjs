@@ -159,6 +159,26 @@ describe("SKILL.md: how each QA skill starts", () => {
   });
 });
 
+describe("the tests qa-plan suggests, whole or partial", () => {
+  it("step 9 takes them in one Decision Request, so QA restarts once", () => {
+    assert.match(STEP9, /a test could prove a promise, or a part of one/);
+    assert.match(STEP9, /one Decision Request carries every test it suggests/);
+    assert.match(STEP9, /one `message`/);
+  });
+
+  it("step 9 says a partial test leaves the live scenario in the plan", () => {
+    assert.match(STEP9, /partial test[^.]*live scenario stays/);
+  });
+
+  it("a declined test reaches the next QA Delegation of the same pull request, which does not raise it again", () => {
+    const declined = bullet(QA_BRIEF, "   - **The tests already declined:**");
+    assert.match(declined, /same pull request/);
+    assert.match(declined, /does not raise them again/);
+    assert.match(declined, /re-QA message/);
+    assert.match(STEP9, /names? the tests already declined/);
+  });
+});
+
 describe("the autonomous split and the Decision authority line", () => {
   it("hands over QA from the brief, all or nothing", () => {
     assert.match(AUTONOMOUS, /\*\*QA runs from the brief\.\*\*/);

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -485,6 +485,82 @@ test("step 4 asks whether a configured suite's test could prove each promise lef
     compose,
     /\*\*Done when:\*\* every promise step 4 left for the Residue is a scenario/,
   );
+});
+
+describe("step 4 offers a test for the part of a promise that needs no real service", () => {
+  const establish = skill
+    .split(/^### /m)
+    .find((part) => part.startsWith("4. Establish what automation already proves"));
+  const partial = establish
+    .split("**Could a test prove a part of it?**")[1]
+    ?.split("**Done when:**")[0];
+
+  test("only for a promise left because of a real service, and only when all three conditions hold", () => {
+    assert.ok(partial, "step 4 has no **Could a test prove a part of it?**");
+    assert.match(partial, /stays for the Residue because its path reaches a real service/);
+    assert.match(partial, /only when all three are true/);
+    assert.match(
+      partial,
+      /- The pull request changes the code of that part, and the part needs no real service\./,
+    );
+    assert.match(partial, /- A mistake in that part alone would break the promise\./);
+    assert.match(
+      partial,
+      /- A configured suite could hold the test\. When none could, say nothing about it\./,
+    );
+  });
+
+  test("gives the example of a screen that sends one field name and compares another", () => {
+    assert.match(partial, /sends `publishYear`/);
+    assert.match(partial, /compares it with `year`/);
+    assert.match(partial, /the list itself comes from a database/);
+  });
+
+  test("tells the person the part, the assertion, and that the live scenario stays either way", () => {
+    assert.match(partial, /which suite, which part, what the test would assert/);
+    assert.match(partial, /the live scenario stays in the plan whether they add the test or not/);
+    assert.match(partial, /For a bug fix, say too that the test should fail on the old code/);
+  });
+
+  test("puts whole and partial tests to the person together, chosen one by one", () => {
+    assert.match(establish, /every test this step suggests, whole or partial, together/);
+    assert.match(establish, /They choose, test by test/);
+  });
+
+  test("records an added partial test as a claim about the part, and keeps the scenario", () => {
+    assert.match(partial, /a claim about that part only, with its tag/);
+    assert.match(
+      partial,
+      /\*\*Why only a human can prove it:\*\* says what is still unproven, such as "the list read from the real database"/,
+    );
+  });
+
+  test("a partial test is not a live check and never empties the Residue", () => {
+    assert.match(partial, /never the promise's live check, and never makes the Residue empty/);
+  });
+
+  test("a covered or declined part is not offered again", () => {
+    assert.match(
+      partial,
+      /A part a test already covers, or one already declined, is not offered again/,
+    );
+  });
+
+  test("Done when covers the parts too", () => {
+    assert.match(
+      establish.split("**Done when:**")[1],
+      /checked once for a part a test could prove/,
+    );
+  });
+
+  test("DESIGN.md says why a part can be offered, and why the scenario stays", () => {
+    const why = readFileSync(join(SKILL, "DESIGN.md"), "utf8")
+      .split("\n")
+      .find((line) => line.startsWith("**A part can have a test, and the scenario stays.**"));
+    assert.ok(why, "DESIGN.md gives no reason for a partial test");
+    assert.match(why, /two causes/);
+    assert.match(why, /real service/);
+  });
 });
 
 test("Why only a human can prove it says why no configured suite could reach the promise (#206)", () => {
