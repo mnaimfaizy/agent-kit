@@ -116,12 +116,15 @@ const dir = "tmp/qa-stack";
 const pidFile = `${dir}/pids.json`;
 
 const sh = (command) => execSync(command, { stdio: "inherit" });
-const inUse = (port) =>
+const answers = (host, port) =>
   new Promise((done) => {
-    const socket = connect({ port, host: "localhost" });
+    const socket = connect({ port, host });
     socket.once("connect", () => (socket.destroy(), done(true)));
     socket.once("error", () => done(false));
   });
+// Both by number: a server on `localhost` may hold only one, and the name may give the other.
+const inUse = async (port) =>
+  (await Promise.all(["127.0.0.1", "::1"].map((host) => answers(host, port)))).includes(true);
 async function wait(port, wanted, seconds) {
   for (let n = 0; n < seconds * 4; n += 1) {
     if ((await inUse(port)) === wanted) return;

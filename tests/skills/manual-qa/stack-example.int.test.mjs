@@ -35,8 +35,15 @@ async function freePorts() {
 
 const SERVER = `import { createServer } from "node:http";
 const port = Number(process.env.PORT ?? process.argv[process.argv.indexOf("--port") + 1]);
-createServer((_, res) => res.end(process.env.VITE_API_URL ?? "api")).listen(port, "localhost");
+const host = process.env.VITE_API_URL ? "localhost" : "127.0.0.1";
+createServer((_, res) => res.end(process.env.VITE_API_URL ?? "api")).listen(port, host);
 `;
+
+/** What the server on `port` sends, on whichever loopback address it took. */
+const get = (port) =>
+  Promise.any(
+    ["127.0.0.1", "[::1]"].map(async (host) => (await fetch(`http://${host}:${port}`)).text()),
+  );
 
 /** A repository with an API and a development server, and the example's script. */
 function repository(api, web) {
@@ -77,16 +84,11 @@ test(
       const up = run("up");
       assert.equal(up.status, 0, up.stderr);
       assert.match(up.stdout, new RegExp(`http://localhost:${web}`));
-      const page = await fetch(`http://localhost:${web}`);
-      assert.equal(
-        await page.text(),
-        `http://localhost:${api}`,
-        "the app calls the stack's own API",
-      );
+      assert.equal(await get(web), `http://localhost:${api}`, "the app calls the stack's own API");
 
       const down = run("down");
       assert.equal(down.status, 0, down.stderr);
-      for (const port of [api, web]) await close(await listen(port));
+      for (const port of [api, web]) await assert.rejects(get(port));
       assert.match(readFileSync(join(repo, "docker.log"), "utf8"), /-p myapp-qa down/);
     } finally {
       run("down");
