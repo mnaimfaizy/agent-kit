@@ -1374,11 +1374,11 @@ node &quot;&lt;skill&gt;/mp4.mjs&quot; build s2-storyboard.json          → s2.
 exit 1 with refused: a field holds a sign-in value, a secret or token-shaped text;
   it names the field, never the value, and the field becomes [withheld]</pre>
                 <p>S1 is api with Capture: transcript, so it has no Storyboard: its log is its evidence.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:364</code>, <code>skills/manual-qa/SKILL.md:365</code>, <code>skills/manual-qa/SKILL.md:424</code>, <code>skills/manual-qa/SKILL.md:434</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:364</code>, <code>skills/manual-qa/SKILL.md:365</code>, <code>skills/manual-qa/SKILL.md:438</code>, <code>skills/manual-qa/SKILL.md:446</code></p>
               </div>
             </li>
             <li class="log-cp"><strong>Predict.</strong> Session A signs in as the role user. The still at that step withholds the password. What does the MP4 show? Choices: The sign-in, with the password field as dots · Nothing: the Scene opens after sign-in · A blurred sign-in.
-              <div class="detail"><p>Answer: The sign-in, with the password field as dots. A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.</p><p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:141</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p></div>
+              <div class="detail"><p>Answer: The sign-in, with the password field as dots. A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.</p><p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:166</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p></div>
             </li>
             <li class="log-beat" data-beat="evidence-10">
               <a class="log-go" href="#story" data-go-beat="evidence-10"><span class="n">5.10</span> <span class="actor" title="manual-qa (the runner)"><span aria-hidden="true">●</span><span class="sr-only">manual-qa (the runner):</span></span> <span class="route">in working_dir evidence</span> <span class="cap">A role's Scene plays from recording start: the sign-in is on camera.</span></a>
@@ -1386,7 +1386,7 @@ exit 1 with refused: a field holds a sign-in value, a secret or token-shaped tex
                 <pre>opensAtStart = kind === &quot;role&quot; || kind === &quot;nobody&quot;
 Scenes split at each change of Session: here A, B, A</pre>
                 <p>Session A signs in as the role user, so the MP4 plays A's sign-in: the password field as dots (best-effort), any value the page shows by itself visible.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:138-142</code>, <code>skills/manual-qa/mp4.mjs:230-232</code>, <code>skills/manual-qa/storyboard.mjs:221-226</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:160-166</code>, <code>skills/manual-qa/mp4.mjs:282-285</code>, <code>skills/manual-qa/storyboard.mjs:221-226</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="evidence-11">
@@ -1394,7 +1394,7 @@ Scenes split at each change of Session: here A, B, A</pre>
               <div class="detail">
 
                 <p>A rule, not this run's case: both Sessions here sign in as roles. A Scenario account's values are chosen during the run and never go into the evidence.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:138-142</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/mp4.mjs:160-166</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code></p>
               </div>
             </li>
           </ol>
@@ -1423,7 +1423,7 @@ QA passed                     every row is PASS
 ## Follow-ups
 - Review, for a person: [local] docs/x.html says the token lasts 30 days</pre>
                 <p>The headline is implied by the rows alone. A Review box is not a row: it goes under Follow-ups, and the posted comment lists it under Left for a person.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/report.mjs:299-304</code>, <code>skills/manual-qa/SKILL.md:576-580</code>, <code>skills/manual-qa/SKILL.md:458</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/report.mjs:299-304</code>, <code>skills/manual-qa/SKILL.md:588-592</code>, <code>skills/manual-qa/SKILL.md:470</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="report-3">
@@ -1432,10 +1432,10 @@ QA passed                     every row is PASS
                 <pre>node &quot;&lt;skill&gt;/report.mjs&quot; read &quot;&lt;report file&gt;&quot; --plan &quot;&lt;plan file&gt;&quot;
 exit 1 names what is out of shape, or what the report owes the plan</pre>
 
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:458-466</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:470-478</code></p>
               </div>
             </li>
-            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: A person says yes to posting, and to each upload one by one. A failed run's media is never offered. Gate action: “Post the report”. <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:470</code>, <code>skills/manual-qa/SKILL.md:489-511</code>, <code>skills/manual-qa/SKILL.md:498</code></p></li>
+            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: A person says yes to posting, and to each upload one by one. A failed run's media is never offered. Gate action: “Post the report”. <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:482</code>, <code>skills/manual-qa/SKILL.md:501-523</code>, <code>skills/manual-qa/SKILL.md:510</code></p></li>
             <li class="log-beat" data-beat="report-4">
               <a class="log-go" href="#story" data-go-beat="report-4"><span class="n">6.4</span> <span class="actor" title="manual-qa (the runner)"><span aria-hidden="true">●</span><span class="sr-only">manual-qa (the runner):</span></span> <span class="route">manual-qa → Pull request</span> <code>&lt;!-- qa-report --&gt; + header</code> <span class="cap">One comment: marker, strict header, table, failures, left for a person.</span></a>
               <div class="detail">
@@ -1460,7 +1460,7 @@ None.
 
 - [local] docs/x.html says the token lasts 30 days</pre>
                 <p>left-for-person counts items in a Place that holds a merge (local); deferred counts the others. The full report stays local.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:517</code>, <code>skills/manual-qa/report.mjs:1217-1219</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:529</code>, <code>skills/manual-qa/report.mjs:1235-1237</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="report-5">
@@ -1468,7 +1468,7 @@ None.
               <div class="detail">
                 <pre>report.mjs find --login &lt;login&gt;   → report: &quot;update&quot; (the person's own comment) or &quot;create&quot;</pre>
                 <p>A report comment someone else wrote is never edited.</p>
-                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:485</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:27</code></p>
+                <p class="refs">Refs: <code>skills/manual-qa/SKILL.md:497</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:27</code></p>
               </div>
             </li>
           </ol>
@@ -1578,7 +1578,7 @@ result=passed, left-for-person=n → success passed; held n</pre>
             <li><code>&lt;sha&gt;</code> is 40 hex digits, or 64, in both readers. <span class="refs">(<code>skills/manual-qa/report.mjs:23</code>, <code>cli/src/factory/checks/qa.mjs:29</code>)</span></li>
             <li>Both readers accept <code>&lt;n&gt;</code> as <code>0</code>, or one to six digits with no leading zero. <span class="refs">(<code>cli/src/factory/checks/qa.mjs:26</code>, <code>skills/manual-qa/report.mjs:45</code>)</span></li>
             <li><code>report.mjs</code> skips a <code>**Stale:**</code> line before the header; <code>checks/qa.mjs</code> does not, by design, so a report marked stale reads as <code>error</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:102</code>, <code>cli/src/factory/checks/qa.mjs:13-16</code>)</span></li>
-            <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1217-1219</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
+            <li>Two writers write it: <code>report.mjs</code> for a person's run, with <code>passed</code> or <code>failed</code> and any counts, and the Factory's one renderer, with only <code>no manual QA needed</code> or <code>passed</code>, <code>1</code>, <code>0</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1235-1237</code>, <code>cli/src/factory/qa/report.mjs:27</code>, <code>cli/src/factory/qa/report.mjs:39</code>)</span></li>
             <li>The Factory's <code>factory/qa</code> check reads only the newest report comment its engine's identity wrote. <span class="refs">(<code>cli/src/factory/qa/command.mjs:153-162</code>)</span></li>
             <li>A test parses the renderer's output with both readers, for both verdicts. <span class="refs">(<code>scripts/factory-qa-declare.static.test.mjs:98</code>, <code>docs/adr/0048-the-qa-stage-posts-the-report-as-the-engine-and-holds-what-it-did-not-run.md:16</code>)</span></li>
             <li>A malformed header, or counts that disagree with the list, means no report. <span class="refs">(<code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:21</code>)</span></li>
@@ -1632,13 +1632,13 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <ul>
             <li>A still is withheld while a password field holds a value or a field holds a sign-in value, and redacted on a copy when a sign-in value shows as page text. <span class="refs">(<code>skills/manual-qa/web.mjs:679</code>, <code>skills/manual-qa/web.mjs:681</code>, <code>skills/manual-qa/web.mjs:1490-1494</code>)</span></li>
             <li>A step record has the keys <code>session</code>, <code>index</code>, <code>caption</code>, <code>still</code>, <code>subject</code>, <code>text</code>, <code>atMs</code>, <code>withheld</code>, <code>masked</code>. <span class="refs">(<code>skills/manual-qa/web.mjs:24-33</code>)</span></li>
-            <li>A video cannot withhold a moment, so a role's sign-in plays on camera. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:13</code>)</span></li>
+            <li>A video cannot withhold a moment, so on <code>web</code> a role's sign-in plays on camera; on <code>mobile</code> and <code>desktop</code> none does. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:13</code>)</span></li>
             <li>A field filled from a placeholder shows dots and is filled in one go: masking is best-effort. <span class="refs">(<code>skills/manual-qa/web.mjs:1423-1429</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:7</code>)</span></li>
             <li>A Scenario account's sign-in is never on camera: its Scene opens on its first step. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:9</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
-            <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:27</code>, <code>skills/manual-qa/mp4.mjs:138-142</code>)</span></li>
+            <li>The Session kinds are <code>role</code>, <code>scenario account</code>, <code>nobody</code>; on <code>web</code>, a <code>role</code> or <code>nobody</code> Session opens at its recording's start. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:27</code>, <code>skills/manual-qa/mp4.mjs:160-166</code>)</span></li>
             <li>Scenes split at each change of Session. <span class="refs">(<code>skills/manual-qa/storyboard.mjs:221-226</code>)</span></li>
-            <li>Every still and caption the Storyboard and the MP4 show goes through a privacy check first. <span class="refs">(<code>skills/manual-qa/SKILL.md:424</code>, <code>skills/manual-qa/SKILL.md:434</code>)</span></li>
-            <li><code>report.mjs evidence</code> warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. <span class="refs">(<code>skills/manual-qa/report.mjs:354</code>, <code>skills/manual-qa/report.mjs:383</code>, <code>skills/manual-qa/report.mjs:1894-1895</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
+            <li>Every still and caption the Storyboard and the MP4 show goes through a privacy check first. <span class="refs">(<code>skills/manual-qa/SKILL.md:438</code>, <code>skills/manual-qa/SKILL.md:446</code>)</span></li>
+            <li><code>report.mjs evidence</code> warns, and never refuses, when a picked MP4 plays a role's sign-in; the warning names roles only. <span class="refs">(<code>skills/manual-qa/report.mjs:361</code>, <code>skills/manual-qa/report.mjs:399</code>, <code>skills/manual-qa/report.mjs:1913-1914</code>, <code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:19</code>)</span></li>
             <li>A still and a video follow different rules on purpose: nobody should change one to match the other without revisiting ADR 0020. <span class="refs">(<code>docs/adr/0020-a-qa-video-shows-the-sign-in.md:17</code>, <code>GLOSSARY.md (Storyboard)</code>)</span></li>
           </ul>
         </div>
@@ -1650,13 +1650,13 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <ul>
             <li>Every scenario gets exactly one of five results: <code>PASS</code>, <code>FAIL: regression</code>, <code>FAIL: pre-existing</code>, <code>Not proven</code>, <code>left for a person</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:258-264</code>, <code>skills/manual-qa/SKILL.md:35</code>)</span></li>
             <li>A report opens with one of three headlines: <code>QA failed</code>, <code>QA passed, with items listed</code>, <code>QA passed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:269-273</code>)</span></li>
-            <li><code>QA failed</code>: any row is <code>FAIL: regression</code>, or the run stopped on a blocking outcome. <span class="refs">(<code>skills/manual-qa/SKILL.md:578</code>, <code>skills/manual-qa/report.mjs:300</code>)</span></li>
-            <li><code>QA passed, with items listed</code>: no regression, but a row is <code>FAIL: pre-existing</code>, <code>Not proven</code> or <code>left for a person</code>; or Results is <code>None.</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:579</code>, <code>skills/manual-qa/report.mjs:301-302</code>)</span></li>
-            <li><code>QA passed</code>: every row is <code>PASS</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:580</code>, <code>skills/manual-qa/report.mjs:303</code>)</span></li>
-            <li>An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. <span class="refs">(<code>skills/manual-qa/SKILL.md:458</code>, <code>skills/manual-qa/report.mjs:1189-1207</code>, <code>GLOSSARY.md (Review box)</code>)</span></li>
-            <li>The posted header says <code>failed</code> only when the headline is <code>QA failed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1216-1219</code>)</span></li>
-            <li><code>report.mjs</code> has the subcommands <code>read</code>, <code>merge</code>, <code>find</code>, <code>stale</code>, <code>comment</code>, <code>summary</code>, <code>tracker</code>, <code>evidence</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1952</code>, <code>skills/manual-qa/report.mjs:1961</code>, <code>skills/manual-qa/report.mjs:1969</code>)</span></li>
-            <li>A person's report comment is one per pull request, edited on a re-run; a comment someone else wrote is never edited. <span class="refs">(<code>skills/manual-qa/SKILL.md:485</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:27</code>, <code>GLOSSARY.md (QA Report)</code>)</span></li>
+            <li><code>QA failed</code>: any row is <code>FAIL: regression</code>, or the run stopped on a blocking outcome. <span class="refs">(<code>skills/manual-qa/SKILL.md:590</code>, <code>skills/manual-qa/report.mjs:300</code>)</span></li>
+            <li><code>QA passed, with items listed</code>: no regression, but a row is <code>FAIL: pre-existing</code>, <code>Not proven</code> or <code>left for a person</code>; or Results is <code>None.</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:591</code>, <code>skills/manual-qa/report.mjs:301-302</code>)</span></li>
+            <li><code>QA passed</code>: every row is <code>PASS</code>. <span class="refs">(<code>skills/manual-qa/SKILL.md:592</code>, <code>skills/manual-qa/report.mjs:303</code>)</span></li>
+            <li>An open Review box is not a row. It goes under Follow-ups, for a person, and the posted comment lists it under Left for a person. <span class="refs">(<code>skills/manual-qa/SKILL.md:470</code>, <code>skills/manual-qa/report.mjs:1207-1225</code>, <code>GLOSSARY.md (Review box)</code>)</span></li>
+            <li>The posted header says <code>failed</code> only when the headline is <code>QA failed</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1234-1237</code>)</span></li>
+            <li><code>report.mjs</code> has the subcommands <code>read</code>, <code>merge</code>, <code>find</code>, <code>stale</code>, <code>comment</code>, <code>summary</code>, <code>tracker</code>, <code>evidence</code>. <span class="refs">(<code>skills/manual-qa/report.mjs:1971</code>, <code>skills/manual-qa/report.mjs:1980</code>, <code>skills/manual-qa/report.mjs:1988</code>)</span></li>
+            <li>A person's report comment is one per pull request, edited on a re-run; a comment someone else wrote is never edited. <span class="refs">(<code>skills/manual-qa/SKILL.md:497</code>, <code>docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:27</code>, <code>GLOSSARY.md (QA Report)</code>)</span></li>
           </ul>
         </div>
       </section>
@@ -1666,9 +1666,9 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <p class="settles">Settles: which left-for-a-person items hold a merge?</p>
           <ul>
             <li>The default Places are <code>local</code>, <code>staging</code>, <code>production</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:23</code>)</span></li>
-            <li>Only <code>local</code> holds a merge; the others are deferred. <span class="refs">(<code>skills/qa-plan/adapter.mjs:24</code>, <code>skills/manual-qa/SKILL.md:517</code>, <code>GLOSSARY.md (Place)</code>)</span></li>
-            <li><code>report.places: none</code> turns Places off: items carry no Place, and all hold. <span class="refs">(<code>skills/qa-plan/adapter.mjs:459</code>, <code>skills/manual-qa/SKILL.md:517</code>)</span></li>
-            <li><code>left-for-person=</code> counts the items in a Place that holds; <code>deferred=</code> counts the rest. <span class="refs">(<code>skills/manual-qa/report.mjs:1213-1219</code>)</span></li>
+            <li>Only <code>local</code> holds a merge; the others are deferred. <span class="refs">(<code>skills/qa-plan/adapter.mjs:24</code>, <code>skills/manual-qa/SKILL.md:529</code>, <code>GLOSSARY.md (Place)</code>)</span></li>
+            <li><code>report.places: none</code> turns Places off: items carry no Place, and all hold. <span class="refs">(<code>skills/qa-plan/adapter.mjs:459</code>, <code>skills/manual-qa/SKILL.md:529</code>)</span></li>
+            <li><code>left-for-person=</code> counts the items in a Place that holds; <code>deferred=</code> counts the rest. <span class="refs">(<code>skills/manual-qa/report.mjs:1231-1237</code>)</span></li>
             <li>The Factory's held item uses the Place <code>local</code>. It is its own constant, not imported from <code>manual-qa</code>'s config, with the same value. <span class="refs">(<code>cli/src/factory/qa/decide.mjs:23</code>)</span></li>
           </ul>
         </div>
@@ -1851,7 +1851,7 @@ and one when the pointer cannot be taken out of the page.</pre><p class="refs">R
             <dd><strong>Raw recordings</strong> <span class="muted">(recordings)</span><pre class="shape">s2-web/video-a.webm, s2-web/video-b.webm   (with --video; never a row's evidence)</pre><p class="refs">Refs: <code>skills/manual-qa/web.mjs:1553</code>, <code>skills/manual-qa/SKILL.md:365</code></p></dd>
             <dd><strong>Storyboard and MP4</strong> <span class="muted">(built)</span><pre class="shape">s2-storyboard.png: the row's main evidence, linked first
 s2.mp4: linked right after it (Capture: video only)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:364</code>, <code>skills/manual-qa/SKILL.md:365</code></p></dd>
-            <dd><strong>What has left working_dir</strong> <span class="muted">(left working_dir)</span><pre class="shape">nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:&lt;tag&gt;)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:493-498</code></p></dd>
+            <dd><strong>What has left working_dir</strong> <span class="muted">(left working_dir)</span><pre class="shape">nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:&lt;tag&gt;)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:505-510</code></p></dd>
             <dt>Pull request <span class="muted">(comments)</span></dt>
             <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:211-226</code>, <code>skills/manual-qa/report.mjs:18</code></p></dd>
             <dd><strong>The delivered plan</strong> <span class="muted">(plan)</span><pre class="shape">pr-comment: a comment whose first line is the plan marker
@@ -1875,7 +1875,7 @@ None.
 
 ### Left for a person
 
-- [local] docs/x.html says the token lasts 30 days</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:18</code>, <code>skills/manual-qa/SKILL.md:517</code></p></dd>
+- [local] docs/x.html says the token lasts 30 days</pre><p class="refs">Refs: <code>skills/manual-qa/report.mjs:18</code>, <code>skills/manual-qa/SKILL.md:529</code></p></dd>
             <dd><strong>Its header (contract 2)</strong> <span class="muted">(its header ▣ contract)</span><pre class="shape">QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0
 
 the two grammars:
@@ -2904,8 +2904,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "refs": [
       "skills/manual-qa/SKILL.md:364",
       "skills/manual-qa/SKILL.md:365",
-      "skills/manual-qa/SKILL.md:424",
-      "skills/manual-qa/SKILL.md:434"
+      "skills/manual-qa/SKILL.md:438",
+      "skills/manual-qa/SKILL.md:446"
      ],
      "detail": {
       "shape": "node \"\u003cskill>/storyboard.mjs\" render s2-storyboard.json   → s2-storyboard.png\nnode \"\u003cskill>/mp4.mjs\" build s2-storyboard.json          → s2.mp4\nexit 1 with refused: a field holds a sign-in value, a secret or token-shaped text;\n  it names the field, never the value, and the field becomes [withheld]",
@@ -2919,8 +2919,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A role's Scene plays from recording start: the sign-in is on camera.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/mp4.mjs:138-142",
-      "skills/manual-qa/mp4.mjs:230-232",
+      "skills/manual-qa/mp4.mjs:160-166",
+      "skills/manual-qa/mp4.mjs:282-285",
       "skills/manual-qa/storyboard.mjs:221-226",
       "docs/adr/0020-a-qa-video-shows-the-sign-in.md:7"
      ],
@@ -2936,7 +2936,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A Scenario account's Scene opens after sign-in, on a Title card.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/mp4.mjs:138-142",
+      "skills/manual-qa/mp4.mjs:160-166",
       "docs/adr/0020-a-qa-video-shows-the-sign-in.md:9"
      ],
      "detail": {
@@ -2996,8 +2996,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/manual-qa/report.mjs:299-304",
-      "skills/manual-qa/SKILL.md:576-580",
-      "skills/manual-qa/SKILL.md:458"
+      "skills/manual-qa/SKILL.md:588-592",
+      "skills/manual-qa/SKILL.md:470"
      ],
      "detail": {
       "shape": "QA failed                     any FAIL: regression, or the run stopped on a blocking outcome\nQA passed, with items listed: no regression, but a FAIL: pre-existing, Not proven or\n                              left for a person row; or Results is None.\nQA passed                     every row is PASS\n\n## Follow-ups\n- Review, for a person: [local] docs/x.html says the token lasts 30 days",
@@ -3011,7 +3011,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "report.mjs read checks the report against the plan before posting.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/SKILL.md:458-466"
+      "skills/manual-qa/SKILL.md:470-478"
      ],
      "detail": {
       "shape": "node \"\u003cskill>/report.mjs\" read \"\u003creport file>\" --plan \"\u003cplan file>\"\nexit 1 names what is out of shape, or what the report owes the plan"
@@ -3037,8 +3037,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/manual-qa/SKILL.md:517",
-      "skills/manual-qa/report.mjs:1217-1219",
+      "skills/manual-qa/SKILL.md:529",
+      "skills/manual-qa/report.mjs:1235-1237",
       "docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:13-19"
      ],
      "detail": {
@@ -3053,7 +3053,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A re-run edits that comment; it never posts a second.",
      "delta": [],
      "refs": [
-      "skills/manual-qa/SKILL.md:485",
+      "skills/manual-qa/SKILL.md:497",
       "docs/adr/0033-qa-report-summary-is-the-post-with-a-strict-header.md:27"
      ],
      "detail": {
@@ -3215,7 +3215,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "correct": 0,
    "why": "A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.",
    "refs": [
-    "skills/manual-qa/mp4.mjs:141",
+    "skills/manual-qa/mp4.mjs:166",
     "docs/adr/0020-a-qa-video-shows-the-sign-in.md:7"
    ]
   },
@@ -3252,9 +3252,9 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "waitsOn": "A person says yes to posting, and to each upload one by one. A failed run's media is never offered.",
    "gate": "Post the report",
    "refs": [
-    "skills/manual-qa/SKILL.md:470",
-    "skills/manual-qa/SKILL.md:489-511",
-    "skills/manual-qa/SKILL.md:498"
+    "skills/manual-qa/SKILL.md:482",
+    "skills/manual-qa/SKILL.md:501-523",
+    "skills/manual-qa/SKILL.md:510"
    ]
   },
   {
@@ -3459,7 +3459,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "What has left working_dir",
    "shape": "nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:\u003ctag>)",
    "refs": [
-    "skills/manual-qa/SKILL.md:493-498"
+    "skills/manual-qa/SKILL.md:505-510"
    ]
   },
   "pr:plan": {
@@ -3474,7 +3474,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "shape": "\u003c!-- qa-report -->\n\nQA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0\n\n## QA Report\n\nRun by an agent on `c0ffee1` (\u003ctarget, surfaces, date>). Result: **QA passed**\n\n| Scenario | Result | Notes |\n| -------- | ------ | ----- |\n| S1: The refresh cookie is HttpOnly | PASS | |\n| S2: An admin's password reset ends the user's session | PASS | |\n\n### Failures and how each was resolved\n\nNone.\n\n### Left for a person\n\n- [local] docs/x.html says the token lasts 30 days",
    "refs": [
     "skills/manual-qa/report.mjs:18",
-    "skills/manual-qa/SKILL.md:517"
+    "skills/manual-qa/SKILL.md:529"
    ]
   },
   "pr:header": {
@@ -3949,40 +3949,40 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/http.mjs",
    "start": "return { code: result.completed ? 0 : 1, out };"
   },
-  "skills/manual-qa/mp4.mjs:138-142": {
+  "skills/manual-qa/mp4.mjs:160-166": {
    "file": "skills/manual-qa/mp4.mjs",
-   "start": "function opensAtStart(meta, session) {",
-   "end": "}"
+   "start": "function kindOf(meta, session) {",
+   "end": "const opensAtStart = (meta, session) => [\"role\", \"nobody\"].includes(kindOf(meta, session));"
   },
-  "skills/manual-qa/mp4.mjs:141": {
+  "skills/manual-qa/mp4.mjs:166": {
    "file": "skills/manual-qa/mp4.mjs",
-   "start": "return entry?.kind === \"role\" || entry?.kind === \"nobody\";"
+   "start": "const opensAtStart = (meta, session) => [\"role\", \"nobody\"].includes(kindOf(meta, session));"
   },
-  "skills/manual-qa/mp4.mjs:230-232": {
+  "skills/manual-qa/mp4.mjs:282-285": {
    "file": "skills/manual-qa/mp4.mjs",
-   "start": "from = opensAtStart(meta, a.session)",
-   "end": ": Math.max(reached ? time(reached) : ((reachedLast?.atMs ?? start) - start) / 1000, 0);"
+   "start": "const idle = ((reachedLast?.atMs ?? start) - start) / 1000;",
+   "end": "else from = Math.max(reached ? time(reached) : idle, 0);"
   },
   "skills/manual-qa/report.mjs:102": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (lines[at]?.trim().startsWith(STALE_START)) {"
   },
-  "skills/manual-qa/report.mjs:1189-1207": {
+  "skills/manual-qa/report.mjs:1207-1225": {
    "file": "skills/manual-qa/report.mjs",
    "start": "report.reviewItems.forEach(({ text, ruling }) => {",
    "end": "});"
   },
-  "skills/manual-qa/report.mjs:1213-1219": {
+  "skills/manual-qa/report.mjs:1231-1237": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const holding = items.filter(",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
   },
-  "skills/manual-qa/report.mjs:1216-1219": {
+  "skills/manual-qa/report.mjs:1234-1237": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const failed = report.headline === \"QA failed\";",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
   },
-  "skills/manual-qa/report.mjs:1217-1219": {
+  "skills/manual-qa/report.mjs:1235-1237": {
    "file": "skills/manual-qa/report.mjs",
    "start": "const header =",
    "end": "`left-for-person=${holding.length}; deferred=${items.length - holding.length}`;"
@@ -3991,20 +3991,20 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/report.mjs",
    "start": "export const REPORT_MARKER = \"\u003c!-- qa-report -->\";"
   },
-  "skills/manual-qa/report.mjs:1894-1895": {
+  "skills/manual-qa/report.mjs:1913-1914": {
    "file": "skills/manual-qa/report.mjs",
-   "start": "const warning = signInWarning(file, scenario, read);",
+   "start": "const warning = videoWarning(file, scenario, read);",
    "end": "if (warning) out.warnings.push(warning);"
   },
-  "skills/manual-qa/report.mjs:1952": {
+  "skills/manual-qa/report.mjs:1971": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (command === \"find\") {"
   },
-  "skills/manual-qa/report.mjs:1961": {
+  "skills/manual-qa/report.mjs:1980": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (command === \"stale\") {"
   },
-  "skills/manual-qa/report.mjs:1969": {
+  "skills/manual-qa/report.mjs:1988": {
    "file": "skills/manual-qa/report.mjs",
    "start": "if (![\"read\", \"merge\", \"comment\", \"summary\", \"tracker\", \"evidence\"].includes(command))"
   },
@@ -4040,11 +4040,11 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/report.mjs",
    "start": "return \"QA passed\";"
   },
-  "skills/manual-qa/report.mjs:354": {
+  "skills/manual-qa/report.mjs:361": {
    "file": "skills/manual-qa/report.mjs",
-   "start": "function signInWarning(mp4, scenarioPath, read) {"
+   "start": "function videoWarning(mp4, scenarioPath, read) {"
   },
-  "skills/manual-qa/report.mjs:383": {
+  "skills/manual-qa/report.mjs:399": {
    "file": "skills/manual-qa/report.mjs",
    "start": "return `\\`${mp4}\\` plays the sign-in of ${who} on camera (ADR 0020): ${SIGN_IN_CAVEAT}`;"
   },
@@ -4136,7 +4136,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "skills/manual-qa/SKILL.md:365": {
    "file": "skills/manual-qa/SKILL.md",
-   "start": "- **For a PASS or FAIL with `Capture: video` whose recordings `web.mjs` kept,** its **MP4** too: `s\u003cn>.mp4`, built by `mp4.mjs` from the same scenario file, the step files and the recordings. The MP4 plays the steps in order across Sessions, cutting to each Session at its Cut, each Scene opening on a Title card with its Story sentence, Before beside After (or After alone), holding on each step and slowed between steps, with the Storyboard's band across the top and, under each side, the step's caption and a timing line. It is linked right after the Storyboard. The raw recordings, `video-\u003csession>.webm`, stay in `working_dir` and are never the row's evidence."
+   "start": "- **For a PASS or FAIL with `Capture: video` whose recordings `web.mjs` or `recorder.mjs` kept,** its **MP4** too: `s\u003cn>.mp4`, built by `mp4.mjs` from the same scenario file, the step files and the recordings. The MP4 plays the steps in order across Sessions, cutting to each Session at its Cut, each Scene opening on a Title card with its Story sentence, Before beside After (or After alone), holding on each step and slowed between steps, with the Storyboard's band across the top and, under each side, the step's caption and a timing line. It is linked right after the Storyboard. The raw recordings, `video-\u003csession>.webm` (`.mov` or `.mp4` from the recorder), stay in `working_dir` and are never the row's evidence."
   },
   "skills/manual-qa/SKILL.md:376": {
    "file": "skills/manual-qa/SKILL.md",
@@ -4150,63 +4150,63 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/manual-qa/SKILL.md",
    "start": "- **It stopped the sign-in:** the scenarios that need that sign-in are left for a person, never graded FAIL (_the sign-in goes to `\u003chost>`, which this run has not checked_); at Before, `not observed: \u003cwhy>`. When the person then confirms the host, or allows it as a sign-in service, run them again."
   },
-  "skills/manual-qa/SKILL.md:424": {
+  "skills/manual-qa/SKILL.md:438": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "The caption privacy check runs first: exit 1 with `refused` means a field it would show holds a sign-in value, a value marked secret or token-shaped text, and no Storyboard was written. Each refusal names the field, never the value, and that field is now `[withheld]` in its file: say which fields in the row's note, then run the command again. Never write the value back. Exit 2 means no Storyboard can be made here (no Playwright with Chromium): the row keeps its plain stills, its note carries the `reason` (`no Storyboard: no Playwright with Chromium in this repository`), and the run goes on; nothing fails. A withheld still shows in the Storyboard as a labelled empty frame with its caption. The same command builds a Storyboard again later from the saved files, without running the scenario."
   },
-  "skills/manual-qa/SKILL.md:434": {
+  "skills/manual-qa/SKILL.md:446": {
    "file": "skills/manual-qa/SKILL.md",
-   "start": "The caption privacy check runs first here too, over everything the Storyboard shows and every text the MP4 adds: exit 1 with `refused` names each field, never the value, no MP4 was written, and the field is now `[withheld]` in its file, as for the Storyboard. Exit 2 means no MP4 can be made here (no `ffmpeg` with `ffprobe` on `PATH`, no Playwright with Chromium, or no recording of a Session because `web.mjs` ran without `--video`): the row keeps its Storyboard, its note carries the `reason` (`no MP4: no ffmpeg with ffprobe on PATH; the row keeps its Storyboard`), and the run goes on; nothing fails. The same command builds the MP4 again later from the saved files and recordings, without running the scenario."
+   "start": "The caption privacy check runs first here too, over everything the Storyboard shows and every text the MP4 adds: exit 1 with `refused` names each field, never the value, no MP4 was written, and the field is now `[withheld]` in its file, as for the Storyboard. Exit 2 means no MP4 can be made here (no `ffmpeg` with `ffprobe` on `PATH`, no Playwright with Chromium, no recording of a Session because `web.mjs` ran without `--video`, or a recording the recorder did not make or dropped): the row keeps its Storyboard, its note carries the `reason` (`no MP4: no ffmpeg with ffprobe on PATH; the row keeps its Storyboard`), and the run goes on; nothing fails. The same command builds the MP4 again later from the saved files and recordings, without running the scenario."
   },
-  "skills/manual-qa/SKILL.md:458": {
+  "skills/manual-qa/SKILL.md:470": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "Write `\u003cworking_dir>/qa-report-pr-\u003cn>.md` in the shape below, and read it back: the headline the rows imply, one row per scenario, no sign-in value anywhere in it or in the evidence folder. When the run departed from the plan as written or from the Rules above in any way the person reading the report must know about to trust its results (one of the plan's commands run before you noticed the rule against running it; a step carried out of order), add the **Run deviations:** line: each departure, and what was done about it, on one line, separated by semicolons. With none, leave the line out. Each open `Review:` box (`plan.reviews` with `ticked: false`) goes under **Follow-ups**, for a person to read, as `- Review, for a person: \u003cits text>`, its text as the plan gives it (with its `[\u003cplace>]`, when the plan carries one); `report.mjs read` refuses a Results of `None.` without such a line. Write `None.` in place of the Results table when the plan has no scenarios. When a deviation changes how far one scenario's result can be trusted (screenshots in place of the video its plan asked for; a viewport other than the plan's), end that row's note with `Limits trust: \u003ca few words>` (at most 160 characters): the posted summary shows those words in that scenario's Notes cell, and the rest of the deviation stays in this file. A Review box that a Ruling checked gets `(checked under R\u003cn>)` on its own indented line directly under its Review line, which `report.mjs read` reads; the box stays open, and the summary shows the Ruling beside it. When the plan file is in `working_dir`, replace its Execution record with the report's short record. Show the person the results and the report's path. Nothing is posted in this step."
   },
-  "skills/manual-qa/SKILL.md:458-466": {
+  "skills/manual-qa/SKILL.md:470-478": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "Write `\u003cworking_dir>/qa-report-pr-\u003cn>.md` in the shape below, and read it back: the headline the rows imply, one row per scenario, no sign-in value anywhere in it or in the evidence folder. When the run departed from the plan as written or from the Rules above in any way the person reading the report must know about to trust its results (one of the plan's commands run before you noticed the rule against running it; a step carried out of order), add the **Run deviations:** line: each departure, and what was done about it, on one line, separated by semicolons. With none, leave the line out. Each open `Review:` box (`plan.reviews` with `ticked: false`) goes under **Follow-ups**, for a person to read, as `- Review, for a person: \u003cits text>`, its text as the plan gives it (with its `[\u003cplace>]`, when the plan carries one); `report.mjs read` refuses a Results of `None.` without such a line. Write `None.` in place of the Results table when the plan has no scenarios. When a deviation changes how far one scenario's result can be trusted (screenshots in place of the video its plan asked for; a viewport other than the plan's), end that row's note with `Limits trust: \u003ca few words>` (at most 160 characters): the posted summary shows those words in that scenario's Notes cell, and the rest of the deviation stays in this file. A Review box that a Ruling checked gets `(checked under R\u003cn>)` on its own indented line directly under its Review line, which `report.mjs read` reads; the box stays open, and the summary shows the Ruling beside it. When the plan file is in `working_dir`, replace its Execution record with the report's short record. Show the person the results and the report's path. Nothing is posted in this step.",
    "end": "**Done when:** the report and its evidence folder are in `working_dir`, `report.mjs read` exits 0, and the person has the results and the path."
   },
-  "skills/manual-qa/SKILL.md:470": {
+  "skills/manual-qa/SKILL.md:482": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), say so and stop: the report file is the result. Run every `gh` command from the repository root, write every file this step needs (`\u003ctmp>` below) in the system's temporary directory, and delete them when done."
   },
-  "skills/manual-qa/SKILL.md:485": {
+  "skills/manual-qa/SKILL.md:497": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "`\u003clogin>` is who posts: `gh api user --jq .login`. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `\u003c!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
   },
-  "skills/manual-qa/SKILL.md:489-511": {
+  "skills/manual-qa/SKILL.md:501-523": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "### 10. Upload the QA Artifacts the person picks",
    "end": "**Done when:** each accepted file is uploaded to the prerelease and has its `url`, or nothing is uploaded and the person knows why."
   },
-  "skills/manual-qa/SKILL.md:493-498": {
+  "skills/manual-qa/SKILL.md:505-510": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "Read `run.evidence.upload` from step 2's effective config. With `none` (the default), upload nothing: say the evidence stays in `working_dir`, and go to step 11.",
-   "end": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s\u003cn>-storyboard.png`) and MP4 (`s\u003cn>.mp4`) the run wrote, each `api` scenario's `s\u003cn>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s\u003cn>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-\u003csession>.webm`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
+   "end": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s\u003cn>-storyboard.png`) and MP4 (`s\u003cn>.mp4`) the run wrote, each `api` scenario's `s\u003cn>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s\u003cn>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-\u003csession>.webm`, `.mov` or `.mp4`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
   },
-  "skills/manual-qa/SKILL.md:498": {
+  "skills/manual-qa/SKILL.md:510": {
    "file": "skills/manual-qa/SKILL.md",
-   "start": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s\u003cn>-storyboard.png`) and MP4 (`s\u003cn>.mp4`) the run wrote, each `api` scenario's `s\u003cn>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s\u003cn>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-\u003csession>.webm`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
+   "start": "2. Ask about each evidence file in the report, one by one: upload it, or keep it local. Never offer to upload them all at once. Offer only finished files: each Storyboard (`s\u003cn>-storyboard.png`) and MP4 (`s\u003cn>.mp4`) the run wrote, each `api` scenario's `s\u003cn>-http.log` and other plain text, and a scenario's plain stills only when it has no Storyboard (no Chromium). Never offer a Before still (`s\u003cn>-before…`), a still a Storyboard was built from (or any other still in that row), or a raw recording (`video-\u003csession>.webm`, `.mov` or `.mp4`, or any recording but the MP4): the Storyboard and MP4 show them, captioned and through the privacy check. When the run failed (a FAIL of either kind, or a run stopped on a blocking outcome), say that its screenshots and recordings stay local, and do not offer them, Storyboards and MP4s included. An archive, a PDF or a trace stays local, since no check can see inside it."
   },
-  "skills/manual-qa/SKILL.md:517": {
+  "skills/manual-qa/SKILL.md:529": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "- **`pr-comment`:** one comment, whose first line is exactly `\u003c!-- qa-report -->`. It is a short summary, not the report (ADR 0033): a strict header line (`QA Report: result=passed|failed; commit=\u003csha>; left-for-person=\u003cn>; deferred=\u003cn>`, which a program reads), one line saying an agent ran it, a Scenario, Result and Notes table, **Failures and how each was resolved**, and **Left for a person**, each item as `- [\u003cplace>] \u003ctext>` with a Place from the config's `report.places` (`local` holds a merge; `staging` and `production` are deferred; with `report.places: none`, items carry no Place and all hold). Each scenario's Notes cell holds only a `Limits trust:` note and the links to its uploaded files. Run facts, evidence paths, the **Run deviations:** line, the Execution record and side notes stay in the local report."
   },
-  "skills/manual-qa/SKILL.md:576-580": {
+  "skills/manual-qa/SKILL.md:588-592": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "The headline:",
    "end": "- **QA passed** when every row is **PASS**."
   },
-  "skills/manual-qa/SKILL.md:578": {
+  "skills/manual-qa/SKILL.md:590": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "- **QA failed** when any row is **FAIL: regression**, or the run stopped on a blocking outcome."
   },
-  "skills/manual-qa/SKILL.md:579": {
+  "skills/manual-qa/SKILL.md:591": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "- **QA passed, with items listed:** when no row is a regression but any is **FAIL: pre-existing**, **Not proven** or **left for a person**, each listed under it; and when Results is `None.`, since nothing ran."
   },
-  "skills/manual-qa/SKILL.md:580": {
+  "skills/manual-qa/SKILL.md:592": {
    "file": "skills/manual-qa/SKILL.md",
    "start": "- **QA passed** when every row is **PASS**."
   },

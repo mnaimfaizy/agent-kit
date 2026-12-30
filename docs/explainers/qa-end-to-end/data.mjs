@@ -688,7 +688,7 @@ export const DATA = {
           msg: "storyboard.mjs · mp4.mjs",
           caption: "Storyboard and MP4 built; privacy check over every caption first.",
           delta: [{ zone: "evidence", key: "built", value: "s2-storyboard.png · s2.mp4" }],
-          refs: [MQ + ":364", MQ + ":365", MQ + ":424", MQ + ":434"],
+          refs: [MQ + ":364", MQ + ":365", MQ + ":438", MQ + ":446"],
           detail: {
             shape:
               'node "<skill>/storyboard.mjs" render s2-storyboard.json   → s2-storyboard.png\nnode "<skill>/mp4.mjs" build s2-storyboard.json          → s2.mp4\nexit 1 with refused: a field holds a sign-in value, a secret or token-shaped text;\n  it names the field, never the value, and the field becomes [withheld]',
@@ -701,7 +701,7 @@ export const DATA = {
           actor: "runner",
           caption: "A role's Scene plays from recording start: the sign-in is on camera.",
           delta: [],
-          refs: [MP4 + ":138-142", MP4 + ":230-232", SBD + ":221-226", A20 + ":7"],
+          refs: [MP4 + ":160-166", MP4 + ":282-285", SBD + ":221-226", A20 + ":7"],
           detail: {
             shape:
               'opensAtStart = kind === "role" || kind === "nobody"\nScenes split at each change of Session: here A, B, A',
@@ -714,7 +714,7 @@ export const DATA = {
           actor: "runner",
           caption: "A Scenario account's Scene opens after sign-in, on a Title card.",
           delta: [],
-          refs: [MP4 + ":138-142", A20 + ":9"],
+          refs: [MP4 + ":160-166", A20 + ":9"],
           detail: {
             note: "A rule, not this run's case: both Sessions here sign in as roles. A Scenario account's values are chosen during the run and never go into the evidence.",
           },
@@ -753,7 +753,7 @@ export const DATA = {
           actor: "runner",
           caption: "Open Review box goes under Follow-ups; all PASS rows mean QA passed.",
           delta: [{ zone: "runner", key: "headline", value: "QA passed · Follow-ups: 1 Review" }],
-          refs: [REP + ":299-304", MQ + ":576-580", MQ + ":458"],
+          refs: [REP + ":299-304", MQ + ":588-592", MQ + ":470"],
           detail: {
             shape:
               "QA failed                     any FAIL: regression, or the run stopped on a blocking outcome\nQA passed, with items listed: no regression, but a FAIL: pre-existing, Not proven or\n                              left for a person row; or Results is None.\nQA passed                     every row is PASS\n\n## Follow-ups\n- Review, for a person: [local] docs/x.html says the token lasts 30 days",
@@ -766,7 +766,7 @@ export const DATA = {
           actor: "runner",
           caption: "report.mjs read checks the report against the plan before posting.",
           delta: [],
-          refs: [MQ + ":458-466"],
+          refs: [MQ + ":470-478"],
           detail: {
             shape:
               'node "<skill>/report.mjs" read "<report file>" --plan "<plan file>"\nexit 1 names what is out of shape, or what the report owes the plan',
@@ -783,7 +783,7 @@ export const DATA = {
             { zone: "pr", key: "report", value: "<!-- qa-report --> · S1, S2 PASS" },
             { zone: "pr", key: "header", value: HEADER_SHORT },
           ],
-          refs: [MQ + ":517", REP + ":1217-1219", A33 + ":13-19"],
+          refs: [MQ + ":529", REP + ":1235-1237", A33 + ":13-19"],
           detail: {
             shape: COMMENT,
             note: "left-for-person counts items in a Place that holds a merge (local); deferred counts the others. The full report stays local.",
@@ -795,7 +795,7 @@ export const DATA = {
           actor: "runner",
           caption: "A re-run edits that comment; it never posts a second.",
           delta: [],
-          refs: [MQ + ":485", A33 + ":27"],
+          refs: [MQ + ":497", A33 + ":27"],
           detail: {
             shape:
               'report.mjs find --login <login>   → report: "update" (the person\'s own comment) or "create"',
@@ -915,7 +915,7 @@ export const DATA = {
       ],
       correct: 0,
       why: "A role's sign-in plays on camera (ADR 0020); only a Scenario account's Scene opens after it.",
-      refs: [MP4 + ":141", A20 + ":7"],
+      refs: [MP4 + ":166", A20 + ":7"],
     },
     {
       id: "cp-held",
@@ -946,7 +946,7 @@ export const DATA = {
       waitsOn:
         "A person says yes to posting, and to each upload one by one. A failed run's media is never offered.",
       gate: "Post the report",
-      refs: [MQ + ":470", MQ + ":489-511", MQ + ":498"],
+      refs: [MQ + ":482", MQ + ":501-523", MQ + ":510"],
     },
     {
       id: "halt-merge",
@@ -1098,7 +1098,7 @@ export const DATA = {
       title: "What has left working_dir",
       shape:
         "nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:<tag>)",
-      refs: [MQ + ":493-498"],
+      refs: [MQ + ":505-510"],
     },
     "pr:plan": {
       title: "The delivered plan",
@@ -1109,7 +1109,7 @@ export const DATA = {
     "pr:report": {
       title: "The person's QA Report comment",
       shape: COMMENT,
-      refs: [REP + ":18", MQ + ":517"],
+      refs: [REP + ":18", MQ + ":529"],
     },
     "pr:header": {
       title: "Its header (contract 2)",
