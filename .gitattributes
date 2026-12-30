@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.sh text eol=lf
+# An approval set's digests fix every byte, so Git converts none of them.
+/release-approvals/** -text

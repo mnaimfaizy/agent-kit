@@ -31,7 +31,7 @@ The caller passes the file with `--expected`, and `--expected-sha256` is the SHA
   - `archive`: `sha256`, and `sha512` in npm's `integrity` form;
   - `archive_expected` and `archive_transformations`, in the Candidate manifest's shapes.
 
-  A caller takes these from the accepted **Publication record**. `scripts/reconcile-release.mjs published` writes the file ([Reconciling a release](release-reconciliation.md)). The file holds no approval, reviewer, acceptance or result field, and the schema allows no other key at any level. Code checks that `version` is `1`, that every size is a whole number, and that the bytes are canonical.
+  A caller takes these from the accepted **Publication record**. `scripts/reconcile-release.mjs published` writes the file ([Reconciling a release](release-reconciliation.md)). Once that record is accepted, the [Release approval](release-approval.md) names the file's digest for confidential use. The file holds no approval, reviewer, acceptance or result field, and the schema allows no other key at any level. Code checks that `version` is `1`, that every size is a whole number, and that the bytes are canonical.
 
 - For both, an `archive_expected` path that repeats, or that has an empty, `.` or `..` part, refuses, because `check` maps each path under the package root.
 

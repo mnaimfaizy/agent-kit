@@ -2,6 +2,8 @@ uv.lock
 package-lock.json
 # Shipped release notes are immutable history.
 release-notes/
+# An approval set never changes: its digests fix every byte.
+/release-approvals/
 # Review response's brief and response file, written to the workspace root
 # during a round and hidden from git only by .git/info/exclude.
 /review-response-brief.md

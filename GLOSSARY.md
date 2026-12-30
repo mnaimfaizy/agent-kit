@@ -147,7 +147,7 @@ _Avoid_: Generated block (that term is for doc pages)
 
 **Candidate admission**:
 The file that records a person's approval of one Candidate manifest for named Resolver regions, until it expires or is revoked. In approved snapshot mode a region it does not name is held: its step installs nothing and exits 1. It is evidence of approval, never authority to publish ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 8).
-_Avoid_: approval record, Publication record (a published release's approval)
+_Avoid_: approval record, Release approval (a published release's approval)
 
 **Prepare transformation**:
 A difference between a candidate and its release-prepared commit that is exactly what `scripts/release.py prepare` makes of the candidate's file: a pin moved from the previous tag to the new one, or the README's Status line moved to the new stage, byte for byte and with the same mode. The changelog section and the release notes are not one, because a person writes them. `scripts/reconcile-release.mjs` checks each one ([Reconciling a release](docs/design/release-reconciliation.md)); no release step runs it. Every other difference must be explained ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
@@ -158,8 +158,12 @@ The record, decided but not yet built, that qualifies one exact release: bound t
 _Avoid_: qualification report, green build
 
 **Publication record**:
-The record, linked to a Qualification record, that compares a published release with the qualified one: the tag and its commit, the published archive's digest and contents as a Consumer fetches them, the provenance result and the installation result. `scripts/reconcile-release.mjs` can write one ([Reconciling a release](docs/design/release-reconciliation.md)); no release step runs it, and none exists yet. It counts only once it is verified and accepted as a Qualification record is ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)).
-_Avoid_: release record, provenance
+The record, linked to a Qualification record, that compares a published release with the qualified one: the tag and its commit, the published archive's digest and contents as a Consumer fetches them, the provenance result and the installation result. `scripts/reconcile-release.mjs` can write one ([Reconciling a release](docs/design/release-reconciliation.md)); no release step runs it, and none exists yet. It counts only once it is verified and accepted as a Qualification record is ([ADR 0076](docs/adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md)). Accepted, it is the evidence that a Release approval names, not the approval itself.
+_Avoid_: release record, provenance, Release approval
+
+**Release approval**:
+The file by which the maintainer approves one published release for confidential use. It names the release's commit, the digests of its expected identity and of its accepted Publication record, and the verifier's commit and files, and it is `approved` or `withdrawn`. It travels with the files it names as an **approval set**, which is outside the CLI archive and is not a Kit-owned path. `scripts/release-approval.mjs` writes and checks one ([The Release approval](docs/design/release-approval.md)); no workflow reads one yet, and none exists. It grants no authority to publish.
+_Avoid_: Candidate admission (a candidate's approval), Publication record (its evidence), release sign-off
 
 ### Gates and trust
 

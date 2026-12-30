@@ -37,7 +37,7 @@ A profile with no template, missing or unknown, is refused in either mode (row 1
 
 ### Ordinary pin
 
-A region of a step that was there before the resolver holds the lines the step held then, byte for byte, but for the Deep scan, which also gains `cd "$RUNNER_TEMP"`. `bump_pins` in `scripts/release.py` moves `cli/package.json` and all 27 pins together and leaves `scripts/` alone, so `check` passes after a release bump. This mode verifies nothing: that needs an accepted Publication record (ADR 0076 point 6), which nothing produces yet.
+A region of a step that was there before the resolver holds the lines the step held then, byte for byte, but for the Deep scan, which also gains `cd "$RUNNER_TEMP"`. `bump_pins` in `scripts/release.py` moves `cli/package.json` and all 27 pins together and leaves `scripts/` alone, so `check` passes after a release bump. This mode verifies nothing: that needs an expected identity whose approval comes from outside the package (ADR 0076 point 6), the [Release approval](release-approval.md) of the release. None exists, and no region reads one yet.
 
 ### Approved snapshot
 
@@ -81,7 +81,7 @@ A qualification binds the workflow bytes it ran (ADR 0076 point 5). If they stil
 
 ## Candidate admission
 
-A [Candidate admission](../../GLOSSARY.md#what-ships) is a file, schema `scripts/candidate-admission.schema.json`, with these keys and no other: `version` (`1`), `kind` (`"candidate-admission"`), `manifest_sha256`, `verifier_commit` (a full commit, named apart from the candidate), `regions` (sorted and unique), `approver` (a GitHub login), `expires` (`YYYY-MM-DDTHH:MM:SSZ`, a real moment) and `state` (`"admitted"` or `"revoked"`). It is in canonical bytes (`serialise`). The person who approves the manifest writes it and must not be its builder (ADR 0076 point 2); no tool here writes one. The caller passes the file and its SHA-256, taken from the approval. `regions` names the regions that take the candidate; every other region is held. It is evidence of approval, never authority to publish (ADR 0076 point 8). A published release's approval is the accepted Publication record, not an admission.
+A [Candidate admission](../../GLOSSARY.md#what-ships) is a file, schema `scripts/candidate-admission.schema.json`, with these keys and no other: `version` (`1`), `kind` (`"candidate-admission"`), `manifest_sha256`, `verifier_commit` (a full commit, named apart from the candidate), `regions` (sorted and unique), `approver` (a GitHub login), `expires` (`YYYY-MM-DDTHH:MM:SSZ`, a real moment) and `state` (`"admitted"` or `"revoked"`). It is in canonical bytes (`serialise`). The person who approves the manifest writes it and must not be its builder (ADR 0076 point 2); no tool here writes one. The caller passes the file and its SHA-256, taken from the approval. `regions` names the regions that take the candidate; every other region is held. It is evidence of approval, never authority to publish (ADR 0076 point 8). A published release's approval is the [Release approval](release-approval.md), not an admission; the accepted Publication record is the evidence it names.
 
 `expires` is a UTC time, compared once with the clock of the machine that runs `generate` or `check`; no time appears in the output. The inventory's `expires` is a different thing: a Release line version at which an install-site exception lapses, compared with `cli/package.json`, and no clock is read.
 
@@ -220,7 +220,7 @@ These rules read text, as rule 5's checks do. They do not see:
 - a publisher credential that another step reads through a step output, such as the minted token, or that another job reads with no single name, such as `toJSON(secrets)`;
 - a `run` that ignores the publish command's exit status, such as `|| true`.
 
-They do not show that a platform keeps these things apart (ADR 0075, "Open mechanisms"). An ordinary pin stays unverified until a Publication record exists (ADR 0076 point 6).
+They do not show that a platform keeps these things apart (ADR 0075, "Open mechanisms"). An ordinary pin stays unverified until its region checks the package against an approved identity (ADR 0076 point 6).
 
 ## What stays unproven
 
