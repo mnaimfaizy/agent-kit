@@ -39,6 +39,7 @@ TERMS = [
     "Run Event",
     "Human step",
     "Sink",
+    "Base branch",
     "Ready to Merge",
     "Team Run",
     "Shared Board",

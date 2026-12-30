@@ -1,6 +1,6 @@
 /**
  * Contract suite for what `orchestrate` tells a Delegation that has to merge
- * the default branch into its branch: steps 8 and 10 send it to the
+ * the base branch into its branch: steps 8 and 10 send it to the
  * `resolve-merge-conflicts` skill, its brief names that skill and the paths it
  * may change, and each way the skill can end has somewhere to go in the run.
  */
@@ -37,14 +37,14 @@ function line(text, start) {
 
 const step8 = section(SKILL, "### 8. Find conflicts between finished branches");
 const step10 = section(SKILL, "### 10. Close out");
-const merging = section(SKILL, "#### Merging the default branch in");
-const option2 = line(step10, "2. **The Delegation merges the default branch in**");
+const merging = section(SKILL, "#### Merging the base branch in");
+const option2 = line(step10, "2. **The Delegation merges the base branch in**");
 
 describe("steps 8 and 10 send the merge to the skill", () => {
-  test("step 8 has the Delegation follow it when it merges the default branch in", () => {
+  test("step 8 has the Delegation follow it when it merges the base branch in", () => {
     assert.match(
       line(step8, "For each pair of verified branches"),
-      /merge the default branch into its own branch afterwards, following `resolve-merge-conflicts`/,
+      /merge the base branch into its own branch afterwards, following `resolve-merge-conflicts`/,
     );
   });
 
@@ -54,7 +54,7 @@ describe("steps 8 and 10 send the merge to the skill", () => {
   });
 
   test("both link to the one section that says how", () => {
-    const link = "(#merging-the-default-branch-in)";
+    const link = "(#merging-the-base-branch-in)";
     assert.ok(step8.split("#### ")[0].includes(link), "step 8 links it");
     assert.ok(line(step10, "2. **The merge:**").includes(link), "step 10's conflict links it");
     assert.ok(option2.includes(link), "step 10's option 2 links it");

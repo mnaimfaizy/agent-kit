@@ -54,7 +54,9 @@ These are word for word the definitions in Agent-kit's root glossary, where a co
 
 **Sink**: A store off the machine that a Consumer has configured to receive Run Records, or opted-in raw run folders; one Sink may serve many repositories, each writing only into its own namespace.
 
-**Ready to Merge**: A Delegation whose CI is green, whose review is settled, whose QA requirement is met on its current head, whose Rulings are upheld, and whose branch merges cleanly into the default branch as it now is, and is not behind it where the repository requires branches to be up to date, unless the human chose to merge it as it is; the only Delegations the closing list names.
+**Base branch**: The branch an `orchestrate` run's work is cut from, checked against and merged into: the repository's default branch, unless the run or its spec issue names another. Shared and on the remote, unlike an integration branch, which one spec run keeps local.
+
+**Ready to Merge**: A Delegation whose CI is green, whose review is settled, whose QA requirement is met on its current head, whose Rulings are upheld, and whose branch merges cleanly into the base branch as it now is, and is not behind it where the repository requires branches to be up to date, unless the human chose to merge it as it is; the only Delegations the closing list names.
 
 **Team Run**: A spec run started with `--team`, in which each teammate runs their own Chief of Staff over the spec's tickets assigned to them alone, beside the others, and every one of them reads one Shared Board. One per teammate; a spec's Team Runs are read together on the Shared Board or the Run Record dashboard.
 
@@ -106,7 +108,7 @@ A Ruling needs evidence that picks one option, cited so that it can still be che
 
 A Delegation's report says what it believes it did. A branch that was never pushed, a check that is still running, a review comment marked handled that was not: each reads as done in a report and is not. So the Chief of Staff checks every claim against git, the tracker and CI before it tells the human anything, and by default re-gates in its own worktree, so a dirty working copy in the Delegation's cannot make a command pass.
 
-Where CI runs the same commands on a clean checkout, that second re-gate repeats it, takes minutes in each review round and may run another tool version than CI does. So a repository may choose `verification.route: delegation-and-ci`, in its config, where the choice holds for every run, rather than in each run's chat. It defaults to `full`, and it never reaches a commit no CI runs on: a spec's local integration-branch tickets, or the default-branch check's merge result.
+Where CI runs the same commands on a clean checkout, that second re-gate repeats it, takes minutes in each review round and may run another tool version than CI does. So a repository may choose `verification.route: delegation-and-ci`, in its config, where the choice holds for every run, rather than in each run's chat. It defaults to `full`, and it never reaches a commit no CI runs on: a spec's local integration-branch tickets, or the base-branch check's merge result.
 
 ## Stalls and crashes
 
@@ -114,7 +116,7 @@ A Delegation that has stopped making progress looks the same as one doing slow w
 
 ## Conflicts before the merge order
 
-Two branches can each merge cleanly into the default branch and still conflict with each other. A merge order found only by merging would leave the human mid-sequence with a conflict to resolve. So the Chief of Staff test-merges the finished branches in the proposed order, without touching any checkout, and changes the order, or has one branch merge the default branch after the other lands, before it hands the order over. A merge, not a rebase: rebasing a pushed branch needs a force-push.
+Two branches can each merge cleanly into the base branch and still conflict with each other. A merge order found only by merging would leave the human mid-sequence with a conflict to resolve. So the Chief of Staff test-merges the finished branches in the proposed order, without touching any checkout, and changes the order, or has one branch merge the base branch after the other lands, before it hands the order over. A merge, not a rebase: rebasing a pushed branch needs a force-push.
 
 The Delegation resolves that merge with `resolve-merge-conflicts`, the skill a person calls for the same job outside a run, rather than by rules of its own: where both sides changed behaviour and neither intent clearly wins, it asks instead of choosing, and in a run that question has a place to go, a Decision Request or a Ruling.
 
@@ -152,11 +154,19 @@ In the first run, a fix for a review finding, relayed by an automated fixer, was
 
 ## Ready to Merge, and no further
 
-The closing list means something only if every item on it can be merged now: green CI, a settled review, the QA the repository requires, and a clean merge into the default branch as it now is. The skill stops there and prints the merge order and, when the config names one, the merge command, because merging is the human's act: it is the point where the work becomes theirs, and a merge train that merges on their behalf takes that from them.
+The closing list means something only if every item on it can be merged now: green CI, a settled review, the QA the repository requires, and a clean merge into the base branch as it now is. The skill stops there and prints the merge order and, when the config names one, the merge command, because merging is the human's act: it is the point where the work becomes theirs, and a merge train that merges on their behalf takes that from them.
 
-## The default branch, checked on the human's return
+## The Base branch
 
-A row verified against the default branch can stop being Ready to Merge without anything in the run changing: a merge from outside the run, or the human's own merge of the row before it, moves the tip. Under a rule that requires branches to be up to date, the row is then behind, and GitHub will not merge it; without that rule, it may still merge into code it was never tested with. In the first run that met this, the default branch moved three times while rows waited, and the Chief of Staff caught each case by hand. So a row is checked against the tip as it is now, and the merge result is re-gated whenever the tip has moved, strict rule or not, because two changes that each pass can fail together.
+A team often collects a spec's tickets on a feature branch, and brings them to the default branch together. A run that knows only the default branch cuts each ticket from code without its siblings' work, and opens pull requests where the team does not want them. So a run has one Base branch, and every step that cuts, compares, checks or merges uses it.
+
+It is named on the spec issue because a Team Run is federated: a flag alone would let one teammate forget it. A flag and a line that disagree stop the run, since a precedence rule would let two runs on one spec settle on two branches without saying so. `config.mjs base` reads the line, so that no two runs parse it differently, and refuses a name with characters git allows but a shell acts on, since the name comes from an issue's text and goes into commands. Why it is no config key, and why a ticket is closed on its merge into the Base branch: [ADR 0078](https://github.com/mnaimfaizy/agent-kit/blob/main/docs/adr/0078-a-runs-base-branch-is-named-on-the-spec-issue-and-its-tickets-close-on-merge-into-it.md).
+
+The run never updates the Base branch from the default branch, and stops at offering its pull request. Both act on work that belongs to the whole team, and no one teammate's Chief of Staff speaks for the rest.
+
+## The base branch, checked on the human's return
+
+A row verified against the base branch can stop being Ready to Merge without anything in the run changing: a merge from outside the run, or the human's own merge of the row before it, moves the tip. Under a rule that requires branches to be up to date, the row is then behind, and GitHub will not merge it; without that rule, it may still merge into code it was never tested with. In the first run that met this, the base branch moved three times while rows waited, and the Chief of Staff caught each case by hand. So a row is checked against the tip as it is now, and the merge result is re-gated whenever the tip has moved, strict rule or not, because two changes that each pass can fail together.
 
 The check runs when someone is about to act on the list: at close-out, on `--status`, on `--resume`, and when the human says they merged a pull request. It is not kept on a heartbeat. While only the human's merges are left, the tip moves when the human, or someone outside the run, merges, and a heartbeat would spend a turn every few minutes, for hours, finding nothing the human is not about to look at. Checking on the human's return catches every move that matters, since a stale row matters only when someone reads the list. For the same reason, when more than one row is listed, the merge order asks the human to merge one at a time and say so, so the next row is checked against the tip their merge made: waiting to see a row `BEHIND` first would mean the first merge is already done.
 
@@ -252,7 +262,7 @@ People are shown by login, sorted by login, with no ranking, score or total, and
 
 The live board is `board.html`, written beside `board.md` each time the Chief of Staff rewrites it, instead of a server, because a file works in every harness, needs no port and no process that outlives a turn, and holds nothing the run folder does not. The cost is that it moves only as fast as the board is written, so the page reloads itself every 15 seconds and the Chief of Staff rewrites it with the board. A server on 127.0.0.1 is the optional second way: it pushes Run Events to the second, but it needs a process that harnesses do not all allow, so nothing depends on it.
 
-The board's Verification cell keeps CI, the independent re-gate, review, QA and the default-branch check separate: a green check on one is not evidence for the others, except where the config's `delegation-and-ci` route names CI as the re-gate, and the cell says so. A stopped check stays stopped, including when the human merges before verification finishes.
+The board's Verification cell keeps CI, the independent re-gate, review, QA and the base-branch check separate: a green check on one is not evidence for the others, except where the config's `delegation-and-ci` route names CI as the re-gate, and the cell says so. A stopped check stays stopped, including when the human merges before verification finishes.
 
 The server uses Node built-ins alone. It reads the events files on a short timer rather than trusting file-system notifications, which differ between platforms, and sends events one way over Server-Sent Events, since the board is read-only. It listens on the loopback address, refuses a request made to any other name (so a web page cannot reach it through a DNS name it controls) and sends no CORS header. A page served over HTTP cannot send the browser to a file, so when the server stops the page says so and gives the file board's address, and reloads only while the server answers, so it never leaves the reader on an error page. `/dashboard` reads no sink and no tracker: a page request should not spend the human's credentials or wait on the network, so it shows what this machine already holds.
 

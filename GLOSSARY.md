@@ -449,8 +449,12 @@ _Avoid_: intervention, interruption
 A store off the machine that a Consumer has configured to receive Run Records, or opted-in raw run folders; one Sink may serve many repositories, each writing only into its own namespace.
 _Avoid_: backend, destination, remote
 
+**Base branch**:
+The branch an `orchestrate` run's work is cut from, checked against and merged into: the repository's default branch, unless the run or its spec issue names another. Shared and on the remote, unlike an integration branch, which one spec run keeps local.
+_Avoid_: target branch, feature branch, integration branch
+
 **Ready to Merge**:
-A Delegation whose CI is green, whose review is settled, whose QA requirement is met on its current head, whose Rulings are upheld, and whose branch merges cleanly into the default branch as it now is, and is not behind it where the repository requires branches to be up to date, unless the human chose to merge it as it is; the only Delegations the closing list names.
+A Delegation whose CI is green, whose review is settled, whose QA requirement is met on its current head, whose Rulings are upheld, and whose branch merges cleanly into the base branch as it now is, and is not behind it where the repository requires branches to be up to date, unless the human chose to merge it as it is; the only Delegations the closing list names.
 _Avoid_: done, mergeable, green
 
 **Team Run**:

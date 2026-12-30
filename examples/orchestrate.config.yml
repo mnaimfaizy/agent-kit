@@ -26,16 +26,16 @@ read_first: # documents every Delegation reads before it plans; each must exist;
 
 routes: # how a Delegation commits and opens its pull request, and how you merge
   commit: "Conventional Commits, one logical change per commit: git commit" # convention, then command or skill
-  pull_request: "gh pr create --draft --fill; the body ends with Closes #<n>" # command or skill, and what the body carries
+  pull_request: "gh pr create --draft --fill --base <base>; the body ends with Closes #<n>" # command or skill, and what the body carries
   merge: "gh pr merge <n> --merge" # printed in the close-out, once per pull request, in order; never run
 
 regate: # what re-checks a finished branch from a worktree at its head: a list of commands (alone), or this mapping; [] leaves it to CI
   commands: # run from the repository root, in order, by `config.mjs regate <sha> --out <file>`
     - uv run pytest
     - npm test
-  allowed_failures: # tests that fail on the default branch too; any other failure fails the re-gate and is named
+  allowed_failures: # tests that fail on the base branch too; any other failure fails the re-gate and is named
     - test: test_a_known_failure # the test's name as the runner prints it (node's ✖ line, pytest's FAILED id after ::)
-      reason: fails on the default branch too, tracked in #123 # why it may fail, and where it is tracked
+      reason: fails on the base branch too, tracked in #123 # why it may fail, and where it is tracked
 
 verification: # which checks a finished head gets; the Delegation re-gates its own branch on both routes
   route: full # full (the Chief of Staff re-gates each reported head too) | delegation-and-ci (CI on a pull request's head stands in for that re-gate)

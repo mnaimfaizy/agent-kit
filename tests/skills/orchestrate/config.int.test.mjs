@@ -28,6 +28,7 @@ import {
   ENTRY_KEYS,
   SPREADS,
   UNAVAILABLE_CAUSES,
+  baseBranchLines,
   chooseExecutors,
   reasonText,
   FACTORY_MODE,
@@ -114,7 +115,7 @@ const EXAMPLE = {
   read_first: ["AGENTS.md", "CONTRIBUTING.md", "GLOSSARY.md"],
   routes: {
     commit: "Conventional Commits, one logical change each: git commit",
-    pull_request: "gh pr create --draft --fill, body ends with Closes #<n>",
+    pull_request: "gh pr create --draft --fill --base <base>, body ends with Closes #<n>",
     merge: "gh pr merge <n> --merge",
   },
   regate: ["uv run pytest", "npm test"],
@@ -2961,4 +2962,91 @@ test("the harness catalog leaves factory mode out, and reports nothing for its f
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const baseOf = (args, body, route = "gh pr create --base <base>") => {
+  const dir = mkdtempSync(join(tmpdir(), "orchestrate-base-"));
+  try {
+    writeFileSync(
+      join(dir, "orchestrate.config.json"),
+      JSON.stringify({ routes: { pull_request: route } }),
+    );
+    if (body !== undefined) writeFileSync(join(dir, "body.md"), body);
+    const { code, out } = main(
+      ["base", ...args, ...(body === undefined ? [] : ["--spec-body", "body.md"]), "--repo", dir],
+      { env: {} },
+    );
+    return { code, ...(code === 2 ? { out } : JSON.parse(out)) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("base: the default branch, unless the flag or the spec's line names another", () => {
+  const plain = baseOf(["--default", "main"]);
+  assert.deepEqual(
+    [plain.code, plain.base, plain.source, plain.is_default, plain.pull_request],
+    [0, "main", "default", true, "gh pr create --base main"],
+  );
+  const flag = baseOf(["--default", "main", "--base", "feature/x"]);
+  assert.deepEqual(
+    [flag.base, flag.source, flag.is_default, flag.pull_request],
+    ["feature/x", "flag", false, "gh pr create --base feature/x"],
+  );
+  const spec = baseOf(["--default", "main"], "Goal\n\nBase branch: feature/x\n");
+  assert.deepEqual([spec.base, spec.source], ["feature/x", "spec"]);
+  const both = baseOf(["--default", "main", "--base", "feature/x"], "Base branch: feature/x");
+  assert.deepEqual([both.code, both.base], [0, "feature/x"]);
+});
+
+test("base: a disagreement, two lines and an unsafe name are problems, never a choice", () => {
+  for (const [args, body, says] of [
+    [["--base", "a"], "Base branch: b", /disagree/],
+    [[], "Base branch: a\nBase branch: b", /more than one/],
+    [[], "Base branch:", /not a branch name/],
+    [[], "Base branch: a;curl${IFS}x", /not a branch name/],
+    [[], "Base branch: $(id)", /not a branch name/],
+    [[], "Base branch: a..b", /not a branch name/],
+    [[], "Base branch: #feat", /not a branch name/],
+    [[], "Base branch: feat#1", /not a branch name/],
+  ]) {
+    const got = baseOf(["--default", "main", ...args], body);
+    assert.equal(got.code, 1, body);
+    assert.equal(got.base, null);
+    assert.match(got.problems.join("\n"), says);
+  }
+});
+
+test("base: a route with no `<base>` is asked about only off the default branch", () => {
+  const route = "gh pr create --base main";
+  assert.deepEqual(baseOf(["--default", "main"], undefined, route).needs, []);
+  const other = baseOf(["--default", "main", "--base", "feature/x"], undefined, route);
+  assert.equal(other.code, 0);
+  assert.match(other.needs[0], /^routes\.pull_request: it has no `<base>`/);
+});
+
+test("base: bad usage and an unreadable spec body exit 2", () => {
+  assert.equal(baseOf([]).code, 2);
+  assert.equal(baseOf(["--default", "main", "--base"]).code, 2);
+  assert.equal(baseOf(["--default", "main", "--spec-body", "absent.md"]).code, 2);
+});
+
+test("baseBranchLines reads the line's plain forms, and no example", () => {
+  for (const line of [
+    "Base branch: feature/x",
+    "**Base branch:** `feature/x`",
+    "- **Base branch**: feature/x  ",
+    "base branch: feature/x\r\n",
+  ])
+    assert.deepEqual(baseBranchLines(line), ["feature/x"], line);
+  assert.deepEqual(baseBranchLines("```text\nBase branch: a\n```\n<!-- Base branch: b -->"), []);
+  assert.deepEqual(baseBranchLines("The Base branch: a is old. Base branch policy: b"), []);
+  assert.deepEqual(
+    baseBranchLines("Write it so:\n\n    Base branch: a\n\tBase branch: b\n\nBase branch: c"),
+    ["c"],
+  );
+  assert.deepEqual(baseBranchLines("- Setup\n\n    Base branch: a\n\nDone\n\n    Base branch: b"), [
+    "a",
+  ]);
+  assert.deepEqual(baseBranchLines("Example:\n\n    ```\n\nBase branch: a"), ["a"]);
 });
