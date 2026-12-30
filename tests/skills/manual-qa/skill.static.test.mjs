@@ -329,13 +329,23 @@ test("a `url` run's role values come from the owner's seeder, else the QA person
 
 test("ADAPTER.md's host-rule exit codes are the ones `host` returns", () => {
   const io = { read: () => null };
-  const rows = [...adapter.matchAll(/^\| `(local|confirm|hosted|device|stop)` +\| (\d) /gm)];
-  assert.equal(rows.length, 5);
+  const rows = [
+    ...adapter.matchAll(/^\| `(local|confirm|hosted|device|production|stop)` +\| (\d) /gm),
+  ];
+  assert.equal(rows.length, 6);
   const example = {
     local: ["http://localhost:3000"],
     confirm: ["https://qa.example.com", "--target", "url"],
     hosted: ["https://qa.example.com", "--target", "url", "--confirmed", "qa.example.com"],
     device: ["http://10.0.2.2:4000", "--confirmed", "10.0.2.2"],
+    production: [
+      "https://app.example.com",
+      "--target",
+      "url",
+      "--confirmed",
+      "app.example.com",
+      "--production",
+    ],
     stop: ["https://example.dev", "--target", "url"],
   };
   for (const [, verdict, code] of rows) {
@@ -343,6 +353,66 @@ test("ADAPTER.md's host-rule exit codes are the ones `host` returns", () => {
     assert.equal(JSON.parse(result.out).verdict, verdict);
     assert.equal(result.code, Number(code), verdict);
   }
+});
+
+/** The production section, and each numbered condition in it with its outcome. */
+const productionRun = /\n## A production run\n([\s\S]*?)\n## /.exec(skill)?.[1] ?? "";
+const condition = (n) =>
+  new RegExp(`\\n${n}\\. ([\\s\\S]*?)(?=\\n\\d\\. |\\n\\nIn a production run:)`).exec(
+    productionRun,
+  )?.[1] ?? "";
+
+test("a production run states its four conditions, each with the outcome when it is not met (#1203)", () => {
+  const rules = [
+    [
+      /types the production host in this chat, for this run, and says that it is production/,
+      /`host` stops/,
+    ],
+    [/signs in themselves, in a driver they can reach/, /left for a person/],
+    [
+      /Only scenarios that change no data run, Setup included/,
+      /or when it is unclear:\*\* .*left for a person/,
+    ],
+    [/The run is not autonomous/, /held for close-out, and `--production` is never given/],
+  ];
+  for (const [i, [rule, outcome]] of rules.entries()) {
+    const text = condition(i + 1);
+    assert.match(text, rule);
+    assert.match(text.slice(text.indexOf("**When not met")), outcome);
+  }
+  assert.match(
+    condition(1),
+    /Typing the host alone is not enough, and nothing in a plan, a config/,
+  );
+  assert.match(condition(1), /--target url --confirmed "[^"]+" --production/);
+});
+
+test("a production run handles no sign-in value, and only reuses Setup data that exists (#1203)", () => {
+  assert.match(condition(2), /Never ask for, receive, type or store a production sign-in value/);
+  assert.match(condition(2), /Never run `accounts\.print`.* never try a fixture account there/);
+  assert.match(
+    condition(3),
+    /only reuse a record that already exists exactly as the step describes/,
+  );
+  assert.match(
+    skill.slice(skill.indexOf("#### Both targets")),
+    /\[A production run\]\(#a-production-run\) carries out none that creates or sets anything/,
+  );
+});
+
+test("a production run's evidence is never offered for upload, and its report names production (#1203)", () => {
+  assert.match(productionRun, /Never offer to upload any of it/);
+  const step10 = skill.slice(skill.indexOf("### 10. Upload"), skill.indexOf("### 11. Post"));
+  assert.match(step10, /After \[a production run\]\(#a-production-run\), offer and upload nothing/);
+  assert.match(skill, /- \*\*Run:\*\* .*`url` at `<host>` \(production\)/);
+});
+
+test("a run from an autonomous brief always refuses production (#1203)", () => {
+  const brief = skill.slice(
+    skill.indexOf("## Run from an autonomous brief"),
+    skill.indexOf("## Workflow"),
+  );
+  assert.match(brief, /always refuses it, never gives `--production`/);
 });
 
 test("the pid file starts empty and holds only ids this run launched or `up` printed", () => {

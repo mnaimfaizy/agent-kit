@@ -186,6 +186,66 @@ test("a **Run deviations:** line reads with no problem, its text kept", () => {
   assert.equal(JSON.parse(cli.out).report.deviations, DEVIATION);
 });
 
+const PRODUCTION_ROWS = [
+  "| S1: An admin invites a new member | left for a person | none | it changes production data |",
+  "| S2: A signed-out visitor cannot open the members page | PASS | `qa-report-pr-57/s2.png` `qa-report-pr-57/s2.log` | redirected |",
+];
+const onRun = (run) => reportFor(PRODUCTION_ROWS, undefined, { run });
+const PRODUCTION = onRun("`url` at `app.example.com` (production)");
+
+test("a report says its target was production, and so does the posted summary", () => {
+  const { report, problems } = readReport(PRODUCTION);
+  assert.deepEqual(problems, []);
+  assert.equal(report.production, true);
+  assert.equal(readReport(PASSED).report.production, false);
+  const { body, problems: refused } = reportComment(PRODUCTION);
+  assert.deepEqual(refused, []);
+  assert.match(body, /\(production, `web`, 2026-11-10\)/);
+  assert.doesNotMatch(body, /hosted URL|app\.example\.com/);
+});
+
+test("a report whose host could only be production is refused until it says so", () => {
+  for (const host of ["app.example.com", "https://www.example.com"])
+    assert.match(readReport(onRun(`\`url\` at \`${host}\``)).problems.join(), /\(production\)/);
+  assert.match(
+    readReport(onRun("`url` at `qa.example.com` and at `app.example.com`")).problems.join(),
+    /`app\.example\.com`/,
+  );
+  for (const host of ["qa.example.com", "localhost:3000"])
+    assert.deepEqual(readReport(onRun(`\`url\` at \`${host}\``)).problems, []);
+});
+
+test("no evidence of a production run is uploaded or linked, whatever the config and visibility", () => {
+  const picks = [p57("s2.png"), p57("s2.log")];
+  const result = upload(PRODUCTION, picks, { release: "prerelease" });
+  assert.deepEqual(result.accepted, []);
+  assert.deepEqual(
+    result.refused.map((r) => r.file),
+    picks,
+  );
+  for (const { why } of result.refused) assert.match(why, /production.*stays on this machine/);
+  const links = { [p57("s2.png")]: "https://example.org/s2.png" };
+  for (const { body, problems } of [
+    reportComment(PRODUCTION, { links }),
+    trackerBody(PLAN, PRODUCTION, { links }),
+  ]) {
+    assert.equal(body, null);
+    assert.match(problems.join(), /production/);
+  }
+});
+
+test("a production report is never merged with a scoped QA Delegation's", () => {
+  const test57 = onRun("`url` at `qa.example.com`");
+  for (const [base, scoped] of [
+    [PRODUCTION, test57],
+    [test57, PRODUCTION],
+  ]) {
+    const { body, problems } = mergeReports(base, scoped, { delegation: "d42-qa2" });
+    assert.equal(body, null);
+    assert.match(problems.join(), /production/);
+  }
+});
+
 test("a report without the **Run deviations:** line reads as before, deviations null", () => {
   const { report, problems } = readReport(PASSED);
   assert.deepEqual(problems, []);

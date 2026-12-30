@@ -960,6 +960,55 @@ test("anything that looks like production stops, confirmed or not", () => {
   assert.match(hostVerdict("https://staging.prod.example.com", url).why, /looks like production/);
 });
 
+/** The verdict for an address the QA person typed and said is production. */
+const production = (address, typed = address, options = url) =>
+  hostVerdict(address, { ...options, confirmed: typed, production: true }).verdict;
+const PRODUCTION_HOSTS = PRODUCTION_LOOKING.filter((address) => !/\/\/(\d|\[)/.test(address));
+
+test("a production host goes ahead only when typed and said to be production, with its own verdict", () => {
+  for (const address of [...PRODUCTION_HOSTS, ...TLD_ONLY, ...SITE_NAMES]) {
+    assert.equal(production(address), "production", address);
+    assert.equal(production(address, "other.example.org"), "stop", address);
+    for (const typed of [undefined, "", " "])
+      assert.equal(
+        hostVerdict(address, { ...url, confirmed: typed, production: true }).verdict,
+        "stop",
+        address,
+      );
+  }
+  assert.equal(production("https://app.example.com/login", "APP.example.com"), "production");
+});
+
+test("a labelled host the person says is production is never `hosted`", () => {
+  for (const address of LABELLED) assert.equal(production(address), "production", address);
+});
+
+test("the production confirmation opens no IP address, sign-in value, local host or `stack` run", () => {
+  for (const address of [
+    "https://203.0.113.7",
+    "http://[2001:db8::1]",
+    "https://admin:pw@app.example.com",
+    "ftp://app.example.com",
+    ...LOCAL,
+  ])
+    assert.equal(production(address), "stop", address);
+  assert.equal(production("https://app.example.com", undefined, { target: "stack" }), "stop");
+  assert.equal(production("http://10.0.2.2:4000", "10.0.2.2", { target: "stack" }), "stop");
+});
+
+test("`host --production` exits 0 only with the typed host, and 1 without it", () => {
+  const io = { read: reader({}) };
+  const run = (...flags) =>
+    main(["host", "https://app.example.com", "--target", "url", ...flags], io);
+  const typed = ["--confirmed", "app.example.com"];
+  assert.equal(run(...typed).code, 1);
+  assert.equal(run("--production").code, 1);
+  assert.equal(run("--confirmed", "--production").code, 2);
+  const result = run(...typed, "--production");
+  assert.equal(result.code, 0);
+  assert.equal(JSON.parse(result.out).verdict, "production");
+});
+
 test("a TLD-only `.dev` host stops: a TLD is not a test-environment label", () => {
   for (const address of TLD_ONLY) {
     assert.equal(hostVerdict(address, url).verdict, "stop", address);
@@ -1319,12 +1368,15 @@ const BILLING_S2 = API_S2.replace(
 );
 
 /** `check --for run --plan` over HOSTS_CONFIG (or `config`), with each `--host` typed. */
-function checkHosts(plan, typed = [], config = HOSTS_CONFIG) {
+function checkHosts(plan, typed = [], config = HOSTS_CONFIG, production = []) {
   const io = {
     read: reader({ "qa.config.yml": config }),
     readFile: (p) => (p === "plan.md" ? plan : null),
   };
-  const flags = typed.flatMap((value) => ["--host", value]);
+  const flags = [
+    ...typed.flatMap((value) => ["--host", value]),
+    ...production.flatMap((name) => ["--production", name]),
+  ];
   const result = main(["check", "--for", "run", "--plan", "plan.md", ...flags], io);
   return { code: result.code, out: JSON.parse(result.out) };
 }
@@ -1507,6 +1559,67 @@ test("`--host` for a name `run.hosts` lacks is a usage error", () => {
   assert.equal(result.code, 2);
   assert.match(result.out, /no `run.hosts` entry named `nope`/);
   assert.equal(main(["check", "--for", "run", "--host", "nope"], io).code, 2);
+});
+
+const PRODUCTION_CONFIG = HOSTS_CONFIG.replace("https://qa.example.com", "https://app.example.com");
+
+test("a production `run.hosts` entry is held until it is typed and said to be production", () => {
+  const typed = ["app=app.example.com", "api=api.qa.example.com"];
+  const app = (out) => out.readiness.hosts.find((h) => h.name === "app");
+  for (const [hosts, named] of [
+    [[], []],
+    [typed, []],
+    [[], ["app"]],
+  ]) {
+    const { out } = checkHosts(API_S2, hosts, PRODUCTION_CONFIG, named);
+    assert.equal(app(out).verdict, "stop");
+    assert.equal(app(out).confirmed, false);
+    assert.ok(out.readiness.held.some((h) => h.id === "S1"));
+  }
+  const { out } = checkHosts(API_S2, typed, PRODUCTION_CONFIG, ["app"]);
+  assert.equal(app(out).verdict, "production");
+  assert.equal(app(out).confirmed, true);
+  assert.deepEqual(out.readiness.held, []);
+  // One entry's production confirmation never covers another.
+  assert.equal(out.readiness.hosts.find((h) => h.name === "api").verdict, "hosted");
+});
+
+test("a production entry is never asked about its seeder, nor offered `accounts.print`", () => {
+  const { out } = checkHosts(API_S2, ["app=app.example.com"], PRODUCTION_CONFIG, ["app"]);
+  assert.ok(!out.readiness.environments.some((e) => e.host === "app.example.com"));
+  const only = PRODUCTION_CONFIG.split("\n")
+    .filter((line) => !/name: (api|billing)/.test(line))
+    .join("\n");
+  const alone = checkHosts(URL_PLAN, ["app=app.example.com"], only, ["app"]).out.readiness;
+  assert.ok(alone.notes.some((n) => /`app`.*production.*signs in themselves/.test(n)));
+  assert.ok(
+    !alone.notes.some((n) => /role values come from|types each role's test values/i.test(n)),
+  );
+});
+
+test("`check --production` names a `run.hosts` entry, and no file can say it", () => {
+  const io = { read: reader({ "qa.config.yml": PRODUCTION_CONFIG }) };
+  const nope = main(["check", "--for", "run", "--production", "nope"], io);
+  assert.equal(nope.code, 2);
+  assert.match(nope.out, /no `run.hosts` entry named `nope`/);
+  assert.equal(main(["check", "--for", "run", "--production"], io).code, 2);
+  assert.equal(main(["check", "--for", "run", "--production", "--host", "app=x"], io).code, 2);
+  const inFile = PRODUCTION_CONFIG.replace("surface: web }", "surface: web, production: true }");
+  const { out } = checkHosts(URL_PLAN, ["app=app.example.com"], inFile);
+  assert.ok(out.problems.length || out.readiness.hosts[0].verdict === "stop");
+});
+
+test("`--production` reaches an entry only the `--answers` file carries", () => {
+  const repo = answersRepo({
+    "qa.config.yml": HOSTS_CONFIG,
+    [ANSWERS_FILE]: { run: { hosts: [{ name: "live", url: "https://www.example.com" }] } },
+  });
+  const flags = ["--answers", ANSWERS_FILE, "--host", "live=www.example.com"];
+  const verdict = (...more) =>
+    checkRun(repo, ...flags, ...more).result.readiness.hosts.find((h) => h.name === "live").verdict;
+  assert.equal(verdict(), "stop");
+  assert.equal(verdict("--production", "live"), "production");
+  assert.equal(checkRun(repo, ...flags, "--production", "nope").code, 2);
 });
 
 test("`--host` confirms a `run.hosts` entry that only the `--answers` file carries", () => {

@@ -7,6 +7,7 @@ import {
   credentialProblems,
   effectiveConfig,
   effectivePlaces,
+  hostVerdict,
   main as adapterMain,
   readQaConfig,
   runProblems,
@@ -323,6 +324,8 @@ const RAW_RECORDING = /(?:^|\/)s\d+(?:-before)?-web\/video-[a-z]\.webm$/;
 /** Before evidence, `s<n>-before…`, a file or a folder: never uploaded on its own. */
 const BEFORE = /(?:^|\/)s\d+-before(?:[-./]|$)/;
 
+const PRODUCTION_EVIDENCE =
+  "evidence of a production run can show real people's data: it stays on this machine";
 const NO_UPLOAD_FROM_FAILED =
   "media from a failed run is never uploaded: its screen is the one most likely to show " +
   "what it must not; describe the failure in the report, and keep the file local";
@@ -469,6 +472,8 @@ export function readReport(text) {
     head: null,
     // The **Run:** line's target: a `url` run never runs Before.
     target: null,
+    // Whether the **Run:** line marks a host `(production)`: its evidence is never uploaded or linked.
+    production: false,
     results: [],
     failed: false,
     stopped: false,
@@ -529,6 +534,16 @@ export function readReport(text) {
   report.target = /** @type {"stack" | "url" | null} */ (
     /^- \*\*Run:\*\*\s*`(stack|url)`/.exec(runLine ?? "")?.[1] ?? null
   );
+  report.production = /\(production\)/i.test(runLine ?? "");
+  if (report.target === "url" && !report.production)
+    for (const [, address] of (runLine ?? "").matchAll(/\bat `([^`]+)`/g)) {
+      const { verdict, host } = hostVerdict(address, { target: "url", confirmed: address });
+      if (verdict === "stop" && host)
+        problems.push(
+          `the **Run:** line names \`${address}\`, which only a production run may use: write ` +
+            "`(production)` right after it",
+        );
+    }
   report.surfaces = [
     ...new Set(
       [...(runLine ?? "").matchAll(/`([a-z]+)`/g)]
@@ -1111,6 +1126,10 @@ function checkBody(body, problems) {
     problems.push(`the body is ${body.length} characters; GitHub takes at most ${BODY_LIMIT}`);
 }
 
+/** The problem with linking uploaded evidence from a production run's report, if any. */
+const productionLinks = (report, links) =>
+  report.production && Object.keys(links).length ? [PRODUCTION_EVIDENCE] : [];
+
 /** A cell's text: one line, its pipes escaped. */
 const cellText = (text) =>
   String(text)
@@ -1186,7 +1205,13 @@ function summaryBody(report, places, links) {
     `QA Report: result=${failed ? "failed" : "passed"}; commit=${report.head}; ` +
     `left-for-person=${holding.length}; deferred=${items.length - holding.length}`;
   const where = [
-    report.target === "stack" ? "QA Stack" : report.target === "url" ? "hosted URL" : null,
+    report.production
+      ? "production"
+      : report.target === "stack"
+        ? "QA Stack"
+        : report.target === "url"
+          ? "hosted URL"
+          : null,
     ...(report.surfaces.length ? [listed(report.surfaces.map((surface) => `\`${surface}\``))] : []),
     report.date,
   ].filter(Boolean);
@@ -1258,6 +1283,7 @@ function summaryBody(report, places, links) {
  */
 export function reportComment(reportText, { links = {}, places } = {}) {
   const { report, problems } = readReport(reportText);
+  problems.push(...productionLinks(report, links));
   if (problems.length) return { body: null, problems };
   const configured = placesOrDefault(places);
   const built = summaryBody(report, configured, links);
@@ -1422,6 +1448,15 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
   const scoped = readReport(scopedText);
   if (scoped.problems.length) return { body: null, report: null, problems: scoped.problems };
 
+  if (base.report.production || scoped.report.production)
+    return {
+      body: null,
+      report: null,
+      problems: [
+        "a report of a production run is never merged: a scoped QA Delegation runs from an " +
+          "autonomous brief, which refuses production",
+      ],
+    };
   if (
     base.report.subject !== scoped.report.subject ||
     base.report.pr !== scoped.report.pr ||
@@ -1667,6 +1702,7 @@ export function mergeReports(baseText, scopedText, { delegation, scenarios, plan
  */
 export function trackerBody(issueBody, reportText, { links = {} } = {}) {
   const { report, problems } = readReport(reportText);
+  problems.push(...productionLinks(report, links));
   if (problems.length) return { body: null, problems };
   const planned = validatePlan(issueBody);
   if (planned.problems.length)
@@ -1757,6 +1793,7 @@ export function evidenceUpload({
     out.refused = picks.map((file) => ({ file, why }));
     return out;
   };
+  if (report.production) return refuseAll(PRODUCTION_EVIDENCE);
   if (!upload || upload === "none")
     return refuseAll("`run.evidence.upload` is `none`: QA Artifacts stay in `working_dir`");
   const tag = /^gh-release:(.+)$/.exec(upload)?.[1];

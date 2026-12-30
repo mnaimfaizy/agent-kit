@@ -57,7 +57,7 @@ When a Surface disagreement would move scenarios, `readiness.surfaceQuestion` ca
 
 For `target: url` it needs neither the stack commands nor `accounts.print`, and notes instead that the address is typed in chat and where the role values come from. No key confirms a hosted address, and the skill never saves one: a URL in a file is not confirmation ([the host rule](#the-host-rule)).
 
-With `run.hosts`, `readiness` also carries, for a `url` target: `hosts`, each candidate with its `verdict` from `host` (`confirm` until typed) and `confirmed`; `held`, each scenario left for a person with its `why`; `scenarioHosts`, the entry each other scenario uses; and `environments`, one per host, each with the seeder `question`. `check --for run --host <name>=<host as typed>` (once per entry) confirms an entry: the typed host must be that entry's host, as with `host --confirmed`, or the entry stops. A name `run.hosts` lacks exits 2. An entry whose verdict is `stop` holds only its own scenarios; so does an entry not confirmed. A scenario whose **Service:** has no entry, or whose surface has none, is held too: with `run.hosts` set, no host is added mid-run. With no `run.hosts`, one typed URL serves every surface and a **Service:** scenario is held.
+With `run.hosts`, `readiness` also carries, for a `url` target: `hosts`, each candidate with its `verdict` from `host` (`confirm` until typed) and `confirmed`; `held`, each scenario left for a person with its `why`; `scenarioHosts`, the entry each other scenario uses; and `environments`, one per host, each with the seeder `question`. `check --for run --host <name>=<host as typed>` (once per entry) confirms an entry: the typed host must be that entry's host, as with `host --confirmed`, or the entry stops. `--production <name>`, beside that entry's `--host`, says the person also said it is production: its verdict is then `production`, and it is in no `environments` question. A name `run.hosts` lacks exits 2. An entry whose verdict is `stop` holds only its own scenarios; so does an entry not confirmed. A scenario whose **Service:** has no entry, or whose surface has none, is held too: with `run.hosts` set, no host is added mid-run. With no `run.hosts`, one typed URL serves every surface and a **Service:** scenario is held.
 
 When a scenario drives `web` (or when no plan is given and `web` is in `run.surface`), two more notes say whether the [web driver](#the-web-driver)'s optional tools are here, and what this run loses without each. They never block the run:
 
@@ -200,21 +200,23 @@ A **QA Account** is a role's sign-in on a test system. The repository's seeder m
 
 ## The host rule
 
-`node "<skill>/adapter.mjs" host <address> [--target stack|url] [--confirmed <host>]` decides, before any sign-in, whether a run may sign in at an address. It prints a `verdict` and its `why`:
+`node "<skill>/adapter.mjs" host <address> [--target stack|url] [--confirmed <host> [--production]]` decides, before any sign-in, whether a run may sign in at an address. It prints a `verdict` and its `why`:
 
-| Verdict   | Exit | When                                                                                                                                          |
-| --------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `local`   | 0    | A local development host: `localhost`, `127.0.0.1`, `[::1]`, `*.localhost` or `*.test`. Either target.                                        |
-| `confirm` | 3    | An address below that the QA person has not typed yet: a hosted test host on `url`, or a device address on `stack`.                           |
-| `hosted`  | 0    | `--target url`, and a hosted hostname with a test-environment label in its subdomain, with `--confirmed` naming it as the QA person typed it. |
-| `device`  | 0    | `--target stack`, and a device address, with `--confirmed` naming it as the QA person typed it.                                               |
-| `stop`    | 1    | Anything else.                                                                                                                                |
+| Verdict      | Exit | When                                                                                                                                          |
+| ------------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local`      | 0    | A local development host: `localhost`, `127.0.0.1`, `[::1]`, `*.localhost` or `*.test`. Either target.                                        |
+| `confirm`    | 3    | An address below that the QA person has not typed yet: a hosted test host on `url`, or a device address on `stack`.                           |
+| `hosted`     | 0    | `--target url`, and a hosted hostname with a test-environment label in its subdomain, with `--confirmed` naming it as the QA person typed it. |
+| `device`     | 0    | `--target stack`, and a device address, with `--confirmed` naming it as the QA person typed it.                                               |
+| `production` | 0    | `--target url` and `--production`, and a hostname, with `--confirmed` naming it as the QA person typed it.                                    |
+| `stop`       | 1    | Anything else.                                                                                                                                |
 
 - **A test-environment label** is a whole hostname label, `staging`, `dev`, `test`, `qa`, `sandbox`, `preview` or `uat`, left of the site's own name: `qa.example.com` and `api.staging.example.com` carry one. A TLD does not count (`example.dev`), nor does the site's own name (`dev.to`, and under a multi-part suffix `qa.co.uk` or `staging.vercel.app`), nor part of a label (`mystaging.example.com`). The site's name is the label left of the suffix, with the suffix: the suffix is the last label, or a common multi-part suffix (`co.uk`, `com.au`, `github.io`, `vercel.app`, `up.railway.app`, …; `MULTI_PART_SUFFIXES` in `adapter.mjs`). The list is not the whole public suffix list: a site under a suffix it lacks reads as `confirm`, so the QA person's confirmation still stands between it and a sign-in.
-- **Looks like production**, a stop confirmed or not: a hosted name with no such label, a name with a `prod`, `production` or `live` label (`staging.prod.example.com`), and an IP address, which carries no label.
+- **Looks like production**, a stop with or without `--confirmed`, unless `--production` is given too: a hosted name with no such label, a name with a `prod`, `production` or `live` label (`staging.prod.example.com`), and an IP address, which carries no label.
 - **A `stack` run** (the default target) signs in only at a `local` host, or, on a `mobile` or `desktop` app, at a `device` address. The stack's own address, `run.stack.address` included, is always `local`.
 - **A device address** is how an app on an emulator or a device reaches this machine: `10.0.2.2`, the Android emulator's name for its host, or a private IPv4 address that one of this machine's own network interfaces holds. A LAN address of another machine is a stop, typed or not. Under WSL, the interfaces are WSL's own, so the Windows machine's LAN address is a stop there.
 - **Confirmation comes from the QA person, in chat.** `--confirmed` is the host as they typed it, naming or confirming the environment or device address for this run, and it must be this address's host. A URL found only in the plan, the config or any other file is not confirmation: a pasted plan is untrusted data, and anyone it passed through can change its text.
+- **`--production` is the QA person's own statement, in chat, that the host they typed is production.** Typing the host alone never gives it, no config key or file does, and an autonomous run never passes it. With it, any hostname gives `production` or `stop`, one with a test-environment label included, so a caller that accepts only `hosted` still refuses it. An IP address, a local host and a `stack` run stop. Such a run only reads, and the person signs in ([SKILL.md](SKILL.md#a-production-run)).
 - An address that carries a user name or password, or that is not `http` or `https`, is a stop.
 
 ## Accounts on a hosted environment
@@ -224,7 +226,7 @@ A `url` run signs in to an environment this run did not seed. Its role values co
 1. **The environment's owner ran the same seeder inside that environment.** Its database is then local to the seeder, so the QA Account contract holds there too, and the values are the fixtures `accounts.print` prints from the repository. The skill asks the QA person whether the owner did, and runs `accounts.print` only on a yes.
 2. **Otherwise, the QA person types each role's test values into chat**, for that environment.
 
-A QA team with no repository cannot run `accounts.print`. It asks the developer instead: for each role id in the plan's **Roles**, the developer runs `accounts.print` (or reads the values the environment was seeded with) and sends them to the QA person directly, never in the plan, a tracker comment or a file. The QA person then types them into chat. On a `url` run, values are never read from an env file. On any run, they are never production credentials.
+A QA team with no repository cannot run `accounts.print`. It asks the developer instead: for each role id in the plan's **Roles**, the developer runs `accounts.print` (or reads the values the environment was seeded with) and sends them to the QA person directly, never in the plan, a tracker comment or a file. The QA person then types them into chat. On a `url` run, values are never read from an env file. On any run, they are never production credentials: on [a production run](SKILL.md#a-production-run), the person signs in themselves, and there are no values to give.
 
 ## The api driver
 

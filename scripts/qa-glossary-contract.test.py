@@ -35,7 +35,7 @@ TERMS = [
     "Place",
 ]
 # Under "Hosted targets": carried by `manual-qa` alone, which uses them.
-HOSTED_TERMS = ["Host candidate", "Service"]
+HOSTED_TERMS = ["Host candidate", "Production run", "Service"]
 MANUAL_QA_DESIGN = next(d for d in DESIGNS if d.parent.name == "manual-qa")
 
 
