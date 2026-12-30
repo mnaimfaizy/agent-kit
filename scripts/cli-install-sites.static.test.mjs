@@ -1402,6 +1402,7 @@ export function check({
   const report = [];
   const sites = Array.isArray(inventory?.sites) ? inventory.sites : [];
   const checks = Array.isArray(inventory?.checks) ? inventory.checks : [];
+  const checkNames = checks.map((entry) => entry?.resolver);
   const notSites = Array.isArray(inventory?.notSites) ? inventory.notSites : [];
   const filesPresent = new Set(files.map((f) => f.path));
   const stale = (file, line, message, fix = FIX.stale) =>
@@ -1659,7 +1660,7 @@ export function check({
     }
     if (entry.st && site.profile === "confidential publisher") {
       const text = files.find((x) => x.path === site.key.file)?.text ?? "";
-      for (const p of publisherJobProblems(text, site.key.job)) {
+      for (const p of publisherJobProblems(text, site.key.job, checkNames)) {
         failures.push(
           failure(
             where.file,

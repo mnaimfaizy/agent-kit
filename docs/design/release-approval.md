@@ -169,7 +169,7 @@ Both jobs of the confidential audit that run the CLI read the set from the Git o
 
 **What a run cannot check.** It has no history of this repository: not that the two commits exist, nor their order, nor that the verifier files are those of the verifier's commit. It cannot see that the set is the published one, or that a published approval was withdrawn since. So the comparison above, by a person, is what stands between a forged set and a run.
 
-**Between an update of the Kit and the set that fits it, the confidential path refuses.** An update moves the version that the workflow installs, and the set names one version. Until the matching set is taken in, every run stops with `pin`; without any set it stops with `absent`. Both stop before any secret is in reach, and nothing else of the Kit is affected. The set may come in a later change than the update, or in the same one.
+**Between an update of the Kit and the set that fits it, the confidential path refuses.** An update moves the version that the workflow installs, and the set names one version. Until the matching set is taken in, every run stops with `pin`; without any set it stops with `absent`. Both stop before any secret of the job that installs, although the job `start` has by then used the start key and asked for an identity token. Nothing else of the Kit is affected. The set may come in a later change than the update, or in the same one.
 
 ## What stays unproven
 

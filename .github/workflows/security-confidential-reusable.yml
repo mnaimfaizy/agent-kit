@@ -1606,6 +1606,7 @@ jobs:
           REFUSED: ${{ needs.audit.outputs.refused }}
           PHASE: ${{ needs.audit.outputs.phase }}
           NO_EXECUTION: ${{ needs.publish.outputs.no_execution }}
+          PUBLISH: ${{ needs.publish.result }}
           DELIVERED: ${{ needs.publish.outputs.delivered }}
         shell: bash
         run: |
@@ -1613,10 +1614,16 @@ jobs:
           if [ "$START" = failure ] || [ -n "$REFUSED" ]; then
             echo "refused=reporting-eligibility" >> "$GITHUB_OUTPUT"
           fi
-          # The first four are the condition of `publish`, turned round.
-          if [ "$START" != success ] || [ "$AUDIT" = skipped ] || [ -n "$REFUSED" ] ||
+          # A repeat of the failed jobs skips `publish` and forgets that it delivered.
+          repeated=""
+          if [ "$ATTEMPT" != 1 ] && { [ "$START" = skipped ] || [ "$AUDIT" = skipped ] ||
+            [ "$PUBLISH" = skipped ]; }; then
+            repeated=true
+          fi
+          # But for the first, the condition of `publish`, turned round.
+          if [ -n "$repeated" ] || [ "$START" != success ] || [ "$AUDIT" = skipped ] || [ -n "$REFUSED" ] ||
             [ "$PHASE" = preparing ] || [ "$NO_EXECUTION" = true ]; then
-            if [ "$ATTEMPT" != 1 ] && { [ "$START" = skipped ] || [ "$AUDIT" = skipped ]; }; then
+            if [ -n "$repeated" ]; then
               echo "::error title=Not the first attempt::This attempt runs no audit. The first attempt says what happened."
             else
               echo "::error title=No audit::No audit was executed."
@@ -1634,6 +1641,7 @@ jobs:
         if: ${{ always() && needs.publish.outputs.delivered == 'true' }}
         env:
           ATTEMPT: ${{ github.run_attempt }}
+          START: ${{ needs.start.result }}
           AUDIT: ${{ needs.audit.result }}
           PUBLISH: ${{ needs.publish.result }}
           WORD: ${{ needs.audit.outputs.word }}
@@ -1644,7 +1652,7 @@ jobs:
           set -euo pipefail
           # Whatever is not known to be otherwise stays this.
           result=incomplete
-          if [ "$AUDIT" = success ] && [ "$AUDIT_PACKAGE" = true ]; then
+          if [ "$START" = success ] && [ "$AUDIT" = success ] && [ "$AUDIT_PACKAGE" = true ]; then
             if [ "$WORD" = held ]; then
               result=held
             elif [ "$WORD" = clean ] && [ "$PUBLISH" = success ] &&

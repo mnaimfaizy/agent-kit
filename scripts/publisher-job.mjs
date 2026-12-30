@@ -8,7 +8,7 @@
 
 import { CREDENTIAL_VARS } from "../cli/src/deep-scan/credential-names.mjs";
 import { isMapping, parseYamlSubset } from "../cli/src/yaml-subset.mjs";
-import { Refusal, isCheckText, regionsOf } from "./cli-resolver.mjs";
+import { Refusal, TEMPLATES, isCheckText, regionsOf, render } from "./cli-resolver.mjs";
 import {
   UNREADABLE,
   actionOf,
@@ -98,10 +98,13 @@ const CHECK_PASSED = 'echo "checked=true" >> "$GITHUB_OUTPUT"';
  * What is wrong with a step whose `run` holds a check region, or null. The
  * region holds exactly a text of the resolver, which this file has no copy of.
  */
-function checkRegionProblem(run) {
+function checkRegionProblem(run, checks) {
   const found = regionsIn(run);
   if (found.length !== 1) return "holds markers that are not those of one region";
   const [region] = found;
+  if (!checks.has(region.name)) {
+    return `has a region, ${region.name}, that the inventory does not list as a check`;
+  }
   if (!isCheckText(region.name, region.body)) {
     return `has a region, ${region.name}, that holds no check text of the resolver`;
   }
@@ -138,9 +141,16 @@ function regionsIn(run) {
   }
 }
 
-/** Whether the step checks an installed package, which no install step does. */
-const isCheck = (step) =>
-  regionsIn(step.run).some((r) => isCheckText(r.name, r.body) && !r.body.includes("region-held"));
+/**
+ * Whether the step checks an installed package, which no install step does. A
+ * held install and a held check differ in their region's name alone.
+ */
+const isCheck = (step, checks) =>
+  regionsIn(step.run).some(
+    ({ name, body }) =>
+      checks.has(name) ||
+      (isCheckText(name, body) && body !== render(TEMPLATES.held, { mode: "held", region: name })),
+  );
 
 /** The step with its region's lines left out. */
 function withoutRegion(step) {
@@ -282,9 +292,11 @@ function useOf(step, installId) {
  * The rules of a confidential publisher job (the issue's rule 6, in
  * docs/design/cli-resolver.md) that the job `jobId` of the workflow `text`
  * breaks, each as `{ rule, message }`, with `rule` from 1 to 6, or
- * `unreadable` for a form the rules cannot read.
+ * `unreadable` for a form the rules cannot read. `checkRegions` are the names
+ * of the regions that the inventory lists as checks.
  */
-export function publisherJobProblems(text, jobId) {
+export function publisherJobProblems(text, jobId, checkRegions) {
+  const known = new Set(checkRegions);
   const out = [];
   const add = (rule, message) => out.push({ rule, message });
   let wf;
@@ -317,11 +329,9 @@ export function publisherJobProblems(text, jobId) {
     strings(s, "step").some(([at, v]) => MARKER_LIKE.test(v) && !(at === "step.run")) ? [i] : [],
   );
   let install = null;
-  // The first region is the install's, whatever it holds: a held install and a
-  // held check have the same text.
   const checks = holding.slice(1);
   const wrong = checks.flatMap((i) => {
-    const problem = checkRegionProblem(String(steps[i].run));
+    const problem = checkRegionProblem(String(steps[i].run), known);
     return problem === null ? [] : [`the step \`${named(i)}\` ${problem}`];
   });
   if (holding.length === 0 || regions[holding[0]] !== 1 || odd.length || wrong.length) {
@@ -329,7 +339,7 @@ export function publisherJobProblems(text, jobId) {
       3,
       `job ${jobId} has ${regions.reduce((a, b) => a + b, 0)} Resolver regions in ${holding.length} steps; the install step holds one of its own, and each step after it that holds one is a check${wrong.map((w) => `; ${w}`).join("")}`,
     );
-  } else if (isCheck(steps[holding[0]])) {
+  } else if (isCheck(steps[holding[0]], known)) {
     add(3, `the first region of job ${jobId} is a check, and no install comes before it`);
   } else {
     install = holding[0];

@@ -301,8 +301,10 @@ function rules(row) {
   const noExecution = reached && known === "none";
   const delivered =
     facts && (how.delivered === "without a file" ? !handover.sealed : how.delivered);
+  // A repeat keeps nothing of a `publish` that is skipped in it.
+  const repeated = attempt !== "1" && !runs;
   let result;
-  if (!executed || noExecution) result = "";
+  if (!executed || noExecution || repeated) result = "";
   else if (!delivered) result = "undelivered";
   else if (audit !== "success" || !auditChecked) result = "incomplete";
   else if (handover.word === "held") result = "held";
@@ -310,7 +312,7 @@ function rules(row) {
   else result = handover.word ?? "incomplete";
   const passes = result === "clean";
   let says;
-  if (attempt !== "1" && (start === "skipped" || audit === "skipped"))
+  if (attempt !== "1" && (start === "skipped" || audit === "skipped" || repeated))
     says = "Not the first attempt";
   else if (result === "") says = "No audit";
   else if (result === "undelivered") says = "Undelivered";
@@ -466,8 +468,9 @@ describe("every combination", () => {
         publish: { result: "success", outputs: { ...good.publish.outputs, no_execution: "true" } },
       },
     ]) {
-      const { trace, result } = runResult({ ended: { ...good, ...wrong }, attempt: "1" });
+      const { trace, result, given } = runResult({ ended: { ...good, ...wrong }, attempt: "1" });
       const label = Object.keys(wrong)[0];
+      if (label === "start") assert.equal(given.result, "incomplete");
       assert.deepEqual([trace[0].outcome, result], ["failure", "failure"], label);
     }
   });
@@ -497,8 +500,11 @@ describe("every combination", () => {
       };
       let want;
       if (delivered !== "true") {
-        want = start === "success" && audit !== "skipped" ? "undelivered" : "";
-      } else if (audit !== "success" || checks[0] !== "true") want = "incomplete";
+        const repeated = attempt !== "1" && publish === "skipped";
+        const ran = start === "success" && audit !== "skipped" && !repeated;
+        want = ran ? "undelivered" : "";
+      } else if (start !== "success" || audit !== "success" || checks[0] !== "true")
+        want = "incomplete";
       else if (word === "held") want = "held";
       else if (publish !== "success" || checks[1] !== "true" || attempt !== "1")
         want = "incomplete";
@@ -508,10 +514,9 @@ describe("every combination", () => {
       for (const cancelled of [false, true]) {
         const { given, result } = runResult({ ended, attempt, cancelled });
         assert.ok(given.result === want, `${given.result} at ${label()}`);
-        const passes = want === "clean" && start === "success";
-        assert.ok((result === "success") === passes, `${result} at ${label()}`);
+        assert.ok((result === "success") === (want === "clean"), `${result} at ${label()}`);
       }
-      if (want === "clean" && start === "success") clean.push(label());
+      if (want === "clean") clean.push(label());
       rows += 1;
     }
     assert.equal(rows, 4 ** 3 * 2 * 2 * 5 * 4);
@@ -521,6 +526,34 @@ describe("every combination", () => {
         ...{ delivered: "true", word: "clean", checks: ["true", "true"] },
       }),
     ]);
+  });
+
+  it("a repeat never calls a report undelivered that the first attempt delivered", () => {
+    const start = { result: "success", outputs: STARTED };
+    const audited = { phase: "launching", refused: "", ...handed("clean", 1) };
+    const audit = { result: "success", outputs: { ...audited, package_checked: "true" } };
+    for (const [place, checked, first] of [
+      ["delivered", false, "incomplete"],
+      ["pending", true, "undelivered"],
+    ]) {
+      const ended = { start, audit };
+      const run = (attempt) => runPublish({ ended, attempt, policy: "valid", place, checked });
+      const publish = run("1");
+      assert.equal(publish.result, "failure", place);
+      const answer = (of, attempt) => {
+        const { given, result, trace } = runResult({ ended: { ...ended, publish: of }, attempt });
+        assert.equal(result, "failure", place);
+        return [given.result, titlesOf(trace)];
+      };
+      const says = first === "undelivered" ? "Undelivered" : "Not clean";
+      assert.deepEqual(answer(publish, "1"), [first, says]);
+      // "Re-run failed jobs" keeps the two that passed and skips `publish`.
+      const again = run("2");
+      assert.deepEqual([again.result, again.outputs.delivered ?? ""], ["skipped", ""]);
+      assert.deepEqual(answer(again, "2"), ["", "Not the first attempt"], place);
+      // A repeat of `result` alone finds the first attempt's answer.
+      assert.deepEqual(answer(publish, "2"), [first, says], place);
+    }
   });
 
   it("shows no secret in any script's answer", () => {

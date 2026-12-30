@@ -109,7 +109,7 @@ The word is not for a log. It says how an audit ended, so whatever reads the fil
 | `publish` | `contents: read`  | the first attempt, after `start` succeeded, also after a cancel, unless `audit` was skipped, was refused or never got to launch | writes the Execution facts and calls the [publisher](confidential-publisher.md). No pull request's file |
 | `result`  | none              | always                                                                                                                          | gives the [result](#the-result), and fails on any other attempt                                         |
 
-A repeated attempt has no Start proof, so repeating all jobs or the failed ones recovers nothing. Its `result` can be empty although the first attempt executed an audit: `result` then prints that the first attempt says what happened.
+A repeated attempt has no Start proof, so repeating all jobs or the failed ones recovers nothing. **Only the first attempt's answer counts.** The `result` of a repeat is empty when `start`, `audit` or `publish` is skipped in it, as `publish` is after "Re-run failed jobs", although the first attempt may have executed an audit and delivered its report. It never says `undelivered` for that reason: it prints that the first attempt says what happened. A repeat of `result` alone finds what the first attempt's jobs left, and never gives `clean`.
 
 **Who holds which secret.** No other step has any of them, in any form.
 
@@ -153,9 +153,9 @@ Both jobs install the CLI from an approval set and check the installed files twi
 | The step `before`                                                    | right before the audit is marked as launching                    | right before the App's token is minted |
 | The step `after`, the last one, with `always()`                      | after the audit and the upload                                   | after the delivery                     |
 
-**In `audit` the install itself is the check that comes before the start key.** It ends with the verifier's look at the installed files, and the step that unlocks the token comes right after it. The first separate check comes later, before the model credentials.
+**In `audit` the install itself is the check that comes before the start key.** It ends with the verifier's look at the installed files, and the step that unlocks the token comes right after it. In both jobs, once the verifier has passed, the install step also runs the CLI once, with `--version`. That step is given no secret. The first separate check comes later, before the model credentials.
 
-**A run without a set stops.** The install reads `.github/agent-kit/approved-release/` from the Git objects of the trusted commit, and from nowhere else: a set in the working tree, in an input or in a variable changes nothing. If there is none, or if it is not whole, withdrawn, or for another version than the workflow pins, the install refuses. Then no secret has been in reach and no later step gets the path of a CLI. The step `after` runs in such a job too and prints a second refusal; the first one says what is wrong. The refusals are on [the resolver's page](cli-resolver.md#the-refusals-of-an-approved-release).
+**A run without a set stops.** The install reads `.github/agent-kit/approved-release/` from the Git objects of the trusted commit, and from nowhere else: a set in the working tree, in an input or in a variable changes nothing. If there is none, or if it is not whole, withdrawn, or for another version than the workflow pins, the install refuses. This is before any secret of the job that installs, and no later step gets the path of a CLI. In the run, `start` has by then used the start key and asked for the identity token. The step `after` runs in such a job too and prints a second refusal; the first one says what is wrong. The refusals are on [the resolver's page](cli-resolver.md#the-refusals-of-an-approved-release).
 
 **A check does not compare the pinned version again.** It reads the same commit as the install, which did.
 
@@ -201,19 +201,19 @@ The call succeeds only when `result` is `clean`: `start`, `audit` and `publish` 
 
 **The table.** Once the report is delivered, the first row that fits gives `result`:
 
-| `result`     | When                                                                                                       |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
-| `incomplete` | `audit` did not succeed, or its `package_checked` is not `true`, or the word is neither `clean` nor `held` |
-| `held`       | the word is `held`                                                                                         |
-| `incomplete` | `publish` did not succeed, or its `package_checked` is not `true`, or this is not the first attempt        |
-| `clean`      | the word is `clean`                                                                                        |
+| `result`     | When                                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `incomplete` | `start` or `audit` did not succeed, or `audit`'s `package_checked` is not `true`, or the word is neither `clean` nor `held` |
+| `held`       | the word is `held`                                                                                                          |
+| `incomplete` | `publish` did not succeed, or its `package_checked` is not `true`, or this is not the first attempt                         |
+| `clean`      | the word is `clean`                                                                                                         |
 
 `package_checked` is an output of `audit` and of `publish`, `true` only when the last check of the job passed. Only the step that reads the word reads the two. So a failed check changes nothing that shows before the delivery, but for its own step, which fails however the audit ended.
 
 **When only the check after the delivery failed,** the report is delivered, and the CLI that delivered it is not the approved one any more, or could not be checked. `result` is `incomplete` in place of `clean`, and `held` stays. A person then:
 
 1. reads which step of `publish` failed first: `after` refuses as well when the job stopped or was cancelled before its install;
-2. does not repeat the run, which recovers nothing, and starts a new audit once the cause is known;
+2. does not repeat the run, which recovers nothing and has no `result` of its own, and starts a new audit once the cause is known;
 3. compares the report at the destination by hand with what the new audit finds, and does not take it as an audit that passed;
 4. if the CLI was changed, replaces the keys that the job held: the App's key and the transfer identities.
 
@@ -353,7 +353,7 @@ The suites run the scripts, the conditions, the sweep and the reader against sta
 | The App's installation on the destination holds each right that the token asks for                                                                                                | GitHub gives no token, and every audit ends `undelivered`                                      |
 | `RUNNER_TEMP` and the folders above it pass the folder rules of [age](audit-transfer.md#the-tool) and of the [Checkpoint folder](confidential-publisher.md#the-checkpoint-folder) | The Launcher stops before the audit, or the publisher refuses and the audit ends `undelivered` |
 | A cancelled or lost job still gives the outputs of the steps that ended                                                                                                           | An audit that never launched gets a record, or a sealed report is recorded as not handed over  |
-| `RUNNER_TEMP`, the folders above it, and the runner's `node` and `npm` pass [the verifier's rules](package-verification.md) in `audit` and in `publish`                           | Every install refuses, before any secret                                                       |
+| `RUNNER_TEMP`, the folders above it, and the runner's `node` and `npm` pass [the verifier's rules](package-verification.md) in `audit` and in `publish`                           | Every install refuses, before any secret of the job that installs                              |
 | The checkout gives `git` the objects of the trusted commit in every step that reads them                                                                                          | Every install refuses, or every audit ends `incomplete`                                        |
 | The step `after` runs once a job is cancelled, and has the time to end                                                                                                            | `package_checked` is empty, and a delivered audit ends `incomplete`                            |
 | `publish` runs its ordinary steps after a cancel, although their default condition is `success()`                                                                                 | An audit that ran gets no record. `result` still says `undelivered`                            |

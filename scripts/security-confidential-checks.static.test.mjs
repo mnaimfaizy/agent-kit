@@ -10,6 +10,7 @@ import { describe, it } from "node:test";
 import { parseYamlSubset } from "../cli/src/yaml-subset.mjs";
 import { WORKFLOW, checkRun, parseWorkflow, readFile } from "./security-confidential-fixtures.mjs";
 import {
+  UNREADABLE,
   credentialsIn,
   isWriteCapable,
   jobCredentials,
@@ -62,9 +63,13 @@ function problemsOf(text) {
     if (isWriteCapable(wf, wf.jobs[job])) out.push(`${job}: a token that can write`);
     if (jobCredentials(wf, wf.jobs[job]).length) out.push(`${job}: a credential of the job`);
     steps.slice(0, places.before + 1).forEach((step, i) => {
-      const given = stepCredentials(step).filter((c) => c.secret !== undefined);
+      const given = stepCredentials(step).filter(
+        (c) => c.secret !== undefined || c.credential === UNREADABLE,
+      );
       const names = i > places.cli ? (EARLIER[job][step.name] ?? []) : [];
-      if (given.map((c) => c.secret).join() !== names.join()) out.push(`${job}: ${step.name}`);
+      // Not joined: a secret with no single name is null, which joins to no text.
+      const same = given.length === names.length && given.every((c, n) => c.secret === names[n]);
+      if (!same) out.push(`${job}: ${step.name}`);
     });
   }
   const elsewhere = Object.entries(wf.jobs).flatMap(([id, { steps }]) =>
@@ -207,20 +212,32 @@ describe("the checks of the installed CLI", () => {
   }
 
   it("come before every secret but the start key, and before every token that can write", () => {
-    const env = "        env:\n          KEY: ${{ secrets.openai_api_key }}\n";
-    for (const [job, name] of [
+    // The last one is a form that the reader cannot read.
+    const FORMS = [
+      "${{ secrets.openai_api_key }}",
+      "${{ toJSON(secrets) }}",
+      "${{ secrets[inputs.x] }}",
+      "${{ secrets.x",
+    ];
+    const PLACES = [
       ["audit", "Set up Node"],
       ["audit", "Check out the head"],
       ["audit", "Install age (pinned, checksum-verified)"],
       ["publish", "Set up Node"],
       ["publish", "Upload the Execution facts"],
-    ]) {
+    ];
+    for (const [job, name] of PLACES) {
       const first = SPLIT.findIndex((p) => p.includes(`\n  ${job}:\n`));
-      const text = steps((all) => {
-        const at = all.findIndex((p, i) => i > first && p.includes(`      - name: ${name}\n`));
-        all[at] = all[at].replace(`${name}\n`, `${name}\n${env}`);
-      });
-      assert.deepEqual(problemsOf(text), [`${job}: ${name}`]);
+      for (const value of FORMS) {
+        const text = steps((all) => {
+          const at = all.findIndex((p, i) => i > first && p.includes(`      - name: ${name}\n`));
+          all[at] = all[at].replace(
+            `${name}\n`,
+            () => `${name}\n        env:\n          KEY: "${value}"\n`,
+          );
+        });
+        assert.deepEqual(problemsOf(text), [`${job}: ${name}`], value);
+      }
     }
     for (const job of Object.keys(NEXT)) {
       const from = TEXT.indexOf(`\n  ${job}:\n`);

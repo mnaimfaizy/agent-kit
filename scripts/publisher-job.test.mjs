@@ -62,9 +62,9 @@ const edit = (from, to, text = PUBLISHER_JOB) => {
   return text.replace(from, to);
 };
 const rulesOf = (text) =>
-  [...new Set(publisherJobProblems(text, "publish").map((p) => p.rule))].sort();
+  [...new Set(publisherJobProblems(text, "publish", []).map((p) => p.rule))].sort();
 const shows = (text) =>
-  publisherJobProblems(text, "publish")
+  publisherJobProblems(text, "publish", [])
     .map((p) => `rule ${p.rule}: ${p.message}`)
     .join("\n") || "no problem";
 
@@ -105,7 +105,7 @@ const verifierCheckOptions = () => {
 
 describe("a job that keeps the six rules", () => {
   it("has no problem", () => {
-    assert.deepEqual(publisherJobProblems(PUBLISHER_JOB, "publish"), []);
+    assert.deepEqual(publisherJobProblems(PUBLISHER_JOB, "publish", []), []);
   });
 
   for (const [name, text] of [
@@ -757,7 +757,7 @@ describe("each clause of the six rules, broken alone", () => {
 
   it("a job that is not there cannot be read", () => {
     assert.deepEqual(
-      publisherJobProblems(PUBLISHER_JOB, "other").map((p) => p.rule),
+      publisherJobProblems(PUBLISHER_JOB, "other", []).map((p) => p.rule),
       ["unreadable"],
     );
   });
@@ -960,7 +960,8 @@ describe("the regions that check the installed package", () => {
     (text, region) => withBody(text, region, render(TEMPLATES.held, { mode: "held", region })),
     TREE,
   );
-  const problems = (text) => publisherJobProblems(text, "publish").map((p) => p.rule);
+  const problems = (text, checks = [FIRST, LAST]) =>
+    publisherJobProblems(text, "publish", checks).map((p) => p.rule);
   const blocks = (text) => text.split(/(?=^ {6}- )/m);
   const at = (text, name) => blocks(text).findIndex((b) => b.includes(marker(name)));
 
@@ -1036,6 +1037,33 @@ describe("the regions that check the installed package", () => {
       }
     });
   }
+
+  it("rule 3: with every region held, a check before the install", () => {
+    for (const region of [FIRST, LAST]) {
+      const now = MISSES["a check before the install"](HELD, region);
+      assert.deepEqual(problems(now), [3], region);
+    }
+  });
+
+  it("rule 3: a region that the inventory does not list as a check", () => {
+    for (const text of [TREE, CANDIDATE, HELD]) {
+      for (const checks of [[], [FIRST], [LAST], undefined]) {
+        assert.deepEqual(
+          publisherJobProblems(text, "publish", checks).map((p) => p.rule),
+          [3],
+        );
+      }
+      assert.deepEqual(problems(text, [INSTALLS, FIRST, LAST]), [3]);
+    }
+  });
+
+  it("rule 3: a check's text in the install's region, also beside the words of a held one", () => {
+    for (const text of [TREE, CANDIDATE]) {
+      assert.deepEqual(problems(withBody(text, INSTALLS, bodyOf(text, FIRST))), [3]);
+    }
+    const named = render(TEMPLATES["candidate-check"], candidate("candidates/region-held"));
+    assert.deepEqual(problems(withBody(CANDIDATE, INSTALLS, named)), [3]);
+  });
 
   it("rule 3: a candidate's check whose folder is not the same throughout", () => {
     const body = bodyOf(CANDIDATE, FIRST).replace("candidates/one", "candidates/two");

@@ -18,6 +18,7 @@ import {
   sha256,
   writeSet,
 } from "./release-approval-fixtures.mjs";
+import { parseWorkflow, runStep } from "./security-confidential-fixtures.mjs";
 import {
   JOBS,
   SKIP,
@@ -359,6 +360,35 @@ describe("an approval set, by the workflow and by the tool", { skip: SKIP }, () 
       expectStopped(ran);
       assert.equal(refusalOf(ran.cli), "absent");
       assert.equal(refusalOf(ran.after), "absent");
+    }
+  });
+
+  it("the check before the use alone, over a good install and a bad set", () => {
+    const verifier = `verifier/${VERIFIER_PATHS[0]}`;
+    const more = (path) => ({
+      files: { [path]: Buffer.concat([setWith()[path], Buffer.from("\n")]) },
+    });
+    for (const job of JOBS) {
+      const where = place(setWith(), { archive });
+      expectPassed(runChecked(where, job), where);
+      const step = parseWorkflow().jobs[job].steps.find((s) => s.id === "before");
+      const check = (sha) => runStep(where.at, step, { TRUSTED_SHA: sha });
+      assert.equal(check(where.sha).code, 0);
+      const calls = where.calls().length;
+      const bare = where.git("rev-list", "--max-parents=0", "HEAD");
+      for (const [sha, word] of [
+        [bare, "absent"],
+        [{ approval: set("state", "withdrawn") }, "withdrawn"],
+        [more(verifier), `digest: ${verifier}`],
+        [more("expected.json"), "digest: expected.json"],
+      ]) {
+        const run = check(typeof sha === "string" ? sha : where.commit(inSet(setWith(sha))));
+        assert.notEqual(run.code, 0, word);
+        assert.equal(run.log, `refused: approved-release: ${word}\n`);
+        assert.deepEqual(run.outputs, {});
+      }
+      assert.equal(where.calls().length, calls, "nothing is fetched or installed");
+      assert.equal(check(where.sha).code, 0);
     }
   });
 

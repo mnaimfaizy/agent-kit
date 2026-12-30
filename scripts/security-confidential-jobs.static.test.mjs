@@ -371,7 +371,8 @@ describe("the confidential audit workflow", () => {
       "fetch-depth": "0",
       "persist-credentials": "false",
     });
-    assert.deepEqual(publisherJobProblems(TEXT, "publish"), []);
+    const checks = ["before", "after"].map((end) => `security-confidential-publish-${end}`);
+    assert.deepEqual(publisherJobProblems(TEXT, "publish", checks), []);
     // The checker of that job reads the CLI's name as a use of it.
     const { steps } = WF.jobs.publish;
     for (const { name, id, with: given } of steps) {
