@@ -2965,7 +2965,7 @@ test("every report with rows whose **Run:** line names `mobile` needs an **App:*
   const held = mobileReport(" not launched: no app build of the head", [left, APP_LEFT]);
   assert.deepEqual(readReport(held).problems, []);
 
-  // A `web` run then fills in a held row: the merged report still reads clean.
+  // Neither report broke a rule, so nobody should have to edit one by hand before the merge.
   const web = reportFor([APP_LEFT.replace("left for a person | none", "PASS | `s2.png`")]);
   const merged = mergeReports(held, web, { delegation: "d42-qa2" });
   assert.deepEqual(merged.problems, []);
