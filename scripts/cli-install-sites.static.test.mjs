@@ -62,6 +62,7 @@ export function skipped(path) {
     /\.md$/i.test(name) ||
     /\.test\./.test(name) ||
     path.startsWith("tests/") ||
+    path.startsWith("release-approvals/") ||
     parts.slice(0, -1).includes("fixtures") ||
     path === INVENTORY ||
     path === SUITE
@@ -2357,6 +2358,17 @@ describe("the detector, on fixtures", () => {
         }),
       );
       assert.deepEqual(result.failures.map(formatFailure), []);
+    });
+    it("a published approval set is skipped, and the folders beside it are not", () => {
+      const path = "7.1.0-beta.1/verifier/scripts/verify-cli-package.mjs";
+      const text = "npm install ./cli\n";
+      assert.deepEqual(
+        verify(tree({ [`release-approvals/${path}`]: text })).failures.map(formatFailure),
+        [],
+      );
+      for (const folder of ["x/release-approvals", "release-approvals-old"]) {
+        assertFails(verify(tree({ [`${folder}/${path}`]: text })), "indicator unclassified");
+      }
     });
     it("no other prefix is skipped", () => {
       assertFails(

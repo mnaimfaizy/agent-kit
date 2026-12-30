@@ -672,6 +672,10 @@ def test_bump_leaves_pre_releases_prose_and_tooling_of_a_stable_tag_alone() -> N
     assert release.is_history("docs/deprecations.yml")
     # So does the findings ledger: `released vX` is the release each fix shipped in.
     assert release.is_history("security/findings-ledger.md")
+    # A published approval set is held by its digests, and only the folder at the top is one.
+    assert release.is_history("release-approvals/1.0.0/approval.json")
+    for path in ("x/release-approvals/1.0.0/approval.json", "release-approvals-old/1.0.0/approval.json"):
+        assert not release.is_history(path), path
     assert not release.is_history("docs/getting-started.md")
 
 
@@ -739,6 +743,53 @@ def test_prepare_leaves_the_findings_ledger_and_upgrade_notes_alone() -> None:
         assert read("docs/getting-started.md") == upgrade + "TAG=v1.0.0-beta.2\n"
         assert "Left as history" in out and "docs/getting-started.md:1:**Upgrading from" in out
         assert "findings-ledger" not in out
+
+
+def test_prepare_leaves_every_byte_of_a_published_approval_set_alone() -> None:
+    pin = "@mnaimfaizy/agent-kit@1.0.0-beta.1 v1.0.0-beta.1"
+    # Spaces at a line's end, a CRLF and no last line break: what a rewrite would also change.
+    text = f"// npx {pin}  \r\n// {pin}"
+    names = (
+        "approval.json",
+        "expected.json",
+        "verifier/cli/src/harness/custom/schema.mjs",
+        "verifier/scripts/candidate-manifest.mjs",
+        "verifier/scripts/candidate-manifest.schema.json",
+        "verifier/scripts/cli-package-expected.schema.json",
+        "verifier/scripts/verify-cli-package.mjs",
+    )
+    published = [f"release-approvals/1.0.0-beta.1/{name}" for name in names]
+    beside = [
+        f"{folder}/1.0.0-beta.1/{name}" for folder in ("x/release-approvals", "release-approvals-old") for name in names
+    ]
+    with sandbox():
+        on_main(dict.fromkeys(published + beside, text))
+        code, out = run("prepare", "--tag", "v1.0.0-beta.2")
+        assert code == 0, out
+        for path in published:
+            assert Path(path).read_bytes() == text.encode(), path
+        for path in beside:
+            assert Path(path).read_bytes() == text.replace("beta.1", "beta.2").encode(), path
+        changed = g("diff", "--name-only", "HEAD").splitlines()
+        assert not [path for path in changed if path.startswith("release-approvals/")]
+        assert "  release-approvals/" not in out
+
+
+def test_ci_judges_every_published_approval_set_before_it_installs_anything() -> None:
+    workflow = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    lint = workflow["jobs"]["lint"]
+    steps = lint["steps"]
+    command = "node scripts/release-approval.mjs check-all"
+    at = [i for i, step in enumerate(steps) if "release-approval" in str(step)]
+    assert len(at) == 1
+    # No condition, environment, shell or `continue-on-error`: nothing hides a refusal.
+    assert steps[at[0]] == {"name": "Release approvals (every published set)", "run": command}
+    assert steps[at[0] - 1]["uses"].startswith("actions/setup-node@")
+    assert steps[at[0] + 1]["name"] == "Install dev deps"
+    assert all("uses" in step for step in steps[: at[0]]), "nothing of another package has run"
+    # A shallow clone cannot answer, so the tool refuses there.
+    assert steps[0]["uses"].startswith("actions/checkout@") and steps[0]["with"]["fetch-depth"] == 0
+    assert not {"if", "continue-on-error", "needs"} & set(lint)
 
 
 def test_prepare_re_run_keeps_a_pin_reverted_by_hand() -> None:

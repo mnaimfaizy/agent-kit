@@ -972,6 +972,16 @@
       "reason": "puts the lychee link checker, a tool the repository's own checks use, on $GITHUB_PATH; not the CLI"
     },
     {
+      "file": "scripts/release-approval-fixtures.mjs",
+      "text": "export const NAME = \"@mnaimfaizy/agent-kit\";",
+      "reason": "the package name in the made-up approval sets of the tests; it runs nothing here"
+    },
+    {
+      "file": "scripts/release-approval.mjs",
+      "text": "const PACKAGE = \"@mnaimfaizy/agent-kit\";",
+      "reason": "the package name the tool requires in an approval and a record; it runs nothing here"
+    },
+    {
       "file": "scripts/release-snapshot-manifest.txt",
       "text": "cli/bin/agent-kit.mjs",
       "reason": "a path list: text that runs nothing"

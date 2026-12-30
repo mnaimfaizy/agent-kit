@@ -6,6 +6,8 @@ exclude:
   - .github/agent-factory/sweep.mjs
   - .github/agent-runtime/plan-evaluate.mjs
   - docs/explainers/**
+  # Published approval sets hold older copies of scripts, which never change.
+  - release-approvals/**
 
 rules:
   references:
