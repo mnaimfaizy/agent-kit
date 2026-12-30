@@ -342,8 +342,12 @@ _Avoid_: environment, stage
 How a `url` QA target names more than one address, and who confirms each: the terms [`manual-qa`](skills/manual-qa/SKILL.md) and the `orchestrate` Dispatch Plan share. `manual-qa` alone carries them, in its [`DESIGN.md`](skills/manual-qa/DESIGN.md#glossary), word for word, since it uses them; `scripts/qa-glossary-contract.test.py` keeps the two the same.
 
 **Host candidate**:
-A hosted address that a QA config lists under `run.hosts`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`.
+A hosted address that a QA config lists under `run.hosts`. No config key confirms a hosted address, so it counts as a host only once the human types it, per host and per run (in chat, or in an approved-QA run's Dispatch Plan), and `adapter.mjs host` gives `hosted`, or `production` in a **Production run**.
 _Avoid_: configured host, saved host
+
+**Production run**:
+A `manual-qa` run on a `url` target that uses a production address: it only reads, and it goes ahead only when a person types the host for that run and says it is production, signs in themselves, and is there, never in an autonomous run. Its evidence stays on their machine.
+_Avoid_: live run, prod mode
 
 **Service**:
 A named hosted service of a `url` target, such as `billing`, that has an address of its own; a scenario picks it with **Service:**, and without one it uses the entry for its surface. Not a QA Stack service, which is what `plan.suites[].services` names (a `postgres` a suite runs against).

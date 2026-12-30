@@ -3,7 +3,7 @@
  * recorder's `record`, `stop` and `no-video`, and the MP4 built from what they
  * keep. `xcrun` and `adb` are stand-ins. The tests that build an MP4 need
  * ffmpeg, and skip without it unless `AGENT_KIT_REQUIRE_FFMPEG=1`.
- * See ADR 0081.
+ * See ADR 0082.
  */
 
 import assert from "node:assert/strict";
