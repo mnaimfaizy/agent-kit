@@ -17,6 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { isatty } from "node:tty";
 import { fileURLToPath } from "node:url";
 
 import { encodedForms } from "./http.mjs";
@@ -45,6 +46,7 @@ const MIN_ACROSS_LINES = 8;
 const SHAPE_TOLERANCE = 0.02;
 
 const NO_TEXT = "no screen text was given, so the still could not be checked";
+const NOT_READ = "the screen's text could not be read: the text given is the reader's own message";
 const PASSWORD_UNKNOWN = "whether a password field holds a value is not known";
 const PASSWORD_FILLED = "a password field holds a value";
 const NOT_READ_AGAIN = "the screen's text was not read again after the screenshot";
@@ -170,10 +172,28 @@ const showsPassword = (text) =>
   SPLIT_FIELD.test(text) ||
   text.split(/[\n<]/).some((element) => SECURE_FIELD.test(element) && /[•●∙⦁]/.test(element));
 
+/** `uiautomator`'s own failures. What follows one may be an earlier screen's dump. */
+const READER_FAILED =
+  /^ERROR: (?:could not get idle state|null root node returned by UiTestAutomationBridge)\.?$/;
+/** A line `uiautomator` or `adb` prints about itself; its misspelling is theirs. */
+const READER_LINE = /^(?:ERROR: |error: |adb: |UI hierchary dumped to: )/;
+
+/** Whether the text is a screen reader's message about itself, with no screen in it. */
+function isReaderMessage(text) {
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return (
+    lines.some((line) => READER_FAILED.test(line)) || lines.every((line) => READER_LINE.test(line))
+  );
+}
+
 /** Why one reading of the screen withholds the still, or null. */
 function withholds(text, passwordField, known) {
   const seen = plain(text);
   if (!seen.trim()) return NO_TEXT;
+  if (isReaderMessage(seen)) return NOT_READ;
   if (passwordField === "filled" || showsPassword(seen)) return PASSWORD_FILLED;
   if (passwordField === undefined || passwordField === "unknown") return PASSWORD_UNKNOWN;
   return leaksIn(seen, known).length ? SIGN_IN : null;
@@ -434,7 +454,8 @@ export function main(argv, io = {}) {
       out,
       env: io.env ?? process.env,
       now: io.now ?? Date.now,
-      stdin: io.stdin ?? (() => (process.stdin.isTTY ? "" : readFileSync(0, "utf8"))),
+      // Not `process.stdin.isTTY`: touching `process.stdin` makes a pipe non-blocking, so late text fails with EAGAIN.
+      stdin: io.stdin ?? (() => (isatty(0) ? "" : readFileSync(0, "utf8"))),
     });
     return { code: 0, out: json(result) };
   } catch (error) {

@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -243,6 +244,17 @@ const allText = (dir) =>
 
 const WITHHELD_WHEN = [
   ["no screen text was given", { text: "" }, /no screen text/],
+  ...[
+    "ERROR: could not get idle state.\n",
+    "ERROR: null root node returned by UiTestAutomationBridge.\r\n",
+    "UI hierchary dumped to: /dev/tty\n",
+    "adb: error: device 'emulator-5554' not found",
+    'ERROR: could not get idle state.\n<node text="An earlier screen" password="false" />',
+  ].map((text) => [
+    `the text is the reader's own message (${JSON.stringify(text)})`,
+    { text },
+    /could not be read/,
+  ]),
   ["a sign-in value is in the text", { text: `Signed in as ${EMAIL}` }, /sign-in value/],
   [
     "a sign-in value is in the text in another case",
@@ -280,6 +292,36 @@ for (const [name, given, why] of WITHHELD_WHEN)
     assert.deepEqual(run.files(), ["steps.json"]);
     assert.equal(existsSync(source), false);
   });
+
+test("a screen that shows an error, or a dump with the reader's status line, keeps the still", () => {
+  const run = recording();
+  for (const text of [
+    "Checkout\nError: the card was declined",
+    '<node text="Notes" password="false" />UI hierchary dumped to: /dev/tty\n',
+    '<node text="Notes" password="false" />\nUI hierchary dumped to: /dev/tty\n',
+  ]) {
+    run.step({ text });
+    assert.equal(run.record().withheld, null, text);
+  }
+});
+
+test("the screen's text may arrive late on a pipe, as a slow command's output does", async () => {
+  const run = recording();
+  const still = join(run.dir, "tool.png");
+  writeFileSync(still, pngOf(PHONE));
+  const script = join(ROOT, "skills", "manual-qa", "recorder.mjs");
+  const argv = ["step", "--out", run.out, "--session", "A", "--caption", "The list"];
+  const checks = ["--still", still, "--variables", "none", "--password-field", "none"];
+  const child = spawn(process.execPath, [script, ...argv, ...checks]);
+  let errors = "";
+  child.stderr.on("data", (data) => (errors += data));
+  child.stdin.on("error", () => {}); // The script may have ended before the text was sent.
+  setTimeout(() => child.stdin.end("Notes"), 1000);
+  const code = await new Promise((done) => child.on("close", done));
+  assert.equal(code, 0, errors);
+  assert.equal(run.record().text, "Notes");
+  assert.equal(run.record().still, "step-01-a.png");
+});
 
 test("a value too short to look for inside words still withholds as a word of its own", () => {
   const run = recording("s1-mobile", { env: { QA_A_PIN: "042" } });
@@ -476,6 +518,7 @@ test(
   () => {
     for (const [text, options, why] of [
       ["", {}, /no screen text/],
+      ["ERROR: could not get idle state.", {}, /could not be read/],
       [`Signed in as ${EMAIL}`, {}, /sign-in value/],
       ["Notes", { field: "unknown" }, /password field/],
     ]) {
