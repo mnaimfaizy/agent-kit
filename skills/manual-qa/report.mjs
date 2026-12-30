@@ -473,7 +473,7 @@ export function readReport(text) {
     record: null,
     // The **Run deviations:** line's text, or `null`: the line is left out when there were none.
     deviations: null,
-    // The **App:** line's text, or `null`: only a run that drove `mobile` has one.
+    // The **App:** line's text, or `null`: a `mobile` report with rows must have one, a `desktop` one may.
     app: null,
     // What the `Run answers reused from` line says after its label (`<file>: <values>`), or `null`.
     runAnswers: null,
