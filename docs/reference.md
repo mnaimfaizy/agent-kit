@@ -336,3 +336,11 @@ No secrets.
 | `cursor_api_key`                      | no       | Cursor API key. Optional, and never read here: Cursor CLI is refused for this Stage.                                                                                       |
 | `AGENT_KIT_REPORTING_APP_PRIVATE_KEY` | no       | The private key of the GitHub App that delivers the report. It belongs to the environment `agent-kit-reporting`; without it nothing is delivered.                          |
 | `AGENT_KIT_TRANSFER_IDENTITIES`       | no       | The identities that open a sealed report: a JSON object from key id to age identity. It belongs to the environment `agent-kit-reporting`; without it nothing is delivered. |
+
+## Orchestrate engine
+
+**Internal and dormant.** One variable of `agent-kit factory run` has no use yet: this release refuses every audit that needs it.
+
+| Variable                      | Description                                                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_KIT_CONFIDENTIAL_HOST` | The absolute path of the host's settings file for a confidential security audit. It holds no secret: [Local publication](design/local-publication.md#the-hosts-settings). |
