@@ -141,7 +141,7 @@ export const DATA = {
       id: "pr",
       label: "Pull request",
       role: "comments",
-      refs: [QP + ":196-211", REP + ":17"],
+      refs: [QP + ":208-223", REP + ":17"],
     },
     {
       id: "factory",
@@ -272,7 +272,7 @@ export const DATA = {
           actor: "compose",
           caption: "Surface comes from what the result observes, not from config.",
           delta: [{ zone: "compose", key: "residue", value: "S1 api · S2 web" }],
-          refs: [QP + ":161", QP + ":165"],
+          refs: [QP + ":173", QP + ":177"],
           detail: {
             shape:
               "headers, cookies, httponly-cookies, status  → api\nbody                                        → api, and some web drivers\nscreen                                      → web, desktop or mobile\nlocal-file                                  → a surface whose driver opens file://",
@@ -285,7 +285,7 @@ export const DATA = {
           actor: "compose",
           caption: "Status plus screen needs two scenarios, one per Surface.",
           delta: [],
-          refs: [A45 + ":7", QP + ":165"],
+          refs: [A45 + ":7", QP + ":177"],
           detail: {
             note: "A scenario drives exactly one Surface with one driver. adapter.mjs plan refuses one scenario whose Observes: no single Surface can see, and says to split it.",
           },
@@ -296,7 +296,7 @@ export const DATA = {
           actor: "compose",
           caption: "Reading-only promise becomes a Review: [local] box, not a scenario.",
           delta: [{ zone: "compose", key: "residue", value: "S1 api · S2 web · 1 Review box" }],
-          refs: [QP + ":159"],
+          refs: [QP + ":171"],
           detail: {
             shape:
               "## Sign-off checklist\n- [ ] Review: [local] docs/x.html says the token lasts 30 days",
@@ -317,7 +317,7 @@ export const DATA = {
             { zone: "plan", key: "review", value: "[ ] Review: [local] docs/x.html …" },
             { zone: "compose", key: "check", value: "✓ adapter.mjs plan: exit 0" },
           ],
-          refs: [QP + ":189", QAD + ":1604", QAD + ":1689"],
+          refs: [QP + ":201", QAD + ":1604", QAD + ":1689"],
           detail: {
             shape:
               MARKER +
@@ -341,7 +341,7 @@ export const DATA = {
           msg: "plan → pull request",
           caption: "Delivery rule picks working copy, tracker issue or PR comment.",
           delta: [{ zone: "pr", key: "plan", value: "plan comment, or a link to it" }],
-          refs: [QP + ":196-211", QAD + ":38-40"],
+          refs: [QP + ":208-223", QAD + ":38-40"],
           detail: {
             shape:
               "node <skill>/adapter.mjs delivery --label <label> …   → to:\n  working-copy   the file is the plan; its path is handed on\n  tracker-issue  one issue per subject; the pull request gets a <!-- qa-plan-link --> comment\n  pr-comment     one comment on the pull request, its first line the marker",
@@ -354,7 +354,7 @@ export const DATA = {
           actor: "compose",
           caption: "A revision edits the plan found by marker; never a second.",
           delta: [],
-          refs: [QP + ":202-211"],
+          refs: [QP + ":214-223"],
           detail: {
             note: "A comment or issue is found by its first line, the marker with any format from 1 to 5, and edited; a new one is posted only when none is found.",
           },
@@ -938,7 +938,7 @@ export const DATA = {
       before: "deliver-1",
       waitsOn: "The developer reads the draft, with each Review box named to them.",
       gate: "Confirm the draft",
-      refs: [QP + ":189-191"],
+      refs: [QP + ":201-203"],
     },
     {
       id: "halt-post",
@@ -972,12 +972,12 @@ export const DATA = {
       title: "The Residue",
       shape:
         "what a passing CI run would not establish:\n  scenarios, each on one Surface\n  Review boxes, for what only reading can check",
-      refs: [QP + ":12", QP + ":159", QP + ":161"],
+      refs: [QP + ":12", QP + ":171", QP + ":173"],
     },
     "compose:check": {
       title: "The plan check",
       shape: 'node "<skill>/adapter.mjs" plan <file>   must exit 0',
-      refs: [QP + ":189"],
+      refs: [QP + ":201"],
     },
     "plan:marker": {
       title: "The plan marker",
@@ -999,7 +999,7 @@ export const DATA = {
     "plan:review": {
       title: "A Review box",
       shape: "- [ ] Review: [local] docs/x.html says the token lasts 30 days",
-      refs: [QP + ":159"],
+      refs: [QP + ":171"],
     },
     "runner:plan": {
       title: "The plan manual-qa read",
@@ -1104,7 +1104,7 @@ export const DATA = {
       title: "The delivered plan",
       shape:
         "pr-comment: a comment whose first line is the plan marker\ntracker-issue: a <!-- qa-plan-link --> comment naming the plan's issue",
-      refs: [QP + ":196-211"],
+      refs: [QP + ":208-223"],
     },
     "pr:report": {
       title: "The person's QA Report comment",
