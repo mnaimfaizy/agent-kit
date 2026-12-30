@@ -841,33 +841,33 @@
       "file": "skills/qa-plan/SKILL.md",
       "start": "**A double does not prove a live path.** A suite that replaces a service the QA Stack provides (a database, a cache, a queue) with a double, such as SQLite for Postgres or a mocked Redis, proves the code against the double. Its claim does not by itself cover a promise whose code path reaches that service, however green it is. A suite's `services` ([ADAPTER.md](ADAPTER.md#plansuites-entries)) lists the services it runs against for real; a suite without it ran against doubles only. Such a promise is covered only when a suite against the real services covers it too: a configured suite whose `services` names each one, or a CI check on the head whose workflow starts them (a `services:` block, a compose file), read from the workflow and tagged `[reconstructed]`. Name that suite or check as the promise's live check, beside the in-memory claim. With none, the promise stays for the Residue."
     },
-    "skills/qa-plan/SKILL.md:157": {
+    "skills/qa-plan/SKILL.md:169": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "A promise only reading can check (the copy of a doc, a static file the app does not serve, a code comment) has no surface to drive, so it is not a scenario, and it is never dropped: it becomes a `- [ ] Review: <what to read, and what it must say>` box in the **Sign-off checklist** ([ANATOMY.md](ANATOMY.md#sign-off-checklist)), such as `- [ ] Review: [local] docs/x.html says the token lasts 30 days`. Write each box as `Review: [<place>] <text>`, its Place one of the configured Places (`report.places` in the config, read by `adapter.mjs plan`; `local`, `staging` and `production` by default): `local` for a promise to read before the merge, a deferred Place for one that depends on staging or production. With Places turned off (`report.places: none`), write no Place. Name the file and the words it must carry, so a person can check it without the diff. A Residue of review boxes only is still a plan: its Scenarios says `None.`."
     },
-    "skills/qa-plan/SKILL.md:159": {
+    "skills/qa-plan/SKILL.md:171": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "Pick each scenario's surface from what its **Expected result:** must observe, not from the config ([ANATOMY.md](ANATOMY.md#scenarios)). Response headers, cookies (including `HttpOnly`), status codes and response bodies are seen on `api`. Rendered copy, flows and layout are seen on `web`. The app itself is seen on `desktop` or `mobile`. The Run brief's **Surface:** is the one most scenarios use; give a scenario its own **Surface:** only when it needs another, so a promise no driver on the plan's default could see is still planned where one can. `run.surface` in the config is only the starting default for the Run brief's. When `run.surface` lists several Surfaces, pick the Run brief's **Surface:** as the one most scenarios use, choosing from the list when you can; a scenario needing a Surface outside the list still gets it as its own **Surface:**."
     },
-    "skills/qa-plan/SKILL.md:163": {
+    "skills/qa-plan/SKILL.md:175": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "Give a scenario **Observes:** whenever its **Expected result:** needs something not every driver of its surface can see: in practice response headers, `HttpOnly` cookies or a local file. List each such value from `headers`, `cookies`, `httponly-cookies`, `status`, `body`, `screen`, `local-file`, right after the scenario's **Surface:**, or after its sign-in field when it has none ([ANATOMY.md](ANATOMY.md#scenarios)), so `manual-qa` checks its driver before the run starts instead of finding out mid-scenario. Use the same list to choose the surface: `headers`, `cookies`, `httponly-cookies` and `status` are seen on `api`; `body` on `api`, and by some `web` drivers; `screen` on `web`, `desktop` or `mobile`; `local-file` on a surface whose driver can open a `file://` address, as `manual-qa`'s step 4 table gives it. A promise whose result needs values no single Surface's drivers see (for example, `status` and `screen`) is written as one scenario per Surface, each with its own setup so neither depends on the other's state; `adapter.mjs plan` refuses one scenario whose **Observes:** no single Surface can see."
     },
-    "skills/qa-plan/SKILL.md:187": {
+    "skills/qa-plan/SKILL.md:199": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=4`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
     },
-    "skills/qa-plan/SKILL.md:187-189": {
+    "skills/qa-plan/SKILL.md:199-201": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=4`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
       "end": "**Done when:** the person has confirmed the draft, as written or after the corrections they asked for."
     },
-    "skills/qa-plan/SKILL.md:194-209": {
+    "skills/qa-plan/SKILL.md:206-221": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "node \"<skill>/adapter.mjs\" delivery --label <label> --label <label> …",
       "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
     },
-    "skills/qa-plan/SKILL.md:200-209": {
+    "skills/qa-plan/SKILL.md:212-221": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> ` or `<!-- qa-plan format=4 subject=#<n> ` (a plan written in an older format is still the one to replace):",
       "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
