@@ -38,7 +38,7 @@ A new commit on `main`, or a corrected release, starts again at step 4. `prepare
 13. Run `record`, with the digest of the accepted Qualification record.
 14. A reviewer who did not make the release repeats the fetch with their own `gh` and trusted roots, and verifies the record. The maintainer accepts it.
 
-**`publication-record.json` counts for nothing until step 14 is done.** Before that, the two runs of step 12 are the only use of `expected.json`, and they are evidence, not an approval.
+**`publication-record.json` counts for nothing until step 14 is done.** Before that, the two runs of step 12 are the only use of `expected.json`, and they are evidence, not an approval. For a release that confidential use relies on, the step after the accepted record is to publish its [Release approval](release-approval.md), which names the record as its evidence.
 
 **If a genuine install fails `check`, stop.** Do not explain it away or record it in public. Report it privately, as [SECURITY.md](../../SECURITY.md) says.
 

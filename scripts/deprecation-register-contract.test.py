@@ -2,8 +2,8 @@
 
 Each removed or renamed name is recorded once. This test reads the register
 and fails on any mention of an old name in a tracked file outside history
-(ADRs, `CHANGELOG.md`, `release-notes/`), the register itself, and the entry's
-own `allowed_paths`. It names no old name itself: every name comes from the
+(ADRs, `CHANGELOG.md`, `release-notes/`, `release-approvals/`), the register
+itself, and the entry's own `allowed_paths`. It names no old name itself: every name comes from the
 register, so this file never needs an allow-list entry.
 """
 
@@ -27,8 +27,9 @@ from release import deprecations_block, register_entries  # noqa: E402 - needs t
 REGISTER = "docs/deprecations.yml"
 KINDS = {"variable", "input", "label", "path", "command"}
 KEYS = {"kind", "old", "replacement", "release", "allowed_paths"}
-# History is meant to keep old names, so every entry may appear there.
-HISTORY = ("docs/adr/", "CHANGELOG.md", "release-notes/")
+# History is meant to keep old names, so every entry may appear there. An approval
+# set holds a release's verifier files, which may name what was retired later.
+HISTORY = ("docs/adr/", "CHANGELOG.md", "release-notes/", "release-approvals/")
 
 
 def load_register(root: Path) -> list[dict]:
@@ -262,6 +263,16 @@ def test_a_mention_inside_history_or_the_allowed_paths_passes() -> None:
             files[p + "x.md" if p.endswith("/") else p] = f"{old}\n"
         add_files(root, files)
         assert stale_mentions(root) == []
+
+
+def test_only_the_approval_sets_at_the_top_are_history() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root, entry = fixture_repo(Path(d))
+        name = "7.1.0-beta.1/verifier/scripts/verify-cli-package.mjs"
+        folders = ("release-approvals", "release-approvals-old", "x/release-approvals")
+        add_files(root, {f"{folder}/{name}": f"// {entry['old']}\n" for folder in folders})
+        found = [problem.split(": ", 1)[0] for problem in stale_mentions(root)]
+        assert found == [f"{folder}/{name}" for folder in folders[1:]]
 
 
 # For each kind, an old name, text that names something longer or different

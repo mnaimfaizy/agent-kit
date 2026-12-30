@@ -198,18 +198,28 @@ def test_final_states() -> None:
     assert "A recurrence makes it not final again" in confidential_row
 
 
+def may_name_retired(name: str) -> bool:
+    # History may name it, as the Deprecation register's HISTORY does:
+    # a release's notes must name the old path in their rename table.
+    return name in ("CHANGELOG.md", "docs/deprecations.yml") or name.startswith(
+        ("scripts/security-response-contract", "release-notes/", "release-approvals/")
+    )
+
+
+def test_only_the_approval_sets_at_the_top_may_name_a_retired_file() -> None:
+    name = "7.1.0-beta.1/verifier/scripts/verify-cli-package.mjs"
+    assert may_name_retired(f"release-approvals/{name}")
+    for folder in ("release-approvals-old", "x/release-approvals"):
+        assert not may_name_retired(f"{folder}/{name}"), folder
+
+
 def test_status_format_is_retired() -> None:
     assert not (SKILL_DIR / RETIRED).exists(), f"{RETIRED} is retired: the board in RUN.md replaces it"
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     linking = []
     for name in tracked.splitlines():
         path = ROOT / name
-        # History may name it, as the Deprecation register's HISTORY does:
-        # a release's notes must name the old path in their rename table.
-        history = name in ("CHANGELOG.md", "docs/deprecations.yml") or name.startswith(
-            ("scripts/security-response-contract", "release-notes/")
-        )
-        if history or not path.is_file():
+        if may_name_retired(name) or not path.is_file():
             continue
         try:
             if RETIRED in path.read_text(encoding="utf-8"):

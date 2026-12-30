@@ -84,6 +84,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # Here, because it needs the whole history, and before any package of others can run.
+      - name: Release approvals (every published set)
+        run: node scripts/release-approval.mjs check-all
       - name: Install dev deps
         run: |
           uv sync --locked

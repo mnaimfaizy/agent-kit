@@ -1,5 +1,7 @@
 # Mirrors the CI lint job. Install once: `uv run pre-commit install`.
 # Keep hook versions in step with uv.lock / package-lock.json.
+# An approval set's digests fix every byte, and hooks below would rewrite some.
+exclude: ^release-approvals/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

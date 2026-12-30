@@ -69,6 +69,7 @@ MANIFEST = "scripts/release-snapshot-manifest.txt"
 # The Deprecation register's `release:` is the release each change shipped in (#361).
 # security/deep-scan/ holds the dogfood Deep scan's fixtures, whose tags are crafted inputs (#374).
 # The findings ledger's `released vX` is the release each fix shipped in.
+# release-approvals/ holds one approval set per release, whose digests fix every byte.
 HISTORY_PATHS = (
     "CHANGELOG.md",
     "release-notes/",
@@ -77,6 +78,7 @@ HISTORY_PATHS = (
     "docs/deprecations.yml",
     "security/deep-scan/",
     "security/findings-ledger.md",
+    "release-approvals/",
 )
 TEST_FILE = re.compile(r"\.test\.(?:py|mjs)$")
 BROKEN_SECTION = "## Broken releases"
