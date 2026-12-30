@@ -79,6 +79,108 @@ The repository provides four commands, run from its root:
 
 On a run with a fix scenario, the four run twice, one stack after the other: first with a detached worktree of the merge-base as the working folder (the Before stack), then from the repository root (SKILL.md step 5). So each command works from any checkout of the repository, not only the developer's own folder, and `down` leaves nothing that would keep the second `up` from starting: no port still bound, no container of the same name. The commands are always this checkout's, from its config; the worktree only supplies the code they run. The worktree sits under `working_dir`, inside the repository, so a tool that looks up the directory tree for an untracked file the worktree lacks finds the head checkout's untracked files instead: its `node_modules` (Node's module resolution, and the `.bin` folders `npm run` puts on `PATH`), or a `.env` or config a loader searches upward for. The merge-base's code then runs on the head's installed dependencies, and a fix that is a dependency change can show the fixed behaviour at Before, graded **Not proven**. So when Before should run on the merge-base's own dependencies, make `up` install them in its working folder (`npm ci`, say). An untracked file nothing searches for upward is simply missing from the worktree; when `up` needs it, that Before stack does not start, each fix scenario's Before is _not observed_, and the head run goes ahead.
 
+### A worked example: an API and a separate development server
+
+An app whose API and web development server are two processes needs an `up` that starts both and returns, and a `down` that finds them again. This script does both for an npm workspace with a Postgres in Docker; replace the ports, the commands and `myapp-qa` with your own.
+
+```yaml
+run:
+  stack:
+    up: "node scripts/qa-stack.mjs up"
+    migrate: "npm run migrate --workspace api"
+    seed: "npm run seed:qa --workspace api"
+    down: "node scripts/qa-stack.mjs down"
+    address: http://localhost:5173
+```
+
+```js
+// scripts/qa-stack.mjs
+import { execSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+
+const servers = [
+  { name: "api", port: 4000, command: "npm run start --workspace api", env: { PORT: "4000" } },
+  {
+    name: "web",
+    port: 5173,
+    // --strictPort: without it, Vite moves to another port when this one is taken.
+    command: "npm run dev --workspace web -- --port 5173 --strictPort",
+    env: { VITE_API_URL: "http://localhost:4000" },
+  },
+];
+// Its own project name, so `down` never removes the containers you develop with.
+const compose = "docker compose -p myapp-qa";
+// Under the folder it runs in (gitignored), so each checkout stops its own processes.
+const dir = "tmp/qa-stack";
+const pidFile = `${dir}/pids.json`;
+
+const sh = (command) => execSync(command, { stdio: "inherit" });
+const inUse = (port) =>
+  new Promise((done) => {
+    const socket = connect({ port, host: "localhost" });
+    socket.once("connect", () => (socket.destroy(), done(true)));
+    socket.once("error", () => done(false));
+  });
+async function wait(port, wanted, seconds) {
+  for (let n = 0; n < seconds * 4; n += 1) {
+    if ((await inUse(port)) === wanted) return;
+    await new Promise((next) => setTimeout(next, 250));
+  }
+  throw new Error(`port ${port} is ${wanted ? "not up: see " + dir : "still in use"}`);
+}
+
+async function up() {
+  for (const { port } of servers)
+    if (await inUse(port)) throw new Error(`port ${port} is already in use: not started`);
+  // The Before worktree has no node_modules; your own checkout keeps the ones it has.
+  if (!existsSync("node_modules")) sh("npm ci");
+  sh(`${compose} up -d --wait db`);
+  mkdirSync(dir, { recursive: true });
+  const pids = [];
+  for (const { name, command, env } of servers) {
+    const log = openSync(`${dir}/${name}.log`, "w");
+    const child = spawn(command, {
+      shell: true,
+      detached: true,
+      windowsHide: true,
+      stdio: ["ignore", log, log],
+      env: { ...process.env, ...env },
+    });
+    child.unref();
+    pids.push(child.pid);
+    writeFileSync(pidFile, JSON.stringify(pids));
+  }
+  for (const { port } of servers) await wait(port, true, 60);
+  console.log("QA Stack up: http://localhost:5173");
+}
+
+async function down() {
+  if (existsSync(pidFile)) {
+    // The whole process tree: `npm run` starts the server as a child of its own.
+    for (const pid of JSON.parse(readFileSync(pidFile, "utf8")))
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"]);
+      else
+        try {
+          process.kill(-pid, "SIGTERM");
+        } catch (error) {
+          if (error.code !== "ESRCH") throw error;
+        }
+    for (const { port } of servers) await wait(port, false, 10);
+    rmSync(pidFile);
+  }
+  sh(`${compose} down`);
+}
+
+const steps = { up, down };
+await steps[process.argv[2]]().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});
+```
+
+`docker compose down` without `-v` keeps the database's volume, so the head stack finds what the Before pass created. If your development database publishes the same port as the QA one, give the QA one another. At Before the script runs from the worktree, so the merge-base needs it too: until it is on the base branch, Before does not start and each fix scenario's Before is _not observed_.
+
 ## The QA Account contract
 
 A **QA Account** is a role's sign-in on a test system. The repository's seeder meets these requirements; the kit cannot inspect a seeder, so they are a documented contract, and the host rule below is the half the skill enforces.
@@ -87,7 +189,7 @@ A **QA Account** is a role's sign-in on a test system. The repository's seeder m
 - **Reserved-domain emails**, `*.test` (`admin@example.test`), so no message can reach a real mailbox.
 - **`seed` is idempotent**: run twice, it leaves the same accounts.
 - **`seed` refuses any non-local database, with no override.** It checks the database host before writing and exits non-zero for anything but a local one. No flag or variable turns that off: an override is how fixture accounts with public passwords reach production.
-- **`print`** prints each role's id, email and sign-in values, for the skill to read.
+- **`print`** prints each role's id, email and sign-in values, for the skill to read. It derives them from tracked source, as above. A `print` that prints a git-ignored file, such as `.env.local`, does not meet this contract: the file can differ on each machine, and the Before worktree does not have it.
 - **`restore --account <id>`** puts one role's account back as seeded (a changed password, a deleted profile), touching no other account.
 - **Named roles**, each with a purpose, matching `run.accounts.roles`.
 
@@ -117,7 +219,7 @@ A `url` run signs in to an environment this run did not seed. Its role values co
 1. **The environment's owner ran the same seeder inside that environment.** Its database is then local to the seeder, so the QA Account contract holds there too, and the values are the fixtures `accounts.print` prints from the repository. The skill asks the QA person whether the owner did, and runs `accounts.print` only on a yes.
 2. **Otherwise, the QA person types each role's test values into chat**, for that environment.
 
-A QA team with no repository cannot run `accounts.print`. It asks the developer instead: for each role id in the plan's **Roles**, the developer runs `accounts.print` (or reads the values the environment was seeded with) and sends them to the QA person directly, never in the plan, a tracker comment or a file. The QA person then types them into chat. Values are never read from an env file, and never production credentials.
+A QA team with no repository cannot run `accounts.print`. It asks the developer instead: for each role id in the plan's **Roles**, the developer runs `accounts.print` (or reads the values the environment was seeded with) and sends them to the QA person directly, never in the plan, a tracker comment or a file. The QA person then types them into chat. On a `url` run, values are never read from an env file. On any run, they are never production credentials.
 
 ## The api driver
 

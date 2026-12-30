@@ -619,6 +619,10 @@ test("check --for plan --answers asks only for what the file does not answer", (
     ["plan.suites"],
     "the base ref came from the file, so only the suites are asked for",
   );
+  assert.match(
+    result.readiness.needs[0],
+    /a `command` that also installs its dependencies, even when CI installs in a separate step/,
+  );
 });
 
 test("check --for plan --answers is ready when the file answers every need, and writes no config", () => {

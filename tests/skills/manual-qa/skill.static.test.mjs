@@ -1028,3 +1028,23 @@ test("a Setup request goes through the api driver, at the checked address", () =
 test("the report template says which Setup steps the head reused", () => {
   assert.match(skill, /^- \*\*Setup:\*\* <[^\n]*reused from the Before pass[^\n]*$/m);
 });
+
+test("a port the developer's own server holds is asked about, never taken", () => {
+  const step = skill.slice(skill.indexOf("### 5. "), skill.indexOf("### 6. "));
+  const ports = step.indexOf("**Check the stack's ports**");
+  assert.ok(ports !== -1 && ports < step.indexOf("1. **Make the worktree.**"));
+  assert.match(step, /Never stop it, or run `down` to free the port, without a yes/);
+  assert.match(step, /port <n> is held by a process this run did not start/);
+  assert.match(step, /On a no, that `up` may have started part of the stack, so tear it down/);
+  assert.match(skill, /one that holds a port the stack needs, on the person's yes/);
+});
+
+test("a Before worktree's commands do not move the session's folder", () => {
+  assert.match(skill, /\(cd "<absolute path of the worktree>" && <command>\)/);
+  assert.match(skill, /Never use a plain `cd`/);
+});
+
+test("the env file rule names the target it is for", () => {
+  assert.match(skill, /Not opening a file is a `url` run's rule/);
+  assert.match(adapter, /prints a git-ignored file[^\n]*does not meet this contract/);
+});
