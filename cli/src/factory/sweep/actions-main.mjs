@@ -38,6 +38,7 @@ import {
   runSecurityTarget,
 } from "../security/command.mjs";
 import { gitEnvironment } from "../security/publish.mjs";
+import { deliveryAt } from "./delivery-policy.mjs";
 import { runFromEnvironment } from "./run.mjs";
 
 // A call may carry a time limit: a hung one is killed and returns no status and the spawn error's
@@ -93,6 +94,38 @@ const appendOutput = (line) => {
   else process.stdout.write(`${line}\n`);
 };
 
+// What a sweep reads of the reporting policy and the security Caller: Git objects at the checkout's
+// HEAD, resolved once, so a file changed in the working tree counts for nothing.
+const sweepReporting = () => {
+  const root = process.cwd();
+  const runner = (command, args, { encoding = "utf8" } = {}) =>
+    spawnSync(command, args, {
+      encoding,
+      maxBuffer: 64 * 1024 * 1024,
+      env: gitEnvironment(process.env),
+    });
+  let head;
+  const commit = () => {
+    if (head === undefined) {
+      const named = runner("git", ["-C", root, "rev-parse", "--verify", "HEAD^{commit}"]);
+      const sha = String(named.stdout ?? "").trim();
+      head = named.status === 0 && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+    }
+    return head;
+  };
+  return {
+    delivery: () =>
+      commit() === null ? "unreadable" : deliveryAt({ runner, root, commit: commit() }),
+    caller: () => {
+      const object = `${commit()}:.github/workflows/factory-security.yml`;
+      const file = runner("git", ["-C", root, "cat-file", "blob", object], { encoding: "buffer" });
+      if (file.status !== 0) return null;
+      return new TextDecoder("utf-8", { fatal: true }).decode(file.stdout);
+    },
+    append: appendOutput,
+  };
+};
+
 const io = {
   gh,
   env: process.env,
@@ -124,7 +157,7 @@ const io = {
 
 const [command, ...rest] = process.argv.slice(2);
 if (command === undefined) {
-  process.exitCode = runFromEnvironment(io);
+  process.exitCode = runFromEnvironment({ ...io, reporting: sweepReporting() });
 } else if (command === "open-pr") {
   process.exitCode = runOpenPr({ ...io, args: rest, git, readFile, appendOutput });
 } else if (command === "plan-publish") {

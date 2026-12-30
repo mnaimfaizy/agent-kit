@@ -562,6 +562,7 @@ test(
 
 const SOURCE_SCRIPT = new URL("response-source.mjs", SKILL);
 const gateModule = new URL("cli/src/security/audit-gate.mjs", root);
+const policyAtModule = new URL("cli/src/security/policy-at.mjs", root);
 const eligibilityModule = new URL("cli/src/security/eligibility.mjs", root);
 const publisherModule = new URL("cli/src/security/publisher.mjs", root);
 const lineOf = (text, start) => {
@@ -579,7 +580,7 @@ test("response-source.mjs's two schemas are the CLI's, byte for byte", { skip },
 });
 
 test("response-source.mjs's reader of the policy's path is readPolicyAt's text", { skip }, () => {
-  const cli = textOf(gateModule);
+  const cli = textOf(policyAtModule);
   const copy = textOf(SOURCE_SCRIPT);
   for (const start of ["function run(", "function entryAt(", "export function readPolicyAt("]) {
     assert.equal(declaration(copy, start), declaration(cli, start), `${start} is the CLI's`);

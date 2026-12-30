@@ -133,6 +133,8 @@ The sweep, the merge gate, carry-over, label reconciliation and the standalone f
 
   The mechanism is open. Until it is shown, no security pass can be established where Confidential delivery is in force; that path is not built and stays off (ADR 0075 point 5).
 
+  **Noted 2026-12-29 ([#1186](https://github.com/mnaimfaizy/agent-kit/issues/1186)):** a mechanism is proposed for the Workflow engine. The Dispatcher leaves a Start record for each security Stage it starts, and a reader follows the Claim to that record and to the run, in GitHub's own records ([design](../design/workflow-publication.md#the-run-reader)). It takes the verdict from the run's own conclusion and its jobs, never from a commit status. It cannot show a second run that somebody deleted, nor a run whose record GitHub no longer keeps, and it trusts the default branch's reviewed code. Nothing calls it, and it has not been shown on GitHub, so the mechanism stays open and no security pass follows from it until it is qualified.
+
 One rule for every reader means each reader that can move or merge a task decides a security result the same way, a carried status included.
 
 ### 10. Standalone authority

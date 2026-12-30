@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, posix, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +16,9 @@ import { DESTINATION, KEYS, OWNER, PUBLISHER, SOURCE } from "./reporting-eligibi
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULE = "cli/src/security/eligibility.mjs";
 const KEY_SET_MODULE = "cli/src/security/transfer-key-set.mjs";
+const POLICY_MODULE = "cli/src/security/reporting-policy.mjs";
+const POLICY_AT_MODULE = "cli/src/security/policy-at.mjs";
+const SWEEP_POLICY_MODULE = "cli/src/factory/sweep/delivery-policy.mjs";
 const schemaAt = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 const SCHEMA = schemaAt("cli/reporting-policy.schema.json");
 const CODE = /\.(m?[jt]sx?|c[jt]s|py|sh|ya?ml|json|html)$/;
@@ -97,7 +100,25 @@ test("the policy's transfer_keys repeats the Transfer key set's schema", () => {
 test("the CLI package ships the schema the module reads", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "cli/package.json"), "utf8"));
   assert.ok(pkg.files.includes("reporting-policy.schema.json"));
-  assert.match(readFileSync(join(ROOT, MODULE), "utf8"), /reporting-policy\.schema\.json/);
+  assert.match(readFileSync(join(ROOT, POLICY_MODULE), "utf8"), /reporting-policy\.schema\.json/);
+});
+
+test("only the eligibility module and the sweep's policy module import the policy's reader", () => {
+  const importersOf = (path) =>
+    codeFiles()
+      .filter((f) => f.startsWith("cli/src/"))
+      .filter((f) => {
+        const text = readFileSync(join(ROOT, f), "utf8");
+        const specs = [...text.matchAll(/ from "(\.[^"]+)";/g)].map(([, spec]) => spec);
+        return specs.some((spec) => posix.join(posix.dirname(f), spec) === path);
+      })
+      .sort();
+  assert.deepEqual(importersOf(POLICY_MODULE), [SWEEP_POLICY_MODULE, MODULE]);
+  assert.deepEqual(importersOf(POLICY_AT_MODULE), [
+    SWEEP_POLICY_MODULE,
+    "cli/src/security/audit-gate.mjs",
+  ]);
+  assert.deepEqual(importersOf(SWEEP_POLICY_MODULE), ["cli/src/factory/sweep/actions-main.mjs"]);
 });
 
 test("nothing outside scripts/ but the audit gate, the dormant publisher and the copy check imports the module", () => {
@@ -121,19 +142,19 @@ test("nothing outside scripts/ and the module calls the test-only factory", () =
   assert.deepEqual(users, []);
 });
 
-test("the module and the key set module reach no network, process or provider", () => {
+test("the module, the policy's readers and the key set module reach no network, process or provider", () => {
   const imports = (path) =>
     [...readFileSync(join(ROOT, path), "utf8").matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map(
       ([, f]) => f,
     );
-  assert.deepEqual(imports(MODULE), [
+  assert.deepEqual(imports(MODULE), ["node:util", "../tags.mjs", "./reporting-policy.mjs"]);
+  assert.deepEqual(imports(POLICY_MODULE), [
     "node:fs",
-    "node:util",
     "../harness/custom/schema.mjs",
-    "../tags.mjs",
     "./repeated-key.mjs",
     "./transfer-key-set.mjs",
   ]);
+  assert.deepEqual(imports(POLICY_AT_MODULE), []);
   assert.deepEqual(imports(KEY_SET_MODULE), [
     "node:crypto",
     "node:fs",
@@ -149,8 +170,9 @@ test("the module and the key set module reach no network, process or provider", 
     "import(",
     "require(",
   ]) {
-    for (const path of [MODULE, KEY_SET_MODULE]) {
-      assert.ok(!readFileSync(join(ROOT, path), "utf8").includes(banned), `${banned} in ${path}`);
+    for (const path of [MODULE, POLICY_MODULE, POLICY_AT_MODULE, KEY_SET_MODULE]) {
+      const code = readFileSync(join(ROOT, path), "utf8").replace(/\/\*\*[\s\S]*?\*\//g, "");
+      assert.ok(!code.includes(banned), `${banned} in ${path}`);
     }
   }
 });

@@ -10,7 +10,9 @@
   pull request's ref;
 - a Stage is started by `workflow_dispatch` of its Caller, with `issue`,
   `attempt` and `claim` inputs and the claim nonce in the `run-name`;
-- the bundle path is Kit-owned.
+- the bundle path is Kit-owned;
+- the sweep's list of security starts becomes one job each in `record`, which
+  holds no permission and does nothing (ADR 0075).
 
 Two seams: each workflow parsed as YAML, and the bundle path as listed in the
 Kit-owned paths.
@@ -124,6 +126,35 @@ def test_the_sweep_runs_from_the_default_branch_checkout_never_a_pr_ref() -> Non
     order = [s.get("name", s.get("uses")) for s in steps]
     assert order.index("Find the default branch") < order.index(checkout["uses"]) < order.index("Sweep the factory")
     assert "github.head_ref" not in REUSABLE.read_text(encoding="utf-8")
+
+
+def test_the_record_job_names_each_start_and_does_nothing() -> None:
+    jobs = load(REUSABLE)["jobs"]
+    assert list(jobs) == ["sweep", "record"]
+    assert jobs["sweep"]["outputs"] == {"starts": "${{ steps.sweep.outputs.starts }}"}
+    sweep = next(s for s in jobs["sweep"]["steps"] if s.get("id") == "sweep")
+    assert sweep == {
+        "name": "Sweep the factory",
+        "id": "sweep",
+        "if": "steps.sender.outputs.proceed == 'true'",
+        "env": {"AGENT_KIT_START_RECORDS": "1"},
+        "run": "node .github/agent-factory/sweep.mjs",
+    }
+    assert REUSABLE.read_text(encoding="utf-8").count("AGENT_KIT_START_RECORDS") == 1
+    parts = " ".join(f"${{{{ matrix.start.{part} }}}}" for part in ("claim", "run", "head", "base"))
+    assert jobs["record"] == {
+        "name": f"factory-start {parts}",
+        "needs": "sweep",
+        "if": "always() && needs.sweep.outputs.starts != '' && needs.sweep.outputs.starts != '[]'",
+        "permissions": {},
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 5,
+        "strategy": {
+            "fail-fast": False,
+            "matrix": {"start": "${{ fromJSON(needs.sweep.outputs.starts) }}"},
+        },
+        "steps": [{"run": "true"}],
+    }
 
 
 def test_a_person_event_is_acted_on_only_when_its_sender_may_write() -> None:
@@ -286,6 +317,7 @@ if __name__ == "__main__":
     test_the_callers_grant_what_the_reusable_asks_and_pass_the_kill_switch_unchanged()
     test_the_blueprint_pins_one_kit_tag_and_the_dogfood_copy_uses_the_local_reusable()
     test_the_sweep_runs_from_the_default_branch_checkout_never_a_pr_ref()
+    test_the_record_job_names_each_start_and_does_nothing()
     test_a_person_event_is_acted_on_only_when_its_sender_may_write()
     test_a_stage_caller_is_started_by_dispatch_with_the_claim_nonce_in_its_run_name()
     test_the_bundle_path_is_kit_owned_and_holds_the_sweep()

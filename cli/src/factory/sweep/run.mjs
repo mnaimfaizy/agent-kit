@@ -8,6 +8,7 @@ import { planApprovalFromConfig, UNREADABLE } from "../decision/plan.mjs";
 import { mergeFromConfig } from "../gate/config.mjs";
 import { sweepKnobsFromConfig } from "./knobs.mjs";
 import { repairSupportOf } from "./repair-support.mjs";
+import { securityStartsOf } from "./security-starts.mjs";
 import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { readTracker } from "../report/reads.mjs";
@@ -33,7 +34,8 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  *   engine?: object,
  *   out: (line: string) => void,
  *   err: (line: string) => void,
- * }} io
+ *   reporting?: { delivery: () => string, caller: () => string | null, append: (line: string) => void },
+ * }} io `reporting` is given only by the Dispatcher's bundle, and is asked only with the Kill switch on.
  * @returns {number} exit code: 0 swept (or drained), 1 an action failed, 2 not runnable
  */
 export function runFromEnvironment({
@@ -48,6 +50,7 @@ export function runFromEnvironment({
   engine: givenEngine,
   out,
   err,
+  reporting,
 }) {
   const slug = repo ?? env.GITHUB_REPOSITORY;
   if (!slug || !REPO.test(slug)) {
@@ -102,6 +105,18 @@ export function runFromEnvironment({
   });
   if (support.why) out(`notice: ci_repair is on but ${support.why}: a red head is rebuilt`);
   const dailyOverride = killOn ? dailyOverrideOf({ gh, env, slug }) : undefined;
+  const securityStarts =
+    killOn && reporting
+      ? securityStartsOf({
+          delivery: reporting.delivery(),
+          env,
+          slug,
+          gh,
+          defaultBranch: () => (ref ??= tracker.defaultBranch()),
+          caller: reporting.caller,
+          append: reporting.append,
+        })
+      : null;
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
     tracker,
@@ -122,6 +137,7 @@ export function runFromEnvironment({
       ((issue, attempt) => `${issue}-${attempt}-${globalThis.crypto.randomUUID().slice(0, 8)}`),
     dryRun,
     log: out,
+    securityStarts,
     // The evidence of a revert or a regression: the report's own read of the closed tasks.
     readTripEvidence: () =>
       readTracker({

@@ -26,12 +26,31 @@ export const BUNDLE_PATH = ".github/agent-factory/sweep.mjs";
 export const RUNTIME_ENTRY = "cli/src/plan/runtime-entry.mjs";
 export const RUNTIME_BUNDLE_PATH = ".github/agent-runtime/plan-evaluate.mjs";
 
+/**
+ * The modules joined in a scope of their own with what they import, because names there clash with
+ * the rest. Only the module's one export comes out, and a module needed on both sides is refused.
+ */
+export const SCOPED = Object.freeze(["cli/src/factory/sweep/delivery-policy.mjs"]);
+
 const IMPORT = /^import\s+(?:([\s\S]*?)\s+from\s+)?"([^"]+)";[ \t]*\n/gm;
 const DECLARATION =
   /^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm;
+const EXPORTED = /^export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm;
+// How a module reads its schema when it loads. The bundle has no file beside it, so the schema is
+// written in its place.
+const SCHEMA_FILE =
+  /JSON\.parse\(\s*readFileSync\(\s*new URL\(\s*"([^"]+\.schema\.json)",\s*import\.meta\.url,?\s*\),\s*"utf8",?\s*\),?\s*\)/g;
 
-/** The modules to join, dependencies first. `read(path)` returns a repo-relative file's text. */
-export function moduleOrder(entry, read) {
+const beside = (path, spec) =>
+  relative(".", join(dirname(path), spec))
+    .split("\\")
+    .join("/");
+
+/**
+ * The modules to join, dependencies first. `read(path)` returns a repo-relative file's text. What a
+ * module of `scoped` imports is not followed.
+ */
+export function moduleOrder(entry, read, scoped = []) {
   const order = [];
   const seen = new Set();
   const visit = (path, via) => {
@@ -39,15 +58,11 @@ export function moduleOrder(entry, read) {
     seen.add(path);
     const text = read(path);
     if (text === null) throw new Error(`bundle: ${path} (imported by ${via}) does not exist`);
-    for (const m of text.matchAll(IMPORT)) {
-      const spec = m[2];
-      if (spec.startsWith("."))
-        visit(
-          relative(".", join(dirname(path), spec))
-            .split("\\")
-            .join("/"),
-          path,
-        );
+    if (path === entry || !scoped.includes(path)) {
+      for (const m of text.matchAll(IMPORT)) {
+        const spec = m[2];
+        if (spec.startsWith(".")) visit(beside(path, spec), path);
+      }
     }
     order.push(path);
   };
@@ -56,13 +71,21 @@ export function moduleOrder(entry, read) {
 }
 
 /** The bundle text for `entry`; with `runtime`, the entry's own exports stay, for a module that imports the file. */
-export function buildBundle({ entry = ENTRY, read, runtime = false }) {
-  const order = moduleOrder(entry, read);
+export function buildBundle({ entry = ENTRY, read, runtime = false, scoped = SCOPED }) {
+  const outer = moduleOrder(entry, read, scoped);
   const hoisted = new Map(); // node: module -> Set of named imports, or null for a side-effect import
-  const declared = new Map(); // top-level name -> module
-  const parts = [];
-  for (const path of order) {
-    let text = read(path);
+  const joined = new Set(outer);
+  const order = [];
+
+  const partOf = (path, declared) => {
+    let text = read(path).replace(SCHEMA_FILE, (_, spec) => {
+      const schema = read(beside(path, spec));
+      if (schema === null) throw new Error(`bundle: ${path} reads ${spec}, which does not exist`);
+      return JSON.stringify(JSON.parse(schema));
+    });
+    if (text.includes("import.meta")) {
+      throw new Error(`bundle: ${path} uses import.meta, which the bundle has no file for`);
+    }
     for (const m of text.matchAll(IMPORT)) {
       const [, clause, spec] = m;
       if (spec.startsWith(".")) {
@@ -107,7 +130,54 @@ export function buildBundle({ entry = ENTRY, read, runtime = false }) {
       .replace(/\n{3,}/g, "\n\n")
       .replace(/^\n+/, "")
       .trimEnd();
-    parts.push(`// ---- ${path}\n${text}\n`);
+    order.push(path);
+    return `// ---- ${path}\n${text}\n`;
+  };
+
+  const scopes = [];
+  const scopeOf = (path) => {
+    const names = [...read(path).matchAll(EXPORTED)].map((m) => m[1]);
+    if (names.length !== 1) throw new Error(`bundle: ${path} must have exactly one export`);
+    const modules = moduleOrder(path, read);
+    for (const module of modules.slice(0, -1)) {
+      if (joined.has(module)) {
+        throw new Error(`bundle: ${module} is needed both inside and outside the scope of ${path}`);
+      }
+      joined.add(module);
+    }
+    const declared = new Map();
+    const inside = modules.map((module) => partOf(module, declared));
+    scopes.push(declared);
+    return {
+      name: names[0],
+      text: [
+        `// ---- a scope of its own: ${path} and what it imports`,
+        // The formatter would indent the scope, and with it the text differs from the build.
+        "// prettier-ignore",
+        `const { ${names[0]} } = (() => {`,
+        ...inside,
+        `return { ${names[0]} };`,
+        "})();",
+        "",
+      ].join("\n"),
+    };
+  };
+
+  const declared = new Map(); // top-level name -> module
+  const parts = outer.map((path) => {
+    if (path === entry || !scoped.includes(path)) return partOf(path, declared);
+    const { name, text } = scopeOf(path);
+    if (declared.has(name)) {
+      throw new Error(`bundle: ${path} and ${declared.get(name)} both declare ${name}`);
+    }
+    declared.set(name, path);
+    return text;
+  });
+  // Outside a scope Node refuses this clash when it loads the file; inside, the import would be hidden.
+  for (const names of hoisted.values()) {
+    for (const [name, path] of scopes.flatMap((scope) => [...scope])) {
+      if (names.has(name)) throw new Error(`bundle: ${path} declares ${name}, a node: import`);
+    }
   }
   const imports = [...hoisted]
     .sort(([a], [b]) => a.localeCompare(b))

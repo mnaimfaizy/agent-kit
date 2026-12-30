@@ -1,6 +1,6 @@
 # Workflow publication
 
-**Built in part, dormant.** This page describes how a security audit that a GitHub workflow starts can hand over its result for Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 3) without showing how it ended. The [Start proof](#the-start-proof), the [sealed audit](#the-sealed-audit) and the [workflow](#the-workflow) are built. **Not built** are the Dispatcher's start record and the reader of a run ([#1186](https://github.com/mnaimfaizy/agent-kit/issues/1186)). The build's stage is `dormant`, so [Reporting eligibility](reporting-eligibility.md) refuses every confidential run, with a valid proof too. No Caller, example, `init`, `factory setup` or `doctor` uses any of this, and no Consumer without a confidential policy sees a difference. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
+**Built, dormant.** This page describes how a security audit that a GitHub workflow starts can hand over its result for Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 3) without showing how it ended. All its parts are built: the [Start proof](#the-start-proof), the [sealed audit](#the-sealed-audit), the [workflow](#the-workflow), the [Start record](#the-start-record) and the [run reader](#the-run-reader) ([#1186](https://github.com/mnaimfaizy/agent-kit/issues/1186)). **Nothing is wired:** no Caller uses the workflow, and nothing calls the reader. The build's stage is `dormant`, so [Reporting eligibility](reporting-eligibility.md) refuses every confidential run, with a valid proof too. No Caller, example, `init`, `factory setup` or `doctor` uses any of this. For a Consumer without a confidential policy nothing changes, but for one whose policy cannot be read: the Dispatcher then [starts no security Stage](#when-no-security-stage-starts). Every Dispatcher run also shows the `record` job, skipped where there is nothing to record. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
 ## The Start proof
 
@@ -188,6 +188,111 @@ The call succeeds only when `start`, `audit` and `publish` succeeded, the report
 
 `start` refuses `factory_flags` with more than 45 scan minutes, the Factory's default, because a longer audit does not fit in the job.
 
+## The Start record
+
+The Claim comment names the Dispatcher's run, but a comment does not prove who wrote it. GitHub keeps the list of a run's jobs. So where the reporting policy is confidential, the Dispatcher leaves a job for each security Stage it starts, and the job's name is the record:
+
+```text
+factory-start <claim> <run id> <head> <base>
+```
+
+- **The policy** is read by `cli/src/security/policy-at.mjs` and `cli/src/security/reporting-policy.mjs`, the same two modules the audit's own gate uses, from Git objects at the checkout's `HEAD`, and only with the Kill switch on. With no policy, or a private one, the sweep sends the same requests as without this feature.
+- **The start.** Right before the Claim is written, the sweep reads the pull request once. It must be open, of this repository, and at the head the sweep judged. That head and the pull request's `base.sha` go to the Caller as two more inputs, `head` and `base`. The dispatch names the ref in full and asks for the started run's id, with `X-GitHub-Api-Version: 2026-03-10`.
+- **The list.** As soon as GitHub answers, and before the next request, the sweep writes the whole list so far to its job's output, `starts`. The list so far is meant to stand also when a later action or the whole sweep fails; that it still arrives then is one of the points that [only GitHub can show](#what-only-github-can-show).
+- **The job.** `record`, in `factory-dispatcher-reusable.yml`, runs once for each entry, also after a failed sweep. It has `permissions: {}`, and its one step does nothing. Every part of its name is public already.
+- **What counts.** The name alone is no proof that the Dispatcher wrote it. The reader does not rely on the list to hold only the run's own jobs, since it can also show a check run that another workflow added ([public discussion](https://github.com/orgs/community/discussions/14891)). It takes a job as a record only when the job [ran on a machine](#what-counts-as-a-success), is completed and ended in `success`.
+
+The record is evidence about one start, not a store: the tracker stays the only state ([ADR 0037](../adr/0037-the-workflow-dispatcher-is-one-queued-sweep-over-the-tracker.md)). A start whose record is missing is not repaired, and the reader holds it.
+
+### When no security Stage starts
+
+The first of these that applies is written to the log as one notice, once in a sweep, and only when a security Stage would have started:
+
+1. The policy cannot be read or is not valid. A Git command that fails counts as this too, also for a Consumer without a policy.
+2. The policy is confidential, and the workflow does not say that it has the `record` job: `AGENT_KIT_START_RECORDS` is not `1`. A newer bundle can meet an older workflow.
+3. The sweep does not run where the reader looks: it must be the first attempt of the default branch's own `factory-dispatcher.yml`, woken by `issues`, `schedule` or `workflow_dispatch`. So a `pull_request` wake starts none, and a later sweep does.
+4. `factory-security.yml` at the same commit does not declare the inputs `head` and `base`. **No Caller the Kit ships does today.**
+5. There is no `GITHUB_OUTPUT` to write the list to.
+
+In each case there is no Claim and no used Attempt, and the task's other Stages start as before. What such a task keeps is on [the Dispatcher's page](../factory/dispatcher.md#when-no-security-stage-starts). Four more things stop a single start or the rest of them, each with its own notice:
+
+- The pull request cannot be read as above: that start alone does not happen, with no Claim.
+- GitHub accepts a start and gives no run id: the run may exist, so it has no record and is not started again.
+- The list cannot be written, or holds 256 records, the most jobs a matrix takes: no further security Stage starts in that sweep.
+- A live security Claim of a task that is queued again is never resumed, since its record would stand in another run than the one the Claim names. The Claim expires as any other.
+
+**By hand and on the Orchestrate engine nothing changes.** `agent-kit factory sweep` runs in no Dispatcher workflow, so it reads no policy and leaves no record. Under a confidential policy an audit it starts refuses itself, and the reader holds its Claim.
+
+## The run reader
+
+`cli/src/factory/security/workflow-run.mjs` holds `readWorkflowRun({ gh, wait }, input)`. It says whether the security run of one Claim is the one the Dispatcher started, unrepeated and alone, and how it ended. **Nothing calls it**, and a static test holds that. It reads with `GET` only, keeps nothing and writes nothing.
+
+`input` names the repository and its id, the default branch, the issue, the Claim, the revision, and the approved commits of the [workflow](#the-workflow) and of the Dispatcher's reusable. An input in another form throws before any request; whatever a Claim comment of this engine and Stage can hold is in its form, so an edited comment ends in an answer. Everything else ends in one of two answers: `{ state: "held", reason }`, with nothing more in it, or `{ state: "found", item, result }`.
+
+The rows are read in this order, and the first that holds gives the reason. No later row is read then.
+
+| Order | `reason`         | Held when                                                                                                                                                                                                                                                                                   |
+| ----- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| –     | `unread`         | at any row: an answer that the row needs is missing, cut off or malformed, after three tries                                                                                                                                                                                                |
+| 1     | `dispatcher`     | the run the Claim names is not one of this repository's `factory-dispatcher.yml`, on the default branch by its name and by the history of its commit, woken by `issues`, `schedule` or `workflow_dispatch`, that called the Kit's reusable once at the approved commit                      |
+| 2     | `start-record`   | the first attempt of that run does not have exactly one record for this Claim, from a job that [ran on a machine](#what-counts-as-a-success), is completed and ended in `success`; or the record does not hold a run id and the head and base of the revision                               |
+| 3     | `record-missing` | GitHub has no run of that id                                                                                                                                                                                                                                                                |
+| 4     | `caller`         | that run is not one of this repository's `factory-security.yml`, started by `workflow_dispatch`, with exactly the [title](#the-runs-title) of this Claim and this revision and an attempt number that is a safe integer, on the default branch by its name and by the history of its commit |
+| 5     | `chain`          | it did not call the [workflow](#the-workflow) exactly once, at the approved commit                                                                                                                                                                                                          |
+| 6     | `repeated`       | its attempt is not `1`                                                                                                                                                                                                                                                                      |
+| 7     | `second-run`     | since the Dispatcher's run was created, another run of the same file has this Claim in its title, with or without commits in it, or a later one is for the same issue; or the list is not whole or has more than 1,000 runs                                                                 |
+| 8     | `jobs`           | the run has ended, and its list of jobs is not whole, or does not hold `start`, `audit`, `publish` and `result` once each, ended, under one calling job. A `success` that [no machine ran](#what-counts-as-a-success) is left out first; every other entry counts                           |
+
+What an answer that failed, is gone or is incomplete gives:
+
+| Case                                                                                 | Rows 1 and 2                                                                      | Rows 3 to 6                       | Row 7        | Row 8             |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | --------------------------------- | ------------ | ----------------- |
+| It fails or is malformed, three times                                                | `unread`                                                                          | `unread`                          | `unread`     | `unread`          |
+| 404, which is an answer and is not tried again                                       | the Dispatcher's run: `dispatcher`; its first attempt or its jobs: `start-record` | the started run: `record-missing` | `unread`     | `unread`          |
+| The entries, with those that no machine ran, are not the total, or the total changes | `unread`                                                                          | –                                 | `second-run` | `jobs`            |
+| A total over 1,000                                                                   | as any other list                                                                 | –                                 | `second-run` | as any other list |
+| The run itself is not in the list                                                    | –                                                                                 | –                                 | `unread`     | –                 |
+
+An entry without a runner or without steps, or with either in another form, is no malformed answer: it is an entry that no machine ran. A 404 for the branch or for a comparison of commits is `unread`. A commit is in the default branch's history when GitHub's comparison with the branch's tip says `ahead` or `identical`. A name alone is not enough, because a tag can carry the branch's name.
+
+**The item** is one `platform` item for [Execution authority](execution-authority.md). `head` and `base` are the record's, `key` is `workflow:<repository id>:<run id>`, and `implementation` is the workflow's commit. `completed` is `true` only when the run has ended, was not cancelled, did not end in `startup_failure`, and `start` and `audit` succeeded. `at` is the latest end of the four jobs, or the run's last update while it has not ended.
+
+**`result`** is `pass` only when all four jobs succeeded and the run's own conclusion is `success`. The second does not follow from the first: a job of the Caller's own can fail. Otherwise it is `no-pass`, which does not say why: a held audit and an incomplete one give the same `result`. `completed` in the item tells some of them apart: it is `false` when `start` or `audit` did not succeed, or the run was cancelled, ended in `startup_failure` or ended in a word the reader does not know. It is `true` when both succeeded in any other run that has ended, whether the audit's word was held or incomplete. A reader takes the verdict from here and never from a commit status, a comment or a check run.
+
+### What counts as a success
+
+The reader does not rely on a list of jobs to hold only the run's own jobs, and an entry that another workflow added can have any name and end in `success`. So a `success` counts only for an entry that ran on a machine: its `runner_id` is a whole number above 0, and at least one of its `steps` ended in `success`. This holds for the Dispatcher's list and for the audit's.
+
+An entry that ended in `success` and did not run is left out before anything is counted. So one that stands alone gives `start-record` or `jobs`, and one beside the genuine jobs changes nothing. It still counts for whether the list is whole. In the audit's list every entry that is not a `success` counts, whether it ran or not, because `publish` can be skipped in a genuine run.
+
+### The run's title
+
+The run must have exactly this title, with the head and the base of the revision:
+
+```text
+factory-security #<issue> attempt <attempt> head=<head> base=<base> claim=<claim>
+```
+
+It ties the commits to the run itself, so they do not rest on the record alone. The Claim stays last, because the Workflow engine finds a run to cancel by the end of its title. **No Caller writes this title today:** theirs names no commits, and such a run is held as `caller`. The Caller that comes to use the [workflow](#the-workflow) must write the two commits into its `run-name`.
+
+### What the record and the reader cannot show
+
+- **A second run that somebody deleted.** The first one is then found again.
+- **A run whose record GitHub has deleted**, after the retention time or by hand. The reader answers `record-missing`, or `dispatcher` for the Dispatcher's run, and a person decides. Nothing keeps a copy.
+- **A record that is still to come.** The `record` job does not exist until the sweep's job has ended, and it counts only once it has itself ended in `success`. Until then a genuine audit that already runs is held as `start-record`, so a later caller must not take that answer as final.
+- **A record whose job failed.** If the `record` job fails, is cancelled or gets no machine, the genuine audit stays held as `start-record`.
+- **The records of a list that was written in part.** A line that was only partly written can lose the earlier records of that sweep too. The reader then holds their runs as `start-record`.
+- **A genuine audit that something else holds back.** Each of these can keep a genuine audit from a pass, and none of them can give one:
+  - an added entry that is not a `success` and has the name of one of the four jobs: `jobs`;
+  - entries added while a list is read, so that its total changes: `unread` for the Dispatcher's jobs, `jobs` for the audit's;
+  - a `record` job whose check run somebody could set to failed: `start-record`;
+  - one of the audit's four jobs whose check run somebody could set to failed: `no-pass`;
+  - a job of the Caller's own that fails, so that the run does not end in `success`: `no-pass`.
+- **That `completed` and `at` hold without the check runs of the four jobs.** In a run that has ended, `result` is also tied to the run's own conclusion. `completed` needs only that this conclusion is none of the excluded ones, so whether `start` and `audit` succeeded, and the time in `at`, rest on the check runs of these jobs alone.
+- **That reviewed code is honest.** Code on the default branch can change the Caller or the Dispatcher. That is the Consumer's own review.
+- **Whether the report was delivered.** The [Delivery receipt](audit-delivery.md) says that, and this workflow does not hand it on yet.
+- **That attribution holds on GitHub.** `executionAuthority` still holds no profile as shown, so nothing gives `progress`.
+
 ## What it does not hide
 
 - **That nothing was sealed.** A run with no ciphertext can be told from one with a ciphertext, by whoever sees the files, and that means `incomplete`.
@@ -198,7 +303,7 @@ The call succeeds only when `start`, `audit` and `publish` succeeded, the report
 
 ## What only GitHub can show
 
-The suites run the workflow's scripts and conditions against stand-ins. They cannot show these points:
+The suites run the scripts, the conditions, the sweep and the reader against stand-ins. They cannot show these points:
 
 | What has to hold                                                                                                                                                                  | What goes wrong if it does not                                                                 |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -211,6 +316,24 @@ The suites run the workflow's scripts and conditions against stand-ins. They can
 | `vars.ACTIONS_RUNNER_DEBUG` gives the called workflow the value that turns on the diagnostic log                                                                                  | The word is in a log that is uploaded, before delivery                                         |
 | The locked token arrives, with this lock and this length                                                                                                                          | Every run stops at the unlock, before the audit                                                |
 | `start-check` comes in time on a normal day: the token lives five minutes                                                                                                         | Runs are refused before the audit                                                              |
+
+The [Start record](#the-start-record) and the [run reader](#the-run-reader) add these:
+
+| What has to hold                                                                                                                                                                                                                                                                                                                                                                                                                         | What goes wrong if it does not                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The `record` job shows its full name, with the calling job before it and nothing after it                                                                                                                                                                                                                                                                                                                                                | The reader finds no record and holds every run as `start-record`                                                                                                                                         |
+| A second workflow with write permission for actions, checks, statuses and issues can neither forge a record nor give a pass. An entry it adds may appear in a list of jobs, but shows no runner and no successful step. A change it makes to the check run of a real job changes neither that job's name nor the run's own conclusion. That it cannot change the end or the time of one of the audit's four jobs either is an assumption | A run the Dispatcher did not start is `found`, or one that did not pass gives `pass`. If only the last part does not hold, a genuine audit becomes `no-pass`, or the item's `completed` or `at` is wrong |
+| An added entry shows no runner and no successful step. GitHub does not document this: it is an assumption                                                                                                                                                                                                                                                                                                                                | An added entry counts as a record or as one of the four jobs                                                                                                                                             |
+| A workflow cannot rename a job, its own or another run's. GitHub does not document this: it is an assumption                                                                                                                                                                                                                                                                                                                             | A job that a machine ran in the Dispatcher's run can be given a record's name, and a run the Dispatcher did not start is `found`                                                                         |
+| A genuine job that succeeded shows its runner and a successful step once its run has ended, on every kind of runner and for as long as the run is read. This is an assumption too                                                                                                                                                                                                                                                        | Every genuine run is held as `start-record` or `jobs`                                                                                                                                                    |
+| An added entry changes neither the status nor the conclusion of the run it shows in                                                                                                                                                                                                                                                                                                                                                      | A run that failed can read as one that ended in `success`, or a genuine one as one that did not                                                                                                          |
+| GitHub shows the whole title of a run, with both commits and the Claim                                                                                                                                                                                                                                                                                                                                                                   | Every genuine run is held as `caller`, and a second run with a title that was cut off can go unseen                                                                                                      |
+| A repeat of the Dispatcher's run leaves the jobs of its first attempt as they were                                                                                                                                                                                                                                                                                                                                                       | A genuine run is held as `start-record`, or a repeat can put another record in its place                                                                                                                 |
+| The list written so far still arrives when the sweep fails, runs out of time or is cancelled                                                                                                                                                                                                                                                                                                                                             | The runs already started have no record, and each is held as `start-record`                                                                                                                              |
+| The Dispatcher's token gets the started run's id with this header, and GitHub takes the full ref                                                                                                                                                                                                                                                                                                                                         | Every confidential start fails, or goes without a record                                                                                                                                                 |
+| `GITHUB_WORKFLOW_REF` in the called workflow names the calling file                                                                                                                                                                                                                                                                                                                                                                      | No confidential audit ever starts                                                                                                                                                                        |
+| The list of runs shows a run right after its start, and shows a second one                                                                                                                                                                                                                                                                                                                                                               | A genuine run is `unread` until it shows, or a second run goes unseen                                                                                                                                    |
+| GitHub answers `compare/<commit>...<tip>` also for an old commit in a large repository. The answer holds commits and files too, though the reader needs only `status`                                                                                                                                                                                                                                                                    | The answer fails or is too large, and a genuine run stays `unread`                                                                                                                                       |
 
 ## Tests
 
@@ -225,3 +348,8 @@ The suites run the workflow's scripts and conditions against stand-ins. They can
 - `scripts/confidential-publisher-workflow.int.test.mjs`: the scripts of `publish`: the facts, the step's reading of a policy beside the CLI's, and the call.
 - `scripts/security-confidential-table.int.test.mjs`: every combination of how the jobs can end, through the real scripts and conditions, against the rules written a second time by hand; and that runs with another word look the same until delivery.
 - `scripts/reporting-eligibility-paths.static.test.mjs`: one gate call before any start, that only suites pass a gate or a stand-in for age, and that no module an admitted audit runs in writes to the process's own streams.
+- `scripts/factory-security-starts.test.mjs`, `scripts/factory-security-starts.static.test.mjs`: each stop of a confidential start, what a start sends, the list of records, and that the core has no third way to start a security Stage.
+- `scripts/factory-dispatcher-bundle.int.test.mjs`: the built bundle in a fresh Git repository, with each kind of policy, and every sweep fixture with no policy and a private one against a sweep that reads none.
+- `scripts/factory-dispatcher-workflow-contract.test.py`: the `record` job's text.
+- `scripts/factory-workflow-run-positive.test.mjs`, `scripts/factory-workflow-run-adverse.test.mjs`, `scripts/factory-workflow-run-missing.test.mjs`: the reader's answers, each row and each cell of its two tables. The names it compares are built from the workflow files.
+- `scripts/factory-workflow-run-authority.test.mjs`, `scripts/factory-workflow-run.static.test.mjs`: its item in Execution authority, and that nothing calls the reader.

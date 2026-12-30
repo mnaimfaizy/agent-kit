@@ -83,6 +83,8 @@ These stay open. None is claimed as proven or decided, and nothing here claims t
 - Safe serialisation and crash recovery when writes are concurrent or their outcome is ambiguous. Writes stay suspended in those cases until this is shown.
 - Later options: publishing controlled by the Reporting destination with submit-only authority, fine-grained personal access tokens, and external key management.
 
+**Noted 2026-12-29 ([#1186](https://github.com/mnaimfaizy/agent-kit/issues/1186)):** for the Workflow engine, [Workflow publication](../design/workflow-publication.md) proposes an answer to two of these, in part. On the platform's isolation: one job of a separate workflow, in an environment limited to the default branch, holds the reporting credential, and no job that touches the pull request does. On confirming who published: a reader takes the result from GitHub's own record of the run and its jobs, though the receipt itself is not handed on yet. Neither has been shown on GitHub. No open mechanism is closed.
+
 ## What stays as it is
 
 - Run Records ([ADR 0021](0021-run-records-go-to-a-private-sink-and-raw-folders-only-to-an-expiring-bucket.md)) stay optional. A Sink failure never blocks delivery, and a Run Record carries no confidential reference.
