@@ -12,6 +12,7 @@ import { confidentialChild } from "../cli/src/factory/run/confidential-child.mjs
 import { checkAuditPath, createAuditGate } from "../cli/src/security/audit-gate.mjs";
 import { createReportingEligibility } from "../cli/src/security/eligibility.mjs";
 import { fakeSpawn } from "./audit-transfer-fakes.mjs";
+import { watchPoints } from "./confidential-kill-points.mjs";
 import {
   admitting,
   COMMIT,
@@ -26,6 +27,7 @@ const {
   crash = null,
   reason = null,
   canary = "",
+  points = null,
 } = JSON.parse(readFileSync(at("scenario.json"), "utf8"));
 const throwSoon = () =>
   setImmediate(() => {
@@ -46,6 +48,15 @@ const seals = fakeSpawn((args, stdin) => {
   if (crash === "seal") throwSoon();
   return { stdout: randomBytes(4000) };
 });
+
+if (points !== null) {
+  const point = watchPoints(points);
+  const send = process.send.bind(process);
+  process.send = (message, ...rest) => {
+    point(`send ${message.type}${message.type === "line" ? ` ${message.line}` : ""}`);
+    return send(message, ...rest);
+  };
+}
 
 confidentialChild(process, {
   gate: (opts) => {

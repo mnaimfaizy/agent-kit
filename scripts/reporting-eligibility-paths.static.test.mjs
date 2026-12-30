@@ -376,15 +376,34 @@ test("runStage's gate is checkAuditPath unless its caller passes one, and no shi
   ]) {
     assert.doesNotMatch(callArgument(read(path), call), /\b(?:gate|sealSeams|fetch|now)\b/, path);
   }
-  // The engine's Launcher passes its options on, so no call of it may name one either.
+  // The engine's Launcher passes its options on, so no call of it may name one either. The
+  // options of a sealed audit go in one group, which `auditOn` alone may give.
   const launches = SOURCE.filter((p) => /\blaunch\(\{/.test(read(p)));
   assert.ok(launches.includes("cli/src/factory/run/pipelines.mjs"));
+  const sealing = [];
   for (const path of launches) {
     for (const [at] of read(path).matchAll(/\blaunch\(\{[\s\S]*?\n\s*\}\);/g)) {
       if (path === "cli/src/stage.mjs") continue;
-      assert.doesNotMatch(at, /\b(?:gate|proof|startTokenPath|sealedPath|handover|onFact)\b/, path);
+      assert.doesNotMatch(
+        at,
+        /\b(?:gate|proof|startTokenPath|sealedPath|handover|handoverPath|onFact|agePath)\b/,
+        path,
+      );
+      if (/\bconfidential\b/.test(at)) sealing.push(at);
     }
   }
+  const auditOn = bodyOf(read("cli/src/factory/run/pipelines.mjs"), "async function auditOn(");
+  assert.equal(sealing.length, 1, "one launch may be sealed");
+  assert.ok(auditOn.includes(sealing[0]));
+  assert.deepEqual(
+    [...sealing[0].matchAll(/^.*\bconfidential\b.*$/gim)].map(([line]) => line.trim()),
+    ["confidential: {"],
+  );
+  assert.match(
+    sealing[0],
+    /\.\.\.\(isConfidential\s*\? \{\s*confidential: \{\s*head: sha,\s*options: \{\s*issue: String\(ctx\.issue\),\s*claim: ctx\.claim,\s*base,\s*repository: ctx\.repo,\s*\.\.\.host,\s*\},\s*\},\s*\}\s*: \{ resultPath, transcriptPath: sessionPath, errorLogPath: logPath, usagePath \}\),/,
+    "a sealed audit gets no path of the run's folder but its brief's",
+  );
 });
 
 test("the shipped gate judges by the production eligibility, with no fact", () => {

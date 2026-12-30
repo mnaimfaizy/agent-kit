@@ -103,7 +103,7 @@ test("the CLI package ships the schema the module reads", () => {
   assert.match(readFileSync(join(ROOT, POLICY_MODULE), "utf8"), /reporting-policy\.schema\.json/);
 });
 
-test("only the eligibility module and the sweep's policy module import the policy's reader", () => {
+test("only the eligibility module, the sweep's policy module and the engine's hand-over import the policy's reader", () => {
   const importersOf = (path) =>
     codeFiles()
       .filter((f) => f.startsWith("cli/src/"))
@@ -113,8 +113,11 @@ test("only the eligibility module and the sweep's policy module import the polic
         return specs.some((spec) => posix.join(posix.dirname(f), spec) === path);
       })
       .sort();
-  assert.deepEqual(importersOf(POLICY_MODULE), [SWEEP_POLICY_MODULE, MODULE]);
+  // The engine writes the current policy beside what it hands over.
+  const HANDOVER = "cli/src/factory/run/confidential-handover.mjs";
+  assert.deepEqual(importersOf(POLICY_MODULE), [HANDOVER, SWEEP_POLICY_MODULE, MODULE]);
   assert.deepEqual(importersOf(POLICY_AT_MODULE), [
+    HANDOVER,
     SWEEP_POLICY_MODULE,
     "cli/src/security/audit-gate.mjs",
   ]);

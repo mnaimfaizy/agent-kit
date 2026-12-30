@@ -25,6 +25,8 @@ const code = (path) => read(path).replace(/^\s*(?:\/\/|\*|\/\*\*).*$/gm, "");
 const EXEC = "cli/src/exec.mjs";
 const AUDIT = "cli/src/factory/run/confidential-audit.mjs";
 const CHILD = "cli/src/factory/run/confidential-child.mjs";
+const COMMAND = "cli/src/factory/run/command.mjs";
+const HANDOVER = "cli/src/factory/run/confidential-handover.mjs";
 
 test("only exec.mjs names the child's module, and nothing imports it", () => {
   const named = naming(/confidential-child/).filter((path) => code(path).includes("-child.mjs"));
@@ -51,6 +53,20 @@ test("no shipped module names the suites' own child, or the parameters that take
   assert.deepEqual(naming(/\bchildModule\b/), [EXEC]);
   assert.deepEqual(naming(/\bstartChild\b/), [AUDIT]);
   assert.deepEqual(naming(/\bstartConfidentialChild\b/), [EXEC, AUDIT]);
+});
+
+test("no shipped module shows the engine another host than the real one", () => {
+  const passing = (form) => naming(form).filter((path) => form.test(code(path)));
+  assert.deepEqual(passing(/\bcreateConfidential\b/), [COMMAND, HANDOVER]);
+  // Elsewhere the word means other accounts.
+  const inEngine = (path) => /^cli\/src\/(?:cli\.mjs|factory\/)/.test(path);
+  assert.deepEqual(passing(/\baccounts\b/).filter(inEngine), [COMMAND, HANDOVER]);
+  assert.deepEqual(passing(/\bengineHost\b/), ["cli/src/cli.mjs"]);
+  const text = code(COMMAND);
+  const at = text.indexOf("createConfidential({");
+  const given = text.slice(at, text.indexOf("\n  });\n", at));
+  assert.match(given, /\.\.\.\(accounts \? \{ accounts \} : \{\}\)/);
+  assert.doesNotMatch(given, /timers|qualify|look/);
 });
 
 test("the child is one module of the package, with no text, no shell and no other argument", () => {

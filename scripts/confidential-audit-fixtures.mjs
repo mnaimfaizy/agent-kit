@@ -4,8 +4,9 @@
 // folder of the stand-ins is the whole PATH, with git beside them.
 
 import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -19,13 +20,14 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { startConfidentialChild } from "../cli/src/exec.mjs";
+import { runnerFor, startConfidentialChild } from "../cli/src/exec.mjs";
 import { confidentialAudit } from "../cli/src/factory/run/confidential-audit.mjs";
+import { createConfidential, HOST_SETTING } from "../cli/src/factory/run/confidential-handover.mjs";
 import { runFolder } from "../cli/src/factory/run/confidential-record.mjs";
 import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
 import { tmp } from "./cli-deep-scan-fixtures.mjs";
 import { auditRepo, stageHost } from "./cli-stage-fixtures.mjs";
-import { NAME, policyText, SOURCE } from "./reporting-eligibility-fixtures.mjs";
+import { NAME, policyText, PUBLISHER, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 export const CHILD = fileURLToPath(new URL("confidential-audit-child.mjs", import.meta.url));
 export const DOCKER = "made-up-docker-id";
@@ -37,22 +39,80 @@ export const STORES = {
   "container inspect --format {{json .Mounts}}": { status: 0, stdout: "[]\n" },
 };
 
-// An answer is found as `replyFor` finds it. `hang` runs until it is killed.
+// An answer is found as `replyFor` finds it. `hang` runs until it is killed. A
+// Docker that remembers answers first for what it was asked to make and remove:
+// each thing is a file `<kind>~<name>`, and a run's container has a volume or two.
 const STAND_IN = `#!${process.execPath}
-const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 const { basename, join } = require("node:path");
 const cmd = basename(process.argv[1]);
 const args = process.argv.slice(2);
 const joined = args.join(" ");
 const at = (name) => join(__dirname, name);
 appendFileSync(at("calls.jsonl"), JSON.stringify([cmd, ...args]) + "\\n");
+function remembered() {
+  const { readdirSync, rmSync } = require("node:fs");
+  const things = at("things");
+  if (cmd !== "docker" || !existsSync(things)) return null;
+  const [verb, sub] = args;
+  const add = (kind, name) => writeFileSync(join(things, kind + "~" + name), "");
+  const drop = (kind, name) => rmSync(join(things, kind + "~" + name), { force: true });
+  const all = (kind) =>
+    readdirSync(things).filter((f) => f.startsWith(kind + "~")).map((f) => f.slice(kind.length + 1));
+  // One with a name outlives its container, also with --volumes.
+  const volumesOf = (name) => ["vol-" + name, ...(existsSync(at("named")) ? ["named-" + name] : [])];
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  const names = (from) => args.slice(from).filter((a) => !a.startsWith("-"));
+  const lines = (list) => ({ stdout: list.map((l) => l + "\\n").join("") });
+  const list = (kind) => {
+    const filter = after("--filter");
+    const [by, value] = [filter.slice(0, filter.indexOf("=")), filter.slice(filter.indexOf("=") + 1)];
+    const id = value.split("=")[1];
+    const wanted = by === "label" ? (id ? "agent-kit-deep-" + id : "agent-kit-deep-") : value.replace("*:*", "");
+    const found = all(kind).filter((name) => name.includes(wanted));
+    if (joined.includes("{{.Label ")) return lines(found.map((n) => n + " " + n.split("-")[3]));
+    return lines(found.map((name) => "0123456789ab " + name));
+  };
+  if (verb === "run" && args.includes("--name")) {
+    const name = after("--name");
+    add("container", name);
+    if (args.includes("--init") && !name.includes("-relay")) volumesOf(name).forEach((v) => add("volume", v));
+    return null;
+  }
+  if (verb === "rm") {
+    for (const name of names(1)) {
+      drop("container", name);
+      if (args.includes("--volumes")) drop("volume", "vol-" + name);
+    }
+    return {};
+  }
+  if (verb === "build") add("image", after("--tag"));
+  if (verb === "network" && sub === "create") add("network", args.at(-1));
+  if (verb === "network" && sub === "rm") names(2).forEach((name) => drop("network", name));
+  if (verb === "image" && sub === "rm") names(2).forEach((name) => drop("image", name));
+  if (verb === "volume" && sub === "rm") names(2).forEach((name) => drop("volume", name));
+  if (sub === "rm") return {};
+  if (verb === "container" && sub === "inspect" && joined.includes(".Mounts")) {
+    if (!all("container").includes(args.at(-1))) return { status: 1 };
+    const mounts = volumesOf(args.at(-1)).map((Name) => ({ Type: "volume", Name }));
+    return { stdout: JSON.stringify(mounts) + "\\n" };
+  }
+  if (verb === "ps") return list("container");
+  if (verb === "network" && sub === "ls") return list("network");
+  if (verb === "image" && sub === "ls") return list("image");
+  if (verb === "volume" && sub === "ls") return args.includes("--filter") ? {} : lines(all("volume"));
+  return null;
+}
 const answers = JSON.parse(readFileSync(at(cmd + ".json"), "utf8"));
 const keys = Object.keys(answers);
 const sub = keys.find((k) => k.startsWith("~") && joined.includes(k.slice(1)));
 const prefix = keys
   .filter((k) => !k.startsWith("~") && k !== "*" && joined.startsWith(k))
   .sort((a, b) => b.length - a.length)[0];
-const reply = answers[joined] ?? answers[sub] ?? answers[prefix] ?? answers["*"] ?? {};
+// A stand-in can be broken after the audit, for a question or a removal.
+const broken = existsSync(at("broken.json")) ? JSON.parse(readFileSync(at("broken.json"), "utf8")) : {};
+const fault = Object.keys(broken).find((k) => joined.includes(k));
+const reply = broken[fault] ?? remembered() ?? answers[joined] ?? answers[sub] ?? answers[prefix] ?? answers["*"] ?? {};
 if (reply.hang) {
   writeFileSync(at("hanging"), String(process.pid));
   setInterval(() => {}, 1000);
@@ -66,7 +126,7 @@ if (reply.hang) {
 
 let git;
 /** A made-up host with a repository that asks for a confidential audit of the engine. */
-export function makeWorld({ report, extra = {}, scenario = {}, policy } = {}) {
+export function makeWorld({ report, extra = {}, scenario = {}, policy, remembers = false } = {}) {
   const root = mkdtempSync(join(tmp, "world-"));
   const at = (...names) => join(root, ...names);
   for (const name of ["bin", "home", "state", "tmp"]) mkdirSync(at(name));
@@ -77,6 +137,8 @@ export function makeWorld({ report, extra = {}, scenario = {}, policy } = {}) {
   }
   git ??= execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
   symlinkSync(git, at("bin", "git"));
+  if (remembers) mkdirSync(at("bin", "things"));
+  if (remembers === "named") writeFileSync(at("bin", "named"), "");
   writeFileSync(at("home", "scenario.json"), JSON.stringify(scenario));
   writeFileSync(at("brief.md"), "# The brief\n");
   writeFileSync(at("age"), "not age\n", { mode: 0o755 });
@@ -124,6 +186,8 @@ export function makeWorld({ report, extra = {}, scenario = {}, policy } = {}) {
     record: () =>
       JSON.parse(readFileSync(join(runFolder(at("state"), claim), "record.json"), "utf8")),
     left: () => readdirSync(at("state"), { recursive: true }).sort(),
+    /** What the Docker that remembers still holds, a base image aside. */
+    things: () => readdirSync(at("bin", "things")).sort(),
   };
 }
 
@@ -192,3 +256,116 @@ export function engineProcess(world, module = CHILD) {
     stdio: "ignore",
   });
 }
+
+const isUnder = (path, folder) => path === folder || path.startsWith(`${folder}/`);
+
+/**
+ * Gives the world a host that could deliver: the spool, the receipts folder and
+ * the settings file, each as rule and page ask for them.
+ */
+export function withHost(world, { settings = {} } = {}) {
+  for (const name of ["spool", "receipts"]) {
+    mkdirSync(world.at(name));
+    chmodSync(world.at(name), 0o2750);
+  }
+  writeFileSync(
+    world.at("host.json"),
+    JSON.stringify({
+      version: 1,
+      spool: world.at("spool"),
+      receipts: world.at("receipts"),
+      publisher: PUBLISHER,
+      age: world.at("age"),
+      ...settings,
+    }),
+    { mode: 0o600 },
+  );
+  world.root = world.at();
+  return world;
+}
+
+/** The publisher's account is made up: what is in the receipts folder is shown as its own. */
+export const accountsOf = (root) => ({
+  look: (path, info) => ({
+    uid: isUnder(path, join(root, "receipts")) ? PUBLISHER : info.uid,
+    gid: info.gid,
+    mode: info.mode,
+  }),
+  qualify: () => ({ ok: true }),
+});
+
+/** A runner whose whole PATH is the world's stand-ins. */
+export function runnerOf(root, { onCommand = () => {} } = {}) {
+  const real = runnerFor("factory-run");
+  const env = { PATH: join(root, "bin"), HOME: join(root, "home") };
+  const own = (opts = {}) => ({ ...opts, env: { ...opts.env, ...env } });
+  const runner = (cmd, args, opts) => {
+    onCommand([cmd, ...args]);
+    return real(cmd, args, own(opts));
+  };
+  runner.start = (cmd, args, opts) => {
+    onCommand([cmd, ...args]);
+    return real.start(cmd, args, own(opts));
+  };
+  return runner;
+}
+
+/** The engine's side beside the audit, over the world's stand-ins. */
+export function confidentialOf(
+  { root, run },
+  { log = () => {}, onCommand = () => {}, onRemoval = () => {}, ...over } = {},
+) {
+  return createConfidential({
+    runner: runnerOf(root, {
+      onCommand(command) {
+        onCommand(command);
+        if (command.slice(1, 3).includes("rm")) {
+          onRemoval(command.slice(1, command.indexOf("rm") + 1).join(" "));
+        }
+      },
+    }),
+    env: { [HOST_SETTING]: join(root, "host.json") },
+    stateDir: run.stateDir,
+    cwd: run.options.cwd,
+    fetchCommit: () => run.head,
+    isRunning: () => false,
+    now: Date.now,
+    log,
+    accounts: accountsOf(root),
+    ...over,
+  });
+}
+
+/** The name of a Claim's request in the spool. */
+export const requestOf = (claim) =>
+  createHash("sha256").update(`orchestrate:${SOURCE}:${claim}`).digest("hex");
+
+/** The host as it is now, copied to a folder of its own with every mode kept. */
+export function copyOf({ root, claim, run }) {
+  const copy = join(mkdtempSync(join(tmp, "copy-")), "world");
+  execFileSync("/bin/cp", ["-a", root, copy]);
+  const own = (path) => path.replace(root, copy);
+  // The settings name the spool and the receipts folder by their whole paths.
+  const settings = join(copy, "host.json");
+  writeFileSync(settings, readFileSync(settings, "utf8").replaceAll(`${root}/`, `${copy}/`));
+  return {
+    root: copy,
+    claim,
+    run: {
+      ...run,
+      stateDir: own(run.stateDir),
+      stageEnv: { ...run.stageEnv, PATH: own(run.stageEnv.PATH), HOME: own(run.stageEnv.HOME) },
+      env: { TMPDIR: own(run.env.TMPDIR) },
+    },
+  };
+}
+
+/** Every path below the state folder and the spool, with the run's own names replaced. */
+export const treeOf = ({ root, claim }) =>
+  ["state", "spool"].flatMap((folder) =>
+    readdirSync(join(root, folder), { recursive: true })
+      .map((path) =>
+        join(folder, path).replace(requestOf(claim), "REQUEST").replace(claim, "CLAIM"),
+      )
+      .sort(),
+  );

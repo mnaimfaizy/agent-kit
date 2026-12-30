@@ -2,10 +2,11 @@
 // (`runStage`), on the engine's runner, with only the model keys and the harness settings
 // in its environment (never the GitHub token). A cancelled run's abort signal arrives
 // where the Launcher listens for an interrupt, so it stops its step and destroys its
-// sandbox as it does for a Ctrl-C.
+// sandbox as it does for a Ctrl-C. A confidential audit runs in a process of its own.
 
 import { selectRuntime } from "../../deep-scan/runtime.mjs";
 import { runStage } from "../../stage.mjs";
+import { confidentialAudit } from "./confidential-audit.mjs";
 
 /** An object with `on` and `off` that fires its SIGINT/SIGTERM listeners when `signal` aborts. */
 export function signalsOf(signal) {
@@ -40,14 +41,35 @@ function canRunNonRootHarness({ runner, platform }) {
 }
 
 /**
- * @param {{ runner: Function, env: Record<string, string>, cwd: string, platform?: string, log: (line: string) => void }} deps
- * @returns {(opts: object) => Promise<number>} runs one Stage; resolves to the Launcher's exit code
+ * @param {{ runner: Function, env: Record<string, string>, cwd: string, stateDir?: string, hostEnv?: Record<string, string | undefined>, platform?: string, log: (line: string) => void }} deps
+ *   `stateDir` and `hostEnv`, the engine's own environment, are for a confidential audit alone.
+ * @returns {(opts: object) => Promise<number | Awaited<ReturnType<typeof confidentialAudit>>>} runs
+ *   one Stage; resolves to the Launcher's exit code, or to what `confidentialAudit` answers
  */
-export function createLauncher({ runner, env, cwd, platform = process.platform, log }) {
+export function createLauncher({
+  runner,
+  env,
+  cwd,
+  stateDir,
+  hostEnv,
+  platform = process.platform,
+  log,
+}) {
   // `opts.cwd` is the checkout for this one call (a detached worktree at the pull request's head);
   // without it the Launcher runs on the host's checkout.
-  const launch = ({ signal, cwd: checkout, ...opts }) =>
-    runStage({
+  const launch = ({ signal, cwd: checkout, confidential, ...opts }) => {
+    if (confidential !== undefined) {
+      return confidentialAudit({
+        options: { ...opts, ...confidential.options, cwd: checkout ?? cwd },
+        head: confidential.head,
+        stateDir,
+        stageEnv: env,
+        env: hostEnv,
+        signal,
+        log: (line) => log(`launcher: ${line}`),
+      });
+    }
+    return runStage({
       ...opts,
       cwd: checkout ?? cwd,
       runner,
@@ -57,6 +79,7 @@ export function createLauncher({ runner, env, cwd, platform = process.platform, 
       out: (line) => log(`launcher: ${line}`),
       err: (line) => log(`launcher: ${line}`),
     });
+  };
   // `agent-kit stage build` runs a factory-mode Chief of Staff (stage/build.mjs: a Snapshot
   // copied in read-only, an Outbox copied out live) and refuses a harness that runs as root.
   // Both drivers run the build Stage's harness as a user that is not root, so the engine offers

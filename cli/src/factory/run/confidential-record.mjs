@@ -31,7 +31,8 @@ const SCHEMA = JSON.parse(
   readFileSync(new URL("../../../host-run-record.schema.json", import.meta.url), "utf8"),
 );
 const RECORD = "record.json";
-const MAX_JSON = 64 * 1024;
+/** The most that one JSON file of the engine's or the host's may hold. */
+export const MAX_JSON = 64 * 1024;
 const PROC = "/proc";
 
 /**
@@ -59,13 +60,14 @@ export function runFolder(stateDir, claim) {
 // A new folder's place. No Claim starts with a dot, so a kill leaves nothing that a Claim names.
 const unfinished = (stateDir, claim) => join(confidentialDir(stateDir), `.${claim}`);
 
-const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
 const positive = (v) => whole(v) && v > 0;
-const present = (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+export const present = (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 const ownUid = () => process.getuid();
 
-function flushFolder(folder) {
+/** Makes a new or a renamed entry of the folder outlive a crash of the computer. */
+export function flushFolder(folder) {
   const fd = openSync(folder, constants.O_RDONLY | constants.O_DIRECTORY);
   try {
     fsyncSync(fd);
@@ -150,8 +152,14 @@ export function storeRecord(stateDir, claim, record) {
   write(runFolder(stateDir, claim), record);
 }
 
-/** The bytes of a regular file of the account's own, or null: a link, a larger file or no file. */
-function ownFile(path, limit, uid) {
+/**
+ * The bytes of a regular file that `fits` accepts, or null: a link, a larger
+ * file or no file.
+ * @param {string} path
+ * @param {number} limit
+ * @param {(info: import("node:fs").Stats) => boolean} fits
+ */
+export function readPlainFile(path, limit, fits) {
   let fd;
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -160,7 +168,7 @@ function ownFile(path, limit, uid) {
   }
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || info.uid !== uid || info.size > limit) return null;
+    if (!info.isFile() || info.size > limit || !fits(info)) return null;
     return readFileSync(fd);
   } catch {
     return null;
@@ -169,7 +177,10 @@ function ownFile(path, limit, uid) {
   }
 }
 
-function parsed(bytes) {
+const ownFile = (path, limit, uid) => readPlainFile(path, limit, (info) => info.uid === uid);
+
+/** The value of a JSON text in UTF-8, or undefined. */
+export function parsed(bytes) {
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
@@ -230,6 +241,20 @@ export function removeRecord(stateDir, claim) {
   renameSync(folder, leaving);
   rmSync(leaving, { recursive: true, force: true, maxRetries: 3 });
   flushFolder(confidentialDir(stateDir));
+}
+
+/** Removes the folders that a kill left half made or half removed. Only a start may, before any run. */
+export function removeUnfinished(stateDir) {
+  if (!present(confidentialDir(stateDir))) return;
+  for (const name of readdirSync(confidentialDir(stateDir))) {
+    if (!name.startsWith(".")) continue;
+    try {
+      runIdOf(name.slice(1));
+    } catch {
+      continue;
+    }
+    rmSync(unfinished(stateDir, name.slice(1)), { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
 /** Whether the run's private folder is gone. A folder that cannot be looked at is not. */
