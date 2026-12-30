@@ -3039,6 +3039,11 @@ test("an empty, copied or repeated **Setup:** line is a problem", () => {
     withSetup(`- **Setup:** ${SETUP}\n- **Setup:** ${SETUP}\n`),
     /header has 2 \*\*Setup:\*\* lines/,
   );
+  // A head-only run that found data already there still owes the line, so neither message may say to drop it for want of a Before pass.
+  for (const text of ["- **Setup:**\n", "- **Setup:** <each step>\n"]) {
+    assert.match(withSetup(text), /reused from the Before pass or found already there/);
+    assert.doesNotMatch(withSetup(text), /when no Before pass ran/);
+  }
 });
 
 test("mergeReports keeps what each run said of Setup", () => {

@@ -600,13 +600,13 @@ export function readReport(text) {
     report.setup = setupLines[0].slice(SETUP_LABEL.length).trim();
     if (!report.setup)
       problems.push(
-        "the **Setup:** line is empty: say which steps the head reused from the Before pass, or " +
-          "leave the line out when no Before pass ran",
+        "the **Setup:** line is empty: say which steps the head reused from the Before pass or found " +
+          "already there, or leave the line out when it is not owed",
       );
     else if (report.setup.startsWith("<") || report.setup.includes("←"))
       problems.push(
         "the **Setup:** line still carries the template's placeholder: say which steps the head " +
-          "reused from the Before pass, or leave the line out when no Before pass ran",
+          "reused from the Before pass or found already there, or leave the line out when it is not owed",
       );
   }
 
