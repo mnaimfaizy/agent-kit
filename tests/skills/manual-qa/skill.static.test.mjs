@@ -407,6 +407,11 @@ test("a production run's evidence is never offered for upload, and its report na
   assert.match(skill, /- \*\*Run:\*\* .*`url` at `<host>` \(production\)/);
 });
 
+test("on production, a signed-in scenario gets a browser the person can sign in to (#1203)", () => {
+  const step4 = skill.slice(skill.indexOf("### 4. Find a driver"), skill.indexOf("### 5. "));
+  assert.match(step4, /a browser tool the person can sign in to, even when `web\.mjs` can run/);
+});
+
 test("a run from an autonomous brief always refuses production (#1203)", () => {
   const brief = skill.slice(
     skill.indexOf("## Run from an autonomous brief"),

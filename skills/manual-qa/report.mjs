@@ -446,6 +446,21 @@ const cells = (row) =>
     .map((cell) => cell.replace(/\\\|/g, "|").trim());
 
 /**
+ * The hosts a `url` report names that the host rule stops without a production
+ * confirmation. The driver scripts (`web.mjs`) and an app id (`com.example.app`)
+ * look like hosts too, so the first are skipped and **App:** is read for URLs only.
+ */
+function productionHosts(runLine, appLine) {
+  const named = [
+    ...(runLine.match(/(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?![\w-])/gi) ?? []),
+    ...(appLine.match(/https?:\/\/(?:[\w-]+\.)+[a-z]{2,}(?![\w-])/gi) ?? []),
+  ].filter((name) => !/\.mjs$/i.test(name));
+  return [...new Set(named)].filter(
+    (name) => hostVerdict(name, { target: "url", confirmed: name }).verdict === "stop",
+  );
+}
+
+/**
  * Read a QA Report file into what posting needs. Its Results is a table of one
  * row per scenario, or `None.` for a plan with no scenarios.
  *
@@ -536,14 +551,13 @@ export function readReport(text) {
   );
   report.production = /\(production\)/i.test(runLine ?? "");
   if (report.target === "url" && !report.production)
-    for (const [, address] of (runLine ?? "").matchAll(/\bat `([^`]+)`/g)) {
-      const { verdict, host } = hostVerdict(address, { target: "url", confirmed: address });
-      if (verdict === "stop" && host)
-        problems.push(
-          `the **Run:** line names \`${address}\`, which only a production run may use: write ` +
-            "`(production)` right after it",
-        );
-    }
+    problems.push(
+      ...productionHosts(runLine ?? "", lines.find((line) => line.startsWith(APP_LABEL)) ?? "").map(
+        (host) =>
+          `the report names \`${host}\`, which only a production run may use: if it was one, write ` +
+          "`(production)` right after the host on the **Run:** line",
+      ),
+    );
   report.surfaces = [
     ...new Set(
       [...(runLine ?? "").matchAll(/`([a-z]+)`/g)]
@@ -1126,7 +1140,6 @@ function checkBody(body, problems) {
     problems.push(`the body is ${body.length} characters; GitHub takes at most ${BODY_LIMIT}`);
 }
 
-/** The problem with linking uploaded evidence from a production run's report, if any. */
 const productionLinks = (report, links) =>
   report.production && Object.keys(links).length ? [PRODUCTION_EVIDENCE] : [];
 

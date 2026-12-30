@@ -204,15 +204,36 @@ test("a report says its target was production, and so does the posted summary", 
   assert.doesNotMatch(body, /hosted URL|app\.example\.com/);
 });
 
-test("a report whose host could only be production is refused until it says so", () => {
-  for (const host of ["app.example.com", "https://www.example.com"])
-    assert.match(readReport(onRun(`\`url\` at \`${host}\``)).problems.join(), /\(production\)/);
-  assert.match(
-    readReport(onRun("`url` at `qa.example.com` and at `app.example.com`")).problems.join(),
-    /`app\.example\.com`/,
-  );
-  for (const host of ["qa.example.com", "localhost:3000"])
-    assert.deepEqual(readReport(onRun(`\`url\` at \`${host}\``)).problems, []);
+test("a report whose host could only be production is refused until it says so, however it is written", () => {
+  for (const run of [
+    "`url` at `app.example.com`",
+    "`url` at https://app.example.com/login",
+    "`url` (`app.example.com:8443`)",
+    "`url` at `qa.example.com`, `app.example.com`",
+    "`url` at `qa.example.com` and app.example.com",
+  ])
+    assert.match(
+      readReport(onRun(run)).problems.join(),
+      /app\.example\.com`, which only a production run may use/,
+      run,
+    );
+  const withApp = (address) =>
+    onRun("`url` at `qa.example.com`").replace(
+      "- **Accounts:**",
+      `- **App:** at the head: \`com.example.app\`, API ${address}\n- **Accounts:**`,
+    );
+  assert.match(readReport(withApp("`https://api.example.com`")).problems.join(), /api\.example/);
+  assert.deepEqual(readReport(withApp("`https://api.qa.example.com`")).problems, []);
+});
+
+test("a test-host report is never told it was production", () => {
+  for (const run of [
+    "`url` at `qa.example.com`",
+    "`url` at `localhost:3000`",
+    "`url` at `https://api.staging.example.com/v1`; `web` by `web.mjs`, viewport at `390x844`",
+    "`url` at `qa.example.com`; `api` by http.mjs",
+  ])
+    assert.deepEqual(readReport(onRun(run)).problems, [], run);
 });
 
 test("no evidence of a production run is uploaded or linked, whatever the config and visibility", () => {

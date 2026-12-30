@@ -1133,7 +1133,7 @@ const detectWebTools =
  * @param {(() => {chromium: boolean, ffmpeg: boolean}) | null} [tools] detects the `web`
  *   driver's tools, called only when a scenario drives `web`; without it, no tool notes
  * @param {Record<string, string>} [typed] each `run.hosts` entry's host, as the QA person typed it, by name
- * @param {string[]} [production] the entries the QA person said are production, by name
+ * @param {string[]} [productionNames] the entries the QA person said are production, by name
  * @returns {{ready: boolean, needs: string[], notes: string[], run: {target: string | null, surface: string | null, roles: string[]}, surfaceQuestion?: {question: string, choices: string[], moving: string[], unaffected: string[]}, hosts?: HostState[], held?: {id: string, why: string}[], scenarioHosts?: {id: string, entry: string, host: string | null}[], environments?: {host: string, entries: string[], question: string}[]}}
  */
 export function runReadiness(
@@ -1141,7 +1141,7 @@ export function runReadiness(
   plan = null,
   tools = null,
   typed = {},
-  production = [],
+  productionNames = [],
 ) {
   const brief = plan?.brief ?? null;
   const run = isMapping(config.run) ? config.run : {};
@@ -1245,7 +1245,7 @@ export function runReadiness(
   /** @type {Pick<ReturnType<typeof runReadiness>, "hosts" | "held" | "scenarioHosts" | "environments">} */
   let hostsOut = {};
   if (target === "url") {
-    const resolved = resolveHosts(run.hosts, plan?.scenarios ?? [], typed, production);
+    const resolved = resolveHosts(run.hosts, plan?.scenarios ?? [], typed, productionNames);
     hostsOut = {
       hosts: resolved.hosts,
       held: resolved.held,
@@ -1267,8 +1267,8 @@ export function runReadiness(
           `host \`${host.name}\` (${host.url}) is a candidate, never a confirmation: ask the QA person to type its host` +
             (host.verdict === "stop" ? ` (${host.why})` : ""),
         );
-    const live = resolved.hosts.filter((host) => host.verdict === "production");
-    for (const host of live)
+    const productionHosts = resolved.hosts.filter((host) => host.verdict === "production");
+    for (const host of productionHosts)
       notes.push(
         `host \`${host.name}\` (${host.url}) is production: the person signs in themselves, only ` +
           "scenarios that change no data run there, and its evidence is never uploaded",
@@ -1278,7 +1278,7 @@ export function runReadiness(
         `${environment.question} Role values come from \`run.accounts.print\` only if so; ` +
           "otherwise the QA person types them into chat",
       );
-    if (!resolved.environments.length && !live.length)
+    if (!resolved.environments.length && !productionHosts.length)
       notes.push(
         present(run.accounts?.print)
           ? "target `url`: role values come from `run.accounts.print` only if the environment's owner ran " +
@@ -2776,10 +2776,8 @@ const hostnameOf = (url) => url.hostname.toLowerCase().replace(/\.$/, "");
  * `stack` run may also use `10.0.2.2`, or a private address of this machine's
  * own network interfaces, once the person has typed it (`confirmed`).
  *
- * A `url` run may use a production host only with both `confirmed` and
- * `production`, the person's own statement that it is production. That gives
- * `production`, never `hosted`, even for a host with a test-environment label:
- * a caller that accepts only `hosted` still refuses it. An IP address stays a stop.
+ * `production` is the person's own statement about the host, so it wins over a
+ * test-environment label: reading such a host as `hosted` would let a run write to it.
  *
  * @param {string} address a URL, or a host with an optional port
  * @param {{target?: "stack" | "url", confirmed?: string, production?: boolean, interfaces?: typeof networkInterfaces}} [options]
@@ -2849,8 +2847,9 @@ export function hostVerdict(
 
   const labels = host.split(".");
   if (ip) return stop("an IP address carries no test-environment label");
-  const live = labels.find((label) => PRODUCTION_LABELS.includes(label));
-  if (live) return stop(`looks like production: the hostname carries \`${live}\``);
+  const productionLabel = labels.find((label) => PRODUCTION_LABELS.includes(label));
+  if (productionLabel)
+    return stop(`looks like production: the hostname carries \`${productionLabel}\``);
   const suffix = MULTI_PART_SUFFIXES.find((s) => host.endsWith(`.${s}`));
   const subdomains = labels.slice(0, -((suffix ? suffix.split(".").length : 1) + 1));
   const label = subdomains.find((part) => TEST_LABELS.includes(part));
@@ -2885,7 +2884,7 @@ export function isLocalAddress(address) {
  * A `url` target's entries, each checked by the host rule, and which entry each scenario
  * uses. A `run.hosts` entry is a candidate: it is `confirmed` only when its verdict is
  * `local`, or `hosted` because the QA person typed its host (`typed`, by entry name), or
- * `production` because they also said it is production (`production`, entry names). A
+ * `production` because they also said it is production (`productionNames`). A
  * scenario uses the entry its **Service:** names, else the entry for its surface; one
  * whose entry is missing, refused (`stop`) or not confirmed is `held` for a person with
  * the reason, and the others go on. Every environment (host) is asked about its seeder
@@ -2894,17 +2893,17 @@ export function isLocalAddress(address) {
  * @param {unknown} entries `run.hosts`, as the config holds it (an invalid one reads as none)
  * @param {{id: string, surface: string | null, service?: string | null}[]} scenarios
  * @param {Record<string, string>} [typed]
- * @param {string[]} [production]
+ * @param {string[]} [productionNames]
  * @returns {{hosts: HostState[], held: {id: string, why: string}[], scenarioHosts: {id: string, entry: string, host: string | null}[], environments: {host: string, entries: string[], question: string}[]}}
  */
-export function resolveHosts(entries, scenarios, typed = {}, production = []) {
+export function resolveHosts(entries, scenarios, typed = {}, productionNames = []) {
   const hosts = (Array.isArray(entries) ? entries : []).flatMap((entry) => {
     if (!isMapping(entry) || typeof entry.name !== "string" || typeof entry.url !== "string")
       return [];
     const result = hostVerdict(entry.url, {
       target: "url",
       confirmed: typed[entry.name],
-      production: production.includes(entry.name),
+      production: productionNames.includes(entry.name),
     });
     return [
       {
@@ -3306,9 +3305,6 @@ function typedHostArgs(argv) {
 /**
  * The `run.hosts` entries the QA person said are production, from each
  * `--production <name>` of `check`, or null when one names nothing.
- *
- * @param {string[]} argv
- * @returns {string[] | null}
  */
 function productionArgs(argv) {
   const names = argv.flatMap((arg, n) => (arg === "--production" ? [argv[n + 1] ?? "--"] : []));
@@ -3331,10 +3327,9 @@ function hostNames(config) {
  *
  * @param {[string, string][]} pairs from `typedHostArgs`
  * @param {Record<string, any>} config
- * @param {string[]} production from `productionArgs`
  * @returns {Record<string, string> | string}
  */
-function typedHosts(pairs, config, production) {
+function typedHosts(pairs, config, productionNames) {
   /** @type {Record<string, string>} */
   const typed = {};
   const named = hostNames(config);
@@ -3342,7 +3337,7 @@ function typedHosts(pairs, config, production) {
     if (!named.has(name)) return `no \`run.hosts\` entry named \`${name}\` for --host to confirm`;
     typed[name] = host;
   }
-  for (const name of production)
+  for (const name of productionNames)
     if (!named.has(name)) return `no \`run.hosts\` entry named \`${name}\` for --production`;
   return typed;
 }
@@ -3432,14 +3427,14 @@ const baseName = (ref) => ref.replace(/^refs\/heads\//, "").replace(/^origin\//,
  * @param {string[]} argv
  * @param {string} repo
  * @param {{path: string | null, config: Record<string, any>, runProblems: string[]}} loaded
- * @param {{plan: {plan: any, problems: string[]} | null, tools?: () => {chromium: boolean, ffmpeg: boolean}, typedPairs: [string, string][], production: string[], read?: (path: string) => string | null | undefined}} given
+ * @param {{plan: {plan: any, problems: string[]} | null, tools?: () => {chromium: boolean, ffmpeg: boolean}, typedPairs: [string, string][], productionNames: string[], read?: (path: string) => string | null | undefined}} given
  * @returns {{code: number, out: string} | null} null on bad usage
  */
 function checkRunAnswers(
   argv,
   repo,
   loaded,
-  { plan: planned, tools: ioTools, typedPairs, production, read: readFile },
+  { plan: planned, tools: ioTools, typedPairs, productionNames, read: readFile },
 ) {
   const file = option(argv, "--answers")[0];
   if (file === undefined || file.startsWith("--")) return null;
@@ -3458,7 +3453,7 @@ function checkRunAnswers(
       planned?.problems.length ? null : planned?.plan,
       ioTools ?? detectWebTools(repo, config),
       typed,
-      production,
+      productionNames,
     );
   const planFailed = (planned?.problems.length ?? 0) > 0;
   if (loaded.runProblems.length)
@@ -3498,7 +3493,7 @@ function checkRunAnswers(
     throw error;
   }
   const merged = mergeAnswers(loaded.config, read.answers);
-  const typed = typedHosts(typedPairs, merged, production);
+  const typed = typedHosts(typedPairs, merged, productionNames);
   if (typeof typed === "string") return { code: 2, out: `check: ${typed}\n` };
   const problems = runProblems(merged, undefined, { read: readFile }).map(
     (p) => `the answers: ${p}`,
@@ -3545,11 +3540,11 @@ export function main(argv, io = {}) {
   const loaded = readQaConfig(read);
   const typedPairs = typedHostArgs(argv);
   if (typeof typedPairs === "string") return { code: 2, out: `check: ${typedPairs}\n` };
-  const production = command === "check" ? productionArgs(argv) : [];
+  const productionNames = command === "check" ? productionArgs(argv) : [];
   // With `--answers`, the names are checked against the config the answers are merged
   // into (`checkRunAnswers`): the answers may be what carries `run.hosts`.
   const withAnswers = argv.includes("--answers");
-  const typed = withAnswers ? {} : typedHosts(typedPairs, loaded.config, production ?? []);
+  const typed = withAnswers ? {} : typedHosts(typedPairs, loaded.config, productionNames ?? []);
   if (typeof typed === "string") return { code: 2, out: `check: ${typed}\n` };
   const usage = {
     code: 2,
@@ -3561,7 +3556,7 @@ export function main(argv, io = {}) {
       "where <skill>   " +
       "[--repo <dir>]\n",
   };
-  if (production === null) return usage;
+  if (productionNames === null) return usage;
   // A plan is the person's file, wherever they keep it: read from the working
   // directory, not from the repository root.
   const readFile =
@@ -3650,7 +3645,7 @@ export function main(argv, io = {}) {
             plan: planned,
             tools: io.tools,
             typedPairs,
-            production,
+            productionNames,
             read,
           }) ?? usage
         );
@@ -3659,7 +3654,7 @@ export function main(argv, io = {}) {
         planned?.problems.length ? null : planned?.plan,
         io.tools ?? detectWebTools(repo, loaded.config),
         typed,
-        production,
+        productionNames,
       );
       const failed = loaded.runProblems.length > 0 || (planned?.problems.length ?? 0) > 0;
       return {
