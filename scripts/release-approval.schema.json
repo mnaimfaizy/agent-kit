@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent-kit Release approval",
+  "description": "The maintainer's approval of one published release for confidential use, beside the files it names (docs/design/release-approval.md). A field of later work holds null until that work reads it.",
+  "type": "object",
+  "required": [
+    "version",
+    "kind",
+    "product",
+    "release_commit",
+    "expected_sha256",
+    "publication_record_sha256",
+    "verifier",
+    "approver",
+    "state",
+    "signature",
+    "expires",
+    "use"
+  ],
+  "properties": {
+    "version": { "enum": [1] },
+    "kind": { "enum": ["release-approval"] },
+    "product": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 4096 },
+        "version": { "type": "string", "maxLength": 4096 }
+      },
+      "additionalProperties": false
+    },
+    "release_commit": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "expected_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "publication_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "verifier": {
+      "type": "object",
+      "required": ["commit", "files"],
+      "properties": {
+        "commit": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "sha256"],
+            "properties": {
+              "path": { "type": "string", "maxLength": 4096 },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "approver": { "type": "string", "maxLength": 39 },
+    "state": { "enum": ["approved", "withdrawn"] },
+    "signature": { "type": "null" },
+    "expires": { "type": "null" },
+    "use": { "type": "null" }
+  },
+  "additionalProperties": false
+}
