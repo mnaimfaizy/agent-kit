@@ -277,6 +277,7 @@ test("any other event is refused, before anything is read", async () => {
     event("main", "main"),
     event("main", ""),
     event("", how.head, ""),
+    { ...event("", how.head, ""), ...ref(`${OWN}/${CALLER}@refs/heads/`) },
     { env: { GITHUB_SHA: "main" } },
     { env: { GITHUB_SHA: how.head.toUpperCase() } },
     ref(`${OWN}/${CALLER}@refs/heads/release`),

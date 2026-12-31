@@ -274,7 +274,8 @@ export function commit(world, side, files, parents = []) {
     writeFileSync(join(folder, "trees", name), answer(entriesOf(name)));
     writeFileSync(join(folder, "trees", `${name}?recursive=1`), answer(deep(name)));
   }
-  for (const name of trees.keys()) sizes.set(name, 0);
+  // Written once: a run that is going on may be reading the same file.
+  for (const name of [id, ...trees.keys()]) sizes.set(name, 0);
   return id;
 }
 
