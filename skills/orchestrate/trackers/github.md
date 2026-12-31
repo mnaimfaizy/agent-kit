@@ -170,6 +170,30 @@ gh api graphql --paginate -f query='query($endCursor: String) { repository(owner
 
 One JSON line for each review thread not yet resolved, with its first comment's author, link and text. A thread an automatic reviewer opened counts like any other.
 
+### `pull-description`
+
+```bash
+gh pr view <pr> --json body --jq .body
+```
+
+The pull request's body, as written: step 7 reads the Ruling lines in it. A command that fails is no description: the claim is unchecked.
+
+### `pull-closed-issues`
+
+```bash
+gh pr view <pr> --json closingIssuesReferences --jq '[.closingIssuesReferences[] | {number}]'
+```
+
+The issues the pull request closes, as `[{"number": <n>}]`: the issues GitHub linked to it. In a pull request to a branch other than the default one GitHub makes no link, and this lists nothing: then read the body with `pull-description` and take each issue its closing words name, as `pull-closes` does. A command that fails is no list.
+
+### `pull-approvals`
+
+```bash
+gh pr view <pr> --json reviews --jq '[.reviews[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")] | group_by(.author.login) | map(last) | map(select(.state == "APPROVED") | .author.login)'
+```
+
+The logins whose latest approving or requesting review is an approval. An approving review exists when the list is not empty. A command that fails is no list: the claim is unchecked.
+
 ### `pull-comments`
 
 ```bash
@@ -184,7 +208,15 @@ One JSON line for each comment of the pull request, oldest first. Step 9 takes t
 gh api "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100" --paginate > "<file>"
 ```
 
-The check runs of commit `<sha>`, saved as they come: `gh api --paginate` prints one JSON document per page, and `relay.mjs` reads them all. A check is one check run (`name`, `status`, `html_url`, a lowercase `conclusion`); a run that has not finished is still running, and when a name has several runs on a commit the newest decides. Commit statuses are not check runs and are not read. A commit with no check run gives a file with no runs, which `relay.mjs` refuses: no result is never green.
+The check runs of commit `<sha>`, saved as they come: `gh api --paginate` prints one JSON document per page, and `relay.mjs` reads them all. A check is one check run (`name`, `status`, `html_url`, a lowercase `conclusion`); a run that has not finished is still running, and when a name has several runs on a commit the newest decides. Commit statuses are not check runs, so this file does not hold them and `relay.mjs` does not read them: [`pull-checks`](#pull-checks) counts them. A commit with no check run gives a file with no runs, which `relay.mjs` refuses: no result is never green.
+
+### `pull-checks`
+
+```bash
+gh pr checks <pr>
+```
+
+Every check of the pull request's head as GitHub lists them, a commit status included, so a red status from an outside CI counts as a red check: a head is green only when none is red, and any pending one is still running. `gh pr checks` exits `0` when every check passed, `1` when one failed and `8` when one is pending. A pull request whose head has no check at all prints `no checks reported`: no CI, never green. This is the command the steps used before the tracker operations, unchanged.
 
 ## Check before use
 

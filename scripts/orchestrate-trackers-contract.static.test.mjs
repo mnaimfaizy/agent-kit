@@ -422,3 +422,97 @@ describe("`pull-comments`: the posted QA Report comment step 9 reads", () => {
     assert.match(gitlab, /A command that fails is no list/);
   });
 });
+
+describe("the integration review's fixes", () => {
+  const skill = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
+  const config = readFileSync(join(SKILL_DIR, "CONFIG.md"), "utf8");
+  const stepOf = (heading) => {
+    const start = skill.indexOf(heading);
+    assert.ok(start >= 0, heading);
+    return skill.slice(start, skill.indexOf("\n### ", start + heading.length));
+  };
+
+  it("keeps `gh pr checks <pr>` for GitHub, so commit statuses count again, behind `pull-checks`", () => {
+    assert.equal(kind("pull-checks"), "read");
+    assert.match(section("github.md", "pull-checks"), /^```bash\ngh pr checks <pr>\n```$/m);
+    assert.match(section("github.md", "pull-checks"), /commit status/);
+    for (const text of [stepOf("### 6. Run the loop"), stepOf("### 7. Verify each report")])
+      assert.ok(!/`commit-checks` for (its|the) head/.test(text));
+    assert.match(skill, /the pull request's checks \(`pull-checks`/);
+    assert.match(
+      stepOf("### 7. Verify each report"),
+      /as `pull-checks` gives them[^\n]*red commit status counts/,
+    );
+    assert.match(skill, /\*\*Its checks:\*\* `pull-checks`/);
+    assert.ok(!/statuses are not read\b/.test(section("github.md", "commit-checks")));
+  });
+
+  it("reads the merge request's own newest pipeline in `pull-checks` on GitLab, and says what commit-checks cannot read", () => {
+    const pull = section("gitlab.md", "pull-checks");
+    assert.match(pull, /commit_checks <sha> "<file>" <mr>/);
+    assert.match(pull, /merge_requests\/<mr>\/pipelines/);
+    assert.match(pull, /never read as green/);
+    assert.match(
+      section("gitlab.md", "commit-checks"),
+      /merged results pipeline is not found by commit/,
+    );
+    assert.match(
+      read("gitlab.md").split("\n## Check before use\n")[1],
+      /`pull-checks` and the merge request's pipelines/,
+    );
+  });
+
+  it("gives the description, the closed issues and the approvals an operation each, on both trackers", () => {
+    for (const id of ["pull-description", "pull-closed-issues", "pull-approvals"]) {
+      assert.equal(kind(id), "read", id);
+      assert.ok(
+        mapped(read("github.md")).includes(id) && mapped(read("gitlab.md")).includes(id),
+        id,
+      );
+    }
+    assert.match(section("gitlab.md", "pull-approvals"), /no approval to read/);
+    assert.match(skill, /`pull-approvals`; where the tracker has no approval to read/);
+    assert.match(skill, /\(`pull-closed-issues`\)/);
+    assert.ok(!LIST.includes("still uses `gh`"));
+    assert.match(LIST, /^Every run reads and writes the tracker/m);
+  });
+
+  it("reads a closing word in each form on both GitLab operations, and fails loudly", () => {
+    for (const id of ["pull-closes", "pull-closed-issues"])
+      assert.match(section("gitlab.md", id), /^set -o pipefail$/m, id);
+    assert.match(section("gitlab.md", "merged"), /^set -o pipefail$/m);
+    for (const id of ["merged", "pull-closes", "pull-closed-issues"])
+      assert.match(
+        section("gitlab.md", id),
+        /implement\(\?:s\|ed\|ing\)\?\):\? \+\(\?:issues\? \+\)\?/,
+        id,
+      );
+    assert.match(section("gitlab.md", "pull-threads"), /^set -o pipefail$/m);
+    assert.match(section("gitlab.md", "pull-threads"), /A command that fails is no list/);
+  });
+
+  it("takes a QA Report comment from the signed-in user alone on GitLab, and from anyone on GitHub, as before", () => {
+    const gitlab = section("gitlab.md", "pull-comments");
+    assert.match(gitlab, /whose `user` is `viewer`'s username/);
+    assert.match(gitlab, /take the oldest/);
+    assert.match(gitlab, /none is no report/);
+    const github = section("github.md", "pull-comments");
+    assert.ok(!/viewer|oldest|signed-in/.test(github.replace("oldest first", "")));
+    assert.match(github, /Step 9 takes the one whose first line is `<!-- qa-report -->`, saves/);
+    assert.match(
+      skill,
+      /the one whose first line is exactly `<!-- qa-report -->`; a read that fails is no comment; on GitLab the tracker file's `pull-comments` adds who may have written it/,
+    );
+  });
+
+  it("chooses the tracker file at step 1 for every run, and CONFIG.md says so", () => {
+    const step1 = stepOf("### 1. Read the config");
+    assert.match(step1, /Then find the tracker, for every run, a Team Run or not/);
+    assert.match(step1, /a GitHub repository is never asked/);
+    assert.ok(
+      !/Read only by a Team Run \(\[TEAM\.md\]\(TEAM\.md#find-the-tracker\)\)/.test(config),
+    );
+    assert.match(config, /Read by every run, to choose the tracker file/);
+    assert.ok(!config.includes("A run without `--team` reads neither"));
+  });
+});
