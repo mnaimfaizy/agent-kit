@@ -46,6 +46,7 @@ const near = (text, name, tag) => {
   return [
     ...[
       "main",
+      "v",
       "v7",
       "v7.1",
       "7.1.0",
@@ -241,6 +242,12 @@ test("the Caller may change in nothing but its tag", async () => {
   await each(after, (value) =>
     refusedAs(world, "caller", propose(world, BASE, { ...BASE, [CALLER]: value })),
   );
+  // A longer tag alone can take it over the limit, on either side.
+  const full = (ref, size) => `${callerText(ref)}#`.padEnd(size, " ");
+  const short = { ...BASE, [CALLER]: full("v7.0.0", 64 * 1024) };
+  const long = { ...BASE, [CALLER]: full("v10.0.0", 64 * 1024 + 1) };
+  await refusedAs(world, "caller", propose(world, short, long));
+  await refusedAs(world, "caller", propose(world, long, short));
   // Renamed, a folder above that is a link, and one that comes from a pull request.
   const renamed = { ...BASE, [CALLER]: null, ".github/workflows/other.yml": text };
   await refusedAs(world, "caller", propose(world, BASE, renamed));
