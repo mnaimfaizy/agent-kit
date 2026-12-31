@@ -102,7 +102,15 @@ describe("factory run on a host that is set up", () => {
 
 /** The engine in a process of its own, ended whatever a test does. */
 async function engine(
-  { once: isOnce = false, drain = "10m", plan = [refused("package")], checks = 1, stays = true },
+  {
+    once: isOnce = false,
+    drain = "10m",
+    plan = [refused("package")],
+    checks = 1,
+    stays = true,
+    loses,
+    fast,
+  },
   drive,
 ) {
   const home = newHome();
@@ -120,6 +128,8 @@ async function engine(
     hostTool: tool.path,
     checks,
     stays,
+    loses,
+    fast,
   };
   const child = spawn(process.execPath, [PROCESS, JSON.stringify(given)], {
     stdio: ["ignore", "pipe", "pipe"],
@@ -172,6 +182,27 @@ for (const isOnce of [false, true]) {
       assert.equal(got.code, 1);
       assert.equal(times(got.lines, "stage: cancelled"), 1);
       assert.equal(times(got.lines, "drain: released security Claim claim-7-1"), 1);
+    });
+
+    const kept = "factory run: the Engine lease is lost or cannot be read: no Claim is released";
+
+    for (const to of ["another", "unreadable"]) {
+      it(`releases no Claim when the lease is ${to === "another" ? "another engine's" : to} by the end of the drain`, async () => {
+        const got = await engine({ once: isOnce, drain: "300ms", loses: { to } });
+        assert.equal(got.code, 1, got.lines.join("\n"));
+        assert.equal(times(got.lines, "stage: cancelled"), 1);
+        assert.equal(times(got.lines, "drain: released"), 0);
+        assert.equal(times(got.lines, kept), 1);
+      });
+    }
+
+    it("releases no Claim after a loss that only the keep-alive saw", async () => {
+      const loses = { to: "another", back: true };
+      const got = await engine({ once: isOnce, drain: "1s", loses, fast: true });
+      assert.equal(got.code, 1, got.lines.join("\n"));
+      assert.equal(times(got.lines, "stage: the lease is back after a look"), 1);
+      assert.equal(times(got.lines, "drain: released"), 0);
+      assert.equal(times(got.lines, kept), 1);
     });
 
     it("counts a later signal as the first one", async () => {
@@ -230,6 +261,19 @@ describe("which failures stop the engine", () => {
     assert.equal(got.code, 0);
     assert.equal(times(got.lines, "stage: passed"), 1);
     assert.equal(times(got.lines, FAILED), 0);
+  });
+
+  // Older than the check, and left as it was: a Ctrl-C asks for no lease before it releases.
+  it("asks no lease at a Ctrl-C without a failed check", async () => {
+    const given = { plan: [passed()], drain: "300ms", loses: { to: "another" } };
+    const got = await engine(given, async ({ child, shows }) => {
+      await shows("stage: passed");
+      await sleep(100);
+      child.kill("SIGINT");
+    });
+    assert.equal(got.code, 0, got.lines.join("\n"));
+    assert.equal(times(got.lines, "drain: released security Claim claim-7-1"), 1);
+    assert.equal(times(got.lines, "factory run: the Engine lease is lost or cannot be read"), 0);
   });
 
   it("stops at every other reason", async () => {
@@ -400,7 +444,8 @@ describe("the check before a start hands anything over", () => {
 
   /** `factory run` over a made-up host; `during` runs while the tool is at its check. */
   async function started(plan, over = {}) {
-    const { during, clock = () => NOW, fails = () => false, late = false } = over;
+    const { during, clock = () => NOW, fails = () => false, late = false, drainMs = 300 } = over;
+    const stage = { cancelled: false };
     const world = withHost(makeWorld());
     const tool = toolIn(world.root, plan);
     const home = newHome();
@@ -444,7 +489,7 @@ describe("the check before a start hands anything over", () => {
       repo: "o/r",
       cwd: home,
       once: !late,
-      drainMs: 300,
+      drainMs,
       runner,
       env: { ...ENV, [HOST]: world.at("host.json"), [STARTER]: String(process.ppid) },
       clock,
@@ -455,13 +500,16 @@ describe("the check before a start hands anything over", () => {
       pid: process.pid,
       uuid: () => "me",
       platform: "linux",
-      sleep: (_, signal) => sleep(20, undefined, { signal }).catch(() => {}),
+      // Only the drain's limit keeps its length: every other wait is short.
+      sleep: (ms, signal) => sleep(ms === drainMs ? ms : 20, undefined, { signal }).catch(() => {}),
       pipelines: {
         // With `late` the Stage runs until it is cancelled.
         security: late
           ? ({ signal }) => {
               wait();
-              return new Promise((resolve) => signal.addEventListener("abort", () => resolve({})));
+              return new Promise((resolve) =>
+                signal.addEventListener("abort", () => ((stage.cancelled = true), resolve({}))),
+              );
             }
           : async () => ({}),
       },
@@ -475,7 +523,7 @@ describe("the check before a start hands anything over", () => {
         await until(() => tool.calls().length === 1).catch((error) => {
           throw new Error(`${error.message}: ${lines.join("\n")}`);
         });
-        during(signals);
+        await during(signals, lines);
       }
       code = await running;
     } finally {
@@ -488,7 +536,7 @@ describe("the check before a start hands anything over", () => {
     const record = JSON.parse(readFileSync(join(run, "record.json"), "utf8"));
     const handed = existsSync(world.at("spool", requestName(`orchestrate:515151:${WAITING}`)));
     assert.equal(record.handed_over === true, handed);
-    return { code, lines, commands, handed, home, calls: tool.calls() };
+    return { code, lines, commands, handed, home, stage, calls: tool.calls() };
   }
 
   const released = "restart: released security Claim cut7 on #7 (engine-restart)";
@@ -526,18 +574,53 @@ describe("the check before a start hands anything over", () => {
     assert.equal(times(got.lines, SWEPT), 0);
   });
 
-  it("releases no Claim when the lease is lost with a check that failed in a sweep", async () => {
+  /** A sweep's clean-up finds the run, its check fails, and the lease is lost meanwhile. */
+  function lostInASweep(over = {}) {
     let lost = false;
     let now = NOW;
-    const got = await started([{ ...refused("package"), delay: 1000 }], {
+    let readsAfter = 0;
+    return started([{ ...refused("package"), delay: 1000 }], {
       late: true,
       clock: () => now,
-      fails: (args) => lost && args.includes("number=1"),
-      during: () => ((lost = true), (now += 3_600_000)),
-    });
+      fails: (args) => {
+        const refuse = lost && args.includes("number=1");
+        if (refuse) readsAfter += 1;
+        return refuse;
+      },
+      ...over,
+      during: async (signals, lines) => {
+        lost = true;
+        now += 3_600_000;
+        await over.during?.(signals, lines);
+      },
+    }).then((got) => ({ ...got, readsAfter }));
+  }
+
+  it("drains without renewing or releasing when the lease is lost with the failed check", async () => {
+    const got = await lostInASweep();
     assert.equal(got.code, 1, got.lines.join("\n"));
     assert.equal(times(got.lines, FAILED), 1);
     assert.equal(times(got.lines, "factory run: the Engine lease is about to lapse"), 1);
+    assert.equal(got.stage.cancelled, true, "the drain cut the Stage at its limit");
+    assert.equal(got.readsAfter, 1, "nothing renews the lost lease");
+    assert.equal(times(got.lines, "drain: released"), 0);
+    assert.equal(times(got.lines, "factory run: the Engine lease is lost or cannot be read"), 1);
+  });
+
+  it("still takes both signals during that drain", async () => {
+    const got = await lostInASweep({
+      // Not the length of a poll, which is shortened.
+      drainMs: 90_000,
+      during: async (signals, lines) => {
+        await until(() => times(lines, "factory run: the Engine lease is about to lapse") === 1);
+        signals.emit("SIGINT");
+        assert.equal(times(lines, DRAINING), 1);
+        signals.emit("SIGINT");
+      },
+    });
+    assert.equal(got.code, 130, got.lines.join("\n"));
+    assert.equal(got.stage.cancelled, true);
+    assert.equal(times(got.lines, AT_ONCE), 1);
     assert.equal(times(got.lines, "drain: released"), 0);
   });
 

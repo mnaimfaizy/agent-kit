@@ -425,7 +425,8 @@ export function createConfidential({
       try {
         store({ ...record, package: { ...record.package, after: "missing" } });
       } catch {
-        // A record that cannot be written holds up no removal, and is never handed over.
+        // The plaintext is gone by now, and a record without `after` is never handed over.
+        // Its sandbox stays when a later write comes first: its `state`, or its volumes' names.
       }
     }
     if (record.state === undefined) {

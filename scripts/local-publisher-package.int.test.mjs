@@ -370,7 +370,7 @@ describe("a result of the check after use that cannot be written", () => {
     ["a pending", PENDING],
     ["a refused", { text: "security publish: refused changed\n", exit: 1 }],
   ]) {
-    it(`after ${what} publisher: no-answer, exit 3 and no published note`, async (t) => {
+    it(`after ${what} publisher: no-answer and exit 3`, async (t) => {
       const h = hostWith(t);
       const working = h.host.at("working");
       let got;

@@ -506,6 +506,14 @@ async function runEngine(
     lock.release();
   };
   let lastRenewed = clock();
+  /** Asked once, after a failed check: without the lease no Claim is released. */
+  const stillHeld = () => {
+    try {
+      return !renewLease({ ...leaseDeps, commentId: lease.commentId }).lost;
+    } catch {
+      return false;
+    }
+  };
   /** Whether the lease has gone unrenewed for so long that the next poll could find it lapsed. */
   const nearLapse = () => clock() - lastRenewed >= leaseMs(pollMs) - pollMs;
   /**
@@ -643,8 +651,7 @@ async function runEngine(
       ctl.nap = new AbortController();
       await sleep(pollMs, ctl.nap.signal);
     }
-    // Without its lease the engine leaves after a failed check too: another may hold its Claims.
-    if (ctl.stops >= 1 || (ctl.checkFailed && !isLeaseLost)) {
+    if (ctl.stops >= 1 || ctl.checkFailed) {
       // Drain: Stages finish up to `--drain`; the second signal cancels them at once.
       if (ctl.stops < 2) {
         // The drain can outlast the lease (10 minutes against 5 sweeps): keep renewing it.
@@ -654,8 +661,11 @@ async function runEngine(
             await sleep(pollMs, keepAlive.signal);
             await new Promise((resolve) => setImmediate(resolve));
             if (keepAlive.signal.aborted) break;
+            // After a failed check a lost lease is not taken up again.
+            if (ctl.checkFailed && isLeaseLost) break;
             try {
-              renewLease({ ...leaseDeps, commentId: lease.commentId });
+              const renewed = renewLease({ ...leaseDeps, commentId: lease.commentId });
+              if (renewed.lost) isLeaseLost = true;
             } catch (error) {
               err(`factory run: the Engine lease could not be renewed: ${error.message}`);
             }
@@ -667,7 +677,12 @@ async function runEngine(
       } else {
         await engine.idle();
       }
-      if (ctl.stops < 2) {
+      // Another engine may hold the Claims of an engine that has lost its lease.
+      const kept = ctl.stops < 2 && ctl.checkFailed && (isLeaseLost || !stillHeld());
+      if (kept) {
+        err("factory run: the Engine lease is lost or cannot be read: no Claim is released");
+      }
+      if (ctl.stops < 2 && !kept) {
         // Claims of runs the drain cut short: released `stopped`, no Attempt, tasks moved back.
         const cut = releaseOwnClaims({
           tracker,
