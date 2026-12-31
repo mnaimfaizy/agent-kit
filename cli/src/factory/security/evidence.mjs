@@ -19,6 +19,7 @@ const EVIDENCE_NONCE = /^[A-Za-z0-9._:+-]+$/;
 /** An approved version or an archive that no item can name. */
 const EVIDENCE_NONE = "none";
 const EVIDENCE_PENDING = ["start-record", "teardown"];
+const EVIDENCE_DIGEST = /^[0-9a-f]{64}$/;
 
 const NOT_ASKED_FOR = Object.freeze({ state: "not-in-force" });
 const waits = (running, reached) => Object.freeze({ state: "wait", running, reached });
@@ -33,14 +34,24 @@ const settled = (reason, item) =>
     reason,
   });
 
+/** The package check's archive as an implementation; any other form is none, as the host reader has it. */
+const archiveOf = (checked) => {
+  const digest = checked?.archive?.sha256;
+  return typeof digest === "string" && EVIDENCE_DIGEST.test(digest)
+    ? `sha256:${digest}`
+    : EVIDENCE_NONE;
+};
+const isTime = (v) => typeof v === "string" && !Number.isNaN(Date.parse(v));
 const claimEnd = (claim) => Date.parse(claim.originalExpires ?? claim.expires);
 
 /**
  * Whether the Claim's own values are in the engine's reader's form. They can
  * come from an edited comment, and a reader throws on an input out of its form.
  */
-const isReadable = ({ engine, stage, claim, attempt, run }) =>
+const isReadable = ({ engine, stage, claim, attempt, run, createdAt, expires, originalExpires }) =>
   stage === "security" &&
+  isTime(createdAt) &&
+  isTime(originalExpires ?? expires) &&
   EVIDENCE_NONCE.test(claim) &&
   (engine !== "workflow" ||
     (typeof attempt === "number" && attempt > 0 && typeof run === "string"));
@@ -118,14 +129,17 @@ function answerWith(judge, deps, input) {
   if (!item) return final(found.reason);
 
   let destination = found.destination;
-  let implementation = host?.checked ? `sha256:${host.checked.archive.sha256}` : EVIDENCE_NONE;
+  let implementation = archiveOf(host?.checked);
   if (!host) {
-    const approved = deps.reads.approvalAt(branch);
+    // The default branch says whether any version is approved now; the run's own commit says
+    // which one, so that an audit under an earlier version still counts after an update.
+    const current = deps.reads.approvalAt(branch);
+    const approved = deps.reads.approvalAt(found.commit);
     const then = deps.reads.policyAt(found.commit);
-    if (approved === "unread" || then.state === "unread") return waiting("unread", false);
+    if ([current, approved, then.state].includes("unread")) return waiting("unread", false);
     if (then.state !== "confidential") return final("not-confidential", item);
     destination = then.destination;
-    implementation = approved ?? EVIDENCE_NONE;
+    implementation = current === null ? EVIDENCE_NONE : (approved ?? EVIDENCE_NONE);
   }
   if (item.completed && found.receipt === null && !isOver(item.at)) {
     return waiting("no-receipt", false);

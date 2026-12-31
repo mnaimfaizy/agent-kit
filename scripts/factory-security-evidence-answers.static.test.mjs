@@ -17,6 +17,7 @@ import {
   auditJob,
   BASE,
   DESTINATION,
+  ELSEWHERE,
   ENDED,
   HEAD,
   input as runInput,
@@ -87,6 +88,7 @@ function judgement({
   host,
   now = ENDED + 60_000,
   onCall,
+  approvals = {},
   call = shown,
 } = {}) {
   const { approved = WORKFLOW_AT, policy = CONFIDENTIAL } = reads;
@@ -106,7 +108,8 @@ function judgement({
     reads: {
       approvalAt: (ref) => {
         asked.push(["approval", ref]);
-        return ref === "main" ? approved : (state.approvals[ref] ?? null);
+        if (ref === "main") return approved;
+        return approvals[ref] ? approvals[ref]() : (state.approvals[ref] ?? null);
       },
       policyAt: (ref) => {
         asked.push(["policy", ref]);
@@ -160,9 +163,10 @@ const down = () => BROKEN;
 test("a delivered, clean run of an attributed profile is the one that passes", () => {
   const { answer, asked, logs } = judgement();
   assert.deepEqual(answer, PASS);
-  // Each run's own commit, then the two of the default branch and the audit's commit.
-  assert.deepEqual(asked.slice(-2), [
+  // Row 11's reads, after the reader's: the default branch's approval, then the audit commit's two.
+  assert.deepEqual(asked.slice(-3), [
     ["approval", "main"],
+    ["approval", MIDDLE],
     ["policy", MIDDLE],
   ]);
   assert.deepEqual(logs, [`security evidence: issue #${runInput().issue}: progress`]);
@@ -323,6 +327,37 @@ test("row 14: what is left is judged, with no pass but of `progress` and `pass` 
   assert.equal(judgement({ over: { head: MIDDLE } }).answer.reason, "head-changed");
 });
 
+test("an audit under an earlier approved version counts while the default branch approves one", () => {
+  assert.deepEqual(judgement({ reads: { approved: ELSEWHERE } }).answer, PASS);
+  assert.deepEqual(judgement({ reads: { approved: null } }).answer, {
+    ...PASS,
+    authority: "unattributed",
+    result: "no-pass",
+    reason: "execution-mismatch",
+  });
+});
+
+test("row 11: the approval at the run's commit, unread after the reader took it, waits", () => {
+  let asked = 0;
+  const approvals = { [MIDDLE]: () => (asked++ === 0 ? WORKFLOW_AT : "unread") };
+  assert.deepEqual(judgement({ approvals }).answer, wait(false));
+  assert.equal(asked, 2);
+});
+
+test("row 5: a Claim whose times are none is final", () => {
+  for (const over of [
+    { expires: "soon" },
+    { expires: undefined },
+    { createdAt: "x" },
+    { createdAt: undefined },
+    { originalExpires: "x" },
+  ]) {
+    const got = judgement({ over: { claim: claimOf(over) }, now: ENDED });
+    assert.deepEqual(got.answer, final("claim-form"), JSON.stringify(over));
+    assert.equal(got.calls, 0);
+  }
+});
+
 test("of two causes the earlier row answers", () => {
   const unread = { approved: "unread" };
   const long = EXPIRES + TWO_HOURS * 10;
@@ -470,6 +505,22 @@ test("the host's held answers: teardown waits, another is final", () => {
     final("teardown"),
   );
   assert.deepEqual(onHost(held("record-missing")).answer, final("record-missing"));
+});
+
+test("a package check in a wrong form does not throw, and gives no expected version", () => {
+  for (const checked of [{}, { archive: null }, { archive: { sha256: 1 } }, "passed"]) {
+    const engine = host(
+      {
+        state: "held",
+        reason: "implementation-unproven",
+        item: itemOf({ implementation: "unproven" }),
+        receipt,
+        destination: DESTINATION,
+      },
+      { checked },
+    );
+    assert.equal(onHost(engine).answer.reason, "execution-mismatch", JSON.stringify(checked));
+  }
 });
 
 test("an audit without a package check is unattributed, and its delivery is not shown as missing", () => {
