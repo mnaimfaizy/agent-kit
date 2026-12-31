@@ -293,7 +293,7 @@
     },
     "scripts/qa-shared-files-contract.static.test.mjs:16": {
       "file": "scripts/qa-shared-files-contract.static.test.mjs",
-      "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];"
+      "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\", \"note.mjs\"];"
     },
     "skills/manual-qa/adapter.mjs:1000": {
       "file": "skills/manual-qa/adapter.mjs",
@@ -447,7 +447,7 @@
     },
     "skills/manual-qa/SKILL.md:12": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "A user-invoked run skill. It takes a **QA Plan** that the `qa-plan` skill wrote, runs each scenario as written against a local **QA Stack** (`target: stack`), whose app may call a hosted [Shared API](#a-shared-api), or a hosted test environment someone else deployed (`target: url`), and writes a **QA Report**: one row per scenario, graded with one of five results under one of three headlines, with its evidence. On a `stack` target, a fix scenario also runs at the merge-base first, on the same QA Stack, so the report shows Before beside After. It composes nothing. The report is a file the person hands on; posting it to GitHub, and uploading the QA Artifacts the person picks, are an extra step taken only on their yes."
+      "start": "A user-invoked run skill. It takes a **QA Plan** that the `qa-plan` skill wrote, runs each scenario as written against a local **QA Stack** (`target: stack`), whose app may call a hosted [Shared API](#a-shared-api), or a hosted test environment someone else deployed (`target: url`), and writes a **QA Report**: one row per scenario, graded with one of five results under one of three headlines, with its evidence. On a `stack` target, a fix scenario also runs at the merge-base first, on the same QA Stack, so the report shows Before beside After. It composes nothing. The report is a file the person hands on; posting it to the pull request's tracker (GitHub, or GitLab), and uploading the QA Artifacts the person picks, are an extra step taken only on their yes."
     },
     "skills/manual-qa/SKILL.md:121-133": {
       "file": "skills/manual-qa/SKILL.md",
@@ -566,11 +566,11 @@
     },
     "skills/manual-qa/SKILL.md:518": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), say so and stop: the report file is the result. Run every `gh` command from the repository root, write every file this step needs (`<tmp>` below) in the system's temporary directory, and delete them when done."
+      "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), or on GitLab without `glab` signed in (`glab auth status` fails), say so and stop: the report file is the result. Run every tracker command from the repository root, write every file this step needs (`<tmp>` below) in the system's temporary directory, and delete them when done."
     },
     "skills/manual-qa/SKILL.md:533": {
       "file": "skills/manual-qa/SKILL.md",
-      "start": "`<login>` is who posts: `gh api user --jq .login`. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `<!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
+      "start": "`<login>` is who posts (operation `viewer`). A read that fails is no list, and an empty list from a failed read is not a list with no report comment in it: stop and post nothing. On GitLab the list holds the merge request's notes without its system notes, each as `{id, body, user}` (`user` is the note's author's `username`); only the person's own note is edited, though a Maintainer could edit another's. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `<!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
     },
     "skills/manual-qa/SKILL.md:537-559": {
       "file": "skills/manual-qa/SKILL.md",
@@ -737,28 +737,28 @@
       "start": "/** Lookup order: the first file present is the config (ADAPTER.md). */",
       "end": "export const TOP_KEYS = /** @type {const} */ ([\"working_dir\", \"plan\", \"hazards\", \"run\", \"report\"]);"
     },
-    "skills/qa-plan/adapter.mjs:1671-1679": {
+    "skills/qa-plan/adapter.mjs:1672-1680": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const OBSERVES = /** @type {const} */ ([",
       "end": "]);"
     },
-    "skills/qa-plan/adapter.mjs:1693": {
+    "skills/qa-plan/adapter.mjs:1694": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
     },
-    "skills/qa-plan/adapter.mjs:1735": {
+    "skills/qa-plan/adapter.mjs:1736": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4, 5]);"
     },
-    "skills/qa-plan/adapter.mjs:1737": {
+    "skills/qa-plan/adapter.mjs:1738": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const FORMAT = FORMATS.at(-1);"
     },
-    "skills/qa-plan/adapter.mjs:1823": {
+    "skills/qa-plan/adapter.mjs:1824": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const MARKER = /^<!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
     },
-    "skills/qa-plan/adapter.mjs:1901": {
+    "skills/qa-plan/adapter.mjs:1902": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
     },
@@ -770,7 +770,7 @@
       "file": "skills/qa-plan/adapter.mjs",
       "start": "export const DEFAULT_HOLDS = Object.freeze([\"local\"]);"
     },
-    "skills/qa-plan/adapter.mjs:2591": {
+    "skills/qa-plan/adapter.mjs:2592": {
       "file": "skills/qa-plan/adapter.mjs",
       "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
     },
@@ -866,17 +866,17 @@
       "file": "skills/qa-plan/SKILL.md",
       "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
     },
-    "skills/qa-plan/SKILL.md:206-208": {
+    "skills/qa-plan/SKILL.md:206-210": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
       "end": "**Done when:** the person has confirmed the draft, as written or after the corrections they asked for."
     },
-    "skills/qa-plan/SKILL.md:213-228": {
+    "skills/qa-plan/SKILL.md:215-230": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "node \"<skill>/adapter.mjs\" delivery --label <label> --label <label> …",
       "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
     },
-    "skills/qa-plan/SKILL.md:219-228": {
+    "skills/qa-plan/SKILL.md:221-230": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> `, `<!-- qa-plan format=4 subject=#<n> ` or `<!-- qa-plan format=5 subject=#<n> ` (a plan written in an older format is still the one to replace):",
       "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
@@ -892,7 +892,7 @@
     },
     "skills/qa-plan/SKILL.md:60-70": {
       "file": "skills/qa-plan/SKILL.md",
-      "start": "A QA Plan is about one pull request at one head. Find it: the pull request the person named, or `gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences` for the current branch.",
+      "start": "A QA Plan is about one pull request at one head. Find it (operation `find-pull-request`): the pull request the person named, or the current branch's. It gives the pull request's number, URL, state, whether it is a draft, its base branch, its head branch, its head commit and the issues it closes. Step 2 has not read the config yet, so choose the tracker file here, first match wins: `effective.plan.tracker` of `node \"<skill>/adapter.mjs\" check --for plan` when it is `github` or `gitlab` (`none` and no `tracker` decide nothing); else the host of `git remote get-url origin`, `github.com` meaning [trackers/github.md](trackers/github.md) and a host with `gitlab` in its name [trackers/gitlab.md](trackers/gitlab.md); else the CLI signed in to that host (the CLI's own `auth status --hostname <host>` says): `glab` for [trackers/gitlab.md](trackers/gitlab.md), `gh` for [trackers/github.md](trackers/github.md). When none decides, ask the person which tracker it is. A repository that pins nothing and sits on GitHub gets the GitHub file, as before. On GitLab it is a merge request, with `glab` alone: it needs no question to the person.",
       "end": "**Done when:** one open pull request is identified, and its head SHA equals the local `HEAD`."
     },
     "skills/qa-plan/two-point.mjs:43-44": {

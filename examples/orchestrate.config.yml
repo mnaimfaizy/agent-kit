@@ -99,9 +99,10 @@ spec: # read only by `/orchestrate --spec <n>`
   landing: ask # ask (the Dispatch Plan asks) | integration-branch | per-ticket
   integration_branch: orchestrate/spec-<n> # integration branch name; <n> is the spec's number; kept local unless you say yes
 
-# Read only by a Team Run (`/orchestrate --spec <n> --team`): teammates each run
-# their own Chief of Staff over the spec's tickets assigned to them, with a
-# Shared Board on the tracker. A run without `--team` reads neither key.
+# `tracker` is read by every run, to choose its tracker file. `team` is read only
+# by a Team Run (`/orchestrate --spec <n> --team`): teammates each run their own
+# Chief of Staff over the spec's tickets assigned to them, with a Shared Board on
+# the tracker.
 tracker: detect # detect (from the git remote's host: github.com, gitlab.com) | github | gitlab; pin it for any other host
 
 team: # read only by a Team Run

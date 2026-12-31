@@ -15,7 +15,7 @@ plan:
   publish: # first matching rule wins
     - { when_label: prd, to: tracker-issue, label: qa }
     - { default: true, to: working-copy }
-  tracker: github # github | none
+  tracker: github # github | gitlab | none
 hazards:
   - { pack: docs/agents/qa-hazards/auth.md }
 run: # manual-qa's section; never stops qa-plan
@@ -42,16 +42,16 @@ Tabs, anchors, aliases, multi-line scalars, flow collections that span lines, es
 
 ## Keys
 
-| Key             | Default      | Meaning                                                                                                                                                               |
-| --------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `working_dir`   | `tmp/qa`     | Where plans and reports are composed, relative to the repository root. Keep it gitignored: nothing in it is committed.                                                |
-| `plan.base_ref` | none: asked  | The ref the pull request merges into (`origin/main`). The merge-base is computed against it.                                                                          |
-| `plan.suites`   | none: asked  | The test suites CI runs. See below.                                                                                                                                   |
-| `plan.publish`  | working copy | Where a confirmed plan goes. See below.                                                                                                                               |
-| `plan.tracker`  | `none`       | `github`, or `none`. `none` keeps every plan in the working copy, whatever `publish` says. A `tracker-issue` or `pr-comment` rule with no `tracker` set is a problem. |
-| `hazards`       | none         | Hazard packs, as `{ pack: <path> }`. See below.                                                                                                                       |
-| `run`           | none         | `manual-qa`'s section. `check --for plan` does not check it; `manual-qa`'s `ADAPTER.md` documents its keys, and `check --for run` checks it.                          |
-| `report`        | see below    | The Places a QA Report's items left for a person are tagged with, and which of them hold a merge. See [Places](#places).                                              |
+| Key             | Default      | Meaning                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `working_dir`   | `tmp/qa`     | Where plans and reports are composed, relative to the repository root. Keep it gitignored: nothing in it is committed.                                                                                                                                                                                                                                                                                       |
+| `plan.base_ref` | none: asked  | The ref the pull request merges into (`origin/main`). The merge-base is computed against it.                                                                                                                                                                                                                                                                                                                 |
+| `plan.suites`   | none: asked  | The test suites CI runs. See below.                                                                                                                                                                                                                                                                                                                                                                          |
+| `plan.publish`  | working copy | Where a confirmed plan goes. See below.                                                                                                                                                                                                                                                                                                                                                                      |
+| `plan.tracker`  | `none`       | `github`, `gitlab`, or `none`. `gitlab` takes the same `publish` rules as `github`: a `tracker-issue` is a GitLab issue and a `pr-comment` a note on the merge request. `none` keeps every plan in the working copy, whatever `publish` says. A `tracker-issue` or `pr-comment` rule with no `tracker` set is a problem. How the skill reads and writes each tracker is in its `trackers/<tracker>.md` file. |
+| `hazards`       | none         | Hazard packs, as `{ pack: <path> }`. See below.                                                                                                                                                                                                                                                                                                                                                              |
+| `run`           | none         | `manual-qa`'s section. `check --for plan` does not check it; `manual-qa`'s `ADAPTER.md` documents its keys, and `check --for run` checks it.                                                                                                                                                                                                                                                                 |
+| `report`        | see below    | The Places a QA Report's items left for a person are tagged with, and which of them hold a merge. See [Places](#places).                                                                                                                                                                                                                                                                                     |
 
 ### `plan.suites` entries
 

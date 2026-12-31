@@ -70,7 +70,7 @@ Tabs, anchors, aliases, multi-line scalars, flow collections that span lines, a 
 | `decisions`      | see below           | Where a human decision is recorded, so a reviewer of the pull request can see it.                                                                                                                                         |
 | `ready_to_merge` | see below           | What Ready to Merge requires beyond green CI and a clean merge into the base branch as it now is.                                                                                                                         |
 | `spec`           | see below           | How a spec run (`--spec <n>`) lands its work. A run on a set of issues reads none of it.                                                                                                                                  |
-| `tracker`        | `detect`            | The issue tracker a Team Run (`--spec <n> --team`) reads its tickets from. See below.                                                                                                                                     |
+| `tracker`        | `detect`            | The issue tracker every run reads its issues and pull requests through, and a Team Run (`--spec <n> --team`) its tickets from. See below.                                                                                 |
 | `team`           | see below           | A Team Run's state labels, and how much a Shared Board row keeps. Only a Team Run reads it.                                                                                                                               |
 | `records`        | local only          | Where Run Records are kept off the machine, and whether close-out offers the upload. See below.                                                                                                                           |
 | `prune`          | no pruning          | Whether old, closed-out run folders are deleted from this machine. See below.                                                                                                                                             |
@@ -155,7 +155,7 @@ The commands run from the repository root, or with `--repo <dir>`, and print wha
 On both routes the Delegation re-gates its own branch before it reports ([BRIEF.md](BRIEF.md#the-brief-contract)), and every check on the head must pass ([SKILL.md](SKILL.md#7-verify-each-report)). The Dispatch Plan names the route in use.
 
 - **`full`:** the Chief of Staff also runs the `regate` commands on each reported head, in a detached worktree of its own.
-- **`delegation-and-ci`:** CI on the head stands in for the Chief of Staff's re-gate, and the board's Verification cell says `re-gate: CI (config)`. Choose it where CI runs what `regate` runs: the Chief of Staff does not compare the two, so a command CI leaves out is run by the Delegation alone. A head on which no CI ran is re-gated as under `full`.
+- **`delegation-and-ci`:** CI on the head stands in for the Chief of Staff's re-gate, and the board's Verification cell says `re-gate: CI (config)`. Choose it where CI runs what `regate` runs: the Chief of Staff does not compare the two, so a command CI leaves out is run by the Delegation alone. A head on which no CI ran (on GitLab, with no pipeline) is re-gated as under `full`.
 
 The route applies only to a run's pull-request rows: a spec's integration-branch tickets ([SPEC.md](SPEC.md#on-an-integration-branch)) and factory mode ([FACTORY.md](FACTORY.md#the-steps-kept)) keep the full re-gate. The base-branch check's re-gate on the merge result also runs on both routes, because that merge commit is built locally and never pushed, so no CI runs on it ([SKILL.md](SKILL.md#the-base-branch-check)).
 
@@ -278,15 +278,15 @@ Read only by a spec run ([SPEC.md](SPEC.md#the-landing)).
 
 ### `tracker`
 
-Read only by a Team Run ([TEAM.md](TEAM.md#find-the-tracker)).
+Read by every run, to choose the tracker file its steps read through ([SKILL.md](SKILL.md#1-read-the-config), and for a Team Run [TEAM.md](TEAM.md#find-the-tracker)).
 
-| Value    | Meaning                                                                                                                                                                                                                                                    |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `detect` | The default. The tracker is read from the host of the repository's git remote (`origin`, or its only remote; with several and none named `origin`, the run asks which): `github.com` is `github`, `gitlab.com` is `gitlab`. Any other host is asked about. |
-| `github` | GitHub, pinned. Needed for GitHub on any host but `github.com`.                                                                                                                                                                                            |
-| `gitlab` | GitLab, pinned. Needed for a self-hosted GitLab on its own domain.                                                                                                                                                                                         |
+| Value    | Meaning                                                                                                                                                                                                                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `detect` | The default. The tracker is read from the host of the repository's git remote (`origin`, or its only remote; with several and none named `origin`, the run asks which): `github.com` is `github`, `gitlab.com` is `gitlab`. Any other host is asked about in a Team Run; any other run uses GitHub. |
+| `github` | GitHub, pinned. Needed for GitHub on any host but `github.com`.                                                                                                                                                                                                                                     |
+| `gitlab` | GitLab, pinned. Needed for a self-hosted GitLab on its own domain.                                                                                                                                                                                                                                  |
 
-A pinned value that disagrees with what the remote's host points to is a question to the human, never a silent choice. `check` prints a `tracker` report: `pinned` (null for `detect`), `remote`, `remote_host` and `detected`. A null `remote` is asked about too, whatever the pin, since a Team Run fetches and pushes on that remote ([TEAM.md](TEAM.md#find-the-tracker)). Any other value is a problem. A run without `--team` reads neither.
+A pinned value that disagrees with what the remote's host points to is a question to the human, never a silent choice. `check` prints a `tracker` report: `pinned` (null for `detect`), `remote`, `remote_host` and `detected`. A null `remote` is asked about too, whatever the pin, since a Team Run fetches and pushes on that remote ([TEAM.md](TEAM.md#find-the-tracker)). Any other value is a problem. A run without `--team` asks nothing about it when the remote's host is unknown: it uses GitHub, so pin `gitlab` for a self-hosted GitLab.
 
 ### `team`
 

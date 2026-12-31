@@ -82,7 +82,7 @@ The headline is worked out from the rows, never written freely, and `report.mjs 
 
 ## Before and After on one stack
 
-A fix scenario proves a fix only when the defect is seen without the change and gone with it. So on a `stack` target each fix scenario also runs at the plan's merge-base, from a detached `git worktree` under `working_dir`, which leaves the developer's checkout where it is. The plan names the merge-base, but a plan is data: an edited **Merge-base:** would pick the code the Before stack runs. So the run checks it first against `git merge-base` of the pull request's base branch and its verified head, and runs no Before on any other commit, or without `gh` to name the base.
+A fix scenario proves a fix only when the defect is seen without the change and gone with it. So on a `stack` target each fix scenario also runs at the plan's merge-base, from a detached `git worktree` under `working_dir`, which leaves the developer's checkout where it is. The plan names the merge-base, but a plan is data: an edited **Merge-base:** would pick the code the Before stack runs. So the run checks it first against `git merge-base` of the pull request's base branch and its verified head, and runs no Before on any other commit, or without the tracker's CLI (`gh`, or `glab` on GitLab) to name the base.
 
 The Before stack and the head stack are the same QA Stack, brought up from the worktree, torn down, then brought up again from the checkout, never two at once. Two stacks side by side would fight over the ports `up` binds and the database it migrates, and a repository's `up` is rarely written to run twice. Running Before first means the database is only ever migrated forward: a schema migrated to the head's shape never has to go back, which many migration tools cannot do. Teardown still touches only what each pass recorded, in its own pid file, so a process from one pass is never mistaken for the other's, and the worktree is removed whether Before finished or not.
 
@@ -108,7 +108,7 @@ Two things stay out of the run's control, and the report says so. The API may ch
 
 ## The best build check available
 
-A plan is about one head. A run against a newer build passes or fails scenarios the plan never described. `gh` gives the pull request's current head, the strongest check; a version endpoint gives what the build says it is; with neither, the run goes on but the report says so first, so no reader takes it for a verified run.
+A plan is about one head. A run against a newer build passes or fails scenarios the plan never described. The tracker's CLI (`gh`, or `glab` on GitLab) gives the pull request's current head, the strongest check; a version endpoint gives what the build says it is; with neither, the run goes on but the report says so first, so no reader takes it for a verified run.
 
 ## Stop only what you started
 
@@ -198,7 +198,7 @@ It is built from the saved records and recordings, never by running anything aga
 
 ## Posting is a second step
 
-The report is a self-contained Markdown file in a gitignored folder, ready to post anywhere, and it is always written: a team on another tracker, or a person with no `gh` access, still has the whole result. Posting it to GitHub is outward-facing, so it waits until the person has seen the results and said yes. It goes where the plan went, so the people who read the plan find its results beside it. On a pull request it is one comment found by its `<!-- qa-report -->` marker and edited on each re-run: a second comment would leave readers to work out which run is current.
+The report is a self-contained Markdown file in a gitignored folder, ready to post anywhere, and it is always written: a team on another tracker, or a person with no `gh` or `glab` access, still has the whole result. Posting it to the pull request's tracker is outward-facing, so it waits until the person has seen the results and said yes. It goes where the plan went, so the people who read the plan find its results beside it. On a pull request it is one comment found by its `<!-- qa-report -->` marker and edited on each re-run: a second comment would leave readers to work out which run is current. On GitLab the same comment is a merge request note, and three facts of that tracker shape the steps: a note whose line starts with `/` runs as a quick action and loses that line, so `note.mjs` refuses the text before it is sent; a Maintainer can edit another person's note, so the run edits only its own, as it does on GitHub; and uploads are not supported, so the evidence stays local and the run says so.
 
 ## The post is a short summary, and the report stays local
 

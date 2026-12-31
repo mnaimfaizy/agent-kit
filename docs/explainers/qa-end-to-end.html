@@ -1038,11 +1038,11 @@ td {
             <li class="log-beat" data-beat="compose-1">
               <a class="log-go" href="#story" data-go-beat="compose-1"><span class="n">1.1</span> <span class="actor" title="qa-plan (the developer's agent)"><span aria-hidden="true">◆</span><span class="sr-only">qa-plan (the developer's agent):</span></span> <span class="route">in qa-plan</span> <span class="cap">Pin one pull request at one head; local HEAD must match.</span></a>
               <div class="detail">
-                <pre>gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences
+                <pre>find-pull-request: number, url, state, isDraft, baseRefName, headRefName, headRefOid and the issues it closes (gh pr view, or glab on a merge request)
 stops when: the checkout is on the default branch or a detached head;
             the branch has no open pull request;
             the local HEAD is not the pull request's head commit</pre>
-                <p>Without gh, it asks for the pull request's URL; it never composes a plan for a change with no pull request.</p>
+                <p>Without the tracker's CLI, it asks for the pull request's URL; it never composes a plan for a change with no pull request.</p>
                 <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:60-70</code></p>
               </div>
             </li>
@@ -1101,7 +1101,7 @@ local-file                                  → a surface whose driver opens fil
 
 node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → must exit 0</pre>
                 <p>It is the same check manual-qa runs before it accepts a plan.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:206</code>, <code>skills/qa-plan/adapter.mjs:1735</code>, <code>skills/qa-plan/adapter.mjs:1823</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:206</code>, <code>skills/qa-plan/adapter.mjs:1736</code>, <code>skills/qa-plan/adapter.mjs:1824</code></p>
               </div>
             </li>
           </ol>
@@ -1111,7 +1111,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
           <h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="deliver">2. Where does the plan go, and what crosses? <span aria-label="(has a halt)">✋</span></a></h3>
           <p class="settles">Settles: The file is the whole interface.</p>
           <ol class="log-beats">
-            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: The developer reads the draft, with each Review box named to them. Gate action: “Confirm the draft”. <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:206-208</code></p></li>
+            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: The developer reads the draft, with each Review box named to them. Gate action: “Confirm the draft”. <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:206-210</code></p></li>
             <li class="log-beat" data-beat="deliver-1">
               <a class="log-go" href="#story" data-go-beat="deliver-1"><span class="n">2.1</span> <span class="actor" title="qa-plan (the developer's agent)"><span aria-hidden="true">◆</span><span class="sr-only">qa-plan (the developer's agent):</span></span> <span class="route">qa-plan → Pull request</span> <code>plan → pull request</code> <span class="cap">Delivery rule picks working copy, tracker issue or PR comment.</span></a>
               <div class="detail">
@@ -1120,7 +1120,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
   tracker-issue  one issue per subject; the pull request gets a &lt;!-- qa-plan-link --&gt; comment
   pr-comment     one comment on the pull request, its first line the marker</pre>
                 <p>The example takes one of the two that reach the pull request.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:213-228</code>, <code>skills/qa-plan/adapter.mjs:38-40</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:215-230</code>, <code>skills/qa-plan/adapter.mjs:38-40</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-2">
@@ -1128,7 +1128,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
               <div class="detail">
 
                 <p>A comment or issue is found by its first line, the marker with any format from 1 to 5, and edited; a new one is posted only when none is found.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:219-228</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:221-230</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-3">
@@ -1140,10 +1140,10 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-4">
-              <a class="log-go" href="#story" data-go-beat="deliver-4"><span class="n">2.4</span> <span class="actor" title="qa-plan (the developer's agent)"><span aria-hidden="true">◆</span><span class="sr-only">qa-plan (the developer's agent):</span></span> <span class="route">in QA Plan file</span> <span class="cap">ANATOMY.md and adapter.mjs are byte-identical in both skills; CI checks.</span></a>
+              <a class="log-go" href="#story" data-go-beat="deliver-4"><span class="n">2.4</span> <span class="actor" title="qa-plan (the developer's agent)"><span aria-hidden="true">◆</span><span class="sr-only">qa-plan (the developer's agent):</span></span> <span class="route">in QA Plan file</span> <span class="cap">ANATOMY.md, adapter.mjs and note.mjs are byte-identical in both skills; CI checks.</span></a>
               <div class="detail">
-                <pre>const SHARED = [&quot;ANATOMY.md&quot;, &quot;adapter.mjs&quot;];</pre>
-                <p>The two skills share no code at run time. The plan file is their only interface; the contract test fails when either pair differs.</p>
+                <pre>const SHARED = [&quot;ANATOMY.md&quot;, &quot;adapter.mjs&quot;, &quot;note.mjs&quot;];</pre>
+                <p>The two skills share no code at run time. The plan file is their only interface; the contract test fails when any copy differs.</p>
                 <p class="refs">Refs: <code>scripts/qa-shared-files-contract.static.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code></p>
               </div>
             </li>
@@ -1173,7 +1173,7 @@ Story:                       format=4 or later
 Setup step on api:           format=5 or later
 Platform:, Device:, OS version:, App build:, Moves to the merge-base:   format=5 (mobile)</pre>
 
-                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1735</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1736</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="take-3">
@@ -1181,7 +1181,7 @@ Platform:, Device:, OS version:, App build:, Moves to the merge-base:   format=5
               <div class="detail">
                 <pre>line &lt;n&gt;: looks like &lt;kind&gt;; &lt;the no-credentials rule&gt;</pre>
 
-                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1901</code>, <code>skills/manual-qa/SKILL.md:133</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1902</code>, <code>skills/manual-qa/SKILL.md:133</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="take-4">
@@ -1562,11 +1562,11 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <p class="settles">Settles: what must you change together?</p>
           <h4>Contract 1: the plan file</h4>
           <ul>
-            <li>A plan's first line is its marker, such as <code>&lt;!-- qa-plan format=5 subject=#118 pr=#130 --&gt;</code>. It matches <code>/^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1823</code>)</span></li>
-            <li>The formats read are <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>, <code>5</code>; the composer writes <code>format=5</code>, the last of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1735</code>, <code>skills/qa-plan/adapter.mjs:1737</code>)</span></li>
+            <li>A plan's first line is its marker, such as <code>&lt;!-- qa-plan format=5 subject=#118 pr=#130 --&gt;</code>. It matches <code>/^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1824</code>)</span></li>
+            <li>The formats read are <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>, <code>5</code>; the composer writes <code>format=5</code>, the last of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1736</code>, <code>skills/qa-plan/adapter.mjs:1738</code>)</span></li>
             <li>A copy refuses any other <code>format</code>, and a field in a plan older than the field. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:31</code>)</span></li>
             <li>The plan has nine <code>##</code> sections, in a fixed order, and no other. <span class="refs">(<code>skills/qa-plan/ANATOMY.md:9-21</code>)</span></li>
-            <li><code>ANATOMY.md</code>, <code>adapter.mjs</code> are owned by <code>qa-plan</code>; <code>manual-qa</code> carries byte-identical copies, and a contract test fails when either pair differs. <span class="refs">(<code>scripts/qa-shared-files-contract.static.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code>)</span></li>
+            <li><code>ANATOMY.md</code>, <code>adapter.mjs</code>, <code>note.mjs</code> are owned by <code>qa-plan</code>; <code>manual-qa</code> carries byte-identical copies, and a contract test fails when any copy differs. <span class="refs">(<code>scripts/qa-shared-files-contract.static.test.mjs:16</code>, <code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7</code>)</span></li>
             <li>A change to the plan format or the config reader is made in <code>qa-plan</code> and copied into <code>manual-qa</code> in the same change. <span class="refs">(<code>docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:19</code>)</span></li>
             <li>One config file, the first of <code>qa.config.yml</code>, <code>qa.config.yaml</code>, <code>qa.config.json</code> present, has the top keys <code>working_dir</code>, <code>plan</code>, <code>hazards</code>, <code>run</code>, <code>report</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:14-21</code>)</span></li>
             <li>A mistake in <code>run:</code> never stops <code>qa-plan</code>, and one in <code>plan:</code> never stops <code>manual-qa</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:565-566</code>)</span></li>
@@ -1592,9 +1592,9 @@ result=passed, left-for-person=n → success passed; held n</pre>
           <ul>
             <li>The Surfaces are <code>web</code>, <code>desktop</code>, <code>mobile</code>, <code>api</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:64</code>)</span></li>
             <li><code>run.surface</code> in the config may be one Surface or a list of them. <span class="refs">(<code>skills/qa-plan/adapter.mjs:587</code>, <code>skills/qa-plan/adapter.mjs:590</code>)</span></li>
-            <li>The <code>Observes:</code> values are <code>headers</code>, <code>cookies</code>, <code>httponly-cookies</code>, <code>status</code>, <code>body</code>, <code>screen</code>, <code>local-file</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1671-1679</code>)</span></li>
-            <li>The <code>Capture:</code> values are <code>screenshot</code>, <code>video</code>, <code>transcript</code>, <code>none</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1693</code>)</span></li>
-            <li>With no <code>Capture:</code>, a scenario keeps <code>transcript</code> on <code>api</code> and <code>screenshot</code> elsewhere. <span class="refs">(<code>skills/qa-plan/adapter.mjs:2591</code>)</span></li>
+            <li>The <code>Observes:</code> values are <code>headers</code>, <code>cookies</code>, <code>httponly-cookies</code>, <code>status</code>, <code>body</code>, <code>screen</code>, <code>local-file</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1672-1680</code>)</span></li>
+            <li>The <code>Capture:</code> values are <code>screenshot</code>, <code>video</code>, <code>transcript</code>, <code>none</code>. <span class="refs">(<code>skills/qa-plan/adapter.mjs:1694</code>)</span></li>
+            <li>With no <code>Capture:</code>, a scenario keeps <code>transcript</code> on <code>api</code> and <code>screenshot</code> elsewhere. <span class="refs">(<code>skills/qa-plan/adapter.mjs:2592</code>)</span></li>
             <li>A scenario drives its effective surface: its own <code>Surface:</code>, else the Run brief's. <span class="refs">(<code>skills/manual-qa/SKILL.md:186</code>)</span></li>
             <li>One driver runs a whole scenario; with no driver that observes every value it lists, the scenario is left for a person before the stack starts. <span class="refs">(<code>skills/manual-qa/SKILL.md:205</code>)</span></li>
           </ul>
@@ -1743,7 +1743,7 @@ merge-base 4f1c0e2b7a9d3c5e8f6a1b2c3d4e5f6071829304</pre><p class="refs">Refs: <
             <dd><strong>The plan marker</strong> <span class="muted">(marker ▣ contract)</span><pre class="shape">&lt;!-- qa-plan format=5 subject=#118 pr=#130 --&gt;
 regex: /^&lt;!-- qa-plan format=(\d+) subject=#(\d+) pr=#(\d+) --&gt;$/
 formats read: [1, 2, 3, 4, 5]; the composer writes the last
-Surface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4; a Setup step on api, and the app under test (mobile): format=5</pre><p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1823</code>, <code>skills/qa-plan/adapter.mjs:1735</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p></dd>
+Surface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4; a Setup step on api, and the app under test (mobile): format=5</pre><p class="refs">Refs: <code>skills/qa-plan/adapter.mjs:1824</code>, <code>skills/qa-plan/adapter.mjs:1736</code>, <code>skills/qa-plan/ANATOMY.md:31</code></p></dd>
             <dd><strong>The nine sections, in order</strong> <span class="muted">(sections)</span><pre class="shape">1. ## Anchors
 2. ## What automation already proves
 3. ## Expected red herrings
@@ -1853,9 +1853,9 @@ and one when the pointer cannot be taken out of the page.</pre><p class="refs">R
 s2.mp4: linked right after it (Capture: video only)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:400</code>, <code>skills/manual-qa/SKILL.md:401</code></p></dd>
             <dd><strong>What has left working_dir</strong> <span class="muted">(left working_dir)</span><pre class="shape">nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:&lt;tag&gt;)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:541-546</code></p></dd>
             <dt>Pull request <span class="muted">(comments)</span></dt>
-            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:213-228</code>, <code>skills/manual-qa/report.mjs:18</code></p></dd>
+            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:215-230</code>, <code>skills/manual-qa/report.mjs:18</code></p></dd>
             <dd><strong>The delivered plan</strong> <span class="muted">(plan)</span><pre class="shape">pr-comment: a comment whose first line is the plan marker
-tracker-issue: a &lt;!-- qa-plan-link --&gt; comment naming the plan's issue</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:213-228</code></p></dd>
+tracker-issue: a &lt;!-- qa-plan-link --&gt; comment naming the plan's issue</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:215-230</code></p></dd>
             <dd><strong>The person's QA Report comment</strong> <span class="muted">(person's report)</span><pre class="shape">&lt;!-- qa-report --&gt;
 
 QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0
@@ -1977,7 +1977,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "label": "Pull request",
    "role": "comments",
    "refs": [
-    "skills/qa-plan/SKILL.md:213-228",
+    "skills/qa-plan/SKILL.md:215-230",
     "skills/manual-qa/report.mjs:18"
    ]
   },
@@ -2251,8 +2251,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       "skills/qa-plan/SKILL.md:60-70"
      ],
      "detail": {
-      "shape": "gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences\nstops when: the checkout is on the default branch or a detached head;\n            the branch has no open pull request;\n            the local HEAD is not the pull request's head commit",
-      "note": "Without gh, it asks for the pull request's URL; it never composes a plan for a change with no pull request."
+      "shape": "find-pull-request: number, url, state, isDraft, baseRefName, headRefName, headRefOid and the issues it closes (gh pr view, or glab on a merge request)\nstops when: the checkout is on the default branch or a detached head;\n            the branch has no open pull request;\n            the local HEAD is not the pull request's head commit",
+      "note": "Without the tracker's CLI, it asks for the pull request's URL; it never composes a plan for a change with no pull request."
      }
     },
     {
@@ -2387,8 +2387,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      ],
      "refs": [
       "skills/qa-plan/SKILL.md:206",
-      "skills/qa-plan/adapter.mjs:1735",
-      "skills/qa-plan/adapter.mjs:1823"
+      "skills/qa-plan/adapter.mjs:1736",
+      "skills/qa-plan/adapter.mjs:1824"
      ],
      "detail": {
       "shape": "\u003c!-- qa-plan format=5 subject=#118 pr=#130 -->   ← line 1\n# \u003ctitle>\n…nine sections…\n\nnode \u003cskill>/adapter.mjs plan \u003cworking_dir>/qa-plan-pr-130.md   → must exit 0",
@@ -2420,7 +2420,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/qa-plan/SKILL.md:213-228",
+      "skills/qa-plan/SKILL.md:215-230",
       "skills/qa-plan/adapter.mjs:38-40"
      ],
      "detail": {
@@ -2435,7 +2435,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A revision edits the plan found by marker; never a second.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/SKILL.md:219-228"
+      "skills/qa-plan/SKILL.md:221-230"
      ],
      "detail": {
       "note": "A comment or issue is found by its first line, the marker with any format from 1 to 5, and edited; a new one is posted only when none is found."
@@ -2458,15 +2458,15 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "id": "deliver-4",
      "in": "plan",
      "actor": "compose",
-     "caption": "ANATOMY.md and adapter.mjs are byte-identical in both skills; CI checks.",
+     "caption": "ANATOMY.md, adapter.mjs and note.mjs are byte-identical in both skills; CI checks.",
      "delta": [],
      "refs": [
       "scripts/qa-shared-files-contract.static.test.mjs:16",
       "docs/adr/0003-qa-is-two-skills-joined-by-a-copied-plan-format.md:7"
      ],
      "detail": {
-      "shape": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];",
-      "note": "The two skills share no code at run time. The plan file is their only interface; the contract test fails when either pair differs."
+      "shape": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\", \"note.mjs\"];",
+      "note": "The two skills share no code at run time. The plan file is their only interface; the contract test fails when any copy differs."
      }
     }
    ]
@@ -2526,7 +2526,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "Reads formats 1–5; refuses any other, and a field newer than its format.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/adapter.mjs:1735",
+      "skills/qa-plan/adapter.mjs:1736",
       "skills/qa-plan/ANATOMY.md:31"
      ],
      "detail": {
@@ -2540,7 +2540,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A credential-shaped value in the plan stops the run.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/adapter.mjs:1901",
+      "skills/qa-plan/adapter.mjs:1902",
       "skills/manual-qa/SKILL.md:133"
      ],
      "detail": {
@@ -3243,7 +3243,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "waitsOn": "The developer reads the draft, with each Review box named to them.",
    "gate": "Confirm the draft",
    "refs": [
-    "skills/qa-plan/SKILL.md:206-208"
+    "skills/qa-plan/SKILL.md:206-210"
    ]
   },
   {
@@ -3303,8 +3303,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The plan marker",
    "shape": "\u003c!-- qa-plan format=5 subject=#118 pr=#130 -->\nregex: /^\u003c!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/\nformats read: [1, 2, 3, 4, 5]; the composer writes the last\nSurface:, Observes: need format=2; Capture:, Expected before: format=3; Story: format=4; a Setup step on api, and the app under test (mobile): format=5",
    "refs": [
-    "skills/qa-plan/adapter.mjs:1823",
-    "skills/qa-plan/adapter.mjs:1735",
+    "skills/qa-plan/adapter.mjs:1824",
+    "skills/qa-plan/adapter.mjs:1736",
     "skills/qa-plan/ANATOMY.md:31"
    ]
   },
@@ -3466,7 +3466,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The delivered plan",
    "shape": "pr-comment: a comment whose first line is the plan marker\ntracker-issue: a \u003c!-- qa-plan-link --> comment naming the plan's issue",
    "refs": [
-    "skills/qa-plan/SKILL.md:213-228"
+    "skills/qa-plan/SKILL.md:215-230"
    ]
   },
   "pr:report": {
@@ -3537,7 +3537,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   "planFormatWritten": 5,
   "planSharedFiles": [
     "ANATOMY.md",
-    "adapter.mjs"
+    "adapter.mjs",
+    "note.mjs"
   ],
   "planSurfaces": [
     "web",
@@ -3910,7 +3911,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "scripts/qa-shared-files-contract.static.test.mjs:16": {
    "file": "scripts/qa-shared-files-contract.static.test.mjs",
-   "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\"];"
+   "start": "const SHARED = [\"ANATOMY.md\", \"adapter.mjs\", \"note.mjs\"];"
   },
   "skills/manual-qa/adapter.mjs:1000": {
    "file": "skills/manual-qa/adapter.mjs",
@@ -4064,7 +4065,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "skills/manual-qa/SKILL.md:12": {
    "file": "skills/manual-qa/SKILL.md",
-   "start": "A user-invoked run skill. It takes a **QA Plan** that the `qa-plan` skill wrote, runs each scenario as written against a local **QA Stack** (`target: stack`), whose app may call a hosted [Shared API](#a-shared-api), or a hosted test environment someone else deployed (`target: url`), and writes a **QA Report**: one row per scenario, graded with one of five results under one of three headlines, with its evidence. On a `stack` target, a fix scenario also runs at the merge-base first, on the same QA Stack, so the report shows Before beside After. It composes nothing. The report is a file the person hands on; posting it to GitHub, and uploading the QA Artifacts the person picks, are an extra step taken only on their yes."
+   "start": "A user-invoked run skill. It takes a **QA Plan** that the `qa-plan` skill wrote, runs each scenario as written against a local **QA Stack** (`target: stack`), whose app may call a hosted [Shared API](#a-shared-api), or a hosted test environment someone else deployed (`target: url`), and writes a **QA Report**: one row per scenario, graded with one of five results under one of three headlines, with its evidence. On a `stack` target, a fix scenario also runs at the merge-base first, on the same QA Stack, so the report shows Before beside After. It composes nothing. The report is a file the person hands on; posting it to the pull request's tracker (GitHub, or GitLab), and uploading the QA Artifacts the person picks, are an extra step taken only on their yes."
   },
   "skills/manual-qa/SKILL.md:121-133": {
    "file": "skills/manual-qa/SKILL.md",
@@ -4183,11 +4184,11 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "skills/manual-qa/SKILL.md:518": {
    "file": "skills/manual-qa/SKILL.md",
-   "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), say so and stop: the report file is the result. Run every `gh` command from the repository root, write every file this step needs (`\u003ctmp>` below) in the system's temporary directory, and delete them when done."
+   "start": "Ask whether to post the results, saying where they would go. Post nothing without a yes; on a no, the run ends here. Without `gh` access (`gh auth status` fails), or on GitLab without `glab` signed in (`glab auth status` fails), say so and stop: the report file is the result. Run every tracker command from the repository root, write every file this step needs (`\u003ctmp>` below) in the system's temporary directory, and delete them when done."
   },
   "skills/manual-qa/SKILL.md:533": {
    "file": "skills/manual-qa/SKILL.md",
-   "start": "`\u003clogin>` is who posts: `gh api user --jq .login`. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `\u003c!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
+   "start": "`\u003clogin>` is who posts (operation `viewer`). A read that fails is no list, and an empty list from a failed read is not a list with no report comment in it: stop and post nothing. On GitLab the list holds the merge request's notes without its system notes, each as `{id, body, user}` (`user` is the note's author's `username`); only the person's own note is edited, though a Maintainer could edit another's. `report` is `update` with the `id` of the person's own report comment, or `create`. A report comment someone else wrote is never edited, since they could change it after the run: `others` names each one, for the person to look at. `planIssue` is the issue the `\u003c!-- qa-plan-link -->` comment names, or `null`. For `tracker-issue` with no `planIssue`, the plan's issue cannot be found: offer the pull request comment instead."
   },
   "skills/manual-qa/SKILL.md:537-559": {
    "file": "skills/manual-qa/SKILL.md",
@@ -4354,28 +4355,28 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "start": "/** Lookup order: the first file present is the config (ADAPTER.md). */",
    "end": "export const TOP_KEYS = /** @type {const} */ ([\"working_dir\", \"plan\", \"hazards\", \"run\", \"report\"]);"
   },
-  "skills/qa-plan/adapter.mjs:1671-1679": {
+  "skills/qa-plan/adapter.mjs:1672-1680": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const OBSERVES = /** @type {const} */ ([",
    "end": "]);"
   },
-  "skills/qa-plan/adapter.mjs:1693": {
+  "skills/qa-plan/adapter.mjs:1694": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const CAPTURES = /** @type {const} */ ([\"screenshot\", \"video\", \"transcript\", \"none\"]);"
   },
-  "skills/qa-plan/adapter.mjs:1735": {
+  "skills/qa-plan/adapter.mjs:1736": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const FORMATS = /** @type {const} */ ([1, 2, 3, 4, 5]);"
   },
-  "skills/qa-plan/adapter.mjs:1737": {
+  "skills/qa-plan/adapter.mjs:1738": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const FORMAT = FORMATS.at(-1);"
   },
-  "skills/qa-plan/adapter.mjs:1823": {
+  "skills/qa-plan/adapter.mjs:1824": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "const MARKER = /^\u003c!-- qa-plan format=(\\d+) subject=#(\\d+) pr=#(\\d+) -->$/;"
   },
-  "skills/qa-plan/adapter.mjs:1901": {
+  "skills/qa-plan/adapter.mjs:1902": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "const flag = (kind) => problems.push(`line ${n + 1}: looks like ${kind}; ${NO_CREDENTIALS}`);"
   },
@@ -4387,7 +4388,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/qa-plan/adapter.mjs",
    "start": "export const DEFAULT_HOLDS = Object.freeze([\"local\"]);"
   },
-  "skills/qa-plan/adapter.mjs:2591": {
+  "skills/qa-plan/adapter.mjs:2592": {
    "file": "skills/qa-plan/adapter.mjs",
    "start": "const defaultCapture = surface === \"api\" ? \"transcript\" : \"screenshot\";"
   },
@@ -4483,17 +4484,17 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/qa-plan/SKILL.md",
    "start": "Write the plan to `\u003cworking_dir>/qa-plan-pr-\u003cn>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"\u003cskill>/adapter.mjs\" plan \u003cfile>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers \u003cfile>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from \u003cfile>: \u003cvalues>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
   },
-  "skills/qa-plan/SKILL.md:206-208": {
+  "skills/qa-plan/SKILL.md:206-210": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "Write the plan to `\u003cworking_dir>/qa-plan-pr-\u003cn>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"\u003cskill>/adapter.mjs\" plan \u003cfile>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers \u003cfile>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from \u003cfile>: \u003cvalues>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
    "end": "**Done when:** the person has confirmed the draft, as written or after the corrections they asked for."
   },
-  "skills/qa-plan/SKILL.md:213-228": {
+  "skills/qa-plan/SKILL.md:215-230": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "node \"\u003cskill>/adapter.mjs\" delivery --label \u003clabel> --label \u003clabel> …",
    "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
   },
-  "skills/qa-plan/SKILL.md:219-228": {
+  "skills/qa-plan/SKILL.md:221-230": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `\u003c!-- qa-plan format=1 subject=#\u003cn> `, `\u003c!-- qa-plan format=2 subject=#\u003cn> `, `\u003c!-- qa-plan format=3 subject=#\u003cn> `, `\u003c!-- qa-plan format=4 subject=#\u003cn> ` or `\u003c!-- qa-plan format=5 subject=#\u003cn> ` (a plan written in an older format is still the one to replace):",
    "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
@@ -4509,7 +4510,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "skills/qa-plan/SKILL.md:60-70": {
    "file": "skills/qa-plan/SKILL.md",
-   "start": "A QA Plan is about one pull request at one head. Find it: the pull request the person named, or `gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences` for the current branch.",
+   "start": "A QA Plan is about one pull request at one head. Find it (operation `find-pull-request`): the pull request the person named, or the current branch's. It gives the pull request's number, URL, state, whether it is a draft, its base branch, its head branch, its head commit and the issues it closes. Step 2 has not read the config yet, so choose the tracker file here, first match wins: `effective.plan.tracker` of `node \"\u003cskill>/adapter.mjs\" check --for plan` when it is `github` or `gitlab` (`none` and no `tracker` decide nothing); else the host of `git remote get-url origin`, `github.com` meaning [trackers/github.md](trackers/github.md) and a host with `gitlab` in its name [trackers/gitlab.md](trackers/gitlab.md); else the CLI signed in to that host (the CLI's own `auth status --hostname \u003chost>` says): `glab` for [trackers/gitlab.md](trackers/gitlab.md), `gh` for [trackers/github.md](trackers/github.md). When none decides, ask the person which tracker it is. A repository that pins nothing and sits on GitHub gets the GitHub file, as before. On GitLab it is a merge request, with `glab` alone: it needs no question to the person.",
    "end": "**Done when:** one open pull request is identified, and its head SHA equals the local `HEAD`."
   },
   "skills/qa-plan/two-point.mjs:43-44": {

@@ -136,6 +136,14 @@ describe("trackers/github.md", () => {
     assert.match(set, /silently/);
     assert.match(set, /row comment stays the record/);
   });
+
+  it("saves the check runs of one commit, paginated, for `relay.mjs` to read", () => {
+    assert.match(kind("commit-checks"), /^read$/);
+    assert.match(
+      op("commit-checks"),
+      /gh api "repos\/<owner>\/<repo>\/commits\/<sha>\/check-runs\?per_page=100" --paginate > "<file>"/,
+    );
+  });
 });
 
 describe("trackers/gitlab.md", () => {
@@ -158,6 +166,35 @@ describe("trackers/gitlab.md", () => {
     const check = text.slice(at);
     for (const point of [/is_blocked_by/, /quick action/i, /closed_by/, /Planner/])
       assert.match(check, point);
+  });
+
+  it("saves the jobs of every pipeline of one commit, child pipelines through their bridges, retried jobs included", () => {
+    const save = op("commit-checks");
+    assert.match(kind("commit-checks"), /^read$/);
+    assert.match(save, /projects\/:id\/pipelines\?sha=\$1/);
+    assert.match(save, /commit_checks <sha> "<file>"/);
+    assert.match(save, /pipelines\/\$1\/jobs\?include_retried=true/);
+    assert.match(save, /pipelines\/\$1\/bridges/);
+    assert.match(save, /downstream_pipeline\.id/);
+    for (const field of [
+      "id",
+      "name",
+      "status",
+      "web_url",
+      "allow_failure",
+      "pipeline_id",
+      "source",
+    ])
+      assert.match(save, new RegExp(`\\b${field}\\b`), field);
+    for (const fact of [
+      /allow_failure[^.]*does not fail/,
+      /`skipped` did not fail[^\n]*`allow_failure` `false` holds its pipeline/,
+      /`canceled` is not a failure/,
+      /newest/,
+      /no pipeline/i,
+      /merge request pipeline/,
+    ])
+      assert.match(save, fact);
   });
 
   it("works with `glab` alone, never `gh`", () => {
@@ -206,5 +243,276 @@ describe("trackers/gitlab.md", () => {
     assert.match(set, /remove_labels/);
     assert.match(set, /plain label/);
     assert.match(set, /row (note|comment) stays the record/);
+  });
+});
+
+const PULL_OPERATIONS = ["pull-state", "pull-closes", "pull-merge-state", "pull-threads"];
+
+/** An unlisted value would reach the Chief of Staff with no stated result, so the list is held to GitLab's own. */
+const DETAILED_MERGE_STATUS = [
+  "approvals_syncing",
+  "checking",
+  "ci_must_pass",
+  "ci_still_running",
+  "commits_status",
+  "conflict",
+  "discussions_not_resolved",
+  "draft_status",
+  "jira_association_missing",
+  "mergeable",
+  "merge_request_blocked",
+  "merge_time",
+  "need_rebase",
+  "not_approved",
+  "not_open",
+  "preparing",
+  "requested_changes",
+  "security_policy_pipeline_check",
+  "security_policy_violations",
+  "status_checks_must_pass",
+  "unchecked",
+  "locked_paths",
+  "locked_lfs_files",
+  "title_regex",
+];
+const MERGE_RESULTS = ["behind", "not-known", "no-change"];
+
+const resultRows = (text) =>
+  [...text.matchAll(/^\| `([A-Za-z_]+)` +\| `?([a-z-]+)`?[^|]*\|/gm)].map((m) => [m[1], m[2]]);
+
+describe("the merge request operations", () => {
+  it("are four reads, each named in TRACKERS.md", () => {
+    for (const id of PULL_OPERATIONS) {
+      assert.ok(OPERATIONS.includes(id), `operation \`${id}\` is listed`);
+      assert.equal(kind(id), "read");
+    }
+  });
+
+  it("do not make TRACKERS.md say the rest of the skill is bound to `gh`", () => {
+    assert.ok(!LIST.includes("stays bound to `gh`"));
+  });
+
+  it("say the three results of `pull-merge-state`, and that an unrecognised value holds", () => {
+    for (const word of ["behind", "not-known", "no-change", "unrecognised"])
+      assert.ok(LIST.includes(`\`${word}\``), word);
+  });
+});
+
+describe("trackers/github.md: the merge request operations", () => {
+  const op = (id) => section("github.md", id);
+
+  it("reads state, target branch and head commit in one call", () => {
+    assert.match(op("pull-state"), /gh pr view <pr> --json state,baseRefName,headRefOid/);
+  });
+
+  it("reads whether the body closes the ticket", () => {
+    assert.match(op("pull-closes"), /gh pr view <pr> --json body/);
+    assert.match(op("pull-closes"), /#<n>/);
+  });
+
+  it("maps `mergeStateStatus`: BEHIND is behind, UNKNOWN is not known, no other value changes anything", () => {
+    const merge = op("pull-merge-state");
+    assert.match(merge, /gh pr view <pr> --json mergeStateStatus/);
+    assert.deepEqual(
+      resultRows(merge).filter(([value]) => ["BEHIND", "UNKNOWN"].includes(value)),
+      [
+        ["BEHIND", "behind"],
+        ["UNKNOWN", "not-known"],
+      ],
+    );
+    assert.match(merge, /No other value changes anything/);
+  });
+
+  it("reads review threads from the review comments", () => {
+    assert.match(op("pull-threads"), /reviewThreads|pulls\/<pr>\/comments/);
+  });
+});
+
+describe("trackers/gitlab.md: the merge request operations", () => {
+  const text = read("gitlab.md");
+  const op = (id) => section("gitlab.md", id);
+
+  it("reads state, target branch and head commit with `glab`", () => {
+    assert.match(op("pull-state"), /glab api projects\/:id\/merge_requests\/<mr>/);
+    assert.match(op("pull-state"), /target_branch/);
+    assert.match(op("pull-state"), /\bsha\b/);
+  });
+
+  it("reads whether the description closes the ticket, for any target branch", () => {
+    assert.match(op("pull-closes"), /description/);
+    assert.match(op("pull-closes"), /#<n>/);
+  });
+
+  it("maps each documented `detailed_merge_status` value to exactly one stated result", () => {
+    const rows = resultRows(op("pull-merge-state"));
+    for (const value of DETAILED_MERGE_STATUS) {
+      const hits = rows.filter(([v]) => v === value);
+      assert.equal(hits.length, 1, `\`${value}\` has one row`);
+      assert.ok(MERGE_RESULTS.includes(hits[0][1]), `\`${value}\` maps to ${hits[0][1]}`);
+    }
+    assert.deepEqual(
+      rows.map(([v]) => v).filter((v) => !DETAILED_MERGE_STATUS.includes(v)),
+      [],
+      "no row for a value GitLab does not document",
+    );
+  });
+
+  it("reads `need_rebase` as behind, and the checks not yet done as not known", () => {
+    const rows = Object.fromEntries(resultRows(op("pull-merge-state")));
+    assert.equal(rows.need_rebase, "behind");
+    for (const value of ["checking", "unchecked", "preparing"])
+      assert.equal(rows[value], "not-known", value);
+    for (const value of ["mergeable", "conflict", "ci_still_running", "discussions_not_resolved"])
+      assert.equal(rows[value], "no-change", value);
+  });
+
+  it("does not let `draft_status` hide a branch that is behind", () => {
+    const merge = op("pull-merge-state");
+    assert.match(merge, /draft_status/);
+    assert.match(merge, /merge_method/);
+    assert.match(merge, /git merge-base --is-ancestor <tip> <head>/);
+  });
+
+  it("holds the row on a value it does not know, and shows it to the person", () => {
+    const merge = op("pull-merge-state");
+    assert.match(merge, /unrecognised/);
+    assert.match(merge, /held[^\n]*shown|shown[^\n]*held|holds[^\n]*shown/i);
+  });
+
+  it("counts every open thread, an automatic reviewer's too", () => {
+    const threads = op("pull-threads");
+    assert.match(threads, /merge_requests\/<mr>\/discussions/);
+    assert.match(threads, /resolvable/);
+    assert.match(threads, /automatic reviewer/);
+  });
+
+  it("moves the facts confirmed on 2026-12-31 out of Check before use", () => {
+    const head = text.slice(0, text.indexOf("\n## Check before use\n"));
+    const check = text.slice(text.indexOf("\n## Check before use\n"));
+    assert.match(/^- \*\*Facts from:\*\* (.*)$/m.exec(head)?.[1] ?? "", /2026-12-31/);
+    assert.ok(!check.includes("Nothing here has been run against GitLab"));
+    assert.ok(!head.includes("no command below has been run against a GitLab instance"));
+    assert.ok(!/\*\*`closed_by` after the merge\.\*\* That `closed_by` still lists/.test(check));
+  });
+});
+
+describe("`pull-comments`: the posted QA Report comment step 9 reads", () => {
+  const skill = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
+
+  it("is a read, and step 9 reads the QA comment through it, not through `gh`", () => {
+    assert.equal(kind("pull-comments"), "read");
+    assert.match(skill, /reads the posted comment itself \(operation `pull-comments`/);
+    assert.ok(!skill.includes("reads the posted comment itself (`gh`)"));
+    assert.ok(!LIST.includes("the QA steps among them, still uses `gh`"));
+  });
+
+  it("gives `{id, body, user}` on GitHub from the pull request's comments", () => {
+    const github = section("github.md", "pull-comments");
+    assert.match(github, /issues\/<pr>\/comments/);
+    assert.match(github, /\{id, body, user: \.user\.login\}/);
+    assert.match(github, /<!-- qa-report -->/);
+  });
+
+  it("gives `{id, body, user}` on GitLab from the merge request's notes, system notes out, and a failed read no list", () => {
+    const gitlab = section("gitlab.md", "pull-comments");
+    assert.match(gitlab, /set -o pipefail/);
+    assert.match(gitlab, /merge_requests\/<mr>\/notes/);
+    assert.match(gitlab, /select\(\.system \| not\)/);
+    assert.match(gitlab, /\{id, body, user: \.author\.username\}/);
+    assert.match(gitlab, /A command that fails is no list/);
+  });
+});
+
+describe("the integration review's fixes", () => {
+  const skill = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
+  const config = readFileSync(join(SKILL_DIR, "CONFIG.md"), "utf8");
+  const stepOf = (heading) => {
+    const start = skill.indexOf(heading);
+    assert.ok(start >= 0, heading);
+    return skill.slice(start, skill.indexOf("\n### ", start + heading.length));
+  };
+
+  it("keeps `gh pr checks <pr>` for GitHub, so commit statuses count again, behind `pull-checks`", () => {
+    assert.equal(kind("pull-checks"), "read");
+    assert.match(section("github.md", "pull-checks"), /^```bash\ngh pr checks <pr>\n```$/m);
+    assert.match(section("github.md", "pull-checks"), /commit status/);
+    for (const text of [stepOf("### 6. Run the loop"), stepOf("### 7. Verify each report")])
+      assert.ok(!/`commit-checks` for (its|the) head/.test(text));
+    assert.match(skill, /the pull request's checks \(`pull-checks`/);
+    assert.match(
+      stepOf("### 7. Verify each report"),
+      /as `pull-checks` gives them[^\n]*red commit status counts/,
+    );
+    assert.match(skill, /\*\*Its checks:\*\* `pull-checks`/);
+    assert.ok(!/statuses are not read\b/.test(section("github.md", "commit-checks")));
+  });
+
+  it("reads the merge request's own newest pipeline in `pull-checks` on GitLab, and says what commit-checks cannot read", () => {
+    const pull = section("gitlab.md", "pull-checks");
+    assert.match(pull, /commit_checks <sha> "<file>" <mr>/);
+    assert.match(pull, /merge_requests\/<mr>\/pipelines/);
+    assert.match(pull, /never read as green/);
+    assert.match(
+      section("gitlab.md", "commit-checks"),
+      /merged results pipeline is not found by commit/,
+    );
+    assert.match(
+      read("gitlab.md").split("\n## Check before use\n")[1],
+      /`pull-checks` and the merge request's pipelines/,
+    );
+  });
+
+  it("gives the description, the closed issues and the approvals an operation each, on both trackers", () => {
+    for (const id of ["pull-description", "pull-closed-issues", "pull-approvals"]) {
+      assert.equal(kind(id), "read", id);
+      assert.ok(
+        mapped(read("github.md")).includes(id) && mapped(read("gitlab.md")).includes(id),
+        id,
+      );
+    }
+    assert.match(section("gitlab.md", "pull-approvals"), /no approval to read/);
+    assert.match(skill, /`pull-approvals`; where the tracker has no approval to read/);
+    assert.match(skill, /\(`pull-closed-issues`\)/);
+    assert.ok(!LIST.includes("still uses `gh`"));
+    assert.match(LIST, /^Every run reads and writes the tracker/m);
+  });
+
+  it("reads a closing word in each form on both GitLab operations, and fails loudly", () => {
+    for (const id of ["pull-closes", "pull-closed-issues"])
+      assert.match(section("gitlab.md", id), /^set -o pipefail$/m, id);
+    assert.match(section("gitlab.md", "merged"), /^set -o pipefail$/m);
+    for (const id of ["merged", "pull-closes", "pull-closed-issues"])
+      assert.match(
+        section("gitlab.md", id),
+        /implement\(\?:s\|ed\|ing\)\?\):\? \+\(\?:issues\? \+\)\?/,
+        id,
+      );
+    assert.match(section("gitlab.md", "pull-threads"), /^set -o pipefail$/m);
+    assert.match(section("gitlab.md", "pull-threads"), /A command that fails is no list/);
+  });
+
+  it("takes a QA Report comment from the signed-in user alone on GitLab, and from anyone on GitHub, as before", () => {
+    const gitlab = section("gitlab.md", "pull-comments");
+    assert.match(gitlab, /whose `user` is `viewer`'s username/);
+    assert.match(gitlab, /take the oldest/);
+    assert.match(gitlab, /none is no report/);
+    const github = section("github.md", "pull-comments");
+    assert.ok(!/viewer|oldest|signed-in/.test(github.replace("oldest first", "")));
+    assert.match(github, /Step 9 takes the one whose first line is `<!-- qa-report -->`, saves/);
+    assert.match(
+      skill,
+      /the one whose first line is exactly `<!-- qa-report -->`; a read that fails is no comment; on GitLab the tracker file's `pull-comments` adds who may have written it/,
+    );
+  });
+
+  it("chooses the tracker file at step 1 for every run, and CONFIG.md says so", () => {
+    const step1 = stepOf("### 1. Read the config");
+    assert.match(step1, /Then find the tracker, for every run, a Team Run or not/);
+    assert.match(step1, /a GitHub repository is never asked/);
+    assert.ok(
+      !/Read only by a Team Run \(\[TEAM\.md\]\(TEAM\.md#find-the-tracker\)\)/.test(config),
+    );
+    assert.match(config, /Read by every run, to choose the tracker file/);
+    assert.ok(!config.includes("A run without `--team` reads neither"));
   });
 });

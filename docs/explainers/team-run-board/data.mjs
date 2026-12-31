@@ -98,6 +98,62 @@ export const OPS = {
       "The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's.",
     refs: [TRK + ":18"],
   },
+  "pull-state": {
+    kind: "read",
+    gives:
+      "A pull request's state, its target branch and its head commit: what step 7 checks it against, and how a push shows.",
+    refs: [TRK + ":19"],
+  },
+  "pull-closes": {
+    kind: "read",
+    gives: "Whether a pull request's description closes a given ticket.",
+    refs: [TRK + ":20"],
+  },
+  "pull-merge-state": {
+    kind: "read",
+    gives:
+      "The pull request's merge state against the Base branch, as one of four results: `behind`, `not-known`, `no-change` or `unrecognised`. An `unrecognised` value holds the row and is shown to the person.",
+    refs: [TRK + ":21"],
+  },
+  "pull-threads": {
+    kind: "read",
+    gives: "The open review threads of a pull request, an automatic reviewer's included.",
+    refs: [TRK + ":22"],
+  },
+  "commit-checks": {
+    kind: "read",
+    gives:
+      "The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads for the base branch's tip, and for a head on GitHub.",
+    refs: [TRK + ":23"],
+  },
+  "pull-comments": {
+    kind: "read",
+    gives:
+      "The comments of a pull request, as one `{id, body, user}` line each, system notes left out: where step 9 finds a QA Report comment's header. On GitLab only a note by the signed-in user counts.",
+    refs: [TRK + ":24"],
+  },
+  "pull-checks": {
+    kind: "read",
+    gives:
+      "The checks of a pull request's head, as the tracker lists them: on GitHub every check, a commit status included; on GitLab the head's pipelines and the merge request's own newest pipeline, saved to a file as `commit-checks` saves them.",
+    refs: [TRK + ":25"],
+  },
+  "pull-description": {
+    kind: "read",
+    gives: "A pull request's description, as written: where step 7 reads the Ruling lines.",
+    refs: [TRK + ":26"],
+  },
+  "pull-closed-issues": {
+    kind: "read",
+    gives: "The issues a pull request closes, by number: what closing what merged closes.",
+    refs: [TRK + ":27"],
+  },
+  "pull-approvals": {
+    kind: "read",
+    gives:
+      "The logins that approved a pull request: an approving review exists when there is one. A tracker with no approval to read says so, and no approval is claimed.",
+    refs: [TRK + ":28"],
+  },
 };
 
 // ---- the row comment, as TEAM.md's form gives it, filled for the scenario (illustrative values)
@@ -471,7 +527,7 @@ export const DATA = {
       id: "tracker",
       label: "Tracker + remote (GitHub)",
       role: "spec #400 and its tickets",
-      refs: [ADR14 + ":7", TEAM + ":83", TRK + ":5-18"],
+      refs: [ADR14 + ":7", TEAM + ":83", TRK + ":5-23"],
     },
     {
       id: "observer",
@@ -1655,6 +1711,16 @@ export const MANIFEST = {
     "set-state": "routine write",
     "close-ticket": "routine write",
     "pull-head": "read",
+    "pull-state": "read",
+    "pull-closes": "read",
+    "pull-merge-state": "read",
+    "pull-threads": "read",
+    "commit-checks": "read",
+    "pull-comments": "read",
+    "pull-checks": "read",
+    "pull-description": "read",
+    "pull-closed-issues": "read",
+    "pull-approvals": "read",
   },
   rowMarkerPrefix: "<!-- orchestrate:shared-board-row ",
   fineToCoarseState: {

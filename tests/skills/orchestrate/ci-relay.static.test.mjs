@@ -59,10 +59,14 @@ describe("the relay", () => {
   });
 
   test("it names the exact commands that save the facts, and that statuses are not read", () => {
-    assert.match(relay, /commits\/<head>\/check-runs\?per_page=100" --paginate/);
-    assert.match(relay, /commits\/<tip>\/check-runs\?per_page=100" --paginate/);
+    assert.match(relay, /`commit-checks` operation/);
+    assert.match(relay, /head-runs\.json/);
     assert.match(relay, /newest decides/);
-    assert.match(relay, /Commit statuses are not check runs/);
+    assert.match(relay, /never read as green/);
+    const github = read("orchestrate/trackers/github.md");
+    assert.match(github, /commits\/<sha>\/check-runs\?per_page=100" --paginate/);
+    assert.match(github, /Commit statuses are not check runs/);
+    assert.doesNotMatch(relay, /gh pr checks|gh api/);
   });
 
   test("a push is left to the existing rules for a moved head", () => {

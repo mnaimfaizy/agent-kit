@@ -97,7 +97,7 @@ test("the Before pass runs only the pull request's own merge-base, and clears a 
     "Never stop an id from a left-over `stack-pids-before.txt`",
     'git worktree remove --force "<working_dir>/qa-before-pr-<n>"',
     "git worktree prune",
-    "gh pr view <pr> --json baseRefName",
+    "operation `find-pull-request`",
     'git fetch origin "<base>"',
     'git merge-base "origin/<base>" <head>',
     "`not observed: the plan's merge-base is not the pull request's`",
@@ -689,7 +689,7 @@ test("a `Review:` box runs nothing, is never a result, and is listed for a perso
   // Skipping step 5 skips the version endpoint: without `gh`, the build is not verified.
   assert.match(
     flat,
-    /Skipping step 5 skips step 3's version endpoint, so unless `gh` verified the build, the report's \*\*Build check:\*\* is `not verified` and it opens with \*\*build not verified against plan\*\*/,
+    /Skipping step 5 skips step 3's version endpoint, so unless the tracker verified the build, the report's \*\*Build check:\*\* is `not verified` and it opens with \*\*build not verified against plan\*\*/,
   );
   assert.match(
     flat,

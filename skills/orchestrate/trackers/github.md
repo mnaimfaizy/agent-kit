@@ -124,6 +124,100 @@ git fetch <remote> "pull/<pr>/head"
 
 The first gives the pull request's `state`, its head branch and its head commit. The second fetches that commit from `<remote>`, the remote `check` reports in its `remote` field ([TEAM.md](../TEAM.md#find-the-tracker)), from a fork as well, so `git merge-tree` can test-merge it against this teammate's branch. Read it only for a pull request whose `state` is `OPEN`.
 
+### `pull-state`
+
+```bash
+gh pr view <pr> --json state,baseRefName,headRefOid
+```
+
+The pull request's `state` (`OPEN`, `CLOSED` or `MERGED`), its target branch, `baseRefName`, and its head commit, `headRefOid`. A head other than the one a row was verified at is a push. A pull request whose `baseRefName` is not the Base branch is not verified ([SKILL.md](../SKILL.md#7-verify-each-report)).
+
+### `pull-closes`
+
+```bash
+gh pr view <pr> --json body --jq '.body | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?\\s+#<n>\\b")'
+```
+
+`true` when the pull request's body closes ticket `<n>`, by the closing words `merged` uses. It reads the body, so it holds for a Base branch that is not the default branch too, where GitHub itself makes no link.
+
+### `pull-merge-state`
+
+```bash
+gh pr view <pr> --json mergeStateStatus --jq .mergeStateStatus
+```
+
+`mergeStateStatus` is GitHub's own reading of the repository's rules, from a ruleset or branch protection, so nothing is guessed. Its values give one of three results:
+
+| Value       | Result      | Meaning                                                                        |
+| ----------- | ----------- | ------------------------------------------------------------------------------ |
+| `BEHIND`    | `behind`    | The repository requires branches to be up to date, and this one is not.        |
+| `UNKNOWN`   | `not-known` | GitHub has not worked it out yet: read it again a minute later.                |
+| `BLOCKED`   | `no-change` | Changes nothing here: the checks and reviews are read by their own operations. |
+| `CLEAN`     | `no-change` | Changes nothing.                                                               |
+| `DIRTY`     | `no-change` | Changes nothing: the check's own merge test finds a conflict.                  |
+| `DRAFT`     | `no-change` | Changes nothing.                                                               |
+| `HAS_HOOKS` | `no-change` | Changes nothing.                                                               |
+| `UNSTABLE`  | `no-change` | Changes nothing.                                                               |
+
+No other value changes anything, so `unrecognised` is never the result on GitHub.
+
+### `pull-threads`
+
+```bash
+gh api graphql --paginate -f query='query($endCursor: String) { repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <pr>) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved comments(first: 1) { nodes { author { login } body url } } } pageInfo { hasNextPage endCursor } } } } }' \
+  --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | {author: .comments.nodes[0].author.login, url: .comments.nodes[0].url, body: .comments.nodes[0].body}'
+```
+
+One JSON line for each review thread not yet resolved, with its first comment's author, link and text. A thread an automatic reviewer opened counts like any other.
+
+### `pull-description`
+
+```bash
+gh pr view <pr> --json body --jq .body
+```
+
+The pull request's body, as written: step 7 reads the Ruling lines in it. A command that fails is no description: the claim is unchecked.
+
+### `pull-closed-issues`
+
+```bash
+gh pr view <pr> --json closingIssuesReferences --jq '[.closingIssuesReferences[] | {number}]'
+```
+
+The issues the pull request closes, as `[{"number": <n>}]`: the issues GitHub linked to it. In a pull request to a branch other than the default one GitHub makes no link, and this lists nothing: then read the body with `pull-description` and take each issue its closing words name, as `pull-closes` does. A command that fails is no list.
+
+### `pull-approvals`
+
+```bash
+gh pr view <pr> --json reviews --jq '[.reviews[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")] | group_by(.author.login) | map(last) | map(select(.state == "APPROVED") | .author.login)'
+```
+
+The logins whose latest approving or requesting review is an approval. An approving review exists when the list is not empty. A command that fails is no list: the claim is unchecked.
+
+### `pull-comments`
+
+```bash
+gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments" --jq '.[] | {id, body, user: .user.login}'
+```
+
+One JSON line for each comment of the pull request, oldest first. Step 9 takes the one whose first line is `<!-- qa-report -->`, saves its `body` to a file and runs `report.mjs summary` on it. A command that fails is no list: say so, and count the claim as unchecked.
+
+### `commit-checks`
+
+```bash
+gh api "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100" --paginate > "<file>"
+```
+
+The check runs of commit `<sha>`, saved as they come: `gh api --paginate` prints one JSON document per page, and `relay.mjs` reads them all. A check is one check run (`name`, `status`, `html_url`, a lowercase `conclusion`); a run that has not finished is still running, and when a name has several runs on a commit the newest decides. Commit statuses are not check runs, so this file does not hold them and `relay.mjs` does not read them: [`pull-checks`](#pull-checks) counts them. A commit with no check run gives a file with no runs, which `relay.mjs` refuses: no result is never green.
+
+### `pull-checks`
+
+```bash
+gh pr checks <pr>
+```
+
+Every check of the pull request's head as GitHub lists them, a commit status included, so a red status from an outside CI counts as a red check: a head is green only when none is red, and any pending one is still running. `gh pr checks` exits `0` when every check passed, `1` when one failed and `8` when one is pending. A pull request whose head has no check at all prints `no checks reported`: no CI, never green. This is the command the steps used before the tracker operations, unchanged.
+
 ## Check before use
 
 - `closedByPullRequestsReferences` lists the pull requests whose body closes the issue; a pull request that only mentions it is not listed. A merged pull request is still listed: on 2026-11-19, with `gh` 2.102.0, an issue closed by a merged pull request listed it, both in `gh issue view --json closedByPullRequestsReferences` and in the GraphQL field, with and without `includeClosedPrs: true`, which gave its `state` as `MERGED`. GitHub describes the field as listing open pull requests, and `includeClosedPrs` defaults to false, so one closed without being merged may be left out: it is not merged either way. The first Team Run that relies on `merged` records in its Activity Log what it returned.

@@ -1088,7 +1088,7 @@ const firstLine = (body) =>
  *
  * @param {{id: number | string, body: string, user?: string | {login?: string}}[]} comments
  *   oldest first, as GitHub lists them
- * @param {string} login who posts: `gh api user --jq .login`
+ * @param {string} login who posts: the tracker's `viewer` login
  * @param {{head?: string | null}} [options] the plan's head
  * @returns {{report: {action: "update", id: number | string, duplicates: (number | string)[],
  *   head: string | null, stale?: boolean | null} | {action: "create"},

@@ -56,7 +56,7 @@ const SPEC_EXAMPLE = [
   "  publish:                              # first matching rule wins",
   "    - { when_label: prd, to: tracker-issue, label: qa }",
   "    - { default: true, to: working-copy }",
-  "  tracker: github                       # github | none",
+  "  tracker: github                       # github | gitlab | none",
   "hazards:",
   "  - { pack: docs/agents/qa-hazards/auth.md }",
   "run:",
@@ -288,7 +288,7 @@ test("wrong shapes are problems, with their line", () => {
   assert.deepEqual(problems, [
     "line 1: `working_dir`: expected a relative path inside the repository",
     "line 3: `plan.base_ref`: expected a git ref, such as `origin/main`",
-    "line 4: `plan.tracker`: expected one of: github, none",
+    "line 4: `plan.tracker`: expected one of: github, gitlab, none",
     "line 6: `plan.suites[0].name`: required: expected a string",
     "line 6: `plan.suites[0].junit`: expected a relative path inside the repository",
     "line 6: `plan.suites[0].surfaces`: expected a list of globs",
@@ -317,11 +317,11 @@ test("each publish-rule problem is named", () => {
   assert.deepEqual(problems, [
     "line 3: `plan.publish[0]`: give a `when_label` or `default: true`",
     "line 4: `plan.publish[1]`: give one of `when_label` or `default: true`, not both",
-    "line 4: `plan.publish[1].to`: `tracker-issue` needs `plan.tracker` set: `github`, or `none` to keep plans in the working copy",
+    "line 4: `plan.publish[1].to`: `tracker-issue` needs `plan.tracker` set: `github`, `gitlab`, or `none` to keep plans in the working copy",
     "line 5: `plan.publish[2].to`: required: expected one of: working-copy, tracker-issue, pr-comment",
     "line 6: `plan.publish[3].default`: expected `true`",
     "line 6: `plan.publish[3].label`: only a `tracker-issue` rule labels what it creates",
-    "line 6: `plan.publish[3].to`: `pr-comment` needs `plan.tracker` set: `github`, or `none` to keep plans in the working copy",
+    "line 6: `plan.publish[3].to`: `pr-comment` needs `plan.tracker` set: `github`, `gitlab`, or `none` to keep plans in the working copy",
     "line 8: `plan.publish[5]`: never reached: rule 4 is a `default` rule, and the first match wins",
   ]);
 });
@@ -1620,4 +1620,53 @@ test("a `mobile` plan in formats 1 to 4 still reads, with or without the app lab
       assert.deepEqual(problems, [], `format=${format}`);
       assert.equal(plan.brief.app, null);
     }
+});
+
+test("`plan.tracker: gitlab` is accepted, and delivers as `github` does", () => {
+  const { config, problems } = yaml(
+    "plan:",
+    "  publish:",
+    "    - { when_label: prd, to: tracker-issue, label: qa }",
+    "    - { default: true, to: pr-comment }",
+    "  tracker: gitlab",
+  );
+  assert.deepEqual(problems, []);
+  assert.deepEqual(pickDelivery(config, { labels: ["prd"] }), {
+    to: "tracker-issue",
+    label: "qa",
+    rule: 0,
+    why: "plan.publish[0]: label `prd`",
+  });
+  assert.equal(pickDelivery(config, { labels: [] }).to, "pr-comment");
+});
+
+test("a rule that needs a tracker names all three", () => {
+  const { problems } = yaml("plan:", "  publish:", "    - { default: true, to: pr-comment }");
+  assert.match(problems[0], /set: `github`, `gitlab`, or `none` to keep plans/);
+});
+
+test("`render` keeps `tracker: gitlab`", () => {
+  const text = renderConfigYaml({ plan: { tracker: "gitlab" } });
+  assert.match(text, /tracker: gitlab/);
+  assert.deepEqual(parseConfig("qa.config.yml", text).problems, []);
+});
+
+test("`gh-release:<tag>` with `tracker: gitlab` is a problem, with its line", () => {
+  const { runProblems } = yaml(
+    "plan:",
+    "  tracker: gitlab",
+    "run:",
+    "  evidence: { upload: gh-release:qa }",
+  );
+  assert.deepEqual(runProblems, [
+    "line 4: `run.evidence.upload`: `gh-release:<tag>` uploads to a GitHub release, but `plan.tracker` is `gitlab`: expected `none`",
+  ]);
+  assert.deepEqual(
+    yaml("plan:", "  tracker: gitlab", "run:", "  evidence: { upload: none }").runProblems,
+    [],
+  );
+  assert.deepEqual(
+    yaml("plan:", "  tracker: github", "run:", "  evidence: { upload: gh-release:qa }").runProblems,
+    [],
+  );
 });
