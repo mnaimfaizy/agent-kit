@@ -28,14 +28,43 @@ export function fixtureOf(name, route) {
 }
 
 /**
+ * The sweeps whose requests, writes, output and engine calls are recorded from before the
+ * policy was read. `dryRun` is by hand or the Orchestrate engine's alone.
+ */
+export const RECORDED_CASES = Object.freeze({
+  "a live QA claim": { name: "checking-with-a-live-qa-claim-starts-only-security.json" },
+  "no checks": { name: "checking-with-no-checks-starts-qa-and-security.json" },
+  "a security fix": {
+    name: "checking-a-security-fix-runs-every-stage-again-on-the-new-head.json",
+  },
+  "a resumed claim without line 3": { name: "queued-with-a-live-claim-resumes-it.json" },
+  "an expired security claim": {
+    name: "checking-with-an-expired-security-claim-and-no-release-is-a-technical-and-a-usage-hold.json",
+  },
+  "a drain": { name: "drain-does-not-expire-a-claim.json" },
+  "a dry run": {
+    name: "checking-with-a-live-qa-claim-starts-only-security.json",
+    dryRun: true,
+    routes: ["hand", "engine"],
+  },
+  "a default branch that is not main": {
+    name: "checking-with-a-live-qa-claim-starts-only-security.json",
+    branch: "trunk",
+  },
+});
+
+/**
  * @param {"dispatcher" | "hand" | "engine"} route
  * @param {string} name the fixture's file
- * @param {{ policy?: string, onCall?: (call: object) => object | undefined }} [given]
- *   `policy` is the reporting policy's text, or none. `onCall` may answer a request first, and
- *   `dryRun` is the Orchestrate engine's route alone.
+ * @param {{ policy?: string, onCall?: (call: object) => object | undefined, dryRun?: boolean,
+ *   branch?: string, edit?: (fixture: object) => void }} [given]
+ *   `policy` is the reporting policy's text, or none. `onCall` may answer a request first.
+ *   `branch` is the default branch's name, and `edit` changes the fixture before the sweep.
  */
-export function sweepBy(route, name, { policy, onCall, dryRun = false } = {}) {
+export function sweepBy(route, name, { policy, onCall, dryRun = false, branch, edit } = {}) {
   const fixture = fixtureOf(name, route);
+  if (branch) fixture.branch = branch;
+  edit?.(fixture);
   if (route === "dispatcher") {
     const got = sweepFixture(bundle(), fixture, { git: gitHolding(policy), onCall });
     return {
@@ -70,7 +99,7 @@ export function sweepBy(route, name, { policy, onCall, dryRun = false } = {}) {
   };
   const exit =
     route === "hand"
-      ? runFactorySweep({ ...common, runner: (_, args) => standIn.gh(args) })
+      ? runFactorySweep({ ...common, dryRun, runner: (_, args) => standIn.gh(args) })
       : runFromEnvironment({
           ...common,
           gh: standIn.gh,

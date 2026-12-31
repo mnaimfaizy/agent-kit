@@ -91,7 +91,7 @@ function answerWith(judge, deps, input) {
     return settled(reason, item);
   };
 
-  if (policy.state === "unreadable" || policy.state === "unread") {
+  if (!["absent", "private", "confidential"].includes(policy?.state)) {
     return waiting("policy-unread", false, false);
   }
   const base = parseClaimBase(body);
@@ -133,7 +133,7 @@ function answerWith(judge, deps, input) {
   if (!host) {
     // The default branch says whether any version is approved now; the run's own commit says
     // which one, so that an audit under an earlier version still counts after an update.
-    const current = deps.reads.approvalAt(branch);
+    const current = deps.reads.approvalAt();
     const approved = deps.reads.approvalAt(found.commit);
     const then = deps.reads.policyAt(found.commit);
     if ([current, approved, then.state].includes("unread")) return waiting("unread", false);

@@ -10,11 +10,22 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { BUNDLE_PATH, ENTRY, REPO_ROOT } from "../cli/src/factory/bundle.mjs";
+import { deliveryIdentity } from "../cli/src/security/delivery-identity.mjs";
 import * as evidence from "./execution-authority-fixtures.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
 import { policyText } from "./reporting-eligibility-fixtures.mjs";
 import { APPROVAL_AT, approvalBytes, fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
-import { DESTINATION, input, ISSUE, SOURCE, WORKFLOW_AT, world } from "./workflow-run-fixtures.mjs";
+import {
+  AUDITS_BY,
+  DESTINATION,
+  input,
+  ISSUE,
+  receiptName,
+  RUN,
+  SOURCE,
+  WORKFLOW_AT,
+  world,
+} from "./workflow-run-fixtures.mjs";
 
 const bundle = readFileSync(join(REPO_ROOT, BUNDLE_PATH), "utf8");
 const parts = bundle.split(`\n// ---- ${ENTRY}\n`);
@@ -31,13 +42,17 @@ const BODY = [
   `<!-- factory:claim-delivery v=1 confidential base=${evidence.BASE} -->`,
 ].join("\n");
 
-test("the bundle's function reads the run and judges it, and holds no profile as shown", () => {
+/** One judgement out of the bundle of `state`'s run. */
+function judged(state) {
   const given = input();
-  const { runs, history, approvals } = world();
+  const { runs, history, approvals } = state;
   const atCommit = Object.fromEntries(
     Object.entries({ ...approvals, main: WORKFLOW_AT }).map(([ref, release]) => [
       ref,
-      { [APPROVAL_AT]: approvalBytes(release), [POLICY_AT]: policyText() },
+      {
+        [APPROVAL_AT]: approvalBytes(release),
+        [POLICY_AT]: policyText("workflow", { destination: { id: DESTINATION } }),
+      },
     ]),
   );
   const standIn = createStandIn({
@@ -73,9 +88,14 @@ test("the bundle's function reads the run and judges it, and holds no profile as
     },
   );
   assert.deepEqual(standIn.unknown, []);
+  return { answer, calls: standIn.calls.length };
+}
+
+test("the bundle's function reads the run and judges it, and holds no profile as shown", () => {
+  const { answer, calls } = judged(world());
   // Nine of the reader, a folder and a blob for the approval at each run's commit and at the
   // default branch, and two for the policy at the audit run's commit.
-  assert.equal(standIn.calls.length, 17);
+  assert.equal(calls, 17);
   // The made-up receipt is another delivery's, so it is refused.
   assert.deepEqual(answer, {
     state: "judged",
@@ -85,5 +105,31 @@ test("the bundle's function reads the run and judges it, and holds no profile as
     executed: null,
     result: "no-pass",
     reason: "foreign-receipt",
+  });
+});
+
+test("a delivery that this run's receipt confirms is judged as confirmed out of the bundle", () => {
+  const state = world();
+  const receipt = state.run.jobs[1].find((one) => one.name === receiptName);
+  const delivery = deliveryIdentity(
+    {
+      version: 1,
+      source: SOURCE,
+      mode: "pr",
+      head: evidence.HEAD,
+      base: evidence.BASE,
+      execution: `workflow:${SOURCE}:${RUN}`,
+    },
+    DESTINATION,
+  );
+  receipt.name = `${AUDITS_BY} / factory-receipt ${delivery} ${DESTINATION} 1766000000000`;
+  assert.deepEqual(judged(state).answer, {
+    state: "judged",
+    authority: "unattributed",
+    delivery: "confirmed",
+    completed: true,
+    executed: null,
+    result: "no-pass",
+    reason: "attribution-unshown",
   });
 });

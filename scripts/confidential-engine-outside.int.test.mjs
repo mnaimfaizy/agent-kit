@@ -88,7 +88,7 @@ function github({ head }) {
     nowIso: iso(now),
     onCall({ method, path, target, fields }) {
       // The default branch's reporting policy, which the sweep reads by the API.
-      if (/\/contents\/\.github\/agent-kit\?|\/git\/blobs\//.test(target))
+      if (/\/contents\/\.github\/agent-kit(?:\?|$)|\/git\/blobs\//.test(target))
         return fileAnswer({ main: { [POLICY_AT]: policyText("orchestrate") } }, target);
       if (method === "GET" && path === `repos/${NAME}/pulls/${PULL}`) {
         const of = (sha) => ({ sha, repo: { full_name: NAME } });

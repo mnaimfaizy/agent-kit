@@ -620,7 +620,7 @@ function runWith({ env, ghVariable }) {
   const ghCalls = [];
   const gh = (args) => {
     // The reporting policy of the default branch, which this repository has none of.
-    if (args.at(-1).includes("/contents/.github/agent-kit?"))
+    if (args.at(-1).endsWith("/contents/.github/agent-kit"))
       return { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
     ghCalls.push(args.join(" "));
     return ghVariable(args);

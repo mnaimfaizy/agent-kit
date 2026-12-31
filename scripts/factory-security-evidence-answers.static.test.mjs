@@ -6,8 +6,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { SECURITY_CONTEXT } from "../cli/src/factory/checks/security.mjs";
 import { createExecutionAuthority } from "../cli/src/factory/security/attribution.mjs";
 import { createSecurityEvidence, securityEvidence } from "../cli/src/factory/security/evidence.mjs";
+import { newestSecurityStatus } from "../cli/src/factory/sweep/security-hold.mjs";
 import { deliveryIdentity } from "../cli/src/security/delivery-identity.mjs";
 import { CREATED } from "./execution-authority-fixtures.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
@@ -90,6 +92,7 @@ function judgement({
   onCall,
   approvals = {},
   call = shown,
+  unknown = false,
 } = {}) {
   const { approved = WORKFLOW_AT, policy = CONFIDENTIAL } = reads;
   const asked = [];
@@ -108,7 +111,7 @@ function judgement({
     reads: {
       approvalAt: (ref) => {
         asked.push(["approval", ref]);
-        if (ref === "main") return approved;
+        if (ref === undefined) return approved;
         return approvals[ref] ? approvals[ref]() : (state.approvals[ref] ?? null);
       },
       policyAt: (ref) => {
@@ -121,7 +124,7 @@ function judgement({
     ...(host ? { host } : {}),
   };
   const answer = call(deps, inputOf(over));
-  assert.deepEqual(standIn.unknown, []);
+  if (!unknown) assert.deepEqual(standIn.unknown, []);
   assert.ok(Object.isFrozen(answer));
   return { answer, asked, calls: standIn.calls.length, logs };
 }
@@ -165,7 +168,7 @@ test("a delivered, clean run of an attributed profile is the one that passes", (
   assert.deepEqual(answer, PASS);
   // Row 11's reads, after the reader's: the default branch's approval, then the audit commit's two.
   assert.deepEqual(asked.slice(-3), [
-    ["approval", "main"],
+    ["approval", undefined],
     ["approval", MIDDLE],
     ["policy", MIDDLE],
   ]);
@@ -425,7 +428,7 @@ test("a second run and more than 1,000 runs are no pass", () => {
 // The Orchestrate engine, over a made-up host reader.
 const KEY = `orchestrate:${SOURCE}:${NONCE}`;
 const ARCHIVE = "e5".repeat(32);
-const hostClaim = () => claimOf({ engine: "orchestrate", run: "local-1" });
+const hostClaim = (change) => claimOf({ engine: "orchestrate", run: "local-1", ...change });
 const itemOf = (over) => ({
   kind: "host",
   claim: NONCE,
@@ -560,4 +563,164 @@ test("an audit without a package check is unattributed, and its delivery is not 
     onHost(unproven({ receipt: null }), { now: ENDED + TWO_HOURS }).answer.delivery,
     "unconfirmed",
   );
+});
+
+// The head that the gate's own update gave the pull request, carried from the audited one.
+const CARRIED_TO = "c4".repeat(20);
+const CARRY = Object.freeze({
+  to: CARRIED_TO,
+  recorded: HEAD,
+  carried: null,
+  delivered: NONCE,
+  descends: true,
+  overlap: false,
+  resolved: false,
+});
+const onCarried = (carry) => judgement({ over: { head: CARRIED_TO, carry } }).answer;
+
+test("a supported carry-over passes, and every other one does not", () => {
+  assert.deepEqual(onCarried(CARRY), PASS);
+  for (const [label, carry, reason] of [
+    ["none", null, "head-changed"],
+    ["a suffix of 7 characters for the new head", { to: CARRIED_TO.slice(0, 7) }, "suffix-only"],
+    [
+      "a suffix of 7 characters for the audited head",
+      { recorded: HEAD.slice(0, 7) },
+      "suffix-only",
+    ],
+    ["another Claim's delivery", { delivered: "b2a9d7c1-3e5f-4a80" }, "carry-unsupported"],
+    ["no recorded delivery", { delivered: null }, "carry-unsupported"],
+    ["an overlap", { overlap: true }, "carry-unsupported"],
+    ["a resolved conflict", { resolved: true }, "carry-unsupported"],
+    ["a head that does not descend", { descends: false }, "carry-unsupported"],
+  ]) {
+    const answer = onCarried(carry && { ...CARRY, ...carry });
+    assert.deepEqual([answer.result, answer.reason], ["no-pass", reason], label);
+  }
+});
+
+test("a pull request whose base has moved gives the same answer, and is not asked for", () => {
+  const paths = [];
+  const moved = (call) => {
+    paths.push(call.path ?? call.target);
+    return undefined;
+  };
+  const state = genuine();
+  state.history = [ELSEWHERE, ...state.history];
+  assert.deepEqual(judgement({ state, onCall: moved }).answer, PASS);
+  assert.ok(paths.length > 0);
+  assert.ok(!paths.some((path) => path.includes("/pulls")), paths.join());
+});
+
+test("a status of a foreign writer is not the engine's, and no status lifts a run's result", () => {
+  const written = (creator) => ({
+    context: SECURITY_CONTEXT,
+    creator,
+    state: "success",
+    description: "passed",
+    targetUrl: `https://example.invalid/r#${NONCE}`,
+  });
+  const isEngine = (login) => login === "github-actions[bot]";
+  const taken = (creator) => newestSecurityStatus([written(creator)], isEngine);
+  const foreign = judgement({ over: { status: taken("someone-else") } }).answer;
+  assert.deepEqual([foreign.result, foreign.reason], ["no-pass", "disagreement"]);
+  assert.deepEqual(judgement({ over: { status: taken("github-actions[bot]") } }).answer, PASS);
+  // The function is not told who wrote a status: even the engine's "passed" gives no pass alone.
+  const state = stateAfter((s) => (s.run.conclusion = "failure"));
+  const answer = judgement({ state, over: { status: taken("github-actions[bot]") } }).answer;
+  assert.equal(answer.result, "no-pass");
+});
+
+const UNLIKE = "d5".repeat(20);
+// `change` is laid over the engine's own Claim.
+const claimWith = (change) => ({ change });
+const BROKEN_INPUTS = Object.entries({
+  "the source": { source: SOURCE + 1 },
+  "the branch": { branch: "trunk" },
+  "the issue": { issue: runInput().issue + 1 },
+  "no claim": { claim: null },
+  "a voided claim": claimWith({ voided: true }),
+  "another engine's claim": claimWith({ engine: "other" }),
+  "another stage": claimWith({ stage: "qa" }),
+  "another nonce": claimWith({ claim: "b2a9d7c1-3e5f-4a80" }),
+  "another run": claimWith({ run: "7" }),
+  "another attempt": claimWith({ attempt: 2 }),
+  "no creation time": claimWith({ createdAt: "no time" }),
+  "a claim that expired before the run": claimWith({ expires: iso(CREATED - 1) }),
+  "a released claim": claimWith({ released: "expired" }),
+  "no head line": { body: `x\n\n${BASE_LINE}` },
+  "another head on line 2": { body: ["x", HEAD_LINE.replace(HEAD, UNLIKE), BASE_LINE].join("\n") },
+  "no base line": { body: `x\n${HEAD_LINE}` },
+  "another base": { body: ["x", HEAD_LINE, BASE_LINE.replace(BASE, UNLIKE)].join("\n") },
+  "another judged head": { head: UNLIKE },
+  "no status": { status: null },
+  "another claim's status": { status: { targetUrl: "https://example.invalid/r#other" } },
+  "a policy that cannot be read": { policy: { state: "unread" } },
+});
+
+test("each input of a good evidence broken alone gives no pass, for the workflow", () => {
+  assert.deepEqual(judgement().answer, PASS);
+  for (const [label, { change, ...rest }] of BROKEN_INPUTS) {
+    const over = change ? { ...rest, claim: claimOf(change) } : rest;
+    const { answer } = judgement({ over, unknown: true });
+    assert.notEqual(answer.result, "pass", label);
+  }
+  assert.notEqual(judgement({ reads: { approved: null } }).answer.result, "pass");
+  for (const [label, approval] of Object.entries({
+    "no approval at the audit's commit": null,
+    "another approval at the audit's commit": UNLIKE,
+  })) {
+    const approvals = { [genuine().run.head_sha]: () => approval };
+    assert.notEqual(judgement({ approvals }).answer.result, "pass", label);
+  }
+});
+
+test("each input of a good evidence broken alone gives no pass, on the Orchestrate engine", () => {
+  assert.deepEqual(onHost(host()).answer, PASS);
+  // The host reader is made up here: what it is given is held by its own suite.
+  const inputs = BROKEN_INPUTS.filter(([label]) => !["the branch", "another run"].includes(label));
+  for (const [label, { change, ...rest }] of inputs) {
+    const over = change ? { ...rest, claim: hostClaim(change) } : rest;
+    const read = (given) =>
+      given.issue === runInput().issue &&
+      given.source === SOURCE &&
+      given.claim.claim === NONCE &&
+      given.claim.attempt === 1 &&
+      given.revision.head === HEAD &&
+      given.revision.base === BASE
+        ? foundOf()
+        : { state: "held", reason: "record-foreign" };
+    const { answer } = onHost(host(foundOf(), { read }), { over });
+    assert.notEqual(answer.result, "pass", label);
+  }
+  for (const [label, found] of Object.entries({
+    "another claim's item": { item: itemOf({ claim: "b2a9d7c1-3e5f-4a80" }) },
+    "another source": { item: itemOf({ source: SOURCE + 1 }) },
+    "another head": { item: itemOf({ head: UNLIKE }) },
+    "another base": { item: itemOf({ base: UNLIKE }) },
+    "another run": { item: itemOf({ key: "exec-other" }) },
+    "another archive": { item: itemOf({ implementation: `sha256:${"e6".repeat(32)}` }) },
+    "a second attempt": { item: itemOf({ attempt: 2 }) },
+    "not completed": { item: itemOf({ completed: false }) },
+    "ended after the claim": { item: itemOf({ at: EXPIRES + 1 }) },
+    "no receipt": { receipt: null },
+    "another delivery": { receipt: { ...receipt, delivery: "f7".repeat(32) } },
+    "another destination": { destination: DESTINATION + 1 },
+    "an adverse result": { result: "no-pass" },
+    "a held result": { result: "held" },
+  })) {
+    const answer = onHost(host(foundOf(found))).answer;
+    assert.notEqual(answer.result, "pass", label);
+  }
+  const other = { archive: { sha256: "e6".repeat(32) } };
+  for (const checked of [null, other]) {
+    assert.notEqual(onHost(host(foundOf(), { checked })).answer.result, "pass");
+  }
+});
+
+test("a policy state that nobody knows opens nothing", () => {
+  for (const policy of [undefined, null, "confidential", "absent", {}, { state: "public" }]) {
+    const { answer, calls } = judgement({ over: { policy } });
+    assert.deepEqual([answer, calls], [wait(false, false), 0], JSON.stringify(policy));
+  }
 });

@@ -13917,7 +13917,8 @@ const SECURITY_START_NOTICES = Object.freeze({
   "branch-policy":
     "the reporting policy of the default branch could not be read: no security Stage starts",
   "by-hand": "the reporting policy is confidential: a sweep by hand starts no security Stage",
-  "dry-run": "the third line of the security Claim, the pull request's base, is added at the start",
+  "claim-base":
+    "a security Claim that was written for a confidential audit is not resumed: the task waits until the Claim expires",
   resume:
     "a security Claim is never resumed under a confidential reporting policy, or one that cannot be read: the task waits until the Claim expires",
   pull: "the pull request could not be read as open in this repository, at the head the sweep judged: no security Claim is written and no security Stage starts",
@@ -14375,7 +14376,7 @@ function validKeySet(keys) {
 }
 
 // ---- cli/src/factory/security/trusted-reads.mjs
-// The reporting policy and the Release approval at a commit, or at a branch,
+// The reporting policy and the Release approval at a commit, or at the default branch,
 // over GitHub's API. It reads with GET only, lists the folder and then reads
 // the one file by its id: GitHub follows a link that is read by its path.
 // See ADR 0075
@@ -14479,8 +14480,9 @@ const isBlob = (v) =>
   /^[A-Za-z0-9+/\s]*(?:=\s*){0,2}$/.test(v.content);
 
 /**
- * The two reads for one repository. Each ref is read once, an answer that did
- * not come is not kept, and neither function throws on what GitHub answers.
+ * The two reads for one repository, each at a commit or, without one, at the default
+ * branch. Each is read once, an answer that did not come is not kept, and neither
+ * function throws on what GitHub answers.
  * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, wait: (tried: number) => void }} deps
  * @param {string} repository `owner/name`
  */
@@ -14515,7 +14517,9 @@ function createTrustedReads({ gh, wait }, repository) {
 
   /** The file's bytes, or why there are none. */
   const fileAt = (folder, name, ref) => {
-    const listed = asked(`contents/${folder}?ref=${encodeURIComponent(ref)}`, () => true);
+    // Without a ref GitHub reads the default branch; its name could be a tag's too.
+    const at = ref === undefined ? "" : `?ref=${encodeURIComponent(ref)}`;
+    const listed = asked(`contents/${folder}${at}`, () => true);
     if (listed === NOT_THERE || listed === UNANSWERED) return listed;
     if (!Array.isArray(listed)) return NOT_A_FILE;
     const entry = listed.find((one) => one?.name === name);
@@ -22487,6 +22491,7 @@ function runSweep({
   const failed = new Set();
   // The security Claims that were not written: their starts are left out, and nothing else is.
   const unclaimed = new Set();
+  const unresumed = resumesForABase(actions, read.issues ?? [], engine);
   for (const action of actions) {
     if (action.type === "notice") {
       log(`notice${action.issue ? ` #${action.issue}` : ""}: ${action.message}`);
@@ -22497,11 +22502,17 @@ function runSweep({
       results.push({ action, status: "skipped" });
       continue;
     }
+    const unresumedClaim = unresumed.get(action.issue);
+    const isStartOfIt = action.type === "start-stage" && action.claim === unresumedClaim;
+    if (isStartOfIt) log(`notice #${action.issue}: ${SECURITY_START_NOTICES["claim-base"]}`);
+    if (
+      unresumedClaim !== undefined &&
+      (isStartOfIt || (action.type === "set-state" && action.reason === "resume-claim"))
+    ) {
+      results.push({ action, status: "skipped" });
+      continue;
+    }
     if (dryRun) {
-      // A dry run reads no pull request, so it has no base to show.
-      if (securityStarts && action.type === "claim" && action.claim.stage === "security") {
-        log(`notice #${action.issue}: ${SECURITY_START_NOTICES["dry-run"]}`);
-      }
       results.push({ action, status: "planned" });
       continue;
     }
@@ -22538,6 +22549,28 @@ function runSweep({
     }
   }
   return { actions, results };
+}
+
+/**
+ * The security Claims that would be started again although they were written for a
+ * confidential audit, by issue. Such a start would have no head and base, so neither
+ * it nor the move that goes with it is carried out, and the Claim expires.
+ */
+function resumesForABase(actions, issues, engine) {
+  const written = new Set(actions.filter((a) => a.type === "claim").map((a) => a.claim.claim));
+  const found = new Map();
+  for (const { type, stage, claim, issue: number } of actions) {
+    if (type !== "start-stage" || stage !== "security" || written.has(claim)) continue;
+    const issue = issues.find((i) => i.number === number);
+    const hasBase = claimsOf(issue, engine).some(
+      (c) =>
+        c.stage === "security" &&
+        c.claim === claim &&
+        parseClaimBase(issue.comments.find((one) => one.id === c.commentId)?.body) !== undefined,
+    );
+    if (hasBase) found.set(number, claim);
+  }
+  return found;
 }
 
 function apply(action, { tracker, engine, clock, log, securityStarts }) {
@@ -23017,9 +23050,9 @@ const waitForTrusted = (tried) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tried * 500);
 
 /** The default branch's reporting policy, for a sweep that runs from no checkout of it. */
-function deliveryOfBranch({ gh, slug, branch }) {
+function deliveryOfBranch({ gh, slug }) {
   try {
-    const { state } = createTrustedReads({ gh, wait: waitForTrusted }, slug).policyAt(branch());
+    const { state } = createTrustedReads({ gh, wait: waitForTrusted }, slug).policyAt();
     return state === "unread" ? "unreadable" : state;
   } catch {
     return "unreadable";
@@ -23080,12 +23113,10 @@ function runFromEnvironment({
   // `plan_approval`, `merge`, `budget`, `max_running`, `max_attempts`, `max_resolutions` and
   // the `minutes` of `limits` from it. A file it cannot read holds every plan, and says so.
   let configText = null;
-  // Kept, so that the reading of the policy does not ask for the name again.
-  let branch;
   const killOn = env.AGENT_KIT_FACTORY_ENABLED === "true";
   if (killOn) {
     try {
-      configText = tracker.readFile(SWEEP_CONFIG_PATH, (branch = tracker.defaultBranch()));
+      configText = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
     } catch (error) {
       out(`notice: ${SWEEP_CONFIG_PATH} could not be read (${error.message}): every plan is held`);
       configText = UNREADABLE;
@@ -23125,7 +23156,7 @@ function runFromEnvironment({
         }
       : {
           mode: engine.name === "orchestrate" ? "orchestrate" : "hand",
-          delivery: deliveryOfBranch({ gh, slug, branch: () => branch ?? defaultBranch() }),
+          delivery: deliveryOfBranch({ gh, slug }),
         };
   const securityStarts = killOn
     ? securityStartsOf({ ...policyGiven(), env, slug, gh, defaultBranch })
@@ -24936,7 +24967,7 @@ function answerWith(judge, deps, input) {
     return settled(reason, item);
   };
 
-  if (policy.state === "unreadable" || policy.state === "unread") {
+  if (!["absent", "private", "confidential"].includes(policy?.state)) {
     return waiting("policy-unread", false, false);
   }
   const base = parseClaimBase(body);
@@ -24978,7 +25009,7 @@ function answerWith(judge, deps, input) {
   if (!host) {
     // The default branch says whether any version is approved now; the run's own commit says
     // which one, so that an audit under an earlier version still counts after an update.
-    const current = deps.reads.approvalAt(branch);
+    const current = deps.reads.approvalAt();
     const approved = deps.reads.approvalAt(found.commit);
     const then = deps.reads.policyAt(found.commit);
     if ([current, approved, then.state].includes("unread")) return waiting("unread", false);

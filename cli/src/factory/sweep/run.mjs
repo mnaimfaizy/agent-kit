@@ -26,9 +26,9 @@ const waitForTrusted = (tried) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tried * 500);
 
 /** The default branch's reporting policy, for a sweep that runs from no checkout of it. */
-function deliveryOfBranch({ gh, slug, branch }) {
+function deliveryOfBranch({ gh, slug }) {
   try {
-    const { state } = createTrustedReads({ gh, wait: waitForTrusted }, slug).policyAt(branch());
+    const { state } = createTrustedReads({ gh, wait: waitForTrusted }, slug).policyAt();
     return state === "unread" ? "unreadable" : state;
   } catch {
     return "unreadable";
@@ -89,12 +89,10 @@ export function runFromEnvironment({
   // `plan_approval`, `merge`, `budget`, `max_running`, `max_attempts`, `max_resolutions` and
   // the `minutes` of `limits` from it. A file it cannot read holds every plan, and says so.
   let configText = null;
-  // Kept, so that the reading of the policy does not ask for the name again.
-  let branch;
   const killOn = env.AGENT_KIT_FACTORY_ENABLED === "true";
   if (killOn) {
     try {
-      configText = tracker.readFile(SWEEP_CONFIG_PATH, (branch = tracker.defaultBranch()));
+      configText = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
     } catch (error) {
       out(`notice: ${SWEEP_CONFIG_PATH} could not be read (${error.message}): every plan is held`);
       configText = UNREADABLE;
@@ -134,7 +132,7 @@ export function runFromEnvironment({
         }
       : {
           mode: engine.name === "orchestrate" ? "orchestrate" : "hand",
-          delivery: deliveryOfBranch({ gh, slug, branch: () => branch ?? defaultBranch() }),
+          delivery: deliveryOfBranch({ gh, slug }),
         };
   const securityStarts = killOn
     ? securityStartsOf({ ...policyGiven(), env, slug, gh, defaultBranch })

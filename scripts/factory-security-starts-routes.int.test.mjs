@@ -14,7 +14,7 @@ import {
   withClaimBase,
 } from "../cli/src/factory/sweep/security-hold.mjs";
 import { SECURITY_START_NOTICES as NOTICES } from "../cli/src/factory/sweep/security-starts.mjs";
-import { sweepBy } from "./factory-sweep-routes.mjs";
+import { RECORDED_CASES, sweepBy } from "./factory-sweep-routes.mjs";
 import { policyText, PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
 import { BROKEN, fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
 
@@ -32,15 +32,19 @@ const CONFIDENTIAL = policyText();
 const ok = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: "" });
 const pull = { number: 9, state: "open", head: { sha: HEAD, repo: { full_name: "o/r" } } };
 
-const isPolicyTarget = (target) => /\/contents\/\.github\/agent-kit\?|\/git\/blobs\//.test(target);
+const isPolicyTarget = (target) =>
+  /\/contents\/\.github\/agent-kit(?:\?|$)|\/git\/blobs\//.test(target);
 
 /** The stand-in's answers about the default branch's policy and the pull request. */
 const github =
-  (policy, { broken = false } = {}) =>
+  (policy, { broken = false, tried } = {}) =>
   (call) => {
     const target = call.target ?? call.path;
     if (/pulls\/9$/.test(target)) return ok({ ...pull, base: { sha: BASE } });
-    if (broken && /contents\/\.github\/agent-kit\?/.test(target)) return BROKEN;
+    if (broken && /contents\/\.github\/agent-kit(?:\?|$)/.test(target)) {
+      tried?.push(target);
+      return BROKEN;
+    }
     // The factory config is the fixture's own.
     if (!isPolicyTarget(target)) return undefined;
     return fileAnswer({ main: policy ? { [POLICY_AT]: policy } : {} }, target);
@@ -49,7 +53,7 @@ const github =
 const short = (requests) =>
   requests.map((args) => args.map((a) => (/^<?query[=]?/.test(a) ? "query" : a)));
 const isPolicyRead = (args) =>
-  args.some((a) => /\/contents\/\.github\/agent-kit\?|\/git\/blobs\//.test(a));
+  args.some((a) => /\/contents\/\.github\/agent-kit(?:\?|$)|\/git\/blobs\//.test(a));
 const isStart = (args) => args.some((a) => a.endsWith("factory-security.yml/dispatches"));
 const isPullRead = (args) => args.some((a) => /\/pulls\/9$/.test(a));
 const claimBodies = (got) =>
@@ -60,29 +64,113 @@ const claimBodies = (got) =>
 const times = (text, part) => text.split(part).length - 1;
 
 describe("without a confidential reporting policy", () => {
+  // The reads of the policy that a route makes: none, or one and two over the API.
   const reads = { dispatcher: [0, 0], hand: [1, 2], engine: [1, 2] };
-  for (const [name, routes] of Object.entries(RECORDED)) {
-    for (const [route, recorded] of Object.entries(routes)) {
-      it(`${route} asks and writes as before on ${name}`, () => {
+  for (const [label, { name, routes = Object.keys(reads), ...given }] of Object.entries(
+    RECORDED_CASES,
+  )) {
+    for (const route of routes) {
+      it(`${route} asks, writes, prints, starts and exits as before with ${label}`, () => {
+        const recorded = RECORDED[label][route];
         for (const [at, policy] of [undefined, PRIVATE_TEXT].entries()) {
           const got = sweepBy(route, name, {
+            ...given,
             policy,
             onCall: route === "dispatcher" ? undefined : github(policy),
           });
           assert.deepEqual(got.unknown, []);
-          assert.equal(got.requests.filter(isPolicyRead).length, reads[route][at]);
-          assert.deepEqual(short(got.requests.filter((r) => !isPolicyRead(r))), recorded);
+          assert.deepEqual(
+            {
+              requests: short(got.requests.filter((r) => !isPolicyRead(r))),
+              stages: got.stages,
+              out: got.out,
+              exit: got.exit ?? null,
+            },
+            recorded,
+          );
+          // With the Kill switch off nothing is read. Otherwise the reads stand together,
+          // right before the query.
+          const count = label === "a drain" ? 0 : reads[route][at];
+          const places = got.requests.flatMap((r, i) => (isPolicyRead(r) ? [i] : []));
+          assert.equal(places.length, count);
+          const query = got.requests.findIndex((r) => r.includes("graphql"));
+          assert.deepEqual(
+            places,
+            Array.from({ length: count }, (_, i) => query - count + i),
+          );
         }
       });
     }
   }
+});
 
-  it("reads no policy with the Kill switch off", () => {
-    for (const route of ["hand", "engine"]) {
-      const got = sweepBy(route, "drain-does-not-expire-a-claim.json", { onCall: github() });
-      assert.equal(got.requests.filter(isPolicyRead).length, 0, route);
+describe("a queued security Claim", () => {
+  const RESUMED = "queued-with-a-live-claim-resumes-it.json";
+  const lines = (base) => (fixture) => {
+    const [comment] = fixture.read.issues[0].comments;
+    comment.body = `${comment.body.replace("stage=plan", "stage=security")}\n<!-- factory:claim-head v=1 head=${HEAD} -->`;
+    if (base) comment.body += `\n<!-- factory:claim-delivery v=1 confidential base=${BASE} -->`;
+  };
+  // The query names every label, so it is no move.
+  const moves = (got) =>
+    got.requests.flat().filter((a) => !a.startsWith("query=") && a.includes("factory:planning"))
+      .length;
+  const started = (got) => got.requests.filter(isStart).length + got.stages.length;
+
+  for (const route of ["dispatcher", "hand", "engine"]) {
+    for (const [kind, policy] of [
+      ["no policy", undefined],
+      ["a private policy", PRIVATE_TEXT],
+    ]) {
+      const sweep = (base) =>
+        sweepBy(route, RESUMED, {
+          policy,
+          onCall: route === "dispatcher" ? undefined : github(policy),
+          edit: lines(base),
+        });
+
+      it(`is not resumed on the ${route} route under ${kind} when its comment has a base`, () => {
+        const got = sweep(true);
+        assert.deepEqual(got.unknown, []);
+        assert.deepEqual([started(got), moves(got)], [0, 0]);
+        assert.equal(times(got.out, NOTICES["claim-base"]), 1, got.out);
+      });
+
+      it(`is resumed as before on the ${route} route under ${kind} without a third line`, () => {
+        const got = sweep(false);
+        assert.equal(started(got), 1);
+        assert.ok(moves(got) > 0);
+        assert.ok(!got.out.includes(NOTICES["claim-base"]));
+      });
     }
-  });
+  }
+});
+
+describe("a policy that cannot be read, in a repository that has none", () => {
+  const BOTH = "checking-with-no-checks-starts-qa-and-security.json";
+  const dispatched = (got) =>
+    got.requests
+      .flat()
+      .filter((a) => a.endsWith("/dispatches"))
+      .concat(got.stages.map(([, given]) => given.stage));
+
+  for (const route of ["hand", "engine"]) {
+    it(`leaves out the security Stage alone on the ${route} route`, () => {
+      const before = sweepBy(route, BOTH, { onCall: github(undefined) });
+      const tried = [];
+      const got = sweepBy(route, BOTH, {
+        onCall: github(undefined, { broken: true, tried }),
+      });
+      assert.equal(tried.length, 3);
+      assert.equal(times(got.out, NOTICES["branch-policy"]), 1, got.out);
+      assert.deepEqual(claimBodies(got), []);
+      assert.ok(claimBodies(before).length > 0);
+      const others = (all) => dispatched(all).filter((d) => !d.includes("security"));
+      assert.ok(others(before).length > 0);
+      assert.deepEqual(others(got), others(before));
+      assert.equal(got.exit, before.exit);
+    });
+  }
 });
 
 describe("a sweep by hand", () => {
@@ -132,13 +220,6 @@ describe("the Orchestrate engine's sweep", () => {
     const got = sweepBy("engine", ONLY, { onCall: moved });
     assert.deepEqual([claimBodies(got), got.stages], [[], []]);
     assert.equal(times(got.out, NOTICES.pull), 1, got.out);
-  });
-
-  it("reads no pull request in a dry run, and says where the third line comes from", () => {
-    const got = sweepBy("engine", ONLY, { onCall: github(CONFIDENTIAL), dryRun: true });
-    assert.equal(got.requests.filter(isPullRead).length, 0);
-    assert.deepEqual([claimBodies(got), got.stages], [[], []]);
-    assert.equal(times(got.out, NOTICES["dry-run"]), 1, got.out);
   });
 
   it("writes and starts as before under a private policy", () => {

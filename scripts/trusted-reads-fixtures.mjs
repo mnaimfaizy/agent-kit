@@ -38,7 +38,8 @@ const idOf = (bytes) => createHash("sha1").update(bytes).digest("hex");
 
 /**
  * The answer for one `repos/<repo>/...` target, or undefined for a path that is no folder or blob.
- * `refs` gives the files of each ref: `{ <ref>: { <path>: bytes or text } }`.
+ * `refs` gives the files of each ref: `{ <ref>: { <path>: bytes or text } }`. A request
+ * without a ref reads the default branch's, given as `main`.
  */
 export function fileAnswer(refs, target) {
   const blob = /^repos\/[^/]+\/[^/]+\/git\/blobs\/([0-9a-f]+)$/.exec(target);
@@ -54,9 +55,9 @@ export function fileAnswer(refs, target) {
     }
     return NOT_FOUND;
   }
-  const listed = /^repos\/[^/]+\/[^/]+\/contents\/([^?]+)\?ref=(.+)$/.exec(target);
+  const listed = /^repos\/[^/]+\/[^/]+\/contents\/([^?]+)(?:\?ref=(.+))?$/.exec(target);
   if (!listed) return undefined;
-  const [, folder, ref] = listed;
+  const [, folder, ref = "main"] = listed;
   const files = refs[decodeURIComponent(ref)] ?? {};
   const entries = Object.entries(files)
     .filter(([path]) => path.startsWith(`${folder}/`))

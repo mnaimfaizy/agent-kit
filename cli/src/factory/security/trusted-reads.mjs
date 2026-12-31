@@ -1,4 +1,4 @@
-// The reporting policy and the Release approval at a commit, or at a branch,
+// The reporting policy and the Release approval at a commit, or at the default branch,
 // over GitHub's API. It reads with GET only, lists the folder and then reads
 // the one file by its id: GitHub follows a link that is read by its path.
 // See ADR 0075
@@ -105,8 +105,9 @@ const isBlob = (v) =>
   /^[A-Za-z0-9+/\s]*(?:=\s*){0,2}$/.test(v.content);
 
 /**
- * The two reads for one repository. Each ref is read once, an answer that did
- * not come is not kept, and neither function throws on what GitHub answers.
+ * The two reads for one repository, each at a commit or, without one, at the default
+ * branch. Each is read once, an answer that did not come is not kept, and neither
+ * function throws on what GitHub answers.
  * @param {{ gh: (args: string[]) => { status: number | null, stdout: string, stderr: string }, wait: (tried: number) => void }} deps
  * @param {string} repository `owner/name`
  */
@@ -141,7 +142,9 @@ export function createTrustedReads({ gh, wait }, repository) {
 
   /** The file's bytes, or why there are none. */
   const fileAt = (folder, name, ref) => {
-    const listed = asked(`contents/${folder}?ref=${encodeURIComponent(ref)}`, () => true);
+    // Without a ref GitHub reads the default branch; its name could be a tag's too.
+    const at = ref === undefined ? "" : `?ref=${encodeURIComponent(ref)}`;
+    const listed = asked(`contents/${folder}${at}`, () => true);
     if (listed === NOT_THERE || listed === UNANSWERED) return listed;
     if (!Array.isArray(listed)) return NOT_A_FILE;
     const entry = listed.find((one) => one?.name === name);

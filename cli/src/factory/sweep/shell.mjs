@@ -7,7 +7,7 @@
 // are skipped, and the sweep goes on with the next issue. A Claim that is not
 // read back as the winner fails the same way, so the issue is never moved.
 
-import { withClaimBase } from "./security-hold.mjs";
+import { parseClaimBase, withClaimBase } from "./security-hold.mjs";
 import { SECURITY_START_NOTICES } from "./security-starts.mjs";
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
 import { attemptOfBranch } from "../build/attempt-branch.mjs";
@@ -190,6 +190,7 @@ export function runSweep({
   const failed = new Set();
   // The security Claims that were not written: their starts are left out, and nothing else is.
   const unclaimed = new Set();
+  const unresumed = resumesForABase(actions, read.issues ?? [], engine);
   for (const action of actions) {
     if (action.type === "notice") {
       log(`notice${action.issue ? ` #${action.issue}` : ""}: ${action.message}`);
@@ -200,11 +201,17 @@ export function runSweep({
       results.push({ action, status: "skipped" });
       continue;
     }
+    const unresumedClaim = unresumed.get(action.issue);
+    const isStartOfIt = action.type === "start-stage" && action.claim === unresumedClaim;
+    if (isStartOfIt) log(`notice #${action.issue}: ${SECURITY_START_NOTICES["claim-base"]}`);
+    if (
+      unresumedClaim !== undefined &&
+      (isStartOfIt || (action.type === "set-state" && action.reason === "resume-claim"))
+    ) {
+      results.push({ action, status: "skipped" });
+      continue;
+    }
     if (dryRun) {
-      // A dry run reads no pull request, so it has no base to show.
-      if (securityStarts && action.type === "claim" && action.claim.stage === "security") {
-        log(`notice #${action.issue}: ${SECURITY_START_NOTICES["dry-run"]}`);
-      }
       results.push({ action, status: "planned" });
       continue;
     }
@@ -241,6 +248,28 @@ export function runSweep({
     }
   }
   return { actions, results };
+}
+
+/**
+ * The security Claims that would be started again although they were written for a
+ * confidential audit, by issue. Such a start would have no head and base, so neither
+ * it nor the move that goes with it is carried out, and the Claim expires.
+ */
+function resumesForABase(actions, issues, engine) {
+  const written = new Set(actions.filter((a) => a.type === "claim").map((a) => a.claim.claim));
+  const found = new Map();
+  for (const { type, stage, claim, issue: number } of actions) {
+    if (type !== "start-stage" || stage !== "security" || written.has(claim)) continue;
+    const issue = issues.find((i) => i.number === number);
+    const hasBase = claimsOf(issue, engine).some(
+      (c) =>
+        c.stage === "security" &&
+        c.claim === claim &&
+        parseClaimBase(issue.comments.find((one) => one.id === c.commentId)?.body) !== undefined,
+    );
+    if (hasBase) found.set(number, claim);
+  }
+  return found;
 }
 
 function apply(action, { tracker, engine, clock, log, securityStarts }) {

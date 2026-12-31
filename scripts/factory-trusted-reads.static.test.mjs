@@ -48,6 +48,23 @@ test("the module reads the policy at the path that the Git reader reads", () => 
   assert.ok(!reads.asked.some((target) => target.includes("reporting-policy.json")));
 });
 
+test("without a ref the request has none, so that no tag can answer for the default branch", () => {
+  const asked = [];
+  const answers = (target) => fileAnswer({ main: { [POLICY_AT]: policyText() } }, target);
+  const gh = (args) => {
+    asked.push(args.at(-1));
+    return answers(args.at(-1));
+  };
+  const reads = createTrustedReads({ gh, wait: () => {} }, "o/r");
+  assert.deepEqual(reads.policyAt(), confidential);
+  assert.equal(reads.approvalAt(), null);
+  assert.ok(!asked.some((target) => target.includes("ref=")), asked.join());
+  assert.equal(asked[0], FOLDER);
+  // Kept as the default branch's, apart from any ref.
+  reads.policyAt();
+  assert.equal(asked.filter((target) => target === FOLDER).length, 1);
+});
+
 test("a branch's name goes into the request encoded", () => {
   const reads = over({}, () => NOT_FOUND);
   reads.policyAt("release/a b&c");
