@@ -702,6 +702,16 @@ def test_bump_leaves_phrases_about_older_releases_alone() -> None:
     assert bumped == "from tag `v1.0.0` or earlier; e.g. `v1.0.1`\n"
 
 
+def test_bump_moves_the_tag_of_the_approval_check_on_its_page() -> None:
+    path = "docs/design/release-approval.md"
+    text = (ROOT / path).read_text(encoding="utf-8")
+    call = "    uses: mnaimfaizy/agent-kit/.github/workflows/release-approval-check-reusable.yml@"
+    [line] = [line for line in text.splitlines() if line.startswith(call)]
+    assert not release.is_history(path)
+    bumped, _ = release.bump_text(text, line.removeprefix(call), "v9.9.9")
+    assert [line for line in bumped.splitlines() if line.startswith(call)] == [f"{call}v9.9.9"]
+
+
 def test_bump_leaves_a_line_marked_release_history_alone() -> None:
     # beta.15's prep moved init's FIRST_HARNESS_TAG, the first tag with cli/harnesses.json (#631).
     text = 'const FIRST_HARNESS_TAG = "v1.0.0-beta.5"; // release:history\nconst PIN = "v1.0.0-beta.5";\n'

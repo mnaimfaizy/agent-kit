@@ -31,11 +31,19 @@ FLOWS = [
         "Confidential security audit",
         "design/workflow-publication.md#the-workflow",
     ),
+    (
+        "release-approval-check-reusable.yml",
+        "Release approval check",
+        "design/release-approval.md#the-check-before-a-merge",
+    ),
 ]
 
 NOTES = {
     "security-confidential-reusable.yml": (
         "**No Caller may use this workflow yet.** This release refuses every run of it."
+    ),
+    "release-approval-check-reusable.yml": (
+        "**It serves the confidential path alone, which is not in use.** No Caller uses this workflow."
     ),
 }
 
@@ -93,7 +101,8 @@ def render() -> str:
     for filename, title, guide in FLOWS:
         data = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))
         on = data.get(True, data.get("on"))
-        contract = on["workflow_call"]
+        # A workflow without inputs, secrets or outputs has an empty key.
+        contract = on["workflow_call"] or {}
         permissions = _permissions(data)
         out += [
             f"## {title}",
@@ -103,10 +112,16 @@ def render() -> str:
             "",
             "**Caller permissions:** " + ", ".join(f"`{k}: {v}`" for k, v in permissions.items()),
             "",
-            "| Input | Required | Default | Description |",
-            "| ----- | -------- | ------- | ----------- |",
         ]
-        for name, spec in (contract.get("inputs") or {}).items():
+        inputs = contract.get("inputs") or {}
+        if inputs:
+            out += [
+                "| Input | Required | Default | Description |",
+                "| ----- | -------- | ------- | ----------- |",
+            ]
+        else:
+            out.append("No inputs.")
+        for name, spec in inputs.items():
             required = "yes" if spec.get("required") else "no"
             out.append(f"| `{name}` | {required} | {_default(spec)} | {_cell(spec.get('description', ''))} |")
         secrets = contract.get("secrets") or {}

@@ -337,6 +337,18 @@ No secrets.
 | `AGENT_KIT_REPORTING_APP_PRIVATE_KEY` | no       | The private key of the GitHub App that delivers the report. It belongs to the environment `agent-kit-reporting`; without it nothing is delivered.                          |
 | `AGENT_KIT_TRANSFER_IDENTITIES`       | no       | The identities that open a sealed report: a JSON object from key id to age identity. It belongs to the environment `agent-kit-reporting`; without it nothing is delivered. |
 
+## Release approval check
+
+**It serves the confidential path alone, which is not in use.** No Caller uses this workflow.
+
+`uses: mnaimfaizy/agent-kit/.github/workflows/release-approval-check-reusable.yml@<tag>` — guide: [design/release-approval.md#the-check-before-a-merge](design/release-approval.md#the-check-before-a-merge)
+
+**Caller permissions:** `contents: read`
+
+No inputs.
+
+No secrets.
+
 ## Orchestrate engine
 
 **Internal and dormant.** One variable of `agent-kit factory run` has no use yet: this release refuses every audit that needs it.
