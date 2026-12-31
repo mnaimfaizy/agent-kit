@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { startConfidentialChild } from "../cli/src/exec.mjs";
 import { confidentialAudit } from "../cli/src/factory/run/confidential-audit.mjs";
-import { confidentialOf, until } from "./confidential-audit-fixtures.mjs";
+import { confidentialOf, passingCheck, until } from "./confidential-audit-fixtures.mjs";
 import { watchPoints } from "./confidential-kill-points.mjs";
 
 const { world, module, does, points } = JSON.parse(process.argv[2]);
@@ -29,6 +29,13 @@ if (does.startsWith("start")) {
   const stopping = new AbortController();
   await confidentialAudit({
     ...world.run,
+    check: {
+      ...passingCheck(),
+      after() {
+        point("check after");
+        return passingCheck().after();
+      },
+    },
     signal: stopping.signal,
     log: () => {},
     startChild(env) {

@@ -42,6 +42,9 @@ const SCHEMA = JSON.parse(
 
 /** @typedef {{ result: Record<string, any> } | { failed: string }} Checked */
 
+/** Whether a value has the form of the line of a passed check. */
+export const resultFits = (value) => problems(SCHEMA, value).length === 0;
+
 function parsed(text) {
   try {
     return JSON.parse(text);
@@ -55,7 +58,7 @@ function judged(status, out, err) {
   const said = Buffer.concat(out).toString("utf8");
   if (status === 0 && said.length > 1 && said.indexOf("\n") === said.length - 1) {
     const result = parsed(said);
-    if (result !== undefined && problems(SCHEMA, result).length === 0) return { result };
+    if (result !== undefined && resultFits(result)) return { result };
   }
   const lines = Buffer.concat(err).toString("utf8").split("\n");
   const line = lines.find((one) => one.startsWith(REFUSED)) ?? "";

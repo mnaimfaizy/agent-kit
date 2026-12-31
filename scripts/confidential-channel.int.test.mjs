@@ -19,7 +19,7 @@ import {
 } from "../cli/src/factory/run/confidential-audit.mjs";
 import { confidentialChild } from "../cli/src/factory/run/confidential-child.mjs";
 import { readRecord } from "../cli/src/factory/run/confidential-record.mjs";
-import { makeWorld, until } from "./confidential-audit-fixtures.mjs";
+import { passingCheck, makeWorld, until } from "./confidential-audit-fixtures.mjs";
 import { ACTIVE_KEY, DESTINATION, KEYS } from "./reporting-eligibility-fixtures.mjs";
 
 const ID = randomBytes(6).toString("hex");
@@ -56,6 +56,7 @@ async function engine() {
   const lines = [];
   const running = confidentialAudit({
     ...world.run,
+    check: passingCheck(),
     signal: stopping.signal,
     log: (text) => lines.push(text),
     startChild: () => child,

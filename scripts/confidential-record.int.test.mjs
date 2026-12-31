@@ -36,6 +36,7 @@ import {
   runFolder,
   storeRecord,
 } from "../cli/src/factory/run/confidential-record.mjs";
+import { resultOf } from "./host-check-fixtures.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "agent-kit-record-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -151,6 +152,11 @@ describe("a record's form", () => {
       { ...ADMITTED, sandbox: { ...SANDBOX, runtime: "sbx", template: "c".repeat(64) } },
       ENDED,
       { ...ENDED, handed_over: true },
+      { ...FIRST, package: { result: resultOf() } },
+      ...["passed", "failed", "missing"].map((after) => ({
+        ...ENDED,
+        package: { result: resultOf(), after },
+      })),
     ]) {
       assert.deepEqual(readRecord(kept(record), CLAIM), record);
     }
@@ -186,6 +192,11 @@ describe("a record's form", () => {
     ["an end that says nothing of the plaintext", without(ENDED, "plaintext_gone")],
     ["a word for a cancelled run", { ...ENDED, state: "cancelled" }],
     ["a hand-over before the end", { ...ADMITTED, handed_over: true }],
+    ["a package without its result", { ...FIRST, package: { after: "passed" } }],
+    ["a result that is not one", { ...FIRST, package: { result: {} } }],
+    ["a result with a key more", { ...FIRST, package: { result: resultOf({ more: 1 }) } }],
+    ["another word after the run", { ...ENDED, package: { result: resultOf(), after: "ok" } }],
+    ["more beside the result", { ...FIRST, package: { result: resultOf(), more: 1 } }],
   ]) {
     it(`refuses ${what}, to write and to read`, () => {
       const dir = kept();

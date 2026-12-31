@@ -30,6 +30,9 @@ export const refused = (reason, detail = "made up") => ({
   stderr: `host-package: refused ${reason}: ${detail}\n`,
 });
 
+/** A passed check that names the Consumer's commit that it was asked about, as the tool does. */
+export const follows = (over) => ({ ...passed(over), follow: true });
+
 // `hang` never ends; `keep` leaves a process that holds the streams, in a group of its own
 // or in the tool's. Both end by themselves after a minute, should a suite be cut off.
 const SCRIPT = `
@@ -56,8 +59,15 @@ if (answer.keep !== undefined) {
   writeFileSync(here + ".kept", String(kept.pid));
   kept.unref();
 }
+if (answer.delay) await new Promise((resolve) => setTimeout(resolve, answer.delay));
 process.stderr.write(answer.stderr ?? "");
-process.stdout.write(answer.stdout ?? "");
+let stdout = answer.stdout ?? "";
+if (answer.follow) {
+  const at = process.argv.indexOf("--consumer-commit");
+  const commit = at < 0 ? null : process.argv[at + 1];
+  stdout = JSON.stringify({ ...JSON.parse(stdout), consumer_commit: commit }) + "\\n";
+}
+process.stdout.write(stdout);
 if (answer.hang) {
   writeFileSync(here + ".hangs", "");
   setTimeout(() => {}, 60000);
@@ -66,7 +76,7 @@ if (answer.hang) {
 
 /**
  * A stand-in tool in `folder`. `plan` is one answer for each call, the last one
- * repeating: `{ stdout?, stderr?, status?, hang?, keep?: "apart" | "along" }`.
+ * repeating: `{ stdout?, stderr?, status?, hang?, keep?: "apart" | "along", follow?, delay? }`.
  */
 export function standInTool(folder, plan, name = "tool.mjs") {
   const path = join(folder, name);

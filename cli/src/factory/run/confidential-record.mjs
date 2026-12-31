@@ -25,6 +25,7 @@ import { join } from "node:path";
 
 import { TRANSFER_OUTPUT_CAP } from "../../exec.mjs";
 import { problems } from "../../harness/custom/schema.mjs";
+import { resultFits } from "../../host-check.mjs";
 import { runIdOf } from "../records/engine-record.mjs";
 
 const SCHEMA = JSON.parse(
@@ -94,7 +95,8 @@ function contradicts(r) {
     over !== (r.ended_at !== undefined) ||
     over !== (r.plaintext_gone !== undefined) ||
     (r.word !== undefined && r.state !== "ended") ||
-    (r.handed_over !== undefined && !over)
+    (r.handed_over !== undefined && !over) ||
+    (r.package !== undefined && !resultFits(r.package.result))
   );
 }
 

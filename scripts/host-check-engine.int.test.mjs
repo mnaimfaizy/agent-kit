@@ -5,13 +5,14 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -24,8 +25,10 @@ import { fileURLToPath } from "node:url";
 import { main } from "../cli/src/cli.mjs";
 import { stateDirOf } from "../cli/src/factory/engine/lockfile.mjs";
 import { runFactoryRun } from "../cli/src/factory/run/command.mjs";
+import { requestName } from "../cli/src/security/local-request.mjs";
+import { accountsOf, makeWorld, toolIn, until, withHost } from "./confidential-audit-fixtures.mjs";
 import { ENV, NOW, wholeRunner } from "./factory-run-whole-fixtures.mjs";
-import { passed, refused, standInTool } from "./host-check-fixtures.mjs";
+import { follows, passed, refused, resultOf, standInTool } from "./host-check-fixtures.mjs";
 
 const PROCESS = fileURLToPath(new URL("host-check-engine-process.mjs", import.meta.url));
 const HOST = "AGENT_KIT_CONFIDENTIAL_HOST";
@@ -380,5 +383,132 @@ describe("a check that fails while the engine waits for its next sweep", () => {
     assert.equal(code, 1, lines.join("\n"));
     assert.equal(looks, 0, "no clean-up after it");
     assert.equal(times(lines, SWEPT), 1);
+  });
+});
+
+// An admitted run that waits to be handed over: the start's second pass checks for it.
+describe("the check before a start hands anything over", () => {
+  const WAITING = "claim-waiting";
+  const openClaim = {
+    engine: "orchestrate",
+    claim: "cut7",
+    stage: "security",
+    attempt: 1,
+    run: "901",
+    expires: new Date(NOW + 3_600_000).toISOString().replace(/\.\d+Z$/, "Z"),
+  };
+
+  /** `factory run` over a made-up host; `during` runs while the tool is at its check. */
+  async function started(plan, { during, clock = () => NOW, fails = () => false } = {}) {
+    const world = withHost(makeWorld());
+    const tool = toolIn(world.root, plan);
+    const home = newHome();
+    const run = join(stateDirOf(home, "o/r"), "confidential", WAITING);
+    mkdirSync(run, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(run, "record.json"),
+      JSON.stringify({
+        version: 1,
+        source: 515151,
+        key: `orchestrate:515151:${WAITING}`,
+        issue: 7,
+        head: "a".repeat(40),
+        base: "b".repeat(40),
+        harness: "claude-code",
+        kit: "1.0.0",
+        started_at: NOW,
+        destination: 1,
+        transfer_key: `sha256:${"a".repeat(64)}`,
+        state: "cancelled",
+        ended_at: NOW,
+        plaintext_gone: true,
+        package: { result: resultOf(), after: "passed" },
+      }),
+    );
+    const lines = [];
+    const commands = [];
+    const under = wholeRunner((_, ...command) => commands.push(command.join(" ")), { openClaim });
+    const refuses = { status: 1, stdout: "", stderr: "made up" };
+    const runner = (cmd, args, ...rest) => (fails(args) ? refuses : under(cmd, args, ...rest));
+    runner.start = under.start;
+    const signals = new EventEmitter();
+    const running = runFactoryRun({
+      repo: "o/r",
+      cwd: home,
+      once: true,
+      runner,
+      env: { ...ENV, [HOST]: world.at("host.json"), [STARTER]: String(process.ppid) },
+      clock,
+      nonce: (issue, attempt) => `claim-${issue}-${attempt}`,
+      signals,
+      host: "alpha",
+      home,
+      pid: process.pid,
+      uuid: () => "me",
+      platform: "linux",
+      sleep: (_, signal) => sleep(20, undefined, { signal }).catch(() => {}),
+      pipelines: { security: async () => ({}) },
+      accounts: accountsOf(world.root),
+      out: (line) => lines.push(line),
+      err: (line) => lines.push(line),
+    });
+    if (during) {
+      await until(() => tool.calls().length === 1);
+      during(signals);
+    }
+    const code = await running;
+    const record = JSON.parse(readFileSync(join(run, "record.json"), "utf8"));
+    const handed = existsSync(world.at("spool", requestName(`orchestrate:515151:${WAITING}`)));
+    assert.equal(record.handed_over === true, handed);
+    return { code, lines, commands, handed, home, calls: tool.calls() };
+  }
+
+  const released = "restart: released security Claim cut7 on #7 (engine-restart)";
+  const cleaned = (commands) => commands.some((command) => command.startsWith("docker "));
+
+  it("hands over after a check that passes", async () => {
+    const got = await started([follows()]);
+    assert.equal(got.code, 0, got.lines.join("\n"));
+    assert.equal(got.handed, true);
+    assert.deepEqual(
+      got.calls.map(({ args }) => args),
+      [["check"]],
+    );
+  });
+
+  it("that fails: nothing is handed over, the rest of the start follows, and no sweep", async () => {
+    const got = await started([refused("package")]);
+    assert.equal(got.code, 1, got.lines.join("\n"));
+    assert.equal(got.handed, false);
+    assert.equal(times(got.lines, "Confidential audit: the package check failed: package."), 1);
+    assert.equal(times(got.lines, FAILED), 1);
+    assert.equal(times(got.lines, released), 1);
+    assert.ok(cleaned(got.commands), "the engine's own clean-up of sandboxes");
+    assert.equal(times(got.lines, SWEPT), 0);
+    assert.equal(times(got.lines, "factory run: stopped"), 1);
+    assert.deepEqual(locks(got.home), []);
+  });
+
+  it("hands nothing over when a stop comes during it", async () => {
+    const got = await started([{ ...follows(), delay: 1000 }], {
+      during: (signals) => signals.emit("SIGINT"),
+    });
+    assert.equal(got.code, 0, got.lines.join("\n"));
+    assert.equal(got.handed, false);
+    assert.equal(times(got.lines, SWEPT), 0);
+  });
+
+  it("hands nothing over when the lease is lost during it", async () => {
+    let lost = false;
+    let now = NOW;
+    const got = await started([{ ...follows(), delay: 1000 }], {
+      clock: () => now,
+      // The lease cannot be renewed, and by then it is about to lapse.
+      fails: (args) => lost && args.includes("number=1"),
+      during: () => ((lost = true), (now += 3_600_000)),
+    });
+    assert.equal(got.code, 1, got.lines.join("\n"));
+    assert.equal(got.handed, false);
+    assert.equal(times(got.lines, "factory run: the Engine lease is about to lapse"), 1);
   });
 });

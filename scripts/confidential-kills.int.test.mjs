@@ -49,6 +49,9 @@ const ENGINE = [
   // Its end: the child has left its files.
   ...writes(RUN, transfer),
   ["send stored", transfer],
+  // Its process is gone: the check after it, and then how it went.
+  ["check after", transfer],
+  ...writes(RUN, transfer),
 ];
 
 /** The state folder first, and then the spool, each sorted. */
@@ -100,6 +103,8 @@ const CANCEL = [
   ["send stored", none],
   ...writes(RUN, none),
   ["send stored", none],
+  ["check after", none],
+  ...writes(RUN, none),
 ];
 
 describe("a kill during a confidential audit, and the next start", () => {

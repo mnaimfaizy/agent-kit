@@ -62,6 +62,7 @@ export function createLauncher({
       return confidentialAudit({
         options: { ...opts, ...confidential.options, cwd: checkout ?? cwd },
         head: confidential.head,
+        check: confidential.check,
         stateDir,
         stageEnv: env,
         env: hostEnv,

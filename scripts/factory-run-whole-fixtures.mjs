@@ -42,7 +42,7 @@ const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** A GitHub with a control issue and one task that is built and through QA. */
-function github() {
+function github({ openClaim } = {}) {
   const built = {
     engine: "orchestrate",
     claim: "build7",
@@ -79,6 +79,10 @@ function github() {
         labels: ["factory:checking"],
         comments: [
           { id: 1, author: DEV, body: renderClaimComment(built), createdAt: iso(NOW - 7_200_000) },
+          // A Claim that a killed engine left open.
+          ...(openClaim
+            ? [{ id: 2, author: DEV, body: renderClaimComment(openClaim), createdAt: iso(NOW) }]
+            : []),
         ],
         pulls: [pull],
       },
@@ -168,8 +172,8 @@ function github() {
 }
 
 /** A runner over the stand-ins for GitHub and git; `note` gets each call. */
-export function wholeRunner(note = () => {}) {
-  const gh = github();
+export function wholeRunner(note = () => {}, state = {}) {
+  const gh = github(state);
   const runner = (cmd, args) => {
     note("run", cmd, ...args);
     if (cmd === "gh") return gh(args);

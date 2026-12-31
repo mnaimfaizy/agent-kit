@@ -27,6 +27,7 @@ import {
   makeWorld,
   until,
 } from "./confidential-audit-fixtures.mjs";
+import { resultOf } from "./host-check-fixtures.mjs";
 import { ACTIVE_KEY, DESTINATION, NAME, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 const { started, ended, interrupted } = CHILD_LINES;
@@ -67,6 +68,7 @@ describe("an admitted audit of the engine in its own process", () => {
         word,
         teardown: "confirmed",
         plaintext_gone: true,
+        package: { result: resultOf(), after: "passed" },
       });
       const sealed = JSON.parse(readFileSync(world.at("home", "sealed-input.json"), "utf8"));
       assert.equal(sealed.record.execution.execution, rest.key);

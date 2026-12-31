@@ -90,6 +90,7 @@ beforeEach(() => {
 function showing(path, change) {
   const { look, qualify } = accountsOf(world.root);
   return {
+    ...accountsOf(world.root),
     qualify,
     look: (seen, info) => ({ ...look(seen, info), ...(seen === path ? change : {}) }),
   };
@@ -202,6 +203,7 @@ describe("the host's settings", () => {
         const owner = () => (looks++ === 0 ? uid : PUBLISHER);
         return {
           accounts: {
+            ...accountsOf(world.root),
             qualify,
             look: (path, info) =>
               path === at("spool") ? { ...look(path, info), uid: owner() } : look(path, info),
@@ -224,12 +226,12 @@ describe("the host's settings", () => {
       const { look, qualify, platform } = accounts;
       const steady = (path, info) =>
         what === "one folder for both" ? { ...look(path, info), uid } : look(path, info);
-      const engine = confidential({ env, accounts: { look: steady, qualify, platform } });
+      const engine = confidential({
+        env,
+        accounts: { ...accountsOf(world.root), look: steady, qualify, platform },
+      });
       const printed = [];
-      assert.equal(
-        engine.prepare((line) => printed.push(line)),
-        null,
-      );
+      assert.equal(await engine.prepare((line) => printed.push(line), world.run.head), null);
       assert.deepEqual(printed, [settingsLine(name)]);
       assert.match(engine.finish(world.claim), /"tokens"/, "the usage does not need the host");
       await engine.atSweep(signal);
@@ -259,7 +261,7 @@ describe("the host's settings", () => {
     }
   });
 
-  it("are good as page and issue ask for them, also when root owns the file", () => {
+  it("are good as page and issue ask for them, also when root owns the file", async () => {
     const env = { [HOST_SETTING]: at("host.json") };
     const good = {
       settings: {
@@ -273,7 +275,8 @@ describe("the host's settings", () => {
     assert.deepEqual(readHostSettings(env, accountsOf(world.root)), good);
     assert.deepEqual(readHostSettings(env, showing(at("host.json"), { uid: 0 })), good);
     const engine = confidential();
-    assert.deepEqual(engine.prepare(assert.fail), { agePath: at("age") });
+    const { options } = await engine.prepare(assert.fail, world.run.head);
+    assert.deepEqual(options, { agePath: at("age") });
   });
 
   it("asks the real check of the age binary when no test stands in for it", () => {
@@ -562,6 +565,7 @@ describe("the policy beside the requests", () => {
     const making = at("spool", `.${requestOf(world.claim)}`);
     confidential({
       accounts: {
+        ...accountsOf(world.root),
         qualify,
         look(path, info) {
           if (path === making) seen = existsSync(policy());

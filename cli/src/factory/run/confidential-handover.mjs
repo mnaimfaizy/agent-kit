@@ -2,7 +2,8 @@
 // request it leaves in the spool for the publisher's account, the policy beside
 // it, and what a start or a sweep finishes: a run that was cut short, and the
 // removal of a request that is delivered. A run is handed over only when nothing
-// of its sandbox and no plaintext is left. A failed package check stops the engine.
+// of its sandbox and no plaintext is left, and only after a package check that
+// this start or sweep made. A failed package check stops the engine.
 // See ADR 0075
 
 import { createHash } from "node:crypto";
@@ -89,6 +90,11 @@ export const waitsLine = (claim) =>
   `Confidential audit ${claim}: it could not be finished now, and waits for the next sweep.`;
 export const unreadableLine = (claim) =>
   `Confidential audit ${claim}: its record cannot be read. A person has to look.`;
+
+export const packageLine = (reason) => `Confidential audit: the package check failed: ${reason}.`;
+
+/** A run whose check after it is not known was not checked to its end. */
+const unchecked = (record) => record.package !== undefined && record.package.after === undefined;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const positive = (v) => Number.isSafeInteger(v) && v > 0;
@@ -202,10 +208,16 @@ export function createConfidential({
   };
 
   // A Consumer that does not fit says nothing against the host: it refuses one audit.
-  function judged(checked) {
-    if (checked.failed !== undefined && checked.failed !== "consumer") onFailedCheck();
+  function judged(checked, print = log) {
+    if (checked.failed === undefined) return checked;
+    print(packageLine(checked.failed));
+    if (checked.failed !== "consumer") onFailedCheck();
     return checked;
   }
+
+  /** The package check before a use; `consumer` for an audit alone. */
+  const checkBefore = async (consumer, print) =>
+    judged(await checkBeforeUse({ env, consumer, hostTool }), print);
 
   /** The exact text of a valid policy that asks for confidential delivery, or null. */
   function confidentialPolicy(commit) {
@@ -338,26 +350,37 @@ export function createConfidential({
   }
 
   /**
-   * Hands a run over when its record allows it. `refresh` writes the policy, which
-   * has to be there before the request.
+   * What the hand-over of a run needs, or null while its record or the host does
+   * not allow one.
    */
-  function handOver(claim, refresh) {
+  function readyFor(claim) {
     const record = readRecord(stateDir, claim);
-    if (record === null || record.handed_over || record.state === undefined) return;
+    if (record === null || record.handed_over || record.state === undefined) return null;
     // A process that the child left could still write, or hold something of the sandbox.
-    if (!childGone(record.child)) return;
+    if (unchecked(record) || !childGone(record.child)) return null;
     const gone = plaintextGone(runFolder(stateDir, claim));
     // A record that names no sandbox has nothing to remove, so nobody asked.
     const torn = record.teardown ?? (record.sandbox === undefined ? "confirmed" : "unconfirmed");
     if (torn !== "confirmed" || !gone) {
       sayOnce(leftLine(claim));
-      return;
+      return null;
     }
     const { settings, wrong } = readHostSettings(env, accounts);
     if (wrong !== undefined) {
       sayOnce(settingsLine(wrong));
-      return;
+      return null;
     }
+    return { record, torn, gone, settings };
+  }
+
+  /**
+   * Hands a run over when it is ready, and says whether it did. `refresh` writes
+   * the policy, which has to be there before the request.
+   */
+  function handOver(claim, refresh) {
+    const ready = readyFor(claim);
+    if (ready === null) return false;
+    const { record, torn, gone, settings } = ready;
     const name = requestName(record.key);
     rmSync(join(settings.spool, `.${name}`), { recursive: true, force: true });
     if (!present(join(settings.spool, name)) && !isDelivered(settings, name, record)) {
@@ -371,16 +394,20 @@ export function createConfidential({
       plaintext_gone: gone,
       handed_over: true,
     });
+    return true;
   }
 
-  /** Finishes one run whose child is gone, as far as the host lets it. */
-  async function settle(claim, { ask, signal, refresh }) {
+  /**
+   * Closes one run whose child is gone and removes what is left of it. True when the run may then
+   * be handed over: never one whose Stage still runs, which hands it over itself.
+   */
+  async function settle(claim, { ask, signal }) {
     let record = readRecord(stateDir, claim);
-    if (record === null || record.handed_over || isRunning(claim)) return;
-    if (!childGone(record.child)) return;
+    if (record === null || record.handed_over || isRunning(claim)) return false;
+    if (!childGone(record.child)) return false;
     if (record.destination === undefined) {
       removeRecord(stateDir, claim);
-      return;
+      return false;
     }
     const folder = runFolder(stateDir, claim);
     const store = (next) => {
@@ -388,6 +415,8 @@ export function createConfidential({
       storeRecord(stateDir, claim, next);
       record = next;
     };
+    // Its Stage did not live to store how the check after it went.
+    if (unchecked(record)) store({ ...record, package: { ...record.package, after: "missing" } });
     try {
       rmSync(join(folder, RUN_FILES.plain), { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -412,10 +441,10 @@ export function createConfidential({
       await removeLeft(ask, sandbox, signal);
       teardown = await askTeardown(ask, sandbox);
       // A stop leaves the rest unasked, which is no answer.
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
     }
     store({ ...record, teardown, plaintext_gone: plaintextGone(folder) });
-    handOver(claim, refresh);
+    return true;
   }
 
   /**
@@ -433,6 +462,8 @@ export function createConfidential({
     const sealed = join(runFolder(stateDir, claim), RUN_FILES.sealed);
     if (![request, leaving, sealed].some(present)) return;
     const hasMode = (seen) => permissions(seen) === FILE_MODE;
+    // The note on the package is not judged: a damaged one would else stay for ever.
+    if (readReceived(settings, `${name}.package`, hasMode) === null) return;
     if (readReceived(settings, `${name}.done`, hasMode) === null) return;
     if (!isDelivered(settings, name, record, hasMode)) return;
     if (present(request)) {
@@ -446,7 +477,29 @@ export function createConfidential({
 
   const requestsIn = ({ spool }) => readdirSync(spool).filter(isRequestName);
 
-  /** Goes through every record, then renews the policy while a request is in the spool. */
+  /** Hands over what is ready, after one package check for the whole pass. */
+  async function handOverReady(claims, { signal, refresh, hostNow }) {
+    let checked;
+    for (const claim of claims) {
+      if (signal.aborted) return;
+      try {
+        if (readyFor(claim) === null) continue;
+        if (checked === undefined) {
+          checked = (await checkBefore()).failed === undefined;
+          // A stop or a lost lease can come while the tool runs.
+          if (signal.aborted) return;
+        }
+        if (checked && handOver(claim, refresh)) removeDelivered(claim, hostNow);
+      } catch {
+        sayOnce(waitsLine(claim));
+      }
+    }
+  }
+
+  /**
+   * Goes through every record in two passes, so that no check holds up the removal
+   * of plaintext and sandboxes. Then renews the policy while a request is in the spool.
+   */
   async function goThrough(signal) {
     const ask = limitedCommands({ runner, timers, signal });
     let refreshed = false;
@@ -458,15 +511,17 @@ export function createConfidential({
     // The check hashes the whole age binary, and every delivered run keeps its record.
     let host;
     const hostNow = () => (host ??= readHostSettings(env, accounts));
+    const toHandOver = [];
     for (const { claim } of listRecords(stateDir)) {
       if (signal.aborted) return;
       try {
-        await settle(claim, { ask, signal, refresh });
+        if (await settle(claim, { ask, signal })) toHandOver.push(claim);
         removeDelivered(claim, hostNow);
       } catch {
         sayOnce(waitsLine(claim));
       }
     }
+    await handOverReady(toHandOver, { signal, refresh, hostNow });
     if (signal.aborted) return;
     const { settings } = readHostSettings(env, accounts);
     if (settings !== undefined && requestsIn(settings).length > 0) refresh(settings);
@@ -485,12 +540,7 @@ export function createConfidential({
     /** Whether the policy at the Stage's trusted commit asks for a confidential audit. */
     isAsked: (commit) => confidentialPolicy(commit) !== null,
 
-    /** The package check before a use; `consumer` for an audit alone. */
-    checkBefore: async (consumer) => judged(await checkBeforeUse({ env, consumer, hostTool })),
-
-    /** The package check after a use, against what `checkBefore` gave. */
-    checkAfter: async (result, consumer) =>
-      judged(await checkAfterUse({ result, consumer, hostTool })),
+    checkBefore,
 
     /** Whether that policy was read and asks for none: one that cannot be read does not say so. */
     asksNone(commit) {
@@ -499,12 +549,23 @@ export function createConfidential({
       return readReportingPolicy(policy.text).doc?.delivery === "private";
     },
 
-    /** What a confidential audit needs of the host, or null after the one line that says why not. */
-    prepare(print) {
+    /**
+     * What a confidential audit needs of the host: the settings, then the package
+     * check with the engine's folder at the Stage's trusted `commit` as the
+     * Consumer. Null after the one line that says why not. `check` goes beside the
+     * Launcher's `options`, never into them.
+     */
+    async prepare(print, commit) {
       const { settings, wrong } = readHostSettings(env, accounts);
-      if (wrong === undefined) return { agePath: settings.age };
-      print(settingsLine(wrong));
-      return null;
+      if (wrong !== undefined) {
+        print(settingsLine(wrong));
+        return null;
+      }
+      const consumer = { path: cwd, commit };
+      const { result } = await checkBefore(consumer, print);
+      if (result === undefined) return null;
+      const after = async () => judged(await checkAfterUse({ result, consumer, hostTool }));
+      return { options: { agePath: settings.age }, check: { result, after } };
     },
 
     /**

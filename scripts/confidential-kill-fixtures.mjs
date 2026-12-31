@@ -12,6 +12,7 @@ import {
   alive,
   CHILD,
   confidentialOf,
+  passingCheck,
   requestOf,
   treeOf,
   until,
@@ -131,6 +132,7 @@ export async function startAgain(world, left, { over = {} } = {}) {
   // One Claim has one audit, and another sweep changes nothing.
   const again = await confidentialAudit({
     ...run,
+    check: passingCheck(),
     signal: new AbortController().signal,
     log: () => {},
     startChild: () => assert.fail("a second audit began"),

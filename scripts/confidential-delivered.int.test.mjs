@@ -75,6 +75,7 @@ const REMOVED = [
 const showing = (path, change) => {
   const { look, qualify } = accountsOf(world.root);
   return {
+    ...accountsOf(world.root),
     qualify,
     look: (seen, info) => ({ ...look(seen, info), ...(seen === path ? change : {}) }),
   };
@@ -109,6 +110,7 @@ describe("a delivered request", () => {
     let looks = 0;
     const { look, qualify } = accountsOf(world.root);
     const accounts = {
+      ...accountsOf(world.root),
       qualify,
       look: (path, info) => {
         looks += path.startsWith(`${at("receipts")}/`) ? 1 : 0;
@@ -134,7 +136,9 @@ describe("a delivered request", () => {
       let count = 0;
       const { look } = accountsOf(world.root);
       const qualify = () => ({ ok: (count += 1) > 0 });
-      await confidential({ accounts: { look, qualify } }).atSweep(signal);
+      await confidential({ accounts: { ...accountsOf(world.root), look, qualify } }).atSweep(
+        signal,
+      );
       return count;
     };
     const one = await checks();
@@ -177,10 +181,21 @@ describe("a delivered request", () => {
   });
 });
 
+describe("the note on the package", () => {
+  it("is not judged, so a damaged one holds no request for ever", async () => {
+    use(open);
+    putDelivered(world);
+    putReceived(world, `${name()}.package`, "{");
+    await confidential().atSweep(signal);
+    assert.deepEqual(treeOf(world), REMOVED);
+  });
+});
+
 describe("nothing is removed", () => {
   const change = (over) =>
     writeFileSync(run("record.json"), JSON.stringify({ ...record(), ...over }));
   const done = () => at("receipts", `${name()}.done`);
+  const note = () => at("receipts", `${name()}.package`);
   const receipt = () => at("receipts", name());
   const withReceipt = (over) => () => void putReceived(world, name(), receiptOf(world, over));
   const elsewhere = (path) => {
@@ -212,6 +227,10 @@ describe("nothing is removed", () => {
     "with a receipt that is a link": () => elsewhere(receipt()),
     "with a receipt of another mode": () => chmodSync(receipt(), 0o600),
     "with a receipt of the engine's account": () => ({ accounts: showing(receipt(), { uid }) }),
+    "without the note on the package": () => rmSync(note()),
+    "with a note of the engine's account": () => ({ accounts: showing(note(), { uid }) }),
+    "with a note of another mode": () => chmodSync(note(), 0o600),
+    "with a note that is a link": () => elsewhere(note()),
     "without `done`": () => rmSync(done()),
     "with a `done` of the engine's account": () => ({ accounts: showing(done(), { uid }) }),
     "with a `done` of another mode": () => chmodSync(done(), 0o600),
