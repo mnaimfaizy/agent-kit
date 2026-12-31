@@ -14,7 +14,7 @@ import {
   withClaimBase,
 } from "../cli/src/factory/sweep/security-hold.mjs";
 import { SECURITY_START_NOTICES as NOTICES } from "../cli/src/factory/sweep/security-starts.mjs";
-import { RECORDED_CASES, sweepBy } from "./factory-sweep-routes.mjs";
+import { RECORDED_CASES, securityClaim, sweepBy } from "./factory-sweep-routes.mjs";
 import { policyText, PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
 import { BROKEN, fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
 
@@ -106,11 +106,6 @@ describe("without a confidential reporting policy", () => {
 
 describe("a queued security Claim", () => {
   const RESUMED = "queued-with-a-live-claim-resumes-it.json";
-  const lines = (base) => (fixture) => {
-    const [comment] = fixture.read.issues[0].comments;
-    comment.body = `${comment.body.replace("stage=plan", "stage=security")}\n<!-- factory:claim-head v=1 head=${HEAD} -->`;
-    if (base) comment.body += `\n<!-- factory:claim-delivery v=1 confidential base=${BASE} -->`;
-  };
   // The query names every label, so it is no move.
   const moves = (got) =>
     got.requests.flat().filter((a) => !a.startsWith("query=") && a.includes("factory:planning"))
@@ -126,7 +121,7 @@ describe("a queued security Claim", () => {
         sweepBy(route, RESUMED, {
           policy,
           onCall: route === "dispatcher" ? undefined : github(policy),
-          edit: lines(base),
+          edit: securityClaim({ head: HEAD, base: base ? BASE : undefined }),
         });
 
       it(`is not resumed on the ${route} route under ${kind} when its comment has a base`, () => {
@@ -143,6 +138,51 @@ describe("a queued security Claim", () => {
         assert.ok(!got.out.includes(NOTICES["claim-base"]));
       });
     }
+  }
+});
+
+describe("a security Claim that is not resumed", () => {
+  const RESUMED = "queued-with-a-live-claim-resumes-it.json";
+  const onRoute = (route, policy, given) =>
+    sweepBy(route, RESUMED, {
+      policy,
+      onCall: route === "dispatcher" ? undefined : github(policy),
+      ...given,
+    });
+  const fields = (got, start) =>
+    got.requests.flat().filter((a) => a.startsWith(start) && !a.startsWith("query="));
+  // The engine's list holds its cancels too, and an expired Claim's run is cancelled.
+  const started = (got) =>
+    got.requests.filter(isStart).length + got.stages.filter(([what]) => what === "start").length;
+
+  for (const route of ["dispatcher", "hand", "engine"]) {
+    for (const [kind, policy] of [
+      ["no policy", undefined],
+      ["a private policy", PRIVATE_TEXT],
+    ]) {
+      it(`is held after its expiry on the ${route} route under ${kind}, and nothing starts`, () => {
+        const edit = securityClaim({ head: HEAD, base: BASE, expires: "2026-12-02T09:30:00Z" });
+        const got = onRoute(route, policy, { edit });
+        assert.deepEqual(got.unknown, []);
+        assert.equal(started(got), 0);
+        assert.deepEqual(fields(got, "labels[]="), ["labels[]=factory:paused"]);
+        const records = fields(got, "body=<!-- factory:hold ");
+        assert.deepEqual(
+          records.map((body) => / kind=(\w+) /.exec(body)?.[1]),
+          ["technical", "usage"],
+        );
+      });
+    }
+  }
+
+  for (const route of ["hand", "engine"]) {
+    it(`is left alone by a dry run on the ${route} route, which says why`, () => {
+      const edit = securityClaim({ head: HEAD, base: BASE });
+      const got = onRoute(route, undefined, { edit, dryRun: true });
+      assert.equal(started(got), 0);
+      assert.deepEqual(fields(got, "labels[]="), []);
+      assert.equal(times(got.out, NOTICES["claim-base"]), 1, got.out);
+    });
   }
 });
 

@@ -274,7 +274,7 @@ test("row 10: any other held answer is final", () => {
   const got = judgement({ state: stateAfter(foreignChain) });
   assert.deepEqual(got.answer, final("chain"));
   // Nothing of the default branch is asked for a run that is held.
-  assert.ok(!got.asked.some(([, ref]) => ref === "main"));
+  assert.ok(!got.asked.some(([, ref]) => ref === undefined));
 });
 
 test("row 11: an unread approval or policy waits without an end", () => {

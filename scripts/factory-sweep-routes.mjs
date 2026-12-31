@@ -28,10 +28,29 @@ export function fixtureOf(name, route) {
 }
 
 /**
+ * An edit of a fixture that makes its first Claim a security Claim of head `head`, with the
+ * third line for `base` when one is given, and with `expires` in place of its own.
+ */
+export function securityClaim({ head = "a".repeat(40), base, expires } = {}) {
+  return (fixture) => {
+    const [comment] = fixture.read.issues[0].comments;
+    let body = comment.body.replace("stage=plan", "stage=security");
+    if (expires) body = body.replace(/expires=\S+/, `expires=${expires}`);
+    body += `\n<!-- factory:claim-head v=1 head=${head} -->`;
+    if (base) body += `\n<!-- factory:claim-delivery v=1 confidential base=${base} -->`;
+    comment.body = body;
+  };
+}
+
+/**
  * The sweeps whose requests, writes, output and engine calls are recorded from before the
  * policy was read. `dryRun` is by hand or the Orchestrate engine's alone.
  */
 export const RECORDED_CASES = Object.freeze({
+  "a resumed security claim without line 3": {
+    name: "queued-with-a-live-claim-resumes-it.json",
+    edit: securityClaim(),
+  },
   "a live QA claim": { name: "checking-with-a-live-qa-claim-starts-only-security.json" },
   "no checks": { name: "checking-with-no-checks-starts-qa-and-security.json" },
   "a security fix": {

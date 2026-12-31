@@ -86,11 +86,13 @@ The log has one notice that says why. The sweep writes no security Claim, counts
 
 **The task waits in `factory:checking`, and it keeps what it holds:** its [Slot](slots.md#slots-max_running), and the security Stage's reserved part of the [Daily cap](budget.md). With the default `max_running` of 3, three such tasks stop every new start. Add `factory:paused` to a waiting task to free its Slot and its reserved part; the task takes both again when you remove the label.
 
-`agent-kit factory sweep` reads the default branch's policy [over the API](../design/security-evidence.md#the-reads-over-the-api), once in each sweep: one request where the folder or the file is not there, two where the file is, each tried up to three times. Under a confidential policy, or one that cannot be read, it starts no security Stage and says so once. Without one it starts it as before. A queued security Claim is then not resumed by hand either, and expires.
+`agent-kit factory sweep` reads the default branch's policy [over the API](../design/security-evidence.md#the-reads-over-the-api), once in each sweep: one request where the folder or the file is not there, two where the file is, each tried up to three times. Under a confidential policy, or one that cannot be read, it starts no security Stage and says so once. Without one it starts it as before. Under a confidential policy, or one that cannot be read, a queued security Claim is not resumed by hand either, and expires.
 
 **If GitHub does not answer in three tries,** a sweep by hand cannot tell that there is no policy, so it starts no security Stage in that sweep, also for a repository without a policy. The next sweep asks again.
 
-**A queued security Claim that has the third line is never resumed,** by the Dispatcher, by hand or on the Orchestrate engine, whatever the policy says now: that start would have no head and base. The sweep says so in one notice, and the Claim expires.
+**A queued security Claim that has the third line is never resumed,** by the Dispatcher, by hand or on the Orchestrate engine, whatever the policy says now: that start would have no head and base. The sweep says so in one notice. The resume that is left out still takes a [Slot](slots.md#slots-max_running) in that sweep's plan.
+
+**What follows the expiry.** A Claim that is not resumed expires, and what its run spent is then unknown, so the sweep holds the task: it adds `factory:paused`, starts nothing and records a Technical and a Usage hold, as after such a Claim under a confidential policy. A person ends it by restarting or withdrawing the task ([a security hold](pause.md#a-security-hold)).
 
 **The Claim of a confidential start** records the pull request's base on its [third line](../design/security-evidence.md#the-claims-third-line). The sentence for a person is the fourth.
 

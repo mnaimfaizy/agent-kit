@@ -118,6 +118,7 @@ The engine's sweep reads the default branch's [reporting policy](../design/repor
 - **A confidential policy:** right before the Claim the sweep reads the pull request, which must be open, of this repository and at the head it judged. Its base goes on the Claim's [third line](../design/security-evidence.md#the-claims-third-line), and the audit's pipeline gets that head and base. No Start record is left.
 - **A queued security Claim** is not resumed under either of the two. It expires as any other.
 - **A queued Claim that has the third line** is not resumed under any policy, and the sweep says so.
+- **After its expiry** what such a run spent is unknown, so the sweep holds the task: it adds `factory:paused`, starts nothing and records a Technical and a Usage hold. A person ends it by restarting or withdrawing the task ([a security hold](pause.md#a-security-hold)).
 
 Before the Launcher starts, the pipeline compares what the Claim was written for with its own trusted commit, and ends with one log line when:
 

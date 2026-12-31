@@ -1,4 +1,101 @@
 {
+  "a resumed security claim without line 3": {
+    "dispatcher": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=half6"
+        ]
+      ],
+      "stages": [],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 security attempt 1\nfactory sweep: 2 actions, 0 failed\n",
+      "exit": 0
+    },
+    "hand": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"],
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-X",
+          "POST",
+          "repos/o/r/actions/workflows/factory-security.yml/dispatches",
+          "-f",
+          "ref=main",
+          "-f",
+          "inputs[issue]=6",
+          "-f",
+          "inputs[attempt]=1",
+          "-f",
+          "inputs[claim]=half6"
+        ]
+      ],
+      "stages": [],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    },
+    "engine": {
+      "requests": [
+        ["api", "repos/o/r", "--jq", ".default_branch"],
+        [
+          "api",
+          "-H",
+          "Accept: application/vnd.github.raw",
+          "repos/o/r/contents/.github/factory/config.json?ref=main"
+        ],
+        ["api", "graphql", "-f", "query", "-f", "owner=o", "-f", "name=r"],
+        ["api", "repos/o/r/issues?state=open&per_page=100", "--paginate", "--slurp"],
+        ["api", "repos/o/r/issues/6/labels", "-X", "POST", "-f", "labels[]=factory:planning"],
+        ["api", "repos/o/r/issues/6/labels/factory%3Aqueued", "-X", "DELETE"]
+      ],
+      "stages": [
+        [
+          "start",
+          {
+            "type": "start-stage",
+            "issue": 6,
+            "stage": "security",
+            "attempt": 1,
+            "claim": "half6"
+          }
+        ]
+      ],
+      "out": "done: set-state #6 queued -> planning\ndone: start-stage #6 security attempt 1\nfactory sweep: 2 actions, 0 failed",
+      "exit": 0
+    }
+  },
   "a live QA claim": {
     "dispatcher": {
       "requests": [

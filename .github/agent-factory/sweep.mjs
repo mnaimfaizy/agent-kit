@@ -13918,7 +13918,7 @@ const SECURITY_START_NOTICES = Object.freeze({
     "the reporting policy of the default branch could not be read: no security Stage starts",
   "by-hand": "the reporting policy is confidential: a sweep by hand starts no security Stage",
   "claim-base":
-    "a security Claim that was written for a confidential audit is not resumed: the task waits until the Claim expires",
+    "a security Claim that was written for a confidential audit is not resumed: the task waits until the Claim expires, and is then held",
   resume:
     "a security Claim is never resumed under a confidential reporting policy, or one that cannot be read: the task waits until the Claim expires",
   pull: "the pull request could not be read as open in this repository, at the head the sweep judged: no security Claim is written and no security Stage starts",

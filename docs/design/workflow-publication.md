@@ -349,7 +349,7 @@ It ties the commits to the run itself, so they do not rest on the record alone. 
   - a `record` job whose check run somebody could set to failed: `start-record`;
   - one of the audit's four jobs whose check run somebody could set to failed: `no-pass`;
   - a job of the Caller's own that fails, so that the run does not end in `success`: `no-pass`;
-  - a second `receipt` job under the same calling job that succeeded on a machine: the run is read without a receipt, so a delivered audit counts as not delivered;
+  - a second `receipt` entry under the same calling job, whether or not it succeeded (only a `success` that [no machine ran](#what-counts-as-a-success) is left out): the run is read without a receipt, so a delivered audit counts as not delivered;
   - a `receipt` job that fails: no receipt, and the run does not end in `success`: `no-pass`.
 - **That `completed` and `at` hold without the check runs of the four jobs.** In a run that has ended, `result` is also tied to the run's own conclusion. `completed` needs only that this conclusion is none of the excluded ones, so whether `start` and `audit` succeeded, and the time in `at`, rest on the check runs of these jobs alone.
 - **That reviewed code is honest.** Code on the default branch can change the Caller or the Dispatcher. That is the Consumer's own review.

@@ -109,7 +109,7 @@ Over the API, a `.github` that is a plain file answers as a folder that is not t
 - **A Claim does not say which computer ran it.** An engine on a second computer finds no record and calls the Claim final.
 - **A withdrawn older version** is not seen after the Consumer has taken in a newer one, because the approval is read at the run's own commit.
 - **Missing rights read as `absent`.** GitHub answers 404 to a token that may not read the repository's contents, as it does for a folder that is not there.
-- **An edited third line** takes a source away. Under a private or no policy, a Claim whose line 3 was edited or removed is resumed as an ordinary one, and the function answers `not-in-force` for it, unless a Host run record says otherwise.
+- **An edited third line** takes a source away. Edited last by anyone but the engine's login, the Claim is void: it is not resumed, and the task is [held](../factory/pause.md#a-security-hold). Edited by that login itself, with line 3 removed or out of form, under a private or no policy, the Claim is resumed as an ordinary one. In both cases, without a valid line 3, the function answers `not-in-force` for it, unless a Host run record says otherwise.
 - **Nothing supplies a package check** on the Orchestrate engine yet, so a completed audit there is `implementation-unproven`.
 
 ## What was seen on GitHub
