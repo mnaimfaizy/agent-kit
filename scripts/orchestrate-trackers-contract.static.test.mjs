@@ -136,6 +136,14 @@ describe("trackers/github.md", () => {
     assert.match(set, /silently/);
     assert.match(set, /row comment stays the record/);
   });
+
+  it("saves the check runs of one commit, paginated, for `relay.mjs` to read", () => {
+    assert.match(kind("commit-checks"), /^read$/);
+    assert.match(
+      op("commit-checks"),
+      /gh api "repos\/<owner>\/<repo>\/commits\/<sha>\/check-runs\?per_page=100" --paginate > "<file>"/,
+    );
+  });
 });
 
 describe("trackers/gitlab.md", () => {
@@ -158,6 +166,34 @@ describe("trackers/gitlab.md", () => {
     const check = text.slice(at);
     for (const point of [/is_blocked_by/, /quick action/i, /closed_by/, /Planner/])
       assert.match(check, point);
+  });
+
+  it("saves the jobs of every pipeline of one commit, child pipelines through their bridges, retried jobs included", () => {
+    const save = op("commit-checks");
+    assert.match(kind("commit-checks"), /^read$/);
+    assert.match(save, /projects\/:id\/pipelines\?sha=<sha>/);
+    assert.match(save, /pipelines\/\$1\/jobs\?include_retried=true/);
+    assert.match(save, /pipelines\/\$1\/bridges/);
+    assert.match(save, /downstream_pipeline\.id/);
+    for (const field of [
+      "id",
+      "name",
+      "status",
+      "web_url",
+      "allow_failure",
+      "pipeline_id",
+      "source",
+    ])
+      assert.match(save, new RegExp(`\\b${field}\\b`), field);
+    for (const fact of [
+      /allow_failure[^.]*does not fail/,
+      /`manual` and `skipped` did not fail/,
+      /`canceled` is not a failure/,
+      /newest/,
+      /no pipeline/i,
+      /merge request pipeline/,
+    ])
+      assert.match(save, fact);
   });
 
   it("works with `glab` alone, never `gh`", () => {

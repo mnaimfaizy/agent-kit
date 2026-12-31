@@ -487,6 +487,11 @@
       "file": "skills/orchestrate/TRACKERS.md",
       "start": "| `pull-head` | read | The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's. |"
     },
+    "skills/orchestrate/TRACKERS.md:5-23": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| Operation | Kind | What it gives |",
+      "end": "| `commit-checks` | read | The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head. |"
+    },
     "skills/orchestrate/TRACKERS.md:7": {
       "file": "skills/orchestrate/TRACKERS.md",
       "start": "| `viewer` | read | The signed-in user's login: the teammate whose tickets this run builds. |"
@@ -538,11 +543,6 @@
     "skills/orchestrate/trackers/gitlab.md:96": {
       "file": "skills/orchestrate/trackers/gitlab.md",
       "start": "glab api --paginate --output ndjson \"projects/:id/issues/<n>/notes?sort=asc&order_by=created_at&per_page=100\" | jq -c 'select((.system | not) and (.body | contains(\"<!-- orchestrate:shared-board-row \"))) | {id, author: .author.username, updated_at, body}'"
-    },
-    "skills/orchestrate/TRACKERS.md:5-22": {
-      "file": "skills/orchestrate/TRACKERS.md",
-      "start": "| Operation | Kind | What it gives |",
-      "end": "| `pull-threads` | read | The open review threads of a pull request, an automatic reviewer's included. |"
     }
   }
 }

@@ -120,6 +120,12 @@ export const OPS = {
     gives: "The open review threads of a pull request, an automatic reviewer's included.",
     refs: [TRK + ":22"],
   },
+  "commit-checks": {
+    kind: "read",
+    gives:
+      "The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head.",
+    refs: [TRK + ":23"],
+  },
 };
 
 // ---- the row comment, as TEAM.md's form gives it, filled for the scenario (illustrative values)
@@ -493,7 +499,7 @@ export const DATA = {
       id: "tracker",
       label: "Tracker + remote (GitHub)",
       role: "spec #400 and its tickets",
-      refs: [ADR14 + ":7", TEAM + ":83", TRK + ":5-22"],
+      refs: [ADR14 + ":7", TEAM + ":83", TRK + ":5-23"],
     },
     {
       id: "observer",
@@ -1681,6 +1687,7 @@ export const MANIFEST = {
     "pull-closes": "read",
     "pull-merge-state": "read",
     "pull-threads": "read",
+    "commit-checks": "read",
   },
   rowMarkerPrefix: "<!-- orchestrate:shared-board-row ",
   fineToCoarseState: {

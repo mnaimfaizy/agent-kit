@@ -1,6 +1,6 @@
 # Tracker operations
 
-A Team Run ([TEAM.md](TEAM.md)) reads and writes the tracker through the operations below, and only these. How each one is done on one tracker is in that tracker's own file under [trackers/](trackers/): load only the file for the tracker this run is on, once [TEAM.md](TEAM.md#find-the-tracker) has named it. Reading a pull request's checks, and every step this list does not name, still use `gh`.
+A Team Run ([TEAM.md](TEAM.md)) reads and writes the tracker through the operations below, and only these. How each one is done on one tracker is in that tracker's own file under [trackers/](trackers/): load only the file for the tracker this run is on, once [TEAM.md](TEAM.md#find-the-tracker) has named it. Every step this list does not name, the QA steps among them, still uses `gh`.
 
 | Operation          | Kind                      | What it gives                                                                                                                                                                                           |
 | ------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,6 +20,7 @@ A Team Run ([TEAM.md](TEAM.md)) reads and writes the tracker through the operati
 | `pull-closes`      | read                      | Whether a pull request's description closes a given ticket.                                                                                                                                             |
 | `pull-merge-state` | read                      | The pull request's merge state against the Base branch, as one of four results: `behind`, `not-known`, `no-change` or `unrecognised`. An `unrecognised` value holds the row and is shown to the person. |
 | `pull-threads`     | read                      | The open review threads of a pull request, an automatic reviewer's included.                                                                                                                            |
+| `commit-checks`    | read                      | The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head.                                                 |
 
 ## A tracker file
 
