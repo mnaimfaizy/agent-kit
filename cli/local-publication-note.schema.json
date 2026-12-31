@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local publication note, version 1",
+  "description": "What the publisher's account keeps of one request until it is delivered. Rules this schema subset cannot state are kept by cli/src/security/local-publisher.mjs: `calls` and `last` are whole numbers, not negative.",
+  "type": "object",
+  "required": ["version", "calls", "last", "waiting", "package"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "calls": {
+      "type": "number"
+    },
+    "last": {
+      "anyOf": [{ "type": "number" }, { "type": "null" }],
+      "description": "When the last counted call began, in milliseconds since the epoch."
+    },
+    "waiting": {
+      "type": "boolean"
+    },
+    "package": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["archive", "after"],
+          "additionalProperties": false,
+          "properties": {
+            "archive": {
+              "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }],
+              "description": "The digest of the package's archive, as the last counted call was told it."
+            },
+            "after": {
+              "enum": ["open", "passed", "failed", "missing"]
+            }
+          }
+        },
+        { "type": "null" }
+      ],
+      "description": "What the package checks of all counted calls so far say. Null before the first one."
+    }
+  }
+}

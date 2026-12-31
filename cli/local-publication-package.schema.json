@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local publication package note, version 1",
+  "description": "What the publisher's account says of the package once a request is delivered, beside its receipt. `result`, when it is not null, has the form of cli/host-package-result.schema.json.",
+  "type": "object",
+  "required": ["version", "result", "after"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "enum": [1]
+    },
+    "result": {
+      "anyOf": [{ "type": "object" }, { "type": "null" }],
+      "description": "The line of the passed check before the delivering call, or null when that call did not live to write this note."
+    },
+    "after": {
+      "enum": ["passed", "failed", "missing"]
+    }
+  }
+}

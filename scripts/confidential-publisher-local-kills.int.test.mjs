@@ -87,6 +87,8 @@ const delivery = (before, counted) => [
   ["send DELETE /installation/token", "delivered"],
   ...shared("REQUEST", "delivered", "receipt"),
   ["rm working/call-ID/REQUEST", "receipt"],
+  ...note("receipt", "receipt"),
+  ...shared("REQUEST.package", "receipt", "receipt"),
   ...shared("REQUEST.done", "receipt", "done"),
   ["rm working/REQUEST.json", "done"],
   ["rm working/call-ID", "done"],
@@ -117,6 +119,7 @@ const FINISH = [
   ["rm working/call-DEAD", "receipt"],
   ["rm receipts/.REQUEST", "receipt"],
   ["rm working/OLD.json", "receipt"],
+  ...shared("REQUEST.package", "receipt", "receipt"),
   ...shared("REQUEST.done", "receipt", "done"),
   ["rm working/REQUEST.json", "done"],
   ["rm working/lock", "done"],
@@ -129,6 +132,7 @@ const REFUSED = [
   ...publication("nothing", "counted"),
   ["send DELETE /installation/token", "counted"],
   ["rm working/call-ID/REQUEST", "counted"],
+  ...note("counted", "counted"),
   ...note("counted", "waiting"),
   ["rm working/call-ID", "waiting"],
   ["rm working/lock", "waiting"],
@@ -180,7 +184,7 @@ async function isKilled(running) {
  * there. Every whole call ends with `exit`, and leaves what `assertEnd` wants.
  */
 async function killEach(t, rows, over = {}) {
-  const { before, add = () => {}, isOpen, exit = 0, assertEnd = assertDelivered } = over;
+  const { before, add = () => {}, isOpen, exit = 0, assertEnd = assertDelivered, ofKill } = over;
   const earlier = before === undefined ? 0 : unendedAt(FIRST, before);
   const prepared = async () => {
     const host = reportingHost(t, { isOpen });
@@ -199,13 +203,25 @@ async function killEach(t, rows, over = {}) {
     const unended = earlier + (pointOf(rows, "start publisher") > 0 ? unendedAt(rows, at) : 0);
     await ends(callAt(host, "after", { minutes: 30 }), exit);
     assertEnd(host, githubOf, { unended });
+    ofKill?.(host, at);
     await ends(callAt(host, "again", { minutes: 45 }), exit);
     assertEnd(host, githubOf, { unended });
   });
 }
 
 describe("a kill during a call, and the next one", () => {
-  it("at each point of a first delivery", (t) => killEach(t, FIRST));
+  it("at each point of a first delivery", (t) => {
+    const counted = pointOf(FIRST, "rename working/.note-ID working/REQUEST.json");
+    const noted = pointOf(FIRST, "link receipts/.REQUEST.package receipts/REQUEST.package");
+    assert.ok(counted > 0 && noted > counted);
+    return killEach(t, FIRST, {
+      // Only a call whose check after use was stored may have passed.
+      ofKill(host, at) {
+        const after = at <= counted || at > noted ? "passed" : "missing";
+        assert.equal(json(host.at("receipts", `${NAME}.package`)).after, after, `point ${at}`);
+      },
+    });
+  });
 
   it("at each point of the call after one that was killed right after its delivery", (t) =>
     killEach(t, SECOND, { before: pointOf(FIRST, "send DELETE /installation/token") }));

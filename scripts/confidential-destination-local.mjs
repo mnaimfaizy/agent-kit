@@ -127,7 +127,7 @@ export function assertDelivered(host, githubOf, { unended = 0, beside = [] } = {
   assert.deepEqual(writes.sort(), ["POST", "PUT"], "one write of each");
   assert.deepEqual(
     readdirSync(host.at("receipts")).sort(),
-    [NAME, `${NAME}.done`, ...beside].sort(),
+    [NAME, `${NAME}.done`, `${NAME}.package`, ...beside].sort(),
   );
   assert.deepEqual(readdirSync(host.at("working")), []);
   assertTokens(host, unended);

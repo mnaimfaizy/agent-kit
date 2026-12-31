@@ -28,7 +28,9 @@
     "reporting-policy.schema.json",
     "host-run-record.schema.json",
     "local-publication-request.schema.json",
-    "host-package-result.schema.json"
+    "host-package-result.schema.json",
+    "local-publication-note.schema.json",
+    "local-publication-package.schema.json"
   ],
   "engines": {
     "node": ">=22"

@@ -10,6 +10,7 @@ import { describe, it } from "node:test";
 import {
   addRequest,
   call,
+  checked,
   deskOf,
   json,
   makeHost,
@@ -37,7 +38,7 @@ async function endsWithout(host, over) {
   const { exit, lines, tried } = await call(host, over);
   assert.deepEqual([exit, lines, tried], [3, [said("no-token", "claim-1")], []]);
   const note = json(host.at("working", `${nameOf("claim-1")}.json`));
-  assert.deepEqual(note, noteOf({ calls: 1, last: NOW }));
+  assert.deepEqual(note, noteOf({ calls: 1, last: NOW, package: checked() }));
 }
 
 describe("the token", () => {
