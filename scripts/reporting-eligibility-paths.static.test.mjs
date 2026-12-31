@@ -403,7 +403,7 @@ test("runStage's gate is checkAuditPath unless its caller passes one, and no shi
   );
   assert.match(
     sealing[0],
-    /\.\.\.\(isConfidential\s*\? \{\s*confidential: \{\s*head: sha,\s*options: \{\s*issue: String\(ctx\.issue\),\s*claim: ctx\.claim,\s*base,\s*repository: ctx\.repo,\s*\.\.\.host,\s*\},\s*\},\s*\}\s*: \{ resultPath, transcriptPath: sessionPath, errorLogPath: logPath, usagePath \}\),/,
+    /\.\.\.\(isConfidential\s*\? \{\s*confidential: \{\s*head: sha,\s*options: \{\s*issue: String\(ctx\.issue\),\s*claim: ctx\.claim,\s*base,\s*repository: ctx\.repo,\s*\.\.\.host\.options,\s*\},\s*check: host\.check,\s*\},\s*\}\s*: \{ resultPath, transcriptPath: sessionPath, errorLogPath: logPath, usagePath \}\),/,
     "a sealed audit gets no path of the run's folder but its brief's",
   );
 });

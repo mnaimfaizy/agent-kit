@@ -19,6 +19,7 @@ const EXEC = "cli/src/exec.mjs";
 const SHARED = "cli/src/security/local-request.mjs";
 const HANDOVER = "cli/src/factory/run/confidential-handover.mjs";
 const EVIDENCE = "cli/src/factory/security/host-run.mjs";
+const PROOF = "cli/src/factory/security/host-package-proof.mjs";
 const SHIPPED = ["cli", "skills", ".github", "examples"].flatMap((dir) =>
   readdirSync(join(ROOT, dir), { recursive: true })
     .filter((name) => /\.(?:m?js|ya?ml|sh|json)$/.test(name) && !name.includes("node_modules"))
@@ -114,7 +115,8 @@ test("no module of theirs reads the settings' key, identities, installation or C
 test("only the CLI's dispatch imports the command, and only the two accounts' modules what they share", () => {
   assert.deepEqual(naming(/from "[^"]*\/local-publisher\.mjs"/), ["cli/src/cli.mjs"]);
   assert.deepEqual(naming(/from "[^"]*\/app-token\.mjs"/), [COMMAND]);
-  assert.deepEqual(naming(/from "[^"]*\/local-request\.mjs"/), [HANDOVER, EVIDENCE, COMMAND]);
+  const sharing = [HANDOVER, PROOF, EVIDENCE, COMMAND];
+  assert.deepEqual(naming(/from "[^"]*\/local-request\.mjs"/), sharing);
 });
 
 test("the command takes five functions from the engine's modules, and nothing else below factory/", () => {

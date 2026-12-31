@@ -59,6 +59,9 @@ const RECOVERY = [
   ...handsOver(["facts.json", "request.json"], none),
 ];
 
+/** A start that finds a run whose engine did not store how the check after it went. */
+const UNCHECKED = [[`rm ${RUN}/plain`, transfer], ...writes(RUN, transfer), ...HANDOVER];
+
 /** A start that finds a run that was never admitted. */
 const NOT_ADMITTED = [
   [`rm ${ALL}/.CLAIM`, nothing],
@@ -135,6 +138,20 @@ describe("a kill during the hand-over or a start, and the next start", () => {
     const whole = await killStarts(world, RECOVERY);
 
     await killStarts(whole, NO_POLICY, WITHOUT);
+  });
+
+  it("at each point of a start that finds no check after a run", async () => {
+    const fresh = withHost(makeWorld({ report: fixture("pr-clean"), remembers: true }));
+    const whole = copyOf(fresh);
+    await engineRun(whole, "audit");
+    const world = copyOf(fresh);
+    const reached = traceOf(whole, "engine").map(([label]) => label);
+    await engineRun(world, "audit", { engine: reached.indexOf("check after") + 1 });
+    const record = JSON.parse(
+      readFileSync(join(world.run.stateDir, "confidential", world.claim, "record.json"), "utf8"),
+    );
+    assert.deepEqual([record.state, record.package.after], ["ended", undefined]);
+    await killStarts(world, UNCHECKED);
   });
 
   it("at each point of the removal of a run that was not admitted", async () => {

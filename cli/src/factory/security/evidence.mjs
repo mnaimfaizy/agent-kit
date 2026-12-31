@@ -19,7 +19,6 @@ const EVIDENCE_NONCE = /^[A-Za-z0-9._:+-]+$/;
 /** An approved version or an archive that no item can name. */
 const EVIDENCE_NONE = "none";
 const EVIDENCE_PENDING = ["start-record", "teardown"];
-const EVIDENCE_DIGEST = /^[0-9a-f]{64}$/;
 
 const NOT_ASKED_FOR = Object.freeze({ state: "not-in-force" });
 const waits = (running, reached) => Object.freeze({ state: "wait", running, reached });
@@ -34,13 +33,6 @@ const settled = (reason, item) =>
     reason,
   });
 
-/** The package check's archive as an implementation; any other form is none, as the host reader has it. */
-const archiveOf = (checked) => {
-  const digest = checked?.archive?.sha256;
-  return typeof digest === "string" && EVIDENCE_DIGEST.test(digest)
-    ? `sha256:${digest}`
-    : EVIDENCE_NONE;
-};
 const isTime = (v) => typeof v === "string" && !Number.isNaN(Date.parse(v));
 const claimEnd = (claim) => Date.parse(claim.originalExpires ?? claim.expires);
 
@@ -73,7 +65,6 @@ function readerOf(deps, input, revision) {
       revision,
       stateDir: host.stateDir,
       host: host.settings,
-      checked: host.checked,
     });
 }
 
@@ -129,7 +120,10 @@ function answerWith(judge, deps, input) {
   if (!item) return final(found.reason);
 
   let destination = found.destination;
-  let implementation = archiveOf(host?.checked);
+  // On the host the item's own digest is asked for: its reader proved the version already.
+  let implementation = item.implementation?.startsWith("sha256:")
+    ? item.implementation
+    : EVIDENCE_NONE;
   if (!host) {
     // The default branch says whether any version is approved now; the run's own commit says
     // which one, so that an audit under an earlier version still counts after an update.
@@ -141,8 +135,10 @@ function answerWith(judge, deps, input) {
     destination = then.destination;
     implementation = current === null ? EVIDENCE_NONE : (approved ?? EVIDENCE_NONE);
   }
-  if (item.completed && found.receipt === null && !isOver(item.at)) {
-    return waiting("no-receipt", false);
+  if (item.completed && !isOver(item.at)) {
+    if (found.receipt === null) return waiting("no-receipt", false);
+    // The publisher's note can come a moment after its receipt.
+    if (found.reason === "implementation-unproven") return waiting(found.reason, false);
   }
 
   const { released } = claim;
@@ -204,7 +200,7 @@ export function createSecurityEvidence({ judge }) {
  *   reads: ReturnType<typeof import("./trusted-reads.mjs").createTrustedReads>,
  *   now: number, log: (line: string) => void,
  *   host?: { read: Function, recorded: (claim: string) => boolean, running: (claim: string) => boolean,
- *     stateDir: string, settings: object, checked: { archive: { sha256: string } } | null } }} deps
+ *     stateDir: string, settings: object } }} deps
  *   `reads` are one sweep's, so that each commit is read once, and `host` is the
  *   Orchestrate engine's alone.
  * @param {{ repository: string, source: number, branch: string, issue: number, claim: object | null,

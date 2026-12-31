@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { packageProof } from "../cli/src/factory/security/host-package-proof.mjs";
 import {
   ARCHIVE,
   DESTINATION,
@@ -13,6 +14,7 @@ import {
   reading,
   assertHeld,
   receiptOf,
+  SPOILS,
 } from "./host-run-fixtures.mjs";
 
 describe("no record", () => {
@@ -42,25 +44,14 @@ describe("no record", () => {
   }
 });
 
+const UNPROVEN = { state: "cancelled", word: undefined, cancelled: true };
+
 describe("no package check that names the archive", () => {
-  const UNPROVEN = {
-    "no result": null,
-    "nothing given": undefined,
-    "a result without an archive": {},
-    "an archive that is null": { archive: null },
-    "a digest alone": { archive: ARCHIVE },
-    "a digest with its prefix": { archive: { sha256: `sha256:${ARCHIVE}` } },
-    "a short digest": { archive: { sha256: ARCHIVE.slice(1) } },
-    "a digest in capitals": { archive: { sha256: ARCHIVE.toUpperCase() } },
-    "a digest that is no text": { archive: { sha256: 1 } },
-    "one key more in the archive": { archive: { sha256: ARCHIVE, sha512: "x" } },
-    "one key more": { archive: { sha256: ARCHIVE }, version: "1.2.3" },
-    "the Kit's version": { version: "1.2.3" },
-    "a word": "passed",
-  };
-  for (const [what, checked] of Object.entries(UNPROVEN)) {
+  for (const [what, spoil] of Object.entries(SPOILS)) {
     it(what, (t) => {
-      const { item, ...answer } = reading(makeHost(t), { input: { checked } });
+      const host = makeHost(t);
+      spoil(host);
+      const { item, ...answer } = reading(host);
       assert.deepEqual(answer, {
         state: "held",
         reason: "implementation-unproven",
@@ -72,10 +63,40 @@ describe("no package check that names the archive", () => {
     });
   }
 
+  it("answers null, and never throws, when even the look at the note fails", (t) => {
+    const host = makeHost(t);
+    const look = () => {
+      throw new Error("made up");
+    };
+    const asked = (record) => packageProof(record, receiptOf(), host.input.host, look);
+    assert.equal(asked(host.stored), null);
+    for (const record of [null, {}, { package: { after: "passed" } }]) {
+      assert.equal(asked(record), null);
+    }
+  });
+
+  it("a note of another account", (t) => {
+    const host = makeHost(t);
+    const look = { [host.notePath]: { uid: process.getuid() } };
+    assert.equal(reading(host, { look }).reason, "implementation-unproven");
+  });
+
+  it("needs no note where no receipt is: the record decides, and nothing passes", (t) => {
+    const host = makeHost(t);
+    rmSync(host.receiptPath);
+    rmSync(host.notePath);
+    const { state, item, result } = reading(host);
+    assert.deepEqual(
+      [state, item.implementation, result],
+      ["found", `sha256:${ARCHIVE}`, "no-pass"],
+    );
+  });
+
   it("keeps the destination where no receipt is", (t) => {
     const host = makeHost(t);
     rmSync(host.receiptPath);
-    const { reason, receipt, destination } = reading(host, { input: { checked: null } });
+    SPOILS["a record without the check"](host);
+    const { reason, receipt, destination } = reading(host);
     assert.deepEqual(
       [reason, receipt, destination],
       ["implementation-unproven", null, DESTINATION],
@@ -83,8 +104,8 @@ describe("no package check that names the archive", () => {
   });
 
   it("holds no run that did not complete: it is found, and gives `no-pass`", (t) => {
-    const record = { state: "cancelled", word: undefined, cancelled: true };
-    const { state, item, result } = reading(makeHost(t, { record }), { input: { checked: null } });
+    const host = makeHost(t, { record: { ...UNPROVEN, package: undefined } });
+    const { state, item, result } = reading(host);
     assert.deepEqual(
       [state, item.implementation, item.completed, result],
       ["found", "unproven", false, "no-pass"],

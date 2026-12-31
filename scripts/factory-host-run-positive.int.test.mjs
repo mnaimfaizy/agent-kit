@@ -93,7 +93,7 @@ test("the `archive` of the host package check's line is accepted as it stands", 
       packageRoot: "/made-up",
     }),
   );
-  const answer = reading(makeHost(t), { input: { checked: { archive: line.archive } } });
+  const answer = reading(makeHost(t, { result: line }));
   assert.deepEqual([answer.state, answer.item.implementation], ["found", `sha256:${ARCHIVE}`]);
 });
 
@@ -102,7 +102,9 @@ test("the engine's own run, delivered and cleaned up, gives `pass`", async () =>
   await audit(world);
   const engine = confidentialOf(world);
   engine.finish(world.claim);
-  putDelivered(world);
+  // What the publisher's account writes beside the receipt, of the same archive.
+  const recorded = JSON.parse(readFileSync(join(world.folder, "record.json"))).package;
+  putDelivered(world, { version: 1, result: recorded.result, after: "passed" });
   await engine.atSweep(new AbortController().signal);
   assert.ok(!existsSync(join(world.folder, "transfer.age")));
 
@@ -116,7 +118,6 @@ test("the engine's own run, delivered and cleaned up, gives `pass`", async () =>
       revision: { mode: "pr", head: world.run.head, base: ENGINE_BASE },
       stateDir: world.run.stateDir,
       host: settings,
-      checked: { archive: { sha256: ARCHIVE } },
     },
     { look: accounts.look },
   );

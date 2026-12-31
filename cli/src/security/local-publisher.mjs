@@ -4,6 +4,7 @@
 // publisher deliver its own copy. Dormant: the build's stage refuses every call.
 // Its rules and order are in docs/design/local-publication.md.
 // See ADR 0075
+// It checks the package before it reads a secret, and again after its publisher.
 
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -35,6 +36,7 @@ import {
   readPlainFile,
 } from "../factory/run/confidential-record.mjs";
 import { problems } from "../harness/custom/schema.mjs";
+import { checkAfterUse, checkBeforeUse } from "../host-check.mjs";
 import { requestToken, revokeToken } from "./app-token.mjs";
 import { executionFactsFault } from "./audit-delivery.mjs";
 import { BUILD_STAGE, readReportingPolicy } from "./eligibility.mjs";
@@ -57,6 +59,7 @@ import {
 const schemaOf = (name) =>
   JSON.parse(readFileSync(new URL(`../../${name}.schema.json`, import.meta.url), "utf8"));
 const REQUEST_SCHEMA = schemaOf("local-publication-request");
+const NOTE_SCHEMA = schemaOf("local-publication-note");
 // A lock names its process in the same form as the engine's record names a child.
 const PROCESS_SCHEMA = schemaOf("host-run-record").properties.child;
 
@@ -110,6 +113,8 @@ const USAGE_EXIT = 2;
 
 const OWN_LINE = "security publish-local: ";
 const EXITS = { delivered: 0, refused: 1, open: 3 };
+/** A receipt that has no note on its package is not known to have been checked. */
+const UNCHECKED = Object.freeze({ version: 1, result: null, after: "missing" });
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const positive = (v) => Number.isSafeInteger(v) && v > 0;
@@ -355,16 +360,35 @@ function removeLeftovers(working) {
   }
 }
 
-const NEW_NOTE = Object.freeze({ version: 1, calls: 0, last: null, waiting: false });
-// What was counted is lost, so only a person may start it again.
-const LOST_NOTE = Object.freeze({ ...NEW_NOTE, calls: MAX_CALLS, waiting: true });
+const NEW_NOTE = Object.freeze({ version: 1, calls: 0, last: null, waiting: false, package: null });
+// What was counted is lost, so only a person may start it again. So is what was checked.
+const LOST_NOTE = Object.freeze({
+  ...NEW_NOTE,
+  calls: MAX_CALLS,
+  waiting: true,
+  package: Object.freeze({ archive: null, after: "missing" }),
+});
 
 const isNote = (v) =>
-  holds(v, Object.keys(NEW_NOTE)) &&
-  v.version === 1 &&
-  whole(v.calls) &&
-  (v.last === null || whole(v.last)) &&
-  typeof v.waiting === "boolean";
+  problems(NOTE_SCHEMA, v).length === 0 && whole(v.calls) && (v.last === null || whole(v.last));
+
+/**
+ * What the note says of the package once a call with this archive has begun. It
+ * speaks for all calls so far: only a passed one with the same archive leaves a
+ * later one able to pass.
+ */
+function begun(before, archive) {
+  const said = before?.after ?? "passed";
+  if (said === "failed") return { archive, after: "failed" };
+  const isSame = before === null || (said === "passed" && before.archive === archive);
+  return { archive, after: isSame ? "open" : "missing" };
+}
+
+/** What it says once that call's check after use has ended. */
+function ended(during, isFailed) {
+  if (isFailed) return { ...during, after: "failed" };
+  return during.after === "open" ? { ...during, after: "passed" } : during;
+}
 
 /** When a request may be tried by itself: `now`, `later`, or `never` without a person. */
 function dueOf({ calls, last, waiting }, now) {
@@ -419,7 +443,7 @@ function answerFrom(child, limit) {
 
 /** One call that holds the lock. */
 function openCall({ settings, group, lock, deps }) {
-  const { uid, look, now, say, print, fetch, start, limit, isStopped } = deps;
+  const { env, hostTool, uid, look, now, say, print, fetch, start, limit, isStopped } = deps;
   const { spool, receipts, working, source, destination, engine_account: engine } = settings;
   const folder = join(working, `call-${lock.id}`);
   const notePath = (name) => join(working, `${name}.json`);
@@ -505,8 +529,17 @@ function openCall({ settings, group, lock, deps }) {
     if (!note.waiting) writeNote(name, { ...note, waiting: true });
   };
 
-  /** The last steps of a delivery: each call may repeat them, until the note `done` is there. */
-  function finish(name) {
+  /**
+   * The last steps of a delivery: each call may repeat them, until the note `done`
+   * is there. `published` is what the delivering call knows of its package; a
+   * later one knows nothing, and no note is replaced.
+   */
+  function finish(name, published = UNCHECKED) {
+    const note = `${name}.package`;
+    if (readShared(note) === null) {
+      mustHoldLock();
+      putShared(note, `${JSON.stringify(published)}\n`);
+    }
     if (!isDone(name)) {
       mustHoldLock();
       putShared(doneName(name), "");
@@ -670,11 +703,34 @@ function openCall({ settings, group, lock, deps }) {
     }
   }
 
-  /** Tries one request once, and gives what then holds for it. */
+  /**
+   * Stores how the check after use went, and gives what the note then says, or
+   * null when it could not be written: the note then still says that a call began.
+   */
+  function storeChecked(name, during, isFailed) {
+    try {
+      const after = ended(during, isFailed);
+      writeNote(name, { ...readNote(name), package: after });
+      return after;
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      return null;
+    }
+  }
+
+  /**
+   * Tries one request once, and gives what then holds for it: `package` when the
+   * check after use failed, which ends the call.
+   */
   async function attempt(name) {
+    const { result } = await checkBeforeUse({ env, hostTool });
+    if (result === undefined) refuse("package");
+    // A stop can come while the tool runs: nothing is counted then.
+    if (isStopped()) return "open";
     const note = readNote(name);
     const calls = note.calls + 1;
-    writeNote(name, { ...note, calls, last: now() });
+    const during = begun(note.package, result.archive.sha256);
+    writeNote(name, { ...note, calls, last: now(), package: during });
     let isStarted = false;
     let answer;
     try {
@@ -684,17 +740,26 @@ function openCall({ settings, group, lock, deps }) {
     } catch {
       answer = { text: isStarted ? "no-answer" : "not-started" };
     }
-    if (answer.status === "delivered" && lock.isMine()) {
+    // On every way out of a counted call, also one that started no publisher.
+    const isFailed = (await checkAfterUse({ result, hostTool })).failed !== undefined;
+    // A call that lost its lock writes nothing, and ends as busy below.
+    const stored = lock.isMine() ? storeChecked(name, during, isFailed) : null;
+    let isDelivered = answer.status === "delivered" && stored !== null;
+    if (isDelivered) {
       try {
-        finish(name);
+        finish(name, { version: 1, result, after: stored.after });
       } catch (error) {
         if (error instanceof Refusal) throw error;
-        answer = { text: "no-answer" };
+        isDelivered = false;
       }
     }
-    say(answer.line ?? `${OWN_LINE}${answer.text}`, name);
+    // Without its note, or what follows it, a delivery does not count as answered.
+    const isUnsaid =
+      lock.isMine() && (stored === null || (answer.status === "delivered" && !isDelivered));
+    const line = isUnsaid ? `${OWN_LINE}no-answer` : (answer.line ?? `${OWN_LINE}${answer.text}`);
+    say(isFailed ? `${OWN_LINE}package` : line, name);
     mustHoldLock();
-    if (answer.isFinal || (answer.status !== "delivered" && calls >= MAX_CALLS)) {
+    if (answer.isFinal || (!isDelivered && calls >= MAX_CALLS)) {
       try {
         setWaiting(name);
       } catch (error) {
@@ -702,7 +767,8 @@ function openCall({ settings, group, lock, deps }) {
         if (error instanceof Refusal) throw error;
       }
     }
-    return answer.status === "delivered" ? "delivered" : "open";
+    if (isFailed) return "package";
+    return isDelivered ? "delivered" : "open";
   }
 
   /** Runs one request's step. What fails in it stays with this request. */
@@ -736,7 +802,7 @@ function openCall({ settings, group, lock, deps }) {
       const name = file.replace(/\.json$/, "");
       if (file === name || !isRequestName(name) || inSpool.includes(name)) continue;
       try {
-        if (isFinished(name)) tidy(join(working, file));
+        if (isFinished(name)) finish(name);
       } catch {
         // The next call looks again, and the requests of this one go on.
       }
@@ -746,20 +812,26 @@ function openCall({ settings, group, lock, deps }) {
   /** The dot names of `putShared` that a kill left, also beside a file that got its name. */
   function removeHalfMade() {
     for (const file of readdirSync(receipts)) {
-      if (file.startsWith(".") && isRequestName(file.slice(1).replace(/\.done$/, ""))) {
+      if (file.startsWith(".") && isRequestName(file.slice(1).replace(/\.(?:done|package)$/, ""))) {
         tidy(join(receipts, file));
       }
     }
   }
 
-  /** @returns {Promise<"delivered" | "open">} whether every request it looked at is delivered */
+  /**
+   * @returns {Promise<"delivered" | "open" | "refused">} whether every request it
+   *   looked at is delivered, or that a failed check ended the call
+   */
   async function handle(asked) {
     removeLeftovers(working);
     removeHalfMade();
     const inSpool = readdirSync(spool).filter(isRequestName).sort();
     if (asked !== undefined && !inSpool.includes(asked)) {
       return alone(asked, () => {
-        if (isFinished(asked)) return "delivered";
+        if (isFinished(asked)) {
+          finish(asked);
+          return "delivered";
+        }
         say(`${OWN_LINE}refused request-invalid`, asked);
         return "open";
       });
@@ -780,6 +852,8 @@ function openCall({ settings, group, lock, deps }) {
         for (const name of open) {
           if (isStopped()) break;
           found.set(name, await alone(name, () => attempt(name)));
+          // No further request is tried once the package failed its check.
+          if (found.get(name) === "package") return "refused";
         }
       } finally {
         tidy(folder);
@@ -818,6 +892,7 @@ function bind({ stage, env, now, fetch, start, limit, accounts = {} }) {
     uid = process.getuid?.(),
     look = (_, info) => info,
     socket = DOCKER_SOCKET,
+    hostTool,
   } = accounts;
   return async (options, { stdout, signal }) => {
     // A failing stdout changes neither a file nor the exit.
@@ -829,7 +904,7 @@ function bind({ stage, env, now, fetch, start, limit, accounts = {} }) {
     const print = (text) => write(`${OWN_LINE}${text}`);
     const say = (line, name) => write(`${line} ${name.slice(0, 8)}`);
     const isStopped = () => signal?.aborted === true;
-    const seams = { stage, env, now, fetch, start, limit, platform, uid, look, socket };
+    const seams = { stage, env, now, fetch, start, limit, platform, uid, look, socket, hostTool };
     const deps = { ...seams, print, say, isStopped };
     try {
       return EXITS[await publishLocal(options, deps)];
@@ -857,6 +932,7 @@ function bind({ stage, env, now, fetch, start, limit, accounts = {} }) {
  *     uid?: number,
  *     look?: (path: string, info: import("node:fs").Stats) => { uid: number, gid: number, mode: number },
  *     socket?: string,
+ *     hostTool?: string,
  *   },
  * }} options
  * @returns {{ run: (options: object | null, io: { stdout: (line: string) => void, signal?: AbortSignal }) => Promise<number> }}

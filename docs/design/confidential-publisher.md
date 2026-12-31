@@ -160,7 +160,7 @@ What a call leaves behind, and what a later call can still do. The publisher bui
 
 ## Unexpected executable changes
 
-The CLI cannot check itself ([ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 8). Its caller must run the verifier's `check` right before the secrets become reachable and again after use, as `scripts/bind-cli-package.mjs run` does locally. The workflow [does it](workflow-publication.md#the-checks-of-the-cli), from an approval set in the Consumer's repository. On the Orchestrate engine's path [nothing checks the package](local-publication.md#no-package-check-on-this-path) yet. The publisher qualifies age at step 9.
+The CLI cannot check itself ([ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 8). Its caller must run the verifier's `check` right before the secrets become reachable and again after use, as `scripts/bind-cli-package.mjs run` does locally. The workflow [does it](workflow-publication.md#the-checks-of-the-cli), from an approval set in the Consumer's repository. On the Orchestrate engine's path each account [checks the package](local-publication.md#the-package-check-on-this-path) on its host, before and after. The publisher qualifies age at step 9.
 
 ## Dormant, and what changes in the modules it uses
 

@@ -25,10 +25,10 @@ import {
   readPlainFile,
   readRecord,
 } from "../run/confidential-record.mjs";
+import { packageProof } from "./host-package-proof.mjs";
 
 const COMMIT = /^[0-9a-f]{40}$/;
 const NONCE = /^[A-Za-z0-9._:+-]+$/;
-const DIGEST = /^[0-9a-f]{64}$/;
 /** The item's implementation when no package check names the archive. */
 const UNPROVEN = "unproven";
 
@@ -53,10 +53,7 @@ const INPUT = exactly({
   revision: exactly({ mode: (v) => v === "pr", head: commit, base: commit }),
   stateDir: path,
   host: shaped({ receipts: path, publisher: positiveId, group: Number.isSafeInteger }),
-  // Judged by its own row.
-  checked: () => true,
 });
-const CHECKED = exactly({ archive: exactly({ sha256: matching(DIGEST) }) });
 
 class Held extends Error {
   constructor(reason) {
@@ -86,7 +83,7 @@ function receiptIn({ receipts, publisher, group }, name, look) {
   return receipt;
 }
 
-function found({ claim: { claim }, issue, source, revision, stateDir, host, checked }, owners) {
+function found({ claim: { claim }, issue, source, revision, stateDir, host }, owners) {
   const { uid, look = (_, info) => info } = owners;
   const record = readRecord(stateDir, claim, { uid });
   need(record !== null, "record-missing");
@@ -105,7 +102,8 @@ function found({ claim: { claim }, issue, source, revision, stateDir, host, chec
   const receipt = receiptIn(host, requestName(key), look);
   const execution = { version: 1, source, mode, head, base, execution: key };
   const isDelivered = receipt !== null && receiptFits(receipt, execution, record.destination);
-  const isProven = CHECKED(checked);
+  // The note is read after the receipt, which the publisher writes first.
+  const proof = packageProof(record, receipt, host, look);
   const item = Object.freeze({
     kind: "host",
     claim,
@@ -114,13 +112,13 @@ function found({ claim: { claim }, issue, source, revision, stateDir, host, chec
     head,
     base,
     key,
-    implementation: isProven ? `sha256:${checked.archive.sha256}` : UNPROVEN,
+    implementation: proof ? `sha256:${proof.archive.sha256}` : UNPROVEN,
     attempt: 1,
     completed: record.state === "ended" && record.word !== undefined,
     at: record.ended_at,
   });
   const { destination } = record;
-  if (!isProven && item.completed) {
+  if (!proof && item.completed) {
     const reason = "implementation-unproven";
     return Object.freeze({ state: "held", reason, item, receipt, destination });
   }
@@ -135,11 +133,9 @@ function found({ claim: { claim }, issue, source, revision, stateDir, host, chec
  * the two states.
  * @param {{ claim: { engine: string, claim: string, stage: string }, issue: number, source: number,
  *   revision: { mode: "pr", head: string, base: string }, stateDir: string,
- *   host: import("../run/confidential-handover.mjs").HostSettings,
- *   checked: { archive: { sha256: string } } | null }} input
+ *   host: import("../run/confidential-handover.mjs").HostSettings }} input
  *   `source` is the repository's id, `stateDir` the engine's state folder and `host` its checked
- *   settings. `checked` holds the `archive` of the result line that the package check gave for the
- *   installed Kit. It proves nothing by itself: the caller answers for it.
+ *   settings.
  * @param {{ uid?: number, look?: (path: string, info: import("node:fs").Stats) => { uid: number, gid: number, mode: number } }} [owners]
  *   only tests pass one: the engine's account, and how the publisher's files are seen
  * @returns {{ state: "found", item: object, receipt: object | null, result: "pass" | "held" | "no-pass", destination: number }

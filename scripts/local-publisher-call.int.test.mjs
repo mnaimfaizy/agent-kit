@@ -17,6 +17,7 @@ import { deliveryIdentity } from "../cli/src/security/audit-delivery.mjs";
 import {
   addRequest,
   call,
+  checked,
   deskOf,
   endProcess,
   executionOf,
@@ -140,7 +141,7 @@ describe("the publisher's answer", () => {
       assert.deepEqual([run.exit, run.lines], [3, [line]]);
       assert.deepEqual(
         json(noteAt(host, "claim-1")),
-        noteOf({ calls: 1, last: NOW, waiting: waits }),
+        noteOf({ calls: 1, last: NOW, waiting: waits, package: checked() }),
       );
       assert.deepEqual(readdirSync(host.at("receipts")), []);
       isEnded(host);
@@ -155,8 +156,9 @@ describe("a delivery", () => {
     const { exit, lines } = await call(host, { deliver: delivers("claim-1") });
     assert.deepEqual([exit, lines], [0, [answered("delivered", "claim-1")]]);
     assert.deepEqual(json(host.at("receipts", name)), receiptOf("claim-1"));
-    assert.deepEqual(readdirSync(host.at("receipts")).sort(), [name, `${name}.done`]);
-    for (const file of [name, `${name}.done`]) {
+    const stored = [name, `${name}.done`, `${name}.package`];
+    assert.deepEqual(readdirSync(host.at("receipts")).sort(), stored);
+    for (const file of stored) {
       assert.equal(modeOf(host.at("receipts", file)), "640");
     }
     assert.deepEqual(readdirSync(host.at("working")), []);
@@ -205,7 +207,10 @@ describe("a delivery", () => {
       call(host, { deliver: delivers("claim-1") }),
     );
     assert.deepEqual([exit, lines], [3, [said("not-stored", "claim-1")]]);
-    assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+    assert.deepEqual(
+      json(noteAt(host, "claim-1")),
+      noteOf({ calls: 1, last: NOW, package: checked() }),
+    );
     assert.deepEqual(readdirSync(host.at("receipts")), []);
     isEnded(host);
     const now = () => NOW + 15 * MINUTE;
@@ -219,7 +224,8 @@ describe("a delivery", () => {
     );
     // An empty file is written too, so a full disk shows here.
     assert.deepEqual([exit, lines], [3, [said("no-answer", "claim-1")]]);
-    assert.deepEqual(readdirSync(host.at("receipts")), [nameOf("claim-1")]);
+    const left = [nameOf("claim-1"), `${nameOf("claim-1")}.package`];
+    assert.deepEqual(readdirSync(host.at("receipts")), left);
     const next = await call(host);
     assert.deepEqual([next.exit, next.lines, next.tried], [0, [], []]);
   });
@@ -281,7 +287,10 @@ describe("a delivery", () => {
       assert.deepEqual([exit, lines], [3, [said("not-stored", "claim-1")]]);
       assert.deepEqual(json(host.at("receipts", name)), earlier);
       assert.equal(existsSync(host.at("receipts", `${name}.done`)), isDone);
-      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+      assert.deepEqual(
+        json(noteAt(host, "claim-1")),
+        noteOf({ calls: 1, last: NOW, package: checked() }),
+      );
       isEnded(host);
     }
   });
@@ -297,7 +306,10 @@ describe("a delivery", () => {
         call(host, { deliver: delivers("claim-1") }),
       );
       assert.deepEqual([exit, lines], [3, [said("no-answer", "claim-1")]]);
-      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+      assert.deepEqual(
+        json(noteAt(host, "claim-1")),
+        noteOf({ calls: 1, last: NOW, package: checked() }),
+      );
       assert.deepEqual(readdirSync(host.at("receipts")), []);
       isEnded(host);
       const now = () => NOW + 15 * MINUTE;
@@ -327,7 +339,7 @@ describe("the count", () => {
     const seen = [];
     const look = () => seen.push(json(noteAt(host, "claim-1")));
     await call(host, { onSend: (asked) => asked.startsWith("POST") && look() });
-    assert.deepEqual(seen, [noteOf({ calls: 1, last: NOW })]);
+    assert.deepEqual(seen, [noteOf({ calls: 1, last: NOW, package: checked("open") })]);
   });
 
   it("stops at five calls that end open, whatever ended them", async (t) => {
@@ -353,7 +365,7 @@ describe("the count", () => {
       assert.deepEqual([exit, lines], [3, [line]]);
       assert.deepEqual(
         json(noteAt(host, "claim-1")),
-        noteOf({ calls: i + 1, last: time, waiting: i === 4 }),
+        noteOf({ calls: i + 1, last: time, waiting: i === 4, package: checked() }),
       );
       time += 15 * MINUTE;
     }
@@ -365,7 +377,7 @@ describe("the count", () => {
     assert.deepEqual(asked.lines, [answered("pending", "claim-1")]);
     assert.deepEqual(
       json(noteAt(host, "claim-1")),
-      noteOf({ calls: 6, last: time, waiting: true }),
+      noteOf({ calls: 6, last: time, waiting: true, package: checked() }),
       "a person's call is counted, and does not end the wait",
     );
     assert.equal((await call(host, { now, request, deliver: delivers("claim-1") })).exit, 0);
@@ -385,13 +397,16 @@ describe("the count", () => {
 
   it("of a note that waits is kept when a person's call ends open", async (t) => {
     const host = hostWith(t, "claim-1");
-    for (const [note, calls] of [
-      ["{", 6],
-      [noteOf({ calls: 1, last: 1, waiting: true }), 2],
+    for (const [note, calls, after] of [
+      ["{", 6, "missing"],
+      [noteOf({ calls: 1, last: 1, waiting: true }), 2, "passed"],
     ]) {
       putNote(host, nameOf("claim-1"), note);
       await call(host, { request: nameOf("claim-1") });
-      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls, last: NOW, waiting: true }));
+      assert.deepEqual(
+        json(noteAt(host, "claim-1")),
+        noteOf({ calls, last: NOW, waiting: true, package: checked(after) }),
+      );
     }
   });
 });
@@ -436,7 +451,10 @@ describe("a lock that another call took while the publisher ran", () => {
         },
       });
       assert.deepEqual([exit, lines.at(-1)], [1, "security publish-local: refused busy"]);
-      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: calls + 1, last: NOW }));
+      assert.deepEqual(
+        json(noteAt(host, "claim-1")),
+        noteOf({ calls: calls + 1, last: NOW, package: checked("open") }),
+      );
       isEnded(host);
     }
   });
@@ -479,7 +497,7 @@ describe("a stop", () => {
     assert.deepEqual(delivered.toSorted(), names.toSorted(), "each is delivered once");
     assert.deepEqual(
       readdirSync(host.at("receipts")).sort(),
-      names.flatMap((name) => [name, `${name}.done`]).sort(),
+      names.flatMap((name) => [name, `${name}.done`, `${name}.package`]).sort(),
     );
     for (const name of names) {
       assert.deepEqual(json(host.at("receipts", name)), receiptOf(claimOf(name)));
@@ -567,7 +585,7 @@ describe("a stop", () => {
       assert.equal(tried.length, 1);
       assert.match(lines.join(), /^security publish: delivered \w{8}$/);
       const [{ name }] = tried;
-      assert.deepEqual([receipts, working], [[name, `${name}.done`], []]);
+      assert.deepEqual([receipts, working], [[name, `${name}.done`, `${name}.package`], []]);
     });
   }
 
@@ -724,7 +742,10 @@ describe("a real process", () => {
     });
     assert.deepEqual([exit, lines, seen], [3, [said("not-started", "claim-1")], null]);
     assert.equal(tokensOf(host).length, 1);
-    assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+    assert.deepEqual(
+      json(noteAt(host, "claim-1")),
+      noteOf({ calls: 1, last: NOW, package: checked() }),
+    );
   });
 });
 

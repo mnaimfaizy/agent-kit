@@ -25,10 +25,12 @@ import { runnerFor, startConfidentialChild } from "../cli/src/exec.mjs";
 import { confidentialAudit } from "../cli/src/factory/run/confidential-audit.mjs";
 import { createConfidential, HOST_SETTING } from "../cli/src/factory/run/confidential-handover.mjs";
 import { runFolder } from "../cli/src/factory/run/confidential-record.mjs";
+import { STARTER_VAR } from "../cli/src/host-starter.mjs";
 import { deliveryIdentity } from "../cli/src/security/audit-delivery.mjs";
 import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
 import { tmp } from "./cli-deep-scan-fixtures.mjs";
 import { auditRepo, stageHost } from "./cli-stage-fixtures.mjs";
+import { follows, resultOf, standInTool } from "./host-check-fixtures.mjs";
 import { NAME, policyText, PUBLISHER, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 export const CHILD = fileURLToPath(new URL("confidential-audit-child.mjs", import.meta.url));
@@ -220,6 +222,12 @@ export const alive = (pid) => {
   }
 };
 
+/** A check that passed before a run and passes again after it, for a run that no tool is asked for. */
+export const passingCheck = () => {
+  const result = resultOf();
+  return { result, after: async () => ({ result }) };
+};
+
 /** Runs the engine's side in this process, over `module` as its child. */
 export async function audit(world, { module = CHILD, signal, onChild = () => {}, ...over } = {}) {
   const lines = [];
@@ -227,6 +235,7 @@ export async function audit(world, { module = CHILD, signal, onChild = () => {},
   try {
     const answer = await confidentialAudit({
       ...world.run,
+      check: passingCheck(),
       signal: signal ?? new AbortController().signal,
       log: (line) => lines.push(line),
       startChild: (env) => {
@@ -247,6 +256,7 @@ export async function audit(world, { module = CHILD, signal, onChild = () => {},
 const ENGINE = `
 import { confidentialAudit } from ${JSON.stringify(new URL("../cli/src/factory/run/confidential-audit.mjs", import.meta.url).href)};
 import { startConfidentialChild } from ${JSON.stringify(new URL("../cli/src/exec.mjs", import.meta.url).href)};
+import { passingCheck } from ${JSON.stringify(import.meta.url)};
 import { createLocalEngine } from ${JSON.stringify(new URL("../cli/src/factory/engine/local-engine.mjs", import.meta.url).href)};
 import { writeFileSync } from "node:fs";
 const { run, module, draining } = JSON.parse(process.argv[1]);
@@ -257,6 +267,7 @@ const engine = createLocalEngine({
     security: ({ signal }) =>
       confidentialAudit({
         ...run,
+        check: passingCheck(),
         env: { ...process.env, ...run.env },
         signal,
         log: () => {},
@@ -328,7 +339,15 @@ export function withHost(world, { settings = {} } = {}) {
     { mode: 0o600 },
   );
   world.root = world.at();
+  toolIn(world.root);
   return world;
+}
+
+const TOOL = "tool.mjs";
+
+/** The host's package tool is made up: it passes every check unless a test gives it another plan. */
+export function toolIn(root, plan = [follows()]) {
+  return standInTool(root, plan, TOOL);
 }
 
 /** The publisher's account is made up: what is in the receipts folder is shown as its own. */
@@ -339,6 +358,7 @@ export const accountsOf = (root) => ({
     mode: info.mode,
   }),
   qualify: () => ({ ok: true }),
+  hostTool: join(root, TOOL),
 });
 
 /** A runner whose whole PATH is the world's stand-ins. */
@@ -371,7 +391,8 @@ export function confidentialOf(
         }
       },
     }),
-    env: { [HOST_SETTING]: join(root, "host.json") },
+    // What the tool sets for an engine that it starts.
+    env: { [HOST_SETTING]: join(root, "host.json"), [STARTER_VAR]: String(process.ppid) },
     stateDir: run.stateDir,
     cwd: run.options.cwd,
     fetchCommit: () => run.head,
@@ -410,9 +431,10 @@ export function putReceived({ root }, name, value) {
   return path;
 }
 
-/** The world's run is delivered: its receipt is there, and then the note `done`. */
-export function putDelivered(world) {
+/** The world's run is delivered: its receipt, the note on its package and then the note `done`. */
+export function putDelivered(world, note = { made: "up" }) {
   putReceived(world, requestOf(world.claim), receiptOf(world));
+  putReceived(world, `${requestOf(world.claim)}.package`, note);
   putReceived(world, `${requestOf(world.claim)}.done`, "");
 }
 

@@ -178,6 +178,7 @@ async function whole(world, adjust = () => {}) {
         confidentialAudit({
           options: { ...rest, ...given.options, cwd },
           head: given.head,
+          check: given.check,
           stateDir: run.stateDir,
           stageEnv: run.stageEnv,
           env: run.env,

@@ -28,14 +28,14 @@ A security Claim that a sweep writes under a confidential policy has this as its
 
 `securityEvidence(deps, input)` is synchronous and only reads: GitHub with `GET`, and, through the host reader, local files. It sends no request to the Reporting destination, holds no reporting credential and reads no report.
 
-| `deps`  | What it is                                                                                                                                                                                                                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh`    | the caller's own `gh`                                                                                                                                                                                                                                   |
-| `wait`  | the pause between two tries of a read                                                                                                                                                                                                                   |
-| `reads` | the [reads of the policy and the approval at a commit](#the-reads-over-the-api), one set for one sweep                                                                                                                                                  |
-| `now`   | the time, in milliseconds                                                                                                                                                                                                                               |
-| `log`   | takes one line                                                                                                                                                                                                                                          |
-| `host`  | the Orchestrate engine alone: `read` (the host reader), `recorded(claim)` and `running(claim)`, the engine's state folder `stateDir`, its `settings`, and `checked`, the result of a [package check](package-verification.md#the-result-line) or `null` |
+| `deps`  | What it is                                                                                                                                              |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh`    | the caller's own `gh`                                                                                                                                   |
+| `wait`  | the pause between two tries of a read                                                                                                                   |
+| `reads` | the [reads of the policy and the approval at a commit](#the-reads-over-the-api), one set for one sweep                                                  |
+| `now`   | the time, in milliseconds                                                                                                                               |
+| `log`   | takes one line                                                                                                                                          |
+| `host`  | the Orchestrate engine alone: `read` (the host reader), `recorded(claim)` and `running(claim)`, the engine's state folder `stateDir` and its `settings` |
 
 | `input`      | What it is                                                                                                                    | Where it comes from            |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
@@ -78,19 +78,19 @@ The first row that fits counts. **Final** means `judged`, unattributed, `unconfi
 | 10  | any other `held` reason of a reader but `implementation-unproven`                                               | final                                                                            |
 | 11  | a Workflow Claim, and the default branch's approval, or the approval or policy at the run's commit, is `unread` | `wait`, without an end                                                           |
 | 12  | a Workflow Claim, and the policy at the run's commit is not confidential                                        | final                                                                            |
-| 13  | a completed audit without a receipt, `implementation-unproven` included                                         | `wait`, until the end of the wait; then row 14                                   |
+| 13  | a completed audit without a receipt, or on the Orchestrate engine with `implementation-unproven`                | `wait`, until the end of the wait; then row 14                                   |
 | 14  | everything else                                                                                                 | `judged`, with Execution authority's two facts and the run's `completed`         |
 
 In row 14:
 
 - **The destination** is that of the policy at the audit run's own commit, and on the Orchestrate engine the one in the Host run record.
-- **The expected implementation** of a Workflow run is the commit approved at the audit run's own commit, so an audit from before an update still counts. When the default branch has no approval that counts, it is the word `none`, so the result is unattributed and a report that arrived is not shown as missing. On the Orchestrate engine it is the digest of the checked archive, or `none`.
+- **The expected implementation** of a Workflow run is the commit approved at the audit run's own commit, so an audit from before an update still counts. When the default branch has no approval that counts, it is the word `none`, so the result is unattributed and a report that arrived is not shown as missing. On the Orchestrate engine it is the one that the item names, so for an item with a digest the comparison can no longer fail: what proves the version is the [package proof](local-publication.md#what-the-package-proves) of its reader. An item that names no digest is asked for `none`, and never gets `progress`.
 - **`result`** is `pass` only with `progress` and the reader's `pass`, and `held` only with the reader's `held`. Otherwise it is `no-pass`.
 - **The attempt** is the run's first: both readers hold a repeated run.
 
 ## The end of the wait
 
-Two hours after the run's end when it has ended, otherwise two hours after the Claim's `expires`. After it, what still waits in rows 6, 8 and 9 is final, and row 13 is judged without a receipt. Rows 7 and 11, a read that fails, and row 4 have no end here.
+Two hours after the run's end when it has ended, otherwise two hours after the Claim's `expires`. After it, what still waits in rows 6, 8 and 9 is final, and row 13 is judged with what is there. The two hours do not start again at a delivery: on the Orchestrate engine, an answer asked for after them, between a receipt and [its package note](local-publication.md#around-a-delivery), is final and gives no pass. Rows 7 and 11, a read that fails, and row 4 have no end here.
 
 **The times come from different clocks,** nothing corrects for that, and no bound on how far they differ is known: a run's end is GitHub's time, on the Orchestrate engine the end in the Host run record is that computer's, a Claim's `expires` is the clock of the sweep that wrote it, and the reader compares them with its own. A clock that is off by some amount ends the wait that much earlier or later.
 
@@ -110,7 +110,7 @@ Over the API, a `.github` that is a plain file answers as a folder that is not t
 - **A withdrawn older version** is not seen after the Consumer has taken in a newer one, because the approval is read at the run's own commit.
 - **Missing rights read as `absent`.** GitHub answers 404 to a token that may not read the repository's contents, as it does for a folder that is not there.
 - **An edited third line** takes a source away. Edited last by anyone but the engine's login, the Claim is void: it is not resumed, and the task is [held](../factory/pause.md#a-security-hold). Edited by that login itself, with line 3 removed or out of form, under a private or no policy, the Claim is resumed as an ordinary one. In both cases, without a valid line 3, the function answers `not-in-force` for it, unless a Host run record says otherwise.
-- **Nothing supplies a package check** on the Orchestrate engine yet, so a completed audit there is `implementation-unproven`.
+- **A failed package check on the Orchestrate engine looks like one that is not there yet.** A completed audit whose package is [not proven](local-publication.md#what-the-package-proves) waits until the end of the wait, whether its check failed or the publisher's note has not come.
 
 ## What was seen on GitHub
 

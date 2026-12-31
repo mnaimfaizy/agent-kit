@@ -27,6 +27,8 @@ const AUDIT = "cli/src/factory/run/confidential-audit.mjs";
 const CHILD = "cli/src/factory/run/confidential-child.mjs";
 const COMMAND = "cli/src/factory/run/command.mjs";
 const HANDOVER = "cli/src/factory/run/confidential-handover.mjs";
+const PUBLISHER = "cli/src/security/local-publisher.mjs";
+const CHECK = "cli/src/host-check.mjs";
 
 test("only exec.mjs names the child's module, and nothing imports it", () => {
   const named = naming(/confidential-child/).filter((path) => code(path).includes("-child.mjs"));
@@ -67,6 +69,21 @@ test("no shipped module shows the engine another host than the real one", () => 
   const given = text.slice(at, text.indexOf("\n  });\n", at));
   assert.match(given, /\.\.\.\(accounts \? \{ accounts \} : \{\}\)/);
   assert.doesNotMatch(given, /timers|qualify|look/);
+});
+
+test("no shipped module can show the engine another package tool than the host's", () => {
+  // `accounts` carries it, which the test above guards.
+  assert.deepEqual(naming(/\bhostTool\b/).sort(), [EXEC, HANDOVER, CHECK, PUBLISHER].sort());
+  assert.deepEqual(naming(/\bstartHostCheck\b/), [EXEC, CHECK]);
+  assert.deepEqual(
+    naming(/\bcheck(?:Before|After)Use\b/).sort(),
+    [HANDOVER, CHECK, PUBLISHER].sort(),
+  );
+  assert.equal(code(HANDOVER).match(/\bhostTool\b/g).length, 3);
+  assert.match(code(HANDOVER), /const \{ look = \(_, info\) => info, hostTool \} = accounts;/);
+  // The publisher's side takes it from `accounts` too, which only its test factory is given.
+  assert.equal(code(PUBLISHER).match(/\bhostTool\b/g).length, 5);
+  assert.match(code(PUBLISHER), /socket = DOCKER_SOCKET,\s+hostTool,\s+\} = accounts;/);
 });
 
 test("the child is one module of the package, with no text, no shell and no other argument", () => {

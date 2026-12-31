@@ -24,6 +24,7 @@ import { TRANSFER_OUTPUT_CAP } from "../cli/src/exec.mjs";
 import {
   addRequest,
   call,
+  checked,
   deskOf,
   executionOf,
   json,
@@ -62,6 +63,7 @@ describe("a request with a receipt", () => {
     writeFileSync(host.at("spool", name, "facts.json"), "changed");
     putReceipt(host, name, receiptOf("claim-1"));
     putReceipt(host, `${name}.done`, "");
+    putReceipt(host, `${name}.package`, "");
     rmSync(host.at("spool", "policy.json"));
     const before = treeOf(host);
     for (const request of [undefined, name]) {
@@ -90,7 +92,8 @@ describe("a request with a receipt", () => {
         assert.deepEqual([answer.exit, answer.lines, answer.tried], [0, [], []]);
         assert.equal(modeOf(doneAt(host, "claim-1")), "640");
         assert.ok(receipt.equals(readFileSync(path)));
-        assert.deepEqual(readdirSync(host.at("receipts")).sort(), [name, `${name}.done`]);
+        const stored = [name, `${name}.done`, `${name}.package`];
+        assert.deepEqual(readdirSync(host.at("receipts")).sort(), stored);
         assert.deepEqual(readdirSync(host.at("working")), [], "the note goes too");
       }
     }
@@ -102,7 +105,8 @@ describe("a request with a receipt", () => {
     putReceipt(host, name, receiptOf("claim-1"));
     writeFileSync(host.at("receipts", `.${name}.done`), "half");
     assert.equal((await call(host)).exit, 0);
-    assert.deepEqual(readdirSync(host.at("receipts")).sort(), [name, `${name}.done`]);
+    const stored = [name, `${name}.done`, `${name}.package`];
+    assert.deepEqual(readdirSync(host.at("receipts")).sort(), stored);
   });
 
   it("loses the dot names that a kill left beside whole files, and no other file goes", async (t) => {
@@ -115,6 +119,8 @@ describe("a request with a receipt", () => {
       `.${name}`,
       `.${name}.done`,
       `.${gone}.done`,
+      `.${name}.package`,
+      `.${gone}.package`,
       ".another",
       `.${name}.more`,
     ]) {
@@ -123,7 +129,7 @@ describe("a request with a receipt", () => {
     assert.equal((await call(host)).exit, 0);
     assert.deepEqual(
       readdirSync(host.at("receipts")).sort(),
-      [".another", `.${name}.more`, name, `${name}.done`].sort(),
+      [".another", `.${name}.more`, name, `${name}.done`, `${name}.package`].sort(),
     );
   });
 
@@ -135,7 +141,7 @@ describe("a request with a receipt", () => {
       const look = { [host.at("receipts", `.${name}.done`)]: change };
       const { exit, lines } = await call(host, { look });
       assert.deepEqual([exit, lines], [3, [said("not-started", "claim-1")]]);
-      assert.deepEqual(readdirSync(host.at("receipts")), [name]);
+      assert.deepEqual(readdirSync(host.at("receipts")), [name, `${name}.package`]);
     }
     const host = makeHost(t);
     const name = addRequest(host, "claim-1");
@@ -366,7 +372,10 @@ describe("what could not be read", () => {
       addRequest(host, "claim-1");
       const { exit, lines, tried } = await withFault({ fn, end, code }, () => call(host));
       assert.deepEqual([exit, lines, tried], [3, [said("not-started", "claim-1")], []]);
-      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+      assert.deepEqual(
+        json(noteAt(host, "claim-1")),
+        noteOf({ calls: 1, last: NOW, package: checked() }),
+      );
       const next = await call(host, { now: () => NOW + 15 * MINUTE });
       assert.deepEqual(next.lines, [pending("claim-1")]);
     });
@@ -505,7 +514,7 @@ describe("a request that is not valid", () => {
       );
       assert.deepEqual(
         json(noteAt(host, "claim-1")),
-        noteOf({ calls: 1, last: NOW, waiting: true }),
+        noteOf({ calls: 1, last: NOW, waiting: true, package: checked() }),
       );
       assert.deepEqual(readdirSync(host.at("working")).sort(), notesOf("claim-1", "claim-9"));
       assert.deepEqual(
@@ -652,7 +661,8 @@ describe("the copies", () => {
     putReceipt(host, nameOf("claim-1"), receiptOf("claim-1"));
     const { exit } = await full(".done", () => call(host));
     assert.equal(exit, 3);
-    assert.deepEqual(readdirSync(host.at("receipts")), [nameOf("claim-1")]);
+    const left = [nameOf("claim-1"), `${nameOf("claim-1")}.package`];
+    assert.deepEqual(readdirSync(host.at("receipts")), left);
     await call(host);
     assert.ok(existsSync(doneAt(host, "claim-1")));
   });

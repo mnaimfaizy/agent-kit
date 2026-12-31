@@ -19,8 +19,10 @@ import { confidentialAudit } from "../cli/src/factory/run/confidential-audit.mjs
 import {
   HOST_SETTING,
   leftLine,
+  packageLine,
   settingsLine,
 } from "../cli/src/factory/run/confidential-handover.mjs";
+import { readRecord } from "../cli/src/factory/run/confidential-record.mjs";
 import { createLauncher } from "../cli/src/factory/run/launch.mjs";
 import { createPipelines } from "../cli/src/factory/run/pipelines.mjs";
 import { stateDirOf } from "../cli/src/factory/engine/lockfile.mjs";
@@ -36,9 +38,12 @@ import {
   makeWorld,
   requestOf,
   runnerOf,
+  toolIn,
+  until,
   withHost,
 } from "./confidential-audit-fixtures.mjs";
 import { engineRun } from "./confidential-kill-fixtures.mjs";
+import { follows, refused, resultOf } from "./host-check-fixtures.mjs";
 import { policyText, PRIVATE_TEXT, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 const HEAD_BASE = "b".repeat(40);
@@ -57,11 +62,11 @@ async function stage(
     writeFile = writeFileSync,
     // What the Claim was started on, as the engine hands it over.
     started = { head: world.run.head, base: HEAD_BASE },
+    stopping = new AbortController(),
   } = {},
 ) {
   const { root, run, claim } = world;
   const seen = { lines: [], gh: [], git: [], commands: [], trusted: [], launches: [] };
-  const stopping = new AbortController();
   const log = (line) => seen.lines.push(line);
   const confidential = given === undefined ? confidentialOf(world, { log, ...host }) : given;
   adjust?.(confidential);
@@ -75,6 +80,7 @@ async function stage(
     return confidentialAudit({
       options: { ...rest, ...asked.options, cwd },
       head: asked.head,
+      check: asked.check,
       stateDir: run.stateDir,
       stageEnv: run.stageEnv,
       env: run.env,
@@ -321,7 +327,9 @@ describe("the security Stage with a confidential policy", () => {
           repository: world.run.options.repository,
           agePath: "WORLD/age",
         },
+        check: { result: resultOf({ consumer_commit: "HEAD" }) },
       });
+      assert.equal(typeof launch.confidential.check.after, "function", name);
       assert.deepEqual(
         got.runFiles.filter((file) => file !== "usage.json"),
         ["security-audit-brief.md"],
@@ -351,6 +359,44 @@ describe("the security Stage with a confidential policy", () => {
     );
     assert.deepEqual(got.gh, []);
     assert.deepEqual(readdirSync(world.at("state")), []);
+  });
+
+  it("starts no Launcher after a failed package check, and says the refusal outside", async () => {
+    const world = hostWith({ report: fixture("pr-clean") });
+    toolIn(world.root, [refused("package")]);
+    const got = await stage(world);
+    assert.deepEqual(got.launches, []);
+    assert.equal(got.lines.filter((line) => line.endsWith(packageLine("package"))).length, 1);
+    assert.deepEqual(got.outcome, { outcome: "failed", state: "error" });
+    assert.match(
+      got.commands.find(([name]) => name === "release")[1],
+      /--refused reporting-eligibility /,
+    );
+    assert.deepEqual([got.gh, world.calls()], [[], []]);
+    assert.deepEqual(readdirSync(world.at("state")), []);
+  });
+
+  it("is cancelled when a stop comes during the package check, and starts no Launcher", async () => {
+    const world = hostWith({ report: fixture("pr-clean") });
+    const tool = toolIn(world.root, [{ ...follows(), delay: 1000 }]);
+    const stopping = new AbortController();
+    const running = stage(world, { stopping });
+    await until(() => tool.calls().length === 1);
+    stopping.abort();
+    const got = await running;
+    assert.deepEqual(got.outcome, { outcome: "cancelled" });
+    assert.deepEqual(got.launches, []);
+    assert.deepEqual(readdirSync(world.at("state")), []);
+  });
+
+  it("hands over its own report when the check after the audit fails", async () => {
+    const world = hostWith({ report: fixture("pr-clean") });
+    const tool = toolIn(world.root, [follows(), refused("approval")]);
+    const got = await stage(world);
+    assert.equal(got.lines.filter((line) => line.endsWith(packageLine("approval"))).length, 1);
+    assert.ok(existsSync(world.at("spool", requestOf(world.claim), "transfer.age")));
+    assert.equal(readRecord(world.at("state"), world.claim).package.after, "failed");
+    assert.equal(tool.calls().length, 2);
   });
 
   const EARLY = {
@@ -448,12 +494,14 @@ describe("a security Stage whose Claim no longer fits", () => {
   }
   async function ran(policy, started) {
     const world = trusting(policy);
+    const tool = toolIn(world.root);
     const got = await stage(world, {
       launch: async () => ({ started: false }),
       ...(started === undefined ? {} : { started: started && started(world.run.head) }),
     });
     const [, , , check] = got.commands.find(([name]) => name === "check");
-    return { ...got, check: JSON.parse(check), changed: got.lines.filter((l) => CHANGED.test(l)) };
+    const changed = got.lines.filter((l) => CHANGED.test(l));
+    return { ...got, tool, check: JSON.parse(check), changed };
   }
   const CHANGED = /is not the one the security Claim was written for/;
   const checkOf = (refused) =>
@@ -467,6 +515,7 @@ describe("a security Stage whose Claim no longer fits", () => {
   const ended = async (policy, started, refused) => {
     const got = await ran(policy, started);
     assert.equal(got.launches.length, 0);
+    assert.deepEqual(got.tool.calls(), [], "no package tool was asked");
     assert.equal(got.changed.length, 1);
     assert.deepEqual(got.check, checkOf(refused));
   };
@@ -660,6 +709,8 @@ async function engine(
       AGENT_KIT_GITHUB_TOKEN: TOKEN,
       ANTHROPIC_API_KEY: world.run.stageEnv.ANTHROPIC_API_KEY,
       [HOST_SETTING]: join(world.root, "host.json"),
+      // A host that is set up starts its engine through the package tool.
+      AGENT_KIT_HOST_PACKAGE: String(process.ppid),
       ...env,
     },
     clock,

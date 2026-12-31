@@ -2,6 +2,7 @@
 // its Host run record. The child tells each fact over its channel and goes on
 // only once the engine has answered that the fact is on the disk. A message that
 // does not fit ends the run, since a record that skips a step would say too much.
+// The package is checked again once the process has ended, and the record says how.
 
 import { join } from "node:path";
 
@@ -152,7 +153,9 @@ function lineFollows(line, { record, said }) {
  *   log: (line: string) => void,
  *   now?: () => number,
  *   startChild?: typeof startConfidentialChild,
- * }} run  `options` are the Launcher's, but for the two files, which this names;
+ *   check: { result: object, after: () => Promise<{ failed?: string }> },
+ * }} run  `check` is what the check before the run gave, and the one to make after it.
+ *   `options` are the Launcher's, but for the two files, which this names;
  *   `stageEnv` is what the Launcher gets on every Stage, `env` the engine's own.
  *   An abort of `signal` cancels the run. Only tests pass a `startChild`.
  * @returns {Promise<{ started: false } | { started: true, admitted: boolean, code: number | null }>}
@@ -170,6 +173,7 @@ export async function confidentialAudit({
   log,
   now = Date.now,
   startChild = startConfidentialChild,
+  check,
 }) {
   const { claim, issue, base, repositoryId: source, harness } = options;
   const NOTHING = { started: false };
@@ -190,6 +194,7 @@ export async function confidentialAudit({
       harness,
       kit: CLI_VERSION,
       started_at: now(),
+      package: { result: check.result },
     };
     createRecord(stateDir, claim, record);
   } catch {
@@ -291,8 +296,17 @@ export async function confidentialAudit({
   await drained;
   signal.removeEventListener("abort", cancel);
 
+  // On every way out on which a process was there, also one that was never admitted.
+  const after = (await check.after()).failed === undefined ? "passed" : "failed";
   const admitted = record.destination !== undefined;
-  if (admitted) return { started: true, admitted, code };
+  if (admitted) {
+    try {
+      store({ ...record, package: { ...record.package, after } });
+    } catch {
+      // Without it nothing is handed over until a start or a sweep writes "missing".
+    }
+    return { started: true, admitted, code };
+  }
   if (said === null || said === "started") log(NOT_ADMITTED_LINE);
   // Else a process that the child left could still write there; a later start looks again.
   if (childGone(record.child)) discard();

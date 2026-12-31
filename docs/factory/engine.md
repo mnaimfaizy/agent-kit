@@ -16,7 +16,7 @@ agent-kit factory run [--repo owner/name] [--once] [--drain <dur>] [--poll <dur>
 | `--poll <dur>`  | The time between sweeps. Default `60s`; at least `30s`.                                                                             |
 | `--upload-raw`  | Also upload each collected run folder to the S3 raw-folder Sink. Off unless given. See [Run folders](#run-folders-and-run-records). |
 
-Exit codes: `0` drained or swept, `1` refused (token, lease, lockfile) or the lease was lost, `2` usage error, a missing secret or a Stage's missing model key, `130` stopped at once.
+Exit codes: `0` drained or swept, `1` refused (token, lease, lockfile), the lease was lost, or a host's [package check failed](../design/local-publication.md#the-engine-on-a-host-that-is-set-up) (only where `AGENT_KIT_CONFIDENTIAL_HOST` is set), `2` usage error, a missing secret or a Stage's missing model key, `130` stopped at once.
 
 ## What it holds
 

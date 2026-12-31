@@ -1,6 +1,6 @@
 # The CLI package on a local host
 
-**Built, not in use.** `scripts/host-package.mjs` checks the CLI package installed on a Linux host, from a place that only root can change, and only then starts the engine or the publisher from it. It is for [local publication](local-publication.md), where the [Orchestrate engine](../factory/engine.md) and the publisher run under two accounts of one computer. **Nothing calls the tool yet.** The engine and `publish-local` do not know the place, and the checks around each audit and each delivery do not exist ([#1235](https://github.com/mnaimfaizy/agent-kit/issues/1235)). That path is dormant in this build. A repository without a confidential policy sees no difference.
+**Built, dormant.** `scripts/host-package.mjs` checks the CLI package installed on a Linux host, from a place that only root can change, and only then starts the engine or the publisher from it. It is for [local publication](local-publication.md), where the [Orchestrate engine](../factory/engine.md) and the publisher run under two accounts of one computer. The engine and `publish-local` also run its `check` themselves, [around each audit and each delivery](local-publication.md#the-package-check-on-this-path). That path is dormant in this build. A repository without a confidential policy sees no difference.
 
 An administrator sets a host up by the [host recipe](../factory/host.md#confidential-audits-the-administrators-set-up). The terms are in the [glossary](../../GLOSSARY.md#what-ships).
 
@@ -106,7 +106,9 @@ The result is one line in canonical JSON, with the schema `scripts/host-package-
 | `consumer_commit`                    | the commit it was compared with, or `null`               |
 | `package_root`                       | the resolved root of the checked package                 |
 
-No value of it comes from the package. [Reporting eligibility](reporting-eligibility.md) takes `sha256:` and `archive.sha256` as `kit.archive`, and the [evidence reader](local-publication.md#the-evidence) takes `{ "archive": … }` as it stands. Neither gets one from the tool yet.
+No value of it comes from the package. The line is kept in the Host run record and the publisher's note, from which the [evidence reader](local-publication.md#what-the-package-proves) takes the archive's digest. [Reporting eligibility](reporting-eligibility.md) takes `sha256:` and `archive.sha256` as `kit.archive`, and gets none from the tool yet.
+
+**Two versions meet here.** The tool comes from the verifier's commit and the package from another one. The result line is their contract, and the CLI holds its own copy of the schema (`cli/host-package-result.schema.json`). A change of the line's form needs a new `version`, and both sides then refuse each other.
 
 ### `engine` and `publisher`
 
@@ -163,12 +165,13 @@ A refusal prints `host-package: refused <reason>: <detail>` and exits 1. The det
 - **That the approval is the right one.** An administrator puts it there. The check shows that no other account changed it.
 - **That a withdrawal is known.** See above.
 - **What a program of the same account does.** A hostile process of the engine's account can read the engine's memory, change its environment or start another program. The check finds a wrong or changed package. It does not contain an account.
-- **What happens after the start.** An approval that ends or is withdrawn, or a file that changes, is noticed at the next start only. There is no check around an audit or a delivery yet. An engine that runs one sweep for each start (`--once`) is checked at each sweep.
+- **What happens between two checks.** An approval that ends or is withdrawn, or a file that changes, is noticed at the next check only: around an audit, before a hand-over, around a delivery, or at a start. Until then the engine's other Stages go on. An engine that runs one sweep for each start (`--once`) is checked at each sweep.
+- **An engine that is started without `AGENT_KIT_CONFIDENTIAL_HOST`,** also on a host that is set up. When the tool starts it, it is checked at that start; only without the tool does it run unchecked. It starts no confidential audit either way.
 - **What an interrupted run left, while the tool refuses the start.** The engine then does not run, so plaintext and a sandbox can stay until the check passes again. An administrator should repair the package or renew the approval soon.
 - **What was changed and changed back** between two checks. Only an administrator could do it.
 - **Node.js, npm, Git and the system** beyond their owner and mode. The result does not say that they are the right ones. The other programs that the engine starts, such as `gh`, `op`, `docker` and `sbx`, are not looked at, and some of them get a secret.
 - **That the approver did not build the manifest, and that somebody reviewed the verifier's commit.** No file proves either.
-- **A real host.** The suites have no second account. They use made-up owners and modes, and real files of root for the simplest cases. That two real accounts are kept out, that systemd stops both services as described, and that the set-up works on a real host is left to qualification.
+- **A real host.** The suites have no second account. They use made-up owners and modes, and real files of root for the simplest cases, and for the checks around a use a made-up tool; one suite also runs the real tool on a made-up place. That two real accounts are kept out, that the engine and `publish-local` can run the tool as their accounts, that the two minutes are enough, that systemd stops and restarts both services as described, and that the set-up and [an update](../factory/host.md#updating-the-package) work on a real host is left to qualification.
 
 ## The tests
 

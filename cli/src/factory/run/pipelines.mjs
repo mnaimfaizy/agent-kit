@@ -544,7 +544,8 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     return held(undefined, error.threatPack ? THREAT_PACK_REFUSAL : "");
   }
   if (ctx.signal.aborted) return { cancelled: true };
-  const host = isConfidential ? ctx.confidential.prepare(say) : null;
+  const host = isConfidential ? await ctx.confidential.prepare(say, trustedRef) : null;
+  if (ctx.signal.aborted) return { cancelled: true };
   if (isConfidential && host === null) return held(undefined, REPORTING_ELIGIBILITY_REFUSAL);
   // The draft advisory is filed with the engine's token: find out it may before the model runs.
   // A confidential audit files none, and nothing falls back to one.
@@ -581,8 +582,9 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
               claim: ctx.claim,
               base,
               repository: ctx.repo,
-              ...host,
+              ...host.options,
             },
+            check: host.check,
           },
         }
       : { resultPath, transcriptPath: sessionPath, errorLogPath: logPath, usagePath }),

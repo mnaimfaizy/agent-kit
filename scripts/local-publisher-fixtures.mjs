@@ -28,11 +28,13 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
 import { identityOf } from "../cli/src/factory/run/confidential-record.mjs";
+import { STARTER_VAR } from "../cli/src/host-starter.mjs";
 import { deliveryIdentity } from "../cli/src/security/audit-delivery.mjs";
 import {
   createLocalPublisher,
   PUBLISH_LOCAL_OPTIONS,
 } from "../cli/src/security/local-publisher.mjs";
+import { passed, resultOf, standInTool } from "./host-check-fixtures.mjs";
 import {
   ACTIVE_KEY,
   DESTINATION,
@@ -79,6 +81,15 @@ function appKey() {
 const newIdentity = () =>
   `AGE-SECRET-KEY-PQ-1${randomBytes(29).toString("hex").toUpperCase().replaceAll("1", "Q").replaceAll("B", "Z")}`;
 
+// Beside the computer's folder, so that two looks at it can be compared.
+const toolFolder = (root) => `${root}-tool`;
+
+/** The host's package tool is made up: it passes every check unless a test gives it another plan. */
+export const toolOf = (host, plan = [passed()]) => standInTool(toolFolder(host.root), plan);
+
+/** What the private note says of the package after calls that the made-up tool passed. */
+export const checked = (after = "passed") => ({ archive: resultOf().archive.sha256, after });
+
 /** A new computer with valid settings, safe folders and the engine's policy. */
 export function makeHost(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "publish-local-")));
@@ -93,6 +104,7 @@ export function makeHost(t) {
       }
     }
     rmSync(root, { recursive: true, force: true });
+    rmSync(toolFolder(root), { recursive: true, force: true });
     assert.deepEqual(failed, []);
   });
   const at = (...names) => join(root, ...names);
@@ -105,6 +117,8 @@ export function makeHost(t) {
     mkdirSync(at(name));
     chmodSync(at(name), mode);
   }
+  mkdirSync(toolFolder(root));
+  standInTool(toolFolder(root), [passed()]);
   const identity = newIdentity();
   writeFileSync(at("app-key"), appKey().pem, { mode: 0o600 });
   writeFileSync(at("app-key.pub"), appKey().pub);
@@ -217,6 +231,7 @@ export const noteOf = (over = {}) => ({
   calls: 0,
   last: null,
   waiting: false,
+  package: null,
   ...over,
 });
 export const putNote = (host, name, value) =>
@@ -348,7 +363,8 @@ export async function call(host, over = {}) {
   const failed = [];
   const publisher = createLocalPublisher({
     stage,
-    env,
+    // What the tool sets for a command that it starts.
+    env: { [STARTER_VAR]: String(process.ppid), ...env },
     now,
     limit,
     fetch: deskFetch(host, { now, behave, onSend }),
@@ -363,7 +379,12 @@ export async function call(host, over = {}) {
         throw error;
       }
     },
-    accounts: { look: lookIn(host.root, look), socket: host.at("docker.sock"), ...accounts },
+    accounts: {
+      look: lookIn(host.root, look),
+      socket: host.at("docker.sock"),
+      hostTool: join(toolFolder(host.root), "tool.mjs"),
+      ...accounts,
+    },
   });
   const options = parse(request === undefined ? args : [...args, "--request", request]);
   const exit = await publisher.run(options, { stdout: (line) => lines.push(line), signal });

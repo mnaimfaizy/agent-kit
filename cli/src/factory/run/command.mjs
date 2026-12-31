@@ -27,7 +27,7 @@ import {
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
-import { watchStarter } from "../../host-starter.mjs";
+import { startedByTool, watchStarter } from "../../host-starter.mjs";
 import { createLocalEngine, LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
 import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease.mjs";
 import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
@@ -37,7 +37,7 @@ import { claimsOf } from "../sweep/sweep-core.mjs";
 import { createS3 } from "./s3.mjs";
 import { runMergeRecord, runMergeRun } from "../merge/command.mjs";
 import { createKeepAwake } from "./awake.mjs";
-import { createConfidential } from "./confidential-handover.mjs";
+import { createConfidential, HOST_SETTING } from "./confidential-handover.mjs";
 import { createGh, gitPushEnv } from "./gh.mjs";
 import { createLauncher } from "./launch.mjs";
 import { createPipelines } from "./pipelines.mjs";
@@ -120,6 +120,13 @@ const alivePid = (pid) => {
  * @returns {Promise<number>}
  */
 export async function runFactoryRun(params) {
+  // A host that is set up for confidential audits reads no secret before its package is checked.
+  if (params.env[HOST_SETTING] !== undefined && !startedByTool(params.env)) {
+    params.err(
+      `factory run: refused: ${HOST_SETTING} is set, and the host's package tool did not start this engine`,
+    );
+    return 1;
+  }
   // The signal handlers go in first, so a Ctrl-C while the engine starts up is taken as a
   // drain too (the loop never begins, and the lease and lockfile are let go), not as the
   // default kill that would leave them behind.
@@ -130,6 +137,8 @@ export async function runFactoryRun(params) {
     engine: null,
     first: null,
     onFirst: () => {},
+    checkFailed: false,
+    onFailedCheck: () => {},
   };
   ctl.first = new Promise((resolve) => {
     ctl.onFirst = resolve;
@@ -145,6 +154,17 @@ export async function runFactoryRun(params) {
     } else params.out("factory run: stopping at once");
     if (ctl.stops >= 2) ctl.engine?.cancelAll();
     ctl.stopping.abort();
+    ctl.nap.abort();
+  };
+  // No signal, so the next one is still the first. `stopping` stays as it is: it
+  // would cut off a clean-up that runs beside the Stage whose check failed.
+  ctl.onFailedCheck = () => {
+    if (ctl.checkFailed) return;
+    ctl.checkFailed = true;
+    params.err(
+      "factory run: a package check failed: draining: no new Claims; running Stages finish up to the drain time, and the engine exits",
+    );
+    ctl.onFirst();
     ctl.nap.abort();
   };
   signals.on("SIGINT", onSignal);
@@ -375,6 +395,7 @@ async function runEngine(
     isRunning: (claim) => engine.running().some((run) => run.claim === claim),
     now: clock,
     log,
+    onFailedCheck: ctl.onFailedCheck,
     ...(accounts ? { accounts } : {}),
   });
   const engine = createLocalEngine({
@@ -485,6 +506,14 @@ async function runEngine(
     lock.release();
   };
   let lastRenewed = clock();
+  /** Asked once, after a failed check: without the lease no Claim is released. */
+  const stillHeld = () => {
+    try {
+      return !renewLease({ ...leaseDeps, commentId: lease.commentId }).lost;
+    } catch {
+      return false;
+    }
+  };
   /** Whether the lease has gone unrenewed for so long that the next poll could find it lapsed. */
   const nearLapse = () => clock() - lastRenewed >= leaseMs(pollMs) - pollMs;
   /**
@@ -548,6 +577,7 @@ async function runEngine(
   if (sinks.notice) out(`notice: ${sinks.notice}`);
 
   let exit = 0;
+  let isLeaseLost = false;
   const killSwitch = () => {
     if (env.AGENT_KIT_FACTORY_ENABLED !== undefined) return env.AGENT_KIT_FACTORY_ENABLED;
     const variable = gh([
@@ -561,7 +591,7 @@ async function runEngine(
   try {
     // Finishing old audits can take most of a lease, so then its age counts from its last renewal.
     if (!leftAtStart) lastRenewed = clock();
-    while (ctl.stops === 0) {
+    while (ctl.stops === 0 && !ctl.checkFailed) {
       try {
         let renewed;
         try {
@@ -572,6 +602,7 @@ async function runEngine(
           err(`factory run: the Engine lease could not be renewed: ${error.message}`);
           if (nearLapse()) {
             err("factory run: the Engine lease is about to lapse: stopping");
+            isLeaseLost = true;
             exit = 1;
             break;
           }
@@ -582,16 +613,18 @@ async function runEngine(
         }
         if (renewed.lost) {
           err(`factory run: the Engine lease is now held by ${renewed.lost.host}: stopping`);
+          isLeaseLost = true;
           exit = 1;
           break;
         }
         const lost = await finishLeft(confidential.atSweep);
         if (lost !== null) {
           err(`factory run: the Engine lease ${lost}: stopping`);
+          isLeaseLost = true;
           exit = 1;
           break;
         }
-        if (ctl.stops > 0) break;
+        if (ctl.stops > 0 || ctl.checkFailed) break;
         runFromEnvironment({
           gh,
           env: {
@@ -618,9 +651,9 @@ async function runEngine(
       ctl.nap = new AbortController();
       await sleep(pollMs, ctl.nap.signal);
     }
-    if (ctl.stops >= 1) {
+    if (ctl.stops >= 1 || ctl.checkFailed) {
       // Drain: Stages finish up to `--drain`; the second signal cancels them at once.
-      if (ctl.stops === 1) {
+      if (ctl.stops < 2) {
         // The drain can outlast the lease (10 minutes against 5 sweeps): keep renewing it.
         const keepAlive = new AbortController();
         const keeping = (async () => {
@@ -628,8 +661,11 @@ async function runEngine(
             await sleep(pollMs, keepAlive.signal);
             await new Promise((resolve) => setImmediate(resolve));
             if (keepAlive.signal.aborted) break;
+            // After a failed check a lost lease is not taken up again.
+            if (ctl.checkFailed && isLeaseLost) break;
             try {
-              renewLease({ ...leaseDeps, commentId: lease.commentId });
+              const renewed = renewLease({ ...leaseDeps, commentId: lease.commentId });
+              if (renewed.lost) isLeaseLost = true;
             } catch (error) {
               err(`factory run: the Engine lease could not be renewed: ${error.message}`);
             }
@@ -641,7 +677,12 @@ async function runEngine(
       } else {
         await engine.idle();
       }
-      if (ctl.stops === 1) {
+      // Another engine may hold the Claims of an engine that has lost its lease.
+      const kept = ctl.stops < 2 && ctl.checkFailed && (isLeaseLost || !stillHeld());
+      if (kept) {
+        err("factory run: the Engine lease is lost or cannot be read: no Claim is released");
+      }
+      if (ctl.stops < 2 && !kept) {
         // Claims of runs the drain cut short: released `stopped`, no Attempt, tasks moved back.
         const cut = releaseOwnClaims({
           tracker,
@@ -654,7 +695,8 @@ async function runEngine(
         for (const r of cut)
           log(`drain: released ${r.stage} Claim ${r.claim} on #${r.issue} (stopped)`);
       }
-      exit = ctl.stops >= 2 ? 130 : exit;
+      if (ctl.checkFailed) exit = 1;
+      if (ctl.stops >= 2) exit = 130;
     }
   } finally {
     letGo();

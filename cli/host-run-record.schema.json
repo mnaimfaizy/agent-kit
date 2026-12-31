@@ -125,6 +125,20 @@
     },
     "handed_over": {
       "enum": [true]
+    },
+    "package": {
+      "type": "object",
+      "description": "The package check around the run. `result` is the line of the passed check before it, by cli/host-package-result.schema.json. `after` is absent until the check after the run is known.",
+      "required": ["result"],
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "type": "object"
+        },
+        "after": {
+          "enum": ["passed", "failed", "missing"]
+        }
+      }
     }
   }
 }

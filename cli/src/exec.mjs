@@ -3,7 +3,7 @@
 // runner runs only its own allowlist, and nothing here runs a command around it.
 // The `transfer` runner runs only the one file it is given, checked against age's
 // pin right before each run, in two argument shapes and a fixed environment. Two
-// functions start one module of this package each. Tests inject a fake runner.
+// functions start one module of this package each, one the host's package check.
 // A runner's `start` runs a command without blocking, so an interrupt can stop a
 // long sandbox step and the sandbox still be torn down.
 
@@ -423,6 +423,25 @@ export function startLocalPublisher({ args, env, cwd }, publisherModule = PACKAG
     detached: true,
     windowsHide: true,
     stdio: ["ignore", "pipe", "ignore"],
+  });
+}
+
+/**
+ * Starts the `check` of a host's package tool, and nothing else. It gets `PATH`
+ * alone, no secret and no input. It has a process group of its own, so that a
+ * Ctrl-C does not make a good check fail, and its caller can end all of it.
+ * @param {string} hostTool the tool's file
+ * @param {string[]} options the options of `check`
+ * @returns {import("node:child_process").ChildProcess}
+ */
+export function startHostCheck(hostTool, options) {
+  return spawnChild(process.execPath, [hostTool, "check", ...options], {
+    // Node adds the caller's NODE_V8_COVERAGE to an environment that does not name it.
+    env: { PATH: process.env.PATH, NODE_V8_COVERAGE: undefined },
+    shell: false,
+    detached: true,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
   });
 }
 

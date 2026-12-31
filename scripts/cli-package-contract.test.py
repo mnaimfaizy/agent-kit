@@ -74,6 +74,8 @@ def test_files_whitelist_is_strict() -> None:
     # reporting-policy.schema.json: the reporting policy Reporting eligibility reads (cli/src/security/).
     # host-run-record.schema.json: the engine's record of a confidential audit (cli/src/factory/run/).
     # local-publication-request.schema.json: what the engine hands over for delivery (cli/src/factory/run/).
+    # host-package-result.schema.json: the line of the host's package tool (cli/src/host-check.mjs).
+    # local-publication-{note,package}.schema.json: the publisher's notes on the package (cli/src/security/).
     expected = [
         "bin/agent-kit.mjs",
         "src/",
@@ -95,6 +97,9 @@ def test_files_whitelist_is_strict() -> None:
         "reporting-policy.schema.json",
         "host-run-record.schema.json",
         "local-publication-request.schema.json",
+        "host-package-result.schema.json",
+        "local-publication-note.schema.json",
+        "local-publication-package.schema.json",
     ]
     assert files == expected, f"unexpected files whitelist {files}"
     for entry in files:
