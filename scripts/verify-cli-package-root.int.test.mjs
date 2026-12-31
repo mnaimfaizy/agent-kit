@@ -175,6 +175,31 @@ test("a link to nothing, a loop of links and a name that is not UTF-8 refuse", (
   refused([named.at], {}, named.sub);
 });
 
+test("what a folder holds is judged when only a link leads there", () => {
+  const p = place();
+  const linked = join(p.top, "linked");
+  mkdirSync(join(linked, "inner"), { recursive: true });
+  const file = join(linked, "inner", "file");
+  writeFileSync(file, "x");
+  symlinkSync("../linked", join(p.at, "to-folder"));
+  const seen = [];
+  checkRootOwned([p.at], madeUp({ seen }));
+  assert.ok(seen.includes(file));
+  refused([p.at], { writable: { [file]: true } }, file);
+  refused([p.at], { change: { [file]: { uid: 1000 } } }, file);
+  refused([p.at], { change: { [join(linked, "inner")]: { mode: 0o020 } } }, join(linked, "inner"));
+});
+
+test("links that lead back into the tree end, and each folder is walked once", () => {
+  const p = place();
+  symlinkSync("..", join(p.sub, "up"));
+  symlinkSync(".", join(p.sub, "self"));
+  symlinkSync("../place/sub", join(p.at, "again"));
+  const seen = [];
+  checkRootOwned([p.at, p.sub], madeUp({ seen }));
+  assert.equal(seen.filter((path) => path === p.file).length, 1);
+});
+
 test("a path is judged as given and as resolved, and has to be absolute", () => {
   const p = place();
   // `..` leaves the folder the link leads to, not the one the link is in.

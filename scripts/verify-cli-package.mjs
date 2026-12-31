@@ -278,7 +278,7 @@ function accountProblem(status) {
  * Refuses `prefix-permissions` unless the running account is an ordinary one
  * and, for each of `paths`, everything belongs to root and this account can
  * read it and cannot write it: each folder above it, each link on the way, and
- * all that a folder holds. The detail is a line of the status or a path.
+ * all that a folder holds, also a folder that a link in it leads to. The detail is a line of the status or a path.
  * `lstat`, `access` and `status` exist for the suites alone.
  * @param {string[]} paths absolute paths
  * @param {{ lstat?: typeof lstatSync, access?: typeof accessSync, status?: string }} [hooks]
@@ -357,7 +357,11 @@ export function checkRootOwned(paths, hooks = {}) {
     return at;
   };
 
+  // By resolved path, so links that lead back into a walked folder end.
+  const walked = new Set();
   const walk = (folder) => {
+    if (walked.has(folder)) return;
+    walked.add(folder);
     let held;
     try {
       held = entries(folder);
@@ -370,14 +374,18 @@ export function checkRootOwned(paths, hooks = {}) {
       const path = join(folder, name);
       const info = judge(path);
       if (info.isDirectory()) walk(path);
-      else if (info.isSymbolicLink()) follow(path);
+      else if (info.isSymbolicLink()) walkFrom(path);
     }
+  };
+  // What a path or a link leads to, and all that a folder there holds.
+  const walkFrom = (path) => {
+    const end = follow(path);
+    if (judge(end).isDirectory()) walk(end);
   };
 
   for (const path of paths) {
     if (!isAbsolute(path)) refuse("prefix-permissions", path);
-    const end = follow(path);
-    if (judge(end).isDirectory()) walk(end);
+    walkFrom(path);
   }
 }
 
