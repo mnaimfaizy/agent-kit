@@ -97,7 +97,7 @@ test("the Before pass runs only the pull request's own merge-base, and clears a 
     "Never stop an id from a left-over `stack-pids-before.txt`",
     'git worktree remove --force "<working_dir>/qa-before-pr-<n>"',
     "git worktree prune",
-    "gh pr view <pr> --json baseRefName",
+    "operation `find-pull-request`",
     'git fetch origin "<base>"',
     'git merge-base "origin/<base>" <head>',
     "`not observed: the plan's merge-base is not the pull request's`",
