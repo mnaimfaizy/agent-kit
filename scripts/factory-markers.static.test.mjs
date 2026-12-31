@@ -299,6 +299,7 @@ const MARKERS = {
   "factory:review-findings": "scripts/factory-sweep-core.static.test.mjs",
   "factory:review-response": "this file",
   "factory:claim-head": "scripts/factory-security-hold.static.test.mjs",
+  "factory:claim-delivery": "scripts/factory-security-starts-routes.int.test.mjs",
   "factory:hold": "scripts/factory-security-hold.static.test.mjs",
   "factory:review-response-refused": "scripts/factory-sweep-core.static.test.mjs",
   "factory:review-respond-caller-missing": "scripts/factory-sweep-shell.test.mjs",

@@ -48,7 +48,16 @@ const ok = (stdout = "") => ({ status: 0, stdout, stderr: "" });
 /** One security Stage of the engine on `world`; `launch` stands for the Launcher when it is given. */
 async function stage(
   world,
-  { launch, confidential: given, host = {}, adjust, cancelAt, writeFile = writeFileSync } = {},
+  {
+    launch,
+    confidential: given,
+    host = {},
+    adjust,
+    cancelAt,
+    writeFile = writeFileSync,
+    // What the Claim was started on, as the engine hands it over.
+    started = { head: world.run.head, base: HEAD_BASE },
+  } = {},
 ) {
   const { root, run, claim } = world;
   const seen = { lines: [], gh: [], git: [], commands: [], trusted: [], launches: [] };
@@ -119,6 +128,7 @@ async function stage(
     stage: "security",
     attempt: 1,
     claim,
+    started: started ?? undefined,
     signal: stopping.signal,
     env: { AGENT_KIT_HARNESS: "claude-code", ANTHROPIC_API_KEY: run.stageEnv.ANTHROPIC_API_KEY },
     gh(args, input) {
@@ -381,7 +391,7 @@ describe("the security Stage with a confidential policy", () => {
       writeFileSync(join(cwd, POLICY_PATH), next);
       execFileSync("git", [...COMMIT, "-qam", "next"], { cwd });
       const launch = async () => (asked ? { started: false } : 1);
-      const { launches } = await stage(world, { launch });
+      const { launches } = await stage(world, { launch, ...(asked ? {} : { started: null }) });
       assert.equal("confidential" in launches[0], asked);
     }
   });
@@ -412,6 +422,80 @@ describe("the security Stage with a confidential policy", () => {
     const got = await stage(world, { launch: launcher });
     assert.equal(got.trace.launcherCode, 1);
     assert.deepEqual(world.left(), ["confidential"], "nothing of it stays");
+  });
+});
+
+describe("a security Stage whose Claim no longer fits", () => {
+  const MOVED = "c".repeat(40);
+  /** A folder where the policy's file belongs: Git names it, and no policy can be read. */
+  const FOLDER = Symbol("a folder");
+  /** A host whose trusted commit holds `policy`, none at all for null, or a folder in its place. */
+  function trusting(policy) {
+    const text = typeof policy === "string" ? policy : PRIVATE_TEXT;
+    const world = hostWith({ report: fixture("pr-clean"), policy: text });
+    if (typeof policy === "string") return world;
+    const at = { cwd: world.run.options.cwd, encoding: "utf8" };
+    execFileSync("git", ["rm", "-q", POLICY_PATH], at);
+    if (policy === FOLDER) {
+      const folder = join(at.cwd, POLICY_PATH);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "inside"), "x");
+      execFileSync("git", ["add", POLICY_PATH], at);
+    }
+    execFileSync("git", [...COMMIT, "-qm", "x"], at);
+    const head = execFileSync("git", ["rev-parse", "HEAD"], at).trim();
+    return { ...world, run: { ...world.run, head } };
+  }
+  async function ran(policy, started) {
+    const world = trusting(policy);
+    const got = await stage(world, {
+      launch: async () => ({ started: false }),
+      ...(started === undefined ? {} : { started: started && started(world.run.head) }),
+    });
+    const [, , , check] = got.commands.find(([name]) => name === "check");
+    return { ...got, check: JSON.parse(check), changed: got.lines.filter((l) => CHANGED.test(l)) };
+  }
+  const CHANGED = /is not the one the security Claim was written for/;
+  const checkOf = (refused) =>
+    securityStageCheck({
+      jobResult: "failure",
+      auditResult: "incomplete",
+      fixPushed: false,
+      refused,
+    });
+  const bound = (head) => ({ head, base: HEAD_BASE });
+  const ended = async (policy, started, refused) => {
+    const got = await ran(policy, started);
+    assert.equal(got.launches.length, 0);
+    assert.equal(got.changed.length, 1);
+    assert.deepEqual(got.check, checkOf(refused));
+  };
+
+  it("is refused under a confidential policy when the Claim has no base", async () => {
+    await ended(policyText("orchestrate"), null, "reporting-eligibility");
+  });
+
+  it("is refused when the Claim has a base and the policy asks for no confidential audit", async () => {
+    for (const policy of [PRIVATE_TEXT, null]) await ended(policy, bound, "reporting-eligibility");
+  });
+
+  it("is held when the pull request's head or base is not the one the Claim has", async () => {
+    for (const started of [
+      () => ({ head: MOVED, base: HEAD_BASE }),
+      (head) => ({ head, base: MOVED }),
+    ])
+      await ended(policyText("orchestrate"), started, "");
+  });
+
+  it("leaves a policy that cannot be read to the Launcher, with a base and without one", async () => {
+    for (const policy of ["{", FOLDER]) {
+      for (const started of [bound, null]) {
+        const got = await ran(policy, started);
+        assert.equal(got.launches.length, 1);
+        assert.deepEqual(got.changed, []);
+        assert.ok(!("confidential" in got.launches[0]));
+      }
+    }
   });
 });
 
@@ -460,9 +544,9 @@ describe("a repository without a confidential policy", () => {
         const all = { ...rest, launches: launches.map(({ signal: _, ...opts }) => opts) };
         return timeless(own(host, all));
       };
-      const got = shown(await stage(host, { launch, confidential }));
+      const got = shown(await stage(host, { launch, confidential, started: null }));
       rmSync(host.at("runs"), { recursive: true });
-      const without = shown(await stage(host, { launch, confidential: null }));
+      const without = shown(await stage(host, { launch, confidential: null, started: null }));
       rmSync(host.at("runs"), { recursive: true });
       assert.deepEqual(got, without, name);
       assert.equal(got.outcome.state, "success");

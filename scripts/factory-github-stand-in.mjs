@@ -328,6 +328,8 @@ export function createStandIn({
         ? ok(`${branch}\n`)
         : ok({ default_branch: branch, id });
     let m;
+    // No state here holds a reporting policy.
+    if (at === "/contents/.github/agent-kit" && query.ref === branch) return NOT_FOUND;
     if ((m = /^\/contents\/(.+)$/.exec(at)) && query.ref === branch) {
       if (headers.Accept !== "application/vnd.github.raw") return null;
       return Object.hasOwn(files, m[1]) ? ok(files[m[1]]) : NOT_FOUND;

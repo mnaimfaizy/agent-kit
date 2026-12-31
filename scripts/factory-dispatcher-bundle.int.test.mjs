@@ -42,7 +42,8 @@ test("over every sweep fixture, a missing or private policy leaves the calls, th
       const text = readFileSync(join(REPO_ROOT, path), "utf8");
       if (path !== ENTRY) return text;
       assert.equal(text.split(given).length, 2);
-      return text.replace(given, "io");
+      // With no `reporting` at all the sweep would read the policy by the API.
+      return text.replace(given, '{ ...io, reporting: { delivery: () => "absent" } }');
     },
   });
   const plain = loadBundle(withNoPolicy);

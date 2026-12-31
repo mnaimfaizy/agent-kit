@@ -43,6 +43,15 @@ export function parseClaimBase(body) {
   return CLAIM_DELIVERY_LINE.exec(String(body ?? "").split("\n", 4)[2] ?? "")?.[1];
 }
 
+/** `body` with the third line of a Claim started for a confidential audit, under the head line. */
+export function withClaimBase(body, base) {
+  if (!new RegExp(`^${SECURITY_HOLD_SHA}$`).test(String(base)))
+    throw new Error("claim base is not a full sha");
+  const [marker, head, ...rest] = String(body).split("\n");
+  const line = `<!-- factory:claim-delivery${VERSION_TOKEN} confidential base=${base} -->`;
+  return [marker, head, line, ...rest].join("\n");
+}
+
 /** A security Claim comment: the marker, the head line, then one line for a person. */
 export const renderSecurityClaimComment = (claim, head) =>
   `${renderClaimMarker(claim)}\n${renderClaimHead(head)}\nFactory claim: ${claim.stage} stage, attempt ${claim.attempt}, run ${claim.run}. Expires ${claim.expires}.`;

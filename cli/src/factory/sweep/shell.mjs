@@ -7,6 +7,8 @@
 // are skipped, and the sweep goes on with the next issue. A Claim that is not
 // read back as the winner fails the same way, so the issue is never moved.
 
+import { withClaimBase } from "./security-hold.mjs";
+import { SECURITY_START_NOTICES } from "./security-starts.mjs";
 import { budgetDayStart, effectiveCap } from "../budget/budget.mjs";
 import { attemptOfBranch } from "../build/attempt-branch.mjs";
 import { parseReviewHeader, REVIEW_CONTEXT } from "../checks/review.mjs";
@@ -199,6 +201,10 @@ export function runSweep({
       continue;
     }
     if (dryRun) {
+      // A dry run reads no pull request, so it has no base to show.
+      if (securityStarts && action.type === "claim" && action.claim.stage === "security") {
+        log(`notice #${action.issue}: ${SECURITY_START_NOTICES["dry-run"]}`);
+      }
       results.push({ action, status: "planned" });
       continue;
     }
@@ -240,7 +246,12 @@ export function runSweep({
 function apply(action, { tracker, engine, clock, log, securityStarts }) {
   switch (action.type) {
     case "claim": {
-      const id = tracker.claim(action.issue, action.body);
+      // Only a confidential start has a revision, checked right before this write.
+      const revision = securityStarts?.revisionOf(action.claim.claim);
+      const id = tracker.claim(
+        action.issue,
+        revision ? withClaimBase(action.body, revision.base) : action.body,
+      );
       // Read it back, fresh: a Claim stands only if ours is the oldest live one of its Stage.
       const winner = winningClaim(
         tracker.readClaim(action.issue),

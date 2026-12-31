@@ -403,6 +403,24 @@ const readText = (ctx, path) => {
   return bytes && bytes.length ? String(bytes) : null;
 };
 
+const CHANGED_SINCE_CLAIM =
+  "the reporting policy or the pull request's revision is not the one the security Claim was written for: held before the Launcher started";
+
+/**
+ * Whether the audit is no longer the one the Claim was started for: `refused` when the policy's
+ * kind changed, `moved` when a confidential audit's head or base did, else null. A trusted commit
+ * whose policy cannot be read is left to the Launcher, which refuses it.
+ */
+function changedSinceClaim(ctx, { sha, base, trustedRef, isConfidential }) {
+  const got = ctx.started;
+  if (isConfidential) {
+    if (got === undefined) return "refused";
+    return got.head === sha && got.base === base ? null : "moved";
+  }
+  if (got === undefined) return null;
+  return ctx.confidential === undefined || ctx.confidential.asksNone(trustedRef) ? "refused" : null;
+}
+
 /**
  * The audit, from the brief to the draft advisory: `{ jobResult, result, usagePath }` for
  * security-check (the equivalents of the reusable's job result and `result` output), or
@@ -493,6 +511,11 @@ async function auditOn(ctx, commands, { sha, base, dir }, co) {
     if (!trustedRef) throw new Error("the default branch's commit is not known");
     // A policy that cannot be read is no reason to stop here: the Launcher refuses it.
     isConfidential = ctx.confidential?.isAsked(trustedRef) === true;
+    const changed = changedSinceClaim(ctx, { sha, base, trustedRef, isConfidential });
+    if (changed) {
+      say(CHANGED_SINCE_CLAIM);
+      return held(undefined, changed === "refused" ? REPORTING_ELIGIBILITY_REFUSAL : "");
+    }
     // From the same read as the trusted commit; with none, a confidential policy is refused.
     repositoryId = ctx.repositoryId();
     const names = co.git(["diff", "--name-only", `${base}...HEAD`]);

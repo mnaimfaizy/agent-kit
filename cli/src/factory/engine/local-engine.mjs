@@ -58,7 +58,7 @@ export function createLocalEngine({
     finished,
     cancelled,
 
-    startStage({ issue, stage, attempt, claim }) {
+    startStage({ issue, stage, attempt, claim, head, base }) {
       const pipeline = pipelines[stage];
       if (!pipeline) throw new Error(`this engine has no ${stage} pipeline`);
       if (runs.has(claim)) return;
@@ -76,6 +76,8 @@ export function createLocalEngine({
                 stage,
                 attempt: Number(attempt),
                 claim,
+                // What a confidential Claim records: the audit runs on this and no other.
+                ...(base === undefined ? {} : { started: { head, base } }),
                 signal: controller.signal,
                 trace,
               }),

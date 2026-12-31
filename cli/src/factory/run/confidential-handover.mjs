@@ -474,6 +474,13 @@ export function createConfidential({
     /** Whether the policy at the Stage's trusted commit asks for a confidential audit. */
     isAsked: (commit) => confidentialPolicy(commit) !== null,
 
+    /** Whether that policy was read and asks for none: one that cannot be read does not say so. */
+    asksNone(commit) {
+      const policy = readPolicyAt({ runner, root: cwd, commit });
+      if (policy.state !== "present") return policy.state === "absent";
+      return readReportingPolicy(policy.text).doc?.delivery === "private";
+    },
+
     /** What a confidential audit needs of the host, or null after the one line that says why not. */
     prepare(print) {
       const { settings, wrong } = readHostSettings(env, accounts);

@@ -9,6 +9,7 @@ import { mergeFromConfig } from "../gate/config.mjs";
 import { sweepKnobsFromConfig } from "./knobs.mjs";
 import { repairSupportOf } from "./repair-support.mjs";
 import { securityStartsOf } from "./security-starts.mjs";
+import { createTrustedReads } from "../security/trusted-reads.mjs";
 import { TRIP_EVIDENCE_DAYS } from "../gate/trip-reads.mjs";
 import { createWorkflowEngine, WORKFLOW_IDENTITY } from "../engine/workflow-engine.mjs";
 import { readTracker } from "../report/reads.mjs";
@@ -20,6 +21,19 @@ import { runSweep } from "./shell.mjs";
 export const SWEEP_CONFIG_PATH = ".github/factory/config.json";
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+const waitForTrusted = (tried) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tried * 500);
+
+/** The default branch's reporting policy, for a sweep that runs from no checkout of it. */
+function deliveryOfBranch({ gh, slug, branch }) {
+  try {
+    const { state } = createTrustedReads({ gh, wait: waitForTrusted }, slug).policyAt(branch());
+    return state === "unread" ? "unreadable" : state;
+  } catch {
+    return "unreadable";
+  }
+}
 
 /**
  * @param {{
@@ -75,10 +89,12 @@ export function runFromEnvironment({
   // `plan_approval`, `merge`, `budget`, `max_running`, `max_attempts`, `max_resolutions` and
   // the `minutes` of `limits` from it. A file it cannot read holds every plan, and says so.
   let configText = null;
+  // Kept, so that the reading of the policy does not ask for the name again.
+  let branch;
   const killOn = env.AGENT_KIT_FACTORY_ENABLED === "true";
   if (killOn) {
     try {
-      configText = tracker.readFile(SWEEP_CONFIG_PATH, tracker.defaultBranch());
+      configText = tracker.readFile(SWEEP_CONFIG_PATH, (branch = tracker.defaultBranch()));
     } catch (error) {
       out(`notice: ${SWEEP_CONFIG_PATH} could not be read (${error.message}): every plan is held`);
       configText = UNREADABLE;
@@ -106,18 +122,23 @@ export function runFromEnvironment({
   });
   if (support.why) out(`notice: ci_repair is on but ${support.why}: a red head is rebuilt`);
   const dailyOverride = killOn ? dailyOverrideOf({ gh, env, slug }) : undefined;
-  const securityStarts =
-    killOn && reporting
-      ? securityStartsOf({
+  const defaultBranch = () => (ref ??= tracker.defaultBranch());
+  // With no `reporting` the sweep is by hand or the Orchestrate engine's, told apart by the engine.
+  const policyGiven = () =>
+    reporting
+      ? {
+          mode: "dispatcher",
           delivery: reporting.delivery(),
-          env,
-          slug,
-          gh,
-          defaultBranch: () => (ref ??= tracker.defaultBranch()),
           caller: reporting.caller,
           append: reporting.append,
-        })
-      : null;
+        }
+      : {
+          mode: engine.name === "orchestrate" ? "orchestrate" : "hand",
+          delivery: deliveryOfBranch({ gh, slug, branch: () => branch ?? defaultBranch() }),
+        };
+  const securityStarts = killOn
+    ? securityStartsOf({ ...policyGiven(), env, slug, gh, defaultBranch })
+    : null;
   const run = env.GITHUB_RUN_ID ?? `local-${Math.floor(clock() / 1000)}`;
   const { results } = runSweep({
     tracker,

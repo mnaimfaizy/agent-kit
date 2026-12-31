@@ -1,7 +1,7 @@
 // Starting the security Stage where the reporting policy is confidential or
-// cannot be read: when the sweep may start one, and the list of starts that the
-// Dispatcher workflow's `record` job turns into Start records. The reader of
-// those records counts a start only from the places checked here.
+// cannot be read: when a sweep may start one and, on the Dispatcher, the list of
+// starts that its `record` job turns into Start records. The reader of those
+// records counts a start only from the places checked here.
 // See ADR 0075
 
 import { isMapping, parseYamlSubset } from "../../yaml-subset.mjs";
@@ -24,6 +24,10 @@ export const SECURITY_START_NOTICES = Object.freeze({
     "the reporting policy is confidential and factory-security.yml does not take the inputs `head` and `base`: no security Stage starts",
   output:
     "the reporting policy is confidential and GITHUB_OUTPUT is not set, so no Start record can be kept: no security Stage starts",
+  "branch-policy":
+    "the reporting policy of the default branch could not be read: no security Stage starts",
+  "by-hand": "the reporting policy is confidential: a sweep by hand starts no security Stage",
+  "dry-run": "the third line of the security Claim, the pull request's base, is added at the start",
   resume:
     "a security Claim is never resumed under a confidential reporting policy, or one that cannot be read: the task waits until the Claim expires",
   pull: "the pull request could not be read as open in this repository, at the head the sweep judged: no security Claim is written and no security Stage starts",
@@ -64,8 +68,11 @@ function startsFromTheDefaultBranch({ env, slug, defaultBranch }) {
   );
 }
 
-function stopCode({ delivery, env, slug, defaultBranch, caller }) {
-  if (delivery !== "confidential") return "policy";
+function stopCode({ mode, delivery, env, slug, defaultBranch, caller }) {
+  if (delivery !== "confidential") return mode === "dispatcher" ? "policy" : "branch-policy";
+  if (mode === "hand") return "by-hand";
+  // The Orchestrate engine runs the audit on its own host, which keeps its own record.
+  if (mode === "orchestrate") return null;
   if (env.AGENT_KIT_START_RECORDS !== "1") return "record-job";
   if (!startsFromTheDefaultBranch({ env, slug, defaultBranch })) return "place";
   if (attempted(() => takesRevision(caller())) !== true) return "caller";
@@ -75,8 +82,10 @@ function stopCode({ delivery, env, slug, defaultBranch, caller }) {
 
 /**
  * The rules of one sweep's security starts, or null where the policy is absent
- * or private and nothing differs. `capability` is what the plan reads.
+ * or private and nothing differs. `capability` is what the plan reads. Only the
+ * `dispatcher` mode reads `env`, `defaultBranch`, `caller` and `append`.
  * @param {{
+ *   mode: "dispatcher" | "hand" | "orchestrate",
  *   delivery: string,
  *   env: Record<string, string | undefined>,
  *   slug: string,
@@ -86,9 +95,9 @@ function stopCode({ delivery, env, slug, defaultBranch, caller }) {
  *   append: (line: string) => void,
  * }} deps
  */
-export function securityStartsOf({ delivery, env, slug, gh, defaultBranch, caller, append }) {
+export function securityStartsOf({ mode, delivery, env, slug, gh, defaultBranch, caller, append }) {
   if (delivery === "absent" || delivery === "private") return null;
-  const code = stopCode({ delivery, env, slug, defaultBranch, caller });
+  const code = stopCode({ mode, delivery, env, slug, defaultBranch, caller });
   const notice = (name) => Object.freeze({ code: name, message: SECURITY_START_NOTICES[name] });
   const revisions = new Map();
   const records = [];
@@ -142,6 +151,7 @@ export function securityStartsOf({ delivery, env, slug, gh, defaultBranch, calle
 
     /** Adds the started run to the list and writes the whole list. Returns a notice, or null. */
     record(claim, run) {
+      if (mode === "orchestrate") return null;
       if (!Number.isSafeInteger(run) || run < 1) return SECURITY_START_NOTICES["no-run"];
       const { head, base } = revisions.get(claim);
       records.push({ claim, run: String(run), head, base });

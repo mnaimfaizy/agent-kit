@@ -1,0 +1,179 @@
+// The security starts of the three routes over the GitHub stand-in: the
+// Dispatcher's bundle, a sweep by hand and the Orchestrate engine's sweep.
+// Without a confidential reporting policy they ask and write what they did
+// before the policy was read, with the reads of the policy added.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import { releaseClaimBody } from "../cli/src/factory/sweep/markers.mjs";
+import {
+  parseClaimBase,
+  parseClaimHead,
+  withClaimBase,
+} from "../cli/src/factory/sweep/security-hold.mjs";
+import { SECURITY_START_NOTICES as NOTICES } from "../cli/src/factory/sweep/security-starts.mjs";
+import { sweepBy } from "./factory-sweep-routes.mjs";
+import { policyText, PRIVATE_TEXT } from "./reporting-eligibility-fixtures.mjs";
+import { BROKEN, fileAnswer, POLICY_AT } from "./trusted-reads-fixtures.mjs";
+
+const RECORDED = JSON.parse(
+  readFileSync(
+    new URL("./fixtures/factory/security-starts-recorded.json", import.meta.url),
+    "utf8",
+  ),
+);
+const ONLY = "checking-with-a-live-qa-claim-starts-only-security.json";
+const HEAD = "a".repeat(40);
+const BASE = "b".repeat(40);
+const CONFIDENTIAL = policyText();
+
+const ok = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: "" });
+const pull = { number: 9, state: "open", head: { sha: HEAD, repo: { full_name: "o/r" } } };
+
+const isPolicyTarget = (target) => /\/contents\/\.github\/agent-kit\?|\/git\/blobs\//.test(target);
+
+/** The stand-in's answers about the default branch's policy and the pull request. */
+const github =
+  (policy, { broken = false } = {}) =>
+  (call) => {
+    const target = call.target ?? call.path;
+    if (/pulls\/9$/.test(target)) return ok({ ...pull, base: { sha: BASE } });
+    if (broken && /contents\/\.github\/agent-kit\?/.test(target)) return BROKEN;
+    // The factory config is the fixture's own.
+    if (!isPolicyTarget(target)) return undefined;
+    return fileAnswer({ main: policy ? { [POLICY_AT]: policy } : {} }, target);
+  };
+
+const short = (requests) =>
+  requests.map((args) => args.map((a) => (/^<?query[=]?/.test(a) ? "query" : a)));
+const isPolicyRead = (args) =>
+  args.some((a) => /\/contents\/\.github\/agent-kit\?|\/git\/blobs\//.test(a));
+const isStart = (args) => args.some((a) => a.endsWith("factory-security.yml/dispatches"));
+const isPullRead = (args) => args.some((a) => /\/pulls\/9$/.test(a));
+const claimBodies = (got) =>
+  got.requests
+    .flat()
+    .filter((a) => a.startsWith("body=<!-- factory:claim ") && a.includes("stage=security"))
+    .map((a) => a.slice("body=".length));
+const times = (text, part) => text.split(part).length - 1;
+
+describe("without a confidential reporting policy", () => {
+  const reads = { dispatcher: [0, 0], hand: [1, 2], engine: [1, 2] };
+  for (const [name, routes] of Object.entries(RECORDED)) {
+    for (const [route, recorded] of Object.entries(routes)) {
+      it(`${route} asks and writes as before on ${name}`, () => {
+        for (const [at, policy] of [undefined, PRIVATE_TEXT].entries()) {
+          const got = sweepBy(route, name, {
+            policy,
+            onCall: route === "dispatcher" ? undefined : github(policy),
+          });
+          assert.deepEqual(got.unknown, []);
+          assert.equal(got.requests.filter(isPolicyRead).length, reads[route][at]);
+          assert.deepEqual(short(got.requests.filter((r) => !isPolicyRead(r))), recorded);
+        }
+      });
+    }
+  }
+
+  it("reads no policy with the Kill switch off", () => {
+    for (const route of ["hand", "engine"]) {
+      const got = sweepBy(route, "drain-does-not-expire-a-claim.json", { onCall: github() });
+      assert.equal(got.requests.filter(isPolicyRead).length, 0, route);
+    }
+  });
+});
+
+describe("a sweep by hand", () => {
+  for (const [kind, onCall, notice] of [
+    ["a confidential policy", github(CONFIDENTIAL), "by-hand"],
+    ["a policy that cannot be read", github(CONFIDENTIAL, { broken: true }), "branch-policy"],
+    ["a policy that is not in form", github("{"), "branch-policy"],
+  ]) {
+    it(`starts no security Stage under ${kind}, and says so once`, () => {
+      const got = sweepBy("hand", ONLY, { onCall });
+      assert.deepEqual(claimBodies(got), []);
+      assert.equal(got.requests.filter(isStart).length, 0);
+      assert.equal(times(got.out, NOTICES[notice]), 1, got.out);
+    });
+  }
+});
+
+describe("the Orchestrate engine's sweep", () => {
+  it("writes the base on line 3 and starts on what it checked, under a confidential policy", () => {
+    const got = sweepBy("engine", ONLY, { onCall: github(CONFIDENTIAL) });
+    const [body, ...others] = claimBodies(got);
+    assert.deepEqual(others, []);
+    assert.equal(parseClaimHead(body), HEAD);
+    assert.equal(parseClaimBase(body), BASE);
+    assert.match(body.split("\n")[3], /^Factory claim: security stage/);
+    assert.equal(got.requests.filter(isPullRead).length, 1);
+    const [[what, started]] = got.stages;
+    assert.deepEqual(
+      [what, started.stage, started.head, started.base],
+      ["start", "security", HEAD, BASE],
+    );
+    for (const notice of ["no-run", "unwritten", "record-job"])
+      assert.ok(!got.out.includes(NOTICES[notice]), notice);
+  });
+
+  it("starts none when the policy cannot be read", () => {
+    const got = sweepBy("engine", ONLY, { onCall: github(CONFIDENTIAL, { broken: true }) });
+    assert.deepEqual([claimBodies(got), got.stages], [[], []]);
+    assert.equal(times(got.out, NOTICES["branch-policy"]), 1, got.out);
+  });
+
+  it("writes no Claim for a pull request that moved", () => {
+    const moved = (call) =>
+      /pulls\/9$/.test(call.target ?? call.path)
+        ? ok({ ...pull, head: { ...pull.head, sha: BASE }, base: { sha: BASE } })
+        : github(CONFIDENTIAL)(call);
+    const got = sweepBy("engine", ONLY, { onCall: moved });
+    assert.deepEqual([claimBodies(got), got.stages], [[], []]);
+    assert.equal(times(got.out, NOTICES.pull), 1, got.out);
+  });
+
+  it("reads no pull request in a dry run, and says where the third line comes from", () => {
+    const got = sweepBy("engine", ONLY, { onCall: github(CONFIDENTIAL), dryRun: true });
+    assert.equal(got.requests.filter(isPullRead).length, 0);
+    assert.deepEqual([claimBodies(got), got.stages], [[], []]);
+    assert.equal(times(got.out, NOTICES["dry-run"]), 1, got.out);
+  });
+
+  it("writes and starts as before under a private policy", () => {
+    const got = sweepBy("engine", ONLY, { policy: PRIVATE_TEXT, onCall: github(PRIVATE_TEXT) });
+    const [body] = claimBodies(got);
+    assert.equal(parseClaimBase(body), undefined);
+    assert.equal(got.stages[0][1].base, undefined);
+    assert.equal(got.requests.filter(isPullRead).length, 0);
+  });
+});
+
+describe("the Claim's third line", () => {
+  const two = `<!-- factory:claim v=1 engine=workflow claim=c stage=security attempt=1 run=1 expires=2026-12-02T11:00:00Z -->\n<!-- factory:claim-head v=1 head=${HEAD} -->`;
+  const body = withClaimBase(`${two}\nFor a person.`, BASE);
+
+  it("stands under the head line, and a release keeps it", () => {
+    assert.deepEqual(body.split("\n").slice(3), ["For a person."]);
+    assert.equal(parseClaimBase(body), BASE);
+    assert.equal(parseClaimBase(releaseClaimBody(body, "done")), BASE);
+  });
+
+  it("counts on line 3 alone, in its exact form", () => {
+    const line = body.split("\n")[2];
+    for (const other of [
+      `${two}\nFor a person.\n${line}`,
+      body.replace(line, ` ${line}`),
+      body.replace(line, `${line} `),
+      body.replace(BASE, BASE.slice(1)),
+      body.replace(BASE, "B".repeat(40)),
+      body.replace("confidential", "private"),
+    ])
+      assert.equal(parseClaimBase(other), undefined, other);
+  });
+
+  it("takes a full commit alone", () => {
+    assert.throws(() => withClaimBase(body, "main"), /not a full sha/);
+  });
+});
