@@ -34,7 +34,10 @@ const COMMAND = /```bash\n([\s\S]*?)```/.exec(text.slice(start))?.[1].trim() ?? 
 function stub(output) {
   const bin = mkdtempSync(join(dir, "bin-"));
   mkdirSync(bin, { recursive: true });
-  const body = output === null ? "echo 'glab: 404' >&2; exit 1" : `cat <<'EOF'\n${output}EOF`;
+  const body =
+    output === null
+      ? "echo 'glab: 404' >&2; exit 1"
+      : `case "$*" in *sort=asc*) cat <<'EOF'\n${output}EOF\n;; *) cat <<'EOF'\n${output.trim().split("\n").reverse().join("\n")}\nEOF\n;; esac`;
   writeFileSync(join(bin, "glab"), `#!/bin/sh\n${body}\n`);
   chmodSync(join(bin, "glab"), 0o755);
   return bin;

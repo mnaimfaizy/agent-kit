@@ -32,16 +32,26 @@ function command(file, op) {
 }
 
 let count = 0;
-/** A stub `glab`: each request path maps to a saved output; an unknown one fails. */
+/**
+ * A stub `glab`: each request maps to a saved output; an unknown one fails. A list given as an array
+ * is oldest first, and the stub answers it newest first unless the request asks `sort=asc`, as GitLab does.
+ */
 function stub(answers) {
   const bin = join(dir, `bin${count++}`);
   const data = join(dir, `data${count}`);
   for (const d of [bin, data]) spawnSync("mkdir", ["-p", d]);
   for (const [path, out] of Object.entries(answers))
-    writeFileSync(join(data, path.replace(/[^a-z0-9]/gi, "_")), out);
+    if (Array.isArray(out))
+      writeFileSync(join(data, `${path.replace(/[^a-z0-9]/gi, "_")}.list`), out.join("\n") + "\n");
+    else writeFileSync(join(data, path.replace(/[^a-z0-9]/gi, "_")), out);
   const script = `#!/bin/sh
 for last; do :; done
 f="${data}/$(printf %s "$last" | tr -c 'a-zA-Z0-9\\n' _)"
+l="${data}/$(printf %s "\${last%%\\?*}" | tr -c 'a-zA-Z0-9\\n' _).list"
+if [ -f "$l" ]; then
+  case "$last" in *sort=asc*) cat "$l" ;; *) tail -r "$l" 2>/dev/null || tac "$l" ;; esac
+  exit 0
+fi
 [ -f "$f" ] || { echo "glab: 404" >&2; exit 1; }
 cat "$f"
 `;
@@ -105,7 +115,7 @@ test(
 function find(notes, login) {
   const cmd = command(["manual-qa", "trackers", "gitlab.md"], "read-comments").replace("<pr>", "7");
   const bin = stub({
-    "projects/:id/merge_requests/7/notes?sort=asc&order_by=created_at&per_page=100": `${notes.join("\n")}\n`,
+    "projects/:id/merge_requests/7/notes": notes,
   });
   const listed = run(bin, cmd);
   assert.equal(listed.status, 0, listed.stderr);
@@ -120,7 +130,7 @@ function find(notes, login) {
 test("read-comments leaves system notes out and gives { id, body, user }", { skip: !hasJq }, () => {
   const cmd = command(["manual-qa", "trackers", "gitlab.md"], "read-comments").replace("<pr>", "7");
   const bin = stub({
-    "projects/:id/merge_requests/7/notes?sort=asc&order_by=created_at&per_page=100": `${note(1, "ann", "hello")}\n${note(2, "ann", OWN, true)}\n`,
+    "projects/:id/merge_requests/7/notes": [note(1, "ann", "hello"), note(2, "ann", OWN, true)],
   });
   const result = run(bin, cmd);
   assert.deepEqual(
@@ -202,3 +212,27 @@ test(
     );
   },
 );
+
+test(
+  "two report notes by the person: a re-run edits the oldest, and the newest is the duplicate",
+  { skip: !hasJq },
+  () => {
+    const result = find([note(5, "ann", OWN), note(9, "ann", OWN)], "ann");
+    assert.equal(result.report.id, 5);
+    assert.deepEqual(result.report.duplicates, [9]);
+  },
+);
+
+test("the stub lists newest first when a command asks for no order", { skip: !hasJq }, () => {
+  const bin = stub({
+    "projects/:id/merge_requests/7/notes": [note(5, "ann", OWN), note(9, "ann", OWN)],
+  });
+  const listed = run(bin, 'glab api "projects/:id/merge_requests/7/notes?per_page=100"');
+  assert.deepEqual(
+    listed.stdout
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l).id),
+    [9, 5],
+  );
+});
