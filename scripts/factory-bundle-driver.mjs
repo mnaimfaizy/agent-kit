@@ -5,7 +5,7 @@
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, types } from "node:util";
 
 import { createStandIn, stateOfFixture } from "./factory-github-stand-in.mjs";
 
@@ -13,7 +13,7 @@ const MODULES = {
   "node:crypto": { createHash },
   "node:fs": { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync },
   "node:path": path,
-  "node:util": { parseArgs },
+  "node:util": { parseArgs, types },
 };
 
 const IMPORT = /^import \{ ([^}]+) \} from "([^"]+)";\n/gm;
