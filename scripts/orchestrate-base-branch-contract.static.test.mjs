@@ -99,8 +99,8 @@ describe("SKILL.md: when the base-branch check runs", () => {
 });
 
 describe("SKILL.md: what the check reads and what each outcome does", () => {
-  it("reads `mergeStateStatus`, test-merges against the current tip, and reads the checks", () => {
-    assert.match(BASE_BRANCH_CHECK, /`mergeStateStatus`/);
+  it("reads the merge state through `pull-merge-state`, test-merges against the current tip, and reads the checks", () => {
+    assert.match(BASE_BRANCH_CHECK, /`pull-merge-state`/);
     assert.match(BASE_BRANCH_CHECK, /`git merge-tree --write-tree <tip> <head>`/);
     assert.match(BASE_BRANCH_CHECK, /`gh pr checks <pr>`/);
   });
@@ -356,5 +356,42 @@ describe("a Base branch other than the default branch (ADR 0078)", () => {
   it("each shipped pull request route takes `<base>`", () => {
     for (const file of ["orchestrate.config.yml", "examples/orchestrate.config.yml"])
       assert.match(read(file), /pull_request: "[^"\n]*--base <base>/, file);
+  });
+});
+
+describe("SKILL.md: a merge request is checked through tracker operations, not commands", () => {
+  const STEP7 = section(SKILL, "### 7. Verify each report");
+  const STEP6 = section(SKILL, "### 6. Run the loop");
+
+  it("the base-branch check names `pull-state` and `pull-merge-state`, and no `gh pr view`", () => {
+    assert.match(BASE_BRANCH_CHECK, /`pull-state`/);
+    assert.ok(!BASE_BRANCH_CHECK.includes("gh pr view"));
+  });
+
+  it("states what each `pull-merge-state` result does", () => {
+    assert.match(BASE_BRANCH_CHECK, /`behind`/);
+    assert.match(BASE_BRANCH_CHECK, /`not-known`[^\n]*merge state unknown/);
+    assert.match(BASE_BRANCH_CHECK, /`no-change`/);
+    assert.match(BASE_BRANCH_CHECK, /`unrecognised`[^\n]*(held|holds)[^\n]*shown/);
+  });
+
+  it('"merged <pr>" reads the state through `pull-state`', () => {
+    assert.match(STEP10, /"merged <pr>"[^\n]*`pull-state`/);
+    assert.ok(!STEP10.includes("gh pr view"));
+  });
+
+  it("step 7 verifies the tracker claim through `pull-state`, `pull-closes` and `pull-threads`", () => {
+    assert.match(STEP7, /`pull-state`/);
+    assert.match(STEP7, /`pull-closes`/);
+    assert.match(STEP7, /`pull-threads`/);
+    assert.ok(!STEP7.includes("gh pr view"));
+  });
+
+  it("step 7 does not verify a pull request whose target is not the base branch", () => {
+    assert.match(STEP7, /target is not the base branch[^\n]*not verified/i);
+  });
+
+  it("step 6 finds a push by the head `pull-state` gives", () => {
+    assert.match(STEP6, /A push to a branch that has passed step 7[^\n]*`pull-state`/);
   });
 });
