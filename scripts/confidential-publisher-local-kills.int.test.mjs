@@ -118,9 +118,19 @@ const FINISH = [
   ...lockTaken("receipt"),
   ["rm working/call-DEAD", "receipt"],
   ["rm receipts/.REQUEST", "receipt"],
+  ...shared("OLD.package", "receipt", "receipt"),
   ["rm working/OLD.json", "receipt"],
   ...shared("REQUEST.package", "receipt", "receipt"),
   ...shared("REQUEST.done", "receipt", "done"),
+  ["rm working/REQUEST.json", "done"],
+  ["rm working/lock", "done"],
+];
+
+/** A person's call for a delivered request that left the spool without a note on its package. */
+const ASKED = [
+  ...lockFile("done"),
+  ...lockTaken("done"),
+  ...shared("REQUEST.package", "done", "done"),
   ["rm working/REQUEST.json", "done"],
   ["rm working/lock", "done"],
 ];
@@ -185,6 +195,7 @@ async function isKilled(running) {
  */
 async function killEach(t, rows, over = {}) {
   const { before, add = () => {}, isOpen, exit = 0, assertEnd = assertDelivered, ofKill } = over;
+  const { request } = over;
   const earlier = before === undefined ? 0 : unendedAt(FIRST, before);
   const prepared = async () => {
     const host = reportingHost(t, { isOpen });
@@ -193,21 +204,25 @@ async function killEach(t, rows, over = {}) {
     return host;
   };
   const whole = await prepared();
-  await ends(callAt(whole, "whole", { minutes: 15 }), exit);
+  await ends(callAt(whole, "whole", { minutes: 15, request }), exit);
   assertEnd(whole, githubOf, { unended: earlier });
   await killAtEach(reachedBy(whole, "whole"), rows, async ({ at, left }) => {
     const host = await prepared();
-    await isKilled(callAt(host, "killed", { minutes: 15, killAt: at }));
+    await isKilled(callAt(host, "killed", { minutes: 15, killAt: at, request }));
     await publishersEnded(host);
     assert.equal(standing(host, githubOf), left);
     const unended = earlier + (pointOf(rows, "start publisher") > 0 ? unendedAt(rows, at) : 0);
-    await ends(callAt(host, "after", { minutes: 30 }), exit);
+    await ends(callAt(host, "after", { minutes: 30, request }), exit);
     assertEnd(host, githubOf, { unended });
     ofKill?.(host, at);
-    await ends(callAt(host, "again", { minutes: 45 }), exit);
+    await ends(callAt(host, "again", { minutes: 45, request }), exit);
     assertEnd(host, githubOf, { unended });
   });
 }
+
+/** The earlier call never stored its check, so no later one may say that it passed. */
+const saysMissing = (host, at) =>
+  assert.equal(json(host.at("receipts", `${NAME}.package`)).after, "missing", `point ${at}`);
 
 describe("a kill during a call, and the next one", () => {
   it("at each point of a first delivery", (t) => {
@@ -224,12 +239,16 @@ describe("a kill during a call, and the next one", () => {
   });
 
   it("at each point of the call after one that was killed right after its delivery", (t) =>
-    killEach(t, SECOND, { before: pointOf(FIRST, "send DELETE /installation/token") }));
+    killEach(t, SECOND, {
+      before: pointOf(FIRST, "send DELETE /installation/token"),
+      ofKill: saysMissing,
+    }));
 
   it("at each point of a call that finishes a stored receipt, and removes an old note and a half-made receipt", (t) => {
-    const others = [OLD, `${OLD}.done`];
+    const others = [OLD, `${OLD}.done`, `${OLD}.package`];
     return killEach(t, FINISH, {
       before: pointOf(FIRST, "rm working/call-ID/REQUEST"),
+      ofKill: saysMissing,
       add(host) {
         writeFileSync(host.at("receipts", `.${NAME}`), "half");
         putNote(host, OLD, noteOf());
@@ -240,6 +259,23 @@ describe("a kill during a call, and the next one", () => {
         assertDelivered(host, github, { ...given, beside: others }),
     });
   });
+
+  it("at each point of a person's call for a delivered request that left the spool", (t) =>
+    killEach(t, ASKED, {
+      request: NAME,
+      add(host) {
+        putReceipt(host, NAME, receiptOf("claim-1"));
+        putReceipt(host, `${NAME}.done`, "");
+        putNote(host, NAME, noteOf());
+        rmSync(host.at("spool", NAME), { recursive: true });
+      },
+      assertEnd(host) {
+        const receipts = readdirSync(host.at("receipts")).sort();
+        assert.deepEqual(receipts, [NAME, `${NAME}.done`, `${NAME}.package`]);
+        assert.deepEqual(readdirSync(host.at("working")), []);
+        assert.equal(json(host.at("receipts", `${NAME}.package`)).after, "missing");
+      },
+    }));
 
   it("at each point of a call that ends with a request that waits", (t) =>
     killEach(t, REFUSED, { isOpen: false, exit: 3, assertEnd: assertWaits }));

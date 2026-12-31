@@ -115,7 +115,14 @@ function ask(hostTool, options) {
 const consumerOptions = (consumer) =>
   consumer === undefined ? [] : ["--consumer", consumer.path, "--consumer-commit", consumer.commit];
 
-const ownRoot = () => realpathSync(fileURLToPath(new URL("..", import.meta.url)));
+/** The root of the package that this module lies in, or null when it is gone. */
+function ownRoot() {
+  try {
+    return realpathSync(fileURLToPath(new URL("..", import.meta.url)));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The check before a use. It passes only for the package that this module lies

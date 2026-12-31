@@ -23,6 +23,7 @@ import {
   callProcess,
   checked,
   endProcess,
+  PENDING,
   json,
   makeHost,
   MINUTE,
@@ -364,6 +365,25 @@ describe("a result of the check after use that cannot be written", () => {
       assert.deepEqual(h.said(), published("missing", null));
     });
   }
+
+  for (const [what, answer] of [
+    ["a pending", PENDING],
+    ["a refused", { text: "security publish: refused changed\n", exit: 1 }],
+  ]) {
+    it(`after ${what} publisher: no-answer, exit 3 and no published note`, async (t) => {
+      const h = hostWith(t);
+      const working = h.host.at("working");
+      let got;
+      try {
+        got = await call(h.host, { deliver: () => (chmodSync(working, 0o500), answer) });
+      } finally {
+        chmodSync(working, 0o700);
+      }
+      assert.deepEqual([got.exit, got.lines], [3, [OURS("no-answer")]]);
+      assert.deepEqual(h.receipts(), []);
+      assert.deepEqual(h.note().package, checked("open"));
+    });
+  }
 });
 
 describe("a delivery that cannot be finished", () => {
@@ -379,6 +399,19 @@ describe("a delivery that cannot be finished", () => {
 });
 
 describe("a call that lost its lock", () => {
+  it("says package when its check fails, then ends as busy, and writes no note", async (t) => {
+    const h = hostWith(t, FAILS);
+    const got = await call(h.host, {
+      deliver: delivers(() => rmSync(h.host.at("working", "lock"))),
+    });
+    assert.deepEqual(
+      [got.exit, got.lines],
+      [1, [OURS("package"), "security publish-local: refused busy"]],
+    );
+    assert.deepEqual(h.note().package, checked("open"));
+    assert.deepEqual(h.receipts(), [NAME]);
+  });
+
   it("makes the check, writes no note and ends as busy", async (t) => {
     const h = hostWith(t);
     const got = await call(h.host, {
@@ -390,6 +423,26 @@ describe("a call that lost its lock", () => {
     assert.deepEqual(h.note().package, checked("open"));
     assert.deepEqual(h.receipts(), [NAME]);
   });
+});
+
+describe("a receipt and `done` whose request left the spool", () => {
+  for (const [what, asked] of [
+    ["at a call for all requests", false],
+    ["asked for by name", true],
+  ]) {
+    it(`gets its note that says missing ${what}`, async (t) => {
+      const h = hostWith(t);
+      putReceipt(h.host, NAME, receiptOf("claim-1"));
+      putReceipt(h.host, `${NAME}.done`, "");
+      putNote(h.host, NAME, noteOf({ calls: 1, last: NOW, package: checked("open") }));
+      rmSync(h.host.at("spool", NAME), { recursive: true });
+      const got = await call(h.host, asked ? { request: NAME } : {});
+      assert.deepEqual([got.exit, got.lines], [0, []]);
+      assert.deepEqual(h.said(), published("missing", null));
+      assert.equal(h.noted(), false);
+      assert.deepEqual(h.tool.calls(), []);
+    });
+  }
 });
 
 describe("a receipt without a note on its package", () => {

@@ -569,6 +569,7 @@ async function runEngine(
   if (sinks.notice) out(`notice: ${sinks.notice}`);
 
   let exit = 0;
+  let isLeaseLost = false;
   const killSwitch = () => {
     if (env.AGENT_KIT_FACTORY_ENABLED !== undefined) return env.AGENT_KIT_FACTORY_ENABLED;
     const variable = gh([
@@ -593,6 +594,7 @@ async function runEngine(
           err(`factory run: the Engine lease could not be renewed: ${error.message}`);
           if (nearLapse()) {
             err("factory run: the Engine lease is about to lapse: stopping");
+            isLeaseLost = true;
             exit = 1;
             break;
           }
@@ -603,12 +605,14 @@ async function runEngine(
         }
         if (renewed.lost) {
           err(`factory run: the Engine lease is now held by ${renewed.lost.host}: stopping`);
+          isLeaseLost = true;
           exit = 1;
           break;
         }
         const lost = await finishLeft(confidential.atSweep);
         if (lost !== null) {
           err(`factory run: the Engine lease ${lost}: stopping`);
+          isLeaseLost = true;
           exit = 1;
           break;
         }
@@ -639,7 +643,8 @@ async function runEngine(
       ctl.nap = new AbortController();
       await sleep(pollMs, ctl.nap.signal);
     }
-    if (ctl.stops >= 1 || ctl.checkFailed) {
+    // Without its lease the engine leaves after a failed check too: another may hold its Claims.
+    if (ctl.stops >= 1 || (ctl.checkFailed && !isLeaseLost)) {
       // Drain: Stages finish up to `--drain`; the second signal cancels them at once.
       if (ctl.stops < 2) {
         // The drain can outlast the lease (10 minutes against 5 sweeps): keep renewing it.

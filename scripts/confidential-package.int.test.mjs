@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync } from "node:fs";
 import { describe, it } from "node:test";
+import { createLocalEngine } from "../cli/src/factory/engine/local-engine.mjs";
 import { NOT_ADMITTED_LINE } from "../cli/src/factory/run/confidential-audit.mjs";
 import { packageLine } from "../cli/src/factory/run/confidential-handover.mjs";
 import { TOOL_REASONS } from "../cli/src/host-check.mjs";
@@ -151,6 +152,26 @@ describe("the check after a confidential audit", () => {
       });
     }
   }
+
+  it("is made after a second stop, which cancels every Stage, and is stored", async () => {
+    const host = hostWith({ extra: HANG });
+    const { world } = host;
+    const { check } = await host.engine.prepare(assert.fail, world.run.head);
+    const stages = createLocalEngine({
+      identity: "dev",
+      context: () => ({}),
+      pipelines: { security: ({ signal }) => audit(world, { check, signal }) },
+    });
+    stages.startStage({ issue: 7, stage: "security", attempt: 1, claim: world.claim });
+    try {
+      await world.hanging();
+    } finally {
+      stages.cancelAll();
+    }
+    await stages.idle();
+    assert.equal(host.recordOf().package.after, "passed");
+    assert.equal(host.tool.calls().length, 2);
+  });
 
   it("is made for a run that was never admitted, of which nothing is kept", async () => {
     const plan = [follows(), refused("package")];

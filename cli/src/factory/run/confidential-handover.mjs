@@ -415,12 +415,18 @@ export function createConfidential({
       storeRecord(stateDir, claim, next);
       record = next;
     };
-    // Its Stage did not live to store how the check after it went.
-    if (unchecked(record)) store({ ...record, package: { ...record.package, after: "missing" } });
     try {
       rmSync(join(folder, RUN_FILES.plain), { recursive: true, force: true, maxRetries: 3 });
     } catch {
       // The look at it below says that it is still there.
+    }
+    // Its Stage did not live to store how the check after it went.
+    if (unchecked(record)) {
+      try {
+        store({ ...record, package: { ...record.package, after: "missing" } });
+      } catch {
+        // A record that cannot be written holds up no removal, and is never handed over.
+      }
     }
     if (record.state === undefined) {
       const ended = readHandover(folder)?.fits === true;

@@ -125,5 +125,6 @@ cli/transfer-key-set.schema.json
 cli/reporting-policy.schema.json
 cli/host-run-record.schema.json
 cli/local-publication-request.schema.json
+cli/host-package-result.schema.json
 cli/local-publication-note.schema.json
 cli/local-publication-package.schema.json

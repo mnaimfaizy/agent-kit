@@ -60,7 +60,7 @@ const RECOVERY = [
 ];
 
 /** A start that finds a run whose engine did not store how the check after it went. */
-const UNCHECKED = [...writes(RUN, transfer), [`rm ${RUN}/plain`, transfer], ...HANDOVER];
+const UNCHECKED = [[`rm ${RUN}/plain`, transfer], ...writes(RUN, transfer), ...HANDOVER];
 
 /** A start that finds a run that was never admitted. */
 const NOT_ADMITTED = [

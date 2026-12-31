@@ -3,11 +3,13 @@
 // made-up package tool.
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, realpathSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { packageLine, waitsLine } from "../cli/src/factory/run/confidential-handover.mjs";
-import { runFolder, storeRecord } from "../cli/src/factory/run/confidential-record.mjs";
+import { endOf, runFolder, storeRecord } from "../cli/src/factory/run/confidential-record.mjs";
 import { alive, toolIn, until } from "./confidential-audit-fixtures.mjs";
 import {
   audited,
@@ -189,6 +191,113 @@ describe("two interrupted runs, and a check that fails", () => {
     assert.equal(host.seen.failed, 2, "the Stage's and the one before a hand-over");
     assert.equal(tool.calls().length, 2);
     assert.ok(!host.seen.lines.includes(waitsLine(host.world.claim)));
+  });
+});
+
+/** Runs `step` while node:fs does `name` as `over` says it, given the real one. */
+async function patched(name, over, step) {
+  const real = fs[name];
+  fs[name] = over(real);
+  syncBuiltinESMExports();
+  try {
+    return await step();
+  } finally {
+    fs[name] = real;
+    syncBuiltinESMExports();
+  }
+}
+
+/** A `writeFileSync` that fails for a record.json that `isLost` picks, as on a full disk. */
+const losing =
+  (isLost) =>
+  (real) =>
+  (to, data, ...rest) => {
+    const path = typeof to === "number" ? fs.readlinkSync(`/proc/self/fd/${to}`) : to;
+    if (path.includes("record.json") && isLost(String(data))) {
+      throw Object.assign(new Error("no space"), { code: "ENOSPC" });
+    }
+    return real(to, data, ...rest);
+  };
+
+it("removes the plaintext of an interrupted run whose record cannot be written, and ends the rest later", async () => {
+  const host = hostWith({ extra: HANG, remembers: true });
+  await twoInterrupted(host);
+  const things = host.world.things();
+  await patched(
+    "writeFileSync",
+    losing(() => true),
+    () => host.engine.atStart(signal()),
+  );
+  for (const claim of [host.world.claim, SECOND]) {
+    const folder = runFolder(host.world.at("state"), claim);
+    assert.equal(existsSync(join(folder, "plain")), false, claim);
+    assert.equal(host.recordOf(claim).package.after, undefined, "the write did fail");
+    assert.equal(host.inSpool(claim), false, claim);
+  }
+  // No record can say which volumes a sandbox has, so it stays, as before the package check.
+  assert.deepEqual(host.world.things(), things);
+
+  await host.engine.atSweep(signal());
+  bothClosed(host);
+  for (const claim of [host.world.claim, SECOND]) {
+    assert.equal(host.recordOf(claim).package.after, "missing", claim);
+    assert.equal(host.inSpool(claim), true, claim);
+  }
+});
+
+it("goes on with the clean-up where only `missing` cannot be written, and hands over later", async () => {
+  const host = hostWith({ extra: HANG, remembers: true });
+  await twoInterrupted(host);
+  for (const claim of [host.world.claim, SECOND]) {
+    const record = host.recordOf(claim);
+    const folder = runFolder(host.world.at("state"), claim);
+    const end = endOf(record, folder, { ended: false, now: Date.now() });
+    storeRecord(host.world.at("state"), claim, { ...record, ...end });
+  }
+  await patched(
+    "writeFileSync",
+    losing((data) => data.includes('"missing"')),
+    () => host.engine.atStart(signal()),
+  );
+  assert.deepEqual(host.world.things(), [], "something of a sandbox is left");
+  for (const claim of [host.world.claim, SECOND]) {
+    assert.equal(host.recordOf(claim).package.after, undefined, "the write did fail");
+    assert.equal(host.inSpool(claim), false, claim);
+  }
+
+  await host.engine.atSweep(signal());
+  for (const claim of [host.world.claim, SECOND]) {
+    assert.equal(host.recordOf(claim).package.after, "missing", claim);
+    assert.equal(host.inSpool(claim), true, claim);
+  }
+});
+
+describe("a package that was removed while the engine runs", () => {
+  const CLI = fileURLToPath(new URL("../cli", import.meta.url));
+  const root = realpathSync(CLI);
+  const gone = (real) =>
+    Object.assign((path, ...rest) => {
+      if (String(path).replace(/\/$/, "") === root) {
+        throw Object.assign(new Error("gone"), { code: "ENOENT" });
+      }
+      return real(path, ...rest);
+    }, real);
+
+  it("is another root for a Stage", async () => {
+    const host = hostWith();
+    const check = await patched("realpathSync", gone, () => host.engine.checkBefore());
+    assert.deepEqual(check, { failed: "other-root" });
+    assert.equal(host.seen.failed, 1);
+  });
+
+  it("is another root before a hand-over, with one call for the whole pass", async () => {
+    const host = hostWith();
+    const before = await twoWaiting(host);
+    await patched("realpathSync", gone, () => host.engine.atSweep(signal()));
+    assert.equal(host.tool.calls().length, before + 1);
+    assert.deepEqual(host.seen.lines.slice(-1), [packageLine("other-root")]);
+    assert.equal(host.seen.failed, 1);
+    assert.deepEqual([host.inSpool(), host.inSpool(SECOND)], [false, false]);
   });
 });
 

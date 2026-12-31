@@ -399,35 +399,43 @@ describe("the check before a start hands anything over", () => {
   };
 
   /** `factory run` over a made-up host; `during` runs while the tool is at its check. */
-  async function started(plan, { during, clock = () => NOW, fails = () => false } = {}) {
+  async function started(plan, over = {}) {
+    const { during, clock = () => NOW, fails = () => false, late = false } = over;
     const world = withHost(makeWorld());
     const tool = toolIn(world.root, plan);
     const home = newHome();
     const run = join(stateDirOf(home, "o/r"), "confidential", WAITING);
-    mkdirSync(run, { recursive: true, mode: 0o700 });
-    writeFileSync(
-      join(run, "record.json"),
-      JSON.stringify({
-        version: 1,
-        source: 515151,
-        key: `orchestrate:515151:${WAITING}`,
-        issue: 7,
-        head: "a".repeat(40),
-        base: "b".repeat(40),
-        harness: "claude-code",
-        kit: "1.0.0",
-        started_at: NOW,
-        destination: 1,
-        transfer_key: `sha256:${"a".repeat(64)}`,
-        state: "cancelled",
-        ended_at: NOW,
-        plaintext_gone: true,
-        package: { result: resultOf(), after: "passed" },
-      }),
+    // With `late` the run waits only from the first Stage on, so that a sweep finds it.
+    const wait = () => (
+      mkdirSync(run, { recursive: true, mode: 0o700 }),
+      writeFileSync(
+        join(run, "record.json"),
+        JSON.stringify({
+          version: 1,
+          source: 515151,
+          key: `orchestrate:515151:${WAITING}`,
+          issue: 7,
+          head: "a".repeat(40),
+          base: "b".repeat(40),
+          harness: "claude-code",
+          kit: "1.0.0",
+          started_at: NOW,
+          destination: 1,
+          transfer_key: `sha256:${"a".repeat(64)}`,
+          state: "cancelled",
+          ended_at: NOW,
+          plaintext_gone: true,
+          package: { result: resultOf(), after: "passed" },
+        }),
+      )
     );
+    if (!late) wait();
     const lines = [];
     const commands = [];
-    const under = wholeRunner((_, ...command) => commands.push(command.join(" ")), { openClaim });
+    const under = wholeRunner((_, ...command) => commands.push(command.join(" ")), {
+      // A Claim left open would pause the task, and no Stage would start.
+      ...(late ? {} : { openClaim }),
+    });
     const refuses = { status: 1, stdout: "", stderr: "made up" };
     const runner = (cmd, args, ...rest) => (fails(args) ? refuses : under(cmd, args, ...rest));
     runner.start = under.start;
@@ -435,7 +443,8 @@ describe("the check before a start hands anything over", () => {
     const running = runFactoryRun({
       repo: "o/r",
       cwd: home,
-      once: true,
+      once: !late,
+      drainMs: 300,
       runner,
       env: { ...ENV, [HOST]: world.at("host.json"), [STARTER]: String(process.ppid) },
       clock,
@@ -447,16 +456,35 @@ describe("the check before a start hands anything over", () => {
       uuid: () => "me",
       platform: "linux",
       sleep: (_, signal) => sleep(20, undefined, { signal }).catch(() => {}),
-      pipelines: { security: async () => ({}) },
+      pipelines: {
+        // With `late` the Stage runs until it is cancelled.
+        security: late
+          ? ({ signal }) => {
+              wait();
+              return new Promise((resolve) => signal.addEventListener("abort", () => resolve({})));
+            }
+          : async () => ({}),
+      },
       accounts: accountsOf(world.root),
       out: (line) => lines.push(line),
       err: (line) => lines.push(line),
     });
-    if (during) {
-      await until(() => tool.calls().length === 1);
-      during(signals);
+    let code;
+    try {
+      if (during) {
+        await until(() => tool.calls().length === 1).catch((error) => {
+          throw new Error(`${error.message}: ${lines.join("\n")}`);
+        });
+        during(signals);
+      }
+      code = await running;
+    } finally {
+      // An engine that a failed step left running ends at the second signal.
+      if (code === undefined) {
+        signals.emit("SIGINT");
+        signals.emit("SIGINT");
+      }
     }
-    const code = await running;
     const record = JSON.parse(readFileSync(join(run, "record.json"), "utf8"));
     const handed = existsSync(world.at("spool", requestName(`orchestrate:515151:${WAITING}`)));
     assert.equal(record.handed_over === true, handed);
@@ -496,6 +524,21 @@ describe("the check before a start hands anything over", () => {
     assert.equal(got.code, 0, got.lines.join("\n"));
     assert.equal(got.handed, false);
     assert.equal(times(got.lines, SWEPT), 0);
+  });
+
+  it("releases no Claim when the lease is lost with a check that failed in a sweep", async () => {
+    let lost = false;
+    let now = NOW;
+    const got = await started([{ ...refused("package"), delay: 1000 }], {
+      late: true,
+      clock: () => now,
+      fails: (args) => lost && args.includes("number=1"),
+      during: () => ((lost = true), (now += 3_600_000)),
+    });
+    assert.equal(got.code, 1, got.lines.join("\n"));
+    assert.equal(times(got.lines, FAILED), 1);
+    assert.equal(times(got.lines, "factory run: the Engine lease is about to lapse"), 1);
+    assert.equal(times(got.lines, "drain: released"), 0);
   });
 
   it("hands nothing over when the lease is lost during it", async () => {

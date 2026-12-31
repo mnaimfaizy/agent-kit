@@ -802,7 +802,7 @@ function openCall({ settings, group, lock, deps }) {
       const name = file.replace(/\.json$/, "");
       if (file === name || !isRequestName(name) || inSpool.includes(name)) continue;
       try {
-        if (isFinished(name)) tidy(join(working, file));
+        if (isFinished(name)) finish(name);
       } catch {
         // The next call looks again, and the requests of this one go on.
       }
@@ -828,7 +828,10 @@ function openCall({ settings, group, lock, deps }) {
     const inSpool = readdirSync(spool).filter(isRequestName).sort();
     if (asked !== undefined && !inSpool.includes(asked)) {
       return alone(asked, () => {
-        if (isFinished(asked)) return "delivered";
+        if (isFinished(asked)) {
+          finish(asked);
+          return "delivered";
+        }
         say(`${OWN_LINE}refused request-invalid`, asked);
         return "open";
       });
