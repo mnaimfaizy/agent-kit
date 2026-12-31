@@ -56,7 +56,7 @@ const SPEC_EXAMPLE = [
   "  publish:                              # first matching rule wins",
   "    - { when_label: prd, to: tracker-issue, label: qa }",
   "    - { default: true, to: working-copy }",
-  "  tracker: github                       # github | none",
+  "  tracker: github                       # github | gitlab | none",
   "hazards:",
   "  - { pack: docs/agents/qa-hazards/auth.md }",
   "run:",

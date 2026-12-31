@@ -114,7 +114,7 @@ Most harnesses run a building or QA Delegation as a headless run of their CLI. W
 - **Its output goes to the run folder**, `delegations/<id>/output.*` by its absolute path, and its handle is the session id that output carries, with the process id.
 - **Push early, and write the report by its absolute path.** The harness file names the flag or allow rule that lets the run write to the run folder, and the permission it needs to commit and push; both are the human's choice, in the Dispatch Plan.
 - **A sub-agent that shares the Chief of Staff's checkout** serves only an analysis Delegation that writes nothing but its report. A Delegation that runs code or edits files is a headless run.
-- **The Chief of Staff watches CI and review comments itself**, with `gh`, unless the harness file says the harness delivers them.
+- **The Chief of Staff watches CI and review comments itself**, through the tracker's operations (`pull-checks`, `pull-threads`, `pull-comments`: [TRACKERS.md](TRACKERS.md)), unless the harness file says the harness delivers them.
 - **The skills must be where the harness looks.** Where the harness needs a copy of `qa-plan` and `manual-qa` somewhere else, or a setting that keeps them user-invoked, installing it is a persistent change: the Dispatch Plan names it and the human's "go" approves it.
 
 ## Executors on another harness

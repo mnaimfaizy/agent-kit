@@ -24,7 +24,7 @@
 - A sub-agent shares the Chief of Staff's checkout unless the brief asks for isolation, and no Task parameter forces it. Each `spawn` is checked, and a sub-agent found in the checkout is stopped.
 - The human can read a sub-agent's transcript, but cannot talk to it while it works.
 - Cursor asks before an agent writes outside its workspace, so the human may be asked to approve each report written to the run folder.
-- A sub-agent cannot subscribe to CI (refused in the first run), and a CI subscription does not deliver review comments. The Chief of Staff watches each pull request's checks and comments itself, with `gh`.
+- A sub-agent cannot subscribe to CI (refused in the first run), and a CI subscription does not deliver review comments. The Chief of Staff watches each pull request's checks and comments itself, through the tracker's operations (`pull-checks`, `pull-threads`, `pull-comments`: [TRACKERS.md](../TRACKERS.md)).
 - Cursor deletes the oldest worktrees under `~/.cursor/worktrees/` once there are more than `cursor.worktreeMaxCount` (25 by default), including ones made by hand there. A Delegation pushes its branch as soon as it has a commit, and the Chief of Staff makes its own scratch worktrees outside that folder.
 - On the typed route (with `go`), QA may fall back to a session the human starts, where the human types the two QA commands.
 - While the run waits on a Delegation, the Chief of Staff's turn stays open on the foreground watch. A message the human queues there waits for the current task to finish, so to talk to the Chief of Staff mid-run, the human stops its turn. The Chief of Staff answers, then runs the watch again.

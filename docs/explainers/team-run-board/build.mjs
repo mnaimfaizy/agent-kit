@@ -429,7 +429,7 @@ ${rowParts}
             <li>Every free-text piece (the headline, each question, each milestone) is written by the Chief of Staff for publication, never copied from a brief, a log or command output. ${refs([TEAM + ":87"])}</li>
             <li>A row never carries the Handle, the Executor kind, the Model or the Wave. ${refs([TEAM + ":88"])}</li>
             <li>No line starts with ${c("/")}: GitLab runs such a line of a note as a quick action. ${refs([TEAM + ":89"])}</li>
-            <li>The marker is ${c(MANIFEST.rowMarkerPrefix + "ticket=<n> run=<run> author=@<login> -->")}; the ${c("row")} operation finds rows by its prefix on both trackers. ${refs([TEAM + ":117", GH + ":81", GL + ":96"])}</li>
+            <li>The marker is ${c(MANIFEST.rowMarkerPrefix + "ticket=<n> run=<run> author=@<login> -->")}; the ${c("row")} operation finds rows by its prefix on both trackers. ${refs([TEAM + ":117", GH + ":81", GL + ":97"])}</li>
           </ul>`,
   ),
   panel(

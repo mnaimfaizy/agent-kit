@@ -123,14 +123,36 @@ export const OPS = {
   "commit-checks": {
     kind: "read",
     gives:
-      "The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads, and what step 10 reads for the checks of a head.",
+      "The CI results of one commit, saved to a file as the tracker gives them: what `relay.mjs check` reads for the base branch's tip, and for a head on GitHub.",
     refs: [TRK + ":23"],
   },
   "pull-comments": {
     kind: "read",
     gives:
-      "The comments of a pull request, as one `{id, body, user}` line each, system notes left out: where step 9 finds a QA Report comment's header.",
+      "The comments of a pull request, as one `{id, body, user}` line each, system notes left out: where step 9 finds a QA Report comment's header. On GitLab only a note by the signed-in user counts.",
     refs: [TRK + ":24"],
+  },
+  "pull-checks": {
+    kind: "read",
+    gives:
+      "The checks of a pull request's head, as the tracker lists them: on GitHub every check, a commit status included; on GitLab the head's pipelines and the merge request's own newest pipeline, saved to a file as `commit-checks` saves them.",
+    refs: [TRK + ":25"],
+  },
+  "pull-description": {
+    kind: "read",
+    gives: "A pull request's description, as written: where step 7 reads the Ruling lines.",
+    refs: [TRK + ":26"],
+  },
+  "pull-closed-issues": {
+    kind: "read",
+    gives: "The issues a pull request closes, by number: what closing what merged closes.",
+    refs: [TRK + ":27"],
+  },
+  "pull-approvals": {
+    kind: "read",
+    gives:
+      "The logins that approved a pull request: an approving review exists when there is one. A tracker with no approval to read says so, and no approval is claimed.",
+    refs: [TRK + ":28"],
   },
 };
 
@@ -1695,6 +1717,10 @@ export const MANIFEST = {
     "pull-threads": "read",
     "commit-checks": "read",
     "pull-comments": "read",
+    "pull-checks": "read",
+    "pull-description": "read",
+    "pull-closed-issues": "read",
+    "pull-approvals": "read",
   },
   rowMarkerPrefix: "<!-- orchestrate:shared-board-row ",
   fineToCoarseState: {
