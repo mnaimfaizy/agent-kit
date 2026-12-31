@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { problems } from "../harness/custom/schema.mjs";
 import { auditEnvelope, serialise } from "./audit-payload.mjs";
 import { contradicts } from "./audit-report.mjs";
+import { deliveryIdentity } from "./delivery-identity.mjs";
 
 const schemaOf = (name) =>
   JSON.parse(readFileSync(new URL(`../../${name}.schema.json`, import.meta.url), "utf8"));
@@ -220,16 +221,7 @@ export function subjectDigest(subject) {
  */
 export const deliveryDigest = (facts, subject) => subjectDigest({ version: 1, facts, subject });
 
-/**
- * The delivery identity: bound to the execution and the destination, not to the
- * digest, so other content for the same delivery is a conflict and not a second delivery.
- * @param {object} execution the execution identity
- * @param {number} destination the Reporting destination's numeric id
- * @returns {string}
- */
-export function deliveryIdentity(execution, destination) {
-  return sha256(serialise({ version: 1, execution, destination }));
-}
+export { deliveryIdentity };
 
 /** @param {string} delivery */
 export const checkpointKey = (delivery) => `audit-delivery-${delivery}`;

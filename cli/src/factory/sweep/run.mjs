@@ -34,7 +34,8 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  *   engine?: object,
  *   out: (line: string) => void,
  *   err: (line: string) => void,
- *   reporting?: { delivery: () => string, caller: () => string | null, append: (line: string) => void },
+ *   reporting?: { delivery: () => string, caller: () => string | null, append: (line: string) => void,
+ *     evidence: typeof import("../security/evidence.mjs").securityEvidence },
  * }} io `reporting` is given only by the Dispatcher's bundle, and is asked only with the Kill switch on.
  * @returns {number} exit code: 0 swept (or drained), 1 an action failed, 2 not runnable
  */

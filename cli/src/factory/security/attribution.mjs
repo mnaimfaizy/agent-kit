@@ -8,18 +8,20 @@ import { readFileSync } from "node:fs";
 import { types } from "node:util";
 
 import { problems } from "../../harness/custom/schema.mjs";
-import { deliveryIdentity } from "../../security/audit-delivery.mjs";
+import { deliveryIdentity } from "../../security/delivery-identity.mjs";
 
+// The bundle writes the schema in this place, on one line.
+// prettier-ignore
 const RECEIPT_SCHEMA = JSON.parse(
   readFileSync(new URL("../../../delivery-receipt.schema.json", import.meta.url), "utf8"),
 );
 const IDENTITY = RECEIPT_SCHEMA.properties.execution.properties;
-const COMMIT = new RegExp(IDENTITY.head.pattern, "u");
-const KEY = new RegExp(IDENTITY.execution.pattern, "u");
+const FULL_COMMIT = new RegExp(IDENTITY.head.pattern, "u");
+const EXECUTION_KEY = new RegExp(IDENTITY.execution.pattern, "u");
 const MODES = IDENTITY.mode.enum;
 const SHORT = /^[0-9a-f]{7}$/;
 // The value form of the Claim marker's fields (`markers.mjs`), which it does not export.
-const VALUE = /^[A-Za-z0-9._:+-]+$/;
+const NONCE_VALUE = /^[A-Za-z0-9._:+-]+$/;
 
 const PROFILES = ["workflow", "orchestrate"];
 const ITEM_KIND = { workflow: "platform", orchestrate: "host" };
@@ -98,19 +100,19 @@ function copyAll(root) {
   return walk(root, 1)[0];
 }
 
-const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const positiveId = (v) => Number.isSafeInteger(v) && v > 0;
-const time = (v) => Number.isSafeInteger(v) && v >= 0;
-const matches = (pattern) => (v) => typeof v === "string" && pattern.test(v);
-const commit = matches(COMMIT);
-const key = matches(KEY);
-const value = matches(VALUE);
-const carried = (v) => commit(v) || matches(SHORT)(v);
+const isPlainRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isPositiveId = (v) => Number.isSafeInteger(v) && v > 0;
+const isEpochMs = (v) => Number.isSafeInteger(v) && v >= 0;
+const patterned = (pattern) => (v) => typeof v === "string" && pattern.test(v);
+const fullCommit = patterned(FULL_COMMIT);
+const key = patterned(EXECUTION_KEY);
+const value = patterned(NONCE_VALUE);
+const carried = (v) => fullCommit(v) || patterned(SHORT)(v);
 
 // A record whose keys are exactly `required` and some of `optional`, each
 // passing its check.
-function shaped(v, required, optional = {}) {
-  if (!isRecord(v)) return false;
+function exactShape(v, required, optional = {}) {
+  if (!isPlainRecord(v)) return false;
   const names = Object.keys(v);
   const all = { ...required, ...optional };
   if (!names.every((k) => Object.hasOwn(all, k))) return false;
@@ -120,72 +122,75 @@ function shaped(v, required, optional = {}) {
 
 // `base` in `pr` mode only, as the Execution identity has it.
 const revisionShaped = (v, extra = {}) =>
-  shaped(v, { mode: (m) => MODES.includes(m), head: commit, ...extra }, { base: commit }) &&
-  (v.mode === "pr") === Object.hasOwn(v, "base");
+  exactShape(
+    v,
+    { mode: (m) => MODES.includes(m), head: fullCommit, ...extra },
+    { base: fullCommit },
+  ) && (v.mode === "pr") === Object.hasOwn(v, "base");
 
 const APPLICABILITY = {
   delivery: (v) => v === "confidential",
   profile: (v) => PROFILES.includes(v),
-  destination: positiveId,
-  head: commit,
+  destination: isPositiveId,
+  head: fullCommit,
   claim: value,
 };
 
 function applicabilityShaped(v) {
-  if (isRecord(v) && v.delivery === "private") return shaped(v, { delivery: () => true });
-  return shaped(v, APPLICABILITY);
+  if (isPlainRecord(v) && v.delivery === "private") return exactShape(v, { delivery: () => true });
+  return exactShape(v, APPLICABILITY);
 }
 
 const RUN_ITEM = {
   kind: (k) => k === "platform" || k === "host",
   claim: value,
-  source: positiveId,
+  source: isPositiveId,
   key,
   implementation: key,
-  attempt: positiveId,
+  attempt: isPositiveId,
   completed: (b) => typeof b === "boolean",
-  at: time,
+  at: isEpochMs,
 };
 
 const itemShaped = (i) =>
-  isRecord(i) && i.kind === "status"
-    ? shaped(i, { kind: () => true, claim: (c) => c === null || value(c) })
+  isPlainRecord(i) && i.kind === "status"
+    ? exactShape(i, { kind: () => true, claim: (c) => c === null || value(c) })
     : revisionShaped(i, RUN_ITEM);
 
 // The schema subset cannot say that an id is a positive integer, a time an
 // integer, or that `base` comes with `pr` only, so those are checked here.
 const receiptShaped = (r) =>
   problems(RECEIPT_SCHEMA, r).length === 0 &&
-  positiveId(r.destination) &&
-  positiveId(r.execution.source) &&
-  time(r.confirmed) &&
+  isPositiveId(r.destination) &&
+  isPositiveId(r.execution.source) &&
+  isEpochMs(r.confirmed) &&
   (r.execution.mode === "pr") === Object.hasOwn(r.execution, "base");
 
 const FORM = {
-  task: (v) => shaped(v, { issue: positiveId, source: positiveId }),
+  task: (v) => exactShape(v, { issue: isPositiveId, source: isPositiveId }),
   revision: (v) => revisionShaped(v),
   implementation: key,
   claim: (v) =>
-    shaped(
+    exactShape(
       v,
       {
-        issue: positiveId,
+        issue: isPositiveId,
         engine: value,
         claim: value,
         stage: value,
-        created: time,
-        expires: time,
+        created: isEpochMs,
+        expires: isEpochMs,
         voided: (b) => typeof b === "boolean",
       },
       { released: value },
     ),
   execution: (v) =>
     Array.isArray(v) && v.every(itemShaped) && v.filter((i) => i.kind === "status").length <= 1,
-  attempt: (v) => shaped(v, { newest: positiveId }),
+  attempt: (v) => exactShape(v, { newest: isPositiveId }),
   delivery: (v) => v === null || receiptShaped(v),
   carry: (v) =>
     v === null ||
-    shaped(v, {
+    exactShape(v, {
       to: carried,
       recorded: carried,
       carried: (c) => c === null || carried(c),
@@ -327,14 +332,14 @@ function topLevel(raw) {
   } catch {
     return null;
   }
-  if (!isRecord(input) || !Object.keys(input).every((k) => KEYS.includes(k))) return null;
+  if (!isPlainRecord(input) || !Object.keys(input).every((k) => KEYS.includes(k))) return null;
   if (!Object.hasOwn(input, "applicability") || !applicabilityShaped(input.applicability)) {
     return null;
   }
   return input;
 }
 
-function decide(raw, shown) {
+function judgeEvidence(raw, shown) {
   let ctx = { top: topLevel(raw) };
   let first = null;
   let authority = true;
@@ -364,7 +369,7 @@ function decide(raw, shown) {
 }
 
 function bind(shown) {
-  return (input) => decide(input, shown);
+  return (input) => judgeEvidence(input, shown);
 }
 
 /**

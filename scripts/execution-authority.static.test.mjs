@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULE = "cli/src/factory/security/attribution.mjs";
 const PAGE = "docs/design/execution-authority.md";
+// The one importer, and the bundle that carries both.
+const IMPORTER = "cli/src/factory/security/evidence.mjs";
+const BUNDLE = ".github/agent-factory/sweep.mjs";
 const CODE = /\.(m?[jt]sx?|c[jt]s|py|sh|ya?ml|json|html)$/;
 // Untracked trees: dependencies, environments, and other checkouts of this repository.
 const SKIP = new Set([".git", "node_modules", ".venv", ".claude/worktrees"]);
@@ -32,19 +35,23 @@ function codeFiles(dir = ROOT) {
 const outside = () => codeFiles().filter((f) => !f.startsWith("scripts/") && f !== MODULE);
 const source = () => readFileSync(join(ROOT, MODULE), "utf8");
 
-test("nothing outside scripts/ imports the module, so it stays dormant", () => {
+test("one module imports the module, and the bundle carries it", () => {
   const users = outside().filter((f) => {
     const text = readFileSync(join(ROOT, f), "utf8");
     return text.includes("security/attribution.mjs") || text.includes("./attribution.mjs");
   });
-  assert.deepEqual(users, []);
+  assert.deepEqual(users, [BUNDLE, IMPORTER]);
 });
 
 test("nothing outside scripts/ and the module calls the test-only factory", () => {
   const users = outside().filter((f) =>
     readFileSync(join(ROOT, f), "utf8").includes("createExecutionAuthority"),
   );
-  assert.deepEqual(users, []);
+  // The bundle carries the factory's definition with the module, and no call of it.
+  assert.deepEqual(users, [BUNDLE]);
+  const bundle = readFileSync(join(ROOT, BUNDLE), "utf8");
+  assert.equal(bundle.split("createExecutionAuthority").length, 2);
+  assert.match(bundle, /^function createExecutionAuthority\(\{ shown \} = \{\}\) \{$/m);
 });
 
 // Suites and helpers under scripts/ may call the factory, so an import that
@@ -74,7 +81,7 @@ test("the module imports only the receipt schema's reader and the delivery ident
   const imports = [...source().matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
   assert.deepEqual(imports.sort(), [
     "../../harness/custom/schema.mjs",
-    "../../security/audit-delivery.mjs",
+    "../../security/delivery-identity.mjs",
     "node:fs",
     "node:util",
   ]);

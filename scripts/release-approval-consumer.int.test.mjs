@@ -186,6 +186,14 @@ nodeTest(
       const text = readFileSync(join(REPO, path), "utf8");
       return /security-confidential|approved-release|release-approval-check/.test(text);
     });
-    assert.deepEqual(named, [CHECK, WORKFLOW]);
+    // The bundle holds the run reader, which names the workflow to compare a run with it.
+    const bundle = ".github/agent-factory/sweep.mjs";
+    assert.deepEqual(named, [bundle, CHECK, WORKFLOW]);
+    const lines = readFileSync(join(REPO, bundle), "utf8")
+      .split("\n")
+      .filter((l) => /security-confidential|approved-release|release-approval-check/.test(l));
+    assert.deepEqual(lines, [
+      "const SECURITY_REUSABLE = `${KIT_WORKFLOWS}/security-confidential-reusable.yml`;",
+    ]);
   },
 );

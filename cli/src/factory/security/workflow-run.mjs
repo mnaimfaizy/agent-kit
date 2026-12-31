@@ -6,7 +6,7 @@
 
 const API_VERSION = "2022-11-28";
 const TRIES = 3;
-const PAGE = 100;
+const PAGE_SIZE = 100;
 /** The most results GitHub gives for one list of runs, however many there are. */
 const RUNS_MAX = 1000;
 
@@ -40,51 +40,52 @@ const BRANCH_PART = /^(?!\.)(?!.*\.\.)[^\s\p{Cc}~^:?*[\\]+$/u;
 const START_RECORD =
   /^factory-start ([A-Za-z0-9._:+-]+) ([1-9][0-9]*) ([0-9a-f]{40}) ([0-9a-f]{40})$/;
 
-const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const text = (v) => typeof v === "string";
-const matching = (pattern) => (v) => text(v) && pattern.test(v);
+const isAnswerRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isRunText = (v) => typeof v === "string";
+const matching = (pattern) => (v) => isRunText(v) && pattern.test(v);
 const positiveId = (v) => Number.isSafeInteger(v) && v > 0;
 const count = (v) => Number.isSafeInteger(v) && v >= 0;
-const commit = matching(COMMIT);
+const commitSha = matching(COMMIT);
 const time = (v) => matching(TIME)(v) && Number.isFinite(Date.parse(v));
 const orNull = (check) => (v) => v === null || check(v);
 /** A record that holds each of `form`'s keys in its form; GitHub's other keys are ignored. */
 const shaped = (form) => (v) =>
-  isRecord(v) && Object.entries(form).every(([k, check]) => Object.hasOwn(v, k) && check(v[k]));
+  isAnswerRecord(v) &&
+  Object.entries(form).every(([k, check]) => Object.hasOwn(v, k) && check(v[k]));
 const exactly = (form) => (v) =>
   shaped(form)(v) && Reflect.ownKeys(v).length === Object.keys(form).length;
 
 const IN_REPOSITORY = { id: positiveId, repository: shaped({ id: positiveId }) };
 const RUN = {
   ...IN_REPOSITORY,
-  path: text,
-  event: text,
-  head_branch: orNull(text),
-  head_sha: commit,
+  path: isRunText,
+  event: isRunText,
+  head_branch: orNull(isRunText),
+  head_sha: commitSha,
   run_attempt: positiveId,
   referenced_workflows: orNull(
-    (v) => Array.isArray(v) && v.every(shaped({ path: text, sha: text })),
+    (v) => Array.isArray(v) && v.every(shaped({ path: isRunText, sha: isRunText })),
   ),
 };
 const FIRST_ATTEMPT = shaped({ ...RUN, run_attempt: (v) => v === 1, created_at: time });
 const STARTED = (v) =>
   shaped({
     ...RUN,
-    display_title: text,
-    status: text,
-    conclusion: orNull(text),
+    display_title: isRunText,
+    status: isRunText,
+    conclusion: orNull(isRunText),
     updated_at: time,
   })(v) &&
   (v.status !== "completed" || v.conclusion !== null);
-const LISTED_RUN = shaped({ ...IN_REPOSITORY, display_title: text });
+const LISTED_RUN = shaped({ ...IN_REPOSITORY, display_title: isRunText });
 const LISTED_JOB = shaped({
   id: positiveId,
-  name: text,
-  status: text,
-  conclusion: orNull(text),
+  name: isRunText,
+  status: isRunText,
+  conclusion: orNull(isRunText),
   completed_at: orNull(time),
 });
-const TIP = shaped({ object: shaped({ type: (v) => v === "commit", sha: commit }) });
+const TIP = shaped({ object: shaped({ type: (v) => v === "commit", sha: commitSha }) });
 const COMPARED = shaped({
   status: (v) => ["ahead", "behind", "diverged", "identical"].includes(v),
 });
@@ -92,7 +93,7 @@ const COMPARED = shaped({
 const INPUT = exactly({
   repository: matching(REPOSITORY),
   source: positiveId,
-  branch: (v) => text(v) && v.split("/").every((part) => BRANCH_PART.test(part)),
+  branch: (v) => isRunText(v) && v.split("/").every((part) => BRANCH_PART.test(part)),
   issue: positiveId,
   claim: shaped({
     engine: (v) => v === "workflow",
@@ -100,10 +101,10 @@ const INPUT = exactly({
     claim: matching(NONCE),
     // `parseClaim` takes any digits, so an edited comment can give a number that is no safe integer.
     attempt: (v) => typeof v === "number" && v > 0,
-    run: text,
+    run: isRunText,
   }),
-  revision: exactly({ mode: (v) => v === "pr", head: commit, base: commit }),
-  approved: exactly({ workflow: commit, dispatcher: commit }),
+  revision: exactly({ mode: (v) => v === "pr", head: commitSha, base: commitSha }),
+  approved: exactly({ workflow: commitSha, dispatcher: commitSha }),
 });
 
 class Held extends Error {
@@ -163,13 +164,13 @@ function readsOf({ gh, wait }, repository) {
       let total;
       let steady = true;
       for (let page = 1; ; page += 1) {
-        const got = read(`${path}${join}per_page=${PAGE}&page=${page}`, form);
+        const got = read(`${path}${join}per_page=${PAGE_SIZE}&page=${page}`, form);
         if (got === MISSING) return MISSING;
         total ??= got.total_count;
         if (total > most) return { entries: [], whole: false };
         steady = got.total_count === total;
         for (const one of got[key]) entries.set(one.id, one);
-        if (!steady || got[key].length === 0 || page * PAGE >= total) break;
+        if (!steady || got[key].length === 0 || page * PAGE_SIZE >= total) break;
       }
       if (steady) return { entries: [...entries.values()], whole: entries.size === total };
       if (tried === TRIES) return { entries: [], whole: false };

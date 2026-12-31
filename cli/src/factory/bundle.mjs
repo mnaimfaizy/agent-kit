@@ -30,7 +30,7 @@ export const RUNTIME_BUNDLE_PATH = ".github/agent-runtime/plan-evaluate.mjs";
  * The modules joined in a scope of their own with what they import, because names there clash with
  * the rest. Only the module's one export comes out, and a module needed on both sides is refused.
  */
-export const SCOPED = Object.freeze(["cli/src/factory/sweep/delivery-policy.mjs"]);
+export const SCOPED = Object.freeze(["cli/src/factory/sweep/policy-file.mjs"]);
 
 const IMPORT = /^import\s+(?:([\s\S]*?)\s+from\s+)?"([^"]+)";[ \t]*\n/gm;
 const DECLARATION =
