@@ -120,7 +120,9 @@ test("only the eligibility module, the sweep's policy module and the engine's ha
       .sort();
   // The engine writes the current policy beside what it hands over.
   const HANDOVER = "cli/src/factory/run/confidential-handover.mjs";
-  assert.deepEqual(importersOf(POLICY_MODULE), [HANDOVER, SWEEP_POLICY_MODULE, MODULE]);
+  // The sweep's read over GitHub's API reads the same policy.
+  const TRUSTED = "cli/src/factory/security/trusted-reads.mjs";
+  assert.deepEqual(importersOf(POLICY_MODULE), [HANDOVER, TRUSTED, SWEEP_POLICY_MODULE, MODULE]);
   assert.deepEqual(importersOf(POLICY_AT_MODULE), [
     HANDOVER,
     SWEEP_FILE_MODULE,

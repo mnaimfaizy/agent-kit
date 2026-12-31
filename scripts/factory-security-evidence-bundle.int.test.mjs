@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { BUNDLE_PATH, ENTRY, REPO_ROOT } from "../cli/src/factory/bundle.mjs";
 import * as evidence from "./execution-authority-fixtures.mjs";
 import { createStandIn } from "./factory-github-stand-in.mjs";
+import { APPROVAL_AT, approvalBytes, fileAnswer } from "./trusted-reads-fixtures.mjs";
 import { input, ISSUE, RUN, SOURCE, WORKFLOW_AT, world } from "./workflow-run-fixtures.mjs";
 
 const bundle = readFileSync(join(REPO_ROOT, BUNDLE_PATH), "utf8");
@@ -37,20 +38,28 @@ const facts = () => {
 
 test("the bundle's function reads the run and judges it, and holds no profile as shown", () => {
   const given = input();
-  const { runs, history } = world();
+  const { runs, history, approvals } = world();
+  const atCommit = Object.fromEntries(
+    Object.entries(approvals).map(([commit, release]) => [
+      commit,
+      { [APPROVAL_AT]: approvalBytes(release) },
+    ]),
+  );
   const standIn = createStandIn({
     repo: given.repository,
     id: SOURCE,
     runs,
     history,
     nowIso: new Date(evidence.CREATED).toISOString(),
+    onCall: ({ target }) => fileAnswer(atCommit, target),
   });
   const answer = securityEvidence(
     { gh: standIn.gh, wait: () => assert.fail("no read is tried again") },
     { run: given, facts: facts() },
   );
   assert.deepEqual(standIn.unknown, []);
-  assert.ok(standIn.calls.length > 0);
+  // Nine of the reader, and a folder and a blob for the approval at each run's commit.
+  assert.equal(standIn.calls.length, 13);
   assert.equal(answer.run.state, "found");
   assert.equal(answer.run.result, "pass");
   assert.equal(answer.run.item.key, `workflow:${SOURCE}:${RUN}`);

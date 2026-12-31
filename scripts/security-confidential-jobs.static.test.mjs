@@ -53,6 +53,16 @@ const JOBS = {
     "timeout-minutes": "20",
     permissions: { contents: "read" },
   },
+  receipt: {
+    needs: "publish",
+    name: `factory-receipt ${["delivery", "destination", "confirmed"]
+      .map((v) => `\${{ needs.publish.outputs.receipt_${v} }}`)
+      .join(" ")}`,
+    if: "${{ always() && needs.publish.outputs.delivered == 'true' }}",
+    "runs-on": "ubuntu-latest",
+    "timeout-minutes": "5",
+    permissions: "{}",
+  },
   result: {
     needs: "[start, audit, publish]",
     if: "${{ always() }}",
@@ -111,6 +121,8 @@ const STEPS = {
       { whole: checkRun("security-confidential-publish-after") },
     ],
   ],
+  // Its one step has no name and does nothing.
+  receipt: [[undefined, { whole: "true" }]],
   result: [
     ["Judge the delivery", { run: "result=undelivered" }],
     ["Read the word of a delivered audit", { run: 'if [ "$WORD" = held ]; then' }],
@@ -130,6 +142,37 @@ const CONDITIONS = {
 };
 // The only step that may fail and let its job go on.
 const MAY_FAIL = "Download the ciphertext";
+
+// What "Deliver the report" does after the publisher's call, line by line.
+const AFTER_THE_CALL = [
+  `if [ "$code" != 0 ]; then exit "$code"; fi`,
+  "no_receipt() {",
+  `echo "::error title=No receipt::The publisher left no receipt."`,
+  "exit 1",
+  "}",
+  `[ -s "$receipt" ] || no_receipt`,
+  `values="$(jq -ers '`,
+  `def id: type == "number" and . > 0 and . == floor and . <= 9007199254740991;`,
+  "select(length == 1) | .[0]",
+  `| select(type == "object")`,
+  String.raw`| select(.delivery | type == "string" and test("\\A[0-9a-f]{64}\\z"))`,
+  "| select((.destination | id) and (.confirmed | id))",
+  String.raw`| "\(.delivery) \(.destination) \(.confirmed)"`,
+  `' "$receipt" 2>/dev/null)" || no_receipt`,
+  String.raw`[[ "$values" =~ ^[0-9a-f]{64}\ [1-9][0-9]*\ [1-9][0-9]*$ ]] || no_receipt`,
+  `read -r delivery destination confirmed <<< "$values"`,
+  "{",
+  `echo "receipt_delivery=$delivery"`,
+  `echo "receipt_destination=$destination"`,
+  `echo "receipt_confirmed=$confirmed"`,
+  `echo "delivered=true"`,
+  `} >> "$GITHUB_OUTPUT"`,
+];
+const scriptLines = (step) =>
+  String(step?.run ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !l.startsWith("#"));
 
 const LOCK = "start: Ask for the identity token and lock it";
 const UNLOCK = "audit: Unlock the identity token";
@@ -166,6 +209,13 @@ const HOLDERS = {
   "needs.publish.outputs.package_checked": [`${READ}: env.PUBLISH_PACKAGE`],
   // It says what the word says.
   "steps.word.outputs.result": ["result: outputs.result"],
+  // The receipt's three values: into the publisher's outputs, and from there into the job's name.
+  ...Object.fromEntries(
+    ["delivery", "destination", "confirmed"].flatMap((v) => [
+      [`steps.publish.outputs.receipt_${v}`, [`publish: outputs.receipt_${v}`]],
+      [`needs.publish.outputs.receipt_${v}`, ["receipt: name"]],
+    ]),
+  ),
   "secrets.agent_kit_reporting_app_private_key": [`${MINT}: with.private-key`],
   "secrets.agent_kit_transfer_identities": [`${DELIVER}: env.AGENT_KIT_TRANSFER_IDENTITIES`],
   "steps.app.outputs.token": [`${DELIVER}: env.AGENT_KIT_REPORTING_TOKEN`],
@@ -271,6 +321,11 @@ function problemsOf(workflow) {
   if (!same(Object.keys(workflow.on ?? {}), ["workflow_call"])) add("triggers");
   if (String(workflow.permissions).trim() !== "{}") add("top-level permissions");
   if (!same(Object.keys(workflow.jobs), Object.keys(JOBS))) add("jobs");
+
+  const deliver = workflow.jobs.publish?.steps?.find((s) => s.name === "Deliver the report");
+  const tail = scriptLines(deliver);
+  if (!same(tail.slice(tail.indexOf(AFTER_THE_CALL[0])), AFTER_THE_CALL))
+    add("publish: what follows the publisher's call");
 
   const places = [];
   for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -423,6 +478,9 @@ describe("the confidential audit workflow", () => {
     });
     assert.deepEqual(WF.jobs.publish.outputs, {
       delivered: "${{ steps.publish.outputs.delivered }}",
+      receipt_delivery: "${{ steps.publish.outputs.receipt_delivery }}",
+      receipt_destination: "${{ steps.publish.outputs.receipt_destination }}",
+      receipt_confirmed: "${{ steps.publish.outputs.receipt_confirmed }}",
       no_execution: "${{ steps.facts.outputs.no_execution }}",
       package_checked: "${{ steps.after.outputs.checked }}",
     });
@@ -644,6 +702,69 @@ describe("what breaks a rule", () => {
     breaks("another trigger", (wf) => (wf.on.workflow_dispatch = {}), "triggers");
   });
 
+  it("a line after the publisher's call taken away, given twice or changed by one character", () => {
+    const at = (wf) => wf.jobs.publish.steps.find((s) => s.name === "Deliver the report");
+    const lines = String(at(WF).run).split("\n");
+    const first = lines.findIndex((l) => l.trim() === AFTER_THE_CALL[0]);
+    let tried = 0;
+    lines.forEach((line, i) => {
+      if (i < first || line.trim() === "" || line.trim().startsWith("#")) return;
+      for (const near of [[], [line, line], [`${line.slice(0, -1)}~`]]) {
+        const run = [...lines.slice(0, i), ...near, ...lines.slice(i + 1)].join("\n");
+        breaks(
+          `line ${i}`,
+          (wf) => (at(wf).run = run),
+          "publish: what follows the publisher's call",
+        );
+        tried += 1;
+      }
+    });
+    assert.equal(tried, 3 * AFTER_THE_CALL.length);
+    for (const [from, to] of [
+      ["[1-9][0-9]*$", "[0-9]+$"],
+      ["9007199254740991", "9007199254740992"],
+      ["{64}", "{63,64}"],
+      ["2>/dev/null)", ")"],
+      ['echo "delivered=true"', 'echo "delivered=true"\n  echo "$values"'],
+    ]) {
+      const run = String(at(WF).run);
+      assert.ok(run.includes(from), from);
+      breaks(
+        from,
+        (wf) => (at(wf).run = run.replace(from, to)),
+        "publish: what follows the publisher's call",
+      );
+    }
+  });
+
+  it("the receipt job one word off, or an output that names another value", () => {
+    for (const [key, value] of Object.entries(WF.jobs.receipt)) {
+      if (key === "steps") continue;
+      breaks(`no ${key}`, (wf) => delete wf.jobs.receipt[key], "receipt: its own keys");
+      breaks(
+        `another ${key}`,
+        (wf) => (wf.jobs.receipt[key] = `${value}x`),
+        "receipt: its own keys",
+      );
+    }
+    for (const [label, from, to] of [
+      ["another word", "factory-receipt ", "factory-receipts "],
+      ["two values changed over", "receipt_destination", "receipt_confirmed"],
+    ]) {
+      breaks(
+        label,
+        (wf) => (wf.jobs.receipt.name = wf.jobs.receipt.name.replace(from, to)),
+        "receipt: its own keys",
+      );
+    }
+    breaks("a second step", (wf) => wf.jobs.receipt.steps.push({ run: "true" }));
+    breaks(
+      "a step that does something",
+      (wf) => (wf.jobs.receipt.steps[0].run = "true && true"),
+      "receipt: step 1",
+    );
+  });
+
   it("a step with another condition, or that may fail", () => {
     for (const [id, { steps }] of Object.entries(WF.jobs)) {
       steps.forEach((step, i) => {
@@ -728,7 +849,10 @@ describe("what breaks a rule", () => {
           );
           plant(`${id}'s services`, (wf) => (wf.jobs[id].services = { x: { credentials: text } }));
           plant(`${id}'s secrets`, (wf) => (wf.jobs[id].secrets = { planted: text }));
-          plant(`${id}'s output`, (wf) => (wf.jobs[id].outputs.planted = text));
+          plant(
+            `${id}'s output`,
+            (wf) => (wf.jobs[id].outputs = { ...job.outputs, planted: text }),
+          );
           plant(`${id}'s name`, (wf) => (wf.jobs[id].name = text));
           job.steps.forEach((step, i) => {
             const at = `${id}, step ${i + 1}`;

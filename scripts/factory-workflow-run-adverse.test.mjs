@@ -36,6 +36,9 @@ import {
   titleToday,
   unrun,
   WORKFLOW_AT,
+  receiptName,
+  OLDER,
+  MIDDLE,
   world,
 } from "./workflow-run-fixtures.mjs";
 
@@ -136,6 +139,7 @@ const CASES = {
       "a tag named like the default branch, on a commit of it, whose sweep starts nothing",
       (s) => {
         s.dispatcher.head_sha = s.history[1];
+        s.approvals[s.history[1]] = DISPATCHER_AT;
         records(s).splice(1);
       },
     ],
@@ -379,6 +383,34 @@ const CASES = {
   ],
 };
 
+const approvedNowhere = (commit) => (s) => delete s.approvals[commit];
+CASES.approval = [
+  ["no approval at the Dispatcher's run's commit", approvedNowhere(OLDER)],
+  ["no approval at the audit run's commit", approvedNowhere(MIDDLE)],
+  [
+    "an approval at the branch's tip alone",
+    (s) => (s.approvals = { [s.history[0]]: DISPATCHER_AT }),
+  ],
+];
+CASES.dispatcher.push(
+  [
+    "another version approved at the Dispatcher's commit",
+    (s) => (s.approvals[OLDER] = WORKFLOW_AT),
+  ],
+  [
+    "a commit outside the history, with no approval",
+    (s) => Object.assign(s.dispatcher, TAG_OUTSIDE),
+  ],
+);
+CASES.chain.push([
+  "another version approved at the audit's commit",
+  (s) => (s.approvals[MIDDLE] = DISPATCHER_AT),
+]);
+CASES.unread = ["OLDER", "MIDDLE"].map((which) => [
+  `an approval at the ${which} commit that could not be read`,
+  (s) => (s.approvals[{ OLDER, MIDDLE }[which]] = "unread"),
+]);
+
 for (const [reason, cases] of Object.entries(CASES)) {
   for (const [name, change, options] of cases) {
     test(`${reason}: ${name}`, () => {
@@ -453,6 +485,63 @@ test("the first row that holds gives the reason, and no later row is read", () =
     const read = after((s) => breaks.slice(i).forEach(([, change]) => change(s)));
     assertHeld(read, reason);
     assert.equal(read.paths.length, reads, reason);
+  }
+});
+
+test("an audit under an older approved version counts after an update, and is held once the approval at its own commit is gone", () => {
+  // The default branch moves on and approves another version: the run's commit still says its own.
+  const updated = (s) => (s.approvals[s.history[0]] = ELSEWHERE);
+  assert.equal(after(updated).answer.state, "found");
+  assertHeld(
+    after((s) => {
+      updated(s);
+      delete s.approvals[MIDDLE];
+    }),
+    "approval",
+  );
+});
+
+test("a receipt job that is not exactly one success gives no receipt", () => {
+  const bare = receiptName.slice(`${AUDITS_BY} / `.length);
+  const [, delivery, destination, confirmed] = bare.split(" ");
+  const jobOf = (s) => s.run.jobs[1].findIndex((one) => one.name === receiptName);
+  const without = (s) => s.run.jobs[1].splice(jobOf(s), 1)[0];
+  const renamed = (name) => (s) => (s.run.jobs[1][jobOf(s)].name = `${AUDITS_BY} / ${name}`);
+  const values = (...three) => renamed(`factory-receipt ${three.join(" ")}`);
+  const cases = {
+    "no receipt job": without,
+    "two of them": (s) => s.run.jobs[1].push(job(receiptName)),
+    "two with other values": (s) =>
+      s.run.jobs[1].push(job(`${receiptName.slice(0, -1)}${(Number(confirmed.at(-1)) + 1) % 10}`)),
+    "one that no machine ran": (s) => (s.run.jobs[1][jobOf(s)] = unrun(receiptName)),
+    "one that failed and no machine ran": (s) =>
+      s.run.jobs[1].push(unrun(receiptName, { conclusion: "failure" })),
+    "one that failed": (s) => (s.run.jobs[1][jobOf(s)].conclusion = "failure"),
+    "one that was skipped": (s) =>
+      (s.run.jobs[1][jobOf(s)] = unrun(receiptName, { conclusion: "skipped" })),
+    "one that still runs": (s) => (s.run.jobs[1][jobOf(s)].status = "in_progress"),
+    "one under another calling job alone": (s) => {
+      without(s);
+      s.run.jobs[1].push(job(`other / ${bare}`));
+    },
+    "the job's name without its values": renamed("factory-receipt"),
+    "empty values": values("", "", ""),
+    "a short digest": values(delivery.slice(1), destination, confirmed),
+    "a long digest": values(`${delivery}a`, destination, confirmed),
+    "a digest in capitals": values(delivery.toUpperCase(), destination, confirmed),
+    "a destination of zero": values(delivery, "0", confirmed),
+    "a leading zero": values(delivery, `0${destination}`, confirmed),
+    "a destination over the safe integers": values(delivery, "9007199254740992", confirmed),
+    "a time over the safe integers": values(delivery, destination, "9".repeat(20)),
+    "a value too few": values(delivery, destination),
+    "a word too many": values(delivery, destination, confirmed, "x"),
+    "a word before": renamed(`x ${bare}`),
+    "a line after": renamed(`${bare}\n`),
+  };
+  for (const [label, change] of Object.entries(cases)) {
+    const { answer } = after(change);
+    assert.equal(answer.state, "found", label);
+    assert.equal(answer.receipt, null, label);
   }
 });
 

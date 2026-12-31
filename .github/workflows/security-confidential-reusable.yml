@@ -1115,6 +1115,9 @@ jobs:
       contents: read
     outputs:
       delivered: ${{ steps.publish.outputs.delivered }}
+      receipt_delivery: ${{ steps.publish.outputs.receipt_delivery }}
+      receipt_destination: ${{ steps.publish.outputs.receipt_destination }}
+      receipt_confirmed: ${{ steps.publish.outputs.receipt_confirmed }}
       no_execution: ${{ steps.facts.outputs.no_execution }}
       package_checked: ${{ steps.after.outputs.checked }}
     steps:
@@ -1497,11 +1500,29 @@ jobs:
           code=$?
           set -e
           if [ "$code" != 0 ]; then exit "$code"; fi
-          if [ ! -s "$receipt" ]; then
+          no_receipt() {
             echo "::error title=No receipt::The publisher left no receipt."
             exit 1
-          fi
-          echo "delivered=true" >> "$GITHUB_OUTPUT"
+          }
+          [ -s "$receipt" ] || no_receipt
+          # Three values of the receipt alone go on, to name the job `receipt`,
+          # and none is printed.
+          values="$(jq -ers '
+            def id: type == "number" and . > 0 and . == floor and . <= 9007199254740991;
+            select(length == 1) | .[0]
+            | select(type == "object")
+            | select(.delivery | type == "string" and test("\\A[0-9a-f]{64}\\z"))
+            | select((.destination | id) and (.confirmed | id))
+            | "\(.delivery) \(.destination) \(.confirmed)"
+          ' "$receipt" 2>/dev/null)" || no_receipt
+          [[ "$values" =~ ^[0-9a-f]{64}\ [1-9][0-9]*\ [1-9][0-9]*$ ]] || no_receipt
+          read -r delivery destination confirmed <<< "$values"
+          {
+            echo "receipt_delivery=$delivery"
+            echo "receipt_destination=$destination"
+            echo "receipt_confirmed=$confirmed"
+            echo "delivered=true"
+          } >> "$GITHUB_OUTPUT"
 
       # Last, and whatever happened before it: no step may use the CLI unchecked.
       - name: Check the CLI after the delivery
@@ -1579,6 +1600,20 @@ jobs:
             --prefix "$RUNNER_TEMP/agent-kit-cli"
           # /generated:cli-resolver:security-confidential-publish-after
           echo "checked=true" >> "$GITHUB_OUTPUT"
+
+  # The record of a confirmed delivery, which the run reader takes from this
+  # job's name: the receipt's digest, destination id and time, and nothing of
+  # the report. Its one step does nothing.
+  receipt:
+    needs: publish
+    name: factory-receipt ${{ needs.publish.outputs.receipt_delivery }} ${{ needs.publish.outputs.receipt_destination }} ${{ needs.publish.outputs.receipt_confirmed }}
+    # Also when `publish` or an earlier job failed after the delivery.
+    if: ${{ always() && needs.publish.outputs.delivered == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: "true"
 
   result:
     needs: [start, audit, publish]

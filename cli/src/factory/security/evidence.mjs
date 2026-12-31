@@ -4,6 +4,7 @@
 // See ADR 0035
 
 import { executionAuthority } from "./attribution.mjs";
+import { createTrustedReads } from "./trusted-reads.mjs";
 import { readWorkflowRun } from "./workflow-run.mjs";
 
 /**
@@ -13,7 +14,8 @@ import { readWorkflowRun } from "./workflow-run.mjs";
  */
 export function createSecurityEvidence({ judge }) {
   return (deps, { run, facts }) => {
-    const found = readWorkflowRun(deps, run);
+    const { approvalAt } = createTrustedReads(deps, run.repository);
+    const found = readWorkflowRun({ gh: deps.gh, wait: deps.wait, approvalAt }, run);
     const execution = found.state === "found" ? [...facts.execution, found.item] : facts.execution;
     return Object.freeze({ run: found, authority: judge({ ...facts, execution }) });
   };

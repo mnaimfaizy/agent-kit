@@ -59,7 +59,9 @@ export const AUDITS_BY = callingJob(
   "examples/factory/factory-security.yml",
   "security-audit-reusable.yml",
 );
-export const JOBS = [...jobsPart(SECURITY_REUSABLE).matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]);
+const ALL_JOBS = [...jobsPart(SECURITY_REUSABLE).matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]);
+/** The four jobs the reader counts; the `receipt` job carries its values in its name. */
+export const JOBS = ALL_JOBS.filter((name) => name !== "receipt");
 
 /** The name GitHub shows for the `record` job of one start. */
 export const recordName = (start) =>
@@ -75,14 +77,24 @@ export const DISPATCHER_RUN = 7310000101;
 export const RUN = 7310000202;
 const START = { claim: NONCE, run: String(RUN), head: HEAD, base: BASE };
 export const TIP = "11".repeat(20);
-const MIDDLE = "22".repeat(20);
-const OLDER = "33".repeat(20);
+export const MIDDLE = "22".repeat(20);
+export const OLDER = "33".repeat(20);
 export const ELSEWHERE = "44".repeat(20);
 export const WORKFLOW_AT = "55".repeat(20);
 export const DISPATCHER_AT = "66".repeat(20);
 export const iso = (ms) => new Date(ms).toISOString().replace(/\.000Z$/, "Z");
 const minutes = (n) => CREATED + n * 60_000;
 export const ENDED = minutes(30);
+
+export const DELIVERY = "7c".repeat(32);
+export const DESTINATION = 864213097;
+export const CONFIRMED = CREATED + 25 * 60_000;
+const RECEIPT_NAME = fill(
+  /^ {4}name: (factory-receipt .*)$/m.exec(jobsPart(SECURITY_REUSABLE))[1],
+  "needs.publish.outputs.receipt_",
+  { delivery: DELIVERY, destination: DESTINATION, confirmed: CONFIRMED },
+);
+export const receiptName = `${AUDITS_BY} / ${RECEIPT_NAME}`;
 
 export const step = (name, number, conclusion = "success") => ({
   name,
@@ -179,6 +191,7 @@ export function world() {
               completed_at: iso(ENDED - (JOBS.length - 1 - i) * 1000),
             }),
           ),
+          job(receiptName, { completed_at: iso(ENDED) }),
           job("check", { completed_at: iso(minutes(31)) }),
         ],
       },
@@ -188,7 +201,15 @@ export function world() {
     otherRun(7310000050, { issue: String(ISSUE), claim: "older-1" }),
     otherRun(7310000300, { issue: "12", claim: "another-2" }),
   ];
-  return { runs: [dispatcher, run, ...others], history: [TIP, MIDDLE, OLDER], dispatcher, run };
+  // What is approved at each run's own commit.
+  const approvals = { [OLDER]: DISPATCHER_AT, [MIDDLE]: WORKFLOW_AT };
+  return {
+    runs: [dispatcher, run, ...others],
+    history: [TIP, MIDDLE, OLDER],
+    approvals,
+    dispatcher,
+    run,
+  };
 }
 
 export const auditJob = (state, name) =>
@@ -210,7 +231,6 @@ export const input = () => ({
     createdAt: iso(CREATED),
   },
   revision: { mode: "pr", head: HEAD, base: BASE },
-  approved: { workflow: WORKFLOW_AT, dispatcher: DISPATCHER_AT },
 });
 
 const READ = ["api", "--method", "GET", "-H", "X-GitHub-Api-Version: 2022-11-28"];
@@ -240,7 +260,13 @@ export function reading(state = world(), { given = input(), onCall } = {}) {
       return onCall?.({ ...call, at: paths.at(-1) }, seen, standIn);
     },
   });
-  const answer = readWorkflowRun({ gh: standIn.gh, wait: (tried) => waits.push(tried) }, given);
+  const approvalsAsked = [];
+  const approvalAt = (commit) => {
+    approvalsAsked.push(commit);
+    return state.approvals[commit] ?? null;
+  };
+  const deps = { gh: standIn.gh, wait: (tried) => waits.push(tried), approvalAt };
+  const answer = readWorkflowRun(deps, given);
   assert.deepEqual(standIn.unknown, []);
   for (const args of standIn.calls) {
     assert.deepEqual(args.slice(0, -1), READ);
@@ -248,7 +274,7 @@ export function reading(state = world(), { given = input(), onCall } = {}) {
   }
   assert.deepEqual(given, before, "the input is as it was");
   assert.ok(Object.isFrozen(answer));
-  return { answer, paths, waits };
+  return { answer, paths, waits, approvalsAsked };
 }
 
 /** Asserts an answer that has the reason and nothing else. */

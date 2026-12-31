@@ -40,7 +40,7 @@ test("the evidence module alone calls the run reader and Execution authority", (
 
 test("the module takes the two readers and not the host's", () => {
   const imports = [...read(MODULE).matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ["./attribution.mjs", "./workflow-run.mjs"]);
+  assert.deepEqual(imports, ["./attribution.mjs", "./trusted-reads.mjs", "./workflow-run.mjs"]);
 });
 
 test("the bundle holds the two readers and nothing of the host's", () => {
@@ -49,6 +49,7 @@ test("the bundle holds the two readers and nothing of the host's", () => {
   assert.ok(joined.includes(MODULE));
   assert.ok(joined.includes("cli/src/factory/security/attribution.mjs"));
   assert.ok(joined.includes("cli/src/factory/security/workflow-run.mjs"));
+  assert.ok(joined.includes("cli/src/factory/security/trusted-reads.mjs"));
   assert.ok(!joined.includes(HOST));
   assert.equal(count(bundle, "readHostRun"), 0);
   // The host reader's checks come from these two, so neither is in either.

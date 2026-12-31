@@ -77,10 +77,10 @@ test("another archive than the one approved is not attributed", (t) => {
   assert.deepEqual(got, ["refuse", "execution-mismatch", "unattributed", "confirmed"]);
 });
 
-test("a delivered run with findings is attributed: only the reader's result says that it is no pass", (t) => {
+test("a delivered run with findings is attributed: only the reader's result says that it is held", (t) => {
   const host = makeHost(t, { word: "held" });
   assert.equal(shown(evidence(host)).decision, "progress");
-  assert.equal(reading(host).result, "no-pass");
+  assert.equal(reading(host).result, "held");
 });
 
 test("the production export still says that no attribution is shown", (t) => {

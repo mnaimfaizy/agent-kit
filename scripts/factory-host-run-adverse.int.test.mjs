@@ -166,8 +166,27 @@ describe("a receipt that says nothing for this run", () => {
   });
 });
 
-describe("a delivered run without a clean word", () => {
-  for (const word of ["held", "incomplete"]) {
+describe("a delivered run with the word held", () => {
+  it("is completed, and gives `held`", (t) => {
+    const { item, result } = reading(makeHost(t, { word: "held" }));
+    assert.deepEqual([item.completed, result], [true, "held"]);
+  });
+
+  it("gives `no-pass` without its receipt", (t) => {
+    const host = makeHost(t, { word: "held" });
+    rmSync(host.receiptPath);
+    assert.equal(reading(host).result, "no-pass");
+  });
+
+  it("gives `no-pass` with a receipt for another destination", (t) => {
+    const host = makeHost(t, { word: "held" });
+    host.receipt(receiptOf({}, { destination: OTHER_ID }));
+    assert.equal(reading(host).result, "no-pass");
+  });
+});
+
+describe("a delivered run with a word that is neither clean nor held", () => {
+  for (const word of ["incomplete"]) {
     it(`with the word ${word} is completed, and gives \`no-pass\``, (t) => {
       const { item, result, receipt } = reading(makeHost(t, { word }));
       assert.deepEqual([item.completed, result], [true, "no-pass"]);
@@ -195,9 +214,9 @@ it("two rows that fail give the earlier reason", (t) => {
   const breaks = [
     ["record-missing", (h) => h.record("{")],
     ["record-foreign", () => ({ input: { issue: ISSUE + 1 } })],
-    ["implementation-unproven", () => ({ input: { checked: null } })],
     ["teardown", null],
     ["receipt-unsafe", (h) => h.receipt("{")],
+    ["implementation-unproven", () => ({ input: { checked: null } })],
   ];
   for (let first = 0; first < breaks.length; first += 1) {
     for (let second = first + 1; second < breaks.length; second += 1) {

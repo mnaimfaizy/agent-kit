@@ -49,7 +49,7 @@ const OUTPUTS = {
   age: ["file"],
   facts: ["handover", "no_execution"],
   app: ["token"],
-  publish: ["delivered"],
+  publish: ["delivered", "receipt_delivery", "receipt_destination", "receipt_confirmed"],
   judge: ["result", "refused"],
   word: ["result"],
 };
@@ -114,6 +114,13 @@ const POLICIES = {
   "without its commit": { text: policyText(), commit: hex(20), known: "nothing" },
 };
 
+// The publisher's receipt as far as the step reads it: made-up values.
+const RECEIPT = JSON.stringify({
+  delivery: hex(32),
+  destination: DESTINATION,
+  confirmed: 1766000000000,
+});
+
 // Where `publish` ends. `facts` is whether it comes to the facts step, and
 // `delivered` whether the publisher ended with exit 0 and a receipt, which it
 // does not when the facts name a file that did not arrive.
@@ -124,7 +131,7 @@ const PLACES = {
   "no file to download": {
     fails: "Download the ciphertext",
     exit: 0,
-    receipt: "{}",
+    receipt: RECEIPT,
     facts: true,
     delivered: "without a file",
   },
@@ -145,8 +152,8 @@ const PLACES = {
   pending: { exit: 3, facts: true, delivered: false },
   suspended: { exit: 4, facts: true, delivered: false },
   "no receipt": { exit: 0, receipt: "", facts: true, delivered: false },
-  delivered: { exit: 0, receipt: "{}", facts: true, delivered: true },
-  "lost once delivered": { exit: 0, receipt: "{}", facts: true, delivered: true, lost: true },
+  delivered: { exit: 0, receipt: RECEIPT, facts: true, delivered: true },
+  "lost once delivered": { exit: 0, receipt: RECEIPT, facts: true, delivered: true, lost: true },
 };
 
 const checkouts = {};
