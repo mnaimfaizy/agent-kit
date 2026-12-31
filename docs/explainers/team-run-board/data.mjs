@@ -98,6 +98,28 @@ export const OPS = {
       "The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's.",
     refs: [TRK + ":18"],
   },
+  "pull-state": {
+    kind: "read",
+    gives:
+      "A pull request's state, its target branch and its head commit: what step 7 checks it against, and how a push shows.",
+    refs: [TRK + ":19"],
+  },
+  "pull-closes": {
+    kind: "read",
+    gives: "Whether a pull request's description closes a given ticket.",
+    refs: [TRK + ":20"],
+  },
+  "pull-merge-state": {
+    kind: "read",
+    gives:
+      "The pull request's merge state against the Base branch, as one of four results: `behind`, `not-known`, `no-change` or `unrecognised`. An `unrecognised` value holds the row and is shown to the person.",
+    refs: [TRK + ":21"],
+  },
+  "pull-threads": {
+    kind: "read",
+    gives: "The open review threads of a pull request, an automatic reviewer's included.",
+    refs: [TRK + ":22"],
+  },
 };
 
 // ---- the row comment, as TEAM.md's form gives it, filled for the scenario (illustrative values)
@@ -471,7 +493,7 @@ export const DATA = {
       id: "tracker",
       label: "Tracker + remote (GitHub)",
       role: "spec #400 and its tickets",
-      refs: [ADR14 + ":7", TEAM + ":83", TRK + ":5-18"],
+      refs: [ADR14 + ":7", TEAM + ":83", TRK + ":5-22"],
     },
     {
       id: "observer",
@@ -1655,6 +1677,10 @@ export const MANIFEST = {
     "set-state": "routine write",
     "close-ticket": "routine write",
     "pull-head": "read",
+    "pull-state": "read",
+    "pull-closes": "read",
+    "pull-merge-state": "read",
+    "pull-threads": "read",
   },
   rowMarkerPrefix: "<!-- orchestrate:shared-board-row ",
   fineToCoarseState: {

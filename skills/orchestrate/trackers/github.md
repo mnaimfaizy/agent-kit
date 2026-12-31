@@ -124,6 +124,52 @@ git fetch <remote> "pull/<pr>/head"
 
 The first gives the pull request's `state`, its head branch and its head commit. The second fetches that commit from `<remote>`, the remote `check` reports in its `remote` field ([TEAM.md](../TEAM.md#find-the-tracker)), from a fork as well, so `git merge-tree` can test-merge it against this teammate's branch. Read it only for a pull request whose `state` is `OPEN`.
 
+### `pull-state`
+
+```bash
+gh pr view <pr> --json state,baseRefName,headRefOid
+```
+
+The pull request's `state` (`OPEN`, `CLOSED` or `MERGED`), its target branch, `baseRefName`, and its head commit, `headRefOid`. A head other than the one a row was verified at is a push. A pull request whose `baseRefName` is not the Base branch is not verified ([SKILL.md](../SKILL.md#7-verify-each-report)).
+
+### `pull-closes`
+
+```bash
+gh pr view <pr> --json body --jq '.body | test("(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?\\s+#<n>\\b")'
+```
+
+`true` when the pull request's body closes ticket `<n>`, by the closing words `merged` uses. It reads the body, so it holds for a Base branch that is not the default branch too, where GitHub itself makes no link.
+
+### `pull-merge-state`
+
+```bash
+gh pr view <pr> --json mergeStateStatus --jq .mergeStateStatus
+```
+
+`mergeStateStatus` is GitHub's own reading of the repository's rules, from a ruleset or branch protection, so nothing is guessed. Its values give one of three results:
+
+| Value       | Result      | Meaning                                                                        |
+| ----------- | ----------- | ------------------------------------------------------------------------------ |
+| `BEHIND`    | `behind`    | The repository requires branches to be up to date, and this one is not.        |
+| `UNKNOWN`   | `not-known` | GitHub has not worked it out yet: read it again a minute later.                |
+| `BLOCKED`   | `no-change` | Changes nothing here: the checks and reviews are read by their own operations. |
+| `CLEAN`     | `no-change` | Changes nothing.                                                               |
+| `DIRTY`     | `no-change` | Changes nothing: the check's own merge test finds a conflict.                  |
+| `DRAFT`     | `no-change` | Changes nothing.                                                               |
+| `HAS_HOOKS` | `no-change` | Changes nothing.                                                               |
+| `UNSTABLE`  | `no-change` | Changes nothing.                                                               |
+
+No other value changes anything, so `unrecognised` is never the result on GitHub.
+
+### `pull-threads`
+
+```bash
+gh api graphql --paginate -f query='query($endCursor: String) { repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <pr>) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved comments(first: 1) { nodes { author { login } body url } } } pageInfo { hasNextPage endCursor } } } } }' \
+  --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | {author: .comments.nodes[0].author.login, url: .comments.nodes[0].url, body: .comments.nodes[0].body}'
+```
+
+One JSON line for each review thread not yet resolved, with its first comment's author, link and text. A thread an automatic reviewer opened counts like any other.
+
 ## Check before use
 
 - `closedByPullRequestsReferences` lists the pull requests whose body closes the issue; a pull request that only mentions it is not listed. A merged pull request is still listed: on 2026-11-19, with `gh` 2.102.0, an issue closed by a merged pull request listed it, both in `gh issue view --json closedByPullRequestsReferences` and in the GraphQL field, with and without `includeClosedPrs: true`, which gave its `state` as `MERGED`. GitHub describes the field as listing open pull requests, and `includeClosedPrs` defaults to false, so one closed without being merged may be left out: it is not merged either way. The first Team Run that relies on `merged` records in its Activity Log what it returned.

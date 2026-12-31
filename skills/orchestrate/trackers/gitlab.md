@@ -1,8 +1,8 @@
 # GitLab
 
 - **Id:** `gitlab`
-- **Support Level:** `documented`. Written from GitLab's documentation and `glab`'s help alone: no Team Run has been recorded on GitLab yet, and no command below has been run against a GitLab instance. The first Team Run that reaches its close-out on GitLab moves it, citing its Activity Logs.
-- **Facts from:** docs.gitlab.com (REST API for issues, notes, issue links, labels, merge requests and projects; user docs for linked issues, labels, quick actions and permissions; GitLab.com and self-managed rate limits), read on 2026-11-19 for Agent-kit's research in [#304](https://github.com/mnaimfaizy/agent-kit/issues/304); and the `glab` CLI, version 1.116.0, its `glab api` help read on 2026-11-19.
+- **Support Level:** `documented`. Written from GitLab's documentation and `glab`'s help, with the read-only checks of 2026-12-31 below: no Team Run has been recorded on GitLab yet, and the merge request operations have not been run against a GitLab instance. The first Team Run that reaches its close-out on GitLab moves it, citing its Activity Logs.
+- **Facts from:** docs.gitlab.com (REST API for issues, notes, issue links, labels, merge requests and projects; user docs for linked issues, labels, quick actions and permissions; GitLab.com and self-managed rate limits), read on 2026-11-19 for Agent-kit's research in [#304](https://github.com/mnaimfaizy/agent-kit/issues/304); and the `glab` CLI, version 1.116.0, its `glab api` help read on 2026-11-19. GitLab's REST API for merge requests (its `detailed_merge_status` values, `sha`, `target_branch`), for discussions (`resolvable`, `resolved`) and for projects (`merge_method`), and its merge methods, read on 2026-12-31. Read-only checks with `glab`, on 2026-12-31, against a private gitlab.com project: `spec-tickets` (`iids[]` returns tickets of type Task too), `blockers` (the native `is_blocked_by` link type), `labels`, `public`, and `merged`, where `closed_by` still lists a merge request after its merge, with `state` `merged`.
 
 Every command runs from the repository root, with `glab` signed in as the teammate: `glab auth login`, or `glab auth login --hostname <host>` for a self-hosted GitLab, which the config's `tracker: gitlab` pin names ([CONFIG.md](../CONFIG.md#tracker)). Inside a clone, `glab api` sends each request to the remote's own host and fills `:id` with the project's id, so no command names the host or the project. `glab api` has no `--jq`: its output is piped to `jq`, and with `--paginate --output ndjson` each item of every page comes out as one JSON line, so no page is lost.
 
@@ -143,17 +143,89 @@ git fetch <remote> "refs/merge-requests/<mr>/head"
 
 The first gives the merge request's `state`, its source branch and its head commit, `sha`. The second fetches that commit, from `<remote>`, the remote `check` reports in its `remote` field ([TEAM.md](../TEAM.md#find-the-tracker)), from a fork as well, since GitLab keeps every merge request's head under `refs/merge-requests/<mr>/head` in the target project, so `git merge-tree` can test-merge it against this teammate's branch. Read it only for a merge request whose `state` is `opened`.
 
+### `pull-state`
+
+```bash
+glab api projects/:id/merge_requests/<mr> | jq -c '{state, target_branch, sha, draft}'
+```
+
+The merge request's `state` (`opened`, `closed`, `locked` or `merged`), its target branch, `target_branch`, its head commit, `sha`, and whether it is a draft. A head other than the one a row was verified at is a push. A merge request whose `target_branch` is not the Base branch is not verified ([SKILL.md](../SKILL.md#7-verify-each-report)).
+
+### `pull-closes`
+
+```bash
+glab api projects/:id/merge_requests/<mr> | jq '(.description // "") | test("(?i)\\b(clos(e[sd]?|ing)|fix(e[sd]|ing)?|resolv(e[sd]?|ing)):?\\s+#<n>\\b")'
+```
+
+`true` when the merge request's description closes ticket `<n>`, by the closing words `merged` uses. It reads the description, so it holds for a Base branch that is not the default branch too, where GitLab itself closes nothing.
+
+### `pull-merge-state`
+
+```bash
+glab api projects/:id/merge_requests/<mr> | jq -r .detailed_merge_status
+```
+
+`detailed_merge_status` gives one reason at a time, and it is not GitHub's `mergeStateStatus`: most of its values say why a merge cannot happen yet, for reasons other operations read. Each value GitLab documents gives one of three results:
+
+| Value                            | Result      | Meaning                                                                                                                                   |
+| -------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `approvals_syncing`              | `not-known` | The merge request's approvals are syncing: read it again.                                                                                 |
+| `checking`                       | `not-known` | Git is still testing whether a valid merge is possible.                                                                                   |
+| `ci_must_pass`                   | `no-change` | A pipeline must succeed before merge: the checks are read by their own operation.                                                         |
+| `ci_still_running`               | `no-change` | A pipeline is running: the checks are read by their own operation.                                                                        |
+| `commits_status`                 | `no-change` | The source branch should exist and have commits.                                                                                          |
+| `conflict`                       | `no-change` | Conflicts: the check's own merge test finds them.                                                                                         |
+| `discussions_not_resolved`       | `no-change` | Open threads: `pull-threads` reads them.                                                                                                  |
+| `draft_status`                   | `no-change` | A draft. It can hide `need_rebase`: [read below](#a-draft-can-hide-a-branch-that-is-behind).                                              |
+| `jira_association_missing`       | `no-change` | A Jira reference is required.                                                                                                             |
+| `mergeable`                      | `no-change` | The branch can merge cleanly.                                                                                                             |
+| `merge_request_blocked`          | `no-change` | Blocked by another merge request.                                                                                                         |
+| `merge_time`                     | `no-change` | May not be merged until a set time.                                                                                                       |
+| `need_rebase`                    | `behind`    | The merge request must be rebased: the project's merge method needs the source branch to contain the target's tip, and this one does not. |
+| `not_approved`                   | `no-change` | Approval is required before merge.                                                                                                        |
+| `not_open`                       | `no-change` | The merge request is not open: `pull-state` says which.                                                                                   |
+| `preparing`                      | `not-known` | The merge request's diff is still being created.                                                                                          |
+| `requested_changes`              | `no-change` | A reviewer has requested changes: `pull-threads` reads the threads.                                                                       |
+| `security_policy_pipeline_check` | `no-change` | A security policy waits on the pipelines.                                                                                                 |
+| `security_policy_violations`     | `no-change` | A security policy is not satisfied.                                                                                                       |
+| `status_checks_must_pass`        | `no-change` | External status checks must pass.                                                                                                         |
+| `unchecked`                      | `not-known` | Git has not yet tested whether a valid merge is possible.                                                                                 |
+| `locked_paths`                   | `no-change` | Paths locked by another user.                                                                                                             |
+| `locked_lfs_files`               | `no-change` | LFS files locked by another user.                                                                                                         |
+| `title_regex`                    | `no-change` | The title does not match the project's regex.                                                                                             |
+
+A value not in this table is `unrecognised`: the row is held, set back to `reported`, and the value is shown to the person as GitLab printed it. Nothing is guessed from it. GitLab's list was read on 2026-12-31 and can grow.
+
+#### A draft can hide a branch that is behind
+
+`orchestrate` opens drafts, and `draft_status` is then the one reason GitLab gives, so `need_rebase` cannot show. GitLab does not document the order it picks the one reason in, so any other `no-change` value can hide it too. For every `no-change` value, read whether the project needs the source branch to contain the target's tip, and whether it does:
+
+```bash
+glab api projects/:id | jq -r .merge_method
+git merge-base --is-ancestor <tip> <head>
+```
+
+`merge_method` is `merge`, `rebase_merge` or `ff`. With `rebase_merge` or `ff`, a `<head>` that does not contain `<tip>` is `behind`, whatever the value said. With `merge`, or when `<head>` contains `<tip>`, the value stays `no-change`.
+
+### `pull-threads`
+
+```bash
+glab api --paginate --output ndjson "projects/:id/merge_requests/<mr>/discussions?per_page=100" | jq -c 'select(any(.notes[]; .resolvable and (.resolved | not))) | {id, author: .notes[0].author.username, body: .notes[0].body}'
+```
+
+One JSON line for each thread still open: a discussion with a note that can be resolved (`resolvable`) and is not (`resolved` false). Plain comments and system notes are not resolvable, so they are not listed. A thread an automatic reviewer opened counts like any other. `requested_changes` in `detailed_merge_status` says a reviewer has asked for changes; it is shown with the threads, since it can come with none.
+
 ## Rate limits
 
 On gitlab.com, as of 2026-11-19: 2,000 authenticated API requests a minute per user, and 60 note creations a minute on issues and merge requests. Proposed per-plan limits, not in effect then, would hold Free at 5,000 an hour with a burst of 100 a minute. A self-managed instance's API limit is off by default, and creating notes is held to 300 a minute. A row is created once and then edited, and written only when it changes, so a Team Run stays well under all of these.
 
 ## Check before use
 
-Nothing here has been run against GitLab. Each item below was not confirmed by the sources in **Facts from**; the first Team Run that relies on it records in its Activity Log what it found.
+The merge request operations have not been run against GitLab. Each item below was not confirmed by the sources in **Facts from**; the first Team Run that relies on it records in its Activity Log what it found.
 
-- **How a spec lists its tickets.** No run has read a spec's task list on GitLab yet: that GitLab keeps `- [ ] #<n>` as written in the description, and that `iids[]` returns each ticket. Whether an issue can be the parent of another issue on any tier is not confirmed either.
-- **`is_blocked_by` on Free.** Whether a Free instance rejects or silently downgrades a `blocks` link, and so whether `links` can ever return `is_blocked_by` there. The `Blocked by:` line is read either way.
-- **`closed_by` after the merge.** That `closed_by` still lists a merge request once it is merged, with `state` `merged`, and lists only those that close the issue (by "Closes #<n>" or the merge request's own setting), not ones that only mention it.
+- **How a spec lists its tickets.** That GitLab keeps `- [ ] #<n>` as written in the description. Whether an issue can be the parent of another issue on any tier is not confirmed either. (`iids[]` returning each ticket is confirmed: [Facts from](#gitlab).)
+- **`is_blocked_by` on Free.** Whether a Free instance rejects or silently downgrades a `blocks` link, and so whether `links` can ever return `is_blocked_by` there. That `links` returns the `is_blocked_by` link type is confirmed; the project's tier was not recorded. The `Blocked by:` line is read either way.
+- **`closed_by` lists only the merge requests that close the issue.** That it lists those that close the issue (by "Closes #<n>" or the merge request's own setting) and not ones that only mention it. That it still lists a merge request once merged, with `state` `merged`, is confirmed.
 - **`merged` and `close-ticket` on another Base branch.** That `closed_by` leaves out a merge request into a branch other than the default one, that `target_branch` filters as named, and that `state_event=close` closes the issue for its assignee's role.
 - **Quick actions on a note's edit.** GitLab's Notes API says it runs and removes quick actions on create and on update; whether a line with spaces before its `/` is run too is not confirmed, which is why `write-row`'s check allows none.
 - **Label names and case.** That GitLab compares label names ignoring case, as GitHub does, so a project label `Team: Planned` is the `team: planned` label. `config.mjs check` and TEAM.md assume it.
@@ -163,3 +235,6 @@ Nothing here has been run against GitLab. Each item below was not confirmed by t
 - **Editing a deleted note.** That `PUT` on a deleted note fails with `404 Not found`. The first Team Run that re-creates a deleted row records in its Activity Log what the edit printed.
 - **Editing a note and the rate limit.** Whether a `PUT` on a note counts toward the note-creation limit.
 - **`iids[]` paging.** That one `spec-tickets` read returns every ticket asked for, up to 100; a spec with more is read in groups of 100.
+
+- **The order of `detailed_merge_status`.** GitLab gives one reason and does not document the order it picks it in, so any value can hide `need_rebase`: every `no-change` value is read locally too ([`pull-merge-state`](#a-draft-can-hide-a-branch-that-is-behind)).
+- **`pull-merge-state` and `pull-threads` against a live merge request.** That `need_rebase` appears for a source branch that lacks the target's tip under `ff` and `rebase_merge`, that `draft_status` hides it, and that an automatic reviewer's threads are `resolvable`. The first Team Run on GitLab records what each printed.

@@ -415,7 +415,7 @@ const reference = [
           </ul>
           <h4>The tracker operations, and only these</h4>
 ${opsTable}
-          ${refs([TRK + ":5-18"])}`,
+          ${refs([TRK + ":5-22"])}`,
   ),
   panel(
     "row",
