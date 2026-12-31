@@ -487,11 +487,6 @@
       "file": "skills/orchestrate/TRACKERS.md",
       "start": "| `pull-head` | read | The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's. |"
     },
-    "skills/orchestrate/TRACKERS.md:5-18": {
-      "file": "skills/orchestrate/TRACKERS.md",
-      "start": "| Operation | Kind | What it gives |",
-      "end": "| `pull-head` | read | The head branch and commit of an open pull request, to test-merge this teammate's branch against a teammate's. |"
-    },
     "skills/orchestrate/TRACKERS.md:7": {
       "file": "skills/orchestrate/TRACKERS.md",
       "start": "| `viewer` | read | The signed-in user's login: the teammate whose tickets this run builds. |"
@@ -538,11 +533,16 @@
     },
     "skills/orchestrate/trackers/gitlab.md:4": {
       "file": "skills/orchestrate/trackers/gitlab.md",
-      "start": "- **Support Level:** `documented`. Written from GitLab's documentation and `glab`'s help alone: no Team Run has been recorded on GitLab yet, and no command below has been run against a GitLab instance. The first Team Run that reaches its close-out on GitLab moves it, citing its Activity Logs."
+      "start": "- **Support Level:** `documented`. Written from GitLab's documentation and `glab`'s help, with the read-only checks of 2026-12-31 below: no Team Run has been recorded on GitLab yet, and the merge request operations have not been run against a GitLab instance. The first Team Run that reaches its close-out on GitLab moves it, citing its Activity Logs."
     },
     "skills/orchestrate/trackers/gitlab.md:96": {
       "file": "skills/orchestrate/trackers/gitlab.md",
       "start": "glab api --paginate --output ndjson \"projects/:id/issues/<n>/notes?sort=asc&order_by=created_at&per_page=100\" | jq -c 'select((.system | not) and (.body | contains(\"<!-- orchestrate:shared-board-row \"))) | {id, author: .author.username, updated_at, body}'"
+    },
+    "skills/orchestrate/TRACKERS.md:5-22": {
+      "file": "skills/orchestrate/TRACKERS.md",
+      "start": "| Operation | Kind | What it gives |",
+      "end": "| `pull-threads` | read | The open review threads of a pull request, an automatic reviewer's included. |"
     }
   }
 }
