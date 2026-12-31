@@ -275,12 +275,21 @@ save() { # <pipeline id> <name prefix> <root pipeline id> <source>
   done <<< "$bridges"
 }
 commit_checks() { # <sha> <file> [<mr>]
-  local pipelines pipeline source mrpipe
+  local pipelines pipeline source mrpipe mrid mrsource mrsha mrref keep parents
   rm -f "$2" "$2.part"
   pipelines="$(glab api --paginate --output ndjson "projects/:id/pipelines?sha=$1&per_page=100" | jq -r '[.id, .source] | @tsv')" || return 1
   if [ -n "${3:-}" ]; then
-    mrpipe="$(glab api "projects/:id/merge_requests/$3/pipelines?per_page=1" | jq -r --arg sha "$1" '.[0] // empty | select(.sha == $sha or ((.ref // "") | endswith("/merge"))) | [.id, .source] | @tsv')" || return 1
-    [ -z "$mrpipe" ] || pipelines="$(printf '%s\n%s\n' "$pipelines" "$mrpipe" | awk -F'\t' 'NF && !seen[$1]++')"
+    mrpipe="$(glab api "projects/:id/merge_requests/$3/pipelines?per_page=1" | jq -r '.[0] // empty | [.id, .source, .sha, (.ref // "")] | @tsv')" || return 1
+    if [ -n "$mrpipe" ]; then
+      IFS=$'\t' read -r mrid mrsource mrsha mrref <<< "$mrpipe"
+      keep=
+      if [ "$mrsha" = "$1" ]; then keep=1
+      elif [[ "$mrref" == */merge ]]; then
+        parents="$(glab api "projects/:id/repository/commits/$mrsha" | jq -r '.parent_ids[]')" || return 1
+        grep -qx "$1" <<< "$parents" && keep=1
+      fi
+      [ -z "$keep" ] || pipelines="$(printf '%s\n%s\t%s\n' "$pipelines" "$mrid" "$mrsource" | awk -F'\t' 'NF && !seen[$1]++')"
+    fi
   fi
   while IFS=$'\t' read -r pipeline source; do
     [ -n "$pipeline" ] || continue
@@ -308,7 +317,7 @@ Run in `bash`, with `jq`, after defining `commit_checks` as [`commit-checks`](#c
 commit_checks <sha> "<file>" <mr>
 ```
 
-The checks of merge request `<mr>`, saved to `<file>` in the form `commit-checks` saves: `<sha>` is the merge request's head, `pull-state`'s `sha`. It reads every pipeline of that commit as `commit-checks` does, and also the merge request's own newest pipeline, listed at `merge_requests/<mr>/pipelines`, kept when its `sha` is the head or its `ref` ends in `/merge` (a merged results pipeline, which runs on a temporary merge commit): a merge request whose own newest pipeline failed is never read as green, whatever the branch pipeline did. The same rules read the file: what counts as a failure, retried jobs, child pipelines, and no pipeline at all, which is never green. A call that fails ends the command with a non-zero exit and leaves no file: report the failure, and count the claim as unchecked. `relay.mjs` reads this file for the head, and `commit-checks`' for the base branch's tip.
+The checks of merge request `<mr>`, saved to `<file>` in the form `commit-checks` saves: `<sha>` is the merge request's head, `pull-state`'s `sha`. It reads every pipeline of that commit as `commit-checks` does, and also the merge request's own newest pipeline, listed at `merge_requests/<mr>/pipelines`, kept only when it is the head's: its `sha` is the head, or its `ref` ends in `/merge` (a merged results pipeline, which runs on a temporary merge commit) and that commit's `parent_ids`, read at `repository/commits/<its sha>`, hold the head. A merged results pipeline made for an older head is not this head's result: it is left out, and with no other pipeline the file is empty, which is never green. A commit read that fails ends the command with no file: a merge request whose own newest pipeline failed is never read as green, whatever the branch pipeline did. The same rules read the file: what counts as a failure, retried jobs, child pipelines, and no pipeline at all, which is never green. A call that fails ends the command with a non-zero exit and leaves no file: report the failure, and count the claim as unchecked. `relay.mjs` reads this file for the head, and `commit-checks`' for the base branch's tip.
 
 ## Rate limits
 
@@ -332,7 +341,7 @@ The merge request operations have not been run against GitLab. Each item below w
 - **`iids[]` paging.** That one `spec-tickets` read returns every ticket asked for, up to 100; a spec with more is read in groups of 100.
 
 - **`commit-checks` against a live pipeline.** That `bridges` lists a bridge's `downstream_pipeline` with its `id` (GitLab's documentation shows it without `project_id`, so a pipeline of another project is read as its bridge only, whose status follows the child only under `strategy: depend`); that a pipeline with no jobs, such as one whose configuration is invalid, gives no line and so reads as no pipeline; and that a GitLab that has dropped the deprecated `bridges` route (GitLab's documentation of 2026-12-31 names `trigger_jobs` as its replacement, from 19.2) answers `404`. The first Team Run on GitLab records what each printed.
-- **`pull-checks` and the merge request's pipelines.** That `merge_requests/<mr>/pipelines` lists the newest pipeline first, that a merged results pipeline has `ref` `refs/merge-requests/<mr>/merge` and a `sha` that is not the head, and that its `source` is `merge_request_event`. A merge request with several pipelines for older heads is read by its newest only. A merged results pipeline of an older head, with no newer pipeline yet, is read as a failure that may not be the head's: the run says so and reads it again after the next push.
+- **`pull-checks` and the merge request's pipelines.** That `merge_requests/<mr>/pipelines` lists the newest pipeline first, that a merged results pipeline has `ref` `refs/merge-requests/<mr>/merge`, a `sha` that is not the head and a `source` of `merge_request_event`, and that `repository/commits/<sha>` of that temporary merge commit lists the head, the source branch's tip, among its `parent_ids`. A merge request with several pipelines for older heads is read by its newest only. Right after a push, before GitLab has made the new pipeline, the newest one is the old head's: it is left out, and the head has no result yet.
 - **`pull-approvals` on Free.** That `merge_requests/<mr>/approvals` answers with `approved_by` on a project with no approval rules, and not with an error. The step says there is no approval to read when it does not.
 - **The order of `detailed_merge_status`.** GitLab gives one reason and does not document the order it picks it in, so any value can hide `need_rebase`: every `no-change` value is read locally too ([`pull-merge-state`](#a-draft-can-hide-a-branch-that-is-behind)).
 - **`pull-merge-state` and `pull-threads` against a live merge request.** That `need_rebase` appears for a source branch that lacks the target's tip under `ff` and `rebase_merge`, that `draft_status` hides it, and that an automatic reviewer's threads are `resolvable`. The first Team Run on GitLab records what each printed.

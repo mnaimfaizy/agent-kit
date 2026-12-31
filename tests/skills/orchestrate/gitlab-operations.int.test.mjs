@@ -228,6 +228,9 @@ test(
       "projects/:id/pipelines/7/jobs": `${pipelineJob(1, "test", "success", 7, "push")}\n`,
       "projects/:id/pipelines/7/bridges": "",
       "projects/:id/merge_requests/7/pipelines": JSON.stringify([merged]),
+      "projects/:id/repository/commits/temporary-merge-commit": JSON.stringify({
+        parent_ids: ["main-tip", "abc"],
+      }),
       "projects/:id/pipelines/9/jobs": `${pipelineJob(5, "test", "failed", 9, "merge_request_event")}\n`,
       "projects/:id/pipelines/9/bridges": "",
     });
@@ -275,6 +278,61 @@ test(
     });
     const result = w.run();
     assert.notEqual(result.status, 0);
+    assert.throws(() => readFileSync(w.out), /ENOENT/);
+  },
+);
+
+const mergedFor = (id, parents) => ({
+  "projects/:id/merge_requests/7/pipelines": JSON.stringify([
+    { id, source: "merge_request_event", sha: `merge-${id}`, ref: "refs/merge-requests/7/merge" },
+  ]),
+  [`projects/:id/repository/commits/merge-${id}`]: JSON.stringify({ parent_ids: parents }),
+  [`projects/:id/pipelines/${id}/jobs`]: `${pipelineJob(id, "test", "success", id, "merge_request_event")}\n`,
+  [`projects/:id/pipelines/${id}/bridges`]: "",
+});
+
+test(
+  "`pull-checks` leaves out a merged results pipeline made for an older head: the new head has no result",
+  { skip: !hasJq },
+  () => {
+    const w = pullChecks({
+      "projects/:id/pipelines": "",
+      ...mergedFor(9, ["main-tip", "older-head"]),
+    });
+    const result = w.run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(w.out, "utf8"), "");
+  },
+);
+
+test(
+  "`pull-checks` keeps a merged results pipeline made for the head, green or failed",
+  { skip: !hasJq },
+  () => {
+    const green = pullChecks({
+      "projects/:id/pipelines": "",
+      ...mergedFor(9, ["main-tip", "abc"]),
+    });
+    assert.equal(green.run().status, 0);
+    assert.equal(JSON.parse(readFileSync(green.out, "utf8")).status, "success");
+    const failed = pullChecks({
+      "projects/:id/pipelines": "",
+      ...mergedFor(9, ["main-tip", "abc"]),
+      "projects/:id/pipelines/9/jobs": `${pipelineJob(5, "test", "failed", 9, "merge_request_event")}\n`,
+    });
+    assert.equal(failed.run().status, 0);
+    assert.equal(JSON.parse(readFileSync(failed.out, "utf8")).status, "failed");
+  },
+);
+
+test(
+  "`pull-checks` leaves no file when the merged results commit cannot be read",
+  { skip: !hasJq },
+  () => {
+    const answers = mergedFor(9, ["main-tip", "abc"]);
+    delete answers["projects/:id/repository/commits/merge-9"];
+    const w = pullChecks({ "projects/:id/pipelines": "", ...answers });
+    assert.notEqual(w.run().status, 0);
     assert.throws(() => readFileSync(w.out), /ENOENT/);
   },
 );

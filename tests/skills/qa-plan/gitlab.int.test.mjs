@@ -169,7 +169,7 @@ test("child-issues reports none on GitLab Free, with no command", () => {
 const PIPELINES = "projects/:id/merge_requests/7/pipelines?per_page=1";
 
 test("pull-checks maps the newest pipeline's jobs to checks", () => {
-  fixture(PIPELINES, [{ id: 99 }]);
+  fixture(PIPELINES, [{ id: 99, sha: "abc", ref: "refs/merge-requests/7/head" }]);
   fixture(
     "projects/:id/pipelines/99/jobs?per_page=100",
     [
@@ -184,7 +184,7 @@ test("pull-checks maps the newest pipeline's jobs to checks", () => {
       .join("\n"),
   );
   fixture("projects/:id/pipelines/99/bridges?per_page=100", "");
-  const result = run(blocks("pull-checks", { pr: "7" })[0]);
+  const result = run(blocks("pull-checks", { pr: "7", head: "abc" })[0]);
   assert.equal(result.status, 0, result.err);
   const states = Object.fromEntries(
     result.out
@@ -204,7 +204,9 @@ test("pull-checks maps the newest pipeline's jobs to checks", () => {
 });
 
 test("pull-checks reads a child pipeline through its bridge, named under the bridge", () => {
-  fixture("projects/:id/merge_requests/8/pipelines?per_page=1", [{ id: 60 }]);
+  fixture("projects/:id/merge_requests/8/pipelines?per_page=1", [
+    { id: 60, sha: "abc", ref: "refs/merge-requests/7/head" },
+  ]);
   fixture(
     "projects/:id/pipelines/60/jobs?per_page=100",
     JSON.stringify({ name: "build", status: "success", allow_failure: false }),
@@ -223,7 +225,7 @@ test("pull-checks reads a child pipeline through its bridge, named under the bri
     JSON.stringify({ name: "unit", status: "failed", allow_failure: false }),
   );
   fixture("projects/:id/pipelines/61/bridges?per_page=100", "");
-  const result = run(blocks("pull-checks", { pr: "8" })[0]);
+  const result = run(blocks("pull-checks", { pr: "8", head: "abc" })[0]);
   assert.equal(result.status, 0, result.err);
   assert.deepEqual(
     result.out
@@ -240,22 +242,24 @@ test("pull-checks reads a child pipeline through its bridge, named under the bri
 
 test("pull-checks prints nothing, and exits 0, for a merge request without a pipeline", () => {
   fixture("projects/:id/merge_requests/9/pipelines?per_page=1", []);
-  const result = run(blocks("pull-checks", { pr: "9" })[0]);
+  const result = run(blocks("pull-checks", { pr: "9", head: "abc" })[0]);
   assert.equal(result.out, "");
   assert.equal(result.status, 0);
 });
 
 test("pull-checks that fails anywhere prints no check at all and exits non-zero", () => {
-  fixture("projects/:id/merge_requests/10/pipelines?per_page=1", [{ id: 70 }]);
+  fixture("projects/:id/merge_requests/10/pipelines?per_page=1", [
+    { id: 70, sha: "abc", ref: "refs/merge-requests/7/head" },
+  ]);
   fixture(
     "projects/:id/pipelines/70/jobs?per_page=100",
     JSON.stringify({ name: "lint", status: "success", allow_failure: false }),
   );
   // No `bridges` answer: the stub answers 404, as GitLab does where the route is gone.
-  const bridgesGone = run(blocks("pull-checks", { pr: "10" })[0]);
+  const bridgesGone = run(blocks("pull-checks", { pr: "10", head: "abc" })[0]);
   assert.notEqual(bridgesGone.status, 0);
   assert.equal(bridgesGone.out, "");
-  const noPipelines = run(blocks("pull-checks", { pr: "11" })[0]);
+  const noPipelines = run(blocks("pull-checks", { pr: "11", head: "abc" })[0]);
   assert.notEqual(noPipelines.status, 0);
   assert.equal(noPipelines.out, "");
 });
@@ -372,4 +376,36 @@ test("open-pull-request sends the checked description from a file, into the base
     "description=@d.md",
   ]);
   assert.match(FILE, /node "<skill>\/note\.mjs" check <file>/);
+});
+
+const mergedResults = (pr, id, parents) => {
+  fixture(`projects/:id/merge_requests/${pr}/pipelines?per_page=1`, [
+    { id, sha: `merge-${id}`, ref: `refs/merge-requests/${pr}/merge` },
+  ]);
+  fixture(`projects/:id/repository/commits/merge-${id}`, { parent_ids: ["tip", ...parents] });
+  fixture(
+    `projects/:id/pipelines/${id}/jobs?per_page=100`,
+    JSON.stringify({ name: "test", status: "success", allow_failure: false }),
+  );
+  fixture(`projects/:id/pipelines/${id}/bridges?per_page=100`, "");
+};
+
+test("pull-checks reads a merged results pipeline only when it was made for the plan's head", () => {
+  mergedResults(21, 81, ["abc"]);
+  const own = run(blocks("pull-checks", { pr: "21", head: "abc" })[0]);
+  assert.equal(own.status, 0, own.err);
+  assert.deepEqual(JSON.parse(own.out), { name: "test", state: "pass" });
+  mergedResults(22, 82, ["older"]);
+  const older = run(blocks("pull-checks", { pr: "22", head: "abc" })[0]);
+  assert.equal(older.status, 0, older.err);
+  assert.equal(older.out, "");
+});
+
+test("pull-checks that cannot read the merged results commit fails and prints nothing", () => {
+  fixture("projects/:id/merge_requests/23/pipelines?per_page=1", [
+    { id: 83, sha: "merge-83", ref: "refs/merge-requests/23/merge" },
+  ]);
+  const failed = run(blocks("pull-checks", { pr: "23", head: "abc" })[0]);
+  assert.notEqual(failed.status, 0);
+  assert.equal(failed.out, "");
 });

@@ -75,11 +75,20 @@ checks() { # <pipeline id> <name prefix>
     [ -z "$child" ] || checks "$child" "$2$name / " || return 1
   done <<< "$bridges"
 }
-pipeline="$(glab api "projects/:id/merge_requests/<pr>/pipelines?per_page=1" | jq -r '.[0].id // empty')" || exit 1
+newest="$(glab api "projects/:id/merge_requests/<pr>/pipelines?per_page=1" | jq -r '.[0] // empty | [.id, .sha, (.ref // "")] | @tsv')" || exit 1
+pipeline=
+if [ -n "$newest" ]; then
+  IFS=$'\t' read -r id psha pref <<< "$newest"
+  if [ "$psha" = "<head>" ]; then pipeline="$id"
+  elif [[ "$pref" == */merge ]]; then
+    parents="$(glab api "projects/:id/repository/commits/$psha" | jq -r '.parent_ids[]')" || exit 1
+    ! grep -qx "<head>" <<< "$parents" || pipeline="$id"
+  fi
+fi
 [ -z "$pipeline" ] || { checked="$(checks "$pipeline" "")" || exit 1; [ -z "$checked" ] || printf '%s\n' "$checked"; }
 ```
 
-A job is a check: its `name` is the check's, a child pipeline's job is named `<bridge name> / <job name>`, and its `status` maps to `pass` (`success`, or `failed` with `allow_failure`), `fail` (`failed`), `cancel` (`canceled`: it says nothing about the code, and is never a failure or a red herring), `skipping` (`skipped`, `manual`) or `pending` (`created`, `pending`, `running` and the rest). No output and exit 0: the merge request has no pipeline. A command that fails, a later page and a child pipeline's read included, exits non-zero and prints no check at all: the list is unread, never empty. Say so in the plan, and make no claim from CI. Only the merge request's newest pipeline is read: another pipeline of the same head, such as a branch pipeline beside a merge request pipeline, is not, and the plan says the list may be partial when the project runs both.
+A job is a check: its `name` is the check's, a child pipeline's job is named `<bridge name> / <job name>`, and its `status` maps to `pass` (`success`, or `failed` with `allow_failure`), `fail` (`failed`), `cancel` (`canceled`: it says nothing about the code, and is never a failure or a red herring), `skipping` (`skipped`, `manual`) or `pending` (`created`, `pending`, `running` and the rest). No output and exit 0: the merge request has no pipeline for `<head>`, the plan's head commit. The newest pipeline counts only when it is the head's: its `sha` is the head, or its `ref` ends in `/merge` (a merged results pipeline, on a temporary merge commit) and that commit's `parent_ids` hold the head. Right after a push the newest pipeline can still be an older head's: it is left out, and the plan says CI has no result for the head, claiming nothing from it. A command that fails, a later page and a child pipeline's read included, exits non-zero and prints no check at all: the list is unread, never empty. Say so in the plan, and make no claim from CI. Only the merge request's newest pipeline is read: another pipeline of the same head, such as a branch pipeline beside a merge request pipeline, is not, and the plan says the list may be partial when the project runs both.
 
 ### `viewer`
 
@@ -151,6 +160,7 @@ The merge request's `web_url`, then `#note_<id>`.
 - Whether `-F body=@<file>` and `-F description=@<file>` read a file on every `glab` version in use.
 - Whether `closes_issues` lists the issues a description closes before the merge request merges.
 - Whether `sha` in the list of merge requests is the head commit on every GitLab version in use.
+- Whether the temporary merge commit of a merged results pipeline lists the head among its `parent_ids` at `repository/commits/<sha>`.
 - Whether `merge_requests/<pr>/pipelines` lists the newest pipeline first, and that a bridge's `downstream_pipeline` carries the child pipeline's `id`. Only the merge request's newest pipeline is read, with its child pipelines; a branch pipeline of the same head is not.
 - Whether a GitLab that has dropped the deprecated `bridges` route (documented as replaced by `trigger_jobs` from 19.2) answers `404`: the read then fails, and the plan says CI is unread.
 - Whether `title=Draft: …` makes a draft on every GitLab version in use, and whether `glab api` sends `-F description=@<file>` as the file's text.
