@@ -1,9 +1,4 @@
-/**
- * The GitLab file's merge request operations, run as written against a stub `glab` that answers
- * from saved output: the closing words each form of which `merged`, `pull-closes` and
- * `pull-closed-issues` read the same way, the checks of a merge request with a merged results
- * pipeline, and a failed read, which is a failure and never an empty answer.
- */
+// Run as written against a stub `glab`, since no GitLab instance is reached: a failed read must be a failure, never an empty answer.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
