@@ -53,3 +53,14 @@ for (const skill of ["qa-plan", "manual-qa"]) {
     assert.match(read(skill, "trackers", "gitlab.md"), /starts with `\/`/);
   });
 }
+
+for (const skill of ["qa-plan", "manual-qa", "orchestrate"])
+  test(`${skill}/trackers/gitlab.md: every read piped to jq fails when glab fails`, () => {
+    const file = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "..", "skills", skill, "trackers", "gitlab.md"),
+      "utf8",
+    );
+    for (const [, block] of file.matchAll(/```bash\n([\s\S]*?)```/g))
+      if (/glab api[^\n]*(\\\n\s*)?\|\s*jq/.test(block))
+        assert.match(block, /set -o pipefail/, block.split("\n")[0]);
+  });

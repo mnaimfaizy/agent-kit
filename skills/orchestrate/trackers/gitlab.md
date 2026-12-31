@@ -8,6 +8,8 @@ Every command runs from the repository root, with `glab` signed in as the teamma
 
 GitLab numbers issues and merge requests apart, each from 1 per project: in the API both are the `iid`. `<n>` below is an issue's `iid` and `<mr>` a merge request's.
 
+Run each read below with `set -o pipefail` (each block carries it): a `glab` read that fails fails the whole pipe, and its empty output is never an empty list, an absent row, a ticket with no blocker or a merge request with no thread. Say so, and count the claim as unchecked, or the write that depended on it as not made.
+
 Everything here works on GitLab Free. Where a Premium feature would add something, the operation says what Free does instead; a Team Run never needs one.
 
 ## Writing the row on GitLab
@@ -24,6 +26,7 @@ GitLab renders `<sub>` and hides the `<!-- … -->` marker, as GitHub does; **ch
 ### `viewer`
 
 ```bash
+set -o pipefail
 glab api user | jq -r .username
 ```
 
@@ -32,6 +35,7 @@ The signed-in user's username. A ticket is this teammate's when its only assigne
 ### `spec-tickets`
 
 ```bash
+set -o pipefail
 glab api projects/:id/issues/<spec> | jq -r .description
 glab api "projects/:id/issues?iids[]=<n>&iids[]=<n>&per_page=100" | jq -c '.[] | {iid, title, state, assignees: [.assignees[].username], labels}'
 ```
@@ -41,6 +45,7 @@ GitLab Free has no sub-issues: an issue's child items there are tasks, and an ep
 ### `blockers`
 
 ```bash
+set -o pipefail
 glab api --paginate --output ndjson projects/:id/issues/<n>/links | jq -c 'select(.link_type == "is_blocked_by") | {iid, state, project_id}'
 glab api projects/:id/issues/<n> | jq -r .description
 ```
@@ -52,6 +57,7 @@ The second reads the ticket's description. On Free, and beside native links on P
 ### `merged`
 
 ```bash
+set -o pipefail
 glab api --paginate --output ndjson projects/:id/issues/<n>/closed_by | jq -c '{iid, state, merged_at}'
 ```
 
@@ -70,6 +76,7 @@ One merged into another branch is not listed, and does not count. A command that
 ### `public`
 
 ```bash
+set -o pipefail
 glab api projects/:id | jq -r .visibility
 ```
 
@@ -78,6 +85,7 @@ glab api projects/:id | jq -r .visibility
 ### `labels`
 
 ```bash
+set -o pipefail
 glab api --paginate --output ndjson "projects/:id/labels?include_ancestor_groups=true&per_page=100" | jq -r .name
 ```
 
@@ -94,6 +102,7 @@ Creates one plain project label; GitLab requires a `color`. It is a write as the
 ### `row`
 
 ```bash
+set -o pipefail
 glab api --paginate --output ndjson "projects/:id/issues/<n>/notes?sort=asc&order_by=created_at&per_page=100" | jq -c 'select((.system | not) and (.body | contains("<!-- orchestrate:shared-board-row "))) | {id, author: .author.username, updated_at, body}'
 ```
 
@@ -102,6 +111,7 @@ One JSON object per line, for the row notes on ticket `<n>`, oldest first: each 
 ### `write-row`
 
 ```bash
+set -o pipefail
 grep -nE '^[[:space:]]*/' <file>
 glab api projects/:id/issues/<n>/notes -F body=@<file> | jq .id
 glab api -X PUT projects/:id/issues/<n>/notes/<id> -F body=@<file> | jq .id
@@ -116,6 +126,7 @@ An edit of a note that was deleted fails with `404 Not found`: the row is re-cre
 ### `set-state`
 
 ```bash
+set -o pipefail
 glab api -X PUT projects/:id/issues/<n> -f add_labels="<new>" -f remove_labels="<old>,<old>"
 glab api projects/:id/issues/<n> | jq -r '.labels[]'
 ```
@@ -127,6 +138,7 @@ The first adds the label for the ticket's coarse state and removes each other st
 ### `close-ticket`
 
 ```bash
+set -o pipefail
 glab api projects/:id/issues/<n> | jq -r .state
 glab api --paginate --output ndjson projects/:id/issues/<n>/notes | jq -r '.body | select(startswith("Merged into `"))'
 glab api projects/:id/issues/<n>/notes -F body=@<file>
@@ -138,6 +150,7 @@ Only for a Base branch that is not the default branch ([TEAM.md](../TEAM.md#clos
 ### `pull-head`
 
 ```bash
+set -o pipefail
 glab api projects/:id/merge_requests/<mr> | jq -c '{state, source_branch, sha}'
 git fetch <remote> "refs/merge-requests/<mr>/head"
 ```
@@ -147,6 +160,7 @@ The first gives the merge request's `state`, its source branch and its head comm
 ### `pull-state`
 
 ```bash
+set -o pipefail
 glab api projects/:id/merge_requests/<mr> | jq -c '{state, target_branch, sha, draft}'
 ```
 
@@ -191,6 +205,7 @@ The usernames of those who approved the merge request. An approving review exist
 ### `pull-merge-state`
 
 ```bash
+set -o pipefail
 glab api projects/:id/merge_requests/<mr> | jq -r .detailed_merge_status
 ```
 
@@ -230,6 +245,7 @@ A value not in this table is `unrecognised`: the row is held, set back to `repor
 `orchestrate` opens drafts, and `draft_status` is then the one reason GitLab gives, so `need_rebase` cannot show. GitLab does not document the order it picks the one reason in, so any other `no-change` value can hide it too. For every `no-change` value, read whether the project needs the source branch to contain the target's tip, and whether it does:
 
 ```bash
+set -o pipefail
 glab api projects/:id | jq -r .merge_method
 git merge-base --is-ancestor <tip> <head>
 ```
@@ -305,7 +321,7 @@ The jobs of every pipeline of commit `<sha>`, one JSON line each with `id`, `nam
 - **Two pipelines.** A commit can have a branch pipeline and a merge request pipeline (`source` `merge_request_event`). Both are read, as two kinds. Within a kind the newest job of a name decides, in whatever pipeline it is: a pipeline run again on the commit replaces a name it runs again, and never clears a name it does not have.
 - **Child pipelines.** A pipeline's job list does not hold the jobs of its child pipelines: the parent shows each as a bridge. The bridge is saved as a job, and its child pipeline's jobs are saved too, named `<bridge name> / <job name>` under the root pipeline's id, so a child's `test` never meets the parent's `test`. The pipeline list leaves child pipelines out unless asked, which is why they are reached through bridges.
 - **Retries.** `include_retried=true` lists retried jobs as well, and when a name has several jobs in a pipeline the newest, the one with the highest `id`, decides.
-- **What counts as a failure.** `failed` fails, unless `allow_failure` is `true`: that job does not fail its pipeline. `manual` and `skipped` did not fail. `canceled` is not a failure of the code. `created`, `pending`, `preparing`, `running`, `scheduled`, `canceling`, `waiting_for_resource` and `waiting_for_callback` are still running. A status not in GitLab's list is refused.
+- **What counts as a failure.** `failed` fails, unless `allow_failure` is `true`: that job does not fail its pipeline. `skipped` did not fail. A `manual` job with `allow_failure` `true` is not waited on and did not fail; one with `allow_failure` `false` holds its pipeline until a person starts it, so it is not green: read as not finished, never as a failure to relay, and a failure beside it is still relayed. `canceled` is not a failure of the code. `created`, `pending`, `preparing`, `running`, `scheduled`, `canceling`, `waiting_for_resource` and `waiting_for_callback` are still running. A status not in GitLab's list is refused.
 - **No pipeline.** A commit with no pipeline gives an empty file. For the head, `relay.mjs` refuses it: no result is never green. For the base branch's tip, it means no base result, and a failure is relayed as unconfirmed, as on GitHub.
 - **A merged results pipeline is not found by commit.** On a project with merged results pipelines (Premium and Ultimate), a merge request's newest pipeline runs on a temporary merge commit, which is not the head, so the list by `sha` does not hold it: a pipeline that failed there is missing from this operation's file, beside a green branch pipeline. For a pull request's head, read the checks with [`pull-checks`](#pull-checks), which asks the merge request for its newest pipeline as well. By commit alone, this operation cannot read it: the base branch's tip has no merge request, so it never holds one, and a head read here has only its own pipelines. **Check before use** ([below](#check-before-use)).
 

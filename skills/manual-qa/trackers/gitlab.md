@@ -15,20 +15,23 @@ No posted note or issue description has a line that starts with `/`, after any s
 ### `find-pull-request`
 
 ```bash
+set -o pipefail
 glab api "projects/:id/merge_requests/<pr>" | jq '{headRefOid: .sha, state, baseRefName: .target_branch}'
 ```
 
-`state` is `opened`, `merged` or `closed`, not GitHub's words, and `baseRefName` is the merge request's target branch, which is not always the default branch: the Before pass's merge-base is taken against it.
+A read that exits non-zero is no answer: the build is unchecked, never matched, and nothing is read as a head that agrees. `state` is `opened`, `merged` or `closed`, not GitHub's words, and `baseRefName` is the merge request's target branch, which is not always the default branch: the Before pass's merge-base is taken against it.
 
 ### `subject-labels`
 
 ```bash
+set -o pipefail
 glab api "projects/:id/issues/<subject>" | jq -r '.labels[]'
 ```
 
 ### `viewer`
 
 ```bash
+set -o pipefail
 glab api user | jq -r .username
 ```
 
@@ -37,6 +40,7 @@ glab api user | jq -r .username
 The merge request's notes, oldest first, system notes left out (GitLab lists them in the same list), each as `{id, body, user}`, the shape `report.mjs find` reads. Only the person's own note is edited, whatever the role of whoever runs this: a Maintainer can edit another's note, and `find` never offers one.
 
 ```bash
+set -o pipefail
 glab api --paginate --output ndjson "projects/:id/merge_requests/<pr>/notes?sort=asc&order_by=created_at&per_page=100" | jq -c 'select(.system | not) | {id, body, user: .author.username}'
 ```
 
@@ -57,6 +61,7 @@ glab api -X PUT "projects/:id/merge_requests/<pr>/notes/<id>" -F body=@"<tmp>/co
 A failed read, or an issue with no description, exits non-zero (`jq -e`), and prints nothing: no body is written on it.
 
 ```bash
+set -o pipefail
 glab api "projects/:id/issues/<planIssue>" | jq -re '.description // empty'
 ```
 

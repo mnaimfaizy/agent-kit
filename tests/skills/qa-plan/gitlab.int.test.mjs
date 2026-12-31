@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "skills", "qa-plan");
 const FILE = readFileSync(join(SKILL, "trackers", "gitlab.md"), "utf8");
+const hasJq = spawnSync("jq", ["--version"]).status === 0;
+/** The commands pipe to `jq`, so a machine without it skips them, as the other GitLab suites do. */
+const jqTest = (name, fn) => test(name, { skip: !hasJq }, fn);
 const root = mkdtempSync(join(tmpdir(), "qa-glab-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -72,22 +75,25 @@ const MR = {
   description: "Part of the work.\nCloses #12 and fixes #13\nresolved #12",
 };
 
-test("find-pull-request reads the open merge request of a branch: head, target, state, number", () => {
-  fixture("projects/:id/merge_requests?source_branch=feat&state=opened", [MR]);
-  const [command] = blocks("find-pull-request", { branch: "feat" });
-  const found = JSON.parse(run(command).out);
-  assert.deepEqual(found, {
-    number: 7,
-    url: MR.web_url,
-    state: "opened",
-    isDraft: false,
-    baseRefName: "feature-base",
-    headRefName: "feat",
-    headRefOid: "a".repeat(40),
-  });
-});
+jqTest(
+  "find-pull-request reads the open merge request of a branch: head, target, state, number",
+  () => {
+    fixture("projects/:id/merge_requests?source_branch=feat&state=opened", [MR]);
+    const [command] = blocks("find-pull-request", { branch: "feat" });
+    const found = JSON.parse(run(command).out);
+    assert.deepEqual(found, {
+      number: 7,
+      url: MR.web_url,
+      state: "opened",
+      isDraft: false,
+      baseRefName: "feature-base",
+      headRefName: "feat",
+      headRefOid: "a".repeat(40),
+    });
+  },
+);
 
-test("find-pull-request prints nothing for a branch with no open merge request", () => {
+jqTest("find-pull-request prints nothing for a branch with no open merge request", () => {
   fixture("projects/:id/merge_requests?source_branch=none&state=opened", []);
   const [command] = blocks("find-pull-request", { branch: "none" });
   const result = run(command);
@@ -95,7 +101,7 @@ test("find-pull-request prints nothing for a branch with no open merge request",
   assert.equal(result.status, 0);
 });
 
-test("find-pull-request reads a merge request the person named", () => {
+jqTest("find-pull-request reads a merge request the person named", () => {
   fixture("projects/:id/merge_requests/7", MR);
   const found = JSON.parse(run(blocks("find-pull-request", { pr: "7" })[1]).out);
   assert.equal(found.number, 7);
@@ -105,28 +111,28 @@ test("find-pull-request reads a merge request the person named", () => {
 const CLOSES = "projects/:id/merge_requests/7/closes_issues?per_page=100";
 const ndjson = (items) => items.map((item) => JSON.stringify(item)).join("\n");
 
-test("closes_issues lists the closed issues, every page of them", () => {
+jqTest("closes_issues lists the closed issues, every page of them", () => {
   fixture(CLOSES, ndjson([{ iid: 12 }, { iid: 14 }]));
   const [, , command] = blocks("find-pull-request", { pr: "7" });
   assert.match(command, /--paginate/);
   assert.deepEqual(JSON.parse(run(command).out), [{ number: 12 }, { number: 14 }]);
 });
 
-test("a closes_issues read that fails exits non-zero, whatever it printed", () => {
+jqTest("a closes_issues read that fails exits non-zero, whatever it printed", () => {
   const failed = run(blocks("find-pull-request", { pr: "31" })[2]);
   assert.notEqual(failed.status, 0);
   const descriptionFailed = run(blocks("find-pull-request", { pr: "31" })[3]);
   assert.notEqual(descriptionFailed.status, 0);
 });
 
-test("with closes_issues empty, the description names each issue once", () => {
+jqTest("with closes_issues empty, the description names each issue once", () => {
   fixture(CLOSES, "");
   assert.equal(run(blocks("find-pull-request", { pr: "7" })[2]).out.trim(), "[]");
   const out = run(blocks("find-pull-request", { pr: "7" })[3]).out;
   assert.deepEqual(JSON.parse(out), [{ number: 12 }, { number: 13 }]);
 });
 
-test("a closing word followed by a list names every issue in it", () => {
+jqTest("a closing word followed by a list names every issue in it", () => {
   fixture("projects/:id/merge_requests/10", {
     ...MR,
     iid: 10,
@@ -141,7 +147,7 @@ test("a closing word followed by a list names every issue in it", () => {
   ]);
 });
 
-test("the separators of GitLab's default closing pattern all read as a list", () => {
+jqTest("the separators of GitLab's default closing pattern all read as a list", () => {
   for (const [iid, text] of [
     [11, "Closes #12, and #13"],
     [12, "Closes #12 #13"],
@@ -156,7 +162,7 @@ test("the separators of GitLab's default closing pattern all read as a list", ()
   }
 });
 
-test("a description that closes nothing gives an empty list", () => {
+jqTest("a description that closes nothing gives an empty list", () => {
   fixture("projects/:id/merge_requests/8", { ...MR, iid: 8, description: null });
   assert.equal(run(blocks("find-pull-request", { pr: "8" })[3]).out.trim(), "[]");
 });
@@ -168,7 +174,7 @@ test("child-issues reports none on GitLab Free, with no command", () => {
 
 const PIPELINES = "projects/:id/merge_requests/7/pipelines?per_page=1";
 
-test("pull-checks maps the newest pipeline's jobs to checks", () => {
+jqTest("pull-checks maps the newest pipeline's jobs to checks", () => {
   fixture(PIPELINES, [{ id: 99, sha: "abc", ref: "refs/merge-requests/7/head" }]);
   fixture(
     "projects/:id/pipelines/99/jobs?per_page=100",
@@ -178,6 +184,7 @@ test("pull-checks maps the newest pipeline's jobs to checks", () => {
       ["flaky", "failed", true],
       ["e2e", "running", false],
       ["deploy", "manual", false],
+      ["optional", "manual", true],
       ["gone", "canceled", false],
     ]
       .map(([name, status, allow_failure]) => JSON.stringify({ name, status, allow_failure }))
@@ -198,12 +205,13 @@ test("pull-checks maps the newest pipeline's jobs to checks", () => {
     unit: "fail",
     flaky: "pass",
     e2e: "pending",
-    deploy: "skipping",
+    deploy: "pending",
+    optional: "skipping",
     gone: "cancel",
   });
 });
 
-test("pull-checks reads a child pipeline through its bridge, named under the bridge", () => {
+jqTest("pull-checks reads a child pipeline through its bridge, named under the bridge", () => {
   fixture("projects/:id/merge_requests/8/pipelines?per_page=1", [
     { id: 60, sha: "abc", ref: "refs/merge-requests/7/head" },
   ]);
@@ -240,14 +248,14 @@ test("pull-checks reads a child pipeline through its bridge, named under the bri
   );
 });
 
-test("pull-checks prints nothing, and exits 0, for a merge request without a pipeline", () => {
+jqTest("pull-checks prints nothing, and exits 0, for a merge request without a pipeline", () => {
   fixture("projects/:id/merge_requests/9/pipelines?per_page=1", []);
   const result = run(blocks("pull-checks", { pr: "9", head: "abc" })[0]);
   assert.equal(result.out, "");
   assert.equal(result.status, 0);
 });
 
-test("pull-checks that fails anywhere prints no check at all and exits non-zero", () => {
+jqTest("pull-checks that fails anywhere prints no check at all and exits non-zero", () => {
   fixture("projects/:id/merge_requests/10/pipelines?per_page=1", [
     { id: 70, sha: "abc", ref: "refs/merge-requests/7/head" },
   ]);
@@ -264,7 +272,7 @@ test("pull-checks that fails anywhere prints no check at all and exits non-zero"
   assert.equal(noPipelines.out, "");
 });
 
-test("read-comments gives {id, body, user} lines and skips system notes", () => {
+jqTest("read-comments gives {id, body, user} lines and skips system notes", () => {
   fixture(
     "projects/:id/merge_requests/7/notes?sort=asc&order_by=created_at&per_page=100",
     [
@@ -335,17 +343,20 @@ test("write-plan-issue edits with PUT, or creates with POST and the rule's label
   assert.ok(log[1].includes("labels=qa-plan"));
 });
 
-test("find-plan-issue and read-comments exit non-zero when a read fails, so no second plan is made", () => {
-  for (const command of [
-    ...blocks("find-plan-issue", { label: "none-such" }),
-    ...blocks("read-comments", { pr: "41" }),
-  ]) {
-    assert.match(command, /^set -o pipefail\n/);
-    const failed = run(command);
-    assert.notEqual(failed.status, 0, command);
-    assert.equal(failed.out, "");
-  }
-});
+jqTest(
+  "find-plan-issue and read-comments exit non-zero when a read fails, so no second plan is made",
+  () => {
+    for (const command of [
+      ...blocks("find-plan-issue", { label: "none-such" }),
+      ...blocks("read-comments", { pr: "41" }),
+    ]) {
+      assert.match(command, /^set -o pipefail\n/);
+      const failed = run(command);
+      assert.notEqual(failed.status, 0, command);
+      assert.equal(failed.out, "");
+    }
+  },
+);
 
 test("open-pull-request sends the checked description from a file, into the base branch, as a draft", () => {
   assert.doesNotMatch(FILE, /glab mr create|--fill/);
@@ -390,18 +401,21 @@ const mergedResults = (pr, id, parents) => {
   fixture(`projects/:id/pipelines/${id}/bridges?per_page=100`, "");
 };
 
-test("pull-checks reads a merged results pipeline only when it was made for the plan's head", () => {
-  mergedResults(21, 81, ["abc"]);
-  const own = run(blocks("pull-checks", { pr: "21", head: "abc" })[0]);
-  assert.equal(own.status, 0, own.err);
-  assert.deepEqual(JSON.parse(own.out), { name: "test", state: "pass" });
-  mergedResults(22, 82, ["older"]);
-  const older = run(blocks("pull-checks", { pr: "22", head: "abc" })[0]);
-  assert.equal(older.status, 0, older.err);
-  assert.equal(older.out, "");
-});
+jqTest(
+  "pull-checks reads a merged results pipeline only when it was made for the plan's head",
+  () => {
+    mergedResults(21, 81, ["abc"]);
+    const own = run(blocks("pull-checks", { pr: "21", head: "abc" })[0]);
+    assert.equal(own.status, 0, own.err);
+    assert.deepEqual(JSON.parse(own.out), { name: "test", state: "pass" });
+    mergedResults(22, 82, ["older"]);
+    const older = run(blocks("pull-checks", { pr: "22", head: "abc" })[0]);
+    assert.equal(older.status, 0, older.err);
+    assert.equal(older.out, "");
+  },
+);
 
-test("pull-checks that cannot read the merged results commit fails and prints nothing", () => {
+jqTest("pull-checks that cannot read the merged results commit fails and prints nothing", () => {
   fixture("projects/:id/merge_requests/23/pipelines?per_page=1", [
     { id: 83, sha: "merge-83", ref: "refs/merge-requests/23/merge" },
   ]);
@@ -409,3 +423,16 @@ test("pull-checks that cannot read the merged results commit fails and prints no
   assert.notEqual(failed.status, 0);
   assert.equal(failed.out, "");
 });
+
+jqTest(
+  "find-pull-request exits non-zero when either read fails, so no branch is taken for one without a merge request",
+  () => {
+    for (const command of blocks("find-pull-request", { branch: "gone", pr: "404" }).slice(0, 2)) {
+      assert.match(command, /^set -o pipefail\n/);
+      const failed = run(command);
+      assert.notEqual(failed.status, 0, command);
+      assert.equal(failed.out, "");
+    }
+    assert.match(FILE, /A read that exits non-zero is no answer: stop, say so/);
+  },
+);

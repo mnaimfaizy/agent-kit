@@ -17,16 +17,18 @@ No posted note or issue description has a line that starts with `/`, after any s
 The current branch's open merge request, from `git branch --show-current`:
 
 ```bash
+set -o pipefail
 glab api "projects/:id/merge_requests?source_branch=<branch>&state=opened" | jq -c '.[] | {number: .iid, url: .web_url, state, isDraft: .draft, baseRefName: .target_branch, headRefName: .source_branch, headRefOid: .sha}'
 ```
 
 A merge request the person named:
 
 ```bash
+set -o pipefail
 glab api "projects/:id/merge_requests/<pr>" | jq -c '{number: .iid, url: .web_url, state, isDraft: .draft, baseRefName: .target_branch, headRefName: .source_branch, headRefOid: .sha}'
 ```
 
-`headRefOid` is the head commit, `baseRefName` the target branch. No output from the first: the branch has no open merge request. The issues it closes:
+`headRefOid` is the head commit, `baseRefName` the target branch. A read that exits non-zero is no answer: stop, say so, and never take it for a branch with no merge request, and never open one on it. Only a read that exits 0 and prints nothing, from the first command, means the branch has no open merge request. The issues it closes:
 
 ```bash
 set -o pipefail
@@ -62,7 +64,7 @@ The merge request's newest pipeline, then its jobs and, through each bridge, the
 
 ```bash
 set -o pipefail
-state='{name: ($p + .name), state: (if .status == "success" then "pass" elif .status == "failed" and .allow_failure then "pass" elif .status == "failed" then "fail" elif .status == "canceled" then "cancel" elif .status == "skipped" or .status == "manual" then "skipping" else "pending" end)}'
+state='{name: ($p + .name), state: (if .status == "success" then "pass" elif .status == "failed" and .allow_failure then "pass" elif .status == "failed" then "fail" elif .status == "canceled" then "cancel" elif .status == "skipped" or (.status == "manual" and .allow_failure) then "skipping" else "pending" end)}'
 checks() { # <pipeline id> <name prefix>
   local bridges bridge child name
   glab api --paginate --output ndjson "projects/:id/pipelines/$1/jobs?per_page=100" | jq -c --arg p "$2" "$state" || return 1
@@ -88,13 +90,16 @@ fi
 [ -z "$pipeline" ] || { checked="$(checks "$pipeline" "")" || exit 1; [ -z "$checked" ] || printf '%s\n' "$checked"; }
 ```
 
-A job is a check: its `name` is the check's, a child pipeline's job is named `<bridge name> / <job name>`, and its `status` maps to `pass` (`success`, or `failed` with `allow_failure`), `fail` (`failed`), `cancel` (`canceled`: it says nothing about the code, and is never a failure or a red herring), `skipping` (`skipped`, `manual`) or `pending` (`created`, `pending`, `running` and the rest). No output and exit 0: the merge request has no pipeline for `<head>`, the plan's head commit. The newest pipeline counts only when it is the head's: its `sha` is the head, or its `ref` ends in `/merge` (a merged results pipeline, on a temporary merge commit) and that commit's `parent_ids` hold the head. Right after a push the newest pipeline can still be an older head's: it is left out, and the plan says CI has no result for the head, claiming nothing from it. A command that fails, a later page and a child pipeline's read included, exits non-zero and prints no check at all: the list is unread, never empty. Say so in the plan, and make no claim from CI. Only the merge request's newest pipeline is read: another pipeline of the same head, such as a branch pipeline beside a merge request pipeline, is not, and the plan says the list may be partial when the project runs both.
+A job is a check: its `name` is the check's, a child pipeline's job is named `<bridge name> / <job name>`, and its `status` maps to `pass` (`success`, or `failed` with `allow_failure`), `fail` (`failed`), `cancel` (`canceled`: it says nothing about the code, and is never a failure or a red herring), `skipping` (`skipped`, or `manual` with `allow_failure`) or `pending` (`created`, `pending`, `running`, a `manual` job that is not allowed to fail, which holds the pipeline until a person starts it, and the rest). No output and exit 0: the merge request has no pipeline for `<head>`, the plan's head commit. The newest pipeline counts only when it is the head's: its `sha` is the head, or its `ref` ends in `/merge` (a merged results pipeline, on a temporary merge commit) and that commit's `parent_ids` hold the head. Right after a push the newest pipeline can still be an older head's: it is left out, and the plan says CI has no result for the head, claiming nothing from it. A command that fails, a later page and a child pipeline's read included, exits non-zero and prints no check at all: the list is unread, never empty. Say so in the plan, and make no claim from CI. Only the merge request's newest pipeline is read: another pipeline of the same head, such as a branch pipeline beside a merge request pipeline, is not, and the plan says the list may be partial when the project runs both.
 
 ### `viewer`
 
 ```bash
+set -o pipefail
 glab api user | jq -r .username
 ```
+
+A read that fails is no login: stop, and treat no note as the person's own.
 
 ### `read-comments`
 
@@ -142,8 +147,11 @@ glab api -X POST "projects/:id/merge_requests/<pr>/notes" -F body=@<file>
 ### `read-comment`
 
 ```bash
+set -o pipefail
 glab api "projects/:id/merge_requests/<pr>/notes/<id>" | jq -r .body
 ```
+
+A read that fails is no body: edit nothing from it.
 
 ### `edit-comment`
 
