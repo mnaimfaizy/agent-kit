@@ -129,7 +129,11 @@ export function decide(input) {
   checks.forEach((check, i) => {
     const label = safeName(check.name, i, checks.length);
     if (PASSING.has(check.conclusion)) return;
-    if (check.conclusion === "pending")
+    if (check.conclusion === "pending" && check.manual === true)
+      reasons.push(
+        `${label}: a manual job waits for a person to start it, so the pipeline is not green: report it, start nothing`,
+      );
+    else if (check.conclusion === "pending")
       reasons.push(`${label}: still running: wait for it before judging it`);
     else if (check.conclusion !== "failure")
       reasons.push(
@@ -257,12 +261,14 @@ const GITLAB_PENDING = new Set([
 
 /**
  * One GitLab job's result in GitHub's words, so both forms are judged by the same rules. A manual
- * job nobody started did not fail, and a failed job allowed to fail does not fail its pipeline.
+ * job that is allowed to fail does not hold its pipeline, and a failed job allowed to fail does not
+ * fail it; a manual job that is not allowed to fail holds the pipeline, so the pipeline is not green.
  */
 function gitlabConclusion(job) {
   if (GITLAB_PENDING.has(job.status)) return "pending";
   if (job.status === "success") return "success";
-  if (job.status === "skipped" || job.status === "manual") return "skipped";
+  if (job.status === "skipped") return "skipped";
+  if (job.status === "manual") return job.allow_failure ? "skipped" : "pending";
   if (job.status === "canceled") return "cancelled";
   if (job.status === "failed") return job.allow_failure ? "neutral" : "failure";
   return refuse(
@@ -325,6 +331,7 @@ function checksFromGitlab(headText, baseText) {
       name: job.name,
       link: job.web_url,
       conclusion: gitlabConclusion(job),
+      ...(job.status === "manual" && !job.allow_failure ? { manual: true } : {}),
       baseConclusion: baseConclusion === "pending" ? null : baseConclusion,
     };
   });

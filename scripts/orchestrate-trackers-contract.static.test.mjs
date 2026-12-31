@@ -188,7 +188,7 @@ describe("trackers/gitlab.md", () => {
       assert.match(save, new RegExp(`\\b${field}\\b`), field);
     for (const fact of [
       /allow_failure[^.]*does not fail/,
-      /`manual` and `skipped` did not fail/,
+      /`skipped` did not fail[^\n]*`allow_failure` `false` holds its pipeline/,
       /`canceled` is not a failure/,
       /newest/,
       /no pipeline/i,

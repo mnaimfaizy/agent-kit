@@ -137,11 +137,27 @@ test("a pipeline still running keeps the answer off a green read", (t) => {
   }
 });
 
-test("a manual job nobody started did not fail", (t) => {
+test("a manual job allowed to fail does not hold the pipeline, and one that is not allowed to does", (t) => {
   const w = world(t);
-  const result = w.check([job("build", "success"), job("deploy", "manual")]);
-  assert.equal(result.json.answer, "report");
-  assert.deepEqual(result.json.reasons, ["no check failed on this head: nothing to relay"]);
+  const optional = w.check([
+    job("build", "success"),
+    job("deploy", "manual", { allow_failure: true }),
+  ]);
+  assert.equal(optional.json.answer, "report");
+  assert.deepEqual(optional.json.reasons, ["no check failed on this head: nothing to relay"]);
+  const blocking = w.check([job("build", "success"), job("deploy", "manual")]);
+  assert.equal(blocking.json.answer, "report");
+  assert.match(blocking.json.reasons.join("\n"), /manual job waits for a person to start it/);
+  assert.doesNotMatch(blocking.json.reasons.join("\n"), /nothing to relay/);
+});
+
+test("a failure is still relayed beside a blocking manual job, which never waits the relay", (t) => {
+  const w = world(t);
+  const failed = job("rspec", "failed");
+  const result = w.check([failed, job("deploy", "manual")], [job("rspec", "success")]);
+  assert.equal(result.json.answer, "relay");
+  assert.ok(result.json.message.includes(failed.web_url));
+  assert.match(result.json.reasons.join("\n"), /manual job waits for a person/);
 });
 
 test("a failed job allowed to fail does not fail the pipeline", (t) => {
