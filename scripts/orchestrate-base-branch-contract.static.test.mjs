@@ -391,6 +391,10 @@ describe("SKILL.md: a merge request is checked through tracker operations, not c
     assert.match(STEP7, /target is not the base branch[^\n]*not verified/i);
   });
 
+  it("sets a row whose target is not the base branch back to `reported`", () => {
+    assert.match(BASE_BRANCH_CHECK, /not the base branch is not verified[^\n]*`reported`/);
+  });
+
   it("step 6 finds a push by the head `pull-state` gives", () => {
     assert.match(STEP6, /A push to a branch that has passed step 7[^\n]*`pull-state`/);
   });

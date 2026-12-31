@@ -198,14 +198,14 @@ A value not in this table is `unrecognised`: the row is held, set back to `repor
 
 #### A draft can hide a branch that is behind
 
-`orchestrate` opens drafts, and `draft_status` is then the one reason GitLab gives, so `need_rebase` cannot show. For `draft_status`, read whether the project needs the source branch to contain the target's tip, and whether it does:
+`orchestrate` opens drafts, and `draft_status` is then the one reason GitLab gives, so `need_rebase` cannot show. GitLab does not document the order it picks the one reason in, so any other `no-change` value can hide it too. For every `no-change` value, read whether the project needs the source branch to contain the target's tip, and whether it does:
 
 ```bash
 glab api projects/:id | jq -r .merge_method
 git merge-base --is-ancestor <tip> <head>
 ```
 
-`merge_method` is `merge`, `rebase_merge` or `ff`. With `rebase_merge` or `ff`, a `<head>` that does not contain `<tip>` is `behind`. With `merge`, or when `<head>` contains `<tip>`, `draft_status` is `no-change`.
+`merge_method` is `merge`, `rebase_merge` or `ff`. With `rebase_merge` or `ff`, a `<head>` that does not contain `<tip>` is `behind`, whatever the value said. With `merge`, or when `<head>` contains `<tip>`, the value stays `no-change`.
 
 ### `pull-threads`
 
@@ -236,5 +236,5 @@ The merge request operations have not been run against GitLab. Each item below w
 - **Editing a note and the rate limit.** Whether a `PUT` on a note counts toward the note-creation limit.
 - **`iids[]` paging.** That one `spec-tickets` read returns every ticket asked for, up to 100; a spec with more is read in groups of 100.
 
-- **The order of `detailed_merge_status`.** GitLab gives one reason and does not document the order it picks it in, so a value other than `draft_status` can also hide `need_rebase`. Only the draft case is read locally ([`pull-merge-state`](#a-draft-can-hide-a-branch-that-is-behind)).
+- **The order of `detailed_merge_status`.** GitLab gives one reason and does not document the order it picks it in, so any value can hide `need_rebase`: every `no-change` value is read locally too ([`pull-merge-state`](#a-draft-can-hide-a-branch-that-is-behind)).
 - **`pull-merge-state` and `pull-threads` against a live merge request.** That `need_rebase` appears for a source branch that lacks the target's tip under `ff` and `rebase_merge`, that `draft_status` hides it, and that an automatic reviewer's threads are `resolvable`. The first Team Run on GitLab records what each printed.

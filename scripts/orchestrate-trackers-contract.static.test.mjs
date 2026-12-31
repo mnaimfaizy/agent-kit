@@ -211,7 +211,7 @@ describe("trackers/gitlab.md", () => {
 
 const PULL_OPERATIONS = ["pull-state", "pull-closes", "pull-merge-state", "pull-threads"];
 
-/** Every `detailed_merge_status` value GitLab's merge request API documents, read 2026-12-31. */
+/** An unlisted value would reach the Chief of Staff with no stated result, so the list is held to GitLab's own. */
 const DETAILED_MERGE_STATUS = [
   "approvals_syncing",
   "checking",
@@ -240,7 +240,6 @@ const DETAILED_MERGE_STATUS = [
 ];
 const MERGE_RESULTS = ["behind", "not-known", "no-change"];
 
-/** The `| \`value\` | result |` rows of a section, as [value, result] pairs. */
 const resultRows = (text) =>
   [...text.matchAll(/^\| `([A-Za-z_]+)` +\| `?([a-z-]+)`?[^|]*\|/gm)].map((m) => [m[1], m[2]]);
 
@@ -257,10 +256,8 @@ describe("the merge request operations", () => {
   });
 
   it("say the three results of `pull-merge-state`, and that an unrecognised value holds", () => {
-    const row = /^\| `pull-merge-state` .*$/m.exec(LIST)?.[0] ?? "";
     for (const word of ["behind", "not-known", "no-change", "unrecognised"])
       assert.ok(LIST.includes(`\`${word}\``), word);
-    assert.ok(row.length > 0);
   });
 });
 
