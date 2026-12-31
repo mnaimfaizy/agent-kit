@@ -141,7 +141,7 @@ export const DATA = {
       id: "pr",
       label: "Pull request",
       role: "comments",
-      refs: [QP + ":213-228", REP + ":18"],
+      refs: [QP + ":215-230", REP + ":18"],
     },
     {
       id: "factory",
@@ -238,8 +238,8 @@ export const DATA = {
           refs: [QP + ":60-70"],
           detail: {
             shape:
-              "gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences\nstops when: the checkout is on the default branch or a detached head;\n            the branch has no open pull request;\n            the local HEAD is not the pull request's head commit",
-            note: "Without gh, it asks for the pull request's URL; it never composes a plan for a change with no pull request.",
+              "find-pull-request: number, url, state, isDraft, baseRefName, headRefName, headRefOid and the issues it closes (gh pr view, or glab on a merge request)\nstops when: the checkout is on the default branch or a detached head;\n            the branch has no open pull request;\n            the local HEAD is not the pull request's head commit",
+            note: "Without the tracker's CLI, it asks for the pull request's URL; it never composes a plan for a change with no pull request.",
           },
         },
         {
@@ -341,7 +341,7 @@ export const DATA = {
           msg: "plan → pull request",
           caption: "Delivery rule picks working copy, tracker issue or PR comment.",
           delta: [{ zone: "pr", key: "plan", value: "plan comment, or a link to it" }],
-          refs: [QP + ":213-228", QAD + ":38-40"],
+          refs: [QP + ":215-230", QAD + ":38-40"],
           detail: {
             shape:
               "node <skill>/adapter.mjs delivery --label <label> …   → to:\n  working-copy   the file is the plan; its path is handed on\n  tracker-issue  one issue per subject; the pull request gets a <!-- qa-plan-link --> comment\n  pr-comment     one comment on the pull request, its first line the marker",
@@ -354,7 +354,7 @@ export const DATA = {
           actor: "compose",
           caption: "A revision edits the plan found by marker; never a second.",
           delta: [],
-          refs: [QP + ":219-228"],
+          refs: [QP + ":221-230"],
           detail: {
             note: "A comment or issue is found by its first line, the marker with any format from 1 to 5, and edited; a new one is posted only when none is found.",
           },
@@ -938,7 +938,7 @@ export const DATA = {
       before: "deliver-1",
       waitsOn: "The developer reads the draft, with each Review box named to them.",
       gate: "Confirm the draft",
-      refs: [QP + ":206-208"],
+      refs: [QP + ":206-210"],
     },
     {
       id: "halt-post",
@@ -1104,7 +1104,7 @@ export const DATA = {
       title: "The delivered plan",
       shape:
         "pr-comment: a comment whose first line is the plan marker\ntracker-issue: a <!-- qa-plan-link --> comment naming the plan's issue",
-      refs: [QP + ":213-228"],
+      refs: [QP + ":215-230"],
     },
     "pr:report": {
       title: "The person's QA Report comment",

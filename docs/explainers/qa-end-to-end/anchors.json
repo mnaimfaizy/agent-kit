@@ -866,17 +866,17 @@
       "file": "skills/qa-plan/SKILL.md",
       "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
     },
-    "skills/qa-plan/SKILL.md:206-208": {
+    "skills/qa-plan/SKILL.md:206-210": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "Write the plan to `<working_dir>/qa-plan-pr-<n>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"<skill>/adapter.mjs\" plan <file>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers <file>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from <file>: <values>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
       "end": "**Done when:** the person has confirmed the draft, as written or after the corrections they asked for."
     },
-    "skills/qa-plan/SKILL.md:213-228": {
+    "skills/qa-plan/SKILL.md:215-230": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "node \"<skill>/adapter.mjs\" delivery --label <label> --label <label> …",
       "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
     },
-    "skills/qa-plan/SKILL.md:219-228": {
+    "skills/qa-plan/SKILL.md:221-230": {
       "file": "skills/qa-plan/SKILL.md",
       "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `<!-- qa-plan format=1 subject=#<n> `, `<!-- qa-plan format=2 subject=#<n> `, `<!-- qa-plan format=3 subject=#<n> `, `<!-- qa-plan format=4 subject=#<n> ` or `<!-- qa-plan format=5 subject=#<n> ` (a plan written in an older format is still the one to replace):",
       "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
@@ -892,7 +892,7 @@
     },
     "skills/qa-plan/SKILL.md:60-70": {
       "file": "skills/qa-plan/SKILL.md",
-      "start": "A QA Plan is about one pull request at one head. Find it: the pull request the person named, or `gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences` for the current branch.",
+      "start": "A QA Plan is about one pull request at one head. Find it (operation `find-pull-request`): the pull request the person named, or the current branch's. It gives the pull request's number, URL, state, whether it is a draft, its base branch, its head branch, its head commit and the issues it closes. Step 2 has not read `plan.tracker` yet, so read the pull request with the file for the repository's host: [trackers/gitlab.md](trackers/gitlab.md) when `origin` is a GitLab host, [trackers/github.md](trackers/github.md) otherwise. On GitLab it is a merge request, with `glab` alone: it needs no question to the person.",
       "end": "**Done when:** one open pull request is identified, and its head SHA equals the local `HEAD`."
     },
     "skills/qa-plan/two-point.mjs:43-44": {

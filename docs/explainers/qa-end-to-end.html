@@ -1038,11 +1038,11 @@ td {
             <li class="log-beat" data-beat="compose-1">
               <a class="log-go" href="#story" data-go-beat="compose-1"><span class="n">1.1</span> <span class="actor" title="qa-plan (the developer's agent)"><span aria-hidden="true">◆</span><span class="sr-only">qa-plan (the developer's agent):</span></span> <span class="route">in qa-plan</span> <span class="cap">Pin one pull request at one head; local HEAD must match.</span></a>
               <div class="detail">
-                <pre>gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences
+                <pre>find-pull-request: number, url, state, isDraft, baseRefName, headRefName, headRefOid and the issues it closes (gh pr view, or glab on a merge request)
 stops when: the checkout is on the default branch or a detached head;
             the branch has no open pull request;
             the local HEAD is not the pull request's head commit</pre>
-                <p>Without gh, it asks for the pull request's URL; it never composes a plan for a change with no pull request.</p>
+                <p>Without the tracker's CLI, it asks for the pull request's URL; it never composes a plan for a change with no pull request.</p>
                 <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:60-70</code></p>
               </div>
             </li>
@@ -1111,7 +1111,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
           <h3 class="log-ch-title"><a class="log-go" href="#story" data-go-chapter="deliver">2. Where does the plan go, and what crosses? <span aria-label="(has a halt)">✋</span></a></h3>
           <p class="settles">Settles: The file is the whole interface.</p>
           <ol class="log-beats">
-            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: The developer reads the draft, with each Review box named to them. Gate action: “Confirm the draft”. <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:206-208</code></p></li>
+            <li class="log-halt"><span aria-hidden="true">✋</span> <strong>Halt.</strong> Waits on: The developer reads the draft, with each Review box named to them. Gate action: “Confirm the draft”. <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:206-210</code></p></li>
             <li class="log-beat" data-beat="deliver-1">
               <a class="log-go" href="#story" data-go-beat="deliver-1"><span class="n">2.1</span> <span class="actor" title="qa-plan (the developer's agent)"><span aria-hidden="true">◆</span><span class="sr-only">qa-plan (the developer's agent):</span></span> <span class="route">qa-plan → Pull request</span> <code>plan → pull request</code> <span class="cap">Delivery rule picks working copy, tracker issue or PR comment.</span></a>
               <div class="detail">
@@ -1120,7 +1120,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
   tracker-issue  one issue per subject; the pull request gets a &lt;!-- qa-plan-link --&gt; comment
   pr-comment     one comment on the pull request, its first line the marker</pre>
                 <p>The example takes one of the two that reach the pull request.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:213-228</code>, <code>skills/qa-plan/adapter.mjs:38-40</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:215-230</code>, <code>skills/qa-plan/adapter.mjs:38-40</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-2">
@@ -1128,7 +1128,7 @@ node &lt;skill&gt;/adapter.mjs plan &lt;working_dir&gt;/qa-plan-pr-130.md   → 
               <div class="detail">
 
                 <p>A comment or issue is found by its first line, the marker with any format from 1 to 5, and edited; a new one is posted only when none is found.</p>
-                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:219-228</code></p>
+                <p class="refs">Refs: <code>skills/qa-plan/SKILL.md:221-230</code></p>
               </div>
             </li>
             <li class="log-beat" data-beat="deliver-3">
@@ -1853,9 +1853,9 @@ and one when the pointer cannot be taken out of the page.</pre><p class="refs">R
 s2.mp4: linked right after it (Capture: video only)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:400</code>, <code>skills/manual-qa/SKILL.md:401</code></p></dd>
             <dd><strong>What has left working_dir</strong> <span class="muted">(left working_dir)</span><pre class="shape">nothing, until a person picks uploads one by one (run.evidence.upload: gh-release:&lt;tag&gt;)</pre><p class="refs">Refs: <code>skills/manual-qa/SKILL.md:541-546</code></p></dd>
             <dt>Pull request <span class="muted">(comments)</span></dt>
-            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:213-228</code>, <code>skills/manual-qa/report.mjs:18</code></p></dd>
+            <dd><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:215-230</code>, <code>skills/manual-qa/report.mjs:18</code></p></dd>
             <dd><strong>The delivered plan</strong> <span class="muted">(plan)</span><pre class="shape">pr-comment: a comment whose first line is the plan marker
-tracker-issue: a &lt;!-- qa-plan-link --&gt; comment naming the plan's issue</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:213-228</code></p></dd>
+tracker-issue: a &lt;!-- qa-plan-link --&gt; comment naming the plan's issue</pre><p class="refs">Refs: <code>skills/qa-plan/SKILL.md:215-230</code></p></dd>
             <dd><strong>The person's QA Report comment</strong> <span class="muted">(person's report)</span><pre class="shape">&lt;!-- qa-report --&gt;
 
 QA Report: result=passed; commit=c0ffee1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b; left-for-person=1; deferred=0
@@ -1977,7 +1977,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "label": "Pull request",
    "role": "comments",
    "refs": [
-    "skills/qa-plan/SKILL.md:213-228",
+    "skills/qa-plan/SKILL.md:215-230",
     "skills/manual-qa/report.mjs:18"
    ]
   },
@@ -2251,8 +2251,8 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       "skills/qa-plan/SKILL.md:60-70"
      ],
      "detail": {
-      "shape": "gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences\nstops when: the checkout is on the default branch or a detached head;\n            the branch has no open pull request;\n            the local HEAD is not the pull request's head commit",
-      "note": "Without gh, it asks for the pull request's URL; it never composes a plan for a change with no pull request."
+      "shape": "find-pull-request: number, url, state, isDraft, baseRefName, headRefName, headRefOid and the issues it closes (gh pr view, or glab on a merge request)\nstops when: the checkout is on the default branch or a detached head;\n            the branch has no open pull request;\n            the local HEAD is not the pull request's head commit",
+      "note": "Without the tracker's CLI, it asks for the pull request's URL; it never composes a plan for a change with no pull request."
      }
     },
     {
@@ -2420,7 +2420,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
       }
      ],
      "refs": [
-      "skills/qa-plan/SKILL.md:213-228",
+      "skills/qa-plan/SKILL.md:215-230",
       "skills/qa-plan/adapter.mjs:38-40"
      ],
      "detail": {
@@ -2435,7 +2435,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
      "caption": "A revision edits the plan found by marker; never a second.",
      "delta": [],
      "refs": [
-      "skills/qa-plan/SKILL.md:219-228"
+      "skills/qa-plan/SKILL.md:221-230"
      ],
      "detail": {
       "note": "A comment or issue is found by its first line, the marker with any format from 1 to 5, and edited; a new one is posted only when none is found."
@@ -3243,7 +3243,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "waitsOn": "The developer reads the draft, with each Review box named to them.",
    "gate": "Confirm the draft",
    "refs": [
-    "skills/qa-plan/SKILL.md:206-208"
+    "skills/qa-plan/SKILL.md:206-210"
    ]
   },
   {
@@ -3466,7 +3466,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "title": "The delivered plan",
    "shape": "pr-comment: a comment whose first line is the plan marker\ntracker-issue: a \u003c!-- qa-plan-link --> comment naming the plan's issue",
    "refs": [
-    "skills/qa-plan/SKILL.md:213-228"
+    "skills/qa-plan/SKILL.md:215-230"
    ]
   },
   "pr:report": {
@@ -4483,17 +4483,17 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
    "file": "skills/qa-plan/SKILL.md",
    "start": "Write the plan to `\u003cworking_dir>/qa-plan-pr-\u003cn>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"\u003cskill>/adapter.mjs\" plan \u003cfile>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers \u003cfile>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from \u003cfile>: \u003cvalues>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft."
   },
-  "skills/qa-plan/SKILL.md:206-208": {
+  "skills/qa-plan/SKILL.md:206-210": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "Write the plan to `\u003cworking_dir>/qa-plan-pr-\u003cn>.md`, in the shape [ANATOMY.md](ANATOMY.md) gives, with the _Execution record_ exactly `_Not run yet._`. Read it back against [ANATOMY.md](ANATOMY.md): nine sections in order, the marker on line 1 with `format=5`, every claim tagged, no credentials. `node \"\u003cskill>/adapter.mjs\" plan \u003cfile>` must exit 0 (when step 2 took readiness answers, pass the same file as `--answers \u003cfile>`): it is the check `manual-qa` runs before it accepts a plan. Show the person the draft and where it would be delivered (step 8). When step 2 took `--answers`, show the draft under its `answers.reused` line, `Readiness answers reused from \u003cfile>: \u003cvalues>`, so the person sees the answers where they approve the plan. Then name each `Review:` box to the person, what to read and what it must say, since no run checks it and only a person ticks it. Ask them to confirm or correct the draft.",
    "end": "**Done when:** the person has confirmed the draft, as written or after the corrections they asked for."
   },
-  "skills/qa-plan/SKILL.md:213-228": {
+  "skills/qa-plan/SKILL.md:215-230": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "node \"\u003cskill>/adapter.mjs\" delivery --label \u003clabel> --label \u003clabel> …",
    "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
   },
-  "skills/qa-plan/SKILL.md:219-228": {
+  "skills/qa-plan/SKILL.md:221-230": {
    "file": "skills/qa-plan/SKILL.md",
    "start": "- **`tracker-issue`:** one issue per subject. Find the one already there before creating one, in this order, and accept a candidate only when its body's first line starts with `\u003c!-- qa-plan format=1 subject=#\u003cn> `, `\u003c!-- qa-plan format=2 subject=#\u003cn> `, `\u003c!-- qa-plan format=3 subject=#\u003cn> `, `\u003c!-- qa-plan format=4 subject=#\u003cn> ` or `\u003c!-- qa-plan format=5 subject=#\u003cn> ` (a plan written in an older format is still the one to replace):",
    "end": "A revision of the plan replaces the delivered one; it never adds a second. With `tracker: none`, the plan stays in the working copy whatever the rules say."
@@ -4509,7 +4509,7 @@ result=passed, left-for-person=n → success passed; held n</pre><p class="refs"
   },
   "skills/qa-plan/SKILL.md:60-70": {
    "file": "skills/qa-plan/SKILL.md",
-   "start": "A QA Plan is about one pull request at one head. Find it: the pull request the person named, or `gh pr view --json number,url,state,isDraft,baseRefName,headRefName,headRefOid,closingIssuesReferences` for the current branch.",
+   "start": "A QA Plan is about one pull request at one head. Find it (operation `find-pull-request`): the pull request the person named, or the current branch's. It gives the pull request's number, URL, state, whether it is a draft, its base branch, its head branch, its head commit and the issues it closes. Step 2 has not read `plan.tracker` yet, so read the pull request with the file for the repository's host: [trackers/gitlab.md](trackers/gitlab.md) when `origin` is a GitLab host, [trackers/github.md](trackers/github.md) otherwise. On GitLab it is a merge request, with `glab` alone: it needs no question to the person.",
    "end": "**Done when:** one open pull request is identified, and its head SHA equals the local `HEAD`."
   },
   "skills/qa-plan/two-point.mjs:43-44": {
