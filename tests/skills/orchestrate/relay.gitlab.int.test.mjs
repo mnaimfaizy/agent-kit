@@ -339,3 +339,11 @@ test("a failed read leaves no file and a non-zero exit", { skip: !hasJq }, (t) =
   assert.equal(existsSync(w.out), false);
   assert.equal(existsSync(`${w.out}.part`), false);
 });
+
+test("an old results file is gone when the list of pipelines fails", { skip: !hasJq }, (t) => {
+  const w = stubWorld(t, {});
+  writeFileSync(w.out, "stale\n");
+  const run = w.run();
+  assert.notEqual(run.status, 0);
+  assert.equal(existsSync(w.out), false);
+});

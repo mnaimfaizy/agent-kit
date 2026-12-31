@@ -237,11 +237,12 @@ save() { # <pipeline id> <name prefix> <root pipeline id> <source>
 }
 commit_checks() { # <sha> <file>
   local pipelines pipeline source
+  rm -f "$2" "$2.part"
   pipelines="$(glab api --paginate --output ndjson "projects/:id/pipelines?sha=$1&per_page=100" | jq -r '[.id, .source] | @tsv')" || return 1
   while IFS=$'\t' read -r pipeline source; do
     [ -n "$pipeline" ] || continue
-    save "$pipeline" "" "$pipeline" "$source" || { rm -f "$2" "$2.part"; return 1; }
-  done <<< "$pipelines" > "$2.part" || { rm -f "$2" "$2.part"; return 1; }
+    save "$pipeline" "" "$pipeline" "$source" || { rm -f "$2.part"; return 1; }
+  done <<< "$pipelines" > "$2.part" || { rm -f "$2.part"; return 1; }
   mv "$2.part" "$2"
 }
 commit_checks <sha> "<file>"
