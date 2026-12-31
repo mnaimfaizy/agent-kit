@@ -158,6 +158,20 @@ describe("a check that fails before a secret is read", () => {
     });
   }
 
+  it("for a person's --request: nothing is counted and no secret is read", async (t) => {
+    const h = hostWith(t, [refused("package")]);
+    // A waiting request with its five calls, which only such a call still tries.
+    const before = noteOf({ calls: 5, last: 1, waiting: true, package: checked() });
+    putNote(h.host, NAME, before);
+    const { answer, calls } = await recorded(h.host.root, () => call(h.host, { request: NAME }));
+    assert.deepEqual([answer.exit, answer.lines], [1, [REFUSED_PACKAGE]]);
+    assert.deepEqual(secretsIn(calls), []);
+    assert.deepEqual([answer.tried, tokensOf(h.host)], [[], []]);
+    assert.deepEqual(h.note(), before);
+    assert.deepEqual(h.receipts(), []);
+    assert.equal(h.tool.calls().length, 1);
+  });
+
   it("counts nothing when a stop comes during it, and the request stays open", async (t) => {
     const h = hostWith(t, [{ ...passed(), delay: 1000 }]);
     const stopping = new AbortController();

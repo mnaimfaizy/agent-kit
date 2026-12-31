@@ -60,8 +60,10 @@ async function stage(
     adjust,
     cancelAt,
     writeFile = writeFileSync,
+    // The pull request's head, which need not be the default branch's commit.
+    prHead = world.run.head,
     // What the Claim was started on, as the engine hands it over.
-    started = { head: world.run.head, base: HEAD_BASE },
+    started = { head: prHead, base: HEAD_BASE },
     stopping = new AbortController(),
   } = {},
 ) {
@@ -72,7 +74,7 @@ async function stage(
   adjust?.(confidential);
   const git = (args) => {
     seen.git.push(args.join(" "));
-    if (args[0] === "rev-parse") return ok(`${run.head}\n`);
+    if (args[0] === "rev-parse") return ok(`${prHead}\n`);
     return ok(args.includes("--name-only") ? "src/app.js\n" : "diff --git a/x b/x\n+x\n");
   };
   const child = (opts) => {
@@ -103,7 +105,7 @@ async function stage(
   const commands = {
     securityTarget({ appendOutput }) {
       appendOutput("pr_number=12");
-      appendOutput(`head_sha=${run.head}`);
+      appendOutput(`head_sha=${prHead}`);
       appendOutput(`base_sha=${HEAD_BASE}`);
       appendOutput("branch=factory/7/attempt-1");
       return 0;
@@ -387,6 +389,20 @@ describe("the security Stage with a confidential policy", () => {
     assert.deepEqual(got.outcome, { outcome: "cancelled" });
     assert.deepEqual(got.launches, []);
     assert.deepEqual(readdirSync(world.at("state")), []);
+  });
+
+  it("checks the package against the Stage's trusted commit, never the audited head", async () => {
+    const world = hostWith({ report: fixture("pr-clean") });
+    const tool = toolIn(world.root);
+    const prHead = "c".repeat(40);
+    const got = await stage(world, { prHead, launch: async () => ({ started: false }) });
+    const [{ confidential, trustedRef }] = got.launches;
+    assert.deepEqual([confidential.head, trustedRef], [prHead, world.run.head]);
+    assert.deepEqual(
+      tool.calls().map(({ args }) => args.at(-1)),
+      [world.run.head],
+    );
+    assert.equal(confidential.check.result.consumer_commit, world.run.head);
   });
 
   it("hands over its own report when the check after the audit fails", async () => {
