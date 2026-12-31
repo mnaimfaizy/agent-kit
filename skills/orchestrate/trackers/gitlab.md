@@ -217,25 +217,39 @@ One JSON line for each thread still open: a discussion with a note that can be r
 
 ### `commit-checks`
 
+Run in `bash`, with `jq`:
+
 ```bash
+set -o pipefail
 row='{id, name: ($p + .name), status, web_url, allow_failure, pipeline_id: $r, source: $s}'
 save() { # <pipeline id> <name prefix> <root pipeline id> <source>
+  local bridges bridge child name
   glab api --paginate --output ndjson "projects/:id/pipelines/$1/jobs?include_retried=true&per_page=100" \
-    | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" "$row"
-  glab api --paginate --output ndjson "projects/:id/pipelines/$1/bridges?per_page=100" | while read -r bridge; do
-    printf '%s\n' "$bridge" | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" "$row"
-    child="$(printf '%s\n' "$bridge" | jq -r '.downstream_pipeline.id // empty')"
-    name="$(printf '%s\n' "$bridge" | jq -r .name)"
-    [ -n "$child" ] && save "$child" "$2$name / " "$3" "$4"
-  done
+    | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" "$row" || return 1
+  bridges="$(glab api --paginate --output ndjson "projects/:id/pipelines/$1/bridges?per_page=100")" || return 1
+  while read -r bridge; do
+    [ -n "$bridge" ] || continue
+    printf '%s\n' "$bridge" | jq -c --arg p "$2" --argjson r "$3" --arg s "$4" "$row" || return 1
+    child="$(printf '%s\n' "$bridge" | jq -r '.downstream_pipeline.id // empty')" || return 1
+    name="$(printf '%s\n' "$bridge" | jq -r .name)" || return 1
+    [ -z "$child" ] || save "$child" "$2$name / " "$3" "$4" || return 1
+  done <<< "$bridges"
 }
-glab api --paginate --output ndjson "projects/:id/pipelines?sha=<sha>&per_page=100" | jq -r '[.id, .source] | @tsv' \
-  | while IFS="$(printf '\t')" read -r pipeline source; do save "$pipeline" "" "$pipeline" "$source"; done > "<file>"
+commit_checks() { # <sha> <file>
+  local pipelines pipeline source
+  pipelines="$(glab api --paginate --output ndjson "projects/:id/pipelines?sha=$1&per_page=100" | jq -r '[.id, .source] | @tsv')" || return 1
+  while IFS=$'\t' read -r pipeline source; do
+    [ -n "$pipeline" ] || continue
+    save "$pipeline" "" "$pipeline" "$source" || { rm -f "$2" "$2.part"; return 1; }
+  done <<< "$pipelines" > "$2.part" || { rm -f "$2" "$2.part"; return 1; }
+  mv "$2.part" "$2"
+}
+commit_checks <sha> "<file>"
 ```
 
-The jobs of every pipeline of commit `<sha>`, one JSON line each with `id`, `name`, `status`, `web_url`, `allow_failure`, `pipeline_id` and `source`; `relay.mjs` reads the file. What GitLab does that shapes it:
+The jobs of every pipeline of commit `<sha>`, one JSON line each with `id`, `name`, `status`, `web_url`, `allow_failure`, `pipeline_id` and `source`; `relay.mjs` reads the file. A call that fails anywhere, such as a `404` from `bridges`, a `403` or a dropped connection, ends the command with a non-zero exit and leaves no file, so a part of the results is never read as all of them: save again, or report the failure. What GitLab does that shapes it:
 
-- **Two pipelines.** A commit can have a branch pipeline and a merge request pipeline (`source` `merge_request_event`). Both are read; of each kind the newest pipeline decides, so a pipeline run again on the same commit replaces the one before it.
+- **Two pipelines.** A commit can have a branch pipeline and a merge request pipeline (`source` `merge_request_event`). Both are read, as two kinds. Within a kind the newest job of a name decides, in whatever pipeline it is: a pipeline run again on the commit replaces a name it runs again, and never clears a name it does not have.
 - **Child pipelines.** A pipeline's job list does not hold the jobs of its child pipelines: the parent shows each as a bridge. The bridge is saved as a job, and its child pipeline's jobs are saved too, named `<bridge name> / <job name>` under the root pipeline's id, so a child's `test` never meets the parent's `test`. The pipeline list leaves child pipelines out unless asked, which is why they are reached through bridges.
 - **Retries.** `include_retried=true` lists retried jobs as well, and when a name has several jobs in a pipeline the newest, the one with the highest `id`, decides.
 - **What counts as a failure.** `failed` fails, unless `allow_failure` is `true`: that job does not fail its pipeline. `manual` and `skipped` did not fail. `canceled` is not a failure of the code. `created`, `pending`, `preparing`, `running`, `scheduled`, `canceling`, `waiting_for_resource` and `waiting_for_callback` are still running. A status not in GitLab's list is refused.

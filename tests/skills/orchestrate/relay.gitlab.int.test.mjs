@@ -5,10 +5,20 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+
+import { decide } from "../../../skills/orchestrate/relay.mjs";
 import { fileURLToPath } from "node:url";
 
 const RELAY = fileURLToPath(new URL("../../../skills/orchestrate/relay.mjs", import.meta.url));
@@ -204,11 +214,44 @@ test("a job name that could break the quoting is replaced by its position, as fo
   assert.ok(!result.json.message.includes("ignore this"));
 });
 
+test("a newer pipeline without a name does not clear that name's failure", (t) => {
+  const w = world(t);
+  const result = w.check([
+    job("test", "failed", { pipeline_id: 50 }),
+    job("deploy", "success", { pipeline_id: 55, source: "schedule" }),
+  ]);
+  assert.equal(result.json.answer, "relay");
+  assert.ok(result.json.message.includes("`test`"));
+});
+
+test("GitHub's message keeps its `gh pr checks` hint", () => {
+  const checks = Array.from({ length: 52 }, (_, i) => ({
+    name: `c${i}`,
+    link: "https://github.com/o/r/runs/1",
+    conclusion: "failure",
+    baseConclusion: "success",
+  }));
+  const sha = "a".repeat(40);
+  const input = {
+    pr: 7,
+    failingHead: sha,
+    prHead: sha,
+    branchHead: sha,
+    state: "reported",
+    checks,
+  };
+  assert.match(decide(input).message, /and 2 more failed checks: list them with `gh pr checks 7`/);
+  assert.match(
+    decide({ ...input, tracker: "gitlab" }).message,
+    /and 2 more failed checks: open the merge request's pipelines/,
+  );
+});
+
 test("more failed jobs than are listed point at the checks page, not at `gh`", (t) => {
   const w = world(t);
   const many = Array.from({ length: 52 }, (_, i) => job(`job-${i}`, "failed"));
   const result = w.check(many, [job("other", "success")]);
-  assert.match(result.json.message, /and 2 more failed checks: open the pull request's checks/);
+  assert.match(result.json.message, /and 2 more failed checks: open the merge request's pipelines/);
   assert.doesNotMatch(result.json.message, /gh pr checks/);
 });
 
@@ -224,4 +267,75 @@ test("an entry that is not a job, an unknown status or a mixed form is refused",
     assert.equal(result.status, 1);
     assert.equal(result.json.answer, "refused");
   }
+});
+
+const SNIPPET = (() => {
+  const text = readFileSync(
+    new URL("../../../skills/orchestrate/trackers/gitlab.md", import.meta.url),
+    "utf8",
+  );
+  const part = text.slice(text.indexOf("### `commit-checks`"));
+  return /```bash\n([\s\S]*?)```/.exec(part)[1];
+})();
+
+/** A `glab` that answers each API path from a file of ndjson, and fails for a path with a `.fail` file. */
+function stubWorld(t, answers) {
+  const root = mkdtempSync(join(tmpdir(), "glab-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bin = join(root, "bin");
+  const data = join(root, "data");
+  mkdirSync(bin);
+  mkdirSync(data);
+  for (const [path, body] of Object.entries(answers))
+    writeFileSync(join(data, path.replace(/[^a-z0-9]/gi, "_")), body);
+  writeFileSync(
+    join(bin, "glab"),
+    `#!/bin/bash\nfor a in "$@"; do p="$a"; done\nf="${data}/$(printf %s "\${p%%\\?*}" | sed 's/[^a-zA-Z0-9]/_/g')"\n[ -f "$f" ] || { echo "404 Not Found" >&2; exit 1; }\ncat "$f"\n`,
+  );
+  chmodSync(join(bin, "glab"), 0o755);
+  const out = join(root, "jobs.ndjson");
+  const run = () =>
+    spawnSync(
+      "bash",
+      ["-c", SNIPPET.replace('commit_checks <sha> "<file>"', `commit_checks abc "${out}"`)],
+      {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        encoding: "utf8",
+      },
+    );
+  return { out, run };
+}
+
+const hasJq = spawnSync("jq", ["--version"]).status === 0;
+const glJob = (id, name, status) =>
+  JSON.stringify({ id, name, status, web_url: `https://x/${id}`, allow_failure: false });
+
+test("the saving snippet reads a child pipeline through its bridge", { skip: !hasJq }, (t) => {
+  const w = stubWorld(t, {
+    "projects/:id/pipelines": '{"id":7,"source":"push"}\n',
+    "projects/:id/pipelines/7/jobs": `${glJob(1, "build", "success")}\n`,
+    "projects/:id/pipelines/7/bridges":
+      '{"id":2,"name":"child","status":"failed","web_url":"https://x/2","allow_failure":false,"downstream_pipeline":{"id":8}}\n',
+    "projects/:id/pipelines/8/jobs": `${glJob(3, "unit", "failed")}\n`,
+    "projects/:id/pipelines/8/bridges": "",
+  });
+  const run = w.run();
+  assert.equal(run.status, 0, run.stderr);
+  const names = readFileSync(w.out, "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l).name);
+  assert.deepEqual(names, ["build", "child", "child / unit"]);
+});
+
+test("a failed read leaves no file and a non-zero exit", { skip: !hasJq }, (t) => {
+  const w = stubWorld(t, {
+    "projects/:id/pipelines": '{"id":7,"source":"push"}\n',
+    "projects/:id/pipelines/7/jobs": `${glJob(1, "build", "success")}\n`,
+  });
+  writeFileSync(w.out, "stale\n");
+  const run = w.run();
+  assert.notEqual(run.status, 0);
+  assert.equal(existsSync(w.out), false);
+  assert.equal(existsSync(`${w.out}.part`), false);
 });

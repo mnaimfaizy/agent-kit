@@ -171,7 +171,8 @@ describe("trackers/gitlab.md", () => {
   it("saves the jobs of every pipeline of one commit, child pipelines through their bridges, retried jobs included", () => {
     const save = op("commit-checks");
     assert.match(kind("commit-checks"), /^read$/);
-    assert.match(save, /projects\/:id\/pipelines\?sha=<sha>/);
+    assert.match(save, /projects\/:id\/pipelines\?sha=\$1/);
+    assert.match(save, /commit_checks <sha> "<file>"/);
     assert.match(save, /pipelines\/\$1\/jobs\?include_retried=true/);
     assert.match(save, /pipelines\/\$1\/bridges/);
     assert.match(save, /downstream_pipeline\.id/);
