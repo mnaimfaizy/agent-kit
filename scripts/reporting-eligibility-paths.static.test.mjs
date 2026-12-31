@@ -73,6 +73,8 @@ const IN_PROCESS = {
 // The by-hand sites that start the CLI's `main`: the bin, and the live harness suites.
 const MAIN_CALLERS = [
   "cli/bin/agent-kit.mjs",
+  // It starts the publisher, never a Launcher.
+  "cli/src/exec.mjs",
   "cli/src/harness-live/cursor-real.mjs",
   "cli/src/harness-live/cursor.mjs",
   "cli/src/harness-live/suite.mjs",

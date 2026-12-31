@@ -2,8 +2,8 @@
 // Consumer file or a GitHub response is parsed as shell syntax. Each subcommand's
 // runner runs only its own allowlist, and nothing here runs a command around it.
 // The `transfer` runner runs only the one file it is given, checked against age's
-// pin right before each run, in two argument shapes and a fixed environment, and
-// `startConfidentialChild` one module of this package. Tests inject a fake runner.
+// pin right before each run, in two argument shapes and a fixed environment. Two
+// functions start one module of this package each. Tests inject a fake runner.
 // A runner's `start` runs a command without blocking, so an interrupt can stop a
 // long sandbox step and the sandbox still be torn down.
 
@@ -401,6 +401,28 @@ export function startConfidentialChild(env, childModule = CONFIDENTIAL_CHILD) {
     detached: true,
     windowsHide: true,
     stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
+}
+
+const PACKAGE_BIN = fileURLToPath(new URL("../bin/agent-kit.mjs", import.meta.url));
+
+/**
+ * Starts the Confidential delivery publisher of this package, and nothing else.
+ * Its one line comes on stdout. It has a process group of its own, so that a
+ * Ctrl-C does not cut a delivery short, and its caller can end all of it.
+ * @param {{ args: string[], env: Record<string, string>, cwd: string }} call `args`
+ *   are its options, and `env` its whole environment
+ * @param {string} [publisherModule] only tests pass another module
+ * @returns {import("node:child_process").ChildProcess}
+ */
+export function startLocalPublisher({ args, env, cwd }, publisherModule = PACKAGE_BIN) {
+  return spawnChild(process.execPath, [publisherModule, "security", "publish", ...args], {
+    cwd,
+    env,
+    shell: false,
+    detached: true,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "ignore"],
   });
 }
 

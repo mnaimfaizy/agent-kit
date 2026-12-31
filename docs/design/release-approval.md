@@ -165,7 +165,7 @@ It must exit 0, and the second path it prints must be the clone's. This runs nei
 
 ## The check before a merge
 
-A reusable workflow, `release-approval-check-reusable.yml`, compares the set that a pull request proposes with the published one, before the merge. **It is built and not in use: no Consumer calls it.** `init` and `upgrade` do not add it, and `doctor` does not ask for it. A repository without a confidential policy needs none of this.
+A reusable workflow, `release-approval-check-reusable.yml`, compares the set that a pull request proposes with the published one, before the merge. **It is built and not in use: no Consumer calls it.** `init` and `upgrade` do not add it, and `doctor` does not ask for it. A repository without a confidential policy needs none of this. Neither does the Orchestrate engine's own path, which [reads no approval set](local-publication.md#no-package-check-on-this-path); below, the confidential path is the one of the workflow.
 
 It reads the pull request's files as data through GitHub's API, with a token that may only read. It holds no secret, takes no input, checks nothing out, and runs nothing from the pull request.
 

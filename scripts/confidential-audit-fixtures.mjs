@@ -25,6 +25,7 @@ import { runnerFor, startConfidentialChild } from "../cli/src/exec.mjs";
 import { confidentialAudit } from "../cli/src/factory/run/confidential-audit.mjs";
 import { createConfidential, HOST_SETTING } from "../cli/src/factory/run/confidential-handover.mjs";
 import { runFolder } from "../cli/src/factory/run/confidential-record.mjs";
+import { deliveryIdentity } from "../cli/src/security/audit-delivery.mjs";
 import { POLICY_PATH } from "../cli/src/security/audit-gate.mjs";
 import { tmp } from "./cli-deep-scan-fixtures.mjs";
 import { auditRepo, stageHost } from "./cli-stage-fixtures.mjs";
@@ -385,6 +386,35 @@ export function confidentialOf(
 /** The name of a Claim's request in the spool. */
 export const requestOf = (claim) =>
   createHash("sha256").update(`orchestrate:${SOURCE}:${claim}`).digest("hex");
+
+/** The receipt that the publisher's account writes for the world's run, `over` changing it. */
+export function receiptOf({ root, claim }, over = {}) {
+  const path = join(root, "state", "confidential", claim, "record.json");
+  const { source, head, base, key, destination } = JSON.parse(readFileSync(path, "utf8"));
+  const execution = { version: 1, source, mode: "pr", head, base, execution: key };
+  return {
+    version: 1,
+    delivery: deliveryIdentity(execution, destination),
+    execution,
+    destination,
+    confirmed: 1_800_000_000_000,
+    ...over,
+  };
+}
+
+/** Puts a file of the publisher's account into the receipts folder. */
+export function putReceived({ root }, name, value) {
+  const path = join(root, "receipts", name);
+  writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
+  chmodSync(path, 0o640);
+  return path;
+}
+
+/** The world's run is delivered: its receipt is there, and then the note `done`. */
+export function putDelivered(world) {
+  putReceived(world, requestOf(world.claim), receiptOf(world));
+  putReceived(world, `${requestOf(world.claim)}.done`, "");
+}
 
 /** The host as it is now, copied to a folder of its own with every mode kept. */
 export function copyOf({ root, claim, run }) {
