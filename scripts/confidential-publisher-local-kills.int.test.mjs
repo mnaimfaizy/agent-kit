@@ -5,15 +5,17 @@
 // Integration: real processes, over stand-ins for GitHub and age.
 
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { ROOT } from "./audit-payload-fixtures.mjs";
 import {
   assertDelivered,
+  assertWaits,
   callAt,
   NAME,
+  OLD,
   publishersEnded,
   publishersOf,
   reportingHost,
@@ -22,7 +24,19 @@ import {
 } from "./confidential-destination-local.mjs";
 import { githubOf } from "./confidential-destination-process.mjs";
 import { killAtEach } from "./confidential-kill-fixtures.mjs";
-import { deskOf, json, tokensOf, until } from "./local-publisher-fixtures.mjs";
+import {
+  addRequest,
+  deskOf,
+  goneProcess,
+  json,
+  nameOf,
+  noteOf,
+  putNote,
+  putReceipt,
+  receiptOf,
+  tokensOf,
+  until,
+} from "./local-publisher-fixtures.mjs";
 
 const COMMAND = "cli/src/security/local-publisher.mjs";
 const visited = new Set();
@@ -49,21 +63,27 @@ const lockTaken = (left) => [
   ["rm working/.lock-ID", left],
   ["flush working", left],
 ];
-/** From the first request's policy to the end, with what a kill before each point leaves. */
-const delivery = (before, counted) => [
-  ["rm working/call-ID", before],
-  ["mkdir working/call-ID", before],
-  ...own("working/call-ID/policy.json", before),
+const note = (before, after) => [
   ["rm working/.note-ID", before],
   ...own("working/.note-ID", before),
   ["rename working/.note-ID working/REQUEST.json", before],
-  ["flush working", counted],
+  ["flush working", after],
+];
+/** From the first request's policy to the publisher's end, with what a kill before each point leaves. */
+const publication = (before, counted) => [
+  ["rm working/call-ID", before],
+  ["mkdir working/call-ID", before],
+  ...own("working/call-ID/policy.json", before),
+  ...note(before, counted),
   ["mkdir working/call-ID/REQUEST", counted],
   ["mkdir working/call-ID/REQUEST/receipt", counted],
   ...own("working/call-ID/REQUEST/facts.json", counted),
   ...own("working/call-ID/REQUEST/transfer.age", counted),
   ["send POST /app/installations/7340012/access_tokens", counted],
   ["start publisher", counted],
+];
+const delivery = (before, counted) => [
+  ...publication(before, counted),
   ["send DELETE /installation/token", "delivered"],
   ...shared("REQUEST", "delivered", "receipt"),
   ["rm working/call-ID/REQUEST", "receipt"],
@@ -86,7 +106,7 @@ const SECOND = [
   ...delivery("delivered", "delivered"),
 ];
 
-/** After a call that was killed between its receipt and `done`. */
+/** After a call that was killed between its receipt and `done`, with what other calls left. */
 const FINISH = [
   ...lockFile("receipt"),
   ["rm working/.taken-ID", "receipt"],
@@ -95,9 +115,39 @@ const FINISH = [
   ["link working/.lock-ID working/lock", "receipt"],
   ...lockTaken("receipt"),
   ["rm working/call-DEAD", "receipt"],
+  ["rm receipts/.REQUEST", "receipt"],
+  ["rm working/OLD.json", "receipt"],
   ...shared("REQUEST.done", "receipt", "done"),
   ["rm working/REQUEST.json", "done"],
   ["rm working/lock", "done"],
+];
+
+/** A call whose publisher refuses, so that the request waits for a person. */
+const REFUSED = [
+  ...lockFile("nothing"),
+  ...lockTaken("nothing"),
+  ...publication("nothing", "counted"),
+  ["send DELETE /installation/token", "counted"],
+  ["rm working/call-ID/REQUEST", "counted"],
+  ...note("counted", "waiting"),
+  ["rm working/call-ID", "waiting"],
+  ["rm working/lock", "waiting"],
+];
+
+/** A call that finds a receipt which is not the request's own. */
+const WRONG = [
+  ...lockFile("receipt"),
+  ...lockTaken("receipt"),
+  ...note("receipt", "receipt"),
+  ["rm working/lock", "receipt"],
+];
+
+/** A call that takes the lock of one that runs, from there on, with the exit of the one it took it from. */
+const PUT_BACK = [
+  ["rename working/lock working/.taken-ID", 0],
+  ["link working/.taken-ID working/lock", 1],
+  ["rm working/.taken-ID", 0],
+  ["rm working/.lock-ID", 0],
 ];
 
 const pointOf = (rows, label) => rows.findIndex(([name]) => name === label) + 1;
@@ -109,41 +159,48 @@ const unendedAt = (rows, at) =>
 
 /** The points, with the dead call's folder by one name. */
 const reachedBy = (host, name) =>
-  traceOf(host, name).map(([label, place]) => {
-    visited.add(place);
+  traceOf(host, name).map(([label, place, led]) => {
+    for (const at of led) visited.add(at);
     return [label.replace(/call-[0-9a-f-]{36}\.\d+\.\d+/, "call-DEAD"), place];
   });
 
-async function ends(running) {
+async function ends(running, expected = 0) {
   const { exit, signal, errors } = await running.ended;
   assert.equal(errors, "");
-  assert.deepEqual([exit, signal], [0, null]);
+  assert.deepEqual([exit, signal], [expected, null]);
 }
 async function isKilled(running) {
   const { signal, errors } = await running.ended;
   assert.deepEqual([signal, errors], ["SIGKILL", ""]);
 }
 
-/** Kills the call after `before` at each point of `rows`, and lets another one finish. */
-async function killEach(t, rows, before) {
-  const whole = reportingHost(t);
+/**
+ * Kills a call at each point of `rows`, and lets another one finish. The call
+ * comes after one that was killed at `before`, if any, and after what `add` puts
+ * there. Every whole call ends with `exit`, and leaves what `assertEnd` wants.
+ */
+async function killEach(t, rows, over = {}) {
+  const { before, add = () => {}, isOpen, exit = 0, assertEnd = assertDelivered } = over;
   const earlier = before === undefined ? 0 : unendedAt(FIRST, before);
-  const prepared = async (host) => {
-    if (before !== undefined) await isKilled(callAt(t, host, "before", { killAt: before }));
+  const prepared = async () => {
+    const host = reportingHost(t, { isOpen });
+    if (before !== undefined) await isKilled(callAt(host, "before", { killAt: before }));
+    add(host);
+    return host;
   };
-  await prepared(whole);
-  await ends(callAt(t, whole, "whole", { minutes: 15 }));
-  assertDelivered(whole, githubOf, { unended: earlier });
+  const whole = await prepared();
+  await ends(callAt(whole, "whole", { minutes: 15 }), exit);
+  assertEnd(whole, githubOf, { unended: earlier });
   await killAtEach(reachedBy(whole, "whole"), rows, async ({ at, left }) => {
-    const host = reportingHost(t);
-    await prepared(host);
-    await isKilled(callAt(t, host, "killed", { minutes: 15, killAt: at }));
+    const host = await prepared();
+    await isKilled(callAt(host, "killed", { minutes: 15, killAt: at }));
     await publishersEnded(host);
     assert.equal(standing(host, githubOf), left);
-    await ends(callAt(t, host, "after", { minutes: 30 }));
-    assertDelivered(host, githubOf, { unended: earlier + unendedAt(rows, at) });
-    await ends(callAt(t, host, "again", { minutes: 45 }));
-    assertDelivered(host, githubOf, { unended: earlier + unendedAt(rows, at) });
+    const unended = earlier + (pointOf(rows, "start publisher") > 0 ? unendedAt(rows, at) : 0);
+    await ends(callAt(host, "after", { minutes: 30 }), exit);
+    assertEnd(host, githubOf, { unended });
+    await ends(callAt(host, "again", { minutes: 45 }), exit);
+    assertEnd(host, githubOf, { unended });
   });
 }
 
@@ -151,20 +208,79 @@ describe("a kill during a call, and the next one", () => {
   it("at each point of a first delivery", (t) => killEach(t, FIRST));
 
   it("at each point of the call after one that was killed right after its delivery", (t) =>
-    killEach(t, SECOND, pointOf(FIRST, "send DELETE /installation/token")));
+    killEach(t, SECOND, { before: pointOf(FIRST, "send DELETE /installation/token") }));
 
-  it("at each point of a call that only finishes a stored receipt", (t) =>
-    killEach(t, FINISH, pointOf(FIRST, "rm working/call-ID/REQUEST")));
+  it("at each point of a call that finishes a stored receipt, and removes an old note and a half-made receipt", (t) => {
+    const others = [OLD, `${OLD}.done`];
+    return killEach(t, FINISH, {
+      before: pointOf(FIRST, "rm working/call-ID/REQUEST"),
+      add(host) {
+        writeFileSync(host.at("receipts", `.${NAME}`), "half");
+        putNote(host, OLD, noteOf());
+        putReceipt(host, OLD, receiptOf("claim-2"));
+        putReceipt(host, `${OLD}.done`, "");
+      },
+      assertEnd: (host, github, given) =>
+        assertDelivered(host, github, { ...given, beside: others }),
+    });
+  });
 
-  it("no write, link, rename, removal, send or start of the source is without a row", () => {
-    const calls =
-      /\b(?:mkdirSync|chmodSync|fchmodSync|writeFileSync|fsyncSync|linkSync|renameSync|rmSync|start)\(|openSync\(\w+, "wx"/;
+  it("at each point of a call that ends with a request that waits", (t) =>
+    killEach(t, REFUSED, { isOpen: false, exit: 3, assertEnd: assertWaits }));
+
+  it("at each point of a call that finds a wrong receipt", (t) =>
+    killEach(t, WRONG, {
+      exit: 3,
+      add: (host) => putReceipt(host, NAME, "a person's"),
+      assertEnd(host, github, given) {
+        assertWaits(host, github, { ...given, receipts: [NAME] });
+        assert.equal(readFileSync(host.at("receipts", NAME), "utf8"), "a person's");
+      },
+    }));
+
+  it("at each point of a call that puts another one's lock back", async (t) => {
+    /** `late` finds a dead lock, and goes on once `first` has it and its publisher runs. */
+    const both = async (killAt) => {
+      const host = reportingHost(t);
+      writeFileSync(host.at("working", "lock"), JSON.stringify(await goneProcess()));
+      const late = callAt(host, "late", { stops: ["take"], killAt });
+      await late.reached("take");
+      writeFileSync(host.at("hold"), "");
+      const first = callAt(host, "first");
+      await until(() => existsSync(host.at("held")), "the first one's publisher is at its write");
+      late.go("take");
+      const { exit, signal } = await late.ended;
+      writeFileSync(host.at("go"), "");
+      return { host, late: [exit, signal], first };
+    };
+    const whole = await both();
+    assert.deepEqual(whole.late, [1, null]);
+    await ends(whole.first);
+    assertDelivered(whole.host, githubOf);
+    const reached = reachedBy(whole.host, "late");
+    const before = reached.length - PUT_BACK.length;
+    await killAtEach(reached.slice(before), PUT_BACK, async ({ at, left }) => {
+      const { host, late, first } = await both(before + at);
+      assert.deepEqual(late, [null, "SIGKILL"]);
+      await ends(first, left);
+      await ends(callAt(host, "after", { minutes: 15 }));
+      assertDelivered(host, githubOf);
+    });
+  });
+
+  it("no call in the source that writes, links, renames, removes, sends or starts is without a row", () => {
+    const own =
+      "tidy|linked|writeOwn|putShared|writeNote|setWaiting|finish|storeReceipt|flushFolder|release|requestToken|revokeToken|start";
+    const calls = new RegExp(
+      `\\b(?:mkdirSync|chmodSync|fchmodSync|writeFileSync|fsyncSync|linkSync|renameSync|rmSync|${own})\\(|openSync\\(\\w+, "wx"`,
+    );
     const missed = readFileSync(join(ROOT, COMMAND), "utf8")
       .split("\n")
       .filter((line, i) => calls.test(line) && !visited.has(`${COMMAND}:${i + 1}`))
-      .filter((line) => !/^\s*(?:\/\/|\*)/.test(line))
+      .filter((line) => !/^\s*(?:\/\/|\/?\*|function )/.test(line))
       .map((line) => line.trim());
-    assert.deepEqual(missed, []);
+    // Only a lock that could not be flushed comes here, and a kill leaves it as one before the flush does.
+    assert.deepEqual(missed, ["release();"]);
   });
 });
 
@@ -172,7 +288,7 @@ describe("a kill of the call alone", () => {
   it("while its publisher goes on beside the next call's gives one delivery, one receipt and one `done`", async (t) => {
     const host = reportingHost(t);
     writeFileSync(host.at("hold"), "");
-    const killed = callAt(t, host, "killed");
+    const killed = callAt(host, "killed");
     await until(() => existsSync(host.at("held")), "the publisher is at its first write");
     killed.kill();
     await isKilled(killed);
@@ -181,7 +297,7 @@ describe("a kill of the call alone", () => {
     const deadFolder = readdirSync(host.at("working")).find((name) => name.startsWith("call-"));
 
     // The next call removes the dead one's files, and its own publisher meets the first one's Checkpoint.
-    const next = await callAt(t, host, "next", { minutes: 15 }).ended;
+    const next = await callAt(host, "next", { minutes: 15 }).ended;
     assert.deepEqual([next.exit, next.errors], [3, ""]);
     assert.match(next.lines.join(), /^security publish: (?:in-progress|pending)[a-z -]* \w{8}$/);
     assert.ok(!existsSync(host.at("working", deadFolder)));
@@ -191,7 +307,7 @@ describe("a kill of the call alone", () => {
     writeFileSync(host.at("go"), "");
     await publishersEnded(host);
     assert.ok(!existsSync(host.at("working", deadFolder)), "it does not make its folder again");
-    await ends(callAt(t, host, "last", { minutes: 45 }));
+    await ends(callAt(host, "last", { minutes: 45 }));
     assertDelivered(host, githubOf, { unended: 1 });
     assert.equal(publishersOf(host).length, 3);
     assert.equal(tokensOf(host).length, 3);
@@ -201,15 +317,41 @@ describe("a kill of the call alone", () => {
   it("and its publisher ends while the next call runs: the same", async (t) => {
     const host = reportingHost(t);
     writeFileSync(host.at("hold"), "");
-    const killed = callAt(t, host, "killed");
+    const killed = callAt(host, "killed");
     await until(() => existsSync(host.at("held")), "the publisher is at its first write");
     killed.kill();
     await isKilled(killed);
-    const next = callAt(t, host, "next", { minutes: 15 });
+    const next = callAt(host, "next", { minutes: 15 });
     writeFileSync(host.at("go"), "");
     await next.ended;
     await publishersEnded(host);
-    await ends(callAt(t, host, "last", { minutes: 45 }));
+    await ends(callAt(host, "last", { minutes: 45 }));
     assertDelivered(host, githubOf, { unended: 1 });
+  });
+});
+
+describe("a real SIGTERM to a process that runs the call", () => {
+  it("lets its publisher end, keeps the delivery, and starts nothing for the next request", async (t) => {
+    const host = reportingHost(t);
+    let claim;
+    for (let i = 3; claim === undefined; i += 1) {
+      if (nameOf(`claim-${i}`) > NAME) claim = `claim-${i}`;
+    }
+    const other = addRequest(host, claim);
+    writeFileSync(host.at("hold"), "");
+    const stopped = callAt(host, "stopped");
+    await until(() => existsSync(host.at("held")), "the publisher is at its first write");
+    stopped.kill("SIGTERM");
+    await until(() => existsSync(host.at("stopped.SIGTERM")), "the signal is there");
+    assert.equal(publishersOf(host)[0].exit, undefined, "the publisher goes on");
+    writeFileSync(host.at("go"), "");
+    await ends(stopped, 3);
+    assert.ok(!existsSync(host.at("working", `${other}.json`)), "the other one is not counted");
+    assertDelivered(host, githubOf);
+    assert.equal(publishersOf(host).length, 1);
+
+    rmSync(host.at("spool", other), { recursive: true });
+    await ends(callAt(host, "after", { minutes: 15 }));
+    assertDelivered(host, githubOf);
   });
 });

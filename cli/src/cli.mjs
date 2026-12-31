@@ -1,11 +1,11 @@
-// Argument parsing and dispatch. Exit codes: 0 ok, 1 a check failed (or a
-// warning under --strict, a refused tag, change or deep-scan, a failed sandbox
-// step, a Stage that did not complete), 2 usage error (a missing answer with no
-// terminal included), 3 a deep-scan or stage limit stopped the run (after any
-// report is copied out and the sandbox torn down), 20 Reporting eligibility or
-// the Start proof refused before anything ran, 130 or 143 interrupted by SIGINT
-// or SIGTERM (likewise). For `security publish` and `publish-local` only: 3 a
-// later call may complete the delivery or it may wait for a person, 4 it waits.
+// Argument parsing and dispatch. Exit codes: 0 ok, 1 a check failed (a warning
+// under --strict, a refused tag, change or deep-scan, a failed sandbox step or
+// Stage), 2 usage error (no terminal for an answer too), 3 a deep-scan or stage
+// limit stopped the run (report copied out, sandbox torn down), 20 Reporting
+// eligibility or the Start proof refused before anything ran, 130 or 143 SIGINT
+// or SIGTERM (likewise). `security publish`: 3 a later call may complete the
+// delivery or it may wait for a person, 4 it waits. `publish-local`: 1 every
+// refusal, usage too, 3 a request is open or waits for a person, never 2 or 4.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";

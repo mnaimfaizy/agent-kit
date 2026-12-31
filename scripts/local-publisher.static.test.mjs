@@ -78,6 +78,39 @@ test("no module of theirs names the publisher's settings, its secrets or its com
   assert.match(text, /"engine_account"/);
 });
 
+// The transfer's own `identities` option and the word "installation" in a comment are rightful.
+const SETTINGS_READ = [
+  /\bsettings\??\.(?:key|identities|installation|checkpoints)\b/,
+  /\{[^{}]*\b(?:key|identities|installation|checkpoints)\b[^{}]*\}\s*=\s*[\w.]*settings\b/i,
+  /\bsettings\??(?:\.)?\[/,
+  /\.(?:identities|installation|checkpoints)\b/,
+  /["'](?:identities|installation|checkpoints)["']/,
+  /\bcheckpoints\b/,
+];
+test("no module of theirs reads the settings' key, identities, installation or Checkpoint folder", () => {
+  for (const form of SETTINGS_READ) {
+    assert.deepEqual(
+      ENGINE.filter((path) => form.test(code(path))),
+      [],
+      String(form),
+    );
+  }
+  for (const text of [
+    "read(settings.key)",
+    "host.settings?.identities",
+    "const { spool, key } = settings;",
+    "const { installation: id } = host.settings;",
+    'settings["key"]',
+    "given.checkpoints",
+    'value["installation"]',
+  ]) {
+    assert.ok(
+      SETTINGS_READ.some((form) => form.test(text)),
+      text,
+    );
+  }
+});
+
 test("only the CLI's dispatch imports the command, and only the two accounts' modules what they share", () => {
   assert.deepEqual(naming(/from "[^"]*\/local-publisher\.mjs"/), ["cli/src/cli.mjs"]);
   assert.deepEqual(naming(/from "[^"]*\/app-token\.mjs"/), [COMMAND]);

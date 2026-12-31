@@ -18,6 +18,7 @@ import {
   nameOf,
   NOW,
   treeOf,
+  until,
 } from "./local-publisher-fixtures.mjs";
 
 const LATER = NOW + 15 * MINUTE;
@@ -50,11 +51,11 @@ describe("the lock", () => {
 
   it("holds a second call off, which changes nothing", async (t) => {
     const host = hostWith(t);
-    const first = callProcess(t, host, "first", { stops: ["deliver-1"] });
+    const first = callProcess(host, "first", { stops: ["deliver-1"] });
     await first.reached("deliver-1");
     assert.deepEqual(json(lockOf(host)), identityOf(first.pid));
     const before = treeOf(host);
-    const second = await callProcess(t, host, "second").ended;
+    const second = await callProcess(host, "second").ended;
     assert.deepEqual([second.exit, second.lines], [1, [BUSY]]);
     assert.deepEqual(treeOf(host), before);
     first.go("deliver-1");
@@ -65,7 +66,7 @@ describe("the lock", () => {
 
   it("of a killed call is taken over, and what it left is removed", async (t) => {
     const host = hostWith(t);
-    const killed = callProcess(t, host, "killed", { stops: ["deliver-1"] });
+    const killed = callProcess(host, "killed", { stops: ["deliver-1"] });
     await killed.reached("deliver-1");
     assert.ok(readdirSync(host.at("working")).some((name) => name.startsWith("call-")));
     killed.kill();
@@ -110,27 +111,34 @@ describe("the lock", () => {
 const LIMITED = { timeout: 30_000 };
 
 describe("two calls that find the lock of a dead one", () => {
-  it("both started at once: one goes on, and one ends `busy`", LIMITED, async (t) => {
+  it("both started at once: never do two go on, and a later one does", LIMITED, async (t) => {
     const host = hostWith(t);
     writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
     const calls = ["a", "b"].map((name) => ({
       name,
-      ...callProcess(t, host, name, { stops: ["take", "deliver-1"] }),
+      ...callProcess(host, name, { stops: ["take", "deliver-1"] }),
     }));
     await Promise.all(calls.map((c) => c.reached("take")));
     for (const c of calls) c.go("take");
-    const loser = await Promise.race(calls.map((c) => c.ended));
-    assert.deepEqual([loser.exit, loser.lines], [1, [BUSY]]);
+    const isOn = (c) => c.hasReached("deliver-1");
+    await until(() => calls.every((c) => isOn(c) || c.isOver()), "each goes on or ends");
+    const on = calls.filter(isOn);
+    // Each may find that the other has just taken its lock, so both may end `busy`.
+    assert.ok(on.length <= 1);
     for (const c of calls) c.go("deliver-1");
-    const all = await Promise.all(calls.map((c) => c.ended));
-    assert.deepEqual(all.map(({ exit }) => exit).sort(), [1, 3]);
+    for (const c of calls) {
+      const { exit, lines } = await c.ended;
+      assert.deepEqual([exit, lines], on.includes(c) ? [3, [pending("claim-1")]] : [1, [BUSY]]);
+    }
+    const later = await call(host, { now: () => LATER });
+    assert.deepEqual([later.exit, later.lines], [3, [pending("claim-1")]]);
     assert.deepEqual(readdirSync(host.at("working")), [noteName("claim-1")]);
   });
 
   it("one whose lock is gone when it wants to take it ends `busy`", LIMITED, async (t) => {
     const host = hostWith(t);
     writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
-    const late = callProcess(t, host, "late", { stops: ["take"] });
+    const late = callProcess(host, "late", { stops: ["take"] });
     await late.reached("take");
     rmSync(lockOf(host));
     late.go("take");
@@ -142,9 +150,9 @@ describe("two calls that find the lock of a dead one", () => {
   it("one takes the other's new lock by mistake, and puts it back", LIMITED, async (t) => {
     const host = hostWith(t);
     writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
-    const late = callProcess(t, host, "late", { stops: ["take"] });
+    const late = callProcess(host, "late", { stops: ["take"] });
     await late.reached("take");
-    const first = callProcess(t, host, "first", { stops: ["deliver-1"] });
+    const first = callProcess(host, "first", { stops: ["deliver-1"] });
     await first.reached("deliver-1");
     const bytes = readFileSync(lockOf(host));
     late.go("take");
@@ -163,13 +171,13 @@ describe("two calls that find the lock of a dead one", () => {
       const claims = inOrder("claim-1", "claim-2");
       const host = hostWith(t, claims);
       writeFileSync(lockOf(host), JSON.stringify(await goneProcess()));
-      const late = callProcess(t, host, "late", { stops: ["take", "put-back"] });
+      const late = callProcess(host, "late", { stops: ["take", "put-back"] });
       await late.reached("take");
-      const first = callProcess(t, host, "first", { stops: ["deliver-1", "deliver-2"] });
+      const first = callProcess(host, "first", { stops: ["deliver-1", "deliver-2"] });
       await first.reached("deliver-1");
       late.go("take");
       await late.reached("put-back");
-      const third = callProcess(t, host, "third", {
+      const third = callProcess(host, "third", {
         stops: ["deliver-1", "deliver-2"],
         now: LATER,
       });

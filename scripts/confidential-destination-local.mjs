@@ -12,6 +12,7 @@ import {
   addRequest,
   callProcess,
   deskOf,
+  endProcess,
   executionOf,
   json,
   makeHost,
@@ -27,10 +28,18 @@ import { ACTIVE_KEY, DESTINATION, SOURCE } from "./reporting-eligibility-fixture
 const PUBLISHER = fileURLToPath(new URL("confidential-destination-process.mjs", import.meta.url));
 export const CLAIM = "claim-1";
 export const NAME = nameOf(CLAIM);
+/** Another run's request, which the engine has removed. */
+export const OLD = nameOf("claim-2");
 
-/** A computer whose one request holds a report that its publisher's stand-in for age opens. */
-export function reportingHost(t) {
+/**
+ * A computer whose one request holds a report that its publisher's stand-in for
+ * age opens, or with `isOpen` false a report that it does not.
+ */
+export function reportingHost(t, { isOpen = true } = {}) {
   const host = makeHost(t);
+  host.atEnd(async () => {
+    for (const identity of linesOf(host.at("started.jsonl"))) await endProcess(identity);
+  });
   const subject = structuredClone(SUBJECT["pr-introduced"]);
   subject.envelope.source.id = SOURCE;
   const { head, base } = subject.envelope;
@@ -41,11 +50,14 @@ export function reportingHost(t) {
   };
   const [identity] = Object.values(json(host.at("identities")));
   const text = padded(record, subject).toString("utf8").trimEnd();
-  addRequest(host, CLAIM, { sealed: `${sha256(identity)}\n${text}`, facts: { execution } });
+  addRequest(host, CLAIM, {
+    sealed: `${sha256(isOpen ? identity : "")}\n${text}`,
+    facts: { execution },
+  });
   return host;
 }
 
-/** The points that a call reached, each as `[label, place in the source]`. */
+/** The points that a call reached, each as `[label, place in the source, places that led to it]`. */
 export const traceOf = (host, name) =>
   readFileSync(host.at(`${name}.trace`), "utf8")
     .trimEnd()
@@ -53,15 +65,17 @@ export const traceOf = (host, name) =>
     .map((line) => JSON.parse(line));
 
 /** One call over the real publisher, `minutes` after the first, which may end itself at a point. */
-export function callAt(t, host, name, { minutes = 0, killAt } = {}) {
+export function callAt(host, name, { minutes = 0, killAt, stops, request } = {}) {
   const now = NOW + minutes * MINUTE;
   writeFileSync(host.at("clock"), String(now));
-  return callProcess(t, host, name, {
+  return callProcess(host, name, {
     now,
+    stops,
+    request,
     publisher: PUBLISHER,
     points: {
       under: [host.at("working"), host.at("receipts")],
-      names: { [`${host.root}/`]: "", [NAME]: "REQUEST" },
+      names: { [`${host.root}/`]: "", [NAME]: "REQUEST", [OLD]: "OLD" },
       trace: host.at(`${name}.trace`),
       ...(killAt === undefined ? {} : { killAt }),
     },
@@ -99,18 +113,37 @@ export function standing(host, githubOf) {
   if (files.includes(`${NAME}.done`)) return "done";
   if (files.includes(NAME)) return "receipt";
   if (githubOf(host.root).issues.length > 0) return "delivered";
-  return existsSync(host.at("working", `${NAME}.json`)) ? "counted" : "nothing";
+  const note = host.at("working", `${NAME}.json`);
+  if (!existsSync(note)) return "nothing";
+  return json(note).waiting ? "waiting" : "counted";
 }
 
 /** One delivery, one receipt, one `done`, no second write, and nothing left over. */
-export function assertDelivered(host, githubOf, { unended = 0 } = {}) {
+export function assertDelivered(host, githubOf, { unended = 0, beside = [] } = {}) {
   const github = githubOf(host.root);
   assert.equal(github.issues.length, 1, "one issue");
   assert.deepEqual(github.forbidden, []);
   const writes = github.log.map((asked) => asked.split(" ")[0]).filter((verb) => verb !== "GET");
   assert.deepEqual(writes.sort(), ["POST", "PUT"], "one write of each");
-  assert.deepEqual(readdirSync(host.at("receipts")).sort(), [NAME, `${NAME}.done`]);
+  assert.deepEqual(
+    readdirSync(host.at("receipts")).sort(),
+    [NAME, `${NAME}.done`, ...beside].sort(),
+  );
   assert.deepEqual(readdirSync(host.at("working")), []);
+  assertTokens(host, unended);
+}
+
+/** A request that waits for a person: its note, no `done`, nothing delivered and nothing left over. */
+export function assertWaits(host, githubOf, { unended = 0, receipts = [] } = {}) {
+  assert.deepEqual(githubOf(host.root).issues, []);
+  assert.deepEqual(readdirSync(host.at("receipts")), receipts);
+  assert.deepEqual(readdirSync(host.at("working")), [`${NAME}.json`]);
+  assert.equal(json(host.at("working", `${NAME}.json`)).waiting, true);
+  assertTokens(host, unended);
+}
+
+/** The publishers got two variables each, and all tokens but `unended` were ended, once. */
+function assertTokens(host, unended) {
   for (const { env } of publishersOf(host)) {
     assert.deepEqual(env, ["AGENT_KIT_REPORTING_TOKEN", "AGENT_KIT_TRANSFER_IDENTITIES"]);
   }

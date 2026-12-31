@@ -12,10 +12,14 @@ import { fileURLToPath } from "node:url";
 
 import { main } from "../cli/src/cli.mjs";
 import { startLocalPublisher } from "../cli/src/exec.mjs";
+import { identityOf } from "../cli/src/factory/run/confidential-record.mjs";
+import { deliveryIdentity } from "../cli/src/security/audit-delivery.mjs";
 import {
   addRequest,
   call,
   deskOf,
+  endProcess,
+  executionOf,
   json,
   makeHost,
   MINUTE,
@@ -28,6 +32,7 @@ import {
   receiptOf,
   tokensOf,
   until,
+  withFault,
 } from "./local-publisher-fixtures.mjs";
 
 const CHILD = fileURLToPath(new URL("local-publisher-child.mjs", import.meta.url));
@@ -255,6 +260,51 @@ describe("a delivery", () => {
     assert.equal(readFileSync(other.at("receipts", name), "utf8"), "a person's");
   });
 
+  it("finds the receipt of another commit there: it stays, and gets no `done`", async (t) => {
+    const name = nameOf("claim-1");
+    const { execution } = receiptOf("claim-1");
+    const other = executionOf("claim-1", { head: "c".repeat(40) });
+    const earlier = receiptOf("claim-1", {
+      execution: other,
+      delivery: deliveryIdentity(other, receiptOf("claim-1").destination),
+    });
+    assert.equal(execution.execution, other.execution, "the same run's key");
+    for (const isDone of [false, true]) {
+      const host = hostWith(t, "claim-1");
+      const { exit, lines } = await call(host, {
+        deliver(given) {
+          putReceipt(host, name, earlier);
+          if (isDone) putReceipt(host, `${name}.done`, "");
+          return delivers("claim-1")(given);
+        },
+      });
+      assert.deepEqual([exit, lines], [3, [said("not-stored", "claim-1")]]);
+      assert.deepEqual(json(host.at("receipts", name)), earlier);
+      assert.equal(existsSync(host.at("receipts", `${name}.done`)), isDone);
+      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+      isEnded(host);
+    }
+  });
+
+  it("whose receipt cannot be read stays open, and the next call stores it", async (t) => {
+    for (const [fn, code] of [
+      ["openSync", "EMFILE"],
+      ["readFileSync", "EIO"],
+    ]) {
+      const host = hostWith(t, "claim-1");
+      const fault = { fn, end: "/receipt/receipt.json", code };
+      const { exit, lines } = await withFault(fault, () =>
+        call(host, { deliver: delivers("claim-1") }),
+      );
+      assert.deepEqual([exit, lines], [3, [said("no-answer", "claim-1")]]);
+      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+      assert.deepEqual(readdirSync(host.at("receipts")), []);
+      isEnded(host);
+      const now = () => NOW + 15 * MINUTE;
+      assert.equal((await call(host, { now, deliver: delivers("claim-1") })).exit, 0);
+    }
+  });
+
   it("of every request gives exit 0, and of all but one exit 3", async (t) => {
     const host = hostWith(t, "claim-1", "claim-2");
     const claims = { [nameOf("claim-1")]: "claim-1", [nameOf("claim-2")]: "claim-2" };
@@ -410,25 +460,48 @@ describe("a lock that another call took before a request", () => {
 describe("a stop", () => {
   const stopAt = async (t, over) => {
     const host = hostWith(t, "claim-1", "claim-2");
+    const names = ["claim-1", "claim-2"].map(nameOf);
+    const claimOf = (name) => (name === names[0] ? "claim-1" : "claim-2");
+    const delivered = [];
+    const deliver = (given) => {
+      delivered.push(given.name);
+      return delivers(claimOf(given.name))(given);
+    };
     const stop = new AbortController();
-    const run = await call(host, { signal: stop.signal, ...over(stop, host) });
+    const run = await call(host, { signal: stop.signal, deliver, ...over(stop, host, deliver) });
     isEnded(host);
     assert.ok(!existsSync(host.at("working", "lock")));
-    return { ...run, host };
+    const [receipts, working] = ["receipts", "working"].map((name) => readdirSync(host.at(name)));
+
+    const now = () => NOW + 15 * MINUTE;
+    const next = await call(host, { now, deliver });
+    assert.equal(next.exit, 0);
+    assert.deepEqual(delivered.toSorted(), names.toSorted(), "each is delivered once");
+    assert.deepEqual(
+      readdirSync(host.at("receipts")).sort(),
+      names.flatMap((name) => [name, `${name}.done`]).sort(),
+    );
+    for (const name of names) {
+      assert.deepEqual(json(host.at("receipts", name)), receiptOf(claimOf(name)));
+    }
+    assert.deepEqual(readdirSync(host.at("working")), []);
+    isEnded(host);
+    return { ...run, receipts: receipts.sort(), working };
   };
 
   it("before the first request starts nothing and counts nothing", async (t) => {
-    const { exit, lines, tried, host } = await stopAt(t, (stop) => {
+    let sent = 0;
+    const { exit, lines, tried, working } = await stopAt(t, (stop) => {
       stop.abort();
-      return {};
+      return { onSend: () => (sent += 1) };
     });
-    assert.deepEqual([exit, lines, tried], [3, [], []]);
-    assert.deepEqual(readdirSync(host.at("working")), []);
-    assert.deepEqual(deskOf(host), []);
+    assert.deepEqual([exit, lines, tried, working, sent], [3, [], [], [], 0]);
   });
 
   it("before the token is asked for asks for none", async (t) => {
-    const { exit, lines, tried, host } = await stopAt(t, (stop, { at }) => ({
+    let sent = 0;
+    const { exit, lines, tried, working } = await stopAt(t, (stop, { at }) => ({
+      onSend: () => (sent += 1),
       look: {
         get [at("app-key")]() {
           // Its last look, at the open file, is right before the use.
@@ -437,33 +510,66 @@ describe("a stop", () => {
         },
       },
     }));
-    assert.deepEqual([exit, tried, deskOf(host)], [3, [], []]);
+    assert.deepEqual([exit, tried, sent, working.length], [3, [], 0, 1]);
     assert.match(lines.join(), /^security publish-local: not-started \w{8}$/);
   });
 
   it("while the token is asked for ends it, and starts no publisher", async (t) => {
-    const { exit, lines, tried, host } = await stopAt(t, (stop) => ({
-      onSend: () => stop.abort(),
-    }));
-    assert.deepEqual([exit, tried], [3, []]);
-    assert.match(lines.join(), /^security publish-local: not-started \w{8}$/);
-    assert.equal(tokensOf(host).length, 1);
-  });
-
-  it("while a publisher runs lets it end, handles it in full, and starts no other", async (t) => {
-    const { exit, lines, tried, host } = await stopAt(t, (stop) => ({
-      deliver(given) {
+    const sent = [];
+    const { exit, lines, tried } = await stopAt(t, (stop) => ({
+      onSend(asked) {
+        sent.push(asked.split(" ")[0]);
         stop.abort();
-        return delivers(given.name === nameOf("claim-1") ? "claim-1" : "claim-2")(given);
       },
     }));
-    assert.equal(exit, 3, "the other one is still open");
-    assert.equal(tried.length, 1);
-    assert.match(lines.join(), /^security publish: delivered \w{8}$/);
-    const [{ name }] = tried;
-    assert.deepEqual(readdirSync(host.at("receipts")).sort(), [name, `${name}.done`]);
-    assert.deepEqual(readdirSync(host.at("working")), []);
+    assert.deepEqual([exit, tried, sent], [3, [], ["POST", "DELETE"]]);
+    assert.match(lines.join(), /^security publish-local: not-started \w{8}$/);
   });
+
+  /** Each lets its publisher end, handles it in full, and starts no other. */
+  const DURING = {
+    "while a publisher runs": (stop, _, deliver) => ({
+      deliver(given) {
+        stop.abort();
+        return deliver(given);
+      },
+    }),
+    "while the token is ended": (stop) => ({
+      onSend: (asked) => asked.startsWith("DELETE") && stop.abort(),
+    }),
+    "between the receipt and `done`": (stop, { at }) => ({
+      look: Object.defineProperties(
+        {},
+        Object.fromEntries(
+          ["claim-1", "claim-2"].map((claim) => [
+            at("receipts", `.${nameOf(claim)}.done`),
+            {
+              get() {
+                assert.ok(existsSync(at("receipts", nameOf(claim))), "the receipt is there");
+                stop.abort();
+                return {};
+              },
+            },
+          ]),
+        ),
+      ),
+    }),
+  };
+  for (const [when, over] of Object.entries(DURING)) {
+    it(`${when} still ends with the receipt and \`done\`, and starts no other`, async (t) => {
+      let stopped;
+      const { exit, lines, tried, receipts, working } = await stopAt(t, (stop, ...rest) => {
+        stopped = stop.signal;
+        return over(stop, ...rest);
+      });
+      assert.ok(stopped.aborted);
+      assert.equal(exit, 3, "the other one is still open");
+      assert.equal(tried.length, 1);
+      assert.match(lines.join(), /^security publish: delivered \w{8}$/);
+      const [{ name }] = tried;
+      assert.deepEqual([receipts, working], [[name, `${name}.done`], []]);
+    });
+  }
 
   it("comes from three signals, which the CLI listens to for this command alone", async () => {
     const log = [];
@@ -511,23 +617,26 @@ describe("a real process", () => {
       return true;
     }
   };
+  const nap = new Int32Array(new SharedArrayBuffer(4));
   /** One call whose publisher is a process that does as `script` says. */
   async function callReal(t, script, over = {}) {
     const host = hostWith(t, "claim-1");
     writeFileSync(host.at("script.json"), JSON.stringify(script));
-    const pids = [];
-    t.after(() => {
-      const helper = existsSync(host.at("seen.json")) ? json(host.at("seen.json")).helper : null;
-      for (const target of [...pids.map((pid) => -pid), ...(helper ? [helper] : [])]) {
-        try {
-          process.kill(target, "SIGKILL");
-        } catch {}
-      }
+    const started = [];
+    host.atEnd(async () => {
+      if (existsSync(host.at("seen.json"))) started.push(json(host.at("seen.json")).helperIdentity);
+      for (const identity of started) if (identity !== undefined) await endProcess(identity);
     });
     const run = await call(host, {
       start(given) {
         const child = startLocalPublisher(given, CHILD);
-        if (child.pid !== undefined) pids.push(child.pid);
+        started.push(identityOf(child.pid));
+        // The time limit counts from here on: what the process does before is not under test.
+        const end = Date.now() + 20_000;
+        while (!existsSync(host.at("seen.json"))) {
+          assert.ok(Date.now() < end, "the process notes what it was started with");
+          Atomics.wait(nap, 0, 0, 5);
+        }
         return child;
       },
       ...over,

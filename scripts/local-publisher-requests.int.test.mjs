@@ -24,6 +24,7 @@ import { TRANSFER_OUTPUT_CAP } from "../cli/src/exec.mjs";
 import {
   addRequest,
   call,
+  deskOf,
   executionOf,
   json,
   makeHost,
@@ -36,10 +37,12 @@ import {
   putNote,
   putReceipt,
   receiptOf,
+  recorded,
   sha256,
   treeOf,
+  withFault,
 } from "./local-publisher-fixtures.mjs";
-import { OTHER, policyText } from "./reporting-eligibility-fixtures.mjs";
+import { OTHER, policyText, SOURCE } from "./reporting-eligibility-fixtures.mjs";
 
 const said = (text, claim) => `security publish-local: ${text} ${nameOf(claim).slice(0, 8)}`;
 const pending = (claim) => `security publish: pending ${nameOf(claim).slice(0, 8)}`;
@@ -47,6 +50,9 @@ const notesOf = (...claims) => claims.map((claim) => `${nameOf(claim)}.json`).so
 const MISMATCH = "security publish-local: refused policy-mismatch";
 const noteAt = (host, claim) => host.at("working", `${nameOf(claim)}.json`);
 const doneAt = (host, claim) => host.at("receipts", `${nameOf(claim)}.done`);
+/** A receipt whose source is a number that JSON can hold and no digest can be taken of. */
+const endless = (claim) =>
+  JSON.stringify(receiptOf(claim)).replace(`"source":${SOURCE}`, '"source":1e999');
 const triedNames = ({ tried }) => tried.map(({ name }) => name).sort();
 
 describe("a request with a receipt", () => {
@@ -154,6 +160,7 @@ describe("a request with a receipt", () => {
     "with a time that is none": (h, name) =>
       putReceipt(h, name, receiptOf("claim-1", { confirmed: 1.5 })),
     "with one field more": (h, name) => putReceipt(h, name, receiptOf("claim-1", { more: 1 })),
+    "with a source without an end": (h, name) => putReceipt(h, name, endless("claim-1")),
     "that is no JSON": (h, name) => putReceipt(h, name, "{"),
     "with another mode": (h, name) => putReceipt(h, name, receiptOf("claim-1"), 0o644),
     "that is a link": (h, name) => {
@@ -299,6 +306,110 @@ describe("what may be tried now", () => {
   });
 });
 
+describe("an old note", () => {
+  const withOld = (t, receipt) => {
+    const host = makeHost(t);
+    addRequest(host, "claim-1");
+    putNote(host, nameOf("claim-2"), noteOf());
+    putReceipt(host, nameOf("claim-2"), receipt);
+    putReceipt(host, `${nameOf("claim-2")}.done`, "");
+    return host;
+  };
+
+  it("whose receipt is wrong stays, and the requests go on", async (t) => {
+    const host = withOld(t, endless("claim-2"));
+    const { exit, lines } = await call(host);
+    assert.deepEqual([exit, lines], [3, [pending("claim-1")]]);
+    assert.deepEqual(readdirSync(host.at("working")).sort(), notesOf("claim-1", "claim-2"));
+  });
+
+  it("whose receipt cannot be read stays until it can, and the requests go on", async (t) => {
+    const host = withOld(t, receiptOf("claim-2"));
+    const fault = { fn: "openSync", end: `/${nameOf("claim-2")}`, code: "EIO" };
+    const { exit, lines } = await withFault(fault, () => call(host));
+    assert.deepEqual([exit, lines], [3, [pending("claim-1")]]);
+    assert.deepEqual(readdirSync(host.at("working")).sort(), notesOf("claim-1", "claim-2"));
+    await call(host);
+    assert.deepEqual(readdirSync(host.at("working")), notesOf("claim-1"));
+  });
+
+  it("that fails while another call takes the lock does not keep this call going", async (t) => {
+    const host = withOld(t, receiptOf("claim-2"));
+    const onFault = () => writeFileSync(host.at("working", "lock"), "{}");
+    const fault = { fn: "openSync", end: `/${nameOf("claim-2")}`, code: "EIO", onFault };
+    const { exit, lines, tried } = await withFault(fault, () => call(host));
+    assert.deepEqual([exit, lines, tried], [1, ["security publish-local: refused busy"], []]);
+    assert.ok(!existsSync(noteAt(host, "claim-1")));
+  });
+});
+
+describe("what could not be read", () => {
+  const name = nameOf("claim-1");
+  const FAULTS = [
+    ...["EIO", "EMFILE", "ENOMEM"].flatMap((code) =>
+      ["", "/request.json", "/facts.json", "/transfer.age"].map((file) => [
+        "openSync",
+        `spool/${name}${file}`,
+        code,
+      ]),
+    ),
+    ...["request.json", "facts.json", "transfer.age"].map((file) => [
+      "readFileSync",
+      `spool/${name}/${file}`,
+      "EIO",
+    ]),
+  ];
+  for (const [fn, end, code] of FAULTS) {
+    const what = end.replace(name, "<name>");
+    it(`${what}, with ${code} from ${fn}, leaves the request open, and the next call tries it`, async (t) => {
+      const host = makeHost(t);
+      addRequest(host, "claim-1");
+      const { exit, lines, tried } = await withFault({ fn, end, code }, () => call(host));
+      assert.deepEqual([exit, lines, tried], [3, [said("not-started", "claim-1")], []]);
+      assert.deepEqual(json(noteAt(host, "claim-1")), noteOf({ calls: 1, last: NOW }));
+      const next = await call(host, { now: () => NOW + 15 * MINUTE });
+      assert.deepEqual(next.lines, [pending("claim-1")]);
+    });
+  }
+
+  it("since this account may not open it, or since it is a socket, is not valid", async (t) => {
+    for (const code of ["EACCES", "ENXIO"]) {
+      const host = makeHost(t);
+      addRequest(host, "claim-1");
+      const fault = { fn: "openSync", end: `spool/${name}/request.json`, code };
+      const { exit, lines } = await withFault(fault, () => call(host));
+      assert.deepEqual([exit, lines], [3, [said("refused request-invalid", "claim-1")]]);
+      assert.equal(json(noteAt(host, "claim-1")).waiting, true);
+    }
+  });
+
+  it("of the receipt or the note neither starts a call nor makes the request wait", async (t) => {
+    for (const [end, put] of [
+      [`receipts/${name}`, (h) => putReceipt(h, name, receiptOf("claim-1"))],
+      [`working/${name}.json`, (h) => putNote(h, name, noteOf())],
+    ]) {
+      const host = makeHost(t);
+      addRequest(host, "claim-1");
+      put(host);
+      const before = treeOf(host);
+      const fault = { fn: "openSync", end, code: "EIO" };
+      for (const request of [undefined, name]) {
+        const { exit, lines, tried } = await withFault(fault, () => call(host, { request }));
+        assert.deepEqual([exit, lines, tried], [3, [said("not-started", "claim-1")], []]);
+        assert.deepEqual(treeOf(host), before);
+      }
+    }
+  });
+
+  it("of a receipt whose request is gone stays with the call that a person made", async (t) => {
+    const host = makeHost(t);
+    putReceipt(host, name, receiptOf("claim-1"));
+    const fault = { fn: "openSync", end: `receipts/${name}`, code: "EIO" };
+    const { exit, lines } = await withFault(fault, () => call(host, { request: name }));
+    assert.deepEqual([exit, lines], [3, [said("not-started", "claim-1")]]);
+  });
+});
+
 describe("a request that is not valid", () => {
   const facts = (over) => (h) => addRequest(h, "claim-1", { facts: over });
   const file = (h, name) => h.at("spool", nameOf("claim-1"), name);
@@ -404,11 +515,17 @@ describe("a request that is not valid", () => {
 
       const second = await call(host, options);
       assert.ok(second.lines.includes(said("waiting", "claim-1")));
-      const asked = await call(host, { ...options, request: nameOf("claim-1") });
+      const desk = deskOf(host).length;
+      const { answer: asked, calls } = await recorded(host.root, () =>
+        call(host, { ...options, request: nameOf("claim-1") }),
+      );
       assert.deepEqual(
         [asked.exit, asked.lines],
         [3, [said("refused request-invalid", "claim-1")]],
       );
+      const secrets = calls.filter((one) => /(?:app-key|identities)$/.test(one));
+      assert.deepEqual(secrets, ["lstatSync app-key", "lstatSync identities"], "only looked at");
+      assert.equal(deskOf(host).length, desk, "nothing is sent");
     });
   }
 });

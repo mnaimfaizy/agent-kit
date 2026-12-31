@@ -57,11 +57,14 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
 /** Two publishers can ask at once, so each request has the records for itself. */
 async function answered(root, req) {
   const lock = join(root, "github.lock");
+  const end = Date.now() + 20_000;
   for (;;) {
     try {
       mkdirSync(lock);
       break;
-    } catch {
+    } catch (error) {
+      // One that was killed with it leaves it there.
+      if (error.code !== "EEXIST" || Date.now() > end) throw error;
       await pause();
     }
   }
@@ -127,6 +130,10 @@ async function run() {
         method: init.method,
         path: `${url.pathname}${url.search}`,
         ...(init.body === undefined ? {} : { body: JSON.parse(init.body) }),
+      }).catch((error) => {
+        // The publisher would keep it to itself, as an answer that did not come.
+        note({ unexpected: `the stand-in for GitHub: ${error.message}` });
+        throw error;
       });
       return new Response(answer.body === null ? null : JSON.stringify(answer.body), {
         status: answer.status,

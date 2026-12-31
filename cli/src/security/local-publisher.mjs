@@ -137,6 +137,34 @@ function tidy(path) {
   } catch {}
 }
 
+// What opening a name says when nothing usable is there. Anything else can pass by itself.
+const NOT_USABLE = ["ENOENT", "ENOTDIR", "ELOOP", "EACCES", "ENXIO"];
+
+/** Opens what is there under a name, or gives null when nothing usable is. */
+function opened(path, flags) {
+  try {
+    return openSync(path, fs.O_RDONLY | fs.O_NOFOLLOW | flags);
+  } catch (error) {
+    if (NOT_USABLE.includes(error.code)) return null;
+    throw error;
+  }
+}
+
+/**
+ * As `readPlainFile`, but it throws when the file could not be read: a passing
+ * error of the disk must not count as a wrong file, which waits for a person.
+ */
+function readOrThrow(path, limit, fits) {
+  const fd = opened(path, fs.O_NONBLOCK);
+  if (fd === null) return null;
+  try {
+    const info = fstatSync(fd);
+    return info.isFile() && info.size <= limit && fits(info) ? readFileSync(fd) : null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** A new file of this account alone, on the disk when this returns. */
 function writeOwn(path, bytes) {
   const fd = openSync(path, "wx", OWN_FILE);
@@ -404,7 +432,7 @@ function openCall({ settings, group, lock, deps }) {
 
   const readShared = (name) => {
     const path = join(receipts, name);
-    return readPlainFile(path, JSON_LIMIT, (info) => {
+    return readOrThrow(path, JSON_LIMIT, (info) => {
       const seen = look(path, info);
       return seen.uid === uid && permissions(seen) === FILE_MODE;
     });
@@ -434,25 +462,31 @@ function openCall({ settings, group, lock, deps }) {
     flushFolder(receipts);
   }
 
-  /** Whether the request has a receipt: `fits`, `none`, or `wrong` for one that is not its own. */
-  function receiptOf(name) {
+  /**
+   * Whether the request has a receipt: `fits`, `none`, or `wrong` for one that is
+   * not its own. Without the request's checked `expected`, the receipt's own
+   * execution has to give the request's name.
+   */
+  function receiptOf(name, expected) {
     if (!present(join(receipts, name))) return "none";
     const bytes = readShared(name);
     const receipt = bytes === null ? undefined : parsed(bytes);
-    const execution = isRecord(receipt?.execution) ? receipt.execution : {};
+    const execution = expected ?? (isRecord(receipt?.execution) ? receipt.execution : {});
+    // The source first: JSON can hold a number that no digest can be taken of.
     const isOwn =
-      receiptFits(receipt, execution, destination) &&
       execution.source === source &&
+      receiptFits(receipt, execution, destination) &&
       requestName(execution.execution) === name;
     return isOwn ? "fits" : "wrong";
   }
 
   const isDone = (name) => readShared(doneName(name)) !== null;
+  const isFinished = (name) => receiptOf(name) === "fits" && isDone(name);
 
   function readNote(name) {
     const path = notePath(name);
     if (!present(path)) return NEW_NOTE;
-    const bytes = readPlainFile(path, JSON_LIMIT, (info) => info.uid === uid);
+    const bytes = readOrThrow(path, JSON_LIMIT, (info) => info.uid === uid);
     const note = bytes === null ? undefined : parsed(bytes);
     return isNote(note) ? note : LOST_NOTE;
   }
@@ -499,22 +533,17 @@ function openCall({ settings, group, lock, deps }) {
     return isSame ? bytes : refuse("policy-mismatch");
   }
 
-  /** A request's checked bytes, or null for one that is not valid. */
+  /** A request's checked bytes, or null for one that is not valid. It throws when it cannot tell. */
   function readRequest(name) {
     const path = join(spool, name);
-    let fd;
-    try {
-      fd = openSync(path, fs.O_RDONLY | fs.O_DIRECTORY | fs.O_NOFOLLOW);
-    } catch (error) {
-      if (["ENOENT", "ENOTDIR", "ELOOP", "EACCES"].includes(error.code)) return null;
-      throw error;
-    }
+    const fd = opened(path, fs.O_DIRECTORY);
+    if (fd === null) return null;
     try {
       if (look(path, fstatSync(fd)).uid !== engine) return null;
       // Through the open folder: its name may stand for another one by now.
       const inside = `/proc/self/fd/${fd}`;
       const read = (file, limit) =>
-        readPlainFile(
+        readOrThrow(
           join(inside, file),
           limit,
           (info) => look(join(path, file), info).uid === engine,
@@ -608,9 +637,9 @@ function openCall({ settings, group, lock, deps }) {
   }
 
   /** Puts the publisher's receipt where the engine reads it, and never over another one. */
-  function storeReceipt(name, bytes) {
+  function storeReceipt(name, bytes, execution) {
     try {
-      if (receiptOf(name) !== "fits") putShared(name, bytes);
+      if (receiptOf(name, execution) !== "fits") putShared(name, bytes);
       return true;
     } catch {
       return false;
@@ -631,11 +660,11 @@ function openCall({ settings, group, lock, deps }) {
       if (answer.status !== "delivered") {
         return { ...answer, isFinal: ["refused", "suspended"].includes(answer.status) };
       }
-      const bytes = readPlainFile(receipt, JSON_LIMIT, (info) => info.uid === uid);
+      const bytes = readOrThrow(receipt, JSON_LIMIT, (info) => info.uid === uid);
       if (!receiptFits(parsed(bytes), request.execution, destination)) {
         return { text: "waiting", isFinal: true };
       }
-      return storeReceipt(name, bytes) ? answer : { text: "not-stored" };
+      return storeReceipt(name, bytes, request.execution) ? answer : { text: "not-stored" };
     } finally {
       tidy(copy);
     }
@@ -673,11 +702,7 @@ function openCall({ settings, group, lock, deps }) {
         if (error instanceof Refusal) throw error;
       }
     }
-    try {
-      return receiptOf(name) === "fits" && isDone(name) ? "delivered" : "open";
-    } catch {
-      return "open";
-    }
+    return answer.status === "delivered" ? "delivered" : "open";
   }
 
   /** Runs one request's step. What fails in it stays with this request. */
@@ -710,7 +735,11 @@ function openCall({ settings, group, lock, deps }) {
     for (const file of readdirSync(working)) {
       const name = file.replace(/\.json$/, "");
       if (file === name || !isRequestName(name) || inSpool.includes(name)) continue;
-      if (receiptOf(name) === "fits" && isDone(name)) tidy(join(working, file));
+      try {
+        if (isFinished(name)) tidy(join(working, file));
+      } catch {
+        // The next call looks again, and the requests of this one go on.
+      }
     }
   }
 
@@ -729,9 +758,11 @@ function openCall({ settings, group, lock, deps }) {
     removeHalfMade();
     const inSpool = readdirSync(spool).filter(isRequestName).sort();
     if (asked !== undefined && !inSpool.includes(asked)) {
-      if (receiptOf(asked) === "fits" && isDone(asked)) return "delivered";
-      say(`${OWN_LINE}refused request-invalid`, asked);
-      return "open";
+      return alone(asked, () => {
+        if (isFinished(asked)) return "delivered";
+        say(`${OWN_LINE}refused request-invalid`, asked);
+        return "open";
+      });
     }
     if (asked === undefined) removeOldNotes(inSpool);
     const names = asked === undefined ? inSpool : [asked];

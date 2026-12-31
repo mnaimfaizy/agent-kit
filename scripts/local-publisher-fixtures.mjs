@@ -15,6 +15,7 @@ import fs, {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   statSync,
@@ -24,7 +25,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 
 import { identityOf } from "../cli/src/factory/run/confidential-record.mjs";
 import { deliveryIdentity } from "../cli/src/security/audit-delivery.mjs";
@@ -81,7 +82,19 @@ const newIdentity = () =>
 /** A new computer with valid settings, safe folders and the engine's policy. */
 export function makeHost(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "publish-local-")));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const endings = [];
+  t.after(async () => {
+    const failed = [];
+    for (const end of endings) {
+      try {
+        await end();
+      } catch (error) {
+        failed.push(error);
+      }
+    }
+    rmSync(root, { recursive: true, force: true });
+    assert.deepEqual(failed, []);
+  });
   const at = (...names) => join(root, ...names);
   for (const [name, mode] of [
     ["spool", 0o2750],
@@ -100,6 +113,8 @@ export function makeHost(t) {
   const host = {
     root,
     at,
+    /** Runs at the end of the test, also of one that failed, before what was given earlier and the folder's end. */
+    atEnd: (end) => endings.unshift(end),
     /** Texts that may stand in their own files alone, and in the publisher's environment. */
     canaries: [...appKey().pem.split("\n").slice(1, -2), identity],
     settings(over = {}) {
@@ -395,6 +410,33 @@ export async function recorded(root, run) {
   }
 }
 
+/** Lets `fn` of node:fs, which reads, fail with `code` on each path that ends with `end`. */
+export async function withFault({ fn, end, code, onFault = () => {} }, run) {
+  const real = fs[fn];
+  let isMet = false;
+  const pathOf = (to) =>
+    typeof to === "number"
+      ? readlinkSync(`/proc/self/fd/${to}`)
+      : to.replace(/^\/proc\/self\/fd\/\d+/, (open) => readlinkSync(open));
+  fs[fn] = (to, ...rest) => {
+    // The code opens for reading by a number, and a stand-in that writes by a word.
+    if (typeof rest[0] !== "string" && pathOf(to).endsWith(end)) {
+      isMet = true;
+      onFault();
+      throw Object.assign(new Error(code), { code });
+    }
+    return real(to, ...rest);
+  };
+  syncBuiltinESMExports();
+  try {
+    return await run();
+  } finally {
+    fs[fn] = real;
+    syncBuiltinESMExports();
+    assert.ok(isMet, `${fn} was called on ${end}`);
+  }
+}
+
 /** A lock's text for a process that ran on this boot and is gone. */
 export async function goneProcess() {
   const child = spawn("/bin/sleep", ["60"], { stdio: "ignore", detached: true });
@@ -406,6 +448,20 @@ export async function goneProcess() {
     child.kill("SIGKILL");
     await ended;
   }
+}
+
+/** Ends the very process that `identity` names, and none that has its number by now. */
+export async function endProcess(identity) {
+  const isThere = () => {
+    try {
+      return isDeepStrictEqual(identityOf(identity.pid), identity);
+    } catch {
+      return false;
+    }
+  };
+  if (!isThere()) return;
+  process.kill(identity.pid, "SIGKILL");
+  await until(() => !isThere(), "the process is gone");
 }
 
 export async function until(test, what) {
@@ -420,25 +476,30 @@ export async function until(test, what) {
  * One call in a process of its own. It stops at each point named in `stops`,
  * `deliver` among them, until `go` lets it on.
  */
-export function callProcess(t, host, name, { stops = [], ...rest } = {}) {
+export function callProcess(host, name, { stops = [], ...rest } = {}) {
   const given = { root: host.root, name, stops, ...rest };
   const child = fork(PROCESS, [JSON.stringify(given)], {
     env: {},
     execArgv: [],
     stdio: ["ignore", "ignore", "pipe", "ipc"],
   });
-  t.after(() => child.kill("SIGKILL"));
   const lines = [];
   let errors = "";
   child.on("message", (line) => lines.push(line));
   child.stderr.on("data", (text) => (errors += text));
   const ended = once(child, "close").then(([exit, signal]) => ({ exit, signal, lines, errors }));
+  host.atEnd(() => {
+    child.kill("SIGKILL");
+    return ended;
+  });
   const isOver = () => child.exitCode !== null || child.signalCode !== null;
   const flag = (stop, end) => host.at(`${name}.${stop}.${end}`);
   return {
     pid: child.pid,
     ended,
-    kill: () => child.kill("SIGKILL"),
+    kill: (signal = "SIGKILL") => child.kill(signal),
+    isOver,
+    hasReached: (stop) => existsSync(flag(stop, "reached")),
     async reached(stop) {
       const isThere = () => existsSync(flag(stop, "reached"));
       await until(() => isThere() || isOver(), `${name} at ${stop}`);

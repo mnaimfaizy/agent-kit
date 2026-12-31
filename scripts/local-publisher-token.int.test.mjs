@@ -117,8 +117,12 @@ describe("the token", () => {
   for (const [what, answer] of Object.entries(NONE)) {
     it(`${what} gives none, and nothing is started or ended`, async (t) => {
       const host = hostWith(t, "claim-1");
-      await endsWithout(host, { behave: (_, __, tools) => answer(tools) });
-      assert.deepEqual(deskOf(host), []);
+      const sent = [];
+      await endsWithout(host, {
+        onSend: (asked) => sent.push(asked.split(" ")[0]),
+        behave: (_, __, tools) => answer(tools),
+      });
+      assert.deepEqual(sent, ["POST"]);
     });
   }
 
