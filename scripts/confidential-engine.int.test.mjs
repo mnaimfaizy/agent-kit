@@ -415,6 +415,21 @@ describe("the security Stage with a confidential policy", () => {
   });
 });
 
+/** What the advisory of a private audit takes from the clock, each in its exact form. */
+const CLOCKED = [
+  /(?<=- Captured at \(UTC\): )\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ(?=\\)/g,
+  /(?<=\[Security audit\] )\d{4}-\d\d-\d\d(?= — )/g,
+];
+/** The same value without these two, which have to be there once: two Stages do not run at one time. */
+function timeless(value) {
+  let text = JSON.stringify(value);
+  for (const form of CLOCKED) {
+    assert.equal(text.match(form)?.length, 1, String(form));
+    text = text.replace(form, "TIME");
+  }
+  return JSON.parse(text);
+}
+
 describe("a repository without a confidential policy", () => {
   it("has the same Stage as an engine that knows no confidential audit", async () => {
     const world = hostWith({ report: fixture("pr-clean"), policy: PRIVATE_TEXT });
@@ -442,7 +457,8 @@ describe("a repository without a confidential policy", () => {
       });
       const shown = (got) => {
         const { launches, ...rest } = got;
-        return own(host, { ...rest, launches: launches.map(({ signal: _, ...opts }) => opts) });
+        const all = { ...rest, launches: launches.map(({ signal: _, ...opts }) => opts) };
+        return timeless(own(host, all));
       };
       const got = shown(await stage(host, { launch, confidential }));
       rmSync(host.at("runs"), { recursive: true });

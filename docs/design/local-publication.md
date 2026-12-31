@@ -233,6 +233,7 @@ Setting up the accounts, the group, the service, the folders, the App and the ke
 - **A token after a kill.** When `publish-local` is killed between its token and the revocation, the token stays valid until GitHub ends it, at most one hour later. Nothing revokes it before, since it is on no disk.
 - **An audit without a valid result is never finished here.** The publisher answers `pending` for it by design. After five calls its request is `waiting`, every later call prints that and exits 3, and the engine fetches the policy at each sweep while the request is in the spool. The line does not tell it from a delivery that failed five times.
 - **One refusal makes a request wait,** also when GitHub only failed for a moment: the publisher's `refused` has one form for both. A person then calls with `--request`.
+- **A stored receipt with the same run's key but another commit** counts as the request's own at a later call, which looks at it without the request's files and then writes `<name>.done`; the engine compares in full and keeps the request, the evidence gives no `pass`, and nothing in the Kit writes such a receipt.
 - **A request whose Host run record is lost** is never removed by the engine, delivered or not, and it keeps the engine fetching the policy at each sweep. A person may remove its folder from the spool, as the engine's account.
 - **After a kill of the engine** the usage of that run is not in its Run Record.
 
