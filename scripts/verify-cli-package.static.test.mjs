@@ -181,11 +181,17 @@ test("the verifier starts npm only as npm install with the options of 5, and git
   ]);
   assert.match(SOURCE, /process\.umask\(0o022\)/);
   const git =
-    /spawnSync\(\s*gitPath,\s*\["-c", "core\.fsmonitor=false", "--no-replace-objects", \.\.\.args\],\s*\{([\s\S]*?)\},?\s*\);/.exec(
+    /spawnSync\(\s*gitPath,\s*\["-c", "core\.fsmonitor=false", \.\.\.trusted, "--no-replace-objects", \.\.\.args\],\s*\{([\s\S]*?)\},?\s*\);/.exec(
       SOURCE,
     );
   assert.ok(git, "the git call");
   assert.match(git[1], /env: childEnv\(home\),/);
+  // Nothing is added but the one folder a caller has judged, and never `*`.
+  assert.match(
+    SOURCE,
+    /^  const trusted = safeDirectory === undefined \? \[\] : \["-c", `safe\.directory=\$\{safeDirectory\}`\];$/m,
+  );
+  assert.equal([...SOURCE.matchAll(/safe\.directory=/g)].length, 1);
   assert.match(
     SOURCE,
     /^const childEnv = \(home\) => \(\{ PATH: SEARCH_PATH, HOME: home, NODE_V8_COVERAGE: undefined \}\);$/m,
@@ -210,4 +216,17 @@ test("no argument list holds publish, push, tag, gh or docker, and git only read
     "rev-parse",
     "status",
   ]);
+});
+
+test("the status file is the one new read, and only --owner root reaches it", () => {
+  assert.deepEqual(
+    [...SOURCE.matchAll(/"(\/(?:proc|sys|etc|opt)[^"]*)"/g)].map((m) => m[1]),
+    ["/proc/self/status"],
+  );
+  assert.deepEqual(
+    [...SOURCE.matchAll(/(?<!function )\bcheckRootOwned\(\[([^\]]*)\]/g)].map((m) => m[1]),
+    ["prefix, CHECKOUT", "found"],
+  );
+  assert.equal([...SOURCE.matchAll(/(?<!function )\bcheckRootPlace\(/g)].length, 1);
+  assert.match(SOURCE, /^  else checkRootPlace\(options\.prefix, hooks\);$/m);
 });

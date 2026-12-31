@@ -13,12 +13,8 @@ const VERIFIER = read("./verify-cli-package.mjs");
 const CODE = SOURCE.replace(/^\s*\/\/.*$/gm, "");
 
 const IMPORTS = {
-  "../cli/src/callers.mjs": ["findKitPins"],
-  "../cli/src/checks/pins.mjs": ["checkPins"],
-  "../cli/src/factory/doctor/files.mjs": ["cliPinsOf"],
-  "../cli/src/kit-owned-paths.mjs": ["parseKitOwnedManifest"],
-  "../cli/src/tags.mjs": ["versionForTag"],
   "./candidate-manifest.mjs": ["serialise"],
+  "./consumer-compatibility.mjs": ["checkConsumer"],
   "./verify-cli-package.mjs": ["Refusal", "checkPrefixPermissions", "execute", "readExpected"],
 };
 
@@ -80,18 +76,9 @@ test("the script starts process.execPath and git alone, npm only through the ver
   assert.equal([...CODE.matchAll(/\bexecute\(/g)].length, 3);
 });
 
-test("git only reads: rev-parse, cat-file, ls-tree and config", () => {
-  const subcommands = [...CODE.matchAll(/\bgit\(\w+, \[\s*"([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(subcommands.length >= 10);
-  assert.deepEqual([...new Set(subcommands)].sort(), [
-    "cat-file",
-    "config",
-    "ls-tree",
-    "rev-parse",
-  ]);
-  const lists = [...CODE.matchAll(/\bgit\(\w+, \[([^\]]*)\]/g)].map((m) => m[1]);
-  assert.equal(lists.length, subcommands.length);
-  for (const list of lists) assert.doesNotMatch(list, /--filters|--textconv|fetch|--git-dir/, list);
+// What git is asked to read is held by consumer-compatibility.static.test.mjs.
+test("the script runs no git subcommand of its own", () => {
+  assert.doesNotMatch(CODE, /\bgit\(/);
 });
 
 test("the script sends no signal, and ignores SIGINT and SIGTERM only once rule 4 has passed", () => {

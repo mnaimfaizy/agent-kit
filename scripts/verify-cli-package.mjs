@@ -9,6 +9,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  accessSync,
+  constants,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -27,6 +29,7 @@ import { problems } from "../cli/src/harness/custom/schema.mjs";
 import { compareArchive, manifestProblem, readArchive, serialise } from "./candidate-manifest.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
+const CHECKOUT = dirname(dirname(SCRIPT));
 const SCHEMA = JSON.parse(
   readFileSync(new URL("./cli-package-expected.schema.json", import.meta.url), "utf8"),
 );
@@ -39,9 +42,7 @@ const LOADED = [
   "cli/src/harness/custom/schema.mjs",
 ];
 // Their bytes as the run starts: the checkout can move before it ends.
-const STARTED = LOADED.map((path, i) =>
-  readFileSync(i === 0 ? SCRIPT : join(dirname(dirname(SCRIPT)), path)),
-);
+const STARTED = LOADED.map((path, i) => readFileSync(i === 0 ? SCRIPT : join(CHECKOUT, path)));
 
 const MAX_EXPECTED = 32 * 1024 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
@@ -125,9 +126,30 @@ function onPath(name) {
   return null;
 }
 
+// `--owner root` leaves the arguments before they are read, so the loops below
+// stay those of the callers that copy them.
+function takeOwner(command, args) {
+  const rest = [];
+  let owner;
+  for (let i = 0; i < args.length; i++) {
+    const match = command === "check" ? /^--owner(?:=(.*))?$/s.exec(args[i]) : null;
+    if (match === null) {
+      rest.push(args[i]);
+      // What follows an option without `=` is its value, whatever it says.
+      if (/^--[a-z0-9-]+$/.test(args[i]) && i + 1 < args.length) rest.push(args[++i]);
+      continue;
+    }
+    if (owner !== undefined) refuse("usage", "--owner");
+    owner = match[1] ?? args[++i];
+    if (owner !== "root") refuse("usage", "--owner");
+  }
+  return { owner, rest };
+}
+
 function parseArgs(argv) {
-  const [command, ...rest] = argv;
+  const [command, ...args] = argv;
   if (!Object.hasOwn(COMMANDS, command ?? "")) refuse("usage", "command");
+  const { owner, rest } = takeOwner(command, args);
   const options = {};
   for (let i = 0; i < rest.length; i++) {
     const match = /^--([a-z0-9-]+)(?:=(.*))?$/s.exec(rest[i]);
@@ -145,7 +167,7 @@ function parseArgs(argv) {
   for (const name of COMMANDS[command]) {
     if (!Object.hasOwn(options, name)) refuse("usage", `--${name}`);
   }
-  return { command, options };
+  return { command, options, owner };
 }
 
 const inside = (child, parent) => {
@@ -225,6 +247,147 @@ export function checkPrefixPermissions(prefix, stat = statSync) {
       refuse("prefix-permissions", at);
     }
     if (dirname(at) === at) break;
+  }
+}
+
+// An access control list, a read-only mount and a capability are what the mode
+// does not say, so the system is asked too.
+const CANNOT_WRITE = ["EACCES", "EPERM", "EROFS"];
+const MAX_LINKS = 40;
+
+// `access` answers for the real user, so its answer counts only when the four
+// numbers are one. `CapBnd` limits and grants nothing.
+function accountProblem(status) {
+  const fields = (name) => {
+    const found = [...status.matchAll(new RegExp(`^${name}:[ \\t]*(.*)$`, "gm"))];
+    return found.length === 1 ? found[0][1].trim().split(/\s+/) : [];
+  };
+  for (const name of ["Uid", "Gid"]) {
+    const ids = fields(name);
+    if (ids.length !== 4 || ids.some((id) => !/^\d+$/.test(id) || id !== ids[0])) return name;
+    if (name === "Uid" && Number(ids[0]) === 0) return name;
+  }
+  for (const name of ["CapInh", "CapPrm", "CapEff", "CapAmb"]) {
+    const set = fields(name);
+    if (set.length !== 1 || !/^0+$/.test(set[0])) return name;
+  }
+  return null;
+}
+
+/**
+ * Refuses `prefix-permissions` unless the running account is an ordinary one
+ * and, for each of `paths`, everything belongs to root and this account can
+ * read it and cannot write it: each folder above it, each link on the way, and
+ * all that a folder holds. The detail is a line of the status or a path.
+ * `lstat`, `access` and `status` exist for the suites alone.
+ * @param {string[]} paths absolute paths
+ * @param {{ lstat?: typeof lstatSync, access?: typeof accessSync, status?: string }} [hooks]
+ */
+export function checkRootOwned(paths, hooks = {}) {
+  const lstat = hooks.lstat ?? lstatSync;
+  const access = hooks.access ?? accessSync;
+  let status = hooks.status;
+  try {
+    status ??= readFileSync("/proc/self/status", "utf8");
+  } catch {
+    refuse("prefix-permissions", "status");
+  }
+  const line = accountProblem(status);
+  if (line !== null) refuse("prefix-permissions", line);
+
+  const judged = new Map();
+  const judge = (path) => {
+    const held = judged.get(path);
+    if (held !== undefined) return held;
+    const bad = () => refuse("prefix-permissions", path);
+    let info;
+    try {
+      info = lstat(path);
+    } catch {
+      bad();
+    }
+    if (info.uid !== 0) bad();
+    // A link's own mode says nothing; what it leads to is judged by itself.
+    if (!info.isSymbolicLink()) {
+      if ((info.mode & 0o022) !== 0) bad();
+      try {
+        access(path, info.isDirectory() ? constants.R_OK | constants.X_OK : constants.R_OK);
+      } catch {
+        bad();
+      }
+      try {
+        access(path, constants.W_OK);
+        bad();
+      } catch (e) {
+        if (e instanceof Refusal || !CANNOT_WRITE.includes(e?.code)) bad();
+      }
+    }
+    judged.set(path, info);
+    return info;
+  };
+
+  // Follows `path` one name at a time, so every folder and link on the way is
+  // judged, and returns where it ends.
+  const follow = (path) => {
+    let at = "/";
+    judge(at);
+    const left = path.split("/");
+    for (let links = 0; left.length > 0;) {
+      const name = left.shift();
+      if (name === "" || name === ".") continue;
+      if (name === "..") {
+        at = dirname(at);
+        continue;
+      }
+      const next = join(at, name);
+      if (!judge(next).isSymbolicLink()) {
+        at = next;
+        continue;
+      }
+      let target;
+      try {
+        target = readlinkSync(next);
+      } catch {
+        refuse("prefix-permissions", next);
+      }
+      if (++links > MAX_LINKS) refuse("prefix-permissions", next);
+      if (isAbsolute(target)) at = "/";
+      left.unshift(...target.split("/"));
+    }
+    return at;
+  };
+
+  const walk = (folder) => {
+    let held;
+    try {
+      held = entries(folder);
+    } catch {
+      refuse("prefix-permissions", folder);
+    }
+    for (const { name, ok } of held) {
+      // Under another spelling it would be another entry that was judged.
+      if (!ok) refuse("prefix-permissions", folder);
+      const path = join(folder, name);
+      const info = judge(path);
+      if (info.isDirectory()) walk(path);
+      else if (info.isSymbolicLink()) follow(path);
+    }
+  };
+
+  for (const path of paths) {
+    if (!isAbsolute(path)) refuse("prefix-permissions", path);
+    const end = follow(path);
+    if (judge(end).isDirectory()) walk(end);
+  }
+}
+
+// `check --owner root`: the prefix, this checkout and the three programs.
+function checkRootPlace(prefix, hooks) {
+  checkRootOwned([prefix, CHECKOUT], hooks);
+  for (const name of ["node", "npm", "git"]) {
+    const found = onPath(name);
+    if (found === null) refuse("prefix-permissions", name);
+    checkRootOwned([found], hooks);
   }
 }
 
@@ -688,13 +851,15 @@ export function checkInstalled(prefix, expected) {
 
 // The verifier's own commit, read with every configured filter driver emptied
 // so that `git status` runs none, as the builder reads its own.
-function verifierCommit(home) {
+function verifierCommit(home, safeDirectory) {
   const gitPath = onPath("git");
   if (gitPath === null) return null;
+  // Git refuses a checkout of another owner unless it is named here.
+  const trusted = safeDirectory === undefined ? [] : ["-c", `safe.directory=${safeDirectory}`];
   const read = (args) => {
     const run = spawnSync(
       gitPath,
-      ["-c", "core.fsmonitor=false", "--no-replace-objects", ...args],
+      ["-c", "core.fsmonitor=false", ...trusted, "--no-replace-objects", ...args],
       {
         cwd: dirname(SCRIPT),
         env: childEnv(home),
@@ -750,7 +915,14 @@ function verifierCommit(home) {
   return own ? commit : null;
 }
 
-function runGitAside(tempRoot) {
+/**
+ * The commit of this checkout, or `null` when it cannot be read safely, for
+ * example when the checkout is not clean. `safeDirectory` is for a caller that
+ * has shown that nobody but root can write the checkout: its resolved path.
+ * @param {{ safeDirectory?: string, tempRoot?: string }} [options]
+ * @returns {string | null}
+ */
+export function readOwnCommit({ safeDirectory, tempRoot = TEMP_ROOT } = {}) {
   let temp;
   try {
     temp = mkdtempSync(join(tempRoot, `verify-cli-package-${process.pid}-`));
@@ -760,24 +932,26 @@ function runGitAside(tempRoot) {
   try {
     const home = join(temp, "home");
     mkdirSync(home);
-    return verifierCommit(home);
+    return verifierCommit(home, safeDirectory);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
 }
 
 /**
- * Runs `install` or `check`. `hooks.tempRoot` exists for the suites alone; no
- * command-line option reaches it.
+ * Runs `install` or `check`. `hooks` exists for the suites and for a caller in
+ * this process; no command-line option reaches it.
  * @param {string[]} argv
- * @param {{ tempRoot?: string }} [hooks]
+ * @param {{ tempRoot?: string, lstat?: typeof lstatSync, access?: typeof accessSync,
+ *   status?: string }} [hooks]
  * @returns {string} the result line
  */
 export function execute(argv, hooks = {}) {
   const tempRoot = hooks.tempRoot ?? TEMP_ROOT;
-  const { command, options } = parseArgs(argv);
+  const { command, options, owner } = parseArgs(argv);
   const prefix = checkUsage(command, options);
-  checkPrefixPermissions(prefix);
+  if (owner === undefined) checkPrefixPermissions(prefix);
+  else checkRootPlace(options.prefix, hooks);
   const expected = readExpected(options.expected, options["expected-sha256"], options.archive);
   const tools = toolIdentity(expected.product.engines);
   if (command === "install") {
@@ -786,7 +960,9 @@ export function execute(argv, hooks = {}) {
     installArchive({ npm: tools.npm.path, bytes, prefix, tempRoot });
   }
   const installed = checkInstalled(prefix, expected);
-  const commit = runGitAside(tempRoot);
+  // Only a checkout that met the rule is named to git.
+  const safeDirectory = owner === undefined ? undefined : CHECKOUT;
+  const commit = readOwnCommit({ safeDirectory, tempRoot });
   return serialise({
     version: 1,
     expected_sha256: expected.digest,
