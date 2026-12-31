@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Administrator tooling, run from the clone in a host's protected place: checks
 // that place, its approval, the clone, the installed CLI package and, when one
-// is named, the Consumer's clone. The commands, the order, the refusals and the
-// result line are in docs/design/host-package.md.
+// is named, the Consumer's clone, and only then reads secrets and starts that
+// package. The commands, the order, the refusals and the result line are in
+// docs/design/host-package.md.
 // See ADR 0076
 
 import { spawnSync } from "node:child_process";
@@ -19,13 +20,15 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { serialise } from "./candidate-manifest.mjs";
 import { canFetchLazily, checkConsumer } from "./consumer-compatibility.mjs";
 import { readApproval } from "./host-approval.mjs";
+import { SECRET_NAMES, forbiddenVariable, readSecrets, startProgram } from "./host-start.mjs";
 import { Refusal, checkRootOwned, execute, readOwnCommit } from "./verify-cli-package.mjs";
+import { STARTER_VAR } from "../cli/src/host-starter.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const CHECKOUT = dirname(dirname(SCRIPT));
@@ -33,12 +36,19 @@ const CHECKOUT = dirname(dirname(SCRIPT));
 // The one protected place. No option, setting or variable names another.
 const PLACE = "/opt/agent-kit-confidential";
 const IN_PLACE = ["agent-kit", "approval", "packages"];
-const COMMANDS = { "approve-check": [], check: ["consumer", "consumer-commit", "after"] };
+const COMMANDS = {
+  "approve-check": [],
+  check: ["consumer", "consumer-commit", "after"],
+  engine: ["environment"],
+  publisher: [],
+};
+// What each command that starts the package runs. The caller's words follow.
+const STARTS = { engine: ["factory", "run"], publisher: ["security", "publish-local"] };
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const MAX_OUTPUT = 64 * 1024 * 1024;
-// Never `os.tmpdir()`: it reads TMPDIR, and the tool reads no environment
-// variable but PATH.
+// Never `os.tmpdir()`: it reads TMPDIR, and no variable of the caller's may
+// decide where the check works.
 const TEMP_ROOT = "/tmp";
 
 // Absolute entries alone, as the builder searches: a relative or empty one
@@ -115,8 +125,16 @@ export function resultLine(found) {
 }
 
 function parseArgs(argv) {
-  const [command, ...rest] = argv;
+  const [command, ...words] = argv;
   if (!Object.hasOwn(COMMANDS, command ?? "")) refuse("usage", "command");
+  let rest = words;
+  let passed;
+  if (Object.hasOwn(STARTS, command)) {
+    const at = words.indexOf("--");
+    if (at === -1) refuse("usage", "--");
+    rest = words.slice(0, at);
+    passed = words.slice(at + 1);
+  }
   const options = {};
   for (let i = 0; i < rest.length; i++) {
     const match = /^--([a-z0-9-]+)(?:=(.*))?$/s.exec(rest[i]);
@@ -139,7 +157,11 @@ function parseArgs(argv) {
   if (consumer !== undefined && !isAbsolute(consumer)) refuse("usage", "--consumer");
   if (commit !== undefined && !OBJECT_ID.test(commit)) refuse("usage", "--consumer-commit");
   if (after !== undefined && !DIGEST.test(after)) refuse("usage", "--after");
-  return { command, options };
+  const { environment } = options;
+  if (command === "engine" && !(environment !== undefined && isAbsolute(environment))) {
+    refuse("usage", "--environment");
+  }
+  return { command, options, passed };
 }
 
 const isFolder = (path) => {
@@ -253,10 +275,19 @@ function checkClone(git, clone, approval, safeDirectory) {
  * The tool over one protected place. Every parameter exists for the suites
  * alone: the shipped entry gives none.
  * @param {{ place?: string, lstat?: typeof lstatSync, access?: typeof accessSync,
- *   status?: string, clock?: () => number }} [hooks]
- * @returns {(argv: string[]) => string} runs one command and gives its line
+ *   status?: string, clock?: () => number,
+ *   env?: Record<string, string | undefined> }} [hooks]
+ * @returns {(argv: string[]) => string | Promise<number>} runs one command and
+ *   gives its line, or the exit status of the program it started
  */
-export function createHostPackage({ place = PLACE, lstat, access, status, clock = Date.now } = {}) {
+export function createHostPackage({
+  place = PLACE,
+  lstat,
+  access,
+  status,
+  clock = Date.now,
+  env = process.env,
+} = {}) {
   const rules = { lstat, access, status };
 
   const ownedByRoot = (reason, paths) => {
@@ -285,8 +316,10 @@ export function createHostPackage({ place = PLACE, lstat, access, status, clock 
     }
   };
 
+  // Gives the result line, or for a command that starts the package, what to
+  // start it with.
   function judge(command, options, home) {
-    const checking = command === "check";
+    const checking = command !== "approve-check";
     const program = (name) => onPath(name) ?? refuse("tools", name);
     let node = process.execPath;
     if (checking) {
@@ -375,6 +408,14 @@ export function createHostPackage({ place = PLACE, lstat, access, status, clock 
         consumerCommit,
       });
     }
+    if (Object.hasOwn(STARTS, command)) {
+      const prefix = join(place, "packages", approval.expectedSha256);
+      const bin = verified.commands.find((c) => c.name === "agent-kit");
+      const root = verified.package_root;
+      const file = bin && resolve(realpathSync(prefix), "bin", bin.target);
+      if (!file || relative(root, file).startsWith("..")) refuse("not-started", "agent-kit");
+      return { node, file };
+    }
     return resultLine({
       ...approval,
       consumerCommit,
@@ -382,11 +423,33 @@ export function createHostPackage({ place = PLACE, lstat, access, status, clock 
     });
   }
 
+  // Only here are the secrets read: the check has passed.
+  async function start(command, options, passed, { node, file }) {
+    const secrets =
+      command === "engine"
+        ? readSecrets(options.environment, (detail) => refuse("secrets-file", detail))
+        : {};
+    try {
+      return await startProgram(node, [file, ...STARTS[command], ...passed], {
+        ...env,
+        ...secrets,
+        [STARTER_VAR]: String(process.pid),
+      });
+    } catch {
+      // The error names the arguments and can name the environment.
+      return refuse("not-started", file);
+    }
+  }
+
   return (argv) => {
-    const { command, options } = parseArgs(argv);
+    const { command, options, passed } = parseArgs(argv);
     if (process.platform !== "linux") refuse("usage", "platform");
+    if (Object.hasOwn(STARTS, command)) {
+      const name = forbiddenVariable(env, command === "engine" ? SECRET_NAMES : []);
+      if (name !== null) refuse("environment", name);
+    }
     // `approve-check` is the administrator's and may run as root.
-    if (command === "check") {
+    if (command !== "approve-check") {
       ownedByRoot("account", []);
       ownedByRoot("place", [place]);
       checkNames();
@@ -397,10 +460,11 @@ export function createHostPackage({ place = PLACE, lstat, access, status, clock 
     } catch {
       refuse("clone", "temporary folder");
     }
+    let judged;
     try {
       const home = join(temp, "home");
       mkdirSync(home);
-      return judge(command, options, home);
+      judged = judge(command, options, home);
     } catch (e) {
       if (!(e instanceof GitFailed)) throw e;
       // Output over the limit in the Consumer's clone is what that clone holds.
@@ -409,12 +473,16 @@ export function createHostPackage({ place = PLACE, lstat, access, status, clock 
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }
+    return Object.hasOwn(STARTS, command) ? start(command, options, passed, judged) : judged;
   };
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === SCRIPT) {
   try {
-    console.log(createHostPackage()(process.argv.slice(2)));
+    const done = await createHostPackage()(process.argv.slice(2));
+    // A started program's own lines are the only output.
+    if (typeof done === "number") process.exitCode = done;
+    else console.log(done);
   } catch (e) {
     // Any other error's message can hold what a file held, so it is not printed.
     const refusal = e instanceof HostRefusal ? e : new HostRefusal("internal", "unexpected error");

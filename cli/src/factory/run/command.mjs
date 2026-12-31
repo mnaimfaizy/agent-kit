@@ -27,6 +27,7 @@ import {
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
+import { watchStarter } from "../../host-starter.mjs";
 import { createLocalEngine, LOCAL_ENGINE_NAME } from "../engine/local-engine.mjs";
 import { acquireLease, leaseMs, releaseLease, renewLease } from "../engine/lease.mjs";
 import { acquireLock, stateDirOf } from "../engine/lockfile.mjs";
@@ -148,9 +149,14 @@ export async function runFactoryRun(params) {
   };
   signals.on("SIGINT", onSignal);
   signals.on("SIGTERM", onSignal);
+  // A starter that is gone drains once. It never adds the second stop.
+  const unwatch = watchStarter(params.env, () => {
+    if (ctl.stops === 0) onSignal();
+  });
   try {
     return await runEngine(params, ctl);
   } finally {
+    unwatch();
     signals.off("SIGINT", onSignal);
     signals.off("SIGTERM", onSignal);
   }

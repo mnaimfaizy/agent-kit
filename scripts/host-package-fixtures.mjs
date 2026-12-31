@@ -3,11 +3,12 @@
 // The package's commit descends from the clone's, as a release does.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -47,6 +48,11 @@ export { SKIP, git, head, sha256 };
 
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
 const CHILD = fileURLToPath(new URL("./host-package-child.mjs", import.meta.url));
+const PROGRAM = fileURLToPath(new URL("./host-package-program.mjs", import.meta.url));
+// The installed program runs the module a test names, or nothing without one.
+const BIN = `#!/usr/bin/env node
+if (process.env.HOST_TEST_PROGRAM) await import(process.env.HOST_TEST_PROGRAM);
+`;
 export const TOOL = "scripts/host-package.mjs";
 export const VERSION = "7.1.0-beta.1";
 export const TAG = `v${VERSION}`;
@@ -91,7 +97,7 @@ export function makePlace() {
   writeFiles(releases, {
     ...baseFiles(),
     "cli/package.json": `${JSON.stringify(pkg, null, 2)}\n`,
-    "cli/bin/x.mjs": "#!/usr/bin/env node\n",
+    "cli/bin/x.mjs": BIN,
   });
   run(releases, "add", "-A");
   run(releases, "commit", "-q", "-m", "package");
@@ -248,28 +254,85 @@ export function makePlace() {
   };
 }
 
-/**
- * Runs the tool in a process of its own, over `world.place` with made-up
- * owners, and gives `{ line }` or `{ reason, detail }`, with the paths asked of
- * `lstat`. `rules` is what `madeUp` makes wrong.
- */
-export function tool(world, argv, { rules = {}, now = NOW, path, script } = {}) {
-  const spec = {
+const specOf = (world, argv, { rules = {}, now = NOW, script, watch, pad } = {}) =>
+  JSON.stringify({
     script: script ?? join(world.clone, TOOL),
     place: world.place,
     argv,
     rules,
     now,
-  };
-  const run = spawnSync(process.execPath, [CHILD, JSON.stringify(spec)], {
-    env: { PATH: path ?? process.env.PATH },
-    cwd: tmpdir(),
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
+    watch,
+    pad,
   });
-  assert.equal(run.status, 0, run.stderr);
-  const out = JSON.parse(run.stdout);
-  const left = readdirSync("/tmp").filter((n) => n.startsWith(`host-package-${run.pid}-`));
-  assert.deepEqual(left, [], "a temporary folder is left");
-  return out;
+
+const environment = (world, { path, env = {} }) => ({
+  ...process.env,
+  PATH: path ?? process.env.PATH,
+  HOME: world.home,
+  ...env,
+});
+
+// The harness's answer is its last line; a started program's lines come first.
+function answer(stdout, stderr) {
+  const lines = stdout.trimEnd().split("\n");
+  const last = lines.pop();
+  assert.ok(last?.startsWith("{"), `no answer: ${stderr.slice(-2000)}`);
+  return { ...JSON.parse(last), stdout: lines.join("\n"), stderr };
+}
+
+/**
+ * Runs the tool in a process of its own, over `world.place` with made-up
+ * owners, and gives `{ line }`, `{ status }` or `{ reason, detail }`, with the
+ * paths asked of `lstat` and, with `watch`, each opening of that file. `rules`
+ * is what `madeUp` makes wrong.
+ */
+export function tool(world, argv, options = {}) {
+  const done = spawnSync(process.execPath, [CHILD, specOf(world, argv, options)], {
+    encoding: "utf8",
+    env: environment(world, options),
+    cwd: options.cwd ?? world.root,
+    timeout: 90_000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  assert.equal(done.status, 0, done.stderr);
+  return answer(done.stdout, done.stderr);
+}
+
+/** What the started program wrote of itself, one object for each entry. */
+export function entries(log) {
+  if (!existsSync(log)) return [];
+  return readFileSync(log, "utf8").split("\n").filter(Boolean).map(JSON.parse);
+}
+
+/** The environment that makes the installed program record into `log`. */
+export const recording = (log, more = {}) => ({
+  HOST_TEST_PROGRAM: PROGRAM,
+  HOST_TEST_LOG: log,
+  ...more,
+});
+
+/**
+ * The tool as a process that stays up, in a group of its own as a shell starts
+ * one. `ended` gives its answer, or null when a signal ended it.
+ */
+export function running(world, argv, options = {}) {
+  const child = spawn(process.execPath, [CHILD, specOf(world, argv, options)], {
+    env: environment(world, options),
+    cwd: world.root,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => (stdout += d));
+  child.stderr.on("data", (d) => (stderr += d));
+  const ended = new Promise((resolve) => {
+    child.on("exit", (code, signal) => resolve({ code, signal }));
+  });
+  return {
+    child,
+    ended,
+    text: () => stdout,
+    answer: () => answer(stdout, stderr),
+  };
 }

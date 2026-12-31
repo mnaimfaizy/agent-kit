@@ -606,7 +606,7 @@ test("the command takes its own options alone, each once and in its form", () =>
     assert.deepEqual(out.seen, [], "nothing is judged");
   };
   by([], "command");
-  by(["engine"], "command");
+  by(["start"], "command");
   by(["approve-check", "--after", sha], "option");
   by(["check", "--place", "/x"], "option");
   by(["check", "--owner", "root"], "option");

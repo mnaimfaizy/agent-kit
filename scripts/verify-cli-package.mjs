@@ -278,7 +278,8 @@ function accountProblem(status) {
  * Refuses `prefix-permissions` unless the running account is an ordinary one
  * and, for each of `paths`, everything belongs to root and this account can
  * read it and cannot write it: each folder above it, each link on the way, and
- * all that a folder holds, also a folder that a link in it leads to. The detail is a line of the status or a path.
+ * all that a folder holds, also a folder that a link in it leads to. The detail
+ * is a line of the status or a path.
  * `lstat`, `access` and `status` exist for the suites alone.
  * @param {string[]} paths absolute paths
  * @param {{ lstat?: typeof lstatSync, access?: typeof accessSync, status?: string }} [hooks]
