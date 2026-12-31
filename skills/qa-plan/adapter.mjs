@@ -3984,10 +3984,6 @@ if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.arg
 
 /**
  * `gh-release:<tag>` uploads to a GitHub release, so it has no place on GitLab.
- *
- * @param {Record<string, any>} config
- * @param {Map<string, number> | undefined} lines
- * @returns {string[]}
  */
 function gitlabUploadProblems(config, lines) {
   const upload = config.run?.evidence?.upload;

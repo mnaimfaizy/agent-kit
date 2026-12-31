@@ -429,7 +429,7 @@ ${rowParts}
             <li>Every free-text piece (the headline, each question, each milestone) is written by the Chief of Staff for publication, never copied from a brief, a log or command output. ${refs([TEAM + ":87"])}</li>
             <li>A row never carries the Handle, the Executor kind, the Model or the Wave. ${refs([TEAM + ":88"])}</li>
             <li>No line starts with ${c("/")}: GitLab runs such a line of a note as a quick action. ${refs([TEAM + ":89"])}</li>
-            <li>The marker is ${c(MANIFEST.rowMarkerPrefix + "ticket=<n> run=<run> author=@<login> -->")}; the ${c("row")} operation finds rows by its prefix on both trackers. ${refs([TEAM + ":117", GH + ":81", GL + ":97"])}</li>
+            <li>The marker is ${c(MANIFEST.rowMarkerPrefix + "ticket=<n> run=<run> author=@<login> -->")}; the ${c("row")} operation finds rows by its prefix on both trackers. ${refs([TEAM + ":117", GH + ":81", GL + ":106"])}</li>
           </ul>`,
   ),
   panel(
@@ -493,7 +493,7 @@ ${MILESTONES.map((x) => `            <li>${c(x)}</li>`).join("\n")}
             )
               .map(([h, t]) => `${c(h)} → ${c(t)}`)
               .join(" and ")}. ${refs([CFG + ":271-273"])}</li>
-            <li>On GitLab, where the row says ${c("#<pr>")}, it writes the merge request as ${c("!<mr>")}. ${refs([GL + ":17"])}</li>
+            <li>On GitLab, where the row says ${c("#<pr>")}, it writes the merge request as ${c("!<mr>")}. ${refs([GL + ":19"])}</li>
             <li>No Team Run has been verified on a real tracker: both tracker files are Support Level ${c("documented")}. ${refs([GH + ":4", GL + ":4"])}</li>
           </ul>`,
   ),

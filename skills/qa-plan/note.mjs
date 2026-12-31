@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 
 const QUICK_ACTION = /^[ \t]*\//;
 
-/** The lines of `text` that GitLab would run as a quick action. */
 export function quickActionLines(text) {
   return text
     .split(/\r\n|\r|\n/)

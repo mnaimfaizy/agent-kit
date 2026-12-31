@@ -2196,7 +2196,7 @@ Updated &lt;YYYY-MM-DD HH:MMZ&gt;.
             <li>Every free-text piece (the headline, each question, each milestone) is written by the Chief of Staff for publication, never copied from a brief, a log or command output. <p class="refs">Refs: <code>skills/orchestrate/TEAM.md:87</code></p></li>
             <li>A row never carries the Handle, the Executor kind, the Model or the Wave. <p class="refs">Refs: <code>skills/orchestrate/TEAM.md:88</code></p></li>
             <li>No line starts with <code>/</code>: GitLab runs such a line of a note as a quick action. <p class="refs">Refs: <code>skills/orchestrate/TEAM.md:89</code></p></li>
-            <li>The marker is <code>&lt;!-- orchestrate:shared-board-row ticket=&lt;n&gt; run=&lt;run&gt; author=@&lt;login&gt; --&gt;</code>; the <code>row</code> operation finds rows by its prefix on both trackers. <p class="refs">Refs: <code>skills/orchestrate/TEAM.md:117</code>, <code>skills/orchestrate/trackers/github.md:81</code>, <code>skills/orchestrate/trackers/gitlab.md:97</code></p></li>
+            <li>The marker is <code>&lt;!-- orchestrate:shared-board-row ticket=&lt;n&gt; run=&lt;run&gt; author=@&lt;login&gt; --&gt;</code>; the <code>row</code> operation finds rows by its prefix on both trackers. <p class="refs">Refs: <code>skills/orchestrate/TEAM.md:117</code>, <code>skills/orchestrate/trackers/github.md:81</code>, <code>skills/orchestrate/trackers/gitlab.md:106</code></p></li>
           </ul>
         </div>
       </section>
@@ -2313,7 +2313,7 @@ Updated &lt;YYYY-MM-DD HH:MMZ&gt;.
           <p class="refs">Refs: <code>skills/orchestrate/TEAM.md:11-16</code></p>
           <ul>
             <li>The config's <code>tracker</code> is one of <code>detect</code>, <code>github</code>, <code>gitlab</code>; detection knows <code>github.com</code> → <code>github</code> and <code>gitlab.com</code> → <code>gitlab</code>. <p class="refs">Refs: <code>skills/orchestrate/config.mjs:271-273</code></p></li>
-            <li>On GitLab, where the row says <code>#&lt;pr&gt;</code>, it writes the merge request as <code>!&lt;mr&gt;</code>. <p class="refs">Refs: <code>skills/orchestrate/trackers/gitlab.md:17</code></p></li>
+            <li>On GitLab, where the row says <code>#&lt;pr&gt;</code>, it writes the merge request as <code>!&lt;mr&gt;</code>. <p class="refs">Refs: <code>skills/orchestrate/trackers/gitlab.md:19</code></p></li>
             <li>No Team Run has been verified on a real tracker: both tracker files are Support Level <code>documented</code>. <p class="refs">Refs: <code>skills/orchestrate/trackers/github.md:4</code>, <code>skills/orchestrate/trackers/gitlab.md:4</code></p></li>
           </ul>
         </div>
@@ -5350,17 +5350,17 @@ Next moves: someone assigns #404 · #405 needs one assignee</pre><p class="refs"
    "start": "gh api repos/\u003cowner>/\u003crepo>/issues/\u003cn>/comments -F body=@\u003cfile> --jq .id",
    "end": "gh api -X PATCH repos/\u003cowner>/\u003crepo>/issues/comments/\u003cid> -F body=@\u003cfile> --jq .id"
   },
-  "skills/orchestrate/trackers/gitlab.md:17": {
+  "skills/orchestrate/trackers/gitlab.md:106": {
+   "file": "skills/orchestrate/trackers/gitlab.md",
+   "start": "glab api --paginate --output ndjson \"projects/:id/issues/\u003cn>/notes?sort=asc&order_by=created_at&per_page=100\" | jq -c 'select((.system | not) and (.body | contains(\"\u003c!-- orchestrate:shared-board-row \"))) | {id, author: .author.username, updated_at, body}'"
+  },
+  "skills/orchestrate/trackers/gitlab.md:19": {
    "file": "skills/orchestrate/trackers/gitlab.md",
    "start": "- **A merge request is `!\u003cmr>`.** On GitLab `#\u003cn>` links an issue, so where the row writes a pull request, `#\u003cpr>`, write `!\u003cmr>`: in the **Pull request** and **Conflicts with** lines, the headline and the milestones. A blocker in **Parked on** is an issue, and stays `#\u003cn>`."
   },
   "skills/orchestrate/trackers/gitlab.md:4": {
    "file": "skills/orchestrate/trackers/gitlab.md",
    "start": "- **Support Level:** `documented`. Written from GitLab's documentation and `glab`'s help, with the read-only checks of 2026-12-31 below: no Team Run has been recorded on GitLab yet, and the merge request operations have not been run against a GitLab instance. The first Team Run that reaches its close-out on GitLab moves it, citing its Activity Logs."
-  },
-  "skills/orchestrate/trackers/gitlab.md:97": {
-   "file": "skills/orchestrate/trackers/gitlab.md",
-   "start": "glab api --paginate --output ndjson \"projects/:id/issues/\u003cn>/notes?sort=asc&order_by=created_at&per_page=100\" | jq -c 'select((.system | not) and (.body | contains(\"\u003c!-- orchestrate:shared-board-row \"))) | {id, author: .author.username, updated_at, body}'"
   }
  }
 }
