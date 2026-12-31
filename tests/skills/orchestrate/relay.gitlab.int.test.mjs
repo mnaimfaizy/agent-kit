@@ -184,7 +184,11 @@ test("a job of a child pipeline, saved under its bridge's name, is judged like a
 test("a branch pipeline and a merge request pipeline both count; a newer one of a kind replaces an older", (t) => {
   const w = world(t);
   const mr = { source: "merge_request_event", pipeline_id: 61 };
-  const both = w.check([job("rspec", "success"), job("rspec", "failed", mr)]);
+  // The failed merge request job has the lower id: only the pipeline kind keeps it from losing to the newer branch job.
+  const both = w.check([
+    job("rspec", "success", { id: 20 }),
+    job("rspec", "failed", { ...mr, id: 10 }),
+  ]);
   assert.equal(both.json.answer, "relay");
   const rerun = w.check([
     job("rspec", "failed", { pipeline_id: 50 }),
@@ -196,6 +200,17 @@ test("a branch pipeline and a merge request pipeline both count; a newer one of 
     job("rspec", "success", { ...mr, pipeline_id: 41 }),
   ]);
   assert.equal(olderMr.json.answer, "report");
+});
+
+test("a head file with no job is refused as the head's, and a base file with no job is no base result", (t) => {
+  const w = world(t);
+  const noHead = w.check("", [job("rspec", "success")]);
+  assert.equal(noHead.json.answer, "refused");
+  assert.match(noHead.json.reasons.join("\n"), /the head's jobs holds no jobs/);
+  assert.doesNotMatch(noHead.json.reasons.join("\n"), /base/);
+  const noBase = w.check([job("rspec", "failed")], "");
+  assert.equal(noBase.json.answer, "relay");
+  assert.match(noBase.json.reasons.join("\n"), /relayed unconfirmed/);
 });
 
 test("a base job that has not finished gives no base result", (t) => {

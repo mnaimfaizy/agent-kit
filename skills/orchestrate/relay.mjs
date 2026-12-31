@@ -277,6 +277,10 @@ const isGitlabForm = (text) =>
       (entry) => entry !== null && typeof entry === "object" && Object.hasOwn(entry, "web_url"),
     );
 
+// The form is the tracker's, so either file settles it: an empty file has no form of its own, and
+// read alone it would be taken for GitHub's and refused as the wrong kind of input.
+const isGitlabInput = (headText, baseText) => isGitlabForm(headText) || isGitlabForm(baseText);
+
 const isJob = (job) =>
   job !== null &&
   typeof job === "object" &&
@@ -327,7 +331,7 @@ function checksFromGitlab(headText, baseText) {
 }
 
 export function checksOf(headText, baseText) {
-  return isGitlabForm(headText)
+  return isGitlabInput(headText, baseText)
     ? { tracker: "gitlab", checks: checksFromGitlab(headText, baseText) }
     : { tracker: "github", checks: checksFrom(headText, baseText) };
 }
