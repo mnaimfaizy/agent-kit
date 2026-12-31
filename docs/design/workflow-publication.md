@@ -263,7 +263,7 @@ In each case there is no Claim and no used Attempt, and the task's other Stages 
 - The list cannot be written, or holds 256 records, the most jobs a matrix takes: no further security Stage starts in that sweep.
 - A live security Claim of a task that is queued again is never resumed, since its record would stand in another run than the one the Claim names. The Claim expires as any other.
 
-**A sweep by hand and the Orchestrate engine leave no Start record.** `agent-kit factory sweep` runs in no Dispatcher workflow, so it reads no policy and leaves no record. Under a confidential policy an audit it starts refuses itself, and the reader holds its Claim. The Orchestrate engine seals its own audit and hands it over on its own computer, without a Start proof ([Local publication](local-publication.md)). This build refuses that audit too.
+**A sweep by hand and the Orchestrate engine leave no Start record.** `agent-kit factory sweep` runs in no Dispatcher workflow, so it reads no policy and leaves no record. Under a confidential policy an audit it starts refuses itself, and the reader holds its Claim. The Orchestrate engine seals its own audit and hands it over on its own computer, without a Start proof ([Local publication](local-publication.md)). Its evidence has [a reader of its own](local-publication.md#the-evidence). This build refuses that audit too.
 
 ## The run reader
 

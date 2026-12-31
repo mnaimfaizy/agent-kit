@@ -1,7 +1,7 @@
-// Numbers every point at which a process of the confidential audit writes,
-// renames, removes or sends, in the order it reaches them, and can end the
-// process with SIGKILL right before one. Only the suites use it: it replaces
-// functions of node:fs for the whole process.
+// Numbers every point at which a process of the confidential audit or its local
+// publication writes, links, renames, removes or sends, in the order it reaches
+// them, and can end the process with SIGKILL right before one. Only the suites
+// use it: it replaces functions of node:fs for the whole process.
 
 import fs, { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -9,7 +9,8 @@ import { syncBuiltinESMExports } from "node:module";
 /**
  * @param {{ under: string[], names: Record<string, string>, trace: string, killAt?: number }} opts
  *   Only paths below `under` count. `names` replaces what each run makes up.
- *   Each point goes as one line into the file `trace`.
+ *   Each point goes as one line into the file `trace`: its label, its line in the
+ *   source, and every line of the source that led to it.
  * @returns {(label: string) => void} counts a point that is no call of node:fs
  */
 export function watchPoints({ under, names, trace, killAt }) {
@@ -22,17 +23,29 @@ export function watchPoints({ under, names, trace, killAt }) {
   };
   const point = (label) => {
     last += 1;
-    // The first caller outside this file, which a static test compares with the source.
-    const at = /\/(cli\/src\/[\w/-]+\.mjs):(\d+)/.exec(new Error().stack)?.slice(1).join(":");
-    appendFileSync(trace, `${JSON.stringify([plain(label), at ?? null])}\n`);
+    // The callers outside this file, which a static test compares with the source.
+    const { stackTraceLimit } = Error;
+    Error.stackTraceLimit = 50;
+    const { stack } = new Error();
+    Error.stackTraceLimit = stackTraceLimit;
+    const led = [...stack.matchAll(/\/(cli\/src\/[\w/-]+\.mjs:\d+)/g)].map(([, at]) => at);
+    appendFileSync(trace, `${JSON.stringify([plain(label), led[0] ?? null, led])}\n`);
     if (last === killAt) process.kill(process.pid, "SIGKILL");
   };
   const isWatched = (path) => typeof path === "string" && under.some((at) => path.startsWith(at));
+  // Node's own `rmSync` calls `unlinkSync`: one call of the code is one point.
+  let isInside = false;
   const wrap = (name, watched, label) => {
     const real = fs[name];
     fs[name] = (...args) => {
+      if (isInside) return real(...args);
       if (watched(args)) point(label(args));
-      return real(...args);
+      isInside = true;
+      try {
+        return real(...args);
+      } finally {
+        isInside = false;
+      }
     };
   };
   const { openSync } = fs;
@@ -55,6 +68,7 @@ export function watchPoints({ under, names, trace, killAt }) {
     ["mkdirSync", "mkdir"],
     ["chmodSync", "chmod"],
     ["rmSync", "rm"],
+    ["unlinkSync", "unlink"],
   ]) {
     wrap(
       name,
@@ -62,11 +76,16 @@ export function watchPoints({ under, names, trace, killAt }) {
       ([path]) => `${verb} ${path}`,
     );
   }
-  wrap(
-    "renameSync",
-    ([path]) => isWatched(path),
-    ([from, to]) => `rename ${from} ${to}`,
-  );
+  for (const [name, verb] of [
+    ["renameSync", "rename"],
+    ["linkSync", "link"],
+  ]) {
+    wrap(
+      name,
+      ([path]) => isWatched(path),
+      ([from, to]) => `${verb} ${from} ${to}`,
+    );
+  }
   syncBuiltinESMExports();
   return point;
 }

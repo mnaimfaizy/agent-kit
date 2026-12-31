@@ -5,13 +5,19 @@
 // stand-in that remembers what it holds.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { fixture } from "./audit-payload-fixtures.mjs";
-import { copyOf, makeWorld, withHost } from "./confidential-audit-fixtures.mjs";
+import {
+  copyOf,
+  makeWorld,
+  putDelivered,
+  requestOf,
+  withHost,
+} from "./confidential-audit-fixtures.mjs";
 import {
   engineRun,
   handsOver,
@@ -70,6 +76,21 @@ const NO_POLICY = [
   ["flush spool", withoutPolicy],
 ];
 
+const isSpool = (path) => path.startsWith("spool/REQUEST");
+/** What stays of a delivered run: its record, its hand-over file and the policy. */
+const removed = {
+  ...transfer,
+  tree: transfer.tree.filter((path) => !isSpool(path) && path !== `${RUN}/transfer.age`),
+};
+/** A start that finds the receipt and `done` of a run that is handed over. */
+const DELIVERED = [
+  ["rm spool/.REQUEST", removed],
+  ["rename spool/REQUEST spool/.REQUEST", removed],
+  ["flush spool", removed],
+  ["rm spool/.REQUEST", removed],
+  [`rm ${RUN}/transfer.age`, removed],
+];
+
 const WITHOUT = "start without a policy";
 const failing = () => {
   throw new Error("no fetch");
@@ -121,6 +142,23 @@ describe("a kill during the hand-over or a start, and the next start", () => {
     // Right after the record was made, and before there was a child.
     await engineRun(world, "audit", { engine: 14 });
     await killStarts(world, NOT_ADMITTED);
+  });
+
+  it("at each point of the removal of a delivered request", async () => {
+    const world = withHost(makeWorld({ report: fixture("pr-clean"), remembers: true }));
+    await engineRun(world, "audit");
+    await engineRun(world, "finish");
+    putDelivered(world);
+    await killStarts(world, DELIVERED);
+
+    // A kill inside a removal: what it left of the dot folder goes, and then the sealed file.
+    const half = copyOf(world);
+    const spool = (name) => join(half.root, "spool", name);
+    renameSync(spool(requestOf(half.claim)), spool("whole"));
+    mkdirSync(spool(`.${requestOf(half.claim)}`));
+    renameSync(join(spool("whole"), "facts.json"), spool(`.${requestOf(half.claim)}/facts.json`));
+    renameSync(spool("whole"), join(half.root, "tmp", "whole"));
+    await killStarts(half, DELIVERED.slice(3));
   });
 
   it("no write, rename, removal or message of the source is without a row", () => {

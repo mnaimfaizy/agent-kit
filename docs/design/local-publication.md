@@ -1,8 +1,8 @@
 # Local publication
 
-**The engine's half is built, dormant.** This page describes how a security audit that the [Orchestrate engine](../factory/engine.md) runs can hand over its result for Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 3), to a publisher under another account of the same computer ([#1208](https://github.com/mnaimfaizy/agent-kit/issues/1208)). The engine seals the report, makes sure that nothing of the sandbox is left, and leaves a request in a folder. Nothing takes the request from there yet: see [Not built yet](#not-built-yet).
+**Built, dormant.** This page describes how a security audit that the [Orchestrate engine](../factory/engine.md) runs can hand over its result for Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md) point 3), to a publisher under another account of the same computer ([#1208](https://github.com/mnaimfaizy/agent-kit/issues/1208)). The engine seals the report, makes sure that nothing of the sandbox is left, and leaves a request in a folder. The [publisher's command](#the-publishers-command) takes it from there, delivers it and leaves a receipt, and a [reader](#the-evidence) turns both sides into evidence. Nothing starts that command, and nothing calls the reader.
 
-The build's stage is `dormant`, so [Reporting eligibility](reporting-eligibility.md) refuses every confidential run before a sandbox or a model starts. No Kit identity and no fact reaches that check on this path either. No example, `init`, `factory setup` or `doctor` uses any of this. For a Consumer without a confidential policy nothing changes, but that the engine reads whether there is one: one to four local `git ls-tree` and `git cat-file` commands before each security Stage. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
+The build's stage is `dormant`, so [Reporting eligibility](reporting-eligibility.md) refuses every confidential run before a sandbox or a model starts, and the publisher's command refuses every call before it opens a key. No Kit identity and no fact reaches that check on this path either. No example, `init`, `factory setup` or `doctor` uses any of this. For a Consumer without a confidential policy nothing changes, but that the engine reads whether there is one: one to four local `git ls-tree` and `git cat-file` commands before each security Stage. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
 ## Two accounts
 
@@ -26,13 +26,13 @@ Both are on one Linux computer, in one group that only these two accounts have. 
 
 `AGENT_KIT_CONFIDENTIAL_HOST`, in the engine's environment, is the absolute path of a JSON file. It holds no secret. Every key is required and no other is allowed:
 
-| Key         | Value                                                                   |
-| ----------- | ----------------------------------------------------------------------- |
-| `version`   | `1`                                                                     |
-| `publisher` | the publisher's numeric account id: neither root's nor the engine's     |
-| `spool`     | the spool's absolute path                                               |
-| `receipts`  | the receipts folder's absolute path: neither folder is inside the other |
-| `age`       | the age binary's absolute path                                          |
+| Key         | Value                                                                                |
+| ----------- | ------------------------------------------------------------------------------------ |
+| `version`   | `1`                                                                                  |
+| `publisher` | the publisher's numeric account id on this computer: neither root's nor the engine's |
+| `spool`     | the spool's absolute path                                                            |
+| `receipts`  | the receipts folder's absolute path: neither folder is inside the other              |
+| `age`       | the age binary's absolute path                                                       |
 
 The file is a regular file and no link, at most 64 KiB, belongs to the engine's account or root, and neither its group nor others can write it. The engine checks all of it, with the owner, mode and group of both folders and the age binary, before each confidential audit and again before each request. If something is wrong, it prints one line with the name of the first wrong setting, and no value; a fault of the file itself goes by the variable's name. Then it starts no audit, and the Stage ends with the `reporting-eligibility` refusal. Another system than Linux counts as a file that is not valid. That the two folders are on one file system is not checked.
 
@@ -110,17 +110,115 @@ Every admitted run that passes the two conditions is handed over, so that its ex
 
 **The current policy** is `policy.json` in the spool, with the exact bytes of the default branch after a fresh fetch. The engine writes it before a request, and again at every start and every sweep while a request is in the spool, so a key revoked since then counts as revoked. When the fetch fails, or the policy is anything but a valid confidential one, the file is removed. The request is made all the same, and stays open until there is a policy again.
 
-## Not built yet
+**A delivered request is removed by the engine,** since each account deletes only its own files. At a start and at a sweep the engine takes each run that is handed over and whose Stage does not run. Once its receipt fits the run and the publisher's note `<name>.done` is there, both with the owner and mode of the table above, the engine renames the request to a dot name, removes it, and then removes its own sealed file. The record and the hand-over file stay. What a kill left is removed the next time, and whatever fails waits for the next sweep, like settings that are not valid. A run that is cleaned up costs no command, no write and no line any more.
 
-- **The publisher's command**, `agent-kit security publish-local`: its settings, the App's token, the call of the [publisher](confidential-publisher.md) and the receipt. Until then a request stays in the spool.
-- **The removal of a delivered request.** It is the engine's task, since each account deletes only its own files: once a run is handed over and both its receipt and the publisher's note that it is done are there, the engine removes the request and its own sealed file.
-- **The evidence:** nothing reads the Host run record for a verdict, and nothing builds a `host` item for [Execution authority](execution-authority.md). So no security pass follows from a run on this path.
+## The publisher's command
 
-Setting up the accounts, the group, the folders and the keys is not part of either half.
+`agent-kit security publish-local --settings <file> [--request <name>]` is `cli/src/security/local-publisher.mjs`: internal and dormant, like `security publish`, and in this build it refuses every call. The host's service manager starts it under the publisher's account, never the engine. It tries the open requests one after the other and ends. With `--request`, which only a person uses, it tries that one alone.
+
+### Its settings
+
+`--settings` is the absolute path of a JSON file of at most 64 KiB. It names the files of the secrets and holds none. Every key is required and no other is allowed; an id is a positive integer and a path is absolute:
+
+| Key                     | Value                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `version`               | `1`                                                                                  |
+| `source`, `destination` | the numeric ids of the two repositories                                              |
+| `owner`, `publisher`    | the numeric GitHub account ids, as in the reporting policy                           |
+| `app`, `installation`   | the reporting App's id, and the id of its installation                               |
+| `engine_account`        | the engine's numeric account id on this computer                                     |
+| `key`, `identities`     | the files of the App's private key and of the age identities                         |
+| `age`                   | the age binary                                                                       |
+| `spool`, `receipts`     | the two shared folders                                                               |
+| `checkpoints`           | the publisher's [Checkpoint folder](confidential-publisher.md#the-checkpoint-folder) |
+| `working`               | a private folder for the lock, the notes and the copies                              |
+
+**`publisher` means two things.** Here it is an account on GitHub; in the engine's settings it is an account of this computer.
+
+### What is asked before a secret is opened
+
+In this order. The first row that fails ends the call with `security publish-local: refused <reason>` and exit 1:
+
+| Reason               | Refused when                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `usage`              | an option or a setting is missing, unknown, given twice or malformed, the settings cannot be read, or the system is not Linux                                                                                                                                                                                                                                              |
+| `factory-credential` | the environment holds a Factory credential by name, as [the publisher](confidential-publisher.md#the-order) defines it                                                                                                                                                                                                                                                     |
+| `dormant`            | the build's stage is `dormant`: **every call of this build ends here at the latest**                                                                                                                                                                                                                                                                                       |
+| `account`            | it runs as root or as the engine's account, or it can write to Docker's default socket or the one that `DOCKER_HOST` names, or `DOCKER_HOST` is no `unix://` path                                                                                                                                                                                                          |
+| `settings-unsafe`    | the settings, the key or the identities file is a link, belongs to neither this account nor root, or gives its group or others any permission; the working or the Checkpoint folder is open to another account; the spool or the receipts folder has not the owner, the mode and the one group of [the table](#two-accounts); or one of the four folders is inside another |
+| `busy`               | another call holds [the lock](#the-lock)                                                                                                                                                                                                                                                                                                                                   |
+| `policy-mismatch`    | a request may be tried now, and `policy.json` is missing, a link, not the engine's own, not a valid confidential policy, or names another source, destination, owner or publisher than the settings                                                                                                                                                                        |
+
+An unexpected error outside a request ends the call as `internal`. No line holds the text of an error.
+
+### The lock
+
+One file, `lock`, in the working folder holds the call's process id, that process's start time and the id of this boot. It is written whole under another name and linked into place. A lock whose process is gone is taken over: the call renames it to a name of its own and checks that it is the one it read. If it took another call's by mistake, it puts that one back and ends `busy`. Two calls that start at once on the lock of a dead one never both go on, but both can end `busy`; a call after them goes on. A third call can take the free name meanwhile, so each call looks whether the lock is still its own right before it counts a call of the publisher, and again after the publisher's end. One that lost its lock still stores a receipt that fits and ends its token, but writes no note.
+
+**A damaged lock counts as held,** since nothing says whether its call still runs. Every call then ends `busy`, until a person has made sure that no `publish-local` runs and removes the file.
+
+### Which requests are tried
+
+The receipt is looked at first, before any file of the request:
+
+- **A receipt that fits, and the note `done`:** finished, and skipped.
+- **A receipt that fits, and no `done`:** only the last steps are repeated. No publisher is called.
+- **A receipt that does not fit:** it is never touched, and the request waits for a person.
+- **None:** the request is open. It is tried at most five times, and not again within 15 minutes.
+
+Each request has a small file in the working folder with the number of its calls, the time of the last one, and whether it is `waiting`. A file that cannot be read counts as `waiting`. The call is counted on the disk before anything else is done for the request, so one that always fails comes to rest too. A person's call with `--request` is counted, but neither the five calls nor the 15 minutes nor `waiting` stop it.
+
+The policy, once, and each request are copied into the working folder, and only the checked copies are used. A request is refused as `request-invalid` when it or a file of it is not the engine's own, is a link or is one too many, when a digest does not fit, when its facts break their form, name another source or destination or do not go with the ciphertext, or when the folder's name is not the SHA-256 of the facts' key. An error that only kept something from being read, such as one of the disk, says nothing about the request, so it stays open.
+
+### The token and the call
+
+1. **The token.** `cli/src/security/app-token.mjs` signs a JSON Web Token with the App's key and asks GitHub once for an installation token. The request names the destination alone and only the rights in [the destination's table](confidential-destination.md#reads-and-permissions). It goes to `https://api.github.com` and follows no redirect.
+2. **The publisher** is this package's own `agent-kit security publish`, as a process of its own with fixed arguments. Its environment holds two variables, the token and the identities. It keeps every check of its own. After 30 minutes its whole process group is ended, and that counts as no answer.
+3. **The token is revoked** on every way out, whatever the publisher answered. A revocation that fails is the line `security publish-local: token not revoked` and changes no result.
+
+| The publisher's answer                                                        | What follows                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `delivered`                                                                   | the receipt is checked against the facts, written under a dot name, flushed and linked to the request's name, which never replaces one that is there. Last comes `<name>.done`, an empty file, in the same way |
+| `pending`, `in-progress`, no token, or no valid line, as after a crash        | the request stays open. After its fifth call it is `waiting`                                                                                                                                                   |
+| any `refused`, `suspended`, a receipt that does not fit, or `request-invalid` | the request is `waiting`. Only a person's call with `--request` tries it again, and only a delivery ends the wait                                                                                              |
+
+**Its output** is one line for each request it tried, the publisher's own, `refused request-invalid` or one of `no-token`, `no-answer`, `not-started`, `not-stored` and `waiting` after `security publish-local:`, with the first eight characters of the request's name. A request that waits gives its line at every call. Exit 0 means that every request is delivered, 3 that one is open or waiting, and 1 that the call was refused.
+
+### When it is stopped
+
+After `SIGTERM`, `SIGINT` or `SIGHUP` it starts no further request. A publisher that runs ends by itself, and its answer is handled in full, with the receipt and the end of the token.
+
+**The host's service has to allow that.** By default systemd sends its stop signal to every process of a service, the running publisher among them. The service needs `KillMode=mixed`, which sends it to the main process alone, and a `TimeoutStopSec` of more than 30 minutes, since what is left after that time is killed ([`systemd.kill`](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html), [`systemd.service`](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStopSec=)). The token's request and its end come on top of the publisher's 30 minutes: 35 minutes leave room for both. Nothing in the code checks this.
+
+After a kill the next call repeats the request with the same facts. The Checkpoint and the destination's reconciliation prevent a second report, and no repeat changes or removes a receipt. **A kill of the call alone also ends the time limit of its publisher:** that process has a group of its own, so it lives on, and nothing ends it after 30 minutes any more. A later call works beside it, and the Checkpoint keeps the two from delivering twice.
+
+## The evidence
+
+`readHostRun` in `cli/src/factory/security/host-run.mjs` is the counterpart of the Workflow engine's [run reader](workflow-publication.md#the-run-reader). Nothing calls it. It takes a Claim, its issue, the repository's id, the revision, the engine's state folder, its checked settings and the result of a package check. It reads the Host run record and the receipts folder and writes nothing. An input out of its form throws before anything is read. Everything else ends in `{ state: "found", item, receipt, result }` or in `{ state: "held", reason }`, with the first reason in this order:
+
+| Reason                    | Held when                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `record-missing`          | there is no record for the Claim, or it is malformed or not the engine account's                                                                 |
+| `record-foreign`          | its issue, source, head or base is not the one asked for                                                                                         |
+| `implementation-unproven` | there is no result of a package check that names the archive's digest                                                                            |
+| `teardown`                | the teardown is not `confirmed`, plaintext is left, or the run has no end                                                                        |
+| `receipt-unsafe`          | the receipts folder, or a receipt in it, has not the owner, the mode or the group of [the table](#two-accounts), is a link, or breaks its schema |
+
+- **`item`** is one `host` item for [Execution authority](execution-authority.md). Its `implementation` is `sha256:` and the archive's digest. It is `completed` only for a run that `ended` and whose record holds a word, so not when the hand-over file was missing or malformed or the ciphertext did not fit it.
+- **`receipt`** is the receipt, or `null`. One in its form that belongs to another run is given back as it is, for Execution authority to refuse.
+- **`result`** is `pass` only with the word `clean` and a receipt that fits the run and its destination. Otherwise it is `no-pass`, which does not say why.
+
+**A reader needs both `result` and `executionAuthority`,** since the latter judges the run and its delivery and never the verdict. **The item alone proves nothing:** the package check is an input that the caller answers for, in the form that [the verifier's result line](package-verification.md#the-result-line) gives, and nothing supplies one on this path. The production export of `executionAuthority` still answers `attribution-unshown`. So no security pass follows from a run on this path.
+
+## No package check on this path
+
+Nothing checks the installed Kit here: not before the engine reads the model's key, and not before the publisher's account reads the App's key and the identities. That departs from [ADR 0076](../adr/0076-a-release-is-qualified-by-an-accepted-record-and-its-publication-is-checked-against-it.md) point 6 while the path is dormant. The confidential workflow is another path: it [installs and checks an approved release](workflow-publication.md#the-checks-of-the-cli), and that says nothing about a host. Before any real use the check must stand before the first secret on both accounts.
+
+Setting up the accounts, the group, the service, the folders, the App and the keys is not part of this either.
 
 ## The limits
 
-- **Nothing here was shown on a real host.** The suites use made-up account ids, and stand-ins for Docker, `sbx` and GitHub. That the engine's account cannot read the publisher's keys, and that a sandbox is really gone, is left to qualification.
+- **Nothing here was shown on a real host.** The suites use made-up account ids, and stand-ins for Docker, `sbx` and GitHub. That the engine's account cannot read the publisher's keys, that a sandbox is really gone, and that the App has only its rights, is left to qualification. The kills in the tests are not a loss of power.
 - **The engine is a trusted host** ([ADR 0039](../adr/0039-the-orchestrate-engine-is-a-trusted-host-its-agents-reach-github-through-a-snapshot-and-an-outbox.md)). An account that controls Docker can reach administrator rights ([Docker's documentation](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)). The second account keeps the keys from the agent, the audited code and mistakes, not from a changed engine.
 - **A sandbox that could not be removed at the first try** makes the run count as failed, as on the Workflow engine. An incomplete run is then sealed in place of the report, also when a later start removes the sandbox and hands the run over.
 - **Without the record's folder there is no evidence.** Nothing else keeps what it holds, so a run whose folder is lost is not handed over, and nothing can be shown of it.
@@ -132,20 +230,35 @@ Setting up the accounts, the group, the folders and the keys is not part of eith
 - **What a runtime still does after its client was killed.** Docker's service or `sbx` could finish making something after the question was answered.
 - **The hold can be ended by a new head.** The Technical hold is not a Delivery hold, so a report can still be undelivered when the task goes on. No head gets a pass from that.
 - **A revoked key** counts as revoked only from the engine's last fetch on.
+- **A token after a kill.** When `publish-local` is killed between its token and the revocation, the token stays valid until GitHub ends it, at most one hour later. Nothing revokes it before, since it is on no disk.
+- **An audit without a valid result is never finished here.** The publisher answers `pending` for it by design. After five calls its request is `waiting`, every later call prints that and exits 3, and the engine fetches the policy at each sweep while the request is in the spool. The line does not tell it from a delivery that failed five times.
+- **One refusal makes a request wait,** also when GitHub only failed for a moment: the publisher's `refused` has one form for both. A person then calls with `--request`.
+- **A stored receipt with the same run's key but another commit** counts as the request's own at a later call, which looks at it without the request's files and then writes `<name>.done`; the engine compares in full and keeps the request, the evidence gives no `pass`, and nothing in the Kit writes such a receipt.
+- **A request whose Host run record is lost** is never removed by the engine, delivered or not, and it keeps the engine fetching the policy at each sweep. A person may remove its folder from the spool, as the engine's account.
 - **After a kill of the engine** the usage of that run is not in its Run Record.
 
 ## The tests
 
-| Suite                                                                                         | What it holds                                                                                                                                                                                                                              |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `scripts/audit-sealed-engine.int.test.mjs`                                                    | the Launcher's options for the engine, and each ending of a sealed audit on this path                                                                                                                                                      |
-| `scripts/sandbox-left.int.test.mjs`, `scripts/sandbox-teardown.int.test.mjs`                  | each question that fails, finds something, gets a damaged answer or none; that the names are those the drivers create                                                                                                                      |
-| `scripts/confidential-audit.int.test.mjs`, `scripts/confidential-audit-start.int.test.mjs`    | the audit's process: its environment, its lines, an uncaught error, a cancel, a Ctrl-C, and what starts nothing                                                                                                                            |
-| `scripts/confidential-channel.int.test.mjs`                                                   | the messages, and each one that does not follow the one before it                                                                                                                                                                          |
-| `scripts/confidential-record.int.test.mjs`                                                    | the record's form and its writes, and when a process counts as gone                                                                                                                                                                        |
-| `scripts/confidential-handover.int.test.mjs`, `scripts/confidential-recovery.int.test.mjs`    | the settings, the request, the policy file, and what a start and a sweep finish                                                                                                                                                            |
-| `scripts/confidential-kills.int.test.mjs`, `scripts/confidential-kills-recovery.int.test.mjs` | a `SIGKILL` right before each point at which the engine or the audit's process writes, renames, removes or sends, its removals in Docker among them, and what the next start leaves. On the stand-in for Docker only, not on one for `sbx` |
-| `scripts/confidential-engine.int.test.mjs`                                                    | whole runs of `factory run`: no difference without the policy, the same outside for every ending, and a stop during the clean-up                                                                                                           |
-| `scripts/confidential-engine-outside.int.test.mjs`                                            | an admitted audit through the real sweep, release, teardown and Run Record: the same for every ending, with no Attempt used and no rebuild, and no text of the report, title or error anywhere                                             |
-| `scripts/confidential-audit.static.test.mjs`                                                  | who starts the process and imports its module, and that shipped code names no other one                                                                                                                                                    |
-| `scripts/confidential-publisher-later-calls.int.test.mjs`                                     | the publisher's later calls: a lost answer for a report too large to file, an App whose reach cannot be shown, and a report changed after its delivery                                                                                     |
+| Suite                                                                                                                                              | What it holds                                                                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scripts/audit-sealed-engine.int.test.mjs`                                                                                                         | the Launcher's options for the engine, and each ending of a sealed audit on this path                                                                                                                                                      |
+| `scripts/sandbox-left.int.test.mjs`, `scripts/sandbox-teardown.int.test.mjs`                                                                       | each question that fails, finds something, gets a damaged answer or none; that the names are those the drivers create                                                                                                                      |
+| `scripts/confidential-audit.int.test.mjs`, `scripts/confidential-audit-start.int.test.mjs`                                                         | the audit's process: its environment, its lines, an uncaught error, a cancel, a Ctrl-C, and what starts nothing                                                                                                                            |
+| `scripts/confidential-channel.int.test.mjs`                                                                                                        | the messages, and each one that does not follow the one before it                                                                                                                                                                          |
+| `scripts/confidential-record.int.test.mjs`                                                                                                         | the record's form and its writes, and when a process counts as gone                                                                                                                                                                        |
+| `scripts/confidential-handover.int.test.mjs`, `scripts/confidential-recovery.int.test.mjs`                                                         | the settings, the request, the policy file, and what a start and a sweep finish                                                                                                                                                            |
+| `scripts/confidential-kills.int.test.mjs`, `scripts/confidential-kills-recovery.int.test.mjs`                                                      | a `SIGKILL` right before each point at which the engine or the audit's process writes, renames, removes or sends, its removals in Docker among them, and what the next start leaves. On the stand-in for Docker only, not on one for `sbx` |
+| `scripts/confidential-engine.int.test.mjs`                                                                                                         | whole runs of `factory run`: no difference without the policy, the same outside for every ending, and a stop during the clean-up                                                                                                           |
+| `scripts/confidential-engine-outside.int.test.mjs`                                                                                                 | an admitted audit through the real sweep, release, teardown and Run Record: the same for every ending, with no Attempt used and no rebuild, and no text of the report, title or error anywhere                                             |
+| `scripts/confidential-delivered.int.test.mjs`                                                                                                      | what the engine removes of a delivered run: each condition that fails alone keeps everything, a removal that fails waits, and a run that is cleaned up costs nothing                                                                       |
+| `scripts/local-publisher-order.int.test.mjs`                                                                                                       | each reason of the command's order, wrong in that point alone, with no secret opened; two wrong points; the shipped command, which is dormant                                                                                              |
+| `scripts/local-publisher-lock.int.test.mjs`                                                                                                        | two and three calls at once, as real processes: the lock, its takeover, and one that was taken by mistake                                                                                                                                  |
+| `scripts/local-publisher-requests.int.test.mjs`                                                                                                    | which requests are tried, finished or left to a person, each fault of a request, the copies, and a full disk                                                                                                                               |
+| `scripts/local-publisher-token.int.test.mjs`                                                                                                       | the App's signed token, the one request, each answer that gives no token, and the revocation                                                                                                                                               |
+| `scripts/local-publisher-call.int.test.mjs`                                                                                                        | each answer of the publisher, the count, a stop, a real process and its time limit, and that no secret stands in a line, a name or a file                                                                                                  |
+| `scripts/confidential-publisher-local-kills.int.test.mjs`                                                                                          | a `SIGKILL` right before each point at which the command writes, links, renames, removes, sends or starts, and the next call: one delivery, one receipt, one `done`, or a request that waits. Also a real `SIGTERM`                        |
+| `scripts/local-publisher.static.test.mjs`                                                                                                          | that no module of the engine or the Launcher reaches the command, its key, its identities or its settings, and that shipped code names neither its test factory nor another process                                                        |
+| `scripts/factory-host-run-positive.int.test.mjs`, `scripts/factory-host-run-adverse.int.test.mjs`, `scripts/factory-host-run-missing.int.test.mjs` | the reader: a genuine run, each thing that is wrong, and each that is missing                                                                                                                                                              |
+| `scripts/factory-host-run-authority.int.test.mjs`, `scripts/factory-host-run.static.test.mjs`                                                      | its item and receipt in Execution authority, and that nothing calls the reader                                                                                                                                                             |
+| `scripts/confidential-audit.static.test.mjs`                                                                                                       | who starts the process and imports its module, and that shipped code names no other one                                                                                                                                                    |
+| `scripts/confidential-publisher-later-calls.int.test.mjs`                                                                                          | the publisher's later calls: a lost answer for a report too large to file, an App whose reach cannot be shown, and a report changed after its delivery                                                                                     |

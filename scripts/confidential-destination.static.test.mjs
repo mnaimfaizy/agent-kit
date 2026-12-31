@@ -10,6 +10,7 @@ import { test } from "node:test";
 
 import { problems } from "../cli/src/harness/custom/schema.mjs";
 import { executionEntry, reportBody } from "../cli/src/security/confidential-destination.mjs";
+import { TOKEN_PERMISSIONS } from "../cli/src/security/app-token.mjs";
 import { deliveryDigest } from "../cli/src/security/audit-delivery.mjs";
 import { FACTS, STOPPED, SUBJECT, executionOf } from "./audit-delivery-fakes.mjs";
 import { ROOT } from "./audit-payload-fixtures.mjs";
@@ -111,33 +112,57 @@ test("the module imports only security modules, the schema subset and node: buil
   assert.ok(!/\bcause\s*[:,}]/.test(source), "no error carries a cause");
 });
 
-// One missing right fails only on GitHub, at the first delivery.
-test("the reporting token has each right that the requests need, and no other", () => {
+/** Each right that the page's table asks for, by the page's name for it, with its highest level. */
+function rightsOfPage() {
   const page = readFile("docs/design/confidential-destination.md");
   const [, section] = page.split("\n## Reads and permissions\n");
-  const rows = section.split("\n## ")[0].match(/^\| `[A-Z]+ .*$/gm);
-  const inputs = {
+  const rights = {};
+  for (const row of section.split("\n## ")[0].match(/^\| `[A-Z]+ .*$/gm)) {
+    const cell = row.split("|").at(-2).trim();
+    if (cell === "none listed") continue;
+    const [, name, level] = /^(\w+) \((read|write)\)$/.exec(cell);
+    if (rights[name] !== "write") rights[name] = level;
+  }
+  return rights;
+}
+function needed(inputs) {
+  const rights = Object.entries(rightsOfPage());
+  for (const [name] of rights) assert.ok(inputs[name], `no input is known for ${name}`);
+  return Object.fromEntries(rights.map(([name, level]) => [inputs[name], level]));
+}
+
+// One missing right fails only on GitHub, at the first delivery.
+test("the reporting token has each right that the requests need, and no other", () => {
+  const { metadata, ...asked } = needed({
     Administration: "permission-administration",
     Contents: "permission-contents",
     Issues: "permission-issues",
+    Metadata: "metadata",
     Webhooks: "permission-repository-hooks",
-  };
-  const needed = {};
-  for (const row of rows) {
-    const cell = row.split("|").at(-2).trim();
-    // Every App token may read metadata, and one request lists no permission.
-    if (cell === "none listed" || cell === "Metadata (read)") continue;
-    const [, name, level] = /^(\w+) \((read|write)\)$/.exec(cell);
-    assert.ok(inputs[name], `no input is known for ${name}`);
-    if (needed[inputs[name]] !== "write") needed[inputs[name]] = level;
-  }
+  });
+  // The action has no need of it: every App token may read metadata.
+  assert.equal(metadata, "read");
   const given = Object.entries(
     stepNamed(parseWorkflow(), "publish", "Mint the reporting token").with,
   );
   assert.deepEqual(
     Object.fromEntries(given.filter(([name]) => name.startsWith("permission-"))),
-    needed,
+    asked,
   );
+});
+
+test("the token of the local publisher has the same rights, by the names of GitHub's reference", () => {
+  assert.deepEqual(
+    { ...TOKEN_PERMISSIONS },
+    needed({
+      Administration: "administration",
+      Contents: "contents",
+      Issues: "issues",
+      Metadata: "metadata",
+      Webhooks: "repository_hooks",
+    }),
+  );
+  assert.ok(Object.isFrozen(TOKEN_PERMISSIONS));
 });
 
 test("the table of rights names every request the module makes, and no other", () => {

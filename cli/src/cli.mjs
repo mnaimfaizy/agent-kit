@@ -1,11 +1,11 @@
-// Argument parsing and dispatch. Exit codes: 0 ok, 1 a check failed (or a
-// warning under --strict, a refused tag, change or deep-scan, a failed sandbox
-// step, a Stage that did not complete), 2 usage error (a missing answer with no
-// terminal included), 3 a deep-scan or stage limit stopped the run (after any
-// report is copied out and the sandbox torn down), 20 Reporting eligibility or
-// the Start proof refused before anything ran, 130 or 143 interrupted by SIGINT
-// or SIGTERM (likewise). For `security publish` only: 3 a later call may
-// complete the delivery or it may wait for a person, 4 it waits.
+// Argument parsing and dispatch. Exit codes: 0 ok, 1 a check failed (a warning
+// under --strict, a refused tag, change or deep-scan, a failed sandbox step or
+// Stage), 2 usage error (no terminal for an answer too), 3 a deep-scan or stage
+// limit stopped the run (report copied out, sandbox torn down), 20 Reporting
+// eligibility or the Start proof refused before anything ran, 130 or 143 SIGINT
+// or SIGTERM (likewise). `security publish`: 3 a later call may complete the
+// delivery or it may wait for a person, 4 it waits. `publish-local`: 1 every
+// refusal, usage too, 3 a request is open or waits for a person, never 2 or 4.
 
 import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -29,6 +29,7 @@ import { PR_OPEN_OPTIONS } from "./pull-request/command.mjs";
 import { runPrOpen } from "./pull-request/local.mjs";
 import { runCommit } from "./commit/command.mjs";
 import { runRecoveryPlan } from "./recovery/command.mjs";
+import { PUBLISH_LOCAL_OPTIONS, runPublishLocal } from "./security/local-publisher.mjs";
 import { PUBLISH_OPTIONS, runSecurityPublish } from "./security/publisher.mjs";
 import { runStartCheck, START_CHECK_OPTIONS } from "./security/start-proof.mjs";
 import { runStage, STAGE_COMMANDS } from "./stage.mjs";
@@ -36,6 +37,9 @@ import { parseSkillsFor } from "./skill-links.mjs";
 import { runUpgrade } from "./upgrade.mjs";
 
 export const VERSION = CLI_VERSION;
+
+/** What stops `security publish-local` between two steps, and never in one. */
+const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"];
 
 /** Wrap `text` to `width` columns; lines after the first start with `indent` spaces. */
 function wrapHelp(text, indent, width) {
@@ -136,6 +140,7 @@ Commands:
              sandbox under gVisor. The first half of a Proving run. It needs
              no model credential.
   security   security publish: internal and dormant; refuses every call.
+             security publish-local: internal and dormant; refuses every call.
              security start-check: internal, run by a workflow no Caller uses:
              checks the identity token that shows which workflow started an
              audit.
@@ -637,11 +642,12 @@ export async function main(argv, io) {
   // It builds no runner and prints only its own result line, so it is parsed apart.
   if (argv[0] === "security") {
     const starts = argv[1] === "start-check";
+    const isLocal = argv[1] === "publish-local";
     let options = null;
     try {
       options = parseArgs({
         args: argv.slice(1),
-        options: starts ? START_CHECK_OPTIONS : PUBLISH_OPTIONS,
+        options: starts ? START_CHECK_OPTIONS : isLocal ? PUBLISH_LOCAL_OPTIONS : PUBLISH_OPTIONS,
         allowPositionals: true,
         strict: true,
       });
@@ -649,6 +655,18 @@ export async function main(argv, io) {
     if (starts) {
       const fetch = io.fetch ?? globalThis.fetch;
       return runStartCheck(options, { env: io.env ?? process.env, stdout, fetch });
+    }
+    if (isLocal) {
+      const signals = io.signals ?? process;
+      const stop = new AbortController();
+      const onStop = () => stop.abort();
+      for (const name of STOP_SIGNALS) signals.on(name, onStop);
+      try {
+        const { signal } = stop;
+        return await runPublishLocal(options, { env: io.env ?? process.env, stdout, signal });
+      } finally {
+        for (const name of STOP_SIGNALS) signals.off(name, onStop);
+      }
     }
     return runSecurityPublish(options, { env: io.env ?? process.env, stdout });
   }

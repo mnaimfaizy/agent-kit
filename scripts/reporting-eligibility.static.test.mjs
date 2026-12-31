@@ -1,5 +1,5 @@
 // Reporting eligibility's committed schema, and that the module stays dormant:
-// nothing but the audit gate, the dormant publisher and the security-response
+// nothing but the audit gate, the two dormant publishers and the security-response
 // skill's copy check imports it, and only the suites under scripts/ and that
 // copy check call its test-only factory. Static: it reads tracked files and
 // starts nothing.
@@ -38,8 +38,12 @@ function codeFiles(dir = ROOT) {
 }
 
 const outside = () => codeFiles().filter((f) => !f.startsWith("scripts/") && f !== MODULE);
-// The audit gate and the dormant publisher import the module; any other importer still fails.
-const IMPORTERS = new Set(["cli/src/security/audit-gate.mjs", "cli/src/security/publisher.mjs"]);
+// The audit gate and the two dormant publishers import the module; any other importer still fails.
+const IMPORTERS = new Set([
+  "cli/src/security/audit-gate.mjs",
+  "cli/src/security/local-publisher.mjs",
+  "cli/src/security/publisher.mjs",
+]);
 // It compares the security-response skill's copy with the module, so it
 // imports it and wraps its factory; the skill's own scripts may not.
 const COPY_CHECK = "tests/skills/security-response/shared.static.test.mjs";
@@ -124,7 +128,7 @@ test("only the eligibility module, the sweep's policy module and the engine's ha
   assert.deepEqual(importersOf(SWEEP_POLICY_MODULE), ["cli/src/factory/sweep/actions-main.mjs"]);
 });
 
-test("nothing outside scripts/ but the audit gate, the dormant publisher and the copy check imports the module", () => {
+test("nothing outside scripts/ but the audit gate, the two dormant publishers and the copy check imports the module", () => {
   const users = outside().filter((f) => {
     if (IMPORTERS.has(f) || f === COPY_CHECK) return false;
     const text = readFileSync(join(ROOT, f), "utf8");

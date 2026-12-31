@@ -1,6 +1,6 @@
 # Confidential destination
 
-**Built, not wired.** `cli/src/security/confidential-destination.mjs` is the Reporting destination for a private GitHub repository: the `destination` that [`deliveryPublisher`](audit-delivery.md) takes, for a Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)). It is imported only by the [dormant publisher](confidential-publisher.md), which only [a workflow without a Caller](workflow-publication.md#the-workflow) calls: no engine or reusable workflow imports it, so no Consumer sees a change. It has run only against the fake API in `scripts/confidential-destination-fakes.mjs`, never against GitHub. A report too large for one issue is not delivered, while its execution entry is. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
+**Built, not wired.** `cli/src/security/confidential-destination.mjs` is the Reporting destination for a private GitHub repository: the `destination` that [`deliveryPublisher`](audit-delivery.md) takes, for a Confidential delivery ([ADR 0075](../adr/0075-confidential-delivery-is-opt-in-and-a-delivery-counts-only-once-it-is-read-back.md)). It is imported only by the [dormant publisher](confidential-publisher.md), which only [a workflow without a Caller](workflow-publication.md#the-workflow) and the dormant [`security publish-local`](local-publication.md#the-publishers-command) call: no engine or reusable workflow imports it, so no Consumer sees a change. It has run only against the fake API in `scripts/confidential-destination-fakes.mjs`, never against GitHub. A report too large for one issue is not delivered, while its execution entry is. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
 ## The calls
 
@@ -71,6 +71,8 @@ GitHub documents no read of a repository by id. So every call, `check()` include
 | `GET /repos/{owner}/{repo}/issues?state=all`    | [List repository issues](https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28#list-repository-issues)                                                                  | Issues (read)         |
 | `PUT /repos/{owner}/{repo}/contents/{path}`     | [Create or update file contents](https://docs.github.com/en/rest/repos/contents?apiVersion=2022-11-28#create-or-update-file-contents)                                                 | Contents (write)      |
 | `POST /repos/{owner}/{repo}/issues`             | [Create an issue](https://docs.github.com/en/rest/issues/issues?apiVersion=2022-11-28#create-an-issue)                                                                                | Issues (write)        |
+
+Two places ask GitHub for a token with these rights and no others: the [workflow's `publish` job](workflow-publication.md#what-publish-does) and [`security publish-local`](local-publication.md#the-token-and-the-call). A static test compares both with this table.
 
 Listings are read page by page while the `link` header has `rel="next"`, by page number, so no URL from an answer is followed.
 

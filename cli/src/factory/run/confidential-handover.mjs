@@ -1,7 +1,8 @@
 // The engine's side of a confidential audit's delivery: the host's settings, the
 // request it leaves in the spool for the publisher's account, the policy beside
-// it, and what a start or a sweep finishes of a run that was cut short. A run is
-// handed over only when nothing of its sandbox and no plaintext is left.
+// it, and what a start or a sweep finishes: a run that was cut short, and the
+// removal of a request that is delivered. A run is handed over only when nothing
+// of its sandbox and no plaintext is left.
 // See ADR 0075
 
 import { createHash } from "node:crypto";
@@ -16,12 +17,11 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, sep } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import {
@@ -32,8 +32,18 @@ import {
   removeLeft,
 } from "../../deep-scan/sandbox-left.mjs";
 import { problems } from "../../harness/custom/schema.mjs";
-import { deliveryIdentity, executionFactsFault } from "../../security/audit-delivery.mjs";
+import { executionFactsFault } from "../../security/audit-delivery.mjs";
 import { qualifyTransferTool } from "../../security/audit-transfer.mjs";
+import {
+  FILE_MODE,
+  FOLDER_MODE,
+  isInside,
+  isRequestName,
+  permissions,
+  receiptFits,
+  requestName,
+  sharedFolder,
+} from "../../security/local-request.mjs";
 import { readPolicyAt } from "../../security/policy-at.mjs";
 import { readReportingPolicy } from "../../security/reporting-policy.mjs";
 import { parseUsage } from "../claims/release.mjs";
@@ -62,17 +72,13 @@ import {
 const schemaOf = (name) =>
   JSON.parse(readFileSync(new URL(`../../../${name}.schema.json`, import.meta.url), "utf8"));
 const REQUEST_SCHEMA = schemaOf("local-publication-request");
-const RECEIPT_SCHEMA = schemaOf("delivery-receipt");
 
 /** The environment variable that names the host's settings file. */
 export const HOST_SETTING = "AGENT_KIT_CONFIDENTIAL_HOST";
 const SETTINGS = Object.freeze(["version", "publisher", "spool", "receipts", "age"]);
 
 const WINDOW_MS = 72 * 60 * 60 * 1000;
-const FOLDER_MODE = 0o2750;
-const FILE_MODE = 0o640;
 const POLICY = "policy.json";
-const REQUEST = /^[0-9a-f]{64}$/;
 
 /** The engine's fixed lines. None holds a value: the first names a setting, the others a Claim. */
 export const settingsLine = (name) => `Confidential audit: the host setting ${name} is not valid.`;
@@ -85,9 +91,7 @@ export const unreadableLine = (claim) =>
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const positive = (v) => Number.isSafeInteger(v) && v > 0;
-const permissions = (info) => info.mode & 0o7777;
 const jsonFile = (value) => Buffer.from(`${JSON.stringify(value)}\n`, "utf8");
-const isInside = (path, other) => path === other || path.startsWith(`${other}${sep}`);
 
 /**
  * How the host's files are seen. Only tests pass one: no test can own a file as
@@ -134,15 +138,8 @@ export function readHostSettings(
   const { version, publisher, spool, receipts, age } = given;
   const folders = {};
   const folderFits = (name, owner) => {
-    try {
-      if (typeof given[name] !== "string" || !isAbsolute(given[name])) return false;
-      const info = lstatSync(given[name]);
-      const seen = look(given[name], info);
-      folders[name] = { real: realpathSync(given[name]), group: seen.gid };
-      return info.isDirectory() && seen.uid === owner && permissions(seen) === FOLDER_MODE;
-    } catch {
-      return false;
-    }
+    folders[name] = sharedFolder(given[name], owner, look);
+    return folders[name] !== null;
   };
   const fits = {
     version: () => version === 1,
@@ -256,23 +253,20 @@ export function createConfidential({
     execution: key,
   });
 
-  /** Whether the publisher has delivered this run already. */
-  function isDelivered(settings, name, record) {
+  /** The bytes of a file of the publisher's account in the receipts folder, or null. */
+  function readReceived(settings, name, fits = () => true) {
     const path = join(settings.receipts, name);
-    const bytes = readPlainFile(
-      path,
-      MAX_JSON,
-      (info) => look(path, info).uid === settings.publisher,
-    );
+    return readPlainFile(path, MAX_JSON, (info) => {
+      const seen = look(path, info);
+      return seen.uid === settings.publisher && fits(seen);
+    });
+  }
+
+  /** Whether the publisher has delivered this run already. */
+  function isDelivered(settings, name, record, fits) {
+    const bytes = readReceived(settings, name, fits);
     const receipt = bytes === null ? undefined : parsed(bytes);
-    const execution = executionOf(record);
-    return (
-      problems(RECEIPT_SCHEMA, receipt).length === 0 &&
-      Number.isSafeInteger(receipt.confirmed) &&
-      receipt.delivery === deliveryIdentity(execution, record.destination) &&
-      isDeepStrictEqual(receipt.execution, execution) &&
-      receipt.destination === record.destination
-    );
+    return receiptFits(receipt, executionOf(record), record.destination);
   }
 
   /** The request's files, by name. A cancelled run hands nothing over, whatever it left. */
@@ -353,7 +347,7 @@ export function createConfidential({
       sayOnce(settingsLine(wrong));
       return;
     }
-    const name = sha256(record.key);
+    const name = requestName(record.key);
     rmSync(join(settings.spool, `.${name}`), { recursive: true, force: true });
     if (!present(join(settings.spool, name)) && !isDelivered(settings, name, record)) {
       const files = filesOf(claim, record);
@@ -413,9 +407,35 @@ export function createConfidential({
     handOver(claim, refresh);
   }
 
-  const requestsIn = ({ spool }) => readdirSync(spool).filter((name) => REQUEST.test(name));
+  /**
+   * Removes the request and the sealed file of a run that the publisher is done with. The dot
+   * name is the one of `writeRequest`, which never runs again for a stored `handed_over`.
+   */
+  function removeDelivered(claim, hostNow) {
+    const record = readRecord(stateDir, claim);
+    if (record === null || !record.handed_over || isRunning(claim)) return;
+    const { settings } = hostNow();
+    if (settings === undefined) return;
+    const name = requestName(record.key);
+    const request = join(settings.spool, name);
+    const leaving = join(settings.spool, `.${name}`);
+    const sealed = join(runFolder(stateDir, claim), RUN_FILES.sealed);
+    if (![request, leaving, sealed].some(present)) return;
+    const hasMode = (seen) => permissions(seen) === FILE_MODE;
+    if (readReceived(settings, `${name}.done`, hasMode) === null) return;
+    if (!isDelivered(settings, name, record, hasMode)) return;
+    if (present(request)) {
+      rmSync(leaving, { recursive: true, force: true, maxRetries: 3 });
+      renameSync(request, leaving);
+      flushFolder(settings.spool);
+    }
+    rmSync(leaving, { recursive: true, force: true, maxRetries: 3 });
+    rmSync(sealed, { force: true });
+  }
 
-  /** Goes through every open record, then renews the policy while a request is in the spool. */
+  const requestsIn = ({ spool }) => readdirSync(spool).filter(isRequestName);
+
+  /** Goes through every record, then renews the policy while a request is in the spool. */
   async function goThrough(signal) {
     const ask = limitedCommands({ runner, timers, signal });
     let refreshed = false;
@@ -424,10 +444,14 @@ export function createConfidential({
       refreshPolicy(settings);
       refreshed = true;
     };
+    // The check hashes the whole age binary, and every delivered run keeps its record.
+    let host;
+    const hostNow = () => (host ??= readHostSettings(env, accounts));
     for (const { claim } of listRecords(stateDir)) {
       if (signal.aborted) return;
       try {
         await settle(claim, { ask, signal, refresh });
+        removeDelivered(claim, hostNow);
       } catch {
         sayOnce(waitsLine(claim));
       }
