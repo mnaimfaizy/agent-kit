@@ -2,7 +2,7 @@
 
 **Built, and no reader asks it.** `cli/src/factory/security/evidence.mjs` is the one function that says what the evidence of one security result is, where Confidential delivery is in force ([ADR 0035](../adr/0035-a-stage-check-is-a-commit-status-the-gate-checks-by-creator.md), point 9; [#1236](https://github.com/mnaimfaizy/agent-kit/issues/1236)). No sweep or gate calls it, so no result, label or merge depends on it. **No confidential audit can pass:** [Execution authority](execution-authority.md) holds no profile as shown, this build refuses every confidential run ([Reporting eligibility](reporting-eligibility.md)), and no [Release approval](release-approval.md) exists. The terms are in the [glossary](../../GLOSSARY.md#gates-and-trust).
 
-The module alone calls the [run reader](workflow-publication.md#the-run-reader) and Execution authority, and a static test holds that. The sweep's bundle holds it. The [host reader](local-publication.md#the-evidence) is not in the bundle: the Orchestrate engine hands it in.
+The module alone calls the [run reader](workflow-publication.md#the-run-reader) and Execution authority, and a static test holds that. The sweep's bundle holds it. The [host reader](local-publication.md#the-evidence) is not in the bundle: the Orchestrate engine is to hand it in. Today only suites do.
 
 ## When the evidence is needed
 
@@ -22,11 +22,11 @@ A security Claim that a sweep writes under a confidential policy has this as its
 <!-- factory:claim-delivery v=1 confidential base=<full commit> -->
 ```
 
-`base` is the pull request's base commit as the sweep has just read it, and the audit is started on exactly that commit. The sweep adds the line right before it writes the Claim. The sentence for a person moves to the fourth line, and a release keeps the third. Who starts such an audit, and when none starts, is on the [Dispatcher's](../factory/dispatcher.md#when-no-security-stage-starts) and the [Orchestrate engine's](../factory/orchestrate.md#the-security-stage-under-a-confidential-policy) pages.
+`base` is the pull request's base commit as the sweep has just read it, and the audit is started on exactly that commit. A queued Claim that has the line is never resumed, under any policy. The sweep adds the line right before it writes the Claim. The sentence for a person moves to the fourth line, and a release keeps the third. Who starts such an audit, and when none starts, is on the [Dispatcher's](../factory/dispatcher.md#when-no-security-stage-starts) and the [Orchestrate engine's](../factory/orchestrate.md#the-security-stage-under-a-confidential-policy) pages.
 
 ## The function
 
-`securityEvidence(deps, input)` is synchronous and only reads, with `GET`. It holds no reporting credential and reads no destination and no report.
+`securityEvidence(deps, input)` is synchronous and only reads: GitHub with `GET`, and, through the host reader, local files. It sends no request to the Reporting destination, holds no reporting credential and reads no report.
 
 | `deps`  | What it is                                                                                                                                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,7 +62,7 @@ It gives one of these, and nothing else:
 
 ## The answers
 
-The first row that fits counts. **Final** means `judged`, unattributed, `unconfirmed` and `no-pass`.
+The first row that fits counts. **Final** means `judged`, unattributed, `unconfirmed` and `no-pass`, with `completed` that of the item a reader found, and `null` only without one.
 
 | Row | What it finds                                                                                                   | Answer                                                                           |
 | --- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -92,11 +92,13 @@ In row 14:
 
 Two hours after the run's end when it has ended, otherwise two hours after the Claim's `expires`. After it, what still waits in rows 6, 8 and 9 is final, and row 13 is judged without a receipt. Rows 7 and 11, a read that fails, and row 4 have no end here.
 
-**The times come from different clocks,** and nothing corrects for that: a run's end is GitHub's time, on the Orchestrate engine the end in the Host run record is that computer's, a Claim's `expires` is the clock of the sweep that wrote it, and the reader compares them with its own. A clock that is off by some amount ends the wait that much earlier or later.
+**The times come from different clocks,** nothing corrects for that, and no bound on how far they differ is known: a run's end is GitHub's time, on the Orchestrate engine the end in the Host run record is that computer's, a Claim's `expires` is the clock of the sweep that wrote it, and the reader compares them with its own. A clock that is off by some amount ends the wait that much earlier or later.
 
 ## The reads over the API
 
-A sweep by hand, the Orchestrate engine and this function read the reporting policy and the Release approval over GitHub's API, through `cli/src/factory/security/trusted-reads.mjs`. It lists the folder at a commit or branch and then reads the one file by its id, since GitHub follows a link that is read by its path. The policy is `absent`, `private`, `confidential` with the destination's id, `unreadable`, or `unread` when no answer came in three tries. The approval is its `release_commit` when the file is in the approval tool's form, `approved` and its verifier commit is not the release's; otherwise none, or `unread`. So each read is one request where the folder is not there, and two otherwise.
+The Dispatcher reads the policy from Git objects at its checkout. A sweep by hand and the Orchestrate engine read it over the API. The function takes the policy from its caller.
+
+A sweep by hand, the Orchestrate engine and this function read the reporting policy and the Release approval over GitHub's API, through `cli/src/factory/security/trusted-reads.mjs`. It lists the folder at a commit or branch and then reads the one file by its id, since GitHub follows a link that is read by its path. The policy is `absent`, `private`, `confidential` with the destination's id, `unreadable`, or `unread` when no answer came in three tries. The approval is its `release_commit` when the file is in the approval tool's form, `approved` and its verifier commit is not the release's; otherwise none, or `unread`. So each read is one request where the folder or the file is not there, and two where the file is, each tried up to three times. Without a ref GitHub reads the default branch, so the current policy and approval are asked for without one: a tag can carry the branch's name.
 
 Over the API, a `.github` that is a plain file answers as a folder that is not there, so the policy is `absent`, while the read from Git objects calls it `unreadable`. GitHub's documentation does not say what the listing answers for a folder that is a link to a folder, nor how a file's Base64 is broken into lines.
 
@@ -106,6 +108,8 @@ Over the API, a `.github` that is a plain file answers as a folder that is not t
 - **A Host run record lies on one computer.** A reader without a `host` cannot see that source. For an Orchestrate Claim without the third line, under a private policy, it answers `not-in-force`, because waiting there would change behaviour without a confidential policy.
 - **A Claim does not say which computer ran it.** An engine on a second computer finds no record and calls the Claim final.
 - **A withdrawn older version** is not seen after the Consumer has taken in a newer one, because the approval is read at the run's own commit.
+- **Missing rights read as `absent`.** GitHub answers 404 to a token that may not read the repository's contents, as it does for a folder that is not there.
+- **An edited third line** takes a source away. Under a private or no policy, a Claim whose line 3 was edited or removed is resumed as an ordinary one, and the function answers `not-in-force` for it, unless a Host run record says otherwise.
 - **Nothing supplies a package check** on the Orchestrate engine yet, so a completed audit there is `implementation-unproven`.
 
 ## What was seen on GitHub

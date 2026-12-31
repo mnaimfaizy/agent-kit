@@ -174,7 +174,7 @@ Both jobs install the CLI from an approval set and check the installed files twi
 
 **What a passed check does not show.** It reads the set, the verifier and the digests anew from the trusted commit and takes none of them from an earlier step. It still trusts the job: the checkout's Git folder, the tools on `PATH`, the environment that an earlier step can set for later ones, and the files in `$HOME`. A hostile process of the same user can change all of these. A check finds a change that is still there. It prevents none, and it does not see one that was undone.
 
-**The two other jobs check nothing.** `start` asks for the identity token, and installs and runs no Kit package. `result` holds no secret, and installs and runs none either.
+**The three other jobs check nothing.** `start` asks for the identity token, and installs and runs no Kit package. `result` holds no secret, and installs and runs none either. `receipt` holds nothing and its one step does nothing.
 
 ### What `publish` does
 
@@ -189,7 +189,7 @@ It checks out the default branch, installs the approved CLI and age before any s
 - `handover` is `transfer` whenever `audit` gave a size and a digest, also when the file cannot be fetched. The publisher then refuses it, writes nothing, and a person decides.
 - `usage` is `unknown` when `audit` gave no token count.
 
-**The call.** The App's token is minted right before it, for the one destination repository, with `contents: write`, `issues: write`, `administration: read` and `repository-hooks: read` (Webhooks), the rights that [the destination's requests](confidential-destination.md#reads-and-permissions) need. The App itself must hold each of them, since GitHub gives a token no right that the App was not granted. The App's client id and the destination's owner and name are inputs that nobody trusts: the publisher checks the id of the repository it reaches. `--policy-file` is the default branch's current policy, and `--not-after` the hand-over's `expires_at`, or 72 hours from now without one. The Checkpoint folder is gone with the job. `delivered` is `true` only for exit 0 with a receipt, and the job fails otherwise. The receipt is no output, artifact or log line.
+**The call.** The App's token is minted right before it, for the one destination repository, with `contents: write`, `issues: write`, `administration: read` and `repository-hooks: read` (Webhooks), the rights that [the destination's requests](confidential-destination.md#reads-and-permissions) need. The App itself must hold each of them, since GitHub gives a token no right that the App was not granted. The App's client id and the destination's owner and name are inputs that nobody trusts: the publisher checks the id of the repository it reaches. `--policy-file` is the default branch's current policy, and `--not-after` the hand-over's `expires_at`, or 72 hours from now without one. The Checkpoint folder is gone with the job. `delivered` is `true` only for exit 0 with a receipt, and the job fails otherwise. The receipt file is no artifact or log line. Its `delivery`, `destination` and `confirmed` are outputs of `publish`, and name the job [`receipt`](#the-receipt).
 
 ### The result
 
@@ -240,6 +240,7 @@ When the check after the audit failed, `result` is `incomplete` whatever the wor
 | `audit`   | 70      | as the security audit's job: 10 for the sandbox's setup, at most 45 of audit, and the rest for the installs, the seal and the upload |
 | `publish` | 20      | the installs, and the publisher's requests                                                                                           |
 | `result`  | 5       | two short scripts                                                                                                                    |
+| `receipt` | 5       | one step that does nothing                                                                                                           |
 
 `start` refuses `factory_flags` with more than 45 scan minutes, the Factory's default, because a longer audit does not fit in the job.
 
@@ -291,6 +292,7 @@ The rows are read in this order, and the first that holds gives the reason. No l
 | Order | `reason`         | Held when                                                                                                                                                                                                                                                                                   |
 | ----- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | –     | `unread`         | at any row: an answer that the row needs is missing, cut off or malformed, after three tries                                                                                                                                                                                                |
+| 1, 5  | `approval`       | the [Release approval](release-approval.md) at the run's own commit gives no approved commit, asked only once that commit is known to be in the default branch's history                                                                                                                    |
 | 1     | `dispatcher`     | the run the Claim names is not one of this repository's `factory-dispatcher.yml`, on the default branch by its name and by the history of its commit, woken by `issues`, `schedule` or `workflow_dispatch`, that called the Kit's reusable once at the approved commit                      |
 | 2     | `start-record`   | the first attempt of that run does not have exactly one record for this Claim, from a job that [ran on a machine](#what-counts-as-a-success), is completed and ended in `success`; or the record does not hold a run id and the head and base of the revision                               |
 | 3     | `record-missing` | GitHub has no run of that id                                                                                                                                                                                                                                                                |
@@ -346,7 +348,9 @@ It ties the commits to the run itself, so they do not rest on the record alone. 
   - entries added while a list is read, so that its total changes: `unread` for the Dispatcher's jobs, `jobs` for the audit's;
   - a `record` job whose check run somebody could set to failed: `start-record`;
   - one of the audit's four jobs whose check run somebody could set to failed: `no-pass`;
-  - a job of the Caller's own that fails, so that the run does not end in `success`: `no-pass`.
+  - a job of the Caller's own that fails, so that the run does not end in `success`: `no-pass`;
+  - a second `receipt` job under the same calling job that succeeded on a machine: the run is read without a receipt, so a delivered audit counts as not delivered;
+  - a `receipt` job that fails: no receipt, and the run does not end in `success`: `no-pass`.
 - **That `completed` and `at` hold without the check runs of the four jobs.** In a run that has ended, `result` is also tied to the run's own conclusion. `completed` needs only that this conclusion is none of the excluded ones, so whether `start` and `audit` succeeded, and the time in `at`, rest on the check runs of these jobs alone.
 - **That reviewed code is honest.** Code on the default branch can change the Caller or the Dispatcher. That is the Consumer's own review.
 - **Whether a delivery arrives.** The job [`receipt`](#the-receipt) hands on the [Delivery receipt](audit-delivery.md)'s values, and no real run has done that yet.
@@ -356,6 +360,7 @@ It ties the commits to the run itself, so they do not rest on the record alone. 
 
 - **That nothing was sealed.** A run with no ciphertext can be told from one with a ciphertext, by whoever sees the files, and that means `incomplete`.
 - **How long the audit took, and how many tokens it used.**
+- **The destination's numeric id and the time of the delivery,** to the same readers: they are in the name of the job [`receipt`](#the-receipt), beside the Delivery identity.
 - **The workflow's inputs,** to whoever can read the run: the destination's owner and name and the App's client id are among them.
 - **The Execution facts,** to the same readers: an artifact for 4 days, with the destination's id, the key's id and the token count. A step's environment shows the model, the token split and the kind of credential beside them.
 - **A tear-down that failed.** Whoever can list what it left on the host sees that. In Docker that is containers, networks or images: they carry the label of the Launcher's sandboxes and an expiry, and the next run in Docker on that host removes the expired ones. With Docker Sandboxes (`sbx`) it is the sandbox, its network rules, its template or the Docker image the template was made from. These have no expiry, and no later run removes them.

@@ -110,11 +110,14 @@ The engine offers the build Stage only when its Launcher says it can run a Chief
 
 ## The security Stage under a confidential policy
 
-The engine's sweep reads the default branch's [reporting policy](../design/reporting-eligibility.md#the-reporting-policy) [over the API](../design/security-evidence.md#the-reads-over-the-api), once in each sweep and only with the Kill switch on, with one or two requests. With no policy, or a private one, the Stage starts and runs as before.
+The engine's sweep reads the default branch's [reporting policy](../design/reporting-eligibility.md#the-reporting-policy) [over the API](../design/security-evidence.md#the-reads-over-the-api), once in each sweep and only with the Kill switch on: one request where the folder or the file is not there, two where the file is, each tried up to three times. With no policy, or a private one, the Stage starts and runs as before.
+
+**If GitHub does not answer in three tries,** the sweep cannot tell that there is no policy, so no security Stage starts in that sweep, also for a repository without a policy. The next sweep asks again.
 
 - **A policy that cannot be read:** no security Stage starts, and the log says so once.
 - **A confidential policy:** right before the Claim the sweep reads the pull request, which must be open, of this repository and at the head it judged. Its base goes on the Claim's [third line](../design/security-evidence.md#the-claims-third-line), and the audit's pipeline gets that head and base. No Start record is left.
 - **A queued security Claim** is not resumed under either of the two. It expires as any other.
+- **A queued Claim that has the third line** is not resumed under any policy, and the sweep says so.
 
 Before the Launcher starts, the pipeline compares what the Claim was written for with its own trusted commit, and ends with one log line when:
 
