@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [1.0.0-beta.27] - 2026-12-31
+
 - **Minor:** `orchestrate` checks a merge request on GitLab with `glab` alone: its state, target branch, head commit, merge state and open review threads, through the new `pull-state`, `pull-closes`, `pull-merge-state`, `pull-threads`, `pull-description`, `pull-closed-issues` and `pull-approvals` tracker operations, and reads a QA Report comment on GitLab only from the signed-in user. Every run, a Team Run or not, finds its tracker file at step 1. GitHub runs are unchanged: they still read `gh pr checks`, commit statuses included.
 - **Minor:** `orchestrate` reads GitLab CI through the new `commit-checks` and `pull-checks` tracker operations, the latter also reading a merge request's own newest pipeline, and `relay.mjs` relays a failed GitLab job to its builder as it does a failed GitHub check.
 - **Minor:** `qa-plan` and `manual-qa` accept `plan.tracker: gitlab` in `qa.config.yml` with the same `publish` rules as `github`, each reaching its tracker through a `trackers/<tracker>.md` file. `run.evidence.upload: gh-release:<tag>` with `tracker: gitlab` is a problem. **Consumer action:** none for a repository on GitHub.
