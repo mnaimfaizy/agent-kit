@@ -16,7 +16,7 @@ const WORKFLOW_MODES = ["100644", "100755"];
 
 // A partial clone fetches a missing object from its promisor remote on
 // demand, and the git environment cannot carry a switch that stops it.
-function canFetchLazily(git, cwd) {
+export function canFetchLazily(git, cwd) {
   const config = git(cwd, ["config", "-z", "--list"]);
   if (config === null) return true;
   return config

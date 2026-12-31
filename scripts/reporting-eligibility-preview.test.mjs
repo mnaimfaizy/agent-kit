@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { createReportingEligibility } from "../cli/src/security/eligibility.mjs";
 import { CLI_VERSION } from "../cli/src/tags.mjs";
+import { resultLine } from "./host-package.mjs";
 import {
   ALL_DEMONSTRATED,
   ARCHIVE,
@@ -60,6 +61,23 @@ test("every field matching, for each profile and each kit identity, is admitted"
       assert.ok(Object.values(result.facts.inspected).every((v) => v === true));
     }
   }
+});
+
+test("the digest of the host package check's line is accepted as it stands", () => {
+  const line = JSON.parse(
+    resultLine({
+      archiveSha256: ARCHIVE.slice("sha256:".length),
+      package: "release",
+      product: { name: "@mnaimfaizy/agent-kit", version: "1.0.0" },
+      expectedSha256: "1".repeat(64),
+      approvalSha256: "2".repeat(64),
+      verifierCommit: "3".repeat(40),
+      consumerCommit: null,
+      packageRoot: "/made-up",
+    }),
+  );
+  const kit = { archive: `sha256:${line.archive.sha256}` };
+  admit(check(), input("workflow", { kit }));
 });
 
 test("the verifier is asked about this release only", () => {

@@ -22,6 +22,7 @@ import {
   withHost,
 } from "./confidential-audit-fixtures.mjs";
 import { AT } from "./execution-authority-fixtures.mjs";
+import { resultLine } from "./host-package.mjs";
 import {
   ARCHIVE,
   BASE,
@@ -75,6 +76,23 @@ test("the sealed file, the hand-over file and the hand-over's mark are not neede
     rmSync(join(host.recordPath, "..", name));
   }
   assert.equal(reading(host).result, "pass");
+});
+
+test("the `archive` of the host package check's line is accepted as it stands", (t) => {
+  const line = JSON.parse(
+    resultLine({
+      archiveSha256: ARCHIVE,
+      package: "release",
+      product: { name: "@mnaimfaizy/agent-kit", version: "1.0.0" },
+      expectedSha256: "1".repeat(64),
+      approvalSha256: "2".repeat(64),
+      verifierCommit: "3".repeat(40),
+      consumerCommit: null,
+      packageRoot: "/made-up",
+    }),
+  );
+  const answer = reading(makeHost(t), { input: { checked: { archive: line.archive } } });
+  assert.deepEqual([answer.state, answer.item.implementation], ["found", `sha256:${ARCHIVE}`]);
 });
 
 test("the engine's own run, delivered and cleaned up, gives `pass`", async () => {
