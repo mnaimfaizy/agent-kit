@@ -1,0 +1,338 @@
+name: release-approval-check-reusable
+
+# Compares the approval set that a pull request proposes with the published
+# one, before the merge. What it refuses and what passes is in
+# docs/design/release-approval.md. It has no input and no switch: a check that
+# a setting can turn off is green when it did nothing.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Compare the proposed approval set with the published one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          # A program's own error text can hold what the pull request holds.
+          exec 2>/dev/null
+
+          declare -rA REPOSITORY=([own]="$GITHUB_REPOSITORY" [kit]=mnaimfaizy/agent-kit)
+          readonly KIT_ID=1339324633
+          readonly AUDIT_CALLER=.github/workflows/factory-security.yml
+          readonly TAKEN_IN=.github/agent-kit/approved-release
+          readonly PUBLISHED=release-approvals
+          readonly SET_FILES=(
+            approval.json
+            expected.json
+            verifier/cli/src/harness/custom/schema.mjs
+            verifier/scripts/candidate-manifest.mjs
+            verifier/scripts/candidate-manifest.schema.json
+            verifier/scripts/cli-package-expected.schema.json
+            verifier/scripts/verify-cli-package.mjs
+          )
+          readonly MAX_CALLER=65536
+          readonly MAX_AUDIT_CALLER=1048576
+          readonly MAX_APPROVAL=65536
+          readonly MAX_FILE=33554432
+          readonly ID='[0-9a-f]{40}([0-9a-f]{24})?'
+          readonly VERSION='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+\.[0-9]+)?'
+          readonly CALLS=' +uses: mnaimfaizy/agent-kit/\.github/workflows/'
+          readonly CHECK='release-approval-check-reusable\.yml'
+          readonly AUDIT='security-confidential-reusable\.yml'
+
+          say() {
+            echo "::$1 title=Release approval::$2"
+            printf '%s\n\n' "$2" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          # Never called in a subshell, where `exit` would not end the run.
+          refuse() {
+            say error "refused: $1" || exit 1
+            exit 1
+          }
+
+          # Sets `value`: what a filter gives for one answer, in the form given.
+          value_of() { # side, endpoint, filter, form
+            gh api --method GET "repos/${REPOSITORY[$1]}$2" > "$work/answer" || refuse read
+            value="$(jq -rs "if length == 1 then .[0] | $3 else empty end" "$work/answer")" || refuse read
+            [[ "$value" =~ ^($4)$ ]] || refuse read
+          }
+
+          # Sets `root`: the top tree of a commit.
+          root_of() { # side, commit
+            value_of "$1" "/git/commits/$2" '"\(.sha) \(.tree.sha)"' "$2 $ID"
+            root="${value#* }"
+          }
+
+          # Sets `listing`: a file with one whole tree.
+          list() { # side, tree, query
+            local whole
+            listing="$work/$1-tree-$2$3"
+            if [ -e "$listing" ]; then return; fi
+            gh api --method GET "repos/${REPOSITORY[$1]}/git/trees/$2$3" > "$listing" || refuse read
+            whole="$(jq -s --arg id "$2" '
+              length == 1 and (.[0] |
+                .sha == $id and .truncated == false and (.tree | type == "array") and
+                all(.tree[];
+                  (.path | type == "string") and
+                  (.mode | type == "string" and test("\\A[0-7]{6}\\z")) and
+                  (.type | . == "blob" or . == "tree" or . == "commit") and
+                  (.sha | type == "string" and test("\\A[0-9a-f]{40}([0-9a-f]{24})?\\z")) and
+                  (.type != "blob" or (.size | type == "number" and . >= 0 and . == floor))))
+            ' "$listing")" || refuse read
+            [ "$whole" = true ] || refuse read
+          }
+
+          # Sets `entry`: `absent`, or `<mode> <type> <id> <size>`, after `behind`
+          # when that is no folder and stands in place of one above the path.
+          entry_at() { # side, top tree, path
+            local tree="$2" rest="$3" name
+            while :; do
+              name="${rest%%/*}"
+              list "$1" "$tree" ""
+              entry="$(jq -r --arg name "$name" '
+                [.tree[] | select(.path == $name)]
+                | if length == 0 then "absent"
+                  elif length == 1 then .[0] | "\(.mode) \(.type) \(.sha) \(.size // 0)"
+                  else empty end
+              ' "$listing")" || refuse read
+              if [ "$entry" = absent ]; then return; fi
+              [[ "$entry" =~ ^[0-7]{6}\ (blob|tree|commit)\ $ID\ [0-9]{1,15}$ ]] || refuse read
+              if [ "$name" = "$rest" ]; then return; fi
+              if [[ "$entry" != "040000 tree "* ]]; then
+                entry="behind $entry"
+                return
+              fi
+              tree="${entry#040000 tree }"
+              tree="${tree% *}"
+              rest="${rest#*/}"
+            done
+          }
+
+          # Whether an entry is a regular file within a limit. Sets `blob`.
+          regular() { # entry, limit
+            [[ "$1" =~ ^100(644|755)\ blob\  ]] || return 1
+            blob="${1#* blob }"
+            [ "${blob#* }" -le "$2" ]
+          }
+
+          # Sets `bytes`: a file with one blob.
+          fetch() { # side, `<id> <size>`
+            local size
+            bytes="$work/$1-blob-${2% *}"
+            if [ -e "$bytes" ]; then return; fi
+            # Not the `+json` form: `gh` rewrites control characters, also written
+            # ones such as \u0000, in an answer whose type ends so.
+            gh api --method GET -H 'Accept: application/vnd.github.raw' \
+              "repos/${REPOSITORY[$1]}/git/blobs/${2% *}" > "$bytes" || refuse read
+            size="$(stat -c %s "$bytes")" || refuse read
+            [ "$size" = "${2#* }" ] || refuse read
+          }
+
+          # Sets `count`. Status 1 of grep means that no line fits; what cannot
+          # be written or started must not pass for that.
+          count_lines() { # file, grep's options, pattern
+            local status=0
+            count="$(grep "$2" -e "$3" "$1")" || status=$?
+            case "$status:$count" in
+              0:[1-9]* | 1:0) ;;
+              *) refuse read ;;
+            esac
+          }
+
+          # Sets `line`: the version in the one line that calls a workflow,
+          # `none`, or `other` for any other line that names it.
+          line_in() { # file, workflow
+            local named comments
+            count_lines "$1" -aicE "$2"
+            named="$count"
+            # A YAML reader ends a comment at a lone carriage return.
+            count_lines "$1" -aicE $'^ *#[^\r]*'"$2"$'[^\r]*\r?$'
+            comments="$count"
+            count_lines "$1" -acE "^$CALLS$2@v$VERSION\$"
+            line=other
+            if [ "$named" -ne $((comments + count)) ] || [ "$count" -gt 1 ]; then return; fi
+            line=none
+            if [ "$count" -eq 0 ]; then return; fi
+            line="$(sed -nE "s|^$CALLS$2@v($VERSION)\$|\1|p" "$1")" || refuse read
+            [[ "$line" =~ ^$VERSION$ ]] || refuse read
+          }
+
+          # Sets `files`: `<id> <size>` of each of the seven, or nothing.
+          set_in() { # side, entry
+            local tree found
+            files=()
+            if [[ "$2" != "040000 tree "* ]]; then return; fi
+            tree="${2#040000 tree }"
+            list "$1" "${tree% *}" '?recursive=1'
+            found="$(jq -r --argjson approval "$MAX_APPROVAL" --argjson file "$MAX_FILE" '
+              $ARGS.positional as $files
+              | [.tree[] | select(.type != "tree")] as $found
+              | if ([$found[].path] | sort) == ($files | sort)
+                  and all($found[];
+                    (.mode == "100644" or .mode == "100755") and
+                    .size <= (if .path == "approval.json" then $approval else $file end))
+                  and all(.tree[] | select(.type == "tree") | .path;
+                    . as $folder | any($files[]; startswith($folder + "/")))
+                then $files[] as $path | $found[] | select(.path == $path) | "\(.sha) \(.size)"
+                else "none" end
+            ' "$listing" --args "${SET_FILES[@]}")" || refuse read
+            if [ "$found" = none ]; then return; fi
+            mapfile -t files <<< "$found"
+            [ "${#files[@]}" -eq "${#SET_FILES[@]}" ] || refuse read
+            for found in "${files[@]}"; do
+              [[ "$found" =~ ^$ID\ [0-9]{1,8}$ ]] || refuse read
+            done
+          }
+
+          # Row 1: the event
+          [ "$GITHUB_EVENT_NAME" = pull_request_target ] || refuse event
+          [ -n "$DEFAULT_BRANCH" ] || refuse event
+          [ "$BASE_REF" = "$DEFAULT_BRANCH" ] || refuse event
+          [[ "$GITHUB_SHA" =~ ^$ID$ ]] || refuse event
+          [[ "$HEAD_SHA" =~ ^$ID$ ]] || refuse event
+          caller="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY/"}"
+          caller="${caller%"@refs/heads/$DEFAULT_BRANCH"}"
+          [ "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/$caller@refs/heads/$DEFAULT_BRANCH" ] || refuse event
+          [[ "$caller" =~ ^\.github/workflows/[^/]+\.ya?ml$ ]] || refuse event
+
+          work="$(mktemp -d "$RUNNER_TEMP/release-approval-XXXXXX")" || refuse read
+          [ -d "$work" ] || refuse read
+
+          value_of own "/compare/$GITHUB_SHA...$HEAD_SHA?per_page=1&page=2" .merge_base_commit.sha "$ID"
+          root_of own "$value"
+          before="$root"
+          root_of own "$HEAD_SHA"
+          after="$root"
+
+          # Row 3: the Caller
+          entry_at own "$before" "$caller"
+          caller_before="$entry"
+          entry_at own "$after" "$caller"
+          if [ "$entry" != "$caller_before" ]; then
+            [ "${entry%% *}" = "${caller_before%% *}" ] || refuse caller
+            regular "$caller_before" "$MAX_CALLER" || refuse caller
+            old="$blob"
+            regular "$entry" "$MAX_CALLER" || refuse caller
+            fetch own "$blob"
+            line_in "$bytes" "$CHECK"
+            [[ "$line" =~ ^$VERSION$ ]] || refuse caller
+            new_check="$line"
+            sed -E "s|^($CALLS$CHECK@v)$VERSION\$|\1|" "$bytes" > "$work/caller-after" || refuse read
+            fetch own "$old"
+            line_in "$bytes" "$CHECK"
+            [[ "$line" =~ ^$VERSION$ ]] || refuse caller
+            sed -E "s|^($CALLS$CHECK@v)$VERSION\$|\1|" "$bytes" > "$work/caller-before" || refuse read
+            cmp -s "$work/caller-before" "$work/caller-after" || refuse caller
+            say warning "The check itself moves from v$line to v$new_check. Nothing compared the new version of the check."
+          fi
+
+          # Row 4: the line that calls the confidential audit
+          entry_at own "$before" "$AUDIT_CALLER"
+          audit_before="$entry"
+          entry_at own "$after" "$AUDIT_CALLER"
+          audit_after="$entry"
+          entry_at own "$before" "$TAKEN_IN"
+          set_before="$entry"
+          entry_at own "$after" "$TAKEN_IN"
+          set_after="$entry"
+
+          moved=no
+          if [ "$audit_after" != "$audit_before" ] || [ "$set_after" != "$set_before" ]; then
+            line=none
+            if [ "$audit_after" != absent ]; then
+              regular "$audit_after" "$MAX_AUDIT_CALLER" || refuse pin
+              fetch own "$blob"
+              line_in "$bytes" "$AUDIT"
+              [ "$line" != other ] || refuse pin
+            fi
+            pin="$line"
+            old_pin="$pin"
+            if [ "$audit_after" != "$audit_before" ]; then
+              old_pin=none
+              if regular "$audit_before" "$MAX_AUDIT_CALLER"; then
+                fetch own "$blob"
+                line_in "$bytes" "$AUDIT"
+                old_pin="$line"
+              fi
+            fi
+            if [ "$pin" = none ] && [[ "$old_pin" =~ ^$VERSION$ ]]; then
+              moved=removed
+              say notice "The line that called the confidential audit is gone. No confidential audit is called from there."
+            elif [ "$pin" != none ] && [ "$pin" != "$old_pin" ]; then
+              moved=yes
+            fi
+          fi
+
+          if [ "$set_after" = "$set_before" ] && [ "$moved" != yes ]; then
+            if [ "$moved" = no ]; then
+              say notice "Nothing to compare: neither the approval set nor the version of the confidential audit changes."
+            fi
+            exit 0
+          fi
+          if [ "$set_after" = absent ]; then
+            say warning "No approval set is there after this change. The confidential path refuses until one is there."
+            exit 0
+          fi
+
+          # Rows 5 and 6: the proposed set
+          set_in own "$set_after"
+          [ "${#files[@]}" -gt 0 ] || refuse set-files
+          proposed=("${files[@]}")
+          fetch own "${proposed[0]}"
+          # Printed as JSON, so that no line break is lost before the form is checked.
+          version="$(jq -s 'if length == 1 then .[0].product.version else null end' "$bytes")" || refuse approval
+          [[ "$version" =~ ^\"$VERSION\"$ ]] || refuse approval
+          version="${version//\"/}"
+          if [ "$set_after" = "$set_before" ] && [ "$pin" != "$version" ]; then
+            say warning "The confidential audit moves to v$pin, and the approval set there is for v$version. The confidential path refuses until the set for v$pin is there."
+            exit 0
+          fi
+
+          # Rows 7 to 9: the published set
+          value_of kit "" '"\(.id) \(.full_name)"' "$KIT_ID ${REPOSITORY[kit]}"
+          value_of kit /git/ref/heads/main '"\(.ref) \(.object.type) \(.object.sha)"' "refs/heads/main commit $ID"
+          main="${value##* }"
+          root_of kit "$main"
+          entry_at kit "$root" "$PUBLISHED/$version"
+          [ "$entry" != absent ] || refuse unpublished
+          set_in kit "$entry"
+          [ "${#files[@]}" -gt 0 ] || refuse published
+          fetch kit "${files[0]}"
+          state="$(jq -rs 'if length == 1 then .[0] | [.product.version, .state] else null end | tojson' "$bytes")" || refuse published
+          case "$state" in
+            "[\"$version\",\"approved\"]") ;;
+            "[\"$version\",\"withdrawn\"]") refuse withdrawn ;;
+            *) refuse published ;;
+          esac
+
+          # Row 10: each byte
+          for i in "${!SET_FILES[@]}"; do
+            fetch own "${proposed[i]}"
+            mine="$bytes"
+            fetch kit "${files[i]}"
+            cmp -s "$mine" "$bytes" || refuse differs
+          done
+
+          # Row 11: the line's own version
+          if [ "$pin" = none ]; then
+            say notice "No line calls the confidential audit, so the set's version was not compared with one."
+          elif [ "$pin" != "$version" ]; then
+            refuse version
+          fi
+          say notice "Compared byte for byte: the approval set for v$version equals the published one at commit $main of main."

@@ -1,7 +1,7 @@
-// What a Consumer sees of the approval sets, and of the workflow that reads
-// one: nothing. `init`, `doctor` and
-// `upgrade` run on a made-up kit that publishes a set, and on a repository
-// that has taken one in.
+// What a Consumer sees of the approval sets, of the workflow that reads one
+// and of the check that compares one: nothing. `init`, `doctor` and `upgrade`
+// run on a made-up kit that publishes a set, on a repository that has taken
+// one in, and on one that has added the check itself.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -29,11 +29,12 @@ const TO = "v1.0.0-alpha.42";
 const TAKEN_IN = ".github/agent-kit/approved-release";
 const NAMES = /release-approval|approved-release/;
 const WORKFLOW = ".github/workflows/security-confidential-reusable.yml";
+const CHECK = ".github/workflows/release-approval-check-reusable.yml";
 const READS =
   /security-confidential|package-check|package_checked|before the audit|after the audit/;
 
 /** A kit with two tags, each with a published set and one more Kit-owned file. */
-function makeKit(root, set) {
+function makeKit(root, set, workflows = [WORKFLOW, CHECK]) {
   const kit = { root, repo: join(root, "kit") };
   writeSet(root, set, join(kit.repo, "release-approvals/7.1.0-beta.1"));
   const copy = (path) => ({ [path]: readFileSync(join(REPO, path)) });
@@ -41,7 +42,7 @@ function makeKit(root, set) {
     root,
     {
       "kit-owned-paths.txt": "# manifest\n.github/agent-runtime/\n",
-      ...copy(WORKFLOW),
+      ...Object.assign({}, ...workflows.map(copy)),
       ...copy("examples/plan-implement-review-caller.yml"),
       ...copy("examples/security-audit-caller.yml"),
       ...copy("examples/threat-pack/threat-model.md"),
@@ -64,10 +65,8 @@ function makeKit(root, set) {
   return pathToFileURL(kit.repo).href;
 }
 
-nodeTest("init, doctor and upgrade neither name nor write a set", { skip: SKIP }, async () => {
-  const set = setOf(makeClone());
-  const root = scratchFolder();
-  const remoteUrl = makeKit(root, set);
+/** A Consumer's repository, and the CLI run in it against the made-up kit. */
+function makeConsumer(root, remoteUrl) {
   const consumer = { root, repo: join(root, "consumer") };
   mkdirSync(consumer.repo);
   git(consumer, "init", "-q");
@@ -92,12 +91,22 @@ nodeTest("init, doctor and upgrade neither name nor write a set", { skip: SKIP }
     });
     return { code, text: out.join("\n") };
   };
+  return { consumer, commit, agentKit };
+}
+
+const FLAGS = ["--flows", "pipeline", "--actors", "alice", "--verify", "npm test"];
+const INIT = [
+  ...["init", "--tag", FROM, ...FLAGS, "--preset", "node", "--default-branch", "main", "--yes"],
+];
+
+nodeTest("init, doctor and upgrade neither name nor write a set", { skip: SKIP }, async () => {
+  const set = setOf(makeClone());
+  const root = scratchFolder();
+  const remoteUrl = makeKit(root, set);
+  const { consumer, commit, agentKit } = makeConsumer(root, remoteUrl);
   const named = () => Object.keys(contentsOf(consumer.repo)).filter((path) => NAMES.test(path));
 
-  const flags = ["--flows", "pipeline", "--actors", "alice", "--verify", "npm test"];
-  const first = await agentKit(
-    ...["init", "--tag", FROM, ...flags, "--preset", "node", "--default-branch", "main", "--yes"],
-  );
+  const first = await agentKit(...INIT);
   assert.equal(first.code, 0, first.text);
   assert.ok(readdirSync(join(consumer.repo, ".github")).includes("agent-runtime"));
   assert.deepEqual(named(), []);
@@ -130,18 +139,69 @@ nodeTest("init, doctor and upgrade neither name nor write a set", { skip: SKIP }
   }
 });
 
+nodeTest("the three print the same with a kit that lacks the check", { skip: SKIP }, async () => {
+  const set = setOf(makeClone());
+  const printed = [];
+  for (const workflows of [[WORKFLOW], [WORKFLOW, CHECK]]) {
+    const root = scratchFolder();
+    const { commit, agentKit } = makeConsumer(root, makeKit(root, set, workflows));
+    const runs = [await agentKit(...INIT)];
+    commit();
+    runs.push(await agentKit("doctor", "--ci"), await agentKit("upgrade", "--tag", TO, "--yes"));
+    printed.push(runs.map(({ code, text }) => ({ code, text: text.replaceAll(root, "<root>") })));
+  }
+  assert.ok(printed[0].every(({ text }) => text.length > 100));
+  assert.deepEqual(printed[1], printed[0]);
+});
+
+nodeTest("upgrade moves the tag of a check that was added by hand", { skip: SKIP }, async () => {
+  const root = scratchFolder();
+  const remoteUrl = makeKit(root, setOf(makeClone()));
+  const { consumer, commit, agentKit } = makeConsumer(root, remoteUrl);
+  assert.equal((await agentKit(...INIT)).code, 0);
+  commit();
+  const plain = await agentKit("doctor", "--ci");
+  const path = ".github/workflows/approval-check.yml";
+  const text = (tag) =>
+    [
+      "name: Release approval check",
+      "on:",
+      "  pull_request_target:",
+      "    types: [opened, reopened, synchronize, edited]",
+      "    branches: [main]",
+      "permissions:",
+      "  contents: read",
+      "concurrency:",
+      "  group: release-approval-check-${{ github.event.pull_request.number }}",
+      "  cancel-in-progress: true",
+      "jobs:",
+      "  check:",
+      `    uses: mnaimfaizy/agent-kit/${CHECK}@${tag}`,
+      "",
+    ].join("\n");
+  writeSet(root, { [path]: text(FROM) }, consumer.repo);
+  commit();
+  const held = await agentKit("doctor", "--ci");
+  const complaints = ({ text: lines }) => lines.split("\n").filter((l) => /^(?:FAIL|WARN)/.test(l));
+  assert.deepEqual(complaints(held), complaints(plain));
+  assert.equal(held.code, plain.code);
+  const moved = await agentKit("upgrade", "--tag", TO, "--yes");
+  assert.equal(moved.code, 0, moved.text);
+  assert.equal(readFileSync(join(consumer.repo, path), "utf8"), text(TO));
+  assert.deepEqual(complaints(await agentKit("doctor", "--ci")), complaints(plain));
+});
+
 nodeTest(
-  "no example, Factory Caller or Kit-owned path names the workflow or the set it reads",
+  "no example, Factory Caller or Kit-owned path names the two workflows or the set they read",
   () => {
     const files = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8" })
       .split("\0")
       .filter((path) => /^(?:examples|\.github)\/|^kit-owned-paths\.txt$/.test(path));
-    assert.ok(files.includes(WORKFLOW));
     assert.ok(files.some((path) => path.startsWith("examples/factory/")));
     const named = files.filter((path) => {
       const text = readFileSync(join(REPO, path), "utf8");
-      return /security-confidential|approved-release/.test(text);
+      return /security-confidential|approved-release|release-approval-check/.test(text);
     });
-    assert.deepEqual(named, [WORKFLOW]);
+    assert.deepEqual(named, [CHECK, WORKFLOW]);
   },
 );

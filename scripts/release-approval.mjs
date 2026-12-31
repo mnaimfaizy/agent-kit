@@ -259,7 +259,7 @@ function openClone(home) {
     isAncestor: (older, newer) => {
       const { status, stderr } = git(["merge-base", "--is-ancestor", older, newer]);
       // Git 2.43 also exits 1, the status for no ancestor, when it cannot read
-      // a commit between the two. Only then does it print an error.
+      // a commit between the two. Anything it prints there is taken as that.
       if (status !== 0 && (status !== 1 || stderr.length > 0)) refuse("history", "merge-base");
       return status === 0;
     },

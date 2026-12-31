@@ -125,7 +125,12 @@ test("one workflow job alone invokes it, and no Caller, example or other command
   const callers = FILES.filter((f) => /^(?:\.github|examples)\//.test(f) && f !== workflow).filter(
     (f) => read(f).includes("security-confidential-reusable"),
   );
-  assert.deepEqual(callers, [], "no Caller uses that workflow");
+  // It names the workflow to find the line that calls it, and calls none itself.
+  const check = ".github/workflows/release-approval-check-reusable.yml";
+  assert.deepEqual(callers, [check], "no Caller uses that workflow");
+  const compares = Object.values(parseYamlSubset(read(check)).jobs);
+  assert.ok(compares.every((job) => !("uses" in job) && job.steps.every((s) => !("uses" in s))));
+  assert.doesNotMatch(read(check), /^\s*(?:-\s*)?["']?uses["']?\s*:/m);
 });
 
 // Every reason that can reach the result line, as the three modules write it.
